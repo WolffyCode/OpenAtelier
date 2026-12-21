@@ -88,7 +88,8 @@ export class PaseoAccount {
     })
   }
 
-  /** For a write of a Session that runs on another connection, whatever this account's state is.
+  /** For a write that no account state stands in the way of: one of a Session on another connection, or one that has the
+   * agent do nothing.
    * @param guard The writing request.
    * @param call Starts the write on the client.
    * @returns The write, already sent.

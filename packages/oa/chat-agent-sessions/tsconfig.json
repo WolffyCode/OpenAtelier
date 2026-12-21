@@ -27,6 +27,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../core/agent"
+    },
+    {
       "path": "../../typert/protocol"
     },
     {
@@ -58,6 +61,9 @@
     },
     {
       "path": "../../client/ui-approval"
+    },
+    {
+      "path": "../../client/ui-session-status/tsconfig.client.json"
     },
     {
       "path": "../../client/locale/tsconfig.client.json"

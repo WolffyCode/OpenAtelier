@@ -188,30 +188,29 @@ for (const frozen of [true, false]) {
       await assert.rejects(runtime.acquire(signal), /frozen/)
     }
     runtime.recordProbe('background', generation, 'start')
-    assert.equal(await runtime.inspect(signal), 'active')
     runtime.thaw()
     runtime.recordProbe('background', generation, 'finish')
     vi.advanceTimersByTime(64_999)
-    assert.equal(await runtime.inspect(signal), 'active')
     assert.deepEqual(await runtime.stop('update', deadline(), signal), protectedStop)
     assert.deepEqual(stops, [])
   })
 }
 
-test('old probe callbacks cannot satisfy a new generation baseline', async (context) => {
-  vi.useFakeTimers()
-  const { runtime, listeners } = fixture(context)
-  const first = await runtime.acquire(signal)
-  listeners[0]!({ status: 'disconnected' })
-  const next = await runtime.acquire(signal)
-  runtime.recordProbe('late', first.generation, 'finish')
-  vi.advanceTimersByTime(65_000)
-  assert.equal(await runtime.inspect(signal), 'active')
-  runtime.recordProbe('baseline', next.generation, 'finish')
-  runtime.recordProbe('late', first.generation, 'start')
-  vi.advanceTimersByTime(65_000)
-  assert.equal(await runtime.inspect(signal), 'idle')
-})
+for (const [finished, result] of [[false, protectedStop], [true, stopped]] as const) {
+  test(`old probe callbacks cannot satisfy a new generation baseline, finished=${String(finished)}`, async (context) => {
+    vi.useFakeTimers()
+    const { runtime, listeners } = fixture(context)
+    const first = await runtime.acquire(signal)
+    listeners[0]!({ status: 'disconnected' })
+    const next = await runtime.acquire(signal)
+    runtime.recordProbe('late', first.generation, 'finish')
+    if (finished) runtime.recordProbe('baseline', next.generation, 'finish')
+    runtime.recordProbe('late', first.generation, 'start')
+    vi.advanceTimersByTime(65_000)
+    assert.equal(await runtime.inspect(signal), 'idle')
+    assert.deepEqual(await runtime.stop('update', deadline(), signal), result)
+  })
+}
 
 test('the last ordinary lease release never schedules a stop', async (context) => {
   vi.useFakeTimers()

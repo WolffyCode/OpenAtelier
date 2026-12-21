@@ -45,6 +45,7 @@ export interface PluginReferenceDeps {
 export function createPluginReferenceSource(deps: PluginReferenceDeps): InputTriggerSource {
   return {
     trigger: '@',
+    ownAgentOnly: true,
     name: 'plugin',
     order: 1,
     showGroupTitle: false,

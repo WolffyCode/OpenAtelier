@@ -1,23 +1,21 @@
 /** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
 import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
-import type { Answer, DecisionOption, Detail, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
+import type { Answer, DecisionOption, Detail, FileChange, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
-import type { PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
+import type { LastingApproval, PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 import type { PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
+import { changesIn } from './file-changes.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
-import { callOf, type CallNotes } from './call-notes.ts'
+import type { CallNotes } from './call-notes.ts'
+import type { PaseoOptions } from './options.ts'
+import { fieldsOf, textOf } from './parsing.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
 type QuestionReply = Extract<Answer, { kind: 'question' }>['answers'][number]
-
-/** Sent back to the agent when a plan is refused. Approving one would switch the Session to accept edits, which is a
- * permission the user never granted here, so only refusal is offered (design §5.2).
- */
-export const planRejection = 'Approving a plan is not supported in this version of OpenAtelier, so the plan was not approved.'
 
 /** Sent back to the agent when the user closes a question. */
 export const questionDismissal = 'The user chose not to answer this question.'
@@ -40,29 +38,28 @@ function plainCall(call: NamedCall, input: unknown): Detail {
 }
 
 /** What a tool detail alone leaves open. */
-export interface DetailContext extends Pick<PaseoAgent, 'namesCommandDirectory'> {
+export interface DetailContext {
+  /** Where a command runs, as the agent itself says it. */
+  readonly directory?: string | undefined
   readonly scope?: SearchScope | undefined
 }
 
 /** What a call does, with everything the daemon reports about it.
  * @param call The tool's name and, for an MCP tool, its server.
  * @param detail Daemon tool detail.
- * @param known What the detail does not settle: where a search looks, and whether a command's directory can be believed.
+ * @param known What the detail does not settle: where a search looks, and where a command runs.
  * @returns The user-visible detail.
  */
 export function toolDetail(call: NamedCall, detail: ToolDetail, known: DetailContext): Detail {
   switch (detail.type) {
     case 'shell':
-      return {
-        kind: 'exec', command: detail.command,
-        ...(detail.cwd === undefined || !known.namesCommandDirectory ? {} : { cwd: detail.cwd }),
-      }
+      return { kind: 'exec', command: detail.command, ...(known.directory === undefined ? {} : { cwd: known.directory }) }
     case 'write':
       return { kind: 'files', changes: [{ path: detail.filePath, before: null, after: detail.content ?? '' }] }
     case 'edit': {
       const { filePath: path, oldString, newString, unifiedDiff } = detail
       const hasTexts = oldString !== undefined && newString !== undefined
-      return { kind: 'files', changes: [hasTexts ? { path, before: oldString, after: newString } : { path, diff: unifiedDiff ?? '' }] }
+      return { kind: 'files', changes: hasTexts ? [{ path, before: oldString, after: newString }] : filesIn(path, unifiedDiff ?? '') }
     }
     case 'plan':
       return { kind: 'plan', markdown: detail.text }
@@ -87,6 +84,14 @@ export function toolDetail(call: NamedCall, detail: ToolDetail, known: DetailCon
   }
 }
 
+/** @param path The file the daemon names.
+ * @param diff The diff it gives.
+ * @returns A change for each file, or the whole diff under that one name when the files cannot be told apart.
+ */
+function filesIn(path: string, diff: string): FileChange[] {
+  return changesIn(path, diff) ?? [{ path, diff }]
+}
+
 const searchPlaces = { search: 'contents', grep: 'contents', glob: 'files', web_search: 'web' } as const
 
 /** What an approval needs and the daemon left out. Refusing never needs it.
@@ -100,8 +105,13 @@ export function missingIn(detail: ToolDetail): string | undefined {
     case 'write':
       return detail.content === undefined ? 'The write has no content' : undefined
     case 'edit': {
-      const hasChange = (detail.oldString !== undefined && detail.newString !== undefined) || detail.unifiedDiff !== undefined
-      return hasChange ? undefined : 'The edit has no before and after text'
+      if (detail.oldString !== undefined && detail.newString !== undefined) {
+        return undefined
+      }
+      if (detail.unifiedDiff === undefined) {
+        return 'The edit has no before and after text'
+      }
+      return changesIn(detail.filePath, detail.unifiedDiff) ? undefined : 'The changes do not say which files they are of'
     }
     case 'plain_text':
       return detail.text === undefined ? 'The tool has no description' : undefined
@@ -121,13 +131,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** @param value Untrusted text.
- * @returns The text when it has content.
- */
-function textOf(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value : undefined
-}
-
 /** What the user is asked, and why it can only be refused if part of it is not shown. */
 interface Material { readonly detail: Detail; readonly unclear?: string | undefined }
 
@@ -137,7 +140,7 @@ interface Material { readonly detail: Detail; readonly unclear?: string | undefi
  */
 function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
   if (request.kind === 'plan') {
-    const plan = textOf(request.metadata?.planText) ?? (isRecord(request.input) ? textOf(request.input.plan) : undefined)
+    const plan = textOf(request.metadata?.planText) ?? textOf(fieldsOf(request.input).plan)
     return { detail: { kind: 'plan', markdown: plan ?? '' }, unclear: plan === undefined ? 'The plan has no text' : undefined }
   }
   if (request.kind !== 'tool') {
@@ -145,9 +148,8 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
   }
   const { input } = request
   const toolDetails: ToolDetail = request.detail ?? { type: 'unknown', input, output: null }
-  const { namesCommandDirectory } = agent
-  const scope = agent.searchScopeIn(request)
-  const detail = toolDetail(request, toolDetails, { namesCommandDirectory, scope })
+  const known = { directory: agent.commandDirectoryIn(request), scope: agent.searchScopeIn(request) }
+  const detail = toolDetail(request, toolDetails, known)
   return { detail, unclear: agent.unshownIn(request) ?? missingIn(toolDetails) }
 }
 
@@ -158,24 +160,51 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
  */
 export function pendingOf(agent: PaseoAgent, request: PermissionRequest): Pending {
   const requestId = brandString<RequestId>(request.id)
-  const toolUseId = callOf(request)
+  const toolUseId = agent.callIn(request)
   const questions = request.kind === 'question' ? agent.questionsIn(request) : undefined
   if (questions) {
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
   }
   const { detail, unclear } = materialOf(agent, request)
-  const reject: DecisionOption = { optionId: `${request.id}:reject`, name: 'Reject', kind: 'reject_once' }
-  const allow: DecisionOption = { optionId: `${request.id}:allow`, name: 'Allow once', kind: 'allow_once' }
-  // Approving a plan would raise the Session's permissions.
-  const canAllow = unclear === undefined && request.kind !== 'plan'
+  const isApprovable = unclear === undefined
   // An agent may keep its shell's directory across commands, so the Session's own directory does not answer it.
   const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined
+  const reason = textOf(request.description)
   return {
     kind: 'permission', requestId, toolCallId: toolUseId ?? request.id, detail,
     ...(unclear === undefined ? {} : { unclear }),
     ...(isPlaceUnknown ? { directoryUnknown: true } : {}),
-    options: canAllow ? [allow, reject] : [reject],
+    ...(reason === undefined ? {} : { reason }),
+    ...(agent.leavesSandbox(request) ? { outsideSandbox: true } : {}),
+    options: [
+      ...(isApprovable ? approvalsOf(agent, request).map(({ option }) => option) : []),
+      { optionId: `${request.id}:reject`, name: 'Reject', kind: 'reject_once' },
+    ],
   }
+}
+
+/** A way to approve a request, and what the daemon is answered with for it. */
+interface Approval {
+  readonly option: Exclude<DecisionOption, { kind: 'reject_once' }>
+  readonly updatedPermissions?: LastingApproval['updatedPermissions']
+}
+
+/** @param agent The agent asking.
+ * @param request Daemon request the user sees all of.
+ * @returns The ways to approve it, the narrowest first. A plan is only approved together with the mode it is carried out in.
+ */
+function approvalsOf(agent: PaseoAgent, request: PermissionRequest): Approval[] {
+  const { id } = request
+  const inMode = agent.modesAfter(request).map((modeId): Approval => (
+    { option: { optionId: `${id}:mode:${modeId}`, name: `Allow and continue in ${modeId}`, kind: 'allow_once', modeId } }
+  ))
+  if (request.kind === 'plan') {
+    return inMode
+  }
+  const lasting = agent.lastingIn(request).map(({ updatedPermissions, ...approval }): Approval => (
+    { option: { optionId: `${id}:always:${approval.scope}`, name: 'Allow from now on', kind: 'allow_always', ...approval }, updatedPermissions }
+  ))
+  return [{ option: { optionId: `${id}:allow`, name: 'Allow once', kind: 'allow_once' } }, ...inMode, ...lasting]
 }
 
 /** @param question Question asked.
@@ -214,31 +243,44 @@ function questionAnswers(questions: readonly Question[], replies: readonly Quest
   return questions.map(question => ({ question, values: answerValues(question, byQuestion.get(question.id)) }))
 }
 
-/** Only a single allow or refusal is ever sent: no updated permissions, no remembered decision.
+/** What one answer sends. */
+interface Response {
+  readonly response: AgentPermissionResponse
+  /** The mode the user approved going on in. */
+  readonly modeId?: string
+}
+
+/** Nothing is sent that the option chosen does not show: a rule is the one shown, and no other input or permission changes.
  * @param agent The agent asking.
  * @param request Daemon request.
  * @param answer The user's answer.
  * @returns The daemon response.
  */
-export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, answer: Answer): AgentPermissionResponse {
+export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, answer: Answer): Response {
   const pending = pendingOf(agent, request)
   if (pending.kind === 'question') {
     if (answer.kind === 'dismiss') {
-      return { behavior: 'deny', message: questionDismissal }
+      return { response: { behavior: 'deny', message: questionDismissal } }
     }
     if (answer.kind !== 'question') {
       throw new ProviderFailure('invalid', 'The request is a question')
     }
-    return { behavior: 'allow', updatedInput: agent.answerInput(questionAnswers(pending.questions, answer.answers)) }
+    return { response: { behavior: 'allow', updatedInput: agent.answerInput(questionAnswers(pending.questions, answer.answers)) } }
   }
   const option = answer.kind === 'permission' ? pending.options.find(candidate => candidate.optionId === answer.optionId) : undefined
-  if (!option) {
+  if (!option || answer.kind !== 'permission') {
     throw new ProviderFailure('invalid', 'The answer is not one of the request options')
   }
-  if (option.kind === 'allow_once') {
-    return { behavior: 'allow' }
+  if (option.kind === 'reject_once') {
+    const note = textOf(answer.note)
+    return { response: { behavior: 'deny', ...(note === undefined ? {} : { message: note }) } }
   }
-  return request.kind === 'plan' ? { behavior: 'deny', message: planRejection } : { behavior: 'deny' }
+  const approval = approvalsOf(agent, request).find(candidate => candidate.option.optionId === option.optionId)
+  const updatedPermissions = approval?.updatedPermissions
+  return {
+    response: { behavior: 'allow', ...(updatedPermissions === undefined ? {} : { updatedPermissions: [...updatedPermissions] }) },
+    ...(option.kind === 'allow_once' && option.modeId !== undefined ? { modeId: option.modeId } : {}),
+  }
 }
 
 /** @param client Connected daemon.
@@ -259,6 +301,18 @@ function applied(client: Client, agentId: string, change: Mutation): Promise<unk
   }
 }
 
+/** What an answer touches besides the request. */
+export interface InteractionParts {
+  /** Milliseconds to wait for the daemon to confirm an answer. */
+  readonly answerTimeoutMs: number
+  /** What is remembered of answered calls. */
+  readonly notes: CallNotes
+  /** Told when an approval changed the mode. */
+  readonly options: Pick<PaseoOptions, 'announce'>
+  /** Host warning for a stop or a note that could not be kept. */
+  readonly report: (error: unknown) => void
+}
+
 /** Answers, stops and other changes for one installation's agents. */
 export class PaseoInteractions {
   /** The latest answer per request; the next one for the same request waits for it. */
@@ -267,17 +321,13 @@ export class PaseoInteractions {
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
-   * @param answerTimeoutMs How long to wait for the daemon to confirm an answer.
-   * @param notes What is remembered of answered calls.
-   * @param report Host warning for a stop or a note that could not be kept.
+   * @param parts What an answer touches besides the request.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
-    private readonly answerTimeoutMs: number,
-    private readonly notes: CallNotes,
-    private readonly report: (error: unknown) => void,
+    private readonly parts: InteractionParts,
   ) {}
 
   /** Two answers to one request are handled in turn: the first waits for the daemon's confirmation, and the later one
@@ -339,7 +389,7 @@ export class PaseoInteractions {
         await marking
       } catch (error) {
         // The turn is stopped all the same. Only a later reader would take it for a finished one.
-        this.report(error)
+        this.parts.report(error)
       }
     }, ({ outcome }) => { valueOf(outcome) })
   }
@@ -364,6 +414,19 @@ export class PaseoInteractions {
     }, ({ outcome }) => { valueOf(outcome) })
   }
 
+  /** Stops an agent that would go on with more than the user allowed.
+   * @param guard The answering request.
+   * @param agentId Agent to stop.
+   */
+  private async halt(guard: Guard<Client>, agentId: string): Promise<void> {
+    try {
+      const stopping = guard.write(client => client.cancelAgent(agentId))
+      await stopping
+    } catch (error) {
+      this.parts.report(error)
+    }
+  }
+
   /** @param guard The answering request.
    * @param native Agent asking.
    * @param requestId Its request.
@@ -378,25 +441,54 @@ export class PaseoInteractions {
     if (!request) {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
-    const response = nativeResponse(this.agent, request, answer)
-    const notedCall = this.notes.add(native.id, request, response.behavior === 'deny')
+    const { response, modeId } = nativeResponse(this.agent, request, answer)
+    const notedCall = this.parts.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
-    const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.answerTimeoutMs))
+    const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.parts.answerTimeoutMs))
     try {
       await answering
     } catch (error) {
       // The answer may have landed. It is never sent again on its own; the user decides after checking the request.
       throw new ProviderFailure('unknown-result', 'The daemon did not confirm the answer', { cause: error })
     }
-    if (notedCall === undefined) {
-      return
+    if (notedCall !== undefined) {
+      await this.keepNote(guard, native.id, notedCall)
     }
+    if (modeId !== undefined) {
+      await this.continueIn(guard, native.id, modeId, request.kind === 'plan')
+    }
+  }
+
+  /** @param guard The answering request.
+   * @param agentId Agent answered.
+   * @param callId Call with a note.
+   */
+  private async keepNote(guard: Guard<Client>, agentId: string, callId: string): Promise<void> {
     try {
-      const keeping = guard.write(client => this.notes.keep(client, native.id, notedCall))
+      const keeping = guard.write(client => this.parts.notes.keep(client, agentId, callId))
       await keeping
     } catch (error) {
       // The answer stands all the same. Only after a restart would the call read as one that failed, or say no place.
-      this.report(error)
+      this.parts.report(error)
+    }
+  }
+
+  /** The daemon picks the mode itself when it approves a plan, so the one the user chose is set right after.
+   * @param guard The answering request.
+   * @param agentId Agent approved.
+   * @param modeId Mode the user chose.
+   * @param isPlan Whether a plan was approved. The daemon's own choice then allows edits the user may have wanted to be asked about.
+   */
+  private async continueIn(guard: Guard<Client>, agentId: string, modeId: string, isPlan: boolean): Promise<void> {
+    try {
+      const setting = guard.write(client => client.setAgentMode(agentId, modeId))
+      await setting
+      this.parts.options.announce(agentId)
+    } catch (error) {
+      if (isPlan) {
+        await this.halt(guard, agentId)
+      }
+      throw new ProviderFailure('unknown-result', 'The request was approved, but its mode was not set', { cause: error })
     }
   }
 }

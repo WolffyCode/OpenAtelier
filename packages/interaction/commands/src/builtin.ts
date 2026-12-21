@@ -38,11 +38,13 @@ const TOKEN_ALIASES = new Map<string, BuiltinCommandName>(
  * Resolve typed spelling without overriding an exact scoped command name.
  * @param token - typed name without its leading slash.
  * @param descriptors - effective descriptors in the receiving Agent's catalog.
- * @returns the matching descriptor; aliases only select their first-party definition.
+ * @returns the matching descriptor by name, then by its own aliases; localized spellings only select their first-party definition.
  */
 export function resolveCommand(token: string, descriptors: readonly CommandDescriptor[]): CommandDescriptor | undefined {
   const exact = descriptors.find(descriptor => descriptor.name === token)
   if (exact !== undefined) return exact
+  const other = descriptors.find(descriptor => descriptor.aliases?.includes(token) === true)
+  if (other !== undefined) return other
   const name = TOKEN_ALIASES.get(token)
   if (name === undefined) return undefined
   return descriptors.find(descriptor => descriptor.definitionId === BUILTINS[name])

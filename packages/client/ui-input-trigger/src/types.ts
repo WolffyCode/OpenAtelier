@@ -158,6 +158,8 @@ export interface ReferenceCodec {
  * from hot state, while enter may await the source's own warmup.
  */
 export interface InputTriggerSource {
+  /** Offers what only the Host's own Agent understands, so a Session another agent runs goes without it. */
+  readonly ownAgentOnly?: true
   readonly trigger: TriggerChar
   /** Menu group label; unique per trigger — duplicate registration throws. */
   readonly name: string

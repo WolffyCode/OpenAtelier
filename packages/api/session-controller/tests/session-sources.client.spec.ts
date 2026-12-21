@@ -93,3 +93,13 @@ it('leaves the Host the calls for its own Sessions', async ({ service, mock }) =
   expect(added.calls.cancel).not.toHaveBeenCalled()
   reference.release()
 })
+
+it('has a source answer for the commands of a Session it only offers them to', ({ service }) => {
+  const added = source()
+  const remove = service.register({ ...added.session, offersCommands: id => id === own })
+  expect(service.commandsOf(own)).toBe(added.commands)
+  expect(service.commandsOf(other)).toBe(added.commands)
+  expect(service.commandsOf('third' as SessionId)).toBeUndefined()
+  remove()
+  expect(service.commandsOf(own)).toBeUndefined()
+})

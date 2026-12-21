@@ -25,7 +25,7 @@ Call `createComposerRegistry(ctx)` once per plugin and `open(binding, instance)`
 
 ## Understand the implementation
 
-Each surface browses its own model list. Selecting a model or effort updates the shared Session through its model directory; for an agent of the directory the choice is kept with the draft until its first message. A started conversation keeps its agent. The registry remembers successful choices in memory by host, runtime and connection until the plugin unloads. The editor owns submission and keyboard events. The model supplies hints and handles picker navigation.
+Each surface browses its own model list. Selecting a model or effort updates the shared Session through its model directory; for an agent of the directory the choice is kept with the draft until its first message. A started conversation keeps its agent and goes on with another model, effort or mode where the agent offers it (`runningCli`); its connection alone is listed when it cannot leave it. The commands `/model`, `/effort` and `/mode` take a value that names one row, or open the list (`commands.ts`). The registry remembers successful choices in memory by host, runtime and connection until the plugin unloads. The editor owns submission and keyboard events. The model supplies hints and handles picker navigation.
 
 ## Model Experience
 

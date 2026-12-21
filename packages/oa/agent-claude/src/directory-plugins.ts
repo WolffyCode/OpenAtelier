@@ -2,20 +2,12 @@
 import { stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { DirectoryTrust } from '@openatelier/agent-contracts/public'
-import { type Fields, fieldsOf, listOf } from './fields.ts'
-import { hooksOf, readFields, type Run, serversOf } from './settings-files.ts'
+import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, textOf } from '@openatelier/agent-directory-paseo/parsing'
 
 type Plugin = DirectoryTrust['plugins'][number]
 
 const manifestFile = '.claude-plugin/plugin.json'
 const marketplaceFile = '.claude-plugin/marketplace.json'
-
-/** @param value Untrusted JSON.
- * @returns The text, or undefined when it is none.
- */
-function textOf(value: unknown): string | undefined {
-  return typeof value === 'string' && value !== '' ? value : undefined
-}
 
 /** @param path A path.
  * @returns Whether a directory is there.
@@ -63,7 +55,7 @@ async function runsOf(root: string, listed: Fields): Promise<Run[]> {
   ]
   const runs = [
     // A manifest may give the events without the `hooks` around them, and a server file the servers without `mcpServers`.
-    ...hookFiles.flatMap(file => hooksOf('hooks' in file ? file : { hooks: file })),
+    ...hookFiles.flatMap(file => hooksOf('hooks' in file ? file.hooks : file)),
     ...serverFiles.flatMap(file => serversOf('mcpServers' in file ? file.mcpServers : file)),
   ]
   // A manifest may name the standard file as well.

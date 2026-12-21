@@ -45,7 +45,12 @@ class Conversation {
   answers = new Map()
   announced = false
   archived = false
+  unread = false
+  queue = []
+  strengthId = 'low'
   title = ''
+  /** Whether the agent has a second connection. */
+  isConnected = false
 
   /** @param store - file the conversation is kept in across a Host restart, or undefined. */
   constructor(store) {
@@ -67,9 +72,52 @@ class Conversation {
 
   entry() {
     return {
-      native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), archived: this.archived, unread: false,
-      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile'],
+      native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), archived: this.archived, unread: this.unread,
+      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile', 'configure', 'queue',
+        ...this.status === 'idle' ? [] : ['steer'], ...this.unread ? ['mark-read'] : []],
     }
+  }
+
+  /** What holds beside the rows: the settings in use, the commands and the messages that wait. */
+  state() {
+    const strengths = this.modelId === 'large' ? ['low', 'high'] : []
+    const select = (id, currentValue, values) =>
+      ({ id, name: id, description: '', category: id, type: 'select', currentValue, options: values.map(value => ({ value, name: value, description: '' })) })
+    return {
+      turn: this.running(), commands, queue: this.queue, usage: { used: 24_000, size: 200_000 },
+      config: [
+        select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
+        select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
+        ...strengths.length === 0 ? [] : [select('thought_level', this.strengthId, strengths)],
+      ],
+    }
+  }
+
+  configure({ configId, value }) {
+    if (configId === 'mode') this.modeId = value
+    if (configId === 'supplier') Object.assign(this, { supplierId: value, modelId: value === 'relay' ? 'far' : 'large' })
+    if (configId === 'model') this.modelId = value
+    if (configId === 'thought_level') this.strengthId = value
+    this.setStatus(this.status)
+    this.emit({ kind: 'state', state: { config: this.state().config } })
+    return this.state().config
+  }
+
+  setQueue(queue) {
+    this.queue = queue
+    this.emit({ kind: 'state', state: { queue } })
+  }
+
+  /** Put a message in the conversation; `steered` joins the turn that runs. */
+  take({ messageId, prompt }, steered) {
+    this.stopped = false
+    this.emit({ kind: 'state', state: { queueHeld: false } })
+    if (!steered) this.turn += 1
+    this.put(`${messageId}-user`, {
+      kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId, content: prompt[0], ...steered ? { steered: true } : {} },
+    })
+    if (steered) void this.write(`${messageId}-answer`, 'agent_message_chunk', `Taken along: ${prompt[0].text}.`)
+    else void this.run(prompt[0].text)
   }
 
   setStatus(status) {
@@ -198,6 +246,40 @@ class Conversation {
       this.settle(`${id}-tool`, call, { status: 'completed' })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note is replaced.')
     },
+    compact: async (id) => {
+      const row = more => ({ kind: 'update', update: { sessionUpdate: 'compaction_update', compactionId: id, trigger: 'manual', ...more } })
+      this.put(`${id}-compact`, row({ status: 'in_progress' }))
+      await delay(400)
+      this.put(`${id}-compact`, row({ status: 'completed', tokensBefore: 120_000, tokensAfter: 18_000, summary: 'The note says card.' }))
+      await delay(20)
+    },
+    // A command that can be allowed from now on.
+    lasting: async (id) => {
+      const detail = { kind: 'exec', command: 'npm test', cwd: this.cwd }
+      const { optionId } = await this.ask({
+        kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`, detail,
+        options: [
+          { optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' },
+          { optionId: 'session', name: 'Always', kind: 'allow_always', scope: 'session', rule: 'Bash(npm test)' },
+          { optionId: 'project', name: 'Always', kind: 'allow_always', scope: 'project', rule: 'Bash(npm test:*)' },
+          { optionId: 'user', name: 'Always', kind: 'allow_always', scope: 'user', rule: 'Bash', wholeTools: ['Bash'] },
+          { optionId: 'no', name: 'No', kind: 'reject_once' },
+        ],
+      })
+      await this.write(`${id}-after`, 'agent_message_chunk', `Decided: ${optionId}.`)
+    },
+    plan: async (id) => {
+      const steps = Array.from({ length: 12 }, (_, index) => `${String(index + 1)}. Step ${String(index + 1)} of the plan`)
+      const { optionId, note = 'nothing' } = await this.ask({
+        kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`, detail: { kind: 'plan', markdown: `## Change the note\n\n${steps.join('\n')}` },
+        options: [
+          { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' }, { optionId: 'ask', name: 'Ask', kind: 'allow_once', modeId: 'ask' },
+          { optionId: 'no', name: 'No', kind: 'reject_once' },
+        ],
+      })
+      if (optionId === 'edits') this.configure({ configId: 'mode', value: 'edits' })
+      await this.write(`${id}-after`, 'agent_message_chunk', optionId === 'no' ? `To change: ${note}.` : 'The plan is carried out.')
+    },
     edit: async (id) => {
       const call = {
         sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Edit', kind: 'edit',
@@ -216,6 +298,7 @@ class Conversation {
       await this.write(`${id}-text`, 'agent_message_chunk', 'Still working on it')
       await new Promise((resolve) => { this.stop = resolve })
       this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
+      this.stopped = true
     },
   }
 
@@ -224,34 +307,58 @@ class Conversation {
     this.emit({ kind: 'state', state: { turn: this.running() } })
     const script = Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
     await this.scripts[script](`t${String(this.turn)}`)
+    this.unread = true
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
     this.save()
+    const [next, ...others] = this.queue
+    if (next === undefined) return
+    if (this.stopped) {
+      this.emit({ kind: 'state', state: { queueHeld: true } })
+      return
+    }
+    this.setQueue(others)
+    this.take(next, false)
   }
 }
 
+const commands = [
+  { name: 'clear', aliases: ['new'], description: 'Start a new conversation', kind: 'command', runner: 'app', action: 'new-session' },
+  { name: 'context', aliases: [], description: 'Show what fills the context', kind: 'command', runner: 'agent' },
+  { name: 'effort', aliases: [], description: 'Set how much the model thinks', input: { hint: '<level>' }, kind: 'command', runner: 'app', action: 'effort' },
+  { name: 'export', aliases: [], description: 'Nobody carries this out', kind: 'command', runner: 'app', action: 'export' },
+  { name: 'model', aliases: [], description: 'Choose the model', input: { hint: '<model>' }, kind: 'command', runner: 'app', action: 'model' },
+  { name: 'plan', aliases: [], description: 'Plan first', input: { hint: '[what]' }, kind: 'command', runner: 'app', action: 'plan' },
+  { name: 'rename', aliases: [], description: 'Rename this conversation', input: { hint: '[name]' }, kind: 'command', runner: 'app', action: 'rename' },
+  { name: 'review', aliases: [], description: 'Review the changes', input: { hint: '[what]' }, kind: 'skill', runner: 'agent' },
+]
+
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `connected` gives the agent a second connection; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
   const isPaged = config?.paged === true
   const conversation = new Conversation(config?.store)
+  conversation.isConnected = config?.connected === true
   const lost = new Set()
   const agent = {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
     suppliers: [{
       id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large',
-      models: [{ id: 'large', label: 'Large', description: '', strengths: [] }, { id: 'small', label: 'Small', description: '', strengths: [] }],
-    }],
-    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }], defaults: { modeId: 'ask' }, inputs: { prompt: {}, mcp: {}, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow'],
+      models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] }],
+    }, ...conversation.isConnected ? [{
+      id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
+    }] : []],
+    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
     key, instance, agentIds: [agentId], presentation: 'public',
     refresh: () => Promise.resolve(),
+    commands: () => Promise.resolve(commands),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
-      trusted: [], unreadable: ['.fixture/broken.json'],
+      trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }], unreadable: ['.fixture/broken.json'],
       runs: [
         { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
         { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper' },
@@ -269,6 +376,7 @@ export function apply(ctx, config) {
     },
     mutate: (_native, command) => {
       if (command.kind === 'rename') conversation.title = command.title
+      if (command.kind === 'mark-read') conversation.unread = false
       if (command.kind === 'archive' || command.kind === 'unarchive') conversation.archived = command.kind === 'archive'
       conversation.setStatus(conversation.status)
       return Promise.resolve()
@@ -276,7 +384,7 @@ export function apply(ctx, config) {
     channel: {
       follow: (_native, _from, signal) => conversation.frames.read(signal, [{
         cursor: String(conversation.cursor), kind: 'baseline',
-        page: { state: { turn: conversation.running() }, pending: conversation.pending, ...conversation.window(isPaged) },
+        page: { state: conversation.state(), pending: conversation.pending, ...conversation.window(isPaged) },
       }]),
       earlier: (_native, before) => {
         const at = conversation.rows.findIndex(row => row.id === before)
@@ -294,15 +402,25 @@ export function apply(ctx, config) {
           lost.add(messageId)
           return Promise.resolve({ operationId: input.operationId, messageId, status: 'unknown' })
         }
-        conversation.turn += 1
         if (conversation.title === '') conversation.title = 'Scripted agent'
-        conversation.put(`t${String(conversation.turn)}-user`, {
-          kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId, content: input.prompt[0] },
-        })
-        void conversation.run(input.prompt[0].text)
+        conversation.unread = false
+        const message = { messageId, prompt: input.prompt, queuedAt: Date.now() }
+        if (conversation.status !== 'idle' && input.whenBusy === 'queue') conversation.setQueue([...conversation.queue, message])
+        else conversation.take(message, conversation.status !== 'idle')
         return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted' })
       },
       respond: (_native, requestId, answer) => { conversation.answer(requestId, answer); return Promise.resolve() },
+      configure: (_native, change) => Promise.resolve(conversation.configure(change)),
+      withdraw: (_native, messageId) => {
+        conversation.setQueue(conversation.queue.filter(message => message.messageId !== messageId))
+        return Promise.resolve()
+      },
+      promote: (_native, messageId) => {
+        const message = conversation.queue.find(candidate => candidate.messageId === messageId)
+        conversation.setQueue(conversation.queue.filter(candidate => candidate !== message))
+        conversation.take(message, conversation.status !== 'idle')
+        return Promise.resolve()
+      },
       cancel: () => { conversation.stop?.(); return Promise.resolve() },
     },
   }

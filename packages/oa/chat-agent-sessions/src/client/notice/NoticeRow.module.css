@@ -20,3 +20,15 @@
 .row[data-agent-notice='error'] .title { color: var(--dsw-alias-state-error-primary); }
 
 .description { margin-left: 6px; }
+
+.detail > summary {
+  width: fit-content;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.detail > div {
+  max-height: 320px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}

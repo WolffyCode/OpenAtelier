@@ -1,11 +1,11 @@
 /** The agent's open requests on the approval card and the question panel DSH shows for its own. */
 import type { Context } from '@deepseek-ai/cordis'
-import type { ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
+import type { ApprovalChoice, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
-import type { Answer, Detail, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, Answer, Detail, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
 import type { PendingSink } from './source.ts'
 import { diffsOf } from './transcript/tool-call.ts'
@@ -22,10 +22,12 @@ export interface Asker {
   readonly directory: string
   /** The agent's name in the interface. */
   readonly agent: string
+  /** The modes it runs in. */
+  readonly modes: AgentEntry['modes']
 }
 
 /** What the card shows of a request. */
-type Subject = Pick<ApprovalPresentationRequest, 'command' | 'location' | 'changes' | 'description'>
+type Subject = Pick<ApprovalPresentationRequest, 'command' | 'location' | 'changes' | 'description' | 'document' | 'allowLabel' | 'noteLabel'>
 
 /** Where a command runs, or that the agent may have left the directory the conversation started in. */
 function describeDirectory(
@@ -78,12 +80,37 @@ function subjectOf(
     case 'fetch': return { description: detail.url }
     case 'task': return { description: detail.description }
     case 'files': return describeChanges(detail.changes, translate)
-    case 'plan': return { description: detail.markdown }
+    case 'plan': return { document: detail.markdown, allowLabel: translate('permission.startPlan'), noteLabel: translate('permission.planNote') }
     case 'call': return {
       description: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, command: detail.input,
     }
     case 'other': return { description: detail.description }
   }
+}
+
+/** What a lasting approval lets through: its rule, and in words when that is everything a tool can do. */
+function reachOf({ rule, wholeTools = [] }: Extract<PermissionRequest['options'][number], { kind: 'allow_always' }>, translate: Translate): string {
+  if (wholeTools.length === 0) return rule
+  const tools = wholeTools.join(', ')
+  const reach = translate('permission.wholeTools', { tools })
+  return rule === tools ? reach : `${reach}\n${rule}`
+}
+
+/** How the user may allow a request: this once, in another mode, or from now on with exactly what that lets through. */
+function choicesOf({ options, detail }: PermissionRequest, asker: Asker, translate: Translate): readonly ApprovalChoice[] {
+  return options.flatMap((option): ApprovalChoice[] => {
+    switch (option.kind) {
+      case 'reject_once': return []
+      case 'allow_always': return [{ id: option.optionId, label: translate(`permission.always.${option.scope}`), detail: reachOf(option, translate) }]
+      case 'allow_once': {
+        if (option.modeId === undefined) return [{ id: option.optionId, label: translate('permission.once') }]
+        const mode = asker.modes.find(candidate => candidate.id === option.modeId)
+        const name = mode?.label ?? option.modeId
+        // Every way to go ahead with a plan names a mode, so the name is enough.
+        return [{ id: option.optionId, label: detail.kind === 'plan' ? name : translate('permission.continueIn', { mode: name }) }]
+      }
+    }
+  })
 }
 
 function optionOf(request: PermissionRequest, kind: 'allow_once' | 'reject_once'): string {
@@ -164,13 +191,20 @@ export class AgentRequests {
   private async ask(session: SessionId, request: Pending, signal: AbortSignal): Promise<Answer> {
     switch (request.kind) {
       case 'permission': {
-        const { description, ...subject } = subjectOf(request, this.askerOf(session), this.translate)
-        const explained = [request.unclear, description].filter(line => line !== undefined).join('\n')
-        const decision = await this.ctx.approvalRequests.ask(session, {
+        const asker = this.askerOf(session)
+        const { description, ...subject } = subjectOf(request, asker, this.translate)
+        const choices = choicesOf(request, asker, this.translate)
+        const { reason, outsideSandbox, unclear } = request
+        const explained = [
+          reason === undefined ? undefined : this.translate('permission.reason', { reason }),
+          outsideSandbox === true ? this.translate('permission.outsideSandbox') : undefined, unclear, description,
+        ].filter(line => line !== undefined).join('\n')
+        const { decision, choiceId, note } = await this.ctx.approvalRequests.ask(session, {
           toolName: request.detail.kind, reason: this.translate(`permission.${request.detail.kind}`), signal, ...subject,
-          ...explained === '' ? {} : { description: explained }, ...request.unclear === undefined ? {} : { rejectOnly: true },
+          ...explained === '' ? {} : { description: explained }, ...choices.length > 0 ? { choices } : { rejectOnly: true },
         })
-        return { kind: 'permission', optionId: optionOf(request, decision === 'allowed-once' ? 'allow_once' : 'reject_once') }
+        if (decision === 'allowed-once') return { kind: 'permission', optionId: choiceId ?? optionOf(request, 'allow_once') }
+        return { kind: 'permission', optionId: optionOf(request, 'reject_once'), ...note === undefined ? {} : { note } }
       }
       case 'question':
         try {

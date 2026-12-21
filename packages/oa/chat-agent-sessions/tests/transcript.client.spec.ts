@@ -10,6 +10,7 @@ const request = brandString<SessionRequestId>('request')
 const context: TranscriptContext = {
   model: { provider: 'supplier', model: 'model' }, now: () => 1000,
   words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
+  compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
   requestOf: message => message === 'sent-here' ? request : undefined,
 }
 const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
@@ -149,6 +150,20 @@ describe('a live change', () => {
     expect(conversation.state({ queue: [] })).toEqual([])
     expect(told(conversation.state({ turn: null }))).toEqual(['3 assistant/message', 'end', '4 step/end', '5 turn/end'])
     expect(conversation.state({ turn: null })).toEqual([])
+  })
+
+  it('tells a compaction in one row that changes as it goes', () => {
+    const conversation = transcript()
+    conversation.open(page([user('go'), text('done')]))
+    const compaction = (more: object) =>
+      update('compact', { sessionUpdate: 'compaction_update', compactionId: 'c', status: 'in_progress', ...more })
+    expect(conversation.upsert(compaction({}))).toMatchObject([{ event: { type: 'oa-agent/notice', ignorable: true, data: { title: 'compacting' } } }])
+    expect(conversation.upsert(compaction({ status: 'completed', tokensBefore: 9, tokensAfter: 2, summary: 'kept' }))).toMatchObject([
+      { event: { type: 'oa-agent/notice-change', data: { id: 'compact', title: 'compacted', description: '9>2', detail: 'kept' } } },
+    ])
+    expect(conversation.upsert(compaction({ status: 'failed', error: 'no room' }))).toMatchObject([
+      { event: { data: { severity: 'error', title: 'failed', description: 'no room' } } },
+    ])
   })
 
   it('ends a failed turn with its message, and a stopped one as stopped by the user', () => {

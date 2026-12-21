@@ -12,7 +12,7 @@ import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deeps
 import { SessionSeq, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
-import { NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
+import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
 
 /** What a live change adds to the window; undefined asks for the whole window again. */
@@ -26,6 +26,18 @@ export interface TranscriptWindow {
   readonly assistantStream: SessionAssistantStreamBaseline
 }
 
+type Compaction = Extract<PublicUpdate, { sessionUpdate: 'compaction_update' }>
+
+/** What is said of the agent replacing the conversation so far by a summary. */
+export interface CompactionWords {
+  readonly running: string
+  readonly done: string
+  readonly stopped: string
+  readonly failed: string
+  /** How much smaller the context became, or empty when the agent does not say. */
+  sizes(before: number | undefined, after: number | undefined): string
+}
+
 /** Facts of the conversation the rows do not carry. */
 export interface TranscriptContext {
   /** Model shown with a reply. */
@@ -34,6 +46,7 @@ export interface TranscriptContext {
   requestOf(message: MessageId): SessionRequestId | undefined
   now(): number
   readonly words: ToolWords
+  readonly compaction: CompactionWords
 }
 
 /** First seq and first turn number of a window. */
@@ -73,7 +86,8 @@ const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 
 /** Text a prompt block puts into the user's message. */
-function promptText(block: PromptBlock): string {
+/** @returns the text a block of a message reads as. */
+export function promptText(block: PromptBlock): string {
   switch (block.type) {
     case 'text': return block.text
     case 'resource_link': return `@${block.name}`
@@ -213,9 +227,10 @@ export class RowTranscript {
       case 'model_retry':
         return this.applyNotice(row, { severity: 'warning', title: update.reason, description: '' })
       case 'plan':
-      case 'compaction_update':
-        // The plan reaches the interface as Session state; compactions are not told yet.
+        // The plan reaches the interface as Session state.
         return true
+      case 'compaction_update':
+        return this.applyCompaction(row, update)
     }
   }
 
@@ -276,11 +291,23 @@ export class RowTranscript {
   private applyNotice(row: Row, notice: Omit<AgentNotice, 'id'>): boolean {
     const material = JSON.stringify(notice)
     const known = this.settled.get(row.id)
-    if (known !== undefined) return known === material
+    if (known === material) return true
     this.settled.set(row.id, material)
     const told: AgentNotice = { id: row.id, ...notice }
-    this.push(NOTICE_EVENT, told, { ignorable: true })
+    this.push(known === undefined ? NOTICE_EVENT : NOTICE_CHANGE_EVENT, told, { ignorable: true })
     return true
+  }
+
+  private applyCompaction(row: Row, { status, tokensBefore, tokensAfter, summary, error }: Compaction): boolean {
+    const { compaction } = this.context
+    const say = (severity: AgentNotice['severity'], title: string, description = ''): boolean =>
+      this.applyNotice(row, { severity, title, description, ...summary === undefined ? {} : { detail: summary } })
+    switch (status) {
+      case 'in_progress': return this.applyNotice(row, { severity: 'info', title: compaction.running, description: '', isOngoing: true })
+      case 'completed': return say('info', compaction.done, compaction.sizes(tokensBefore, tokensAfter))
+      case 'cancelled': return say('info', compaction.stopped)
+      case 'failed': return say('error', compaction.failed, error)
+    }
   }
 
   private applyTool(row: Row, update: ToolRow): boolean {

@@ -51,12 +51,13 @@ const remoteCall = () => vi.fn<(...args: unknown[]) => unknown>()
 export function scopeWith(services: Readonly<Record<string, unknown>>) {
   const conversation = {
     follow: vi.fn<(ref: unknown, from: unknown, signal: AbortSignal) => unknown>(),
-    earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(),
+    earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(), configure: remoteCall(),
+    withdraw: vi.fn(() => succeeded(undefined)), promote: vi.fn(() => succeeded(undefined)),
     respond: vi.fn(() => succeeded(undefined)), cancel: vi.fn(() => succeeded(undefined)),
   }
   const done = () => vi.fn(() => succeeded(undefined))
-  const index = { rename: done(), archive: done(), unarchive: done() }
-  const catalog = { trust: remoteCall(), trustDirectory: vi.fn((_query: DirectoryQuery) => succeeded(undefined)) }
+  const index = { rename: done(), archive: done(), unarchive: done(), markRead: done() }
+  const catalog = { trust: remoteCall(), commands: remoteCall(), trustDirectory: vi.fn((_query: DirectoryQuery) => succeeded(undefined)) }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index, oaAgentCatalog: catalog } as never)

@@ -171,7 +171,7 @@ export type Mutation = {
 } | {
     kind: 'archive' | 'unarchive' | 'mark-read';
 };
-export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'unreadable'> {
+export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
     readonly trusted: readonly string[];
 }
 export interface AgentProvider {
@@ -263,6 +263,7 @@ export interface ModelEntry extends Choice {
 }
 export interface ModeEntry extends Choice {
     readonly unattended: boolean;
+    readonly planning?: true;
 }
 export interface SupplierEntry {
     readonly id: SupplierId;
@@ -366,7 +367,7 @@ export type ConfigOption = {
     readonly id: string;
     readonly name: string;
     readonly description: string;
-    readonly category?: 'mode' | 'model' | 'thought_level' | 'speed' | 'supplier' | 'fallback_model' | 'main_agent';
+    readonly category?: 'mode' | 'model' | 'thought_level' | 'speed' | 'planning' | 'supplier' | 'fallback_model' | 'main_agent';
 } & ({
     readonly type: 'select';
     readonly currentValue: string;
@@ -384,7 +385,7 @@ export interface OptionsQuery extends CatalogQuery {
     readonly supplierId?: SupplierId;
     readonly modelId?: string;
 }
-export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'model' | 'mode' | 'plan' | 'add-directory' | 'plugins' | 'skills' | 'memory' | 'tasks' | 'export' | 'diff';
+export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'rename' | 'model' | 'effort' | 'speed' | 'mode' | 'plan' | 'add-directory' | 'plugins' | 'skills' | 'memory' | 'tasks' | 'export' | 'diff';
 export type Command = {
     readonly name: string;
     readonly aliases: readonly string[];
@@ -423,6 +424,10 @@ export interface DirectoryTrust {
     readonly plugins: readonly {
         readonly name: string;
         readonly readable: boolean;
+    }[];
+    readonly widens: readonly {
+        readonly name: string;
+        readonly value: string;
     }[];
     readonly unreadable: readonly string[];
 }
@@ -582,6 +587,7 @@ export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
     readonly kind: 'allow_always';
     readonly scope: 'session' | 'project' | 'user';
     readonly rule: string;
+    readonly wholeTools?: readonly string[];
 } | {
     readonly kind: 'reject_once';
 });
@@ -602,6 +608,8 @@ export type Pending = {
     detail: Detail;
     unclear?: string;
     directoryUnknown?: true;
+    reason?: string;
+    outsideSandbox?: true;
     options: readonly DecisionOption[];
 } | {
     kind: 'question';
@@ -741,6 +749,7 @@ export interface SessionState {
     readonly config?: readonly ConfigOption[];
     readonly commands?: readonly Command[];
     readonly queue?: readonly QueuedMessage[];
+    readonly queueHeld?: boolean;
     readonly usage?: Usage;
     readonly tasks?: readonly Task[];
     readonly plugins?: readonly SessionPlugin[];
