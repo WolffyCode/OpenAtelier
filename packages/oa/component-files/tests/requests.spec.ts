@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isTestRun } from '../src/host/test-run.ts'
 import FileChangesService from '../src/index.ts'
 
@@ -14,11 +14,14 @@ beforeEach(async () => {
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'oa-requests-')))
   writeFileSync(join(folder, 'a'), 'a')
   mkdirSync(join(folder, 'sub'))
+  mkdirSync(join(folder, 'data', 'inside'), { recursive: true })
+  vi.stubEnv('OA_DATA_ROOT', join(folder, 'data'))
   ctx = new Context()
   await ctx.plugin(FileChangesService, { trashFolder: join(folder, 'trash') })
 })
 afterEach(async () => {
   await ctx.fiber.dispose()
+  vi.unstubAllEnvs()
   rmSync(folder, { recursive: true, force: true })
 })
 
@@ -49,11 +52,14 @@ it('refuses each request that is not in its form, before anything is done', asyn
   expect(await call('transfer', move)).toMatchObject([{ type: 'done', name: 'a' }])
 })
 
-it('moves nothing that must stay, whatever the mode is called', async () => {
-  const home = { root: join(homedir(), '..'), path: homedir().split('/').at(-1) ?? '' }
-  const request = { mode: 'move', source: home, folder: at(''), name: 'house', onTaken: { type: 'fail' } }
-  expect(await call('transfer', request)).toBe('file-change/protected')
-  expect(await call('transfer', { ...request, mode: 'MOVE' })).toBe('gateway/bad-request')
+it('moves nothing that must stay, whatever the mode is called, and says that first', async () => {
+  // Into itself as well: that it must stay is what the user is told.
+  for (const into of ['sub', 'data/inside']) {
+    const request = { mode: 'move', source: at('data'), folder: at(into), name: 'data', onTaken: { type: 'fail' } }
+    expect(await call('transfer', request)).toBe('file-change/protected')
+    expect(await call('transfer', { ...request, mode: 'MOVE' })).toBe('gateway/bad-request')
+  }
+  expect(existsSync(join(folder, 'data', 'inside'))).toBe(true)
 })
 
 it('takes the application for a test where the runner says so, or its data is among temporary files', () => {

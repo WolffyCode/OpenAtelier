@@ -194,8 +194,8 @@ export class FileChanges {
     const folder = await folderToChange(folderPlace)
     const info = await lstat(source.path)
     await assertMarked(source.path, sourcePlace.expected)
-    if (await isAmong(source.path, await placeAndHolders(folder))) throw failure('file-change/into-itself', source.path)
     if (mode !== 'copy' && await isAmong(source.path, await this.protectedPlaces())) throw failure('file-change/protected', source.path)
+    if (await isAmong(source.path, await placeAndHolders(folder))) throw failure('file-change/into-itself', source.path)
     return { mode, source, info, folder, name, onTaken }
   }
 
