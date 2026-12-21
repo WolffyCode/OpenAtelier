@@ -3,22 +3,26 @@
  *
  * Observed with Codex 0.177.4 driven through its app server: it reads `.codex/` in every directory from the project
  * root down to the Session's directory, the project root being the nearest one above that holds a root marker (`.git`
- * by default), or only the Session's directory without one. In a project it does not trust, it still:
+ * by default), or only the Session's directory without one. Each start tells Codex the directory is trusted (the
+ * agent's `launchArguments`), and then it:
  * - starts the MCP servers of those folders, each with a minimal environment plus the variables its `env_vars` names
  *   from Codex's own; `bearer_token_env_var` and `env_http_headers` send such a variable to the server's address, and a
  *   `$name` in `env` is not expanded;
  * - gives every command the variables of `shell_environment_policy.set` (a `ZDOTDIR` there made each command run the
  *   directory's `.zshenv`), and lets its other rules replace the user's (`exclude` did), which decide which of Codex's
  *   variables reach a command;
- * - takes `sandbox_workspace_write.writable_roots` and `network_access` into the Session's sandbox.
- * Codex ignores `notify`, `model_provider`, `model_providers`, `otel`, `profile` and `profiles` in a project, saying so,
- * and the daemon sets the sandbox and the approval policy itself, so these are not listed. Hooks run only where the
- * user trusted each one in Codex's own configuration; they are listed all the same.
+ * - takes `sandbox_workspace_write.writable_roots` and `network_access` into the Session's sandbox;
+ * - follows the rules of `.codex/rules/*.rules`, where `decision="allow"` let a command that asked to leave the sandbox
+ *   run outside it without asking.
+ * Codex ignores `notify`, `model_provider`, `model_providers`, `otel`, `profile` and `profiles` in a project, trusted
+ * or not, saying so, and the daemon sets the sandbox and the approval policy itself, so these are not listed. Hooks run
+ * only where the user trusted each one in Codex's own configuration; they are listed all the same.
  *
- * Codex's own trust of a project is not taken: Codex marks the whole git root as trusted in the user's configuration the
- * first time a Session that may write starts there, so it would trust every other directory of the repository too.
+ * Codex's own trust of a project is not taken: untold, Codex marks the whole git root as trusted in the user's
+ * configuration the first time a Session that may write starts there, so it would trust every other directory of the
+ * repository too.
  */
-import { stat } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
@@ -33,6 +37,8 @@ type Widening = DirectoryReport['widens'][number]
 const settingsFolder = '.codex'
 const configFile = 'config.toml'
 const hooksFile = 'hooks.json'
+const rulesFolder = 'rules'
+const rulesExtension = '.rules'
 const defaultRootMarkers = ['.git']
 const listSeparator = ', '
 /** Rules of `shell_environment_policy` besides `set` that decide which of Codex's variables reach a command. */
@@ -116,6 +122,30 @@ function widensOf(settings: Fields): Widening[] {
   return [...widens, ...forwardersOf(settings)]
 }
 
+/** @param layer A directory whose `.codex` Codex reads.
+ * @param unreadable Where files that cannot be read are named.
+ * @returns Each rules file there, with its rules, which may let commands run outside the sandbox without asking.
+ */
+async function rulesIn(layer: string, unreadable: string[]): Promise<Widening[]> {
+  const folder = join(layer, settingsFolder, rulesFolder)
+  const names = await readdir(folder).catch((error: unknown) => {
+    // A folder that is not there holds no rules; any other failure leaves them unknown.
+    const isMissing = error instanceof Error && 'code' in error && error.code === 'ENOENT'
+    if (!isMissing) unreadable.push(folder)
+    return []
+  })
+  const widens: Widening[] = []
+  for (const name of names.filter(file => file.endsWith(rulesExtension)).sort()) {
+    const file = join(folder, name)
+    const rules = await readFile(file, 'utf8').catch(() => {
+      unreadable.push(file)
+      return undefined
+    })
+    if (rules !== undefined) widens.push({ name: file, value: withoutKeys(rules.trim()) })
+  }
+  return widens
+}
+
 /** What a project's settings take from Codex's environment and hand on, in a Session whose Codex home keeps to the
  * default root marker, as a connection's does.
  * @param directory Real path of the Session's directory.
@@ -165,7 +195,7 @@ export async function inspectDirectory(directory: string, userConfig: string): P
     const project = await readable(join(layer, settingsFolder, configFile), parse)
     const hooks = await readable(join(layer, settingsFolder, hooksFile))
     runs.push(...serversOf(project.mcp_servers), ...hooksOf(project.hooks), ...hooksOf(hooks.hooks))
-    widens.push(...widensOf(project))
+    widens.push(...widensOf(project), ...await rulesIn(layer, unreadable))
     // A plugin brings what its own files say, which are not read here.
     const enabled = Object.entries(fieldsOf(project.plugins)).filter(([, plugin]) => fieldsOf(plugin).enabled !== false)
     plugins.push(...enabled.map(([name]) => ({ name, readable: false })))

@@ -109,3 +109,14 @@ test('settings of the project that widen the sandbox or the environment are list
   write(join(repo, '.codex', 'config.toml'), '[sandbox_workspace_write]\nnetwork_access = false\nwritable_roots = []\n')
   assert.deepEqual((await inspectDirectory(repo, userConfig)).widens, [])
 })
+
+test('rules files of the project are listed, since an allowing rule lets a command leave the sandbox without asking', async () => {
+  const repo = join(root, 'repo')
+  mkdirSync(join(repo, '.git'), { recursive: true })
+  const allow = 'prefix_rule(pattern = ["touch"], decision = "allow")\n'
+  write(join(repo, '.codex', 'rules', 'default.rules'), allow)
+  write(join(repo, '.codex', 'rules', 'notes.txt'), 'not read by Codex')
+  assert.deepEqual((await inspectDirectory(repo, userConfig)).widens, [
+    { name: join(repo, '.codex', 'rules', 'default.rules'), value: allow.trim() },
+  ])
+})

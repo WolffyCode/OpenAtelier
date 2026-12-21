@@ -27,6 +27,8 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
   const relayKey = `relay-${randomBytes(8).toString('hex')}`
   const fake = await fakeResponses([key, relayKey])
   prepareCodex(run, fake.port)
+  const userConfigFile = join(paths.codex, 'config.toml')
+  const userConfig = readFileSync(userConfigFile)
   // The project brings an MCP server of its own, which Codex 0.177.4 starts even in a project it does not trust.
   const mcpMark = join(paths.marks, 'mcp')
   mkdirSync(join(paths.work, '.codex'))
@@ -186,8 +188,8 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     await viaRelay.close()
     const onRelay = fake.seen.slice(asked)
     assert.ok(onRelay.every(request => request.key === relayKey && request.model === relayModel.modelId), JSON.stringify(onRelay))
-    // 12. Codex records the whole git root of a Session's directory as trusted in its own configuration. Another
-    // directory of that repository still asks, since only the user's trust in OpenAtelier counts.
+    // 12. Codex would record the whole git root of a Session's directory as trusted in the user's own configuration.
+    // Told the directory is trusted, it writes nothing there; another directory of the repository still asks.
     const repo = join(run.root, 'repo')
     for (const path of [join(repo, '.git'), join(repo, 'one'), join(repo, 'two')]) mkdirSync(path, { recursive: true })
     await again.trustDirectory({ hostId, cwd: join(repo, 'one') }, signal)
@@ -196,8 +198,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     await again.send(inOne, prompt('SAY one'), signal)
     await until(() => one.reply() === 'one', replyMs, 'the reply in one directory')
     await one.close()
-    const userConfig = readFileSync(join(paths.codex, 'config.toml'), 'utf8')
-    assert.ok(userConfig.includes(`[projects."${repo}"]`), 'Codex wrote its own trust of the whole repository')
+    assert.ok(readFileSync(userConfigFile).equals(userConfig), 'the Codex configuration of the user is as it was')
     await assert.rejects(again.create({ operationId: operation('two'), hostId, agentId, cwd: join(repo, 'two'), ...model }, signal), /trust/iu)
     const files = readdirSync(run.root, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
     const leaks = files.filter(file => readFileSync(join(file.parentPath, file.name)).includes(relayKey))
