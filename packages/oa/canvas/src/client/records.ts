@@ -175,6 +175,10 @@ export class CanvasRecords {
   private readonly canvases = new TableMirror<CanvasRecord>()
   private readonly cards = new TableMirror<CardRecord>()
   private readonly components = new TableMirror<ComponentRecord>()
+  private groupedTabs: {
+    readonly view: ReadonlyMap<string, ComponentRecord>
+    readonly byCard: ReadonlyMap<string, readonly ComponentRecord[]>
+  } | undefined
   private readonly listeners = new Set<() => void>()
   private snapshot: CanvasRecordsView = { canvases: new Map(), cards: new Map(), components: new Map() }
   private nextBatch = 0
@@ -410,6 +414,14 @@ export class CanvasRecords {
     return shown === undefined ? change : { type: 'card-patch', id: change.value.id, fields: cardPatchOf(shown, change.value) }
   }
 
+  /** A write settles change by change. Only a change to the component view invalidates the card index. */
+  private tabsByCard(view: ReadonlyMap<string, ComponentRecord>): ReadonlyMap<string, readonly ComponentRecord[]> {
+    if (this.groupedTabs?.view !== view) {
+      this.groupedTabs = { view, byCard: Map.groupBy(view.values(), component => component.cardId) }
+    }
+    return this.groupedTabs.byCard
+  }
+
   private shownRecords(): StoredRecords {
     const canvases = this.canvases.current()
     const cards = this.cards.current()
@@ -419,7 +431,7 @@ export class CanvasRecords {
       canvases: () => [...canvases.values()],
       card: id => cards.get(id),
       component: id => components.get(id),
-      componentsOf: cardId => [...components.values()].filter(component => component.cardId === cardId),
+      componentsOf: cardId => this.tabsByCard(components).get(cardId) ?? [],
     }
   }
 

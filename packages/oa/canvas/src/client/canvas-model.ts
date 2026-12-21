@@ -1623,7 +1623,6 @@ export class CanvasModel implements CanvasService {
     const keepsCard = this.hasPlaceholders(component.cardId)
     const wasFocused = this.focused.getSnapshot()?.componentId === component.id
     const written = this.write([{ type: 'close-tab', id: component.id, keepsCard }])
-    this.focusRequests.delete(component.id)
     // The focus stays in the card, on the tab it shows now; reconcile already let go of the closed one.
     const card = this.cardRecord(component.cardId)
     const shown = card === undefined ? undefined : this.shownTabOf(card)
@@ -1658,6 +1657,15 @@ export class CanvasModel implements CanvasService {
     const maximized = this.maximized.getSnapshot()
     if (maximized !== undefined && this.openCard(maximized) === undefined) this.restore()
     this.dropGoneCandidates()
+    this.dropGoneFocusRequests()
+  }
+
+  /** A merge or a close in another window can remove a tab without going through closeComponent. */
+  private dropGoneFocusRequests(): void {
+    const { components } = this.stored
+    for (const id of this.focusRequests.keys()) {
+      if (!components.has(id) && !this.placeholders.has(id)) this.focusRequests.delete(id)
+    }
   }
 
   /**
@@ -1814,6 +1822,7 @@ export class CanvasModel implements CanvasService {
 
   private dropPlaceholder(placeholder: Placeholder): void {
     this.placeholders.delete(placeholder.id)
+    this.focusRequests.delete(placeholder.id)
     this.failedStarts.delete(placeholder.id)
     this.startsAwaitingHost.delete(placeholder.id)
     if (this.placeholderSelection.get(placeholder.cardId) === placeholder.id) this.placeholderSelection.delete(placeholder.cardId)
