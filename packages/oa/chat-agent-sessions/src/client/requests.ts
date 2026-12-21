@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
-import type { AgentEntry, Answer, Detail, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, Answer, Detail, FailureCode, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
 import type { PendingSink } from './source.ts'
 import { diffsOf } from './transcript/tool-call.ts'
@@ -194,6 +194,31 @@ export class AgentRequests {
     const answer = await this.ask(session, request, signal)
     const result = await this.ctx.remote.oaConversation.respond(ref, request.requestId, answer)
     if (!result.ok) throw result.error
+    const { noteFailed } = result.value
+    const note = answer.kind === 'permission' ? answer.note?.trim() : undefined
+    if (noteFailed !== undefined && note !== undefined && note !== '') this.tellNoteFailed(session, noteFailed, note)
+  }
+
+  /**
+   * The plan was refused, but the note went to the agent as a message of its own and that failed: say so, and give the
+   * note back where nothing else is being written, for the user to send it.
+   * @param session - the conversation.
+   * @param failure - why it did not go out.
+   * @param note - what the user wrote.
+   */
+  private tellNoteFailed(session: SessionId, failure: FailureCode, note: string): void {
+    const binding = this.ctx.sessions.binding(session)
+    // Only a conversation on screen has a composer; the Host keeps the warning all the same.
+    if (binding === undefined) return
+    const { input } = this.ctx.conversation
+    const composer = input.for(binding.ctx)
+    // It may have arrived, so it is not given back to be sent twice.
+    if (failure === 'unknown-result') {
+      composer.notify('error', this.translate('plan.noteUnsure'))
+      return
+    }
+    const isReturned = input.requestDraftInitialization(binding, { prompt: note, whenDraftExists: 'keep' }) === 'applied'
+    composer.notify('error', this.translate(isReturned ? 'plan.noteReturned' : 'plan.noteFailed'))
   }
 
   private async ask(session: SessionId, request: Pending, signal: AbortSignal): Promise<Answer> {

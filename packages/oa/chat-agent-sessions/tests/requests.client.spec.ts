@@ -7,7 +7,7 @@ import type { AgentEntry, Detail, Pending, RequestId, SupplierId } from '@openat
 import { expect, it, vi } from 'vitest'
 import { explain, problemOf, supplierProblemOf } from '../src/client/errors.ts'
 import { AgentRequests } from '../src/client/requests.ts'
-import { ref, scopeWith, sessionId, translate } from './support/directory.client.ts'
+import { ref, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const requestId = brandString<RequestId>('request')
 const no = { optionId: 'no', name: 'No', kind: 'reject_once' as const }
@@ -25,9 +25,20 @@ function setup() {
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
     Promise.resolve<QuestionAnswer>({ answers: [{ id: 'color', selected: ['Blue'] }] }))
-  const { ctx, conversation } = scopeWith({ approvalRequests: { ask: approve }, questionRequests: { ask: answer } })
+  const composer = { draft: '', notices: [] as string[] }
+  const { ctx, conversation } = scopeWith({
+    approvalRequests: { ask: approve }, questionRequests: { ask: answer }, sessions: { binding: () => ({ ctx: {} }) },
+    conversation: { input: {
+      requestDraftInitialization: (_binding: unknown, { prompt = '' }: { prompt?: string }) => {
+        if (composer.draft !== '') return 'preserved'
+        composer.draft = prompt
+        return 'applied'
+      },
+      for: () => ({ notify: (_level: string, text: string) => { composer.notices.push(text) } }),
+    } },
+  })
   const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', modes: [{ id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', description: 'Nothing is asked', unattended: true }] }))
-  return { approve, answer, conversation, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
+  return { approve, answer, conversation, composer, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
 }
 
 it('shows where a command runs only when the agent says so', async () => {
@@ -120,6 +131,30 @@ it('shows a plan as a document and tells the agent what to change in a refused o
   await vi.waitFor(() => {
     expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no', note: 'Smaller steps' })
   })
+})
+
+it('says when the note on a refused plan did not reach the agent, and gives it back unless it may have arrived', async () => {
+  const { approve, conversation, composer, show } = setup()
+  const plan = { ...permission({ kind: 'plan', markdown: '# Plan' }), options: [{ optionId: 'go', name: 'Go', kind: 'allow_once' }, no] } as Pending
+  const refuse = async (noteFailed: string, draft: string) => {
+    composer.draft = draft
+    composer.notices.length = 0
+    approve.mockResolvedValueOnce({ decision: 'rejected', note: ' Smaller steps ' })
+    conversation.respond.mockReturnValueOnce(succeeded({ noteFailed }))
+    show()
+    show(plan)
+    await vi.waitFor(() => { expect(composer.notices).toHaveLength(1) })
+    return [composer.notices[0], composer.draft]
+  }
+  expect(await refuse('busy', '')).toEqual([
+    'The plan was refused, but your note did not reach the agent. It is back in the composer to send again', 'Smaller steps',
+  ])
+  expect(await refuse('offline', 'Something else')).toEqual([
+    'The plan was refused, but your note did not reach the agent. Send it again', 'Something else',
+  ])
+  expect(await refuse('unknown-result', '')).toEqual([
+    'The plan was refused. Your note may not have reached the agent: check the conversation before sending it again', '',
+  ])
 })
 
 it('keeps the order the agent gives the ways to go on, and has one that never asks confirmed', () => {

@@ -58,7 +58,7 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
     followTask: vi.fn<(ref: unknown, task: unknown, from: unknown, signal: AbortSignal) => unknown>(),
     stopTask: remoteCall(), archiveTask: remoteCall(),
     withdraw: vi.fn(() => succeeded(undefined)), promote: vi.fn(() => succeeded(undefined)),
-    respond: vi.fn(() => succeeded(undefined)), cancel: vi.fn(() => succeeded(undefined)),
+    respond: vi.fn(() => succeeded({})), cancel: vi.fn(() => succeeded(undefined)),
   }
   const done = () => vi.fn(() => succeeded(undefined))
   const index = { rename: done(), archive: done(), unarchive: done(), markRead: done() }
