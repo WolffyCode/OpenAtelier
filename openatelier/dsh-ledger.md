@@ -2175,6 +2175,8 @@
 | 0311-D35 | `pnpm-lock.yaml` | agent 目录读技能说明用 yaml、存 MCP 密钥用凭据库，Claude 模块和 Paseo 适配引目录包 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 | 0321-D1204 | `pnpm-lock.yaml` | 目录树虚拟列表、图标包的依赖锁 |
+| 0311-D36 | `docs/config-catalog.md` | 由 gen-config-catalog 重新生成：agent 目录注入凭据库，Paseo 适配注入会话带的扩展 |
+| 0311-D36 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 重新生成：agent 目录注入凭据库，Paseo 适配注入会话带的扩展 |
 | 0321-D1204 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：去掉 maxEntries，加 showHidden |
 | 0321-D1204 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：去掉 maxEntries，加 showHidden |
 | 0321-D1204 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：文件图标设置行和目录树的位置 |

@@ -34,7 +34,10 @@ interface View {
   readonly watch: SnapshotWatch
 }
 
-const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt']
+const sendOnly: readonly Capability[] = [
+  'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt',
+  'follow-task', 'stop-task', 'archive-task',
+]
 /** Everything the provider can do for an agent that can be used. */
 export const usable: readonly Capability[] = ['create', ...sendOnly]
 const states: Record<ProviderSnapshot['status'], Availability> = {

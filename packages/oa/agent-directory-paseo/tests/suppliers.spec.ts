@@ -107,7 +107,7 @@ test('a Session whose connection was removed keeps its history, says so and take
   const frames = sessionsOf(scripted).follow(signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.entries.map(({ problem, actions, supplierId }) => [problem, actions, supplierId]), [
-    ['supplier-removed', ['follow', 'earlier', 'search', 'rename', 'archive'], 'relay'],
+    ['supplier-removed', ['follow', 'earlier', 'search', 'follow-task', 'stop-task', 'archive-task', 'rename', 'archive'], 'relay'],
   ])
   await frames.return?.(undefined)
   await assert.rejects(send(session, scripted), { code: 'unsupported' })
