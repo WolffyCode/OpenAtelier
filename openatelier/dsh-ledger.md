@@ -912,7 +912,7 @@
 | 0321-D1100 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记浏览器页签组件包：只做浏览器导航，访问的内容不进模型请求 |
 | 0321-D1087 | `packages/api/terminal-controller/tests/controller.spec.ts` | 会话与目录归属互不可达的用例挪到这里，复用现成的假 Agent |
 | 0321-D1087 | `packages/api/terminal-controller/tests/directory.spec.ts` | 上面那条用例移走，不再新增对 unknown 的硬转 |
-| 0321-D1120 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 从主题变量推出来的颜色（`oklch(from var(…) …)`）不算写死的颜色：卡片边框流动线的五个色标都从一个令牌推 |
+| 0321-D1120 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 从主题变量推出来的颜色（`oklch(from var(…) …)`）不算写死的颜色，三个通道全是数字的除外，那样变量不起作用；卡片边框流动线的五个色标都从一个令牌推 |
 
 ## 定制
 
