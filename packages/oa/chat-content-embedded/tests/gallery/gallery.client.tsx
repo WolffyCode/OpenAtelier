@@ -46,7 +46,7 @@ const ready = empty ? 'none' : 'ready'
 const snapshot: Snapshot = {
   readiness: loading ? 'loading' : ready, phase: 'idle', isModeMenuOpen: false, canEdit: true, canConfigure: scene !== '19-locked',
   canCarry: true, canRefresh: true, isRefreshing: false, isSaving: false, error: null,
-  current: choice, staged: scene === '13' ? choice : null, context: null, modes, clis: cli,
+  current: choice, staged: scene === '13' ? choice : null, context: null, switches: [], modes, clis: cli,
   queueKey: { key: 'Enter', ctrl: true }, hint: { placeholder: 'live', parts: [] }, quickStarts: [],
   location: { host: null, hosts: [], project: null, groups: [], canChange: false },
   chosen: loading || empty ? null : chosen,

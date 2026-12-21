@@ -28,6 +28,30 @@
   line-height: 18px;
 }
 
+/* The lower edge fades while more follows below it. A box that shows everything has no scroll progress and no fade. */
+@property --dsh-approval-more {
+  inherits: false;
+  initial-value: 0px;
+  syntax: '<length>';
+}
+
+@keyframes approval-more {
+  0%, 95% { --dsh-approval-more: 28px; }
+  100% { --dsh-approval-more: 0px; }
+}
+
+.body,
+.commandLine,
+.document {
+  /* A box of one line keeps the upper half of it clear. */
+  mask-image: linear-gradient(to bottom, black calc(100% - min(var(--dsh-approval-more), 45%)), transparent);
+  /* Longhands: the bundled lightningcss folds the timeline into the shorthand, which Chromium drops. */
+  animation-name: approval-more;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: scroll(self);
+}
+
 .body {
   display: flex;
   flex-direction: column;
@@ -370,6 +394,11 @@
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;
+}
+
+.caution {
+  color: var(--dsw-alias-state-warn-primary);
+  font-weight: 500;
 }
 
 .withSubject .body { text-align: left; }

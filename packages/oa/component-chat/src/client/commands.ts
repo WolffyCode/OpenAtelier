@@ -13,15 +13,10 @@ export function chatCommands(ctx: Context, sessions: CanvasSessions): () => void
   const { agentSessions, search, canvas } = ctx
   const stops = [
     agentSessions.onCommand('new-session', async (session) => {
-      const started = agentSessions.sessions.getSnapshot().get(session)
+      const settings = agentSessions.settingsOf(session)
       const created = await sessions.createBlank(session)
-      if (created === undefined || started === undefined) return
       // The new conversation goes on with the same agent and settings.
-      const { agentId, supplierId, modelId, modeId } = started
-      agentSessions.choose(created, {
-        agentId, ...supplierId === undefined ? {} : { supplierId }, ...modelId === undefined ? {} : { modelId },
-        ...modeId === undefined ? {} : { modeId },
-      })
+      if (created !== undefined && settings !== undefined) agentSessions.choose(created, settings)
     }),
     agentSessions.onCommand('resume', () => { if (!search.isOpen.getSnapshot()) search.toggle() }),
     agentSessions.onCommand('close', async (session) => {

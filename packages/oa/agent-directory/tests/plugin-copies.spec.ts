@@ -56,11 +56,23 @@ it('keeps the copy the user agreed to whatever becomes of its source, and remove
   const second = await keep()
   // An agent that runs may still use the first.
   expect([existsSync(kept), await copies.isOutdated(second)]).toEqual([true, false])
+  // The same content again leaves what an agent may run right now in place.
+  write('dist/index.js', 'import "./deep.js"')
+  writeFileSync(join(copies.directoryOf(first), 'log'), 'written by a hook')
+  await Promise.all([keep(), keep()])
+  expect(existsSync(join(copies.directoryOf(first), 'log'))).toBe(true)
   mkdirSync(join(store, '.new-left'))
   mkdirSync(join(store, 'removed/abc'), { recursive: true })
+  const day = 24 * 60 * 60 * 1000
   await copies.clean([second])
-  expect([readdirSync(store), readdirSync(join(store, id))]).toEqual([[id], [second.fingerprint]])
-  expect(existsSync(copies.directoryOf(second))).toBe(true)
+  expect(readdirSync(store).toSorted()).toEqual([id, 'removed'].toSorted())
+  expect(existsSync(kept)).toBe(true)
+  // Agreed to again in the meantime, a copy is not one of those to go.
+  await copies.clean([first, second], Date.now() + 2 * day)
+  await copies.clean([second], Date.now() + 4 * day)
+  expect([readdirSync(store), existsSync(kept)]).toEqual([[id], true])
+  await copies.clean([second], Date.now() + 6 * day)
+  expect([readdirSync(join(store, id)), existsSync(copies.directoryOf(second))]).toEqual([[second.fingerprint], true])
   rmSync(source, { recursive: true })
   expect(await copies.isOutdated(second)).toBe(false)
   await new PluginCopies(join(store, 'none')).clean([])

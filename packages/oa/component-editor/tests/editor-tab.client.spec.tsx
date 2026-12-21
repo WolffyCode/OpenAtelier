@@ -4,7 +4,7 @@
  * preview is not there. The preview's own drawing is DSH's and is tested with it.
  */
 import type { ReactNode } from 'react'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { SidebarRightTabInfo, UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { CanvasComponentInfo, ComponentId } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
@@ -33,11 +33,12 @@ function draw({ hasPreview = true } = {}) {
     },
     actions: { setState: vi.fn(), close, claimFocus: vi.fn(), focusTaken: vi.fn() },
   })
+  const offerExcerpt = vi.fn(() => true)
   const seen: SidebarRightTabInfo[] = []
   const asked: string[] = []
   function Preview({ useTabInfo }: { readonly useTabInfo: UseSidebarRightTabInfo }): ReactNode {
     seen.push(useTabInfo())
-    return <p>preview</p>
+    return <><p>preview</p><div data-code-preview=""><code>{'one\ntwo\nthree\nfour\n'}</code></div></>
   }
   const renderFactorySlot = (
     name: string, props: { readonly useTabInfo: UseSidebarRightTabInfo }, { fallback }: { readonly fallback: ReactNode },
@@ -47,10 +48,11 @@ function draw({ hasPreview = true } = {}) {
   }
   const body = (id: ComponentId = tabId): ReactNode => (
     <EditorTab useComponentInfo={(() => info(id)) as never} renderFactorySlot={renderFactorySlot as never} sessions={sessions}
+      offerExcerpt={offerExcerpt}
       t={((key: EditorLocaleKey) => zh[key]) as never} />
   )
   const view = render(body())
-  return { canvas, editor, tabId, cardId, visible, close, seen, asked, body, view }
+  return { offerExcerpt, canvas, editor, tabId, cardId, visible, close, seen, asked, body, view }
 }
 
 it('draws DSH\'s document preview for the tab\'s file', () => {
@@ -102,4 +104,29 @@ it('closes the tab when the preview asks, and leaves opening and arranging tabs 
 it('says so when this build has no preview', () => {
   draw({ hasPreview: false })
   expect(screen.getByRole('alert').textContent).toBe(zh.unavailable)
+})
+
+it('offers the whole lines a selection touches, and those a preview tells of itself', async () => {
+  const { offerExcerpt } = draw()
+  const words = document.querySelector('code')?.firstChild
+  if (!words) throw new Error('Expected the source')
+  const select = async (from: number, to: number) => {
+    const range = document.createRange()
+    range.setStart(words, from)
+    range.setEnd(words, to)
+    document.getSelection()?.removeAllRanges()
+    document.getSelection()?.addRange(range)
+    document.dispatchEvent(new Event('selectionchange'))
+    await act(async () => { await new Promise(requestAnimationFrame) })
+  }
+  // From the middle of the second line to the start of the fourth.
+  await select(5, 14)
+  fireEvent.click(document.querySelector('[data-oa-excerpt]')!)
+  expect(offerExcerpt).toHaveBeenLastCalledWith({ path: README, lines: '2-3', text: 'two\nthree', label: 'readme.md:2-3' }, { x: 0, y: 0 })
+  await select(5, 5)
+  expect(document.querySelector('[data-oa-excerpt]')).toBeNull()
+  const told = { text: 'far below', firstLine: 900, lastLine: 900 }
+  act(() => { words.parentElement?.dispatchEvent(new CustomEvent('dsh-source-selection', { bubbles: true, detail: told })) })
+  fireEvent.contextMenu(screen.getByText('preview'))
+  expect(offerExcerpt).toHaveBeenLastCalledWith({ path: README, lines: '900', text: 'far below', label: 'readme.md:900' }, { x: 0, y: 0 })
 })

@@ -72,8 +72,9 @@ type Found = Result<'searchAgentTimeline'>
 /** Messages that contain a text, by the last source event of each. */
 export type TimelineMatches = Pick<Found, 'nextCursor'> & { readonly locations: readonly Pick<Found['locations'][number], 'seq' | 'role'>[] }
 
-/** Changes of the kind asked for, such as those of one agent's timeline, delivered after the subscription is ready. */
-export interface TimelineObservation {
+/** Changes of the kind asked for, such as those of one agent's timeline or of a plugin's subscription, delivered after the
+ * subscription is ready. */
+export interface Observation {
   readonly ready: Promise<unknown>
   subscribe(observer: { snapshot(): void; update(message: SessionOutboundMessage): void; error(error: unknown): void }): () => void
   release(): Promise<void>
@@ -116,6 +117,23 @@ export type SubagentPage = Pick<SubagentTimeline, 'epoch' | 'rows'> & {
   readonly descriptor?: Pick<Subagent, 'status'> | null | undefined
 }
 
+/** An earlier conversation as the daemon hands it to another agent. */
+export interface ConversationText {
+  type: 'text'
+  mimeType: 'text/plain'
+  contextKind?: string | undefined
+  title?: string | null | undefined
+  text: string
+}
+
+/** A Session an agent made elsewhere. */
+export type RecentSession = Pick<
+  Result<'fetchRecentProviderSessions'>['entries'][number], 'providerHandleId' | 'cwd' | 'title' | 'firstPromptPreview' | 'lastActivityAt'
+>
+
+/** How much of an account's allowances is used. */
+export type UsageReport = Pick<Result<'listUsageReports'>['reports'][number], 'report'>
+
 /** Calls this provider makes. The official client satisfies it structurally. */
 export interface PaseoClient {
   getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly ProviderSnapshot[]; readonly generatedAt: string }>
@@ -124,7 +142,7 @@ export interface PaseoClient {
     Pick<Result<'inspectProviderInstallation'>, 'provider' | 'installation' | 'error'>
   >
   getProviderDiagnostic(provider: string): Promise<{ readonly diagnostic: string }>
-  observeEvents(events: ObservedEvent[], options: { signal: AbortSignal }): TimelineObservation
+  observeEvents(events: ObservedEvent[], options: { signal: AbortSignal }): Observation
   subscribe(listener: Listener): () => void
   observeAgents(query: AgentsQuery & { signal: AbortSignal }): {
     readonly ready: Promise<AgentsPage>
@@ -136,13 +154,13 @@ export interface PaseoClient {
   openProject(cwd: string): Promise<OpenedProject>
   fetchAgentTimeline(agentId: string, options: TimelineQuery): Promise<TimelinePage>
   searchAgentTimeline(options: { agentId: string; query: string; cursor?: number }): Promise<TimelineMatches>
-  observeTimeline(agentIds: [string], options: { signal: AbortSignal }): TimelineObservation
+  observeTimeline(agentIds: [string], options: { signal: AbortSignal }): Observation
   createAgent(request: CreateRequest): Promise<AgentSnapshot>
   sendAgentMessage(agentId: string, text: string, options: {
     messageId: string
     activeTurnBehavior: 'steer' | 'queue' | 'interrupt'
     images?: { data: string; mimeType: string }[]
-    attachments?: { type: 'text'; mimeType: 'text/plain'; text: string }[]
+    attachments?: ConversationText[]
   }): Promise<unknown>
   agentQueue(agentId: string): Pick<Queue, 'subscribe' | 'getSnapshot' | 'read'>
   listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[] }>
@@ -162,15 +180,32 @@ export interface PaseoClient {
   respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
   cancelAgent(agentId: string): Promise<void>
   invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>
+  /** `plugin.rpc.closed` comes as an update when the daemon ends the subscription itself. */
+  observePluginRpc(pluginId: string, method: string, input: unknown, options: { signal: AbortSignal }): Observation
   updateAgent(agentId: string, updates: { name: string }): Promise<void>
   archiveAgent(agentId: string): Promise<unknown>
   unarchiveAgent(agentId: string): Promise<void>
   clearAgentAttention(agentId: string): Promise<void>
   listProviderSubagents(agentId: string): Promise<{ readonly subagents: readonly Subagent[] }>
   fetchProviderSubagentTimeline(agentId: string, subagentId: string, options: { direction: 'tail'; limit: number }): Promise<SubagentPage>
-  archiveProviderSubagents(agentId: string, options: { subagentIds: string[] }): Promise<{ readonly archived: readonly unknown[] }>
+  archiveProviderSubagents(agentId: string, options: { subagentIds: string[] }): Promise<{
+    readonly archived: readonly unknown[]
+    /** Those that still run. */
+    readonly skippedIds: readonly string[]
+  }>
   listAgentBackgroundWork(agentId: string): Promise<BackgroundItem[]>
   stopAgentBackgroundWork(agentId: string, item: BackgroundItem): Promise<void>
+  /** Takes the user message back, with what came after it, or restores the files as they were then. */
+  rewindAgent(agentId: string, messageId: string, mode: 'conversation' | 'files' | 'both'): Promise<unknown>
+  /** An agent's conversation as text for another one, up to the last source event of a row. */
+  buildAgentForkContext(agentId: string, options: { boundaryCursor?: { epoch: string; seq: number } }): Promise<{
+    readonly attachment: ConversationText | null
+  }>
+  fetchRecentProviderSessions(options: { cwd?: string; providers: string[]; limit: number }): Promise<{
+    readonly entries: readonly RecentSession[]
+  }>
+  importAgent(input: { providerId: string; providerHandleId: string; cwd: string; workspaceId: string }): Promise<AgentSnapshot>
+  listUsageReports(options: { agentId: string }): Promise<{ readonly reports: readonly UsageReport[] }>
   /** `null` removes a key. */
   setAgentMetadata(agentId: string, patch: Record<string, JsonValue>): Promise<unknown>
 }

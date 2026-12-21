@@ -10,11 +10,13 @@ import type { Directory, HostSource, EmbeddedClaim, ProviderRegistry, ResourceSo
 import { isAbsolute, join } from 'node:path'
 import { Catalog, Conversations, ExtensionService, Index } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
+import { EarlierTexts } from './earlier-texts.ts'
 import { ExtensionStore } from './extension-store.ts'
 import { Extensions } from './extensions.ts'
 import { IndexStore, writerHandoffMs } from './index-store.ts'
 import { PluginCopies } from './plugin-copies.ts'
 import { type AgentConfig, Roster } from './roster.ts'
+import { Trust } from './trust.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -67,10 +69,14 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     'Local Host identity and OA_DATA_ROOT are required',
   )
   const store = await IndexStore.open(root, owner.id, config.writerWaitMs)
+  if (store.isRecovered) {
+    ctx.logger.warn('The Session index was damaged. The one before its last change is in use, and the damaged one is kept beside it')
+  }
   const extensionStore = await ExtensionStore.open(root)
   const copies = new PluginCopies(join(root, 'oa', 'plugins'))
   await copies.clean(extensionStore.state.plugins)
-  const extensions = new Extensions(extensionStore, ctx.credentials, copies)
+  const earlier = new EarlierTexts(join(root, 'oa', 'earlier'))
+  const extensions = new Extensions(extensionStore, ctx.credentials, copies, earlier, new Trust(store))
   const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => {
     ctx.logger.warn('Agent provider operation failed', error)
   }, extensions)

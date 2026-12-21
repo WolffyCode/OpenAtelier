@@ -13,8 +13,11 @@ export type SharedFacts = Pick<Facts, 'phase' | 'places' | 'busy' | 'draft' | 'a
 
 /** Reads and follows {@link SharedFacts} of one Session. */
 export interface Surroundings {
-  /** @param directory - set for a Session no workspace lists, which belongs to the project at that path. */
-  read(directory?: string): SharedFacts
+  /**
+   * @param directory - set for a Session no workspace lists, which belongs to the project at that path.
+   * @param further - other directories it may work in.
+   */
+  read(directory?: string, further?: readonly string[]): SharedFacts
   /** @returns the disposer of every subscription. */
   subscribe(listener: () => void): () => void
   setDraft(text: string, instance: string): void
@@ -34,7 +37,7 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
   const workspaces = ctx.workspaces.list
   const { hosts, hostStatus: links } = ctx
   return {
-    read(directory) {
+    read(directory, further = []) {
       const status = statuses.getSnapshot().get(sessionId)
       const snapshot = session.getSnapshot()
       const draft = input.state.getSnapshot()
@@ -51,7 +54,7 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
         blocked: !!block.getSnapshot() || snapshot.removed || snapshot.openState === 'error',
         places: {
           sessionId, hostId: hosts.local, hosts: computers, workspaces: workspaces.getSnapshot().items,
-          ...directory === undefined ? {} : { directory },
+          ...directory === undefined ? {} : { directory }, ...further.length === 0 ? {} : { further },
         },
       }
     },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import clsx from 'clsx'
+import { RemoteImagesProvider } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { ComposerWorkspacePicker, ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
@@ -23,9 +24,10 @@ export function ConversationContent(props: ConversationContentProps) {
   const {
     sessionId, phase, hero, useSession, useSessions, useSessionStatus,
     useWorkspaces, useInput, useComposerBlock, renderSlot, renderSlotChain,
-    moveDraft, registerSurface, t, useFactorySlot,
+    moveDraft, registerSurface, loadsRemoteImages, t, useFactorySlot,
   } = props
   const session = useSession(snapshot => snapshot)
+  const askRemoteImage = useCallback((host: string) => t('image.remote', { host }), [t])
   const Views = useFactorySlot('views', ConversationSessionView)
   const WidthControls = useFactorySlot('widthControls', NoConversationWidthControls)
   const [body, setBody] = useState<HTMLDivElement | null>(null)
@@ -251,10 +253,13 @@ export function ConversationContent(props: ConversationContentProps) {
       {/* The frame wraps the scroll body in every phase, so leaving the home keeps the composer mounted. */}
       {renderSlot('conversation.hero.frame', { hero: hero && props.variant !== 'embedded' }, {
         children: (
-          <div className={css.scrollBody} data-conversation-scroll="">
-            {sessionId === undefined ? null : <Views />}
-            {composerSeat}
-          </div>
+          // Around the composer too: approvals and questions, which take its place, show the agent's texts as well.
+          <RemoteImagesProvider loads={loadsRemoteImages()} ask={askRemoteImage}>
+            <div className={css.scrollBody} data-conversation-scroll="">
+              {sessionId === undefined ? null : <Views />}
+              {composerSeat}
+            </div>
+          </RemoteImagesProvider>
         ),
       })}
       <WidthControls container={body} phase={phase} />

@@ -1,6 +1,9 @@
 /** Extensions kept in memory, for a directory whose test is about something else, and to look at what was stored. */
 import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
-import type { ResourceSource } from '@openatelier/agent-contracts/host'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ResourceSource, TrustedDirectories } from '@openatelier/agent-contracts/host'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { EarlierStore } from '../../src/earlier-texts.ts'
 import type { StoredExtensions } from '../../src/extension-store.ts'
 import { PluginCopies } from '../../src/plugin-copies.ts'
 import { Extensions, type SecretStore } from '../../src/extensions.ts'
@@ -8,8 +11,32 @@ import { Extensions, type SecretStore } from '../../src/extensions.ts'
 /** What a Session carries when nothing was added. */
 export const carriesNothing = { carried: { pluginIds: [], mcpServerIds: [] } } as const
 
+/** Earlier conversations kept in memory. */
+export function memoryEarlier(texts = new Map<string, string>()): EarlierStore {
+  return {
+    keep: (id, text) => {
+      texts.set(id, text)
+      return Promise.resolve()
+    },
+    read: id => Promise.resolve(texts.get(id)),
+    drop: (id) => {
+      texts.delete(id)
+      return Promise.resolve()
+    },
+    clean: (isWanted) => {
+      for (const id of texts.keys()) if (!isWanted(brandString<OaSessionId>(id))) texts.delete(id)
+      return Promise.resolve()
+    },
+  }
+}
+
+/** Trust for a test that is about something else. */
+const trustsAll: TrustedDirectories = { covers: () => true }
+
 /** Resolves nothing, for a provider whose Sessions carry nothing. */
-export const noResources: ResourceSource = { resolve: () => Promise.resolve({ plugins: [], mcpServers: [], instructions: '' }) }
+export const noResources: ResourceSource = {
+  resolve: () => Promise.resolve({ plugins: [], mcpServers: [], instructions: '' }), earlier: memoryEarlier(), trust: trustsAll,
+}
 
 export function memorySecrets(records = new Map<string, CredentialRecord>()): SecretStore {
   return {
@@ -40,5 +67,5 @@ export function memoryExtensions(copies = '/nowhere') {
       return Promise.resolve(result)
     },
   }
-  return { extensions: new Extensions(store, secrets, new PluginCopies(copies)), store, records }
+  return { extensions: new Extensions(store, secrets, new PluginCopies(copies), memoryEarlier(), trustsAll), store, records }
 }

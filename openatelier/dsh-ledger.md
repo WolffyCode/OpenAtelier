@@ -1665,6 +1665,45 @@
 | 0311-D109 | `packages/api/session-controller/tests/manager.client.spec.ts` | 假远端按文件里别处的写法标类型 |
 | 0311-D109 | `packages/client/ui-commands/tests/service.client.spec.ts` | 假的会话来源标明参数类型 |
 | 0311-D110 | `packages/api/session-controller/tests/manager.client.spec.ts` | 新用例改用文件里已有的建管理器函数 |
+| 0311-D111 | `packages/client/ui-conversation/src/client/service.ts` | 把文件登记成草稿附件的方法列进接口，回退时图片能放回输入框 |
+| 0311-D112 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 会把密钥交出去的话单独醒目写 |
+| 0311-D112 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 醒目色；下面还有内容时底边渐隐 |
+| 0311-D112 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求多一项醒目的话 |
+| 0311-D112 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对醒目的话单独一行 |
+| 0311-D113 | `packages/client/ui-primitives/src/client/markdown/MarkdownDelegate.tsx` | 调用方可以要求别处服务器的图片点了才加载 |
+| 0311-D113 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 没点之前画一个写明域名的按钮 |
+| 0311-D113 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 这个按钮的样子 |
+| 0311-D113 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 核对点之前不加载 |
+| 0311-D113 | `packages/client/ui-chat/src/client/contract/slots.ts` | 对话视图多一项：这个会话的远程图片要不要先问 |
+| 0311-D113 | `packages/client/ui-chat/src/client/apply.ts` | 别处保管的会话都先问，自己的照旧 |
+| 0311-D113 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 把要求交给正文 |
+| 0311-D113 | `packages/client/ui-chat/src/client/locale.ts` | 按钮上的话，八种语言 |
+| 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/source/excerpt.ts` | 新文件：只画看得见的行的代码视图，把选中的行告诉外面 |
+| 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/source/editor.ts` | 选区一变就告诉外面 |
+| 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/index.ts` | 导出选区的类型 |
+| 0311-D115 | `packages/client/ui-primitives/src/client/markdown/RemoteImages.tsx` | 别处服务器的图片能不能自动加载，由放它的那一块界面定；没人定就等用户点 |
+| 0311-D115 | `packages/client/ui-primitives/src/client/markdown/MarkdownDelegate.tsx` | 撤掉按调用方要求先问的那一项 |
+| 0311-D115 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 默认先画写明域名的按钮，允许的地方才自动加载 |
+| 0311-D115 | `packages/client/ui-primitives/src/client/index.ts` | 导出上面这条规则 |
+| 0311-D115 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 核对没人允许时不加载 |
+| 0311-D115 | `packages/client/ui-primitives/tests/markdown-test-components.tsx` | 渲染用例在允许加载的地方跑 |
+| 0311-D115 | `packages/client/ui-primitives/tests/markdown-render-units.client.spec.tsx` | 同上 |
+| 0311-D115 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 对话内容多一项：这个会话的文字能不能自动加载别处的图片 |
+| 0311-D115 | `packages/client/ui-conversation/src/client/apply.ts` | 只有本机自己的会话能 |
+| 0311-D115 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 规则包住正文和接管输入框的批准卡、提问卡 |
+| 0311-D115 | `packages/client/ui-conversation/src/client/locales.ts` | 按钮上的话，从 ui-chat 挪来 |
+| 0311-D115 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 夹具补上这一项 |
+| 0311-D115 | `packages/client/ui-chat/src/client/apply.ts` | 撤掉只管正文的那一项 |
+| 0311-D115 | `packages/client/ui-chat/src/client/contract/slots.ts` | 撤掉只管正文的那一项 |
+| 0311-D115 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 撤掉只管正文的那一项 |
+| 0311-D115 | `packages/client/ui-chat/src/client/locale.ts` | 按钮上的话挪到 ui-conversation |
+| 0311-D115 | `packages/client/ui-sidebar-documentpreview/tests/markdown-body.client.spec.tsx` | 预览里别处的图片点了才加载 |
+| 0311-D115 | `packages/experimental/client-ui-forge/tests/review-detail.client.spec.tsx` | 说明里别处的图片点了才加载 |
+| 0311-D116 | `packages/client/ui-primitives/src/client/settings-page/SettingsPage.tsx` | 设置页的标题和带框一节做成共用件 |
+| 0311-D116 | `packages/client/ui-primitives/src/client/settings-page/SettingsPage.module.css` | 样子从通用设置那页挪来 |
+| 0311-D116 | `packages/client/ui-primitives/src/client/index.ts` | 导出共用件 |
+| 0311-D116 | `packages/client/ui-settings-general/src/client/GeneralSection.tsx` | 通用设置改用共用件 |
+| 0311-D116 | `packages/client/ui-settings-general/src/client/GeneralSection.module.css` | 只留它自己的分隔线规则 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -2393,6 +2432,10 @@
 | 0311-P101 | `pnpm-lock.yaml` | chat-agent-sessions 加设置、工作区界面的依赖 |
 | 0311-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：别处的会话、输入框、批准卡的说明变了 |
 | 0321-D1220 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的说明重新生成 |
+| 0311-D112 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
+| 0311-P108 | `pnpm-lock.yaml` | chat-agent-sessions 加界面框架的开发依赖 |
+| 0311-D113 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
+| 0311-P109 | `pnpm-lock.yaml` | component-editor 加右键菜单的开发依赖 |
 | 0321-D1225 | `docs/config-catalog.md` | 目录树组件的新配置项 |
 | 0321-D1225 | `docs/config-catalog.zh.md` | 目录树组件的新配置项 |
 | 0321-D1225 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 写文件服务的新接口 |
@@ -2403,6 +2446,10 @@
 | 0321-D1232 | `pnpm-lock.yaml` | 拼音库挪到共用的文本搜索包，生成的 |
 | 0321-D1233 | `pnpm-lock.yaml` | 子进程包在文件组件里换成开发依赖，生成的 |
 | 0321-D1236 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | `isListedAnew` 进接口目录，生成的 |
+| 0311-P112 | `pnpm-lock.yaml` | chat-agent-sessions 加工具视图的开发依赖 |
+| 0311-P114 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：派子 agent 那一行登记进工具视图 |
+| 0311-P114 | `pnpm-lock.yaml` | chat-agent-sessions 加图标包的开发依赖 |
+| 0311-D115 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 
 ## 迁走
 

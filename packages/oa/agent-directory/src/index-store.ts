@@ -56,10 +56,14 @@ const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
   /** Directories the user trusts, by their real path. */
   trusted: z.array(cwd).default([]),
+  /** The directories an agent took files from there, as the user was shown them when trusting one. */
+  trustedLayers: z.array(z.strictObject({ directory: cwd, agentId, layers: z.array(cwd) })).default([]),
   bindings: z.array(binding),
   creates: z.array(z.strictObject({
     ...operation, ...route, agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
     phase: z.enum(['reserved', 'bound', 'ready', 'unknown', 'failed']), failure: rejection.optional(),
+    /** The conversation it continues. */
+    origin: z.strictObject({ id: sessionId, until: identifier<MessageId>().optional() }).optional(),
   })),
   sends: z.array(z.discriminatedUnion('status', [
     z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']) }),
@@ -81,10 +85,20 @@ function unique(keys: readonly string[]): void {
   if (new Set(keys).size !== keys.length) throw failure('conflict')
 }
 
+/** @returns What a file holds, or undefined when it is damaged. One of another version is not damaged, and is refused later. */
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    // The caller has another one to go by, or fails.
+    return undefined
+  }
+}
+
 function validate(value: unknown, owner: HostId): Snapshot {
-  const parsed = snapshot.safeParse(value)
-  if (!parsed.success) throw failure('storage', parsed.error)
-  const state = parsed.data
+  const checked = snapshot.safeParse(value)
+  if (!checked.success) throw failure('storage', checked.error)
+  const state = checked.data
   if (owner !== state.hostId) throw failure('conflict')
   unique(state.bindings.map(row => row.id))
   unique(state.bindings.map(row => nativeKey(row.native)))
@@ -104,6 +118,10 @@ function validate(value: unknown, owner: HostId): Snapshot {
   if (state.sends.some(send => !byId.has(send.id))) throw failure('conflict')
   return state
 }
+
+/** Beside the index: the one before its last change, and one that could not be read. */
+const backup = '.previous'
+const damaged = '.damaged'
 
 async function privateDirectory(path: string): Promise<void> {
   await mkdir(path, { recursive: true, mode: directoryMode })
@@ -133,16 +151,19 @@ export class IndexStore {
   private readonly release = Promise.withResolvers<undefined>()
   private writer!: Promise<void>
   private closed = false
+  /** Whether the index was damaged when it was opened, and the one before its last change was used instead. */
+  isRecovered = false
 
   private constructor(private readonly path: string, private committed: Snapshot) {}
 
-  /** Open under the deployment root. A damaged or foreign snapshot is never overwritten. */
+  /** Open under the deployment root. A foreign snapshot is never overwritten, nor is a damaged one without a sound one before it. */
   static async open(root: string, owner: HostId, waitMs = writerHandoffMs): Promise<IndexStore> {
     const directory = join(root, 'oa', 'contract')
     await privateDirectory(join(root, 'oa'))
     await privateDirectory(directory)
     const path = join(directory, 'index.json')
-    const store = new IndexStore(path, { formatVersion, hostId: owner, trusted: [], bindings: [], creates: [], sends: [] })
+    const empty = { trusted: [], trustedLayers: [], bindings: [], creates: [], sends: [] }
+    const store = new IndexStore(path, { formatVersion, hostId: owner, ...empty })
     const acquired = Promise.withResolvers<undefined>()
     store.writer = withFileLock(path, async () => {
       acquired.resolve(undefined)
@@ -153,7 +174,15 @@ export class IndexStore {
       const stat = lstatSync(path, { throwIfNoEntry: false })
       if (stat) {
         if (!stat.isFile() || (stat.mode & 0o077) !== 0) throw failure('storage')
-        store.committed = validate(JSON.parse(await readFile(path, 'utf8')), owner)
+        const text = await readFile(path, 'utf8')
+        const content = parsed(text)
+        store.committed = validate(content ?? parsed(await readFile(path + backup, 'utf8')), owner)
+        if (content === undefined) {
+          // Kept to look into. What the last change added is learned again from the agents.
+          await rename(path, `${path}${damaged}-${new Date().toISOString().replaceAll(/[:.]/gu, '-')}`)
+          await replace(path, JSON.stringify(store.committed))
+          store.isRecovered = true
+        }
       }
       return store
     } catch (error) {
@@ -175,7 +204,7 @@ export class IndexStore {
       const content = JSON.stringify(next)
       if (content !== previous) {
         try {
-          await replace(this.path + '.previous', previous)
+          await replace(this.path + backup, previous)
           await replace(this.path, content)
         } catch (error) {
           throw failure('storage', error)

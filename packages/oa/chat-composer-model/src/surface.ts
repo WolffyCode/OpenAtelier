@@ -1,5 +1,5 @@
 /** The state that belongs to a single occurrence of a retained Session. */
-import type { Allowance, Choice, Column, ComposerModel, Key, LocationRequest, Snapshot } from './types.ts'
+import type { Allowance, Choice, Column, ComposerModel, Key, LocationRequest, Snapshot, SwitchChange } from './types.ts'
 import type { ComposerSession } from './session.ts'
 import { navigate, pickerOf, pickRow, type Cursor, type Movement } from './picker.ts'
 import { resolvePath } from './catalog.ts'
@@ -122,8 +122,12 @@ export class Surface implements ComposerModel {
     return this.session.refresh()
   }
 
-  allowances(): Promise<readonly Allowance[]> {
-    return this.session.source.allowances?.() ?? Promise.resolve([])
+  setSwitch(id: string, value: SwitchChange) {
+    if (!this.closed && this.getSnapshot().switches.some(entry => entry.id === id)) void this.session.setSwitch(id, value)
+  }
+
+  allowances(): Promise<readonly Allowance[] | undefined> {
+    return this.session.source.allowances?.() ?? Promise.resolve(undefined)
   }
 
   onLocationRequest(listener: (request: LocationRequest) => void) {

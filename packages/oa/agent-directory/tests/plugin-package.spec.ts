@@ -107,6 +107,7 @@ it('refuses a package it cannot tell the user all about', async (context) => {
     [{ '.claude-plugin/plugin.json': { mcpServers: '../other/.mcp.json' } }, /outside the plugin/u],
     [{ 'hooks/hooks.json': '{ "hooks"' }, /hooks\/hooks\.json cannot be read/u],
     [{ 'monitors/monitors.json': '[' }, /monitors\.json cannot be read/u], [{ 'settings.json': '[' }, /settings\.json cannot be read/u],
+    [{ '.mcp.json': { 'a.b': { command: 'x' }, a_b: { command: 'y' } } }, /cannot be told apart/u],
   ]
   for (const [files, reason] of broken) await expect(readPluginPackage(pack(context, files).root)).rejects.toThrow(reason)
   await expect(readPluginPackage('/nowhere/at/all')).rejects.toThrow('The directory is missing')

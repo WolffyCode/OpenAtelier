@@ -33,6 +33,16 @@ export const zh = {
   'notice.goApprove': '去批准', 'notice.goAnswer': '去回答',
   'notice.allowOnce': '允许一次', 'notice.reject': '不行', 'notice.allowedOnce': '已允许一次', 'notice.rejected': '已拒绝', 'notice.answered': '已回答',
   'search.offline': '后台不在线，连上以后能搜',
+  'takeOver.open': '接手终端里开的对话…',
+  'takeOver.title': '终端里开的对话',
+  'takeOver.back': '返回',
+  'takeOver.loading': '正在找…',
+  'takeOver.none': '没有能接手的对话',
+  'takeOver.closeFirst': '如果它还在终端里开着，先在那边关掉再接手，否则两边会写同一份记录',
+  'takeOver.isOpen': '终端里还开着',
+  'takeOver.openStill': '终端里还开着它。先在那边关掉，两边一起聊会把历史混在一起；还是要接手就再点一次',
+  'takeOver.untitled': '没有标题的对话',
+  'takeOver.cancel': '取消',
 } satisfies Record<string, string>
 
 /** Keys of the `oaChat` namespace. */
@@ -71,6 +81,16 @@ export const en = {
   'notice.goApprove': 'Go and approve', 'notice.goAnswer': 'Go and answer',
   'notice.allowOnce': 'Allow once', 'notice.reject': 'Deny', 'notice.allowedOnce': 'Allowed once', 'notice.rejected': 'Denied', 'notice.answered': 'Answered',
   'search.offline': 'The backend is offline; search once it is back',
+  'takeOver.open': 'Take over a conversation from the terminal…',
+  'takeOver.title': 'Conversations from the terminal',
+  'takeOver.back': 'Back',
+  'takeOver.loading': 'Looking…',
+  'takeOver.none': 'There is nothing to take over',
+  'takeOver.closeFirst': 'If it is still open in a terminal, close it there first; otherwise both write the same history',
+  'takeOver.isOpen': 'Open in a terminal',
+  'takeOver.openStill': 'A terminal still has it open. Close it there first, or both mix into one history. Press again to take it over anyway',
+  'takeOver.untitled': 'Untitled conversation',
+  'takeOver.cancel': 'Cancel',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ja = {
@@ -106,6 +126,16 @@ export const ja = {
   'notice.goApprove': '承認しに行く', 'notice.goAnswer': '答えに行く',
   'notice.allowOnce': '今回だけ許可', 'notice.reject': '拒否', 'notice.allowedOnce': '今回だけ許可しました', 'notice.rejected': '拒否しました', 'notice.answered': '回答しました',
   'search.offline': 'バックエンドがオフラインです。つながったら検索できます',
+  'takeOver.open': 'ターミナルの会話を引き継ぐ…',
+  'takeOver.title': 'ターミナルの会話',
+  'takeOver.back': '戻る',
+  'takeOver.loading': '検索中…',
+  'takeOver.none': '引き継げる会話はありません',
+  'takeOver.closeFirst': 'ターミナルでまだ開いている場合は、先にそちらで閉じてください。両方が同じ履歴に書き込みます',
+  'takeOver.isOpen': 'ターミナルで開いています',
+  'takeOver.openStill': 'まだターミナルで開いています。両方で続けると履歴が混ざるため、先に閉じてください。それでも引き継ぐ場合はもう一度押してください',
+  'takeOver.untitled': '無題の会話',
+  'takeOver.cancel': 'キャンセル',
 } satisfies Record<ChatLocaleKey, string>
 
 export const es = {
@@ -141,6 +171,16 @@ export const es = {
   'notice.goApprove': 'Ir a aprobar', 'notice.goAnswer': 'Ir a responder',
   'notice.allowOnce': 'Permitir una vez', 'notice.reject': 'Denegar', 'notice.allowedOnce': 'Permitido una vez', 'notice.rejected': 'Denegado', 'notice.answered': 'Respondido',
   'search.offline': 'El servidor no está en línea; podrás buscar cuando vuelva',
+  'takeOver.open': 'Retomar una conversación de la terminal…',
+  'takeOver.title': 'Conversaciones de la terminal',
+  'takeOver.back': 'Atrás',
+  'takeOver.loading': 'Buscando…',
+  'takeOver.none': 'No hay nada que retomar',
+  'takeOver.closeFirst': 'Si sigue abierta en una terminal, ciérrala allí primero; si no, ambas escriben el mismo historial',
+  'takeOver.isOpen': 'Abierta en una terminal',
+  'takeOver.openStill': 'Una terminal aún la tiene abierta. Ciérrala allí primero o ambas se mezclarán en un historial. Pulsa otra vez para retomarla igualmente',
+  'takeOver.untitled': 'Conversación sin título',
+  'takeOver.cancel': 'Cancelar',
 } satisfies Record<ChatLocaleKey, string>
 
 export const fr = {
@@ -176,6 +216,16 @@ export const fr = {
   'notice.goApprove': 'Aller approuver', 'notice.goAnswer': 'Aller répondre',
   'notice.allowOnce': 'Autoriser une fois', 'notice.reject': 'Refuser', 'notice.allowedOnce': 'Autorisé une fois', 'notice.rejected': 'Refusé', 'notice.answered': 'Répondu',
   'search.offline': 'Le serveur est hors ligne ; la recherche reviendra avec lui',
+  'takeOver.open': 'Reprendre une conversation du terminal…',
+  'takeOver.title': 'Conversations du terminal',
+  'takeOver.back': 'Retour',
+  'takeOver.loading': 'Recherche…',
+  'takeOver.none': 'Rien à reprendre',
+  'takeOver.closeFirst': 'Si elle est encore ouverte dans un terminal, fermez-la d’abord ; sinon les deux écrivent le même historique',
+  'takeOver.isOpen': 'Ouverte dans un terminal',
+  'takeOver.openStill': 'Un terminal l’a encore ouverte. Fermez-la d’abord, sinon les deux se mêleront. Appuyez encore pour la reprendre quand même',
+  'takeOver.untitled': 'Conversation sans titre',
+  'takeOver.cancel': 'Annuler',
 } satisfies Record<ChatLocaleKey, string>
 
 export const de = {
@@ -211,6 +261,16 @@ export const de = {
   'notice.goApprove': 'Freigeben', 'notice.goAnswer': 'Antworten',
   'notice.allowOnce': 'Einmal erlauben', 'notice.reject': 'Ablehnen', 'notice.allowedOnce': 'Einmal erlaubt', 'notice.rejected': 'Abgelehnt', 'notice.answered': 'Beantwortet',
   'search.offline': 'Das Backend ist offline; gesucht werden kann, sobald es wieder da ist',
+  'takeOver.open': 'Unterhaltung aus dem Terminal übernehmen…',
+  'takeOver.title': 'Unterhaltungen aus dem Terminal',
+  'takeOver.back': 'Zurück',
+  'takeOver.loading': 'Suche…',
+  'takeOver.none': 'Es gibt nichts zu übernehmen',
+  'takeOver.closeFirst': 'Ist sie noch in einem Terminal offen, schließe sie dort zuerst; sonst schreiben beide in denselben Verlauf',
+  'takeOver.isOpen': 'In einem Terminal geöffnet',
+  'takeOver.openStill': 'Ein Terminal hat sie noch offen. Schließe sie dort zuerst, sonst vermischt sich beides. Zum Übernehmen noch einmal drücken',
+  'takeOver.untitled': 'Unterhaltung ohne Titel',
+  'takeOver.cancel': 'Abbrechen',
 } satisfies Record<ChatLocaleKey, string>
 
 export const ru = {
@@ -246,6 +306,16 @@ export const ru = {
   'notice.goApprove': 'Подтвердить', 'notice.goAnswer': 'Ответить',
   'notice.allowOnce': 'Разрешить один раз', 'notice.reject': 'Запретить', 'notice.allowedOnce': 'Разрешено один раз', 'notice.rejected': 'Запрещено', 'notice.answered': 'Отвечено',
   'search.offline': 'Сервер не в сети; искать можно будет, когда он вернётся',
+  'takeOver.open': 'Продолжить диалог из терминала…',
+  'takeOver.title': 'Диалоги из терминала',
+  'takeOver.back': 'Назад',
+  'takeOver.loading': 'Поиск…',
+  'takeOver.none': 'Продолжать нечего',
+  'takeOver.closeFirst': 'Если он ещё открыт в терминале, сначала закройте его там, иначе обе стороны пишут одну историю',
+  'takeOver.isOpen': 'Открыт в терминале',
+  'takeOver.openStill': 'Он ещё открыт в терминале. Сначала закройте его там, иначе история смешается. Нажмите ещё раз, чтобы всё равно продолжить здесь',
+  'takeOver.untitled': 'Диалог без названия',
+  'takeOver.cancel': 'Отмена',
 } satisfies Record<ChatLocaleKey, string>
 
 export const pt = {
@@ -281,6 +351,16 @@ export const pt = {
   'notice.goApprove': 'Ir aprovar', 'notice.goAnswer': 'Ir responder',
   'notice.allowOnce': 'Permitir uma vez', 'notice.reject': 'Negar', 'notice.allowedOnce': 'Permitido uma vez', 'notice.rejected': 'Negado', 'notice.answered': 'Respondido',
   'search.offline': 'O servidor está offline; dá para buscar quando ele voltar',
+  'takeOver.open': 'Assumir uma conversa do terminal…',
+  'takeOver.title': 'Conversas do terminal',
+  'takeOver.back': 'Voltar',
+  'takeOver.loading': 'Procurando…',
+  'takeOver.none': 'Não há nada para assumir',
+  'takeOver.closeFirst': 'Se ainda estiver aberta em um terminal, feche-a lá primeiro; senão, os dois gravam o mesmo histórico',
+  'takeOver.isOpen': 'Aberta em um terminal',
+  'takeOver.openStill': 'Um terminal ainda a tem aberta. Feche-a lá primeiro, ou as duas se misturam. Pressione de novo para assumir mesmo assim',
+  'takeOver.untitled': 'Conversa sem título',
+  'takeOver.cancel': 'Cancelar',
 } satisfies Record<ChatLocaleKey, string>
 
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }

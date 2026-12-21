@@ -74,7 +74,7 @@ describe('a window', () => {
 it('puts earlier turns right before the window, numbered on from their own start', () => {
   const window = transcript(100).open(page([user('now'), text('later')]))
   const { events, start } = earlierTurns(
-    context, [user('one', 'u1', 't1'), text('first', 'a1', 't1'), user('two', 'u2', 't2'), text('second', 'a2', 't2')], { seq: 100, turn: 1 },
+    context, [user('one', 'u1', 't1'), text('first', 'a1', 't1'), user('two', 'u2', 't2'), text('second', 'a2', 't2')], { seq: 100, turn: 1 }, false,
   )
   expect(start).toEqual({ seq: events[0]?.seq, turn: -1 })
   expect([...events, ...window.events].map(event => event.seq))
@@ -82,7 +82,7 @@ it('puts earlier turns right before the window, numbered on from their own start
   const turns = [...events, ...window.events].filter(event => event.type === 'turn/start').map(event => event.data)
   expect(turns).toMatchObject([{ turn: -1 }, { turn: 0 }, { turn: 1 }])
   // A turn stopped by the user stays told as stopped.
-  const stopped = earlierTurns(context, [user('go', 'u3', 't3'), row('end', { kind: 'turn-end', reason: 'cancelled' }, 't3')], start)
+  const stopped = earlierTurns(context, [user('go', 'u3', 't3'), row('end', { kind: 'turn-end', reason: 'cancelled' }, 't3')], start, false)
   expect(stopped.events.at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'aborted' } } })
 })
 

@@ -88,6 +88,8 @@ export interface ApprovalPresentationRequest {
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
   /** Scope or consequence of the decision, below the question. */
   readonly description?: string
+  /** What the decision gives away, such as a key, set apart from the rest. */
+  readonly caution?: string
   /** Command line asked about, for a request whose Tool call is not in the conversation. */
   readonly command?: string
   /** File or directory the decision is about, on a line of its own that keeps its last segment in sight. */
@@ -292,6 +294,8 @@ export interface ApprovalCardInput {
   title: string
   /** Localized scope or consequence of the decision. */
   description?: string
+  /** Localized line about what the decision gives away, drawn in the warning colour above the description. */
+  caution?: string
   /** Caller-localized warning label and explanation, with paragraphs separated by blank lines (`\n\n`). */
   warning?: { label: string; title: string; detail: string }
   /** Subject metadata for human recognition; the caller admits icon URLs. Never an authorization identity. */

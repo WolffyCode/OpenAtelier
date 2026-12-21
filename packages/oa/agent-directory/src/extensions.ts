@@ -10,12 +10,13 @@ import type {
   ExtensionState, McpServerEntry, McpServerId, McpServerInput, PartSupport, PluginContents, PluginEntry, PluginId, PluginPreview,
   PluginReach,
 } from '@openatelier/agent-contracts/extensions'
-import type { Carried, CarriedPlugin, CarriedServer, Resources, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { Carried, CarriedPlugin, CarriedServer, Resources, ResourceSource, TrustedDirectories } from '@openatelier/agent-contracts/host'
 import type { AgentId } from '@openatelier/agent-contracts/public'
+import type { EarlierStore } from './earlier-texts.ts'
 import type { ExtensionStore, StoredExtensions } from './extension-store.ts'
 import { failure } from './failures.ts'
 import type { PluginCopies, Staged } from './plugin-copies.ts'
-import { type PluginPackage, reachOf, readPluginPackage, UnusablePackage } from './plugin-package.ts'
+import { plainName, type PluginPackage, reachOf, readPluginPackage, UnusablePackage } from './plugin-package.ts'
 import { Changes } from './subscriptions.ts'
 
 type StoredPlugin = StoredExtensions['plugins'][number]
@@ -64,10 +65,12 @@ export class Extensions implements ResourceSource {
   private readonly agents = new Map<AgentId, readonly PartSupport[]>()
   private readonly changes = new Changes()
   private revision = 0
+  /** Plugins whose source held something else when a reader last began to follow. */
+  private outdated: ReadonlySet<PluginId> = new Set()
 
   constructor(
     private readonly store: Pick<ExtensionStore, 'state' | 'update'>, private readonly secrets: SecretStore,
-    private readonly copies: PluginCopies,
+    private readonly copies: PluginCopies, readonly earlier: EarlierStore, readonly trust: TrustedDirectories,
   ) {}
 
   /** Takes note of an agent for as long as it is registered.
@@ -84,8 +87,13 @@ export class Extensions implements ResourceSource {
     }
   }
 
+  /** Whether a source holds something else is looked up once, as the following begins. */
   async *follow(signal: AbortSignal): AsyncIterable<ExtensionState> {
     let shown: ExtensionState | undefined
+    // Every file of the sources is read, so not again for each change made here.
+    const { plugins } = this.store.state
+    const isOutdated = await Promise.all(plugins.map(plugin => this.copies.isOutdated(plugin)))
+    this.outdated = new Set(plugins.filter((_plugin, index) => isOutdated[index]).map(({ id }) => id))
     while (!signal.aborted) {
       const { revision } = this
       const state = await this.state()
@@ -111,7 +119,7 @@ export class Extensions implements ResourceSource {
       await this.copies.keep(copy, given)
       return this.store.update((state) => {
         // Agents call its commands and servers by the name.
-        if (state.plugins.some(entry => entry.name === name && entry.path !== root)) {
+        if (state.plugins.some(entry => plainName(entry.name) === plainName(name) && entry.path !== root)) {
           throw failure('invalid', undefined, undefined, `There is another plugin called ${name}`)
         }
         const known = state.plugins.find(entry => entry.path === root)
@@ -121,6 +129,7 @@ export class Extensions implements ResourceSource {
         return added
       })
     })
+    this.outdated = new Set([...this.outdated].filter(id => id !== plugin.id))
     this.publish()
     return this.entry(plugin)
   }
@@ -230,7 +239,7 @@ export class Extensions implements ResourceSource {
   private async state(): Promise<ExtensionState> {
     const { plugins, mcpServers, instructions } = this.store.state
     const shown = plugins.map(async (plugin): Promise<PluginEntry> => (
-      { ...await this.entry(plugin), ...await this.copies.isOutdated(plugin) ? { hasUpdate: true } : {} }
+      { ...await this.entry(plugin), ...this.outdated.has(plugin.id) ? { hasUpdate: true } : {} }
     ))
     return { plugins: await Promise.all(shown), mcpServers, instructions }
   }

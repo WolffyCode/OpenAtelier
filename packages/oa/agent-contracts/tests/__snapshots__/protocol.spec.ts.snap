@@ -148,12 +148,12 @@ export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origi
 };
 export type NativeFrame = OA.Change<NativeSession, NativeRef>;
 export type NativeOrigin = {
-    readonly kind: 'fork';
+    readonly kind: 'session';
     readonly native: NativeRef;
     readonly until?: OA.MessageId;
 } | {
-    readonly kind: 'transcript';
-    readonly text: string;
+    readonly kind: 'import';
+    readonly key: string;
 };
 export interface Carried {
     readonly pluginIds: readonly PluginId[];
@@ -177,8 +177,15 @@ export interface Resources {
     readonly mcpServers: readonly CarriedServer[];
     readonly instructions: string;
 }
+export interface EarlierConversations {
+    keep(id: OaSessionId, text: string): Promise<void>;
+    read(id: OaSessionId): Promise<string | undefined>;
+    drop(id: OaSessionId): Promise<void>;
+}
 export interface ResourceSource {
     resolve(carried: Carried): Promise<Resources>;
+    readonly earlier: EarlierConversations;
+    readonly trust: TrustedDirectories;
 }
 export interface SessionResources {
     readonly carried: Carried;
@@ -194,7 +201,7 @@ export interface Reservation {
 export interface SessionChannel {
     follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
     send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>;
-    respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<void>;
+    respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>;
     cancel(native: NativeRef, signal: AbortSignal): Promise<void>;
     configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<void>;
@@ -216,6 +223,10 @@ export type Mutation = {
 };
 export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
     readonly trusted: readonly string[];
+    readonly layers: readonly string[];
+}
+export interface TrustedDirectories {
+    covers(agentId: OA.AgentId, directory: string, report: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean;
 }
 export interface AgentProvider {
     readonly key: ProviderKey;
@@ -235,7 +246,6 @@ export interface AgentProvider {
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
     limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
     importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>;
-    import?(input: OA.ImportInput, proposedId: OaSessionId, signal: AbortSignal): Promise<NativeSession>;
 }
 export interface ProviderRegistry {
     register(provider: AgentProvider): () => void;
@@ -335,6 +345,11 @@ export interface AgentInputs {
         readonly sse?: boolean;
     };
     readonly plugins: readonly PartSupport[];
+    readonly fallbackModels?: true;
+}
+export interface PersonaEntry extends Choice {
+    readonly fileModeId?: string;
+    readonly mayActUnasked?: true;
 }
 export interface AgentEntry {
     readonly hostId: HostId;
@@ -354,6 +369,7 @@ export interface AgentEntry {
         readonly modeId?: string;
     };
     readonly inputs: AgentInputs;
+    readonly personas?: readonly PersonaEntry[];
     readonly settingsProblems?: readonly {
         readonly path: string;
         readonly message: string;
@@ -487,8 +503,15 @@ export interface DirectoryTrust {
     readonly widens: readonly {
         readonly name: string;
         readonly value: string;
+        readonly mayActUnasked?: true;
     }[];
     readonly unreadable: readonly string[];
+    readonly shown: ShownTrust;
+}
+export interface ShownTrust {
+    readonly agentId: AgentId;
+    readonly layers: readonly string[];
+    readonly id: string;
 }
 export interface TrustQuery {
     readonly hostId: HostId;
@@ -499,12 +522,15 @@ export interface DirectoryQuery {
     readonly hostId: HostId;
     readonly cwd: string;
 }
+export interface TrustInput extends DirectoryQuery {
+    readonly shown: ShownTrust;
+}
 export interface AgentCatalog {
     list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
     follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
     refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
     trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>;
-    trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void>;
+    trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void>;
     options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>;
     limits(query: LimitsQuery, signal: AbortSignal): Promise<readonly AccountLimit[]>;
@@ -515,6 +541,7 @@ export interface ImportableSession {
     readonly title: string;
     readonly cwd: string;
     readonly updatedAt: number;
+    readonly isOpen?: true;
 }
 export interface ImportableQuery {
     readonly hostId: HostId;
@@ -546,6 +573,8 @@ export interface CreateInput {
     readonly modelId?: string;
     readonly strengthId?: string;
     readonly modeId?: string;
+    readonly personaId?: string;
+    readonly fallbackModelIds?: readonly string[];
     readonly config?: readonly ConfigChange[];
     readonly directories?: readonly string[];
     readonly pluginIds?: readonly PluginId[];
@@ -584,6 +613,7 @@ export interface SendReceipt {
     readonly operationId: OperationId;
     readonly messageId: MessageId;
     readonly status: 'accepted' | 'unknown';
+    readonly withoutOrigin?: true;
 }
 export type Reconciled = 'accepted' | 'not-delivered' | 'unknown';
 export type FileChange = {
@@ -691,6 +721,9 @@ export type Answer = {
 } | {
     kind: 'dismiss';
 };
+export interface Responded {
+    readonly noteFailed?: FailureCode;
+}
 export type PublicUpdate = {
     sessionUpdate: 'user_message_chunk';
     content: PromptBlock;
@@ -822,6 +855,8 @@ export interface SessionState {
     readonly plugins?: readonly SessionPlugin[];
     readonly mcpServers?: readonly SessionMcpServer[];
     readonly directories?: readonly string[];
+    readonly personaId?: string;
+    readonly fallbackModelIds?: readonly string[];
 }
 export interface Page {
     readonly state: SessionState;
@@ -870,7 +905,7 @@ export interface Conversation {
     create(input: CreateInput, signal: AbortSignal): Promise<SessionRef>;
     follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
     send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>;
-    respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void>;
+    respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded>;
     cancel(ref: SessionRef, signal: AbortSignal): Promise<void>;
     configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>;

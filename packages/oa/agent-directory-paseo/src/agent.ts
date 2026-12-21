@@ -61,21 +61,47 @@ export interface PaseoAgent {
   readonly commands: readonly AppCommand[]
   /** Names of reported commands that are of no use here. */
   readonly hiddenCommands: readonly string[]
+  /**
+   * Set when the agent is not told the note of a plan the user refuses, as the daemon handles the refusal itself. The note
+   * then goes to it as the next message, as it would in the agent's own terminal.
+   */
+  readonly dropsPlanNote?: true
   /** Set when a Session's history stays with the connection it was created on, so it cannot move to another one. */
   readonly keepsSupplier?: true
   /** The parts of an agent plugin it takes. With `converted` MCP servers they are given to it apart from the plugin. */
   readonly pluginParts: readonly PartSupport[]
   /** How MCP servers it is given may be reached. */
   readonly mcpTransports: AgentInputs['mcp']
+  /** What going back to an earlier message restores. Absent when it cannot go back. */
+  readonly rewinds?: readonly ('conversation' | 'files')[]
+  /** Set when Sessions it made elsewhere can be taken over. */
+  readonly importsSessions?: true
+  /** @returns The Sessions a terminal has open now, by the agent's own id. Absent when it does not tell. */
+  openSessions?(): Promise<ReadonlySet<string>>
+  /** Set when the daemon knows how much of the allowances of its account is used. */
+  readonly reportsLimits?: true
   /** Set when it can work in further directories, through `launchArguments`. */
   readonly takesDirectories?: true
+  /** Set when it can be given other models to go on with, through `launchArguments`. */
+  readonly takesFallbackModels?: true
+  /**
+   * @returns The definitions of the user and of a directory it can start as, through `launchArguments`. Absent when it
+   * cannot start as one.
+   */
+  personasIn?(directory: string | undefined): Promise<NonNullable<AgentEntry['personas']>>
   /** @returns Arguments added to its command at each start in a directory the user trusts. */
   launchArguments?(brought: {
     readonly cwd: string
+    /** Directories there that hold files it takes, all of which the user trusts for it (`DirectoryReport.layers`). */
+    readonly layers: readonly string[]
     /** Directories to load plugins from. */
     readonly plugins: readonly string[]
     /** Further directories to work in. */
     readonly directories: readonly string[]
+    /** The definition to start as. */
+    readonly personaId?: string
+    /** Models to go on with, in this order. */
+    readonly fallbackModelIds: readonly string[]
   }): readonly string[]
   /** @returns What a command or skill of a plugin is called after `/`, for an agent that loads plugins. */
   pluginCommandName?(plugin: string, name: string): string

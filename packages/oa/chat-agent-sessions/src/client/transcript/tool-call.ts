@@ -1,5 +1,8 @@
 /** How a tool row of the public protocol reads as a DSH tool call, so the installed tool views draw it. */
-import type { Detail, FileChange, PublicUpdate, ToolOutput } from '@openatelier/agent-contracts/public'
+import type { Detail, FileChange, PublicUpdate, TaskId, ToolOutput } from '@openatelier/agent-contracts/public'
+
+/** Name of the call that started a subagent; DSH counts tools whose name begins like this as subagents. */
+export const TASK_CALL = 'subagent_task'
 
 /** A tool row of a conversation. */
 export type ToolRow = Extract<PublicUpdate, { toolCallId: string }>
@@ -91,7 +94,7 @@ function changeHead(changes: readonly FileChange[]): CallHead {
   return { name: 'edit', args: { file_path: paths, old_string: only.before, new_string: only.after ?? '' }, meta }
 }
 
-function headOf(tool: string, detail: Detail): CallHead {
+function headOf(tool: string, detail: Detail, taskId?: TaskId): CallHead {
   switch (detail.kind) {
     case 'exec': {
       const { command, cwd } = detail
@@ -114,7 +117,7 @@ function headOf(tool: string, detail: Detail): CallHead {
     case 'fetch':
       return { name: 'web_fetch', args: { url: detail.url, prompt: detail.prompt }, meta: {} }
     case 'task':
-      return { name: 'subagent', args: { name: detail.agentName, description: detail.description }, meta: {} }
+      return { name: TASK_CALL, args: { name: detail.agentName, description: detail.description, taskId }, meta: {} }
     case 'files':
       return changeHead(detail.changes)
     case 'plan':
@@ -192,7 +195,7 @@ function settledCall(update: ToolRow, head: CallHead, words: ToolWords): Settled
  * @returns the call, with a result once the row settled.
  */
 export function translateTool(update: ToolRow, words: ToolWords): TranslatedCall {
-  const head = headOf(update.name, update.detail)
+  const head = headOf(update.name, update.detail, update.taskId)
   if (!SETTLED.has(update.status)) return { name: head.name, args: head.args }
   // A command that ran and failed is a result, not a failure to run it; its exit code says so.
   const hasRun = update.detail.kind === 'exec' && update.output?.exitCode !== undefined

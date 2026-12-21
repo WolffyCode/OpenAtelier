@@ -10,6 +10,7 @@ import type { AgentSessionsKey } from '../locales.ts'
 
 /** What the settings page does, each rejecting with the reason in the user's words. */
 export interface ExtensionActions {
+  lookAgain(): void
   inspect(path: string): Promise<PluginPreview>
   /** Add a package as the user saw it, or take over what its directory holds now. */
   add(preview: PluginPreview): Promise<void>
@@ -31,10 +32,24 @@ export class Extensions implements ExtensionActions {
    */
   constructor(private readonly ctx: Context, private readonly hostId: HostId, private readonly translate: Translate) {}
 
+  private stop: (() => Promise<void>) | undefined
+
   /** @returns stops following the Host's list. */
   follow(): () => Promise<void> {
+    this.open()
+    return async () => { await this.stop?.() }
+  }
+
+  /** Have the Host look at the plugins' directories again, which it does when the list is followed anew. */
+  lookAgain(): void {
+    const last = this.stop
+    this.open()
+    void last?.()
+  }
+
+  private open(): void {
     const { oaAgentExtensions } = this.ctx.remote
-    return watch(this.ctx, 'agent extensions', signal => oaAgentExtensions.follow(this.hostId, signal), (state) => { this.state.set(state) })
+    this.stop = watch(this.ctx, 'agent extensions', signal => oaAgentExtensions.follow(this.hostId, signal), (state) => { this.state.set(state) })
   }
 
   inspect(path: string): Promise<PluginPreview> {

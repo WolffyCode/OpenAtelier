@@ -1,6 +1,6 @@
 /** General Settings renders registered groups with shared headings and cards. */
-import { useId } from 'react'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { SettingsGroup, SettingsPage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './GeneralSection.module.css'
 
@@ -21,21 +21,13 @@ export type GeneralSectionComponentProps =
  */
 export function GeneralSection({ renderSlot, useGroups, t }: GeneralSectionComponentProps) {
   const groups = useGroups(value => value)
-  const headingId = useId()
   return (
-    <div className={css.section}>
-      <h2 className={css.title}>{t('general.nav')}</h2>
-      {groups.map((group) => {
-        const id = `${headingId}-${encodeURIComponent(group.id)}`
-        return (
-          <section key={group.id} className={css.group} aria-labelledby={id}>
-            <h3 id={id} className={css.groupTitle}>{group.label}</h3>
-            <div className={css.card}>
-              {renderSlot('settings.general.group', {}, { only: group.id })}
-            </div>
-          </section>
-        )
-      })}
-    </div>
+    <SettingsPage title={t('general.nav')}>
+      {groups.map(group => (
+        <SettingsGroup key={group.id} title={group.label} className={css.group} cardClassName={css.card}>
+          {renderSlot('settings.general.group', {}, { only: group.id })}
+        </SettingsGroup>
+      ))}
+    </SettingsPage>
   )
 }

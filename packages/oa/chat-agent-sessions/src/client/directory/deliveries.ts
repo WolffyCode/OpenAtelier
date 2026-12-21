@@ -2,7 +2,9 @@
  * Messages on their way to an agent. One whose delivery stays unclear holds up every later message of its Session, so
  * it is looked up, handed back to the composer or sent again under its own id, which never delivers it twice.
  */
+import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -11,6 +13,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { MessageId, OperationId, PromptBlock, Reconciled, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
+import { type SessionTrust, UNTRUSTED } from './trust.ts'
 
 /** What goes with a message beside its text. */
 export type MessageAttachment = Exclude<PromptBlock, { type: 'text' }>
@@ -43,6 +46,8 @@ export interface Delivery {
   readonly lost?: string
   /** Text that did arrive, though the composer still holds it, and with it the attachments. */
   readonly arrived?: string
+  /** The first message went without the conversation it was to go on from, and the user has not seen that yet. */
+  readonly isWithoutOrigin?: true
 }
 
 type Deliveries = ReadonlyMap<SessionId, Delivery>
@@ -87,9 +92,11 @@ export class AgentDeliveries {
    * @param ctx - scope with the directory's Remote namespaces mounted.
    * @param refOf - a Session's address in the directory.
    * @param translate - copy of this package.
+   * @param trust - asks about a directory that brings more than the user agreed to.
    */
   constructor(
     private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef, private readonly translate: Translate,
+    private readonly trust: Pick<SessionTrust, 'ask'>,
   ) {}
 
   /**
@@ -191,6 +198,11 @@ export class AgentDeliveries {
     this.composerOf(session).notify('info', this.translate('delivery.returned'))
   }
 
+  /** The user knows that the earlier conversation was not taken along. */
+  seeOrigin(session: SessionId): void {
+    this.change(session, { isWithoutOrigin: undefined })
+  }
+
   /** Add the text that did not arrive to what the user is writing. */
   putBack(session: SessionId): void {
     const { lost } = this.of(session)
@@ -212,7 +224,7 @@ export class AgentDeliveries {
   }
 
   private async deliver(
-    session: SessionId, { attachments = [], ...message }: Unsettled & Outgoing, signal: AbortSignal | undefined,
+    session: SessionId, { attachments = [], ...message }: Unsettled & Outgoing, signal: AbortSignal | undefined, wasAsked = false,
   ): Promise<RemoteResult<MessageId>> {
     const { operationId, text, whenBusy } = message
     const input = { operationId, prompt: [...text === '' ? [] : [{ type: 'text' as const, text }], ...attachments], ...whenBusy === undefined ? {} : { whenBusy } }
@@ -224,8 +236,20 @@ export class AgentDeliveries {
     const first = await send()
     // A refusal of another try says nothing about the first one.
     const isRefused = !first.ok && isRefusal(first.error)
+    if (isRefused && !isRetry) this.change(session, { unsettled: undefined })
+    const failure: string | undefined = first.ok ? undefined : first.error.code
+    if (failure === UNTRUSTED && !wasAsked) {
+      const problem = await this.untrusted(session, signal, isRetry)
+      if (problem !== undefined) {
+        // It may have arrived on an earlier try: that is still not known, and the strip above the composer goes on saying so.
+        if (isRetry) this.change(session, { unsettled: { ...unsettled, isUnclear: true } })
+        return { ok: false, error: new RemoteError('session/source-refused', problem, {}) }
+      }
+      // The Host keeps a refused id as refused, and nothing left under it. One that may have arrived keeps its id.
+      const next = isRetry ? operationId : brandString<OperationId>(randomUUID())
+      return this.deliver(session, { ...message, operationId: next, attachments }, signal, true)
+    }
     if (isRefused && !isRetry) {
-      this.change(session, { unsettled: undefined })
       return { ok: false, error: explained(first.error, this.translate) }
     }
     const outcome = first.ok && first.value.status === 'accepted' ? 'accepted' : await this.outcomeOf(session, operationId) ?? 'unknown'
@@ -234,6 +258,7 @@ export class AgentDeliveries {
         this.change(session, { unsettled: undefined, ...signal?.aborted === true ? { arrived: text } : {} })
         // A message that arrived is not sent again; the directory answers with the receipt it kept.
         const receipt = first.ok ? first : await send()
+        if (receipt.ok && receipt.value.withoutOrigin === true) this.change(session, { isWithoutOrigin: true })
         return receipt.ok ? { ok: true, value: receipt.value.messageId } : { ok: false, error: explained(receipt.error, this.translate) }
       }
       case 'not-delivered':
@@ -243,6 +268,20 @@ export class AgentDeliveries {
         this.change(session, { unsettled: { ...unsettled, isUnclear: true } })
         // The strip above the composer says so, with what can be done.
         return { ok: false, error: isRefused ? explained(first.error, this.translate) : new RemoteError('session/source-refused', '', {}) }
+    }
+  }
+
+  /**
+   * @param isRetry - the message went out before, and may have arrived then.
+   * @returns why a message cannot leave although the user was asked about the directory, undefined when it can now.
+   */
+  private async untrusted(session: SessionId, signal: AbortSignal | undefined, isRetry: boolean): Promise<string | undefined> {
+    try {
+      const isTrusted = await this.trust.ask(session)
+      if (isTrusted && signal?.aborted !== true) return undefined
+      return this.translate(isRetry ? 'trust.notConfirmed' : 'trust.notSent')
+    } catch (error) {
+      return errorMessage(error)
     }
   }
 

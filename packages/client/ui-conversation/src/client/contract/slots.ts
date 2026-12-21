@@ -526,6 +526,8 @@ export interface ConversationInjected {
    * with a submission in flight stays where it is.
    */
   moveDraft: WorkspaceSessionAdopter
+  /** Whether the agent's texts may load images from other servers by themselves, which only this Host's own agent's may. */
+  loadsRemoteImages: () => boolean
   /** Session-addressed composer block source, or the stable absent source. */
   hooks: { composerBlock: ObservableSnapshot<ComposerBlock | undefined> }
 }

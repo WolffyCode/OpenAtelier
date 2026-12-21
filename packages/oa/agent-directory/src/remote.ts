@@ -3,17 +3,16 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
-  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust, EarlierPage, ImageBlock,
+  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryTrust, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
-  OptionsQuery, HostId, Reconciled, RequestId, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
-  SessionEntry, SessionIndex, SessionRef, TaskId, TrustQuery, WhenBusy,
+  OptionsQuery, HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
+  SessionEntry, SessionIndex, SessionRef, TaskId, TrustInput, TrustQuery, WhenBusy,
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
 } from '@openatelier/agent-contracts/extensions'
 import type { Resume } from './types.ts'
 import type { Extensions } from './extensions.ts'
-import { failure } from './failures.ts'
 import type { DirectoryHost } from './directory.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -23,11 +22,6 @@ declare module '@deepseek-ai/cordis' {
     oaConversation: Conversations
     oaAgentExtensions: ExtensionService
   }
-}
-
-/** Part of the agreed protocol that no Session or agent reports a capability for yet. */
-function unavailable(_request: unknown, _signal: AbortSignal): Promise<never> {
-  return Promise.reject(failure('unsupported'))
 }
 
 /** Agent visibility is scoped to the requested working directory. */
@@ -73,8 +67,8 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   }
 
   @Remote
-  async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {
-    await this.host.trustDirectory(query, signal)
+  async trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void> {
+    await this.host.trustDirectory(input, signal)
   }
 }
 
@@ -116,12 +110,12 @@ export class Index extends TypertRemoteService implements SessionIndex {
 
   @Remote
   async importable(query: ImportableQuery, signal: AbortSignal): Promise<readonly ImportableSession[]> {
-    return unavailable(query, signal)
+    return this.host.importable(query, signal)
   }
 
   @Remote
   async import(input: ImportInput, signal: AbortSignal): Promise<SessionRef> {
-    return unavailable(input, signal)
+    return this.host.import(input, signal)
   }
 }
 
@@ -156,8 +150,8 @@ export class Conversations extends TypertRemoteService implements Conversation {
   }
 
   @Remote
-  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void> {
-    await this.host.respond(ref, requestId, answer, signal)
+  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded> {
+    return this.host.respond(ref, requestId, answer, signal)
   }
 
   @Remote
@@ -192,7 +186,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'add-directory', signal, (channel, native, scope) => channel.addDirectory?.(native, path, scope))
+    await this.host.addDirectory(ref, path, signal)
   }
 
   @Remote

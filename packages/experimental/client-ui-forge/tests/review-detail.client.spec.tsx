@@ -971,6 +971,7 @@ describe('ReviewDetail description', () => {
     read.settle(ok(description('Hello **world** <img alt="shot" src="https://example.test/a.png">')))
     await settle()
     expect(within(region).getByText('world').tagName).toBe('STRONG')
+    fireEvent.click(within(region).getByRole('button', { name: 'example.test · shot' }))
     expect(within(region).getByRole('img', { name: 'shot' }).getAttribute('src')).toBe('https://example.test/a.png')
     cleanup()
 

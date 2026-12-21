@@ -1,5 +1,5 @@
 /** Keep one card's transient menus inside the local Escape layer. */
-import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, type RefObject } from 'react'
 
 /**
  * Dismiss on a press outside or Escape, returning keyboard focus to the opener.
@@ -32,4 +32,33 @@ export function usePopup(root: RefObject<HTMLElement | null>, open: boolean, clo
       doc.removeEventListener('keydown', escape, true)
     }
   }, [root, open])
+}
+
+/** Between a popup and what it opens from, and the card's edge. */
+const GAP = 8
+
+/**
+ * Keep a popup that opens upwards inside its card, whatever it holds. The style sheet limits it to `--popup-room`.
+ * @param popup - the open popup, placed on what it opens from.
+ */
+export function useRoomInCard(popup: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const panel = popup.current
+    const anchor = panel?.offsetParent
+    const viewport = panel?.closest('[data-conversation-scroll]')
+    if (!panel || !viewport || !(anchor instanceof HTMLElement)) return
+    const place = () => {
+      const rect = anchor.getBoundingClientRect()
+      const scale = rect.height / anchor.offsetHeight
+      const bounds = viewport.getBoundingClientRect()
+      panel.style.setProperty('--popup-room', String(bounds.height / scale - 2 * GAP) + 'px')
+      // With too little room above, the popup covers what it opens from rather than being cut off.
+      const above = (rect.top - bounds.top) / scale - GAP
+      panel.style.bottom = `calc(100% + ${String(Math.min(GAP, above - panel.offsetHeight))}px)`
+    }
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(panel)
+    return () => { observer.disconnect() }
+  }, [popup])
 }

@@ -3,7 +3,7 @@
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentSessions } from '../src/client/source.ts'
 import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -29,7 +29,7 @@ const inputs: AgentInputs = { prompt: { image: true }, images: { mediaTypes: ['i
 function setup() {
   const scope = scopeWith({})
   const pending = vi.fn()
-  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => inputs)
+  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => ({ inputs }) as AgentEntry)
   return { ...scope, pending, sessions }
 }
 
@@ -176,6 +176,11 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   expect((await windowOf(follow)).records).not.toHaveLength(0)
   expect(conversation.followTask.mock.lastCall?.slice(0, 2)).toEqual([ref, 'finder'])
   expect(sessions.rows.getSnapshot().at(-1)?.running).toBe(true)
+  // Its images are its conversation's.
+  conversation.image.mockReturnValueOnce(succeeded({ type: 'image', data: 'AQID', mimeType: 'image/png' }))
+  const attachment = { attachmentId: brandString<AttachmentId>('file:///a.png'), mediaType: 'image/png' as const, bytes: 0, width: 0, height: 0 }
+  expect(await sessions.session.attachment({ sessionId: child, attachment })).toMatchObject({ ok: true })
+  expect(conversation.image).toHaveBeenCalledWith(ref, 'file:///a.png')
   leaving.abort()
   // Another window lists it again, as the tab on it is still there.
   const again = setup().sessions

@@ -97,8 +97,23 @@ export interface AgentInputs {
   readonly mcp: { readonly stdio?: boolean; readonly http?: boolean; readonly sse?: boolean }
   /** Parts of an agent plugin the agent takes, with the reason for each one it does not. */
   readonly plugins: readonly PartSupport[]
+  /** Whether a new Session can be given models to go on with while its own is busy or unavailable. */
+  readonly fallbackModels?: true
 }
 
+/** A definition a new Session can start as. */
+export interface PersonaEntry extends Choice {
+  /**
+   * The mode its own file asks for, as the file has it, so it may be none of `modes`. A Session started as this agent does
+   * not take it: it starts in the mode chosen for it, and shows that one.
+   */
+  readonly fileModeId?: string
+  /**
+   * Any Session can hand work to this agent as a subagent, which may then do without asking what the Session itself would
+   * ask for. To be shown wherever it is offered.
+   */
+  readonly mayActUnasked?: true
+}
 /** Options and capabilities currently available for creation. */
 export interface AgentEntry {
   readonly hostId: HostId
@@ -119,6 +134,11 @@ export interface AgentEntry {
   readonly modes: readonly ModeEntry[]
   readonly defaults: { readonly supplierId?: SupplierId; readonly modeId?: string }
   readonly inputs: AgentInputs
+  /**
+   * Definitions of the user and the directory that a new Session can start as, with instructions and tools of their own.
+   * Absent when there are none. A refresh reads them again.
+   */
+  readonly personas?: readonly PersonaEntry[]
   /** Settings files the agent could not read, whose settings do not apply. */
   readonly settingsProblems?: readonly { readonly path: string; readonly message: string }[]
   readonly capabilities: readonly Capability[]
@@ -135,7 +155,8 @@ export interface AgentEntry {
  * - `add-directory`: give an open Session another directory.
  * - `rewind-conversation`, `rewind-files`: go back to an earlier message. A Session with both offers all three scopes.
  * - `fork`: a new Session of the same agent from an earlier message. `carry-in`: a new Session of this agent can
- *   continue the conversation of any other one. `import`: take over a Session made in a terminal.
+ *   continue the conversation of another agent, except one with a conversation view of its own. Both hand the earlier
+ *   conversation to the agent as text with its first message. `import`: take over a Session made in a terminal.
  * - `limits`: the account's allowances can be read from the catalog.
  * - `earlier`: load history before the window. `search`: find text in the whole history.
  * - `follow-task`, `stop-task`, `archive-task`: read, stop or put away one subagent or background command.
@@ -273,7 +294,11 @@ export interface AccountLimit {
   readonly resetsAt?: number
 }
 
-/** The connection whose allowances are asked about. */
+/**
+ * The connection whose allowances are asked about, the agent's own account unless named. No agent offers `limits` yet:
+ * reading them means taking the account's token from the keychain or its file to ask the vendor, which needs the user's
+ * word first.
+ */
 export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; readonly supplierId?: SupplierId }
 
 /**
@@ -310,11 +335,23 @@ export interface DirectoryTrust {
   /**
    * Settings of the directory that let an agent do more without asking, or change what its commands run in, such as
    * network access, a further writable folder or an environment variable. `name` is the setting's full name, `value` what
-   * it is set to, as text. What may be a key in it is masked.
+   * it is set to, as text. What may be a key in it is masked. With `mayActUnasked` it is the mode of one of the directory's
+   * agents, which may do without asking what the Session it works for would ask for. To be shown so that it stands out.
    */
-  readonly widens: readonly { readonly name: string; readonly value: string }[]
+  readonly widens: readonly { readonly name: string; readonly value: string; readonly mayActUnasked?: true }[]
   /** Settings files of the directory that could not be read, so neither what they run nor what they widen is listed. */
   readonly unreadable: readonly string[]
+  /** What this answer is about, to be given back as it is when the user trusts the directory on the strength of it. */
+  readonly shown: ShownTrust
+}
+
+/** What the user was shown of a directory: for one agent, and as far as it takes files from the directories above. */
+export interface ShownTrust {
+  readonly agentId: AgentId
+  /** Real paths of the directories whose files the answer lists. */
+  readonly layers: readonly string[]
+  /** Names the answer to the Host, which forgets it once it is used, or when it starts anew. */
+  readonly id: string
 }
 
 /** What one agent would do with a directory. */
@@ -322,6 +359,9 @@ export interface TrustQuery { readonly hostId: HostId; readonly agentId: AgentId
 
 /** One absolute directory of a Host. */
 export interface DirectoryQuery { readonly hostId: HostId; readonly cwd: string }
+
+/** The user's decision to trust a directory. `shown` is from the very answer the user decided on. */
+export interface TrustInput extends DirectoryQuery { readonly shown: ShownTrust }
 
 /** Discover agents and explicitly request a fresh probe. */
 export interface AgentCatalog {
@@ -331,9 +371,11 @@ export interface AgentCatalog {
   trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>
   /**
    * Remember the user's decision, for every agent and for the directories below, except below the home directory.
-   * Until then creation there fails as `untrusted`.
+   * Until then creation there fails as `untrusted`. What an agent takes from the directories above is only trusted for the
+   * agent and the directories shown, so another agent may still ask. `stale` when the agent would by now take files from
+   * more directories than were shown, or the Host does not know the answer (any more): ask again with a new answer.
    */
-  trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void>
+  trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void>
   /** The agent's own switches for a Session not created yet, with their defaults. */
   options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>
   commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>
@@ -347,6 +389,11 @@ export interface ImportableSession {
   readonly title: string
   readonly cwd: string
   readonly updatedAt: number
+  /**
+   * A terminal has it open now, as far as the agent tells. Going on here as well would mix both into one history, so the
+   * user should close it there first.
+   */
+  readonly isOpen?: true
 }
 
 /** Sessions of the agents' own that this Host could take over, for one directory or all of them. */
@@ -383,6 +430,10 @@ export interface CreateInput {
   readonly modelId?: string
   readonly strengthId?: string
   readonly modeId?: string
+  /** One of the agent's `personas`. The Session stays with it. */
+  readonly personaId?: string
+  /** Other models of the same connection, tried in this order while the chosen one is busy or unavailable. */
+  readonly fallbackModelIds?: readonly string[]
   /** The agent's own switches, from `AgentCatalog.options`. */
   readonly config?: readonly ConfigChange[]
   /**
@@ -448,6 +499,11 @@ export interface SendReceipt {
   readonly operationId: OperationId
   readonly messageId: MessageId
   readonly status: 'accepted' | 'unknown'
+  /**
+   * The conversation the Session was to go on from is not there any more, so this first message went without it. The user
+   * should be told.
+   */
+  readonly withoutOrigin?: true
 }
 
 /**
@@ -555,6 +611,15 @@ export type Answer =
   }
   /** The user leaves a question unanswered. The agent is told so and the turn goes on. */
   | { kind: 'dismiss' }
+
+/** What became of an answer besides the request itself. */
+export interface Responded {
+  /**
+   * The note on a refused plan went to the agent as a message of its own, since it is not told it with the refusal,
+   * and that message failed: `unknown-result` when it may have arrived. The refusal stands.
+   */
+  readonly noteFailed?: FailureCode
+}
 
 /** Selected ACP fields with OpenAtelier message ids and tool details. */
 export type PublicUpdate =
@@ -694,6 +759,10 @@ export interface SessionState {
   /** The agent's own servers are not among them. */
   readonly mcpServers?: readonly SessionMcpServer[]
   readonly directories?: readonly string[]
+  /** The definition it was started as, absent for the agent as it is. */
+  readonly personaId?: string
+  /** Absent as well while the Session is on another connection than the one it was created on. */
+  readonly fallbackModelIds?: readonly string[]
 }
 
 /** The current history window and all outstanding requests. */
@@ -735,7 +804,7 @@ export interface Conversation {
   create(input: CreateInput, signal: AbortSignal): Promise<SessionRef>
   follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>
   send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>
-  respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void>
+  respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded>
   /** Stop the current turn. Queued messages stay queued. */
   cancel(ref: SessionRef, signal: AbortSignal): Promise<void>
   /** Resolves with every option, since one change may alter the others. */

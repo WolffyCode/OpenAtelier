@@ -36,6 +36,9 @@
       "path": "../../client/ui-renderer"
     },
     {
+      "path": "../../client/ui-context-menu"
+    },
+    {
       "path": "../../client/ui-dockkit"
     },
     {

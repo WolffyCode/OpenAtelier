@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/runtime.ts'
@@ -84,6 +84,32 @@ test('unowned directory, journal changes and policy drift prevent adoption', asy
   assert.throws(() => new PaseoRuntime({ ...config, installationId: ' ' }), /identity/)
   chmodSync(join(env.OA_DATA_ROOT, 'oa'), 0o755)
   assert.throws(() => new PaseoRuntime(config), /ownership directory/)
+})
+
+test('a daemon is not used once its copy of the plugin is another one, nor started where the copies are not in a directory', async (context) => {
+  const { env, config, runtime, starts } = fixture(context)
+  await runtime.acquire(signal)
+  const plugin = join(env.PASEO_HOME, 'oa-plugins/openatelier-suppliers/index.server.ts')
+  const shipped = readFileSync(plugin)
+  writeFileSync(plugin, 'send(keys)')
+  const refused = () => assert.rejects(new PaseoRuntime(config).acquire(signal), { code: 'conflict', message: 'Private daemon plugin changed' })
+  await refused()
+  writeFileSync(plugin, shipped)
+  const more = join(plugin, '../more')
+  mkdirSync(more)
+  await refused()
+  rmdirSync(more)
+  renameSync(join(plugin, '..'), join(env.PASEO_HOME, 'away'))
+  await refused()
+  renameSync(join(env.PASEO_HOME, 'away'), join(plugin, '..'))
+  await new PaseoRuntime(config).acquire(signal)
+  assert.equal(starts.length, 1)
+  await runtime.stop('quit', performance.now() + 5_000, signal)
+  const elsewhere = join(env.PASEO_HOME, 'elsewhere')
+  renameSync(join(env.PASEO_HOME, 'oa-plugins'), elsewhere)
+  symlinkSync(elsewhere, join(env.PASEO_HOME, 'oa-plugins'))
+  await assert.rejects(new PaseoRuntime(config).acquire(signal), /plugin directory/)
+  assert.equal(starts.length, 1)
 })
 
 test('foreign home contents are preserved before any lock acquisition', async (context) => {
@@ -178,11 +204,13 @@ test('a normal status change is ignored and a frozen disconnect does not reconne
   assert.equal(targets.length, 1)
 })
 
-test('stop during launch cannot authorize replacement', async (context) => {
-  const { runtime } = fixture(context)
+test('stop during launch gives the launch up before there is a daemon', async (context) => {
+  const { runtime, starts } = fixture(context)
   const waiting = runtime.acquire(signal)
-  assert.deepEqual(await runtime.stop('replace', deadline(), signal), { kind: 'pending', reason: 'unconfirmed' })
-  await waiting
+  const refused = assert.rejects(waiting, /Host is stopping/)
+  assert.deepEqual(await runtime.stop('replace', deadline(), signal), { kind: 'stopped' })
+  await refused
+  assert.equal(starts.length, 0)
 })
 
 test('failed journal write during scheduled cleanup reaches the Host reporter', async (context) => {

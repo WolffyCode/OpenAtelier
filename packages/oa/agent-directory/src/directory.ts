@@ -1,13 +1,17 @@
 /** One local Host maps public Session references to registered provider generations. */
+import { randomUUID } from 'node:crypto'
 import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import type {
-  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor, DirectoryQuery,
-  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, RewindInput, SendInput,
-  SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId, TrustQuery,
+  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor,
+  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, SendInput,
+  ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, ShownTrust, TaskId,
+  TrustInput, TrustQuery,
 } from '@openatelier/agent-contracts/public'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
-  AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel,
+  AgentProvider, AgentReport, DirectoryReport, EmbeddedClaim, Mutation, NativeOrigin, NativeRef, ProviderKey, ProviderRegistry,
+  SessionChannel,
 } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
 import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
@@ -17,7 +21,10 @@ import { readImage, ShownImages } from './images.ts'
 import { Operations } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
-import { holdsHome, isTrusted } from './trust.ts'
+import { holdsHome, Trust } from './trust.ts'
+
+/** Answers about directories kept for the user to decide on. */
+const keptAnswers = 100
 
 function validText(value: string): boolean { return !!value.trim() && !value.includes('\0') }
 function valid(value: string): boolean { return validText(value) && value.trim() === value }
@@ -36,7 +43,7 @@ function check(signal: AbortSignal): void {
  * @returns Whether every choice made is among them.
  */
 function isOffered(agent: AgentEntry, input: CreateInput): boolean {
-  const { supplierId, modelId, strengthId, modeId } = input
+  const { supplierId, modelId, strengthId, modeId, personaId, fallbackModelIds = [] } = input
   const chosen = supplierId ?? agent.defaults.supplierId
   const supplier = agent.suppliers.find(entry => entry.id === chosen)
   const model = supplier?.models.find(entry => entry.id === (modelId ?? supplier.defaultModelId))
@@ -44,7 +51,12 @@ function isOffered(agent: AgentEntry, input: CreateInput): boolean {
   const hasModel = modelId === undefined || model !== undefined
   const hasStrength = strengthId === undefined || !!model?.strengths.some(entry => entry.id === strengthId)
   const hasMode = modeId === undefined || agent.modes.some(entry => entry.id === modeId)
-  return hasSupplier && hasModel && hasStrength && hasMode
+  const hasPersona = personaId === undefined || !!agent.personas?.some(entry => entry.id === personaId)
+  const others = new Set(supplier?.models.map(({ id }) => id).filter(id => id !== model?.id))
+  const areDistinct = new Set(fallbackModelIds).size === fallbackModelIds.length
+  const areFallbacks = agent.inputs.fallbackModels === true && areDistinct && fallbackModelIds.every(id => others.has(id))
+  const hasFallbacks = fallbackModelIds.length === 0 || areFallbacks
+  return hasSupplier && hasModel && hasStrength && hasMode && hasPersona && hasFallbacks
 }
 
 /** @param cwd Directory as the user chose it.
@@ -126,10 +138,14 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private readonly sessions: SharedFeed<Registration>
   private readonly lifetime = new AbortController()
   private readonly images = new ShownImages()
+  private readonly trusts: Trust
+  /** The answers about directories the user may still decide on, by their id. */
+  private readonly answers = new Map<string, { readonly directory: string; readonly shown: ShownTrust }>()
   readonly operations: Operations
 
   constructor(private readonly store: IndexStore, private readonly roster: Roster, private readonly timeoutMs: number,
     private readonly report: Report, readonly extensions: Extensions) {
+    this.trusts = new Trust(store)
     const unavailable = (registration: Registration, error?: unknown): void => {
       if (error) providerFailure(error, registration.provider.key, 'sessions', this.report, registration.lifetime.signal)
       if (this.registrations.get(registration.provider.key) === registration) {
@@ -149,6 +165,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         })
         // The identifiers are the provider's data, so the diagnostic names only the provider.
         if (skipped > 0) this.report({ provider: provider.key, operation: 'sessions', category: 'unstorable-id' })
+        if (frame.kind !== 'upsert') void this.forgetEarlier(provider.key)
         if (this.registrations.get(provider.key) !== registration) break
         ready()
         this.loaded.add(registration)
@@ -157,7 +174,22 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       }
     }, unavailable)
     this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report,
-      row => this.refreshCreation(row), key => this.registrations.get(key))
+      row => this.refreshCreation(row), key => this.registrations.get(key), key => this.forgetEarlier(key))
+  }
+
+  /** Conversations kept for a Session that was never made, or is gone before its first message, are the user's words left behind. */
+  private async forgetEarlier(provider: ProviderKey): Promise<void> {
+    const isWanted = (id: OaSessionId) => {
+      const { bindings, creates } = this.store.state
+      const isPending = creates.some(row => row.proposedId === id && (row.phase === 'reserved' || row.phase === 'unknown'))
+      return isPending || bindings.some(row => row.id === id && !row.removed)
+    }
+    try {
+      await this.extensions.earlier.clean(isWanted)
+    } catch {
+      // What stays is looked at again with the next change, and the diagnostic must not name the file.
+      this.report({ provider, operation: 'forget-earlier', category: 'storage' })
+    }
   }
 
   private async refreshCreation(row: Snapshot['creates'][number]): Promise<void> {
@@ -271,12 +303,28 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   /** An agent that runs nothing a directory brings needs no trust there. */
   async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
     this.checkQuery(query)
-    const registration = this.agents.get(query.agentId)
-    if (registration && !registration.provider.inspectDirectory) return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [] }
+    const { agentId } = query
+    if (!this.needsTrust(agentId)) {
+      return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [], shown: { agentId, layers: [], id: '' } }
+    }
     const directory = await realDirectory(query.cwd)
-    const { trusted, runs, plugins, widens, unreadable } = await this.ask(query, 'trust', signal, (provider, scope) =>
-      provider.inspectDirectory?.(directory, scope))
-    return { trusted: isTrusted(directory, [...this.store.state.trusted, ...trusted]), runs, plugins, widens, unreadable }
+    const report = await this.inspect(query, directory, signal)
+    const { runs, plugins, widens, unreadable, layers } = report
+    const shown = { agentId, layers, id: randomUUID() }
+    this.answers.set(shown.id, { directory, shown })
+    // Only the newest are kept: an answer is mostly used at once, and an older one can be asked again.
+    for (const id of [...this.answers.keys()].slice(0, -keptAnswers)) this.answers.delete(id)
+    return { trusted: this.trusts.covers(agentId, directory, report), runs, plugins, widens, unreadable, shown }
+  }
+
+  /** One that is not registered is refused when it is asked. */
+  private needsTrust(agentId: AgentId): boolean {
+    const registration = this.agents.get(agentId)
+    return !registration || registration.provider.inspectDirectory !== undefined
+  }
+
+  private inspect(query: TrustQuery, directory: string, signal: AbortSignal): Promise<DirectoryReport> {
+    return this.ask(query, 'trust', signal, (provider, scope) => provider.inspectDirectory?.(directory, scope))
   }
 
   /** Listing commands starts the agent, which then runs what the directory brings. */
@@ -297,18 +345,30 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
    */
   private async trusted(query: TrustQuery, signal: AbortSignal): Promise<string> {
     const cwd = await realDirectory(query.cwd)
-    const { trusted } = await this.trust({ ...query, cwd }, signal)
-    if (!trusted) throw failure('untrusted')
+    this.checkQuery(query)
+    if (!this.needsTrust(query.agentId)) return cwd
+    const report = await this.inspect(query, cwd, signal)
+    if (!this.trusts.covers(query.agentId, cwd, report)) throw failure('untrusted')
     return cwd
   }
 
-  async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {
+  async trustDirectory({ hostId, cwd, shown }: TrustInput, signal: AbortSignal): Promise<void> {
+    const { agentId } = shown
+    const query = { hostId, cwd, agentId }
     this.checkQuery(query)
     await this.operations.admit(signal, async () => {
-      const directory = await realDirectory(query.cwd)
-      await this.store.update((state) => {
-        if (!state.trusted.includes(directory)) state.trusted.push(directory)
-      })
+      const directory = await realDirectory(cwd)
+      // Such an agent was never asked about, so there is no decision of the user's to keep.
+      if (!this.needsTrust(agentId)) {
+        return
+      }
+      const answer = this.answers.get(shown.id)
+      this.answers.delete(shown.id)
+      const isAnswer = answer?.directory === directory && answer.shown.agentId === agentId
+      const now = (await this.inspect(query, directory, this.lifetime.signal)).layers
+      // The user decided on that answer, without knowing of what came up since.
+      if (!isAnswer || now.some(layer => !answer.shown.layers.includes(layer))) throw failure('stale')
+      await this.trusts.add(directory, { agentId, layers: now })
     })
   }
 
@@ -333,10 +393,13 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   private present(row: Binding): SessionEntry {
     const undelivered = this.store.state.sends.find(send => send.id === row.id && send.status === 'unknown')
-    return present(row, this.store.state.hostId, {
+    const { hostId, creates } = this.store.state
+    const origin = creates.find(creation => creation.proposedId === row.id)?.origin
+    return present(row, hostId, {
       online: !!this.registration(row),
       problem: this.roster.problem(row.agentId, this.agents.has(row.agentId)),
       undelivered: undelivered?.operationId,
+      origin: origin && { ref: { hostId, id: origin.id }, ...origin.until === undefined ? {} : { until: origin.until } },
     })
   }
 
@@ -414,17 +477,73 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (agent.login === 'required' && usesOwnAccount(agent, input)) throw failure('login-required')
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
-      // Resolved by the directory once it carries over earlier conversations.
-      if (input.origin) throw failure('unsupported')
+      const origin = this.originOf(input, agent)
       const cwd = await this.trusted({ ...query, agentId: input.agentId }, registration.lifetime.signal)
-      const directories = await Promise.all((input.directories ?? []).map(async (path) => {
-        const directory = await this.trusted({ ...query, cwd: path, agentId: input.agentId }, registration.lifetime.signal)
-        if (holdsHome(directory)) throw failure('invalid')
-        return directory
-      }))
+      const directories = await Promise.all((input.directories ?? []).map(path => (
+        this.further({ ...query, cwd: path, agentId: input.agentId }, registration.lifetime.signal)
+      )))
       const carried = await this.extensions.choose(input, type => agent.inputs.mcp[type] === true)
-      return { provider: registration.provider, signal: registration.lifetime.signal, cwd, directories, resources: { carried } }
+      const resources = { carried, ...origin ? { origin } : {} }
+      return { provider: registration.provider, signal: registration.lifetime.signal, cwd, directories, resources }
     }))
+  }
+
+  /** The conversation a new Session continues. Its agent must be able to, and the earlier Session must be readable. */
+  private originOf({ origin, agentId }: CreateInput, agent: AgentEntry): NativeOrigin | undefined {
+    if (!origin) return undefined
+    const { binding, provider } = this.route(origin.ref)
+    if (provider.presentation === 'embedded') throw failure('unsupported')
+    const isOwn = binding.agentId === agentId
+    if (isOwn ? !binding.actions.includes('fork') : !agent.capabilities.includes('carry-in')) throw failure('unsupported')
+    return { kind: 'session', native: binding.native, ...origin.until === undefined ? {} : { until: origin.until } }
+  }
+
+  /** @param query Directory and agent, or every agent that has such Sessions.
+   * @param signal Caller cancellation.
+   * @returns Sessions made elsewhere, the latest first. With several agents one that does not answer is left out.
+   */
+  async importable(query: ImportableQuery, signal: AbortSignal): Promise<readonly ImportableSession[]> {
+    const { agentId } = query
+    const listed = (id: AgentId) => this.ask({ ...query, agentId: id }, 'importable', signal, (provider, scope) => (
+      provider.importable?.({ ...query, agentId: id }, scope)
+    ))
+    if (agentId !== undefined) return listed(agentId)
+    const able = [...this.agents].filter(([id, { provider }]) => provider.importable && this.roster.offers(id)).map(([id]) => id)
+    // A failed one is reported where it is asked.
+    const found = await Promise.allSettled(able.map(listed))
+    check(signal)
+    return found.flatMap(result => (result.status === 'fulfilled' ? result.value : [])).sort((a, b) => b.updatedAt - a.updatedAt)
+  }
+
+  /** Takes over a Session made elsewhere. It goes on in its own directory, which needs the user's trust like any other. */
+  async import(input: ImportInput, signal: AbortSignal): Promise<SessionRef> {
+    this.checkQuery(input)
+    if (!valid(input.operationId)) throw failure('invalid')
+    return this.operations.admit(signal, () => this.operations.create(input, async () => {
+      const { hostId, agentId, key } = input
+      const registration = this.agents.get(agentId)
+      if (!registration) throw failure('not-found')
+      const { signal: lifetime } = registration.lifetime
+      const session = (await this.importable({ hostId, agentId }, lifetime)).find(candidate => candidate.key === key)
+      if (!session) throw failure('not-found')
+      const cwd = await this.trusted({ hostId, agentId, cwd: session.cwd }, lifetime)
+      const carried = { pluginIds: [], mcpServerIds: [] }
+      const origin = { kind: 'import', key } as const
+      return { provider: registration.provider, signal: lifetime, cwd, directories: [], resources: { carried, origin } }
+    }))
+  }
+
+  /** @returns The real path of a further directory of a Session, once the user trusts it. */
+  private async further(query: TrustQuery, signal: AbortSignal): Promise<string> {
+    const directory = await this.trusted(query, signal)
+    if (holdsHome(directory)) throw failure('invalid')
+    return directory
+  }
+
+  async addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void> {
+    const { binding } = this.route(ref, 'add-directory')
+    const directory = await this.further({ hostId: ref.hostId, agentId: binding.agentId, cwd: path }, signal)
+    await this.act(ref, 'add-directory', signal, (channel, native, scope) => channel.addDirectory?.(native, directory, scope))
   }
 
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {
@@ -492,11 +611,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     }
   }
 
-  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void> {
+  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded> {
     if (!valid(requestId)) throw failure('invalid')
-    await this.operations.admit(signal, async () => {
+    return this.operations.admit(signal, async () => {
       const route = this.channel(ref, 'respond')
-      await callProvider(route.provider.key, 'respond', this.report, route.signal, () =>
+      return callProvider(route.provider.key, 'respond', this.report, route.signal, () =>
         route.channel.respond(route.binding.native, requestId, answer, route.signal))
     })
   }

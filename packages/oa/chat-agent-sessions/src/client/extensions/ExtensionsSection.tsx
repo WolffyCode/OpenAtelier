@@ -1,6 +1,6 @@
 /** The settings page for what every new conversation of a CLI carries: plugins, MCP servers and shared instructions. */
-import { useCallback, useState } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useCallback, useEffect, useState } from 'react'
+import { Button, SettingsGroup, SettingsPage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ExtensionState } from '@openatelier/agent-contracts/extensions'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
@@ -37,26 +37,23 @@ export function ExtensionsSection({ useExtensions, useAgents, useCanPick, action
   const state = useExtensions(current => current)
   const agents = useAgents(current => current)
   const canPick = useCanPick(current => current)
-  return <section className={css.section} data-oa-extensions="">
-    <header>
-      <h2 className={css.title}>{t('nav')}</h2>
-      <p className={css.intro}>{t('intro')}</p>
-    </header>
+  useEffect(() => { actions.lookAgain() }, [actions])
+  return <div className={css.section} data-oa-extensions=""><SettingsPage title={t('nav')}>
+    <p className={css.lead}>{t('intro')}</p>
     {state === undefined && <p className={css.intro}>{t('loading')}</p>}
     {state !== undefined && <>
       <Plugins plugins={state.plugins} agents={agents} actions={actions} pickDirectory={canPick ? pickDirectory : undefined} t={t} />
       <McpServers servers={state.mcpServers} actions={actions} t={t} />
       <Instructions key={state.instructions} saved={state.instructions} actions={actions} t={t} />
     </>}
-  </section>
+  </SettingsPage></div>
 }
 
 function Instructions({ saved, actions, t }: { saved: string; actions: ExtensionActions; t: Words }) {
   const [text, setText] = useState(saved)
   const { run, isBusy, failure } = useAction()
   const save = useCallback(() => { run(() => actions.setInstructions(text)) }, [run, actions, text])
-  return <div className={css.group}>
-    <h3 className={css.heading}>{t('instructions.title')}</h3>
+  return <SettingsGroup title={t('instructions.title')} cardClassName={css.group}>
     <p className={css.intro}>{t('instructions.intro')}</p>
     <textarea className={css.area} rows={4} value={text} aria-label={t('instructions.title')} placeholder={t('instructions.hint')}
       onChange={(event) => { setText(event.target.value) }} />
@@ -66,5 +63,5 @@ function Instructions({ saved, actions, t }: { saved: string; actions: Extension
         {t('save')}
       </Button>
     </div>
-  </div>
+  </SettingsGroup>
 }

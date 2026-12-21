@@ -9,6 +9,7 @@ import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import type * as Md from 'mdast'
 import { MarkdownText } from './markdown-test-components.tsx'
+import { RemoteImagesProvider } from '../src/client/markdown/RemoteImages.tsx'
 import { markdownLabels } from './labels.client.ts'
 import {
   collectReferenceTargets, createReferenceTargets, renderBlocks, renderFootnoteSection,
@@ -32,7 +33,9 @@ function makeContext(): MarkdownRenderContext {
 
 function renderNodes(nodes: Md.RootContent[], context = makeContext()): HTMLElement {
   const { container } = render(
-    <div>{renderBlocks(nodes.map((node, key) => ({ node, key })), context)}</div>,
+    <RemoteImagesProvider loads ask={host => host}>
+      {renderBlocks(nodes.map((node, key) => ({ node, key })), context)}
+    </RemoteImagesProvider>,
   )
   return container
 }

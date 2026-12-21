@@ -15,7 +15,7 @@ import { pendingOf } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoCommands } from './commands.ts'
-import { launchOf, type PaseoLaunches } from './launches.ts'
+import { type Brought, launchOf, type PaseoLaunches } from './launches.ts'
 import { queuedPrompt } from './message.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
@@ -359,7 +359,7 @@ export class PaseoTimeline {
    */
   private async settings(
     guard: Guard<Client>, agent: AgentSnapshot,
-  ): Promise<Pick<SessionState, 'config' | 'usage' | 'plugins' | 'mcpServers' | 'directories'>> {
+  ): Promise<Pick<SessionState, 'config' | 'usage'> & Brought> {
     const usage = usageOf(agent.lastUsage)
     const { options, launches } = this.parts
     return { config: await options.read(guard, agent), ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}) }
@@ -390,7 +390,8 @@ export class PaseoTimeline {
    */
   private async keepEnd(guard: Guard<Client>, agentId: string, turnId: string): Promise<void> {
     try {
-      const marking = guard.write(client => client.setAgentMetadata(agentId, stoppedTurn(turnId)))
+      const { metadata } = (await guard.run(client => client.fetchAgent(agentId))).take()?.agent ?? {}
+      const marking = guard.write(client => client.setAgentMetadata(agentId, stoppedTurn(metadata, turnId)))
       await marking
     } catch (error) {
       this.parts.report(error)
@@ -447,10 +448,13 @@ export class PaseoTimeline {
         reading.isDue = false
         const found = (await guard.run(client => client.fetchAgent(agentId))).take()
         const settings = found ? await this.settings(guard, found.agent) : {}
-        modes = found?.agent.availableModes ?? modes
+        const offered = found?.agent.availableModes ?? modes
+        const hasOtherModes = !isDeepStrictEqual(offered, modes)
+        modes = offered
         // A request may outlast its turn, such as one to carry out the plan the turn ended with, and another end with it.
         const open = found?.agent.pendingPermissions ?? []
-        if (found && !isDeepStrictEqual([...pending.keys()], open.map(({ id }) => id))) {
+        const hasOtherRequests = !isDeepStrictEqual([...pending.keys()], open.map(({ id }) => id))
+        if (found && (hasOtherRequests || (hasOtherModes && open.length > 0))) {
           pending.clear()
           for (const request of open) {
             pending.set(request.id, request)

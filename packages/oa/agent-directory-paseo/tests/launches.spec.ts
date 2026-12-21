@@ -3,14 +3,17 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test, vi } from 'vitest'
+import { onTestFinished, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { McpServerId, PluginId } from '@openatelier/agent-contracts/extensions'
-import type { CarriedPlugin, Resources } from '@openatelier/agent-contracts/host'
+import type { CarriedPlugin, Resources, TrustedDirectories } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { MessageId, OperationId } from '@openatelier/agent-contracts/public'
+import type { CreateInput, MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from '../src/agent.ts'
+import { PaseoLaunches } from '../src/launches.ts'
+import { Guard } from '../src/leases.ts'
 import { agentProvider } from '../src/provider.ts'
+import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { fakePaseo, fakeRuntime, hostId, next, scripted } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
@@ -26,24 +29,32 @@ const entry = (enabled: boolean, directory?: string): CarriedPlugin => ({
 const loading: PaseoAgent = {
   ...scripted, pluginParts: [{ part: 'skills', support: 'native' }], mcpTransports: { http: true },
   takesDirectories: true,
-  launchArguments: ({ cwd, plugins, directories }) => [`--in=${cwd}`, ...plugins.map(path => `--plugin=${path}`), ...directories.map(path => `--dir=${path}`)],
+  launchArguments: ({ cwd, plugins, directories, personaId, fallbackModelIds }) => [
+    `--in=${cwd}`, ...plugins.map(path => `--plugin=${path}`), ...directories.map(path => `--dir=${path}`),
+    ...personaId === undefined ? [] : [`--as=${personaId}`], ...fallbackModelIds.map(id => `--or=${id}`),
+  ],
   pluginCommandName: (plugin, name) => `${plugin}:${name}`,
 }
 
-function setup(agent: PaseoAgent, plugin = entry(true, '/plugins/kit')) {
+function setup(agent: PaseoAgent, plugin = entry(true, '/plugins/kit'), { trust } = noResources) {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
   const resources: Resources = {
     plugins: [plugin], instructions: 'Be brief.',
     mcpServers: [{ id: docs, name: 'docs', enabled: true, server: { type: 'http', name: 'docs', url: 'https://h.invalid', headers: [{ name: 'Key', value: 'secret-1' }] } }],
   }
-  const options = { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: { resolve: () => Promise.resolve(resources) } }
+  const source = { ...noResources, trust, resolve: () => Promise.resolve(resources) }
+  const options = { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: source }
   const provider = agentProvider(agent, runtime, options, vi.fn())
-  const create = () => provider.create({
+  const create = (chosen: Partial<CreateInput> = {}) => provider.create({
     proposedId: brandString<OaSessionId>('oa-1'), resources: { carried },
-    input: { operationId, hostId, agentId: scripted.id, cwd: '/work', directories: ['/more'] },
+    input: { operationId, hostId, agentId: scripted.id, cwd: '/work', directories: ['/more'], ...chosen },
   }, signal)
-  const prepared = () => paseo.calls.invokePluginRpc.mock.calls.filter(([, method]) => method === 'prepare').map(([, , input]) => input)
+  // Which request and connection hand it over is checked on its own.
+  const prepared = () => paseo.calls.invokePluginRpc.mock.calls.filter(([, method]) => method === 'prepare').map(([, , input]) => {
+    const { requestId: _request, holdId: _hold, forMs: _for, ...given } = input as Record<string, unknown>
+    return given
+  })
   return { ...paseo, provider, create, prepared }
 }
 
@@ -55,6 +66,15 @@ test('a Session\'s plugins, servers, instructions and directories are handed ove
     mcpServers: { docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } } },
   }
   assert.deepEqual(prepared(), [brought])
+  // Forgotten once the request is over, so the daemon cannot start the agent by itself on it.
+  const handed = () => calls.invokePluginRpc.mock.calls.map(([, method, input]) => {
+    const { sessionId, requestId, holdId } = input as { sessionId: string; requestId: string; holdId?: string }
+    return [method, sessionId, requestId, holdId]
+  })
+  const [[, , requestId, holdId]] = handed() as [[string, string, string, string]]
+  assert.deepEqual(handed(), [['prepare', 'oa-1', requestId, holdId], ['release', 'oa-1', requestId, undefined]])
+  assert.deepEqual(calls.observePluginRpc.mock.calls.map(([, method, input]) => [method, input]), [['hold', { holdId }]])
+  assert.ok(calls.invokePluginRpc.mock.invocationCallOrder[1]! > calls.createAgent.mock.invocationCallOrder[0]!)
   assert.ok(calls.invokePluginRpc.mock.invocationCallOrder[0]! < calls.createAgent.mock.invocationCallOrder[0]!)
   assert.ok(!JSON.stringify(calls.createAgent.mock.calls).includes('secret-1'))
   state.agents[0]!.status = 'closed'
@@ -106,4 +126,99 @@ test('an agent that cannot load plugins gets their servers on their own, and ref
     // The one of the plugin does not take the place of the user's.
     'plugin_my-kit_docs': { type: 'stdio', command: 'other', args: [], env: {} }, docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } },
   }])
+})
+
+test('a Session starts as the chosen agent, and its fallback models go along only on the connection they are from', async () => {
+  const { create, state } = setup(loading)
+  await create({ personaId: 'reviewer', fallbackModelIds: ['b', 'c'] })
+  const metadata = state.agents[0]!.metadata!
+  const started = async (moved: Record<string, string>) => {
+    const { runtime } = fakeRuntime(fakePaseo().client)
+    const lease = await runtime.acquire(signal)
+    const launches = new PaseoLaunches(loading, noResources, () => {})
+    const handed = vi.spyOn(lease.client, 'invokePluginRpc')
+    await launches.prepare(new Guard(lease, signal), { cwd: '/work', metadata: { ...metadata, ...moved } })
+    const { personaId, fallbackModelIds } = await launches.shown({ ...metadata, ...moved })
+    const { requestId: _request, holdId: _hold, forMs: _for, ...given } = handed.mock.lastCall?.[2] as Record<string, unknown>
+    return [given, personaId, fallbackModelIds]
+  }
+  const brought = (...more: string[]) => ({
+    sessionId: 'oa-1', instructions: '', mcpServers: {}, arguments: ['--in=/work', '--dir=/more', '--as=reviewer', ...more],
+  })
+  assert.deepEqual(await started({}), [brought('--or=b', '--or=c'), 'reviewer', ['b', 'c']])
+  assert.deepEqual(await started({ 'oa.supplierId': 'relay' }), [brought(), 'reviewer', undefined])
+})
+
+test('each start is refused once the agent would take files from where the user has not trusted, and is given those trusted', async () => {
+  let layers = ['/work']
+  const asked: unknown[] = []
+  const agent: PaseoAgent = {
+    ...loading, launchArguments: brought => brought.layers.map(path => `--trust=${path}`),
+    inspectDirectory: directory => Promise.resolve({ trusted: [], runs: [], plugins: [], widens: [], unreadable: [], layers: directory === '/work' ? layers : [] }),
+  }
+  const covers: TrustedDirectories['covers'] = (agentId, directory, report) => {
+    asked.push([agentId, directory])
+    return !report.layers.includes('/')
+  }
+  const { create, provider, calls, prepared, state } = setup(agent, undefined, { ...noResources, trust: { covers } })
+  const { native } = await create()
+  assert.deepEqual(asked, [[scripted.id, '/work'], [scripted.id, '/more']])
+  assert.deepEqual(prepared().map(input => (input as { arguments: unknown }).arguments), [['--trust=/work']])
+  layers = ['/', '/work']
+  Object.assign(state.agents[0]!, { status: 'idle' })
+  const send = () => provider.channel!.send(native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
+  await assert.rejects(send(), { code: 'untrusted' })
+  await assert.rejects(create(), { code: 'untrusted' })
+  assert.deepEqual([calls.sendAgentMessage.mock.calls.length, calls.createAgent.mock.calls.length], [0, 1])
+  layers = []
+  await send()
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
+})
+
+test('one hold is opened for a connection, and each request hands over under a name of its own', async () => {
+  const { create, calls } = setup(loading)
+  await create()
+  await create()
+  const requests = calls.invokePluginRpc.mock.calls
+    .filter(([, method]) => method === 'prepare')
+    .map(([, , input]) => input as { requestId: string; holdId: string })
+  const holdIds = new Set(requests.map(({ holdId }) => holdId))
+  const requestIds = new Set(requests.map(({ requestId }) => requestId))
+  assert.equal(calls.observePluginRpc.mock.calls.length, 1)
+  assert.deepEqual([requests.length, holdIds.size, requestIds.size], [2, 1, 2])
+})
+
+test('a request that hands a Session over twice renews it with one timer, which stops when the request ends', async () => {
+  const { create, state } = setup(loading)
+  await create()
+  const metadata = state.agents[0]!.metadata!
+  const { runtime } = fakeRuntime(fakePaseo().client)
+  const lease = await runtime.acquire(signal)
+  const launches = new PaseoLaunches(loading, noResources, () => {})
+  const handed = vi.spyOn(lease.client, 'invokePluginRpc')
+  const renewals = () => handed.mock.calls.filter(([, method]) => method === 'renew').length
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  onTestFinished(() => { vi.useRealTimers() })
+  const guard = new Guard(lease, signal)
+  // As when a restart failed and the Session is put back as it was.
+  await launches.prepare(guard, { cwd: '/work', metadata })
+  await launches.prepare(guard, { cwd: '/work', metadata })
+  await vi.advanceTimersByTimeAsync(10_000)
+  assert.equal(renewals(), 1)
+  await guard.end(() => {})
+  await vi.advanceTimersByTimeAsync(60_000)
+  assert.deepEqual([renewals(), handed.mock.calls.filter(([, method]) => method === 'release').length], [1, 1])
+})
+
+test('a hold the daemon ended by itself is opened anew with the next request', async () => {
+  const { create, calls } = setup(loading)
+  await create()
+  const [opened] = calls.observePluginRpc.mock.results.map(({ value }) => value as ReturnType<typeof calls.observePluginRpc>)
+  const [observer] = vi.mocked(opened!.subscribe).mock.calls[0] ?? []
+  observer?.update({ type: 'plugin.rpc.closed', payload: { subscriptionId: 's1', error: 'Plugin reloaded' } } as never)
+  await create()
+  const holdIds = calls.observePluginRpc.mock.calls.map(([, , input]) => (input as { holdId: string }).holdId)
+  const lastHanded = calls.invokePluginRpc.mock.calls.filter(([, method]) => method === 'prepare').at(-1)?.[2] as { holdId: string }
+  assert.deepEqual([holdIds.length, new Set(holdIds).size, lastHanded.holdId === holdIds[1]], [2, 2, true])
+  assert.equal(vi.mocked(opened!.release).mock.calls.length, 1)
 })

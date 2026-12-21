@@ -85,6 +85,8 @@ export type Location = {
   readonly host: Computer | null
   readonly hosts: readonly Computer[]
   readonly project: Project | null
+  /** Further directories a running conversation may work in. */
+  readonly directories?: readonly string[]
   readonly groups: readonly { readonly parent: string; readonly projects: readonly Project[] }[]
   readonly canChange: boolean
 }
@@ -141,6 +143,34 @@ export type ContextUsage = {
   }
 }
 
+/** One value of an {@link AgentSwitch}. */
+export interface SwitchValue { readonly value: string; readonly name: string; readonly description?: string }
+
+/** A value for a switch, of the switch's own type. */
+export type SwitchChange = string | boolean | readonly string[]
+
+/** What an agent lets the user set beyond model and mode, drawn by its type. */
+export type AgentSwitch = {
+  readonly id: string
+  /** `own` is described by the agent itself; the interface has the words for the others. */
+  readonly kind: 'own' | 'persona' | 'fallback'
+  readonly name: string
+  readonly description: string
+  /** Not known here, so it may be one that lets the agent do more: the user confirms a change of it. */
+  readonly asksFirst?: true
+  /** Settled when the conversation started; it is only shown. */
+  readonly isFixed?: true
+} & (
+  | { readonly type: 'boolean'; readonly currentValue: boolean }
+  /**
+   * An empty value stands for none. `fileMode` is a mode the chosen value asks for in vain, `unasked` names the options
+   * that may act without asking when a conversation hands work to them, chosen here or not.
+   */
+  | { readonly type: 'select'; readonly currentValue: string; readonly options: readonly SwitchValue[]; readonly fileMode?: string; readonly unasked?: readonly string[] }
+  /** Any of the options, in the order they were chosen. */
+  | { readonly type: 'order'; readonly currentValue: readonly string[]; readonly options: readonly SwitchValue[] }
+)
+
 /** One allowance of the account a conversation runs on. */
 export type Allowance = {
   readonly name: string
@@ -167,6 +197,8 @@ export type Snapshot = {
   readonly modes: readonly Mode[]
   readonly picker: Picker | null
   readonly isModeMenuOpen: boolean
+  /** What else the agent lets the user set about this conversation now. */
+  readonly switches: readonly AgentSwitch[]
   /** Includes drafts. False locks all four segments and the mode menu. */
   readonly canConfigure: boolean
   readonly canCarry: boolean
@@ -211,8 +243,17 @@ export interface ComposerModel {
   applyQuickStart(id: string): void
   cancelSwitch(): void
   refresh(): Promise<void>
-  /** Ask what is left of the account's allowances. Empty where the agent reports none. */
-  allowances(): Promise<readonly Allowance[]>
+  /**
+   * Give one of the {@link Snapshot.switches} another value.
+   * @param id - the switch.
+   * @param value - a value of its own type.
+   */
+  setSwitch(id: string, value: SwitchChange): void
+  /**
+   * Ask what is left of the account's allowances. Empty while no conversation runs on the account, undefined where there
+   * is none to ask about.
+   */
+  allowances(): Promise<readonly Allowance[] | undefined>
   dispose(): void
 }
 

@@ -9,6 +9,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
@@ -22,11 +24,19 @@ import { explained, problemOf, supplierProblemOf } from './errors.ts'
 import { ExtensionsSection, type ExtensionsInjected } from './extensions/ExtensionsSection.tsx'
 import { extensionDictionaries, EXTENSIONS_NS } from './extensions/locales.ts'
 import { Extensions } from './extensions/store.ts'
-import { dictionaries, NS } from './locales.ts'
+import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
 import { NoticeRow } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
-import type { AgentSessionsService, ShowTask } from './service.ts'
+import { scopesOf } from './directory/history.ts'
+import { canGoOnFrom, Continuations } from './directory/origins.ts'
+import { UNTRUSTED } from './directory/trust.ts'
+import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
+import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
+import type { NoticeInjected } from './notice/NoticeRow.tsx'
+import type { AgentSessionsService, ShowSession } from './service.ts'
+import { TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
+import { TASK_CALL } from './transcript/tool-call.ts'
 import { TaskBar, TaskDock, type TaskActions, type TaskBarInjected, type TaskDockInjected } from './tasks/TaskDock.tsx'
 import { isTaskSession } from './tasks/tasks.ts'
 import { AgentSessions } from './source.ts'
@@ -55,7 +65,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.effect(() => ctx.locale.register(NS, dictionaries), 'agent-sessions: dictionaries')
   ctx.effect(() => ctx.locale.register(EXTENSIONS_NS, extensionDictionaries), 'agent-sessions: extension dictionaries')
   ctx.uiConversation.events.register(noticeDefinition)
-  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({ name: 'conversation.chat.node', key: 'agent-notice', locale: NS }, NoticeRow))
+  let showSession: ShowSession | undefined
+  const show: ShowSession = async (session) => { await showSession?.(session) }
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
+    name: 'conversation.chat.node', key: 'agent-notice', locale: NS, inject: (): NoticeInjected => ({ show }),
+  }, NoticeRow))
   ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation', 'remote.oaAgentExtensions'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
@@ -63,14 +77,18 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const translate = scope.locale.bind(NS)
     const agentOf = (id: AgentId | undefined): AgentEntry | undefined => agents.getSnapshot().find(agent => agent.id === id)
     const nameOf = (id: AgentId): string => agentOf(id)?.label ?? id
+    const said = (key: AgentSessionsKey): Error => /* plain-error: Shown to the user as it is. */ new Error(translate(key))
     const askerOf = (id: SessionId): Asker => {
       const entry = sessions.entries.getSnapshot().get(id)
       const modes = agentOf(entry?.agentId)?.modes ?? []
       return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes }
     }
+    // The Host opens its own dialog, which a page elsewhere may not ask for.
+    const canPick = createSnapshotStore(false)
     const requests = new AgentRequests(scope, translate, askerOf)
-    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, id => agentOf(id)?.inputs)
-    const drafts = new AgentDrafts(scope, hostId, sessions, translate, nameOf)
+    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf)
+    const drafts = new AgentDrafts(scope, hostId, sessions, translate, agentOf)
+    const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, nameOf })
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
     const update = (): void => {
       const embedded = new Set(agents.getSnapshot().filter(agent => agent.embedded === true).map(agent => agent.id))
@@ -83,18 +101,19 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       inject: (sessionId: SessionId): AgentDockInjected => ({
         hooks: {
           deliveries: sessions.deliveries.current, states: sessions.states.current, agents, entries: sessions.entries,
-          choices: drafts.choices,
+          choices: drafts.choices, origins: drafts.origins.current,
         },
         sessionId,
+        leaveOrigin: () => { drafts.origins.set(sessionId, undefined) },
+        seeOrigin: () => { sessions.deliveries.seeOrigin(sessionId) },
         sendWaiting: () => sessions.sendWaiting(sessionId),
         resend: () => sessions.deliveries.resend(sessionId),
         refreshComposer: () => { sessions.deliveries.refreshComposer(sessionId) },
         putBack: () => { sessions.deliveries.putBack(sessionId) },
       }),
     }, AgentDock))
-    let showTask: ShowTask | undefined
     const taskActions: TaskActions = {
-      view: async (session, task) => { await showTask?.(sessions.openTask(session, task)) },
+      view: (session, task) => show(sessions.openTask(session, task)),
       stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, id) => sessions.tasks.putAway(session, id),
     }
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
@@ -104,6 +123,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         fold: (session, isUnfolded) => { sessions.tasks.fold(session, isUnfolded) },
       }),
     }, TaskDock))
+    scope.slots.inject('tool.call.toolview', () => scope.slots.register({
+      name: 'tool.call.toolview', key: TASK_CALL, locale: NS,
+      inject: (): TaskCallInjected => ({ hooks: { states: sessions.states.current }, view: taskActions.view }),
+    }, TaskCall))
     scope.slots.inject('conversation.composer', () => scope.slots.register({
       name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: NS,
       select: ({ sessionId }: ComposerChainProps) => sessionId !== undefined && isTaskSession(sessionId) ? {} : null,
@@ -113,9 +136,47 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }, TaskBar))
     scope.effect(() => sessions.commands.register('tasks', (session) => {
       const tasks = sessions.states.current.getSnapshot().get(session)?.tasks ?? []
-      if (tasks.length === 0) throw /* plain-error: Shown to the user as it is. */ new Error(translate('tasks.none'))
+      if (tasks.length === 0) throw said('tasks.none')
       sessions.tasks.fold(session, true)
     }), 'agent-sessions: tasks command')
+    scope.slots.inject('conversation.chat.user-actions', () => scope.slots.register({
+      name: 'conversation.chat.user-actions', id: 'agent-history', order: 10, locale: NS,
+      inject: (): MessageActionsInjected => ({
+        hooks: { entries: sessions.entries, agents }, rewind: (session, to) => { sessions.history.choose(session, to) },
+        goOn: (session, until) => continuations.goOnFrom(session, until),
+      }),
+    }, MessageActions))
+    scope.slots.inject('shell.overlay', () => scope.slots.register({
+      name: 'shell.overlay', id: 'agent-rewind', locale: NS,
+      inject: (): RewindDialogInjected => ({
+        hooks: { rewinding: sessions.history.rewinding, prompts: sessions.history.prompts, entries: sessions.entries },
+        rewind: (session, to, how) => sessions.history.rewind(session, to, how), leave: () => { sessions.history.leave() },
+      }),
+    }, RewindDialog))
+    scope.effect(() => sessions.commands.register('rewind', (session) => {
+      if (scopesOf(sessions.entries.getSnapshot().get(session)).length === 0) throw said('rewind.notNow')
+      sessions.history.choose(session, undefined)
+    }), 'agent-sessions: rewind command')
+    scope.effect(() => sessions.commands.register('fork', async (session) => {
+      const entry = sessions.entries.getSnapshot().get(session)
+      if (!agents.getSnapshot().some(agent => canGoOnFrom(agent, entry))) throw said('goOn.notNow')
+      await continuations.goOnFrom(session)
+    }), 'agent-sessions: fork command')
+    scope.effect(() => sessions.commands.register('add-directory', async (session, input) => {
+      const entry = sessions.entries.getSnapshot().get(session)
+      if (entry?.actions.includes('add-directory') !== true) throw said('directory.notNow')
+      const named = input.trim().replace(/^~(?=\/|$)/u, scope.remote.$host.home ?? '~')
+      const picked = named === '' && canPick.getSnapshot() ? await scope.uiWorkspace.pickDirectory() : named
+      if (picked === null) return
+      if (picked === '') throw said('directory.needsPath')
+      const adding = () => scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
+      const result = await sessions.trust.retry(session, adding, picked)
+      const failure: string | undefined = result.ok ? undefined : result.error.code
+      if (failure === UNTRUSTED) throw said('directory.refused')
+      if (!result.ok) throw explained(result.error, translate)
+      const binding = scope.sessions.binding(session)
+      if (binding !== undefined) scope.conversation.input.for(binding.ctx).notify('info', translate('directory.added', { path: picked }))
+    }), 'agent-sessions: add directory command')
     scope.effect(() => scope.sessionSources.register(sessions), 'agent-sessions: Session source')
     scope.effect(() => scope.uiSession.sessionStatus.addReading(sessions.reading), 'agent-sessions: unread replies')
     scope.remoteAccess.grant('session', sessions.grants)
@@ -137,8 +198,6 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }), 'agent-sessions: index')
     const extensions = new Extensions(scope, hostId, translate)
     scope.effect(() => extensions.follow(), 'agent-sessions: extensions')
-    // The Host opens its own dialog, which a page elsewhere may not ask for.
-    const canPick = createSnapshotStore(false)
     scope.remoteAccess.whenAccess('directoryPicker/pick', () => {
       canPick.set(true)
       return () => { canPick.set(false) }
@@ -156,10 +215,13 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         settings.effect(() => sessions.commands.register(action, open), `agent-sessions: ${action} command`)
       }
     })
-    const limits = async (session: SessionId): Promise<readonly AccountLimit[]> => {
+    const limits = async (session: SessionId): Promise<readonly AccountLimit[] | undefined> => {
       const entry = sessions.entries.getSnapshot().get(session)
-      if (entry === undefined || agentOf(entry.agentId)?.capabilities.includes('limits') !== true) return []
+      const agent = agentOf(entry?.agentId)
+      if (entry === undefined || agent?.capabilities.includes('limits') !== true) return undefined
       const { agentId, supplierId, cwd } = entry
+      // A connection by key has no allowances of an account.
+      if (supplierId !== undefined && !agent.suppliers.some(({ id, official }) => id === supplierId && official)) return undefined
       const query = { hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
       const result = await scope.remote.oaAgentCatalog.limits(query)
       if (!result.ok) throw explained(result.error, translate)
@@ -168,13 +230,21 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.provide('agentSessions', {
       agents, problemOf: agent => problemOf(agent, translate),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
+      offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
+      keepDrafts: (kept) => { drafts.keep(kept) },
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
-      limits, choose: (draft, choice) => { drafts.choose(draft, choice) },
+      limits, settingsOf: session => sessions.settingsOf(session), change: (session, change) => sessions.states.change(session, change),
+      choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
-      showTasks: (show) => {
-        showTask = show
-        return () => { if (showTask === show) showTask = undefined }
+      showSessions: (bring) => {
+        showSession = bring
+        return () => { if (showSession === bring) showSession = undefined }
       },
+      openBlanks: (open) => {
+        continuations.openBlank = open
+        return () => { if (continuations.openBlank === open) continuations.openBlank = undefined }
+      },
+      importable: () => continuations.importable(), takeOver: (found, ask) => continuations.takeOver(found, ask),
       onCommand: (action, run) => sessions.commands.register(action, run),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {

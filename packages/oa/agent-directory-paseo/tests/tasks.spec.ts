@@ -111,6 +111,7 @@ test('stops a command and puts a finished subagent away, and refuses what the da
   state.subagents = [{ ...scout, status: 'completed' }]
   await channel.archiveTask!(native, task('subagent:scout'), signal)
   assert.deepEqual(calls.archiveProviderSubagents.mock.lastCall, ['agent-1', { subagentIds: ['scout'] }])
+  await assert.rejects(channel.archiveTask!(native, task('subagent:of-another'), signal), failsWith('not-found'))
   // The process ended between the two requests, and the daemon has no list any more.
   const [agent] = state.agents
   delete agent!.backgroundWork

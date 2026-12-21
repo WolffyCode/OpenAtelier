@@ -39,7 +39,8 @@ function setup(login = 'authenticated') {
     const account = new PaseoAccount(doubles.runtime, definition, vi.fn())
     const instance = brandString<InstanceId>('installation-1')
     return new PaseoSessions(
-      doubles.runtime, instance, definition, account, new PaseoOptions(doubles.runtime, instance, definition, noLaunches), noLaunches,
+      doubles.runtime, instance, definition, account, new PaseoOptions(doubles.runtime, instance, definition, noLaunches),
+      { launches: noLaunches, report: () => {} },
     )
   }
   const create = (choices: Partial<CreateInput> = {}) => sessionsOf(agent).create({
@@ -110,7 +111,7 @@ test('a Session whose connection was removed keeps its history, says so and take
   const frames = sessionsOf(scripted).follow(signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.entries.map(({ problem, actions, supplierId }) => [problem, actions, supplierId]), [
-    ['supplier-removed', ['follow', 'earlier', 'search', 'follow-task', 'stop-task', 'archive-task', 'rename', 'archive'], 'relay'],
+    ['supplier-removed', ['follow', 'earlier', 'search', 'follow-task', 'fork', 'stop-task', 'archive-task', 'rename', 'archive'], 'relay'],
   ])
   await frames.return?.(undefined)
   await assert.rejects(send(session, scripted), { code: 'unsupported' })
@@ -121,7 +122,8 @@ test('the catalog lists the account first, says what is missing, and offers crea
   const key: { value: string | undefined } = { value: 'secret' }
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
   const shown = async (login: 'authenticated' | 'required', snapshot = providerSnapshot()) => {
-    const check = { installation: { availability: 'installed' as const }, login, keyless: await keylessSuppliers(agent), settingsProblems: [] }
+    const keyless = await keylessSuppliers(agent)
+    const check = { installation: { availability: 'installed' as const }, login, keyless, personas: [], settingsProblems: [] }
     const { suppliers, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
     return [suppliers.map(({ id, official, status, problem }) => [id, official, status, problem]), defaults.supplierId, capabilities.includes('create')]
   }

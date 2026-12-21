@@ -48,6 +48,14 @@ async function extensionsPage() {
 
 it('shows what a plugin brings and runs before it is added, then turns it off, takes over a change and removes it', async () => {
   const { page, section, open, shoot } = await extensionsPage()
+  // The page is drawn as the others are: its title in the middle, each group a titled card.
+  const middleOf = (part: ReturnType<typeof section.locator>) => part.evaluate((element) => {
+    const { left, right } = element.getBoundingClientRect()
+    return Math.round((left + right) / 2)
+  })
+  expect(await middleOf(section.getByRole('heading', { level: 2 }))).toBe(await middleOf(section))
+  for (const name of ['Plugins', 'MCP servers', 'Shared instructions']) await section.getByRole('region', { name }).waitFor()
+  await shoot('59-extensions')
   const path = section.getByRole('textbox', { name: /Full path/u })
   await path.fill('/no/such/plugin')
   await section.getByRole('button', { name: 'Look inside' }).click()

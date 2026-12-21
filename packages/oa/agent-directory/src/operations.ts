@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel, SessionResources } from '@openatelier/agent-contracts/host'
-import type { CreateInput, MessageId, OperationId, PromptBlock, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
+import type { CreateInput, ImportInput, MessageId, OperationId, PromptBlock, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import { nativeKey, type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import { failure, providerFailure, uncertain, type Report } from './failures.ts'
@@ -38,6 +38,9 @@ interface Selection {
   readonly resources: SessionResources
 }
 
+/** A new Session, or one made elsewhere that is taken over. */
+type Start = CreateInput | ImportInput
+
 /** A write persists its reservation before dispatch and never uses a reader's signal. */
 export class Operations implements ActivitySource {
   private readonly writes = new Set<Promise<unknown>>()
@@ -48,7 +51,8 @@ export class Operations implements ActivitySource {
 
   constructor(private readonly store: IndexStore, private readonly publish: () => void,
     private readonly report: Report, private readonly reconcile: (row: Snapshot['creates'][number]) => Promise<void>,
-    private readonly registered: (key: AgentProvider['key']) => import('./bindings.ts').Registration | undefined) {}
+    private readonly registered: (key: AgentProvider['key']) => import('./bindings.ts').Registration | undefined,
+    private readonly forgetEarlier: (key: AgentProvider['key']) => Promise<void>) {}
 
   inspect(): Promise<'active' | 'idle'> { return Promise.resolve(this.writes.size ? 'active' : 'idle') }
 
@@ -89,7 +93,7 @@ export class Operations implements ActivitySource {
   }
 
   async create(
-    input: CreateInput, select: () => Promise<Selection>,
+    input: Start, select: () => Promise<Selection>,
   ): Promise<SessionRef> {
     const { operationId, agentId } = input
     const { operationId: _operationId, hostId: _hostId, ...choices } = input
@@ -105,12 +109,15 @@ export class Operations implements ActivitySource {
         return this.complete(input)
       }
       const { provider, signal, cwd, directories, resources } = await select()
+      const continued = 'origin' in input ? input.origin : undefined
+      const origin = continued && { id: continued.ref.id, ...continued.until === undefined ? {} : { until: continued.until } }
       const proposedId = brandString<OaSessionId>(randomUUID())
       const reservation: Reservation = { input: { ...input, cwd, ...directories.length > 0 ? { directories } : {} }, proposedId, resources }
       await this.persist(provider.key, 'create', (state) => {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',
           provider: provider.key, instance: provider.instance, ...provider.configure ? { configure: true } : {},
+          ...origin ? { origin } : {},
         })
       })
       this.publish()
@@ -137,6 +144,7 @@ export class Operations implements ActivitySource {
         })
         this.publish()
         if (recovered) return this.complete(input)
+        await this.forgetEarlier(provider.key)
         if (uncertain(code) && code !== 'unknown-result') throw failure('unknown-result', error)
         throw problem
       }
@@ -150,7 +158,7 @@ export class Operations implements ActivitySource {
   }
 
   /** Only the persisted binding can authorize a retry. Provider creation is never replayed here. */
-  private async complete(input: CreateInput): Promise<SessionRef> {
+  private async complete(input: Start): Promise<SessionRef> {
     const record = this.store.state.creates.find(row => row.operationId === input.operationId)
     if (!record || (record.phase !== 'bound' && record.phase !== 'ready')) throw failure('unknown-result')
     const ref = { hostId: input.hostId, id: record.proposedId }
@@ -161,11 +169,12 @@ export class Operations implements ActivitySource {
       || !registration.provider.agentIds.includes(record.agentId)) throw failure('offline', undefined, 'configure')
     const { provider, lifetime } = registration
     try {
-      const actual = await registration.provider.configure(binding.native, input, lifetime.signal)
+      const { supplierId, modelId, modeId }: Partial<CreateInput> = input
+      const actual = await registration.provider.configure(binding.native, { ...input, cwd: binding.cwd }, lifetime.signal)
       const matches = nativeKey(actual.native) === nativeKey(binding.native)
-        && (input.supplierId === undefined || input.supplierId === actual.supplierId)
-        && (input.modelId === undefined || input.modelId === actual.modelId)
-        && (input.modeId === undefined || input.modeId === actual.modeId)
+        && (supplierId === undefined || supplierId === actual.supplierId)
+        && (modelId === undefined || modelId === actual.modelId)
+        && (modeId === undefined || modeId === actual.modeId)
       if (!matches) throw failure('conflict')
       await this.store.update((state) => {
         if (lifetime.signal.aborted) throw failure('offline')
@@ -253,7 +262,7 @@ export class Operations implements ActivitySource {
       if (receipt.operationId !== operationId || receipt.messageId !== messageId) throw failure('conflict')
       try {
         const status = await this.confirm(id, messageId, receipt.status)
-        return { operationId, messageId, status }
+        return { operationId, messageId, status, ...receipt.withoutOrigin ? { withoutOrigin: true } : {} }
       } catch (error) {
         throw providerFailure(error, binding.native.provider, 'send', this.report, signal)
       }

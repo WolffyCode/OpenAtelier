@@ -1,5 +1,7 @@
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostId } from '@openatelier/agent-contracts/public'
 import { it, expect, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { IndexStore } from '../src/index-store.ts'
@@ -39,4 +41,33 @@ it('retains the last committed snapshot across an interrupted replacement and re
   try {
     expect(restored.state.bindings.map(row => row.id)).toEqual(['kept'])
   } finally { await restored.close() }
+})
+
+it('goes on from the index before the last change when the last one is damaged, and never from one of another Host', async (context) => {
+  const root = isolation(context).env.OA_DATA_ROOT
+  const path = join(root, 'oa/contract/index.json')
+  const { adapter, session } = provider()
+  const store = await IndexStore.open(root, hostId)
+  expect(store.isRecovered).toBe(false)
+  await store.update(state => bind(state, adapter, session('kept')))
+  await store.update(state => bind(state, adapter, session('last')))
+  await store.close()
+  writeFileSync(path, '{"formatVersion":')
+  const recovered = await IndexStore.open(root, hostId)
+  expect([recovered.isRecovered, recovered.state.bindings.map(row => row.id)]).toEqual([true, ['kept']])
+  await recovered.close()
+  const damaged = readdirSync(join(root, 'oa/contract')).filter(name => name.includes('.damaged-'))
+  expect(damaged.map(name => readFileSync(join(root, 'oa/contract', name), 'utf8'))).toEqual(['{"formatVersion":'])
+  const again = await IndexStore.open(root, hostId)
+  expect([again.isRecovered, again.state.bindings.map(row => row.id)]).toEqual([false, ['kept']])
+  await again.close()
+  await expect(IndexStore.open(root, brandString<HostId>('another'))).rejects.toMatchObject({ code: 'oa/storage' })
+  // One that another version wrote is whole, so the older one never takes its place.
+  const newer = JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')) as object, formatVersion: 99 })
+  writeFileSync(path, newer)
+  await expect(IndexStore.open(root, hostId)).rejects.toMatchObject({ code: 'oa/storage' })
+  expect(readFileSync(path, 'utf8')).toBe(newer)
+  for (const file of [path, path + '.previous']) writeFileSync(file, 'torn')
+  await expect(IndexStore.open(root, hostId)).rejects.toMatchObject({ code: 'oa/storage' })
+  expect(readFileSync(path, 'utf8')).toBe('torn')
 })

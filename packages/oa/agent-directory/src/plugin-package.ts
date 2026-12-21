@@ -111,10 +111,14 @@ async function declarationsOf(root: string, manifest: Fields, listed: Fields): P
   }
 }
 
-/** A Markdown file of a package with the fields at its head. */
-interface Document { readonly path: string; readonly head: Fields; readonly body: string }
+/** A Markdown file with the fields at its head. */
+export interface Document { readonly path: string; readonly head: Fields; readonly body: string }
 
-async function documentAt(path: string): Promise<Document> {
+/** Reads a Markdown file as Claude Code reads commands, skills and agents.
+ * @param path The file.
+ * @returns It with the fields at its head, none when they cannot be read.
+ */
+export async function documentAt(path: string): Promise<Document> {
   const text = await readFile(path, 'utf8')
   const match = /^---\r?\n(.*?)\r?\n---(?:\r?\n|$)/su.exec(text)
   if (!match) return { path, head: {}, body: text }
@@ -133,8 +137,11 @@ function itemOf({ head, body }: Document, name: string): PluginItem {
   return { name: textOf(head.name) ?? name, description: textOf(head.description) ?? firstLine ?? '' }
 }
 
-/** Lists the Markdown files below a directory, or the file itself. A place that is not there has none. */
-async function markdownIn(path: string): Promise<string[]> {
+/** Finds what a place defines in Markdown.
+ * @param path A directory, or one file.
+ * @returns The Markdown files below it, or the file itself. A place that is not there has none.
+ */
+export async function markdownIn(path: string): Promise<string[]> {
   if (path.endsWith(markdown)) return [path]
   const entries = await readdir(path, { recursive: true, withFileTypes: true }).catch(() => [])
   return entries.filter(entry => entry.isFile() && entry.name.endsWith(markdown)).map(entry => join(entry.parentPath, entry.name)).sort()
@@ -243,6 +250,14 @@ function expanded(root: string, value: unknown): string {
     .replaceAll(/\$\{\w+:-([^}]*)\}/gu, (_whole, fallback: string) => fallback)
 }
 
+/** Agents take few characters in a server's name, and `_` separates the parts of one.
+ * @param name Name of a plugin or of one of its servers.
+ * @returns It as such a part.
+ */
+export function plainName(name: string): string {
+  return name.replaceAll(/[^a-z0-9-]/giu, '-')
+}
+
 /** Reads the MCP servers of a package on their own.
  * @param root Real path of the package.
  * @returns Its MCP servers by name, for an agent that cannot load the package itself.
@@ -281,6 +296,8 @@ export async function readPluginPackage(root: string, listed: Fields = {}): Prom
   const programs = await programsOf(root)
   const statusLine = textOf(fieldsOf((await settingsOf(root)).subagentStatusLine).command)
   const servers = declarations.servers.flatMap(serversOf)
+  const serverNames = servers.filter(({ kind }) => kind === 'mcp-server').map(({ name }) => plainName(name))
+  if (new Set(serverNames).size !== serverNames.length) throw new UnusablePackage('Two of its MCP servers have names that cannot be told apart')
   const languageServers = declarations.languageServers.flatMap(Object.entries)
   const has = (directory: string): Promise<boolean> => isDirectory(join(root, directory))
   const other: PluginPart[] = [

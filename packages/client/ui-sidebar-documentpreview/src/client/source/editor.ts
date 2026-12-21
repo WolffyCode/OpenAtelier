@@ -7,6 +7,7 @@ import { LanguageDescription, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { closeSearchPanel, openSearchPanel, search, searchKeymap, searchPanelOpen, getSearchQuery, setSearchQuery } from '@codemirror/search'
 import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight'
+import { announceExcerpt, type SourceExcerpt } from './excerpt.ts'
 import { languageForPath } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Selected matches beyond this count would make selection drawing and later transactions unresponsive. */
@@ -79,6 +80,7 @@ export class PreviewEditor {
             if (update.docChanged || searchPanelOpen(update.startState) !== searchPanelOpen(update.state)
               || update.transactions.some(tr => tr.effects.some(effect => effect.is(setSearchQuery))
                 || (tr.selection !== undefined && !tr.isUserEvent('select.search.matches')))) this.onSelectAll(false)
+            if (update.selectionSet || update.docChanged) announceExcerpt(update.view.dom, this.excerpt(update.state))
           }), syntaxHighlighting(classHighlighter), syntaxHighlighting(functionHighlighter),
           search({ top: true }), keymap.of([...searchKeymap.filter(binding => binding.scope !== undefined), ...standardKeymap]),
           this.wrapping.of(options.wrap ? EditorView.lineWrapping : []),
@@ -100,6 +102,17 @@ export class PreviewEditor {
         if (!this.destroyed) options.onHighlightFailure()
       })
     }
+  }
+
+  /** The one range the user selected; several ranges are matches of a search, not an excerpt. */
+  private excerpt({ selection, doc }: EditorState): SourceExcerpt | null {
+    const { from, to, empty } = selection.main
+    if (empty || selection.ranges.length > 1) return null
+    if (doc.sliceString(from, to).trim() === '') return null
+    const first = doc.lineAt(from)
+    // A selection made by whole lines ends at the start of the next one.
+    const last = doc.lineAt(doc.lineAt(to).from === to ? to - 1 : to)
+    return { text: doc.sliceString(first.from, last.to), firstLine: first.number, lastLine: last.number }
   }
 
   /** The panel's own command selects nothing past 1,000 matches; the preview selects loaded matches up to its own limit. */

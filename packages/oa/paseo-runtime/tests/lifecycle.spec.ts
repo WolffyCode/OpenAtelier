@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/runtime.ts'
 import { privateConfig } from '../src/policy.ts'
-import type { Owner } from '../src/storage.ts'
+import { IdentityConflict, type Owner } from '../src/storage.ts'
 import { fixture, readJson } from './fixture.ts'
 
 type Journal = { owner: Owner }
@@ -161,11 +161,99 @@ test('pending owner reconnects, waits for a baseline and does not stop an active
   assert.deepEqual(stops, [6000])
 })
 
-test('an expired cutoff never signals the supervisor', async (context) => {
-  const { runtime, stops } = fixture(context)
+test('a Host that stops while the daemon starts has it ended, or leaves it to be stopped later', async (context) => {
+  const starting = (home: ReturnType<typeof fixture>) => {
+    const { config, state, lock } = home
+    const { startDaemonInstance } = config.control
+    const acquired = Promise.withResolvers<undefined>()
+    // As Paseo: it ends the supervisor it spawned once cancelled.
+    config.control.startDaemonInstance = async (input) => {
+      input.onAcquired?.(lock)
+      state.lock = { ...lock }
+      acquired.resolve(undefined)
+      return await new Promise((_, reject) => {
+        input.signal?.addEventListener('abort', () => {
+          if (state.release) state.lock = null
+          if (state.release) reject(input.signal!.reason as Error)
+        })
+      })
+    }
+    return { acquired: acquired.promise, restore: () => { config.control.startDaemonInstance = startDaemonInstance } }
+  }
+  const home = fixture(context)
+  const { runtime, config, state, record, stopLater, stops, env, starts } = home
+  const { acquired, restore } = starting(home)
+  const waiting = assert.rejects(runtime.acquire(signal), /Host is stopping/)
+  await acquired
+  assert.deepEqual(await runtime.stop('quit', deadline(), signal), stopped)
+  await waiting
+  assert.deepEqual([stopLater.mock.calls, (readJson(record) as Journal).owner.stage], [[], 'stopped'])
+  // It does not end in time. The next Host still reads what is left behind.
+  const again = starting(home)
+  state.release = false
+  void runtime.acquire(signal).catch(() => {})
+  await again.acquired
+  assert.deepEqual(await runtime.stop('quit', performance.now() + 20, signal), pending('timeout'))
+  assert.deepEqual([stopLater.mock.calls, (readJson(record) as Journal).owner.stage], [[[env.PASEO_HOME, record, 0]], 'pending'])
+  restore()
+  state.lock = null
+  state.release = true
+  await new PaseoRuntime(config).acquire(signal)
+  assert.deepEqual([starts.length, stops], [1, []])
+})
+
+for (const { what, reason, fails } of [
+  { what: 'stays', reason: 'unconfirmed', fails: undefined },
+  { what: 'answers with a failure', reason: 'unconfirmed', fails: new Error('failed') },
+  { what: 'does not answer', reason: 'timeout', fails: 'never' },
+  { what: 'turns out to be another one', reason: 'identity', fails: new IdentityConflict('replaced') },
+] as const) {
+  test(`a daemon that ${what} when told to stop is ${reason === 'identity' ? 'left alone' : 'stopped later'}`, async (context) => {
+    const { runtime, config, state, record, stopLater, env } = fixture(context)
+    await runtime.acquire(signal)
+    state.release = false
+    if (fails) {
+      config.control.stopDaemonInstance = () => (fails === 'never' ? new Promise(() => {}) : Promise.reject(fails))
+    }
+    const budgetMs = fails === 'never' ? 50 : 8000
+    assert.deepEqual(await runtime.stop('quit', performance.now() + budgetMs, signal), pending(reason))
+    assert.deepEqual(stopLater.mock.calls, reason === 'identity' ? [] : [[env.PASEO_HOME, record, 0]])
+  })
+}
+
+test('a daemon taken over but not yet reached is stopped once its discovery is over', async (context) => {
+  const { runtime, config, state, record, stopLater, env, stops, targets } = fixture(context)
+  await runtime.acquire(signal)
+  const next = new PaseoRuntime(config)
+  const reached = Promise.withResolvers<undefined>()
+  state.connected = reached.promise
+  void next.acquire(signal).catch(() => {})
+  await vi.waitFor(() => { assert.equal(targets.length, 2) })
+  // However the timers fall, the stop spent its time waiting for the connection.
+  const early = vi.spyOn(performance, 'now')
+  const deadline = performance.now() + 20
+  early.mockImplementation(() => deadline - 1)
+  assert.deepEqual(await next.stop('quit', deadline, signal), pending('timeout'))
+  early.mockRestore()
+  assert.deepEqual([stopLater.mock.calls, stops], [[[env.PASEO_HOME, record, 65_000]], []])
+  reached.resolve(undefined)
+})
+
+test('a first start that fails before there is a daemon leaves the next one free to go on', async (context) => {
+  const { config, starts } = fixture(context)
+  const { startDaemonInstance } = config.control
+  config.control.startDaemonInstance = async () => { throw new Error('no process') }
+  await assert.rejects(new PaseoRuntime(config).acquire(signal), /no process/)
+  config.control.startDaemonInstance = startDaemonInstance
+  await new PaseoRuntime(config).acquire(signal)
+  assert.equal(starts.length, 1)
+})
+
+test('an expired cutoff leaves the supervisor to be stopped later', async (context) => {
+  const { runtime, stops, stopLater } = fixture(context)
   await runtime.acquire(signal)
   assert.deepEqual(await runtime.stop('update', performance.now(), signal), pending('timeout'))
-  assert.deepEqual(stops, [])
+  assert.deepEqual([stops, stopLater.mock.calls.length], [[], 1])
   assert.equal(await runtime.inspect(signal), 'unknown')
   assert.deepEqual(await runtime.stop('update', deadline(), signal), pending('unconfirmed'))
 })

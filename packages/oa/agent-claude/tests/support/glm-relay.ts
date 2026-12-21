@@ -3,20 +3,16 @@
  * once from the owner's Paseo configuration, which is never written, and stay in memory: a Host gets them as
  * environment variables and its patch only names those.
  */
-import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { setTimeout as delay } from 'node:timers/promises'
 import type { ProviderModel } from '../../../paseo-runtime/src/policy.ts'
+import { stopLeftDaemon } from '../../../paseo-runtime/tests/support/left-daemon.ts'
 import type { SupplierModel } from '../../src/suppliers.ts'
 
 const entryName = 'glm-opencodebay'
 const addressVariable = 'OA_TEST_RELAY_URL'
 const keyVariable = 'OA_TEST_RELAY_KEY'
-const stopMs = 20_000
-const pollMs = 200
 
 /** The connection as the Host lists it, with the cheapest model at the lowest effort Paseo takes for it. */
 export const relayChoice = { supplierId: 'relay', modelId: 'glm-5.3-flash[1m]', strengthId: 'low' }
@@ -77,29 +73,6 @@ export function relayModels(entry: RelayEntry): SupplierModel[] {
   }))
 }
 
-/** @param pid A process.
- * @returns It and everything it started, as process ids.
- */
-function family(pid: number): number[] {
-  const processes = execFileSync('/bin/ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n')
-    .map(line => line.trim().split(/\s+/u).map(Number) as [pid: number, parent: number])
-  const found = [pid]
-  for (const parent of found) found.push(...processes.filter(row => row[1] === parent).map(row => row[0]))
-  return found
-}
-
-/** @param pid A process.
- * @returns Whether it is still there.
- */
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** Put the relay into a Host's sandbox before it starts.
  * @param sandbox What `isolatedEnvironment()` returned. Its environment gains the address and the key.
  * @param entry The relay entry.
@@ -132,17 +105,7 @@ export function useRelay(sandbox: { home: string; env: NodeJS.ProcessEnv }, entr
         credential: ${keyVariable}
         models: ${JSON.stringify(relayModels(entry))}
 `, { mode: 0o600 })
-  const lock = () => join(env.OA_DATA_ROOT ?? '', 'paseo', 'paseo.pid')
   /** Call it once the Host has stopped. The command has no account here, so nothing is lost by not waiting. */
-  const stopDaemon = async () => {
-    if (!existsSync(lock())) return
-    const { pid } = JSON.parse(readFileSync(lock(), 'utf8')) as { pid: number }
-    if (!isRunning(pid)) return
-    const processes = family(pid)
-    process.kill(pid, 'SIGTERM')
-    const deadline = performance.now() + stopMs
-    while (processes.some(isRunning) && performance.now() < deadline) await delay(pollMs)
-    assert.deepEqual(processes.filter(isRunning), [], 'the daemon or a command it started is still running')
-  }
+  const stopDaemon = () => stopLeftDaemon(env)
   return { patch, redact: redactor(entry), stopDaemon }
 }

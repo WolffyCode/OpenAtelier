@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'vitest'
 import { isolatedEnvironment, startCanvasWeb } from '../../shell/tests/composition/isolation.ts'
+import { endSandbox } from '../../shell/tests/composition/sandbox-end.ts'
 import { relayChoice, relayEntry, useRelay } from './support/glm-relay.ts'
 
 const entry = process.env.OA_REAL_CLAUDE_GLM === '1' ? relayEntry() : undefined
@@ -23,6 +24,7 @@ function filesWith(directory: string, secret: string): string[] {
 test.skipIf(!entry)('a Session on the relay gets its reply, and neither its key nor its address reaches a file', { timeout: 2 * replyMs }, async () => {
   assert.ok(entry)
   const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
   const relay = useRelay(sandbox, entry)
   const cwd = join(sandbox.home, 'work')
   mkdirSync(cwd)

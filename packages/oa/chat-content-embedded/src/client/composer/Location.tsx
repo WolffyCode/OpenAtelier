@@ -26,9 +26,11 @@ const starterIcons = new Map<string, IconName>([['folder', 'lucide/folder'], ['s
  */
 export function FixedPlace({ location }: { location: Location }) {
   const t = useWords()
-  return <span className={css.fixed} title={t('fixed')}>
+  const { directories = [] } = location
+  return <span className={css.fixed} title={[t('fixed'), ...directories].join('\n')}>
     <Icon name="lucide/laptop" size={12} />{computerName(location.host, t('local'))}
     <span className={css.slash}>/</span><span className={css.name}>{location.project?.name ?? t('none')}</span>
+    {directories.length > 0 && <span data-further-directories="">+{directories.length}</span>}
   </span>
 }
 

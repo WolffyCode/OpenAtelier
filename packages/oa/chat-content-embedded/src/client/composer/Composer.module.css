@@ -18,7 +18,8 @@
   outline-offset: 1px;
   border-radius: 5px;
 }
-.notice { padding: 2px 10px; color: var(--v-fg-muted); font-size: var(--v-text-sm); }
+/* The conversation scrolls on below it, so it is never see-through. */
+.notice { padding: 4px 10px; border-radius: 9px; background: var(--v-popover); overflow-wrap: anywhere; color: var(--v-fg-muted); font-size: var(--v-text-sm); }
 .notice[role='alert'] { color: var(--v-warning); cursor: pointer; }
 .surface {
   position: relative;

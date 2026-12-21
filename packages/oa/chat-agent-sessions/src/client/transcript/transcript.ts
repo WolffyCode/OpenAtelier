@@ -9,11 +9,11 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
-import { SessionSeq, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
+import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
-import { jsonOf, messageContent } from './message.ts'
+import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
 import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
 
 /** What a live change adds to the window; undefined asks for the whole window again. */
@@ -48,6 +48,8 @@ export interface TranscriptContext {
   now(): number
   readonly words: ToolWords
   readonly compaction: CompactionWords
+  /** What the conversation goes on from, said below its first message. */
+  readonly origin?: { readonly title: string; readonly session?: SessionId } | undefined
 }
 
 /** First seq and first turn number of a window. */
@@ -86,9 +88,10 @@ const RUNNING = 'running'
 const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 
-/** The text a reply row shows; a file the agent made reads as a link to it. */
+/** The text a reply row shows; a file the agent made reads as a link to it, and an image is shown. */
 function replyText({ content }: TextUpdate): string {
-  return content.type === 'text' ? content.text : `[${content.name}](${content.uri})`
+  if (content.type === 'text') return content.text
+  return isImageLink(content) ? `![${content.name}](<${encodeURI(pathOf(content.uri))}>)` : `[${content.name}](${content.uri})`
 }
 
 /** Incremental translation of one followed conversation. */
@@ -109,8 +112,9 @@ export class RowTranscript {
   /**
    * @param context - facts the rows do not carry.
    * @param start - where the window begins. A reopened one starts after the one it replaces, as a log never goes back.
+   * @param isUntold - the conversation begins in this window, so its first message says what it goes on from.
    */
-  constructor(private readonly context: TranscriptContext, start: TranscriptStart) {
+  constructor(private readonly context: TranscriptContext, start: TranscriptStart, private isUntold = false) {
     this.nextSeq = start.seq
     this.turns = start.turn - 1
   }
@@ -235,7 +239,17 @@ export class RowTranscript {
       source: rpcId === undefined ? { kind: 'user' } : { kind: 'user', rpcId },
     }, { surfaceOp: 'append' })
     if (this.turn !== undefined) this.turn.unusedStep = step
+    if (this.isUntold) this.tellOrigin()
     return true
+  }
+
+  private tellOrigin(): void {
+    this.isUntold = false
+    const { origin } = this.context
+    if (origin === undefined) return
+    const { title, session } = origin
+    const told: AgentNotice = { id: 'origin', severity: 'info', title, description: '', ...session === undefined ? {} : { opens: session } }
+    this.push(NOTICE_EVENT, told, { ignorable: true })
   }
 
   private applyReply(row: Row, update: TextUpdate): boolean {
@@ -473,12 +487,12 @@ export class RowTranscript {
  * @returns their events, which end right before the window, and where they begin themselves.
  */
 export function earlierTurns(
-  context: TranscriptContext, rows: readonly Row[], window: TranscriptStart,
+  context: TranscriptContext, rows: readonly Row[], window: TranscriptStart, isStart: boolean,
 ): { readonly events: readonly SessionWireEvent[]; readonly start: TranscriptStart } {
   const page = { rows, state: { turn: null } }
   // A log is numbered forwards, so how far back these turns reach is known only once they were translated.
-  const measured = new RowTranscript(context, { seq: 0, turn: 0 })
+  const measured = new RowTranscript(context, { seq: 0, turn: 0 }, isStart)
   const { length } = measured.open(page).events
   const start = { seq: window.seq - length, turn: window.turn - measured.nextTurn }
-  return { events: new RowTranscript(context, start).open(page).events, start }
+  return { events: new RowTranscript(context, start, isStart).open(page).events, start }
 }

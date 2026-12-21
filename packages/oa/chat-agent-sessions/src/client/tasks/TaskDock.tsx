@@ -30,7 +30,8 @@ export interface TaskDockInjected {
 export type TaskDockProps = PropsRuntime<'conversation.input.dock'> & InjectFace<TaskDockInjected> & PropsLocale<'oaAgentSessions'>
 type Words = TaskDockProps['t']
 
-const DOTS = { running: 'ongoing', completed: 'done', failed: 'error', stopped: 'idle' } as const
+/** How a task's state is drawn. */
+export const DOTS = { running: 'ongoing', completed: 'done', failed: 'error', stopped: 'idle' } as const
 
 /**
  * Draw the tasks as one line that unfolds to a row for each.

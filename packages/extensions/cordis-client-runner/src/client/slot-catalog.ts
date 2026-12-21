@@ -130,7 +130,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.body\', () => ctx.slots.register(\n      { name: \'canvas.component.body\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:724',
+    source: 'packages/oa/canvas/src/contract.ts:737',
   },
   {
     key: 'canvas.component.starting',
@@ -174,7 +174,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.starting\', () => ctx.slots.register(\n      { name: \'canvas.component.starting\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:734',
+    source: 'packages/oa/canvas/src/contract.ts:747',
   },
   {
     key: 'connectors.actions',
@@ -1167,7 +1167,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'conversation.chat.node\' (client-ui-chat), so it exists while that entry is mounted',
-    occupants: [],
+    occupants: [
+      '@openatelier/chat-agent-sessions MessageActions id \'agent-history\'',
+    ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.chat.user-actions\', () => ctx.slots.register(\n      { name: \'conversation.chat.user-actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
     source: 'packages/client/ui-chat/src/client/contract/slots.ts:536',
@@ -4506,7 +4508,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.chat.content\', () => ctx.slots.register(\n      { name: \'oa.chat.content\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/component-chat/src/client/service.ts:130',
+    source: 'packages/oa/component-chat/src/client/service.ts:135',
   },
   {
     key: 'oa.chat.embedded.panel',
@@ -6657,6 +6659,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'session-auto-resume RecoveryCard id \'session-auto-resume.card\'',
       '@openatelier/canvas CanvasMenu id \'openatelier.canvas.canvas-menu\'',
       '@openatelier/canvas CanvasNamingCard id \'openatelier.canvas.canvas-naming\'',
+      '@openatelier/chat-agent-sessions RewindDialog id \'agent-rewind\'',
       '@openatelier/component-chat SessionsPanel id \'component-chat.sessions-panel\'',
       '@openatelier/notices NoticeCenter id \'notices.center\'',
       '@openatelier/search SearchPanel id \'search.panel\'',
@@ -8687,6 +8690,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-cordis CordisRunRow key \'cordis_run\'',
       'client-ui-cordis CordisActionRow key \'cordis_stop\'',
       'client-ui-cordis CordisActionRow key \'cordis_undefine\'',
+      '@openatelier/chat-agent-sessions TaskCall',
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'tool.call.toolview\', () => ctx.slots.register(\n      { name: \'tool.call.toolview\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

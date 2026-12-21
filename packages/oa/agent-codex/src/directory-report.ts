@@ -200,5 +200,5 @@ export async function inspectDirectory(directory: string, userConfig: string): P
     const enabled = Object.entries(fieldsOf(project.plugins)).filter(([, plugin]) => fieldsOf(plugin).enabled !== false)
     plugins.push(...enabled.map(([name]) => ({ name, readable: false })))
   }
-  return { trusted: [], runs, plugins, widens, unreadable }
+  return { trusted: [], runs, plugins, widens, unreadable, layers }
 }

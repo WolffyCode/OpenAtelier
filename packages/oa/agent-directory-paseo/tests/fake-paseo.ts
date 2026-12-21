@@ -8,8 +8,9 @@ import type { AgentId, Question } from '@openatelier/agent-contracts/public'
 import type { PaseoAccount } from '../src/account.ts'
 import { type LastingApproval, type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
 import type {
+  RecentSession, UsageReport,
   AgentSnapshot, AgentsPage, AgentsQuery, BackgroundItem, Controls, CreateRequest, Draft, ObservedEvent, PaseoClient, ProviderSnapshot,
-  QueuedItem, SlashCommand, Subagent, SubagentPage, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery,
+  QueuedItem, SlashCommand, Subagent, SubagentPage, TimelineMatches, Observation, TimelinePage, TimelineQuery,
 } from '../src/client.ts'
 import { PaseoLaunches } from '../src/launches.ts'
 import { Guard } from '../src/leases.ts'
@@ -17,6 +18,7 @@ import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
 type Listener = Parameters<PaseoClient['subscribe']>[0]
+type SendOptions = Parameters<PaseoClient['sendAgentMessage']>[2]
 type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation']>>['installation']
 
 /** A made-up command-line agent: the adapter knows no other. Its diagnostic is the account state itself, and its
@@ -38,7 +40,7 @@ export const scripted: PaseoAgent = {
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
 /** Launches of Sessions that bring nothing. */
-export const noLaunches = new PaseoLaunches(scripted, noResources)
+export const noLaunches = new PaseoLaunches(scripted, noResources, () => {})
 /** The key its provider registers under. */
 export const scriptedKey = providerKey(scripted)
 
@@ -95,7 +97,7 @@ export function turnPage(rows: readonly TurnRow[]): TimelinePage {
 }
 
 type AgentObserver = Parameters<ReturnType<PaseoClient['observeAgents']>['subscribe']>[0]
-type TimelineObserver = Parameters<TimelineObservation['subscribe']>[0]
+type TimelineObserver = Parameters<Observation['subscribe']>[0]
 
 /** A daemon whose answers each test can change, with a record of every call. */
 export function fakePaseo() {
@@ -110,6 +112,9 @@ export function fakePaseo() {
     subagents: [] as Subagent[],
     subagentPages: new Map<string, SubagentPage>(),
     background: [] as BackgroundItem[],
+    /** Sessions the agent made elsewhere. */
+    recent: [] as RecentSession[],
+    usage: [] as UsageReport[],
     controlsError: null as string | null,
     commands: [] as SlashCommand[],
     commandsError: null as string | null,
@@ -220,13 +225,19 @@ export function fakePaseo() {
     }),
     cancelAgent: vi.fn(async (_agentId: string) => {}),
     invokePluginRpc: vi.fn(async (_pluginId: string, _method: string, _input: unknown): Promise<unknown> => ({})),
+    observePluginRpc: vi.fn((_plugin: string, _method: string, _input: unknown, _options: { signal: AbortSignal }) => ({
+      ready: Promise.resolve(),
+      subscribe: vi.fn((_observer: TimelineObserver) => () => {}),
+      release: vi.fn(() => Promise.resolve()),
+    })),
     updateAgent: vi.fn(async (_agentId: string, _updates: { name: string }) => {}),
     archiveAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     unarchiveAgent: vi.fn(async (_agentId: string) => {}),
     clearAgentAttention: vi.fn(async (_agentId: string) => {}),
     setAgentMetadata: vi.fn(async (agentId: string, patch: Parameters<PaseoClient['setAgentMetadata']>[1]) => {
       const agent = state.agents.find(candidate => candidate.id === agentId)
-      if (agent) agent.metadata = { ...agent.metadata, ...patch }
+      const merged = Object.entries({ ...agent?.metadata, ...patch }).filter(([, value]) => value !== null)
+      if (agent) agent.metadata = Object.fromEntries(merged)
     }),
     createAgent: vi.fn(async (request: CreateRequest) => {
       const { idempotencyKey, ...rest } = request
@@ -244,7 +255,7 @@ export function fakePaseo() {
       state.agents.push(agent)
       return agent
     }),
-    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: { messageId: string }) => {
+    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: Pick<SendOptions, 'messageId' | 'attachments'>) => {
       if (state.deliveryFailure) throw state.deliveryFailure
       const key = `${agentId}:${options.messageId}`
       const prior = state.deliveries.get(key)
@@ -275,6 +286,7 @@ export function fakePaseo() {
     }),
     archiveProviderSubagents: vi.fn(async (_agentId: string, { subagentIds }: { subagentIds: string[] }) => ({
       archived: state.subagents.filter(({ id, status }) => subagentIds.includes(id) && status !== 'running'),
+      skippedIds: state.subagents.filter(({ id, status }) => subagentIds.includes(id) && status === 'running').map(({ id }) => id),
     })),
     listAgentBackgroundWork: vi.fn(async (agentId: string) => {
       // As the daemon answers for an agent whose process reported nothing yet, or ended.
@@ -295,6 +307,20 @@ export function fakePaseo() {
     promoteAgentQueueItem: vi.fn(async (_agentId: string, messageId: string, _how: 'steer' | 'interrupt') => ({
       promoted: isWaiting(messageId),
     })),
+    rewindAgent: vi.fn(async (_agentId: string, _messageId: string, _mode: 'conversation' | 'files' | 'both'): Promise<unknown> => ({})),
+    buildAgentForkContext: vi.fn(async (_agentId: string, _options: { boundaryCursor?: { epoch: string; seq: number } }) => ({
+      attachment: { type: 'text' as const, mimeType: 'text/plain' as const, text: '[User] earlier' },
+    })),
+    fetchRecentProviderSessions: vi.fn(async (_options: object) => ({ entries: state.recent })),
+    importAgent: vi.fn(async (input: { providerId: string; providerHandleId: string; cwd: string }) => {
+      const agent = agentSnapshot({
+        id: `imported-${input.providerHandleId}`, provider: input.providerId, cwd: input.cwd, currentModeId: 'fast',
+        persistence: { provider: input.providerId, sessionId: input.providerHandleId },
+      })
+      state.agents.push(agent)
+      return agent
+    }),
+    listUsageReports: vi.fn(async (_options: { agentId: string }) => ({ reports: state.usage })),
     refreshAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     setAgentMode: vi.fn(async (agentId: string, modeId: string) => { change(agentId, { currentModeId: modeId }) }),
     setAgentModel: vi.fn(async (agentId: string, modelId: string) => { change(agentId, { model: modelId }) }),

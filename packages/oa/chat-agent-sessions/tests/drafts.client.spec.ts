@@ -4,21 +4,24 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { ComposerMessage, ComposerSender } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentId } from '@openatelier/agent-contracts/public'
-import { beforeEach, expect, it, vi } from 'vitest'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentDrafts } from '../src/client/directory/drafts.ts'
 import { AgentSessions } from '../src/client/source.ts'
 import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const draft = brandString<SessionId>('draft')
 const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
+/** What the Host says its answer about a directory is about. */
+const shown = { agentId: choice.agentId, layers: ['/work'], id: 'answer-1' }
 
 function setup() {
   const senders = new Map<SessionId, ComposerSender>()
   const input = { setDraft: vi.fn(), submit: vi.fn() }
   const takeAttachments = vi.fn(() => true)
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
-  const { ctx, conversation, catalog } = scopeWith({
+  const { ctx, conversation, catalog, index } = scopeWith({
     approvalRequests: { ask: approve },
     sessions: {
       list: { getSnapshot: () => ({ byId: { [draft]: { cwd: '/work' } } }) },
@@ -30,15 +33,15 @@ function setup() {
     },
   })
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate, () => ({
-    prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [],
-  }))
-  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => 'Fixture')
+    inputs: { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [] },
+  }) as never)
+  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => ({ label: 'Fixture' }) as AgentEntry)
   const send = async (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
     return sender({ text: 'hello', attachments: [], mode: 'queue', signal: new AbortController().signal, ...changes })
   }
-  return { drafts, sessions, conversation, catalog, approve, senders, input, takeAttachments, send }
+  return { drafts, sessions, conversation, catalog, index, approve, senders, input, takeAttachments, send }
 }
 
 beforeEach(() => { localStorage.clear() })
@@ -68,10 +71,64 @@ it('asks for the same Session again after a failure, and for another one after a
   await send()
   drafts.choose(draft, { ...choice, modelId: 'large' })
   await send()
-  const [first, second, third] = conversation.create.mock.calls.map(([made]) => (made as { operationId: string }).operationId)
-  expect(second).toBe(first)
-  expect(third).not.toBe(first)
+  const made = conversation.create.mock.calls.map(([asked]) => asked as { operationId: string; modelId: string })
+  const idsOf = (model: string) => new Set(made.filter(({ modelId }) => modelId === model).map(({ operationId }) => operationId))
+  expect(idsOf('small').size).toBe(1)
+  expect(idsOf('large').size).toBe(1)
+  expect(idsOf('large')).not.toEqual(idsOf('small'))
   expect(input.submit).not.toHaveBeenCalled()
+})
+
+describe('the Session an unanswered try may have left', () => {
+  const left: SessionEntry = {
+    ref: { ...ref, id: brandString<OaSessionId>('found') }, agentId: choice.agentId, cwd: '/work', modelId: 'small', title: '', status: 'idle', updatedAt: 0,
+    archived: false, unread: false, reachable: true, recovery: 'ready', actions: [],
+  }
+  const settle = async (listed: readonly Partial<SessionEntry>[], rows: readonly unknown[] = []) => {
+    const { drafts, sessions, conversation, index, send } = setup()
+    conversation.follow.mockImplementation(async function* () {
+      yield { cursor: '1', kind: 'baseline', page: { rows, pending: [], hasEarlier: false, state: { turn: null } } }
+    })
+    drafts.choose(draft, choice)
+    conversation.create.mockReturnValueOnce(refused('oa/timeout')).mockReturnValue(succeeded(ref))
+    index.archive.mockReturnValue(succeeded(undefined))
+    await send()
+    sessions.update(listed.map(entry => ({ ...left, updatedAt: Date.now(), ...entry })))
+    drafts.choose(draft, { ...choice, modelId: 'large' })
+    expect(await send()).toEqual({ kind: 'success' })
+    expect(conversation.create).toHaveBeenCalledTimes(2)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    return index.archive
+  }
+
+  it('is put away when it is there and nobody used it', async () => {
+    const archive = await settle([{}])
+    await vi.waitFor(() => { expect(archive).toHaveBeenCalledExactlyOnceWith(left.ref) })
+  })
+
+  it('is left alone when its first message was an image, which gives it no title', async () => {
+    const image = { type: 'image', mimeType: 'image/png', uri: 'file:///a.png' }
+    const row = { id: 'u', turn: 't', order: 1, item: { kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId: 'm', content: image } } }
+    expect(await settle([{}], [row])).not.toHaveBeenCalled()
+  })
+
+  it.each<[why: string, listed: readonly Partial<SessionEntry>[]]>([
+    ['it was never made', []], ['it has a message', [{ title: 'Used' }]], ['it was used later', [{ updatedAt: Date.now() + 3_600_000 }]],
+    ['it is older', [{ updatedAt: 0 }]], ['it is at work', [{ status: 'running' }]], ['two could be it', [{}, { ref: { ...ref, id: brandString<OaSessionId>('another') } }]],
+  ])('is left alone when %s', async (_why, listed) => {
+    expect(await settle(listed)).not.toHaveBeenCalled()
+  })
+})
+
+it('forgets what was chosen for conversations no tab holds', () => {
+  const { drafts, senders } = setup()
+  drafts.choose(draft, choice)
+  drafts.keep(new Set([draft]))
+  expect(drafts.choices.getSnapshot().size).toBe(1)
+  drafts.keep(new Set())
+  expect(drafts.choices.getSnapshot().size).toBe(0)
+  expect(senders.has(draft)).toBe(false)
+  expect(localStorage).toHaveLength(0)
 })
 
 it('asks for the same Session after a reload that lost the answer', async () => {
@@ -135,7 +192,7 @@ it('asks before an agent starts in a directory the user has not trusted, naming 
   drafts.choose(draft, choice)
   conversation.create.mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(succeeded(ref))
   catalog.trust.mockReturnValueOnce(succeeded({
-    trusted: false, unreadable: ['.claude/settings.json'],
+    trusted: false, unreadable: ['.claude/settings.json'], shown,
     runs: [
       { kind: 'hook', name: 'PreToolUse', command: './check.sh' }, { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper' },
       { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
@@ -158,16 +215,30 @@ it('asks before an agent starts in a directory the user has not trusted, naming 
   expect(question?.description?.split('\n')[0]).toBe('These plugins cannot be read, so what they run is not listed: far')
   expect(question?.location).toEqual({ label: 'Directory:', path: '/work' })
   expect(question?.description).toContain('.claude/settings.json')
-  expect(catalog.trustDirectory.mock.lastCall?.[0]).toEqual({ hostId, cwd: '/work' })
+  expect(catalog.trustDirectory.mock.lastCall?.[0]).toEqual({ hostId, cwd: '/work', shown })
   const [first, second] = conversation.create.mock.calls
   expect(second?.[0]).toEqual(first?.[0])
+})
+
+it('shows a new card when the one decided on was out of date by then', async () => {
+  const { drafts, conversation, catalog, approve, send } = setup()
+  drafts.choose(draft, choice)
+  conversation.create.mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(succeeded(ref))
+  const answer = (layers: readonly string[]) => succeeded({
+    trusted: false, runs: [], plugins: [], widens: [], unreadable: [], shown: { ...shown, layers },
+  })
+  catalog.trust.mockReturnValueOnce(answer(['/work'])).mockReturnValueOnce(answer(['/work', '/']))
+  catalog.trustDirectory.mockReturnValueOnce(refused('oa/stale') as never)
+  expect(await send()).toEqual({ kind: 'success' })
+  expect(approve).toHaveBeenCalledTimes(2)
+  expect(catalog.trustDirectory.mock.calls.map(([input]) => input.shown.layers)).toEqual([['/work'], ['/work', '/']])
 })
 
 it('starts nothing and keeps the message when the user does not trust the directory', async () => {
   const { drafts, conversation, catalog, approve, input, send } = setup()
   drafts.choose(draft, choice)
   conversation.create.mockReturnValueOnce(refused('oa/untrusted'))
-  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], plugins: [], widens: [], unreadable: [] }))
+  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], plugins: [], widens: [], unreadable: [], shown }))
   approve.mockResolvedValueOnce({ decision: 'rejected' })
   expect(await send()).toEqual({ kind: 'error', text: 'The directory was not trusted, so the conversation did not start' })
   expect(approve.mock.lastCall?.[1].command).toBeUndefined()

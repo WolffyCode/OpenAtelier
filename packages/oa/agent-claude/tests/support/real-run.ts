@@ -10,12 +10,14 @@ import type {
   AgentId, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef, SessionState, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import { DirectoryHost } from '../../../agent-directory/src/directory.ts'
+import { EarlierTexts } from '../../../agent-directory/src/earlier-texts.ts'
 import { ExtensionStore } from '../../../agent-directory/src/extension-store.ts'
 import { Extensions } from '../../../agent-directory/src/extensions.ts'
 import { PluginCopies } from '../../../agent-directory/src/plugin-copies.ts'
 import { memorySecrets } from '../../../agent-directory/tests/support/extensions.ts'
 import { IndexStore } from '../../../agent-directory/src/index-store.ts'
 import { Roster } from '../../../agent-directory/src/roster.ts'
+import { Trust } from '../../../agent-directory/src/trust.ts'
 import { PaseoRuntime } from '../../../paseo-runtime/src/runtime.ts'
 import type { PaseoClient } from '../../../agent-directory-paseo/src/client.ts'
 import type { Connection } from '../../../paseo-runtime/src/instance.ts'
@@ -37,6 +39,8 @@ const repository = join(import.meta.dirname, '../../../../..')
 const supplierId = brandString<SupplierId>('relay')
 /** The same relay as a second connection, to move a Session to. */
 export const otherSupplier = brandString<SupplierId>('other-relay')
+/** A model of that connection the relay does not have. */
+export const missingModel = 'no-such-model'
 export const model = { supplierId, modelId: 'glm-5.3-flash[1m]', strengthId: 'low' }
 export const replyMs = 180_000
 export const restartMs = 150_000
@@ -133,13 +137,17 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
       },
     },
   })
-  const extensions = new Extensions(await ExtensionStore.open(paths.index), secrets, new PluginCopies(join(paths.index, 'plugins')))
+  const store = await IndexStore.open(paths.index, hostId)
+  const earlier = new EarlierTexts(join(paths.index, 'earlier'))
+  const extensionStore = await ExtensionStore.open(paths.index)
+  const copies = new PluginCopies(join(paths.index, 'plugins'))
+  const extensions = new Extensions(extensionStore, secrets, copies, earlier, new Trust(store))
   const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, resources: extensions }
   const { ANTHROPIC_BASE_URL: baseUrl = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
   const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models: relayModels(entry) }
-  const suppliers = suppliersOf([relay, { ...relay, id: otherSupplier, label: 'Other relay' }], { resolve: () => Promise.resolve({ value: key }) })
+  const otherRelay = { ...relay, id: otherSupplier, label: 'Other relay', models: [...relay.models, { id: missingModel, label: 'Missing' }] }
+  const suppliers = suppliersOf([relay, otherRelay], { resolve: () => Promise.resolve({ value: key }) })
   const provider = agentProvider(claudeCode(claudeFiles(paths.claude), suppliers), runtime, options, report)
-  const store = await IndexStore.open(paths.index, hostId)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report, extensions)
   const unregister = host.register(provider)
   // A stop within the protection of a discovery (65 seconds) leaves the daemon to `stop-later.mjs`, which this run does

@@ -78,7 +78,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       data-oa-composer-ready={snapshot?.readiness}
       data-phase={snapshot?.phase}
     >
-      {bar.notice?.level === 'info' && <div role="status" className={css.notice}>{bar.notice.text}</div>}
+      {bar.notice?.level === 'info' && <Remark key={bar.notice.seq} text={bar.notice.text} />}
       {bar.toast && <Alert key={bar.toast.seq} text={bar.toast.text} dismiss={bar.dismissToast} />}
       <div className={css.tray}>
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
@@ -110,6 +110,16 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
 
 /** Long enough to read a sentence and look back at the draft. */
 const ALERT_MS = 6000
+
+/** What was done, for as long as it takes to read. */
+function Remark({ text }: { text: string }) {
+  const [isRead, setRead] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => { setRead(true) }, ALERT_MS)
+    return () => { clearTimeout(timer) }
+  }, [])
+  return isRead ? null : <div role="status" className={css.notice}>{text}</div>
+}
 
 /** What went wrong with the draft, in place above it, until it was read or clicked away. */
 function Alert({ text, dismiss }: { text: string; dismiss: () => void }) {

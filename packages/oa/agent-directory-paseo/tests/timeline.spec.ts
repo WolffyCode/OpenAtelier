@@ -179,7 +179,7 @@ function setup(windowRows = 50, backlogLimit = 100) {
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
   const notes = new CallNotes(scripted)
   const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
-  const commands = new PaseoCommands(doubles.runtime, scripted, usable, noLaunches)
+  const commands = new PaseoCommands(doubles.runtime, scripted, usable(scripted), noLaunches)
   const tasks = new PaseoTasks(doubles.runtime, instance, scripted, { windowRows, backlogLimit })
   const reported: unknown[] = []
   const report = (error: unknown) => { reported.push(error) }
@@ -445,14 +445,14 @@ test('a stopped turn ends with a row before the turn is over, and later readers 
   assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'upsert', row: end })
   assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'state', state: { turn: null } })
   // Whoever stopped it, the turn is marked, so that a later reader sees the same.
-  assert.deepEqual(calls.setAgentMetadata.mock.calls, [['agent-1', stoppedTurn('turn-1')]])
+  assert.deepEqual(calls.setAgentMetadata.mock.calls, [['agent-1', stoppedTurn({}, 'turn-1')]])
   // Going back to before the turn takes its end away with it.
   stream({ type: 'agent.timeline.rewind', payload: { agentId: 'agent-1', epoch: 'e', seq: 3, retireFromSeq: 1 } })
   const retired = [await next(frames), await next(frames), await next(frames)]
   assert.deepEqual(retired.map(frame => frame.kind === 'retire' && frame.id), ['e:1', 'e:2', 'e:turn-1:end'])
   reader.abort()
 
-  state.agents[0]!.metadata = { ...stoppedTurn('turn-1'), ...stoppedTurn('elsewhere') }
+  state.agents[0]!.metadata = { ...stoppedTurn({}, 'turn-1'), ...stoppedTurn({}, 'elsewhere') }
   state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1')), entry(3, said('go on', 'm2'), 'turn-2')], endSeq: 3, hasOlder: false })
   const later = new AbortController()
   const baseline = await next(timeline.follow(native, undefined, later.signal)[Symbol.asyncIterator]())

@@ -27,6 +27,7 @@ async function start() {
   } }) as never)
   ctx.provide('canvases', { trash: new ValueSource([]) } as never)
   ctx.provide('resources', resources as never)
+  ctx.provide('contextMenus', { registeredKinds: new ValueSource([]), open: () => {} } as never)
   ctx.provide('locale', { register, bind: () => (key: EditorLocaleKey) => dictionaries.zh[key] } as never)
   ctx.provide('slots', {
     inject: (_slot: string, registerBody: () => () => void) => registerBody(),
@@ -54,7 +55,7 @@ it('registers one kind no grid offers and no grid tab can turn into', async () =
   expect(bodies).toHaveLength(1)
   expect(bodies[0]?.definition.key).toBe(EDITOR_IMPLEMENTATION)
   expect(bodies[0]?.component).toBe(EditorTab)
-  expect(Object.keys(bodies[0]?.definition.inject() ?? {})).toEqual(['sessions'])
+  expect(Object.keys(bodies[0]?.definition.inject() ?? {})).toEqual(['sessions', 'offerExcerpt'])
 })
 
 it('names a tab by its file, and keeps one of two tabs of a file when their cards merge', async () => {

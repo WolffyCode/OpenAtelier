@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
+import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, relayModel, replyMs, restartMs, start, until,
@@ -51,7 +52,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const trust = await host.trust({ hostId, agentId, cwd: paths.work }, signal)
     assert.deepEqual(trust.runs, [{ kind: 'mcp-server', name: 'probe', command: `sh -c touch ${mcpMark}; sleep 2` }])
     assert.ok(!existsSync(mcpMark), 'the MCP server did not start before the directory was trusted')
-    await host.trustDirectory({ hostId, cwd: paths.work }, signal)
+    await trustAsShown(host, { hostId, agentId, cwd: paths.work }, signal)
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model }, signal)
     const conversation = follow(host, ref)
     const status = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
@@ -192,7 +193,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     // Told the directory is trusted, it writes nothing there; another directory of the repository still asks.
     const repo = join(run.root, 'repo')
     for (const path of [join(repo, '.git'), join(repo, 'one'), join(repo, 'two')]) mkdirSync(path, { recursive: true })
-    await again.trustDirectory({ hostId, cwd: join(repo, 'one') }, signal)
+    await trustAsShown(again, { hostId, agentId, cwd: join(repo, 'one') }, signal)
     const inOne = await again.create({ operationId: operation('one'), hostId, agentId, cwd: join(repo, 'one'), ...model }, signal)
     const one = follow(again, inOne)
     await again.send(inOne, prompt('SAY one'), signal)

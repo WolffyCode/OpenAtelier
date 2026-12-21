@@ -38,10 +38,10 @@ export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origi
 /** Provider changes before directory id resolution. */
 export type NativeFrame = OA.Change<NativeSession, NativeRef>
 
-/** The conversation a new Session continues: the provider's own Session to fork, or text from another agent. */
+/** What a new Session continues: another Session, possibly of another provider, or one the agent made elsewhere. */
 export type NativeOrigin =
-  | { readonly kind: 'fork'; readonly native: NativeRef; readonly until?: OA.MessageId }
-  | { readonly kind: 'transcript'; readonly text: string }
+  | { readonly kind: 'session'; readonly native: NativeRef; readonly until?: OA.MessageId }
+  | { readonly kind: 'import'; readonly key: string }
 
 /** What a Session was created to carry, by id. The provider keeps it with the Session. */
 export interface Carried {
@@ -77,8 +77,23 @@ export interface Resources {
   readonly instructions: string
 }
 
+/**
+ * Keeps on this Host the conversation a new Session goes on from, as text, from creation until its first message takes it
+ * along. The earlier Session may be taken back or be gone by then.
+ */
+export interface EarlierConversations {
+  keep(id: OaSessionId, text: string): Promise<void>
+  read(id: OaSessionId): Promise<string | undefined>
+  drop(id: OaSessionId): Promise<void>
+}
+
 /** Resolves what a Session carries, before each start of its agent. An id that was removed is left out. */
-export interface ResourceSource { resolve(carried: Carried): Promise<Resources> }
+export interface ResourceSource {
+  resolve(carried: Carried): Promise<Resources>
+  readonly earlier: EarlierConversations
+  /** Asked before each start as well, since an agent may take more from around its directory than when it was created. */
+  readonly trust: TrustedDirectories
+}
 
 /** What the directory settled for a new Session. */
 export interface SessionResources {
@@ -108,7 +123,7 @@ export interface SessionChannel {
    * A busy retry cannot rule out delivery of a previous attempt with the same id.
    */
   send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>
-  respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<void>
+  respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>
   cancel(native: NativeRef, signal: AbortSignal): Promise<void>
   /** The rest is optional: a provider offers a capability only with the method behind it. */
   configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
@@ -134,6 +149,20 @@ export type Mutation =
 export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
   /** Directories the user already trusted in the agent's own interface. */
   readonly trusted: readonly string[]
+  /**
+   * Real paths of the directories, the one asked about and those above it, that hold files the agent takes when it starts
+   * there. One that holds none is left out, so that it is new once it does.
+   */
+  readonly layers: readonly string[]
+}
+
+/** What the user trusts, with the directories above that an agent took files from when the user was asked. */
+export interface TrustedDirectories {
+  /**
+   * @returns Whether the user's trust covers a directory for an agent as the report has it. A directory above is only
+   * covered when the user was shown it for this very agent.
+   */
+  covers(agentId: OA.AgentId, directory: string, report: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean
 }
 
 /** One registration supplies discovery, Session updates and optional messaging. */
@@ -165,9 +194,8 @@ export interface AgentProvider {
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
   limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>
+  /** Sessions the agent made elsewhere. One of them is taken over by `create`, with its key as the origin. */
   importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>
-  /** Take over a Session made elsewhere, claiming the proposed id. */
-  import?(input: OA.ImportInput, proposedId: OaSessionId, signal: AbortSignal): Promise<NativeSession>
 }
 
 /** Registration returns a disposer scoped to that registration. */

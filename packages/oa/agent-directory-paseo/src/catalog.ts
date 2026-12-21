@@ -23,6 +23,8 @@ export interface Check {
   readonly login: CheckedLogin
   /** Connections without a stored key. */
   readonly keyless: ReadonlySet<SupplierId>
+  /** Definitions the command can start as. */
+  readonly personas: NonNullable<AgentReport['personas']>
   /** Settings files the command leaves out. */
   readonly settingsProblems: NonNullable<AgentReport['settingsProblems']>
 }
@@ -38,8 +40,25 @@ const sendOnly: readonly Capability[] = [
   'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt',
   'follow-task', 'stop-task', 'archive-task',
 ]
-/** Everything the provider can do for an agent that can be used. */
-export const usable: readonly Capability[] = ['create', ...sendOnly]
+
+/** @param agent The agent described.
+ * @returns What its Sessions can do between turns besides what those of every agent can.
+ */
+export function betweenTurns({ rewinds = [], takesDirectories }: PaseoAgent): Capability[] {
+  return [...rewinds.map(scope => `rewind-${scope}` as const), ...takesDirectories ? ['add-directory' as const] : []]
+}
+
+/** @param agent The agent described.
+ * @param canCreate Whether it has a model to offer.
+ * @returns Everything the provider can do for it while it can be used.
+ */
+export function usable(agent: PaseoAgent, canCreate = true): Capability[] {
+  const { importsSessions, reportsLimits } = agent
+  return [
+    ...canCreate ? ['create' as const, 'fork' as const, 'carry-in' as const] : [], ...sendOnly, ...betweenTurns(agent),
+    ...importsSessions ? ['import' as const] : [], ...reportsLimits ? ['limits' as const] : [],
+  ]
+}
 const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
 }
@@ -78,7 +97,7 @@ export function agentEntry(
   const isSupplied = suppliers.some(({ official, status }) => !official && status === 'ready')
   const isUsable = availability === 'ready' && (isAccountSettled || isSupplied)
   // Creation needs a model to offer. Sending to an existing Session does not.
-  const offered = suppliers.length > 0 ? usable : sendOnly
+  const offered = usable(agent, suppliers.length > 0)
   return {
     ...entry,
     availability,
@@ -93,7 +112,11 @@ export function agentEntry(
       ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
-    inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: agent.mcpTransports, plugins: agent.pluginParts },
+    inputs: {
+      prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: agent.mcpTransports, plugins: agent.pluginParts,
+      ...(agent.takesFallbackModels ? { fallbackModels: true } : {}),
+    },
+    ...(check.personas.length > 0 ? { personas: check.personas } : {}),
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],
   }
@@ -303,15 +326,16 @@ export class PaseoCatalog {
       installation = { availability: 'error' }
     }
     if (installation.availability !== 'installed') {
-      yield { installation, login: 'not-applicable', keyless: new Set(), settingsProblems: [] }
+      yield { installation, login: 'not-applicable', keyless: new Set(), personas: [], settingsProblems: [] }
       return
     }
     const keyless = this.agent.suppliers.length === 0 ? new Set<SupplierId>() : await keylessSuppliers(this.agent)
     const settingsProblems = await this.agent.settingsProblems?.(query.cwd) ?? []
-    yield { installation, login: 'checking', keyless, settingsProblems }
+    const personas = await this.agent.personasIn?.(query.cwd) ?? []
+    yield { installation, login: 'checking', keyless, personas, settingsProblems }
     if (!isCurrent()) {
       return
     }
-    yield { installation, login: await this.account.login(guard), keyless, settingsProblems }
+    yield { installation, login: await this.account.login(guard), keyless, personas, settingsProblems }
   }
 }

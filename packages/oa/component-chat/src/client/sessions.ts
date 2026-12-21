@@ -164,11 +164,13 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
         this.pending.delete(id)
         previous?.release()
       }
+      const heldBefore = this.held.size
       for (const [id, reference] of this.held) {
         if (open.has(id)) continue
         this.held.delete(id)
         reference.release()
       }
+      if (this.held.size < heldBefore) this.ctx.agentSessions.keepDrafts(new Set(this.takenSessions()))
       this.inSight.reconcile()
     }
     // Retaining a Session also publishes a catalog snapshot. Reconcile missing identities only on membership changes.
@@ -243,7 +245,10 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   ): Promise<ChatState | undefined> {
     const active = AbortSignal.any([signal, this.lifetime.signal])
     if (active.aborted) return undefined
-    const id = await request.create(this.takenSessions())
+    const taken = this.takenSessions()
+    // The blank Session used next may be one a closed tab left, with an agent chosen for it.
+    this.ctx.agentSessions.keepDrafts(new Set(taken))
+    const id = await request.create(taken)
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
     if (active.aborted) return undefined
     const cancel = this.reserve(id, origin === 'picker' ? active : undefined)
@@ -381,8 +386,10 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
 
   /** The workspace a new conversation beside a Session goes into: that Session's, else the default one (卡片实现规格 10.3). */
   private workspaceNear(session: SessionId | undefined): WorkspaceId {
+    // A Session of another agent is in no workspace's list; it belongs to the one of its directory.
+    const directory = session === undefined ? undefined : this.ctx.agentSessions.sessions.getSnapshot().get(session)?.cwd
     const workspace = session === undefined ? undefined : this.ctx.workspaces.list.getSnapshot().items
-      .find(item => item.sessionIds.includes(session))
+      .find(item => item.sessionIds.includes(session) || item.path === directory)
     const id = workspace?.workspaceId ?? this.ctx.uiWorkspace.defaultWorkspace()
     if (!id) throw new HarnessError(this.ctx.locale.bind('oaChat')('noWorkspace'), OA_CHAT_WORKSPACE_UNAVAILABLE)
     return id

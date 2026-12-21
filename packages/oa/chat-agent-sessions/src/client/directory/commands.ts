@@ -25,7 +25,7 @@ export interface Speaker {
 const WITHOUT_COMMANDS: ReadonlySet<string> = new Set(['oa/unsupported', 'oa/untrusted'])
 
 /** Without a value these open the list to choose from, or go on without a message. */
-const OPTIONAL_INPUT: ReadonlySet<CommandAction> = new Set(['model', 'effort', 'mode', 'plan'])
+const OPTIONAL_INPUT: ReadonlySet<CommandAction> = new Set(['model', 'effort', 'mode', 'plan', 'add-directory'])
 
 /** How agents write input that may be left out: `[what]`, or `<optional what>`. */
 const OPTIONAL_HINT = /^\[|\boptional\b/iu

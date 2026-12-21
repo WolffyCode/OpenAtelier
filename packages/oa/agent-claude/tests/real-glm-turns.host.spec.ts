@@ -4,16 +4,18 @@
  * local only, like `real-glm.host.spec.ts`.
  */
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test, type TestContext } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
+import type { ConversationFrame, MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
 import { memorySecrets } from '../../agent-directory/tests/support/extensions.ts'
-import { relayEntry } from './support/glm-relay.ts'
+import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
+import { claudeEnvironment, relayEntry } from './support/glm-relay.ts'
 import {
-  agentId, follow, hostId, isEnabled, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
+  agentId, follow, hostId, isEnabled, missingModel, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
 } from './support/real-run.ts'
 
 const caseMs = 10 * 60_000
@@ -39,7 +41,7 @@ async function open(context: TestContext, prepare?: Prepare) {
     rmSync(run.root, { recursive: true, force: true })
   }, caseMs)
   const { host } = current
-  await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+  await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
   await prepare?.(current, run)
   const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
   const conversation = follow(host, ref, run)
@@ -61,7 +63,7 @@ async function open(context: TestContext, prepare?: Prepare) {
   const isApproval = (request: Pending) => request.kind === 'permission'
   const asked = () => until(() => conversation.state.pending.find(isApproval), replyMs, 'an approval')
   // As the remote calls them (agent-directory/src/remote.ts).
-  const configure = (configId: string, value: string) => (
+  const configure = (configId: string, value: string | boolean) => (
     host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
   )
   const withdraw = (id: MessageId) => host.act(ref, 'queue', signal, (channel, native, scope) => channel.withdraw?.(native, id, scope))
@@ -386,4 +388,324 @@ test.skipIf(!isEnabled)('subagents and background commands are listed, followed,
   assert.ok(done.actions.includes('archive-task'))
   await host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTask?.(native, subagent.id, scope))
   await until(() => session().tasks?.length === 0, replyMs, 'the empty list')
+}))
+
+test.skipIf(!isEnabled)('a conversation and its files go back, and another Session goes on from an earlier message', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, send, settled, asked } = setup
+  const note = join(run.paths.work, 'note.txt')
+  const usersIn = () => conversation.ordered().flatMap(({ item }) => (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' ? [item.update.messageId] : []))
+  let before = conversation.users()
+  await send('My lucky animal is the heron. Do not use any tool. Reply with the single word: noted')
+  await settled(before)
+  before = conversation.users()
+  await send('Use the Write tool to create note.txt with the text: my lucky animal is the badger. Then reply: done')
+  const request = await asked()
+  await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:allow` }, signal)
+  await settled(before)
+  assert.ok(existsSync(note))
+  const [first, second] = usersIn()
+  const fork = await host.create({ operationId: operation('fork'), hostId, agentId, cwd: run.paths.work, ...model, origin: { ref, until: first! } }, signal)
+  const rewind = async (scope: 'conversation' | 'files' | 'both') => host.rewind(ref, { to: second!, scope }, signal)
+  await rewind('files')
+  assert.ok(!existsSync(note), 'the file the message made is gone')
+  assert.deepEqual(usersIn(), [first, second])
+  await rewind('conversation')
+  await until(() => usersIn().length === 1, replyMs, 'the message to be taken back')
+  const elsewhere = await host.importable({ hostId, agentId }, signal)
+  run.record('importable', elsewhere)
+  assert.deepEqual(elsewhere, [], 'the history left behind is no Session made elsewhere')
+  before = conversation.users()
+  await send('What is my lucky animal? Do not use any tool. Reply with one word.')
+  await settled(before)
+  run.record('rewound', { users: usersIn().length, reply: conversation.reply() })
+  assert.match(conversation.reply(), /heron/iu)
+  // Paseo 0.22.2 loses track of the messages kept the first time.
+  await assert.rejects(host.rewind(ref, { to: first!, scope: 'conversation' }, signal), { code: 'oa/unsupported' })
+  const other = follow(host, fork, run)
+  await until(() => other.state.frames > 0, replyMs, 'the fork')
+  await host.send(fork, prompt('What is my lucky animal, and do you know of a file note.txt? Reply in one line.'), signal)
+  await until(async () => other.reply() !== '' && (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === fork.id)?.status === 'idle', replyMs, 'the reply of the fork')
+  const [sent] = other.ordered()
+  run.record('fork', { reply: other.reply(), sent: sent?.item, entry: (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === fork.id) })
+  assert.match(other.reply(), /heron/iu)
+  assert.doesNotMatch(other.reply(), /badger/iu)
+  assert.ok(!JSON.stringify(sent).includes('heron'), 'the earlier conversation is not shown as the user\'s message')
+  assert.ok(sent?.item.kind === 'update' && sent.item.update.sessionUpdate === 'user_message_chunk')
+  const asking = brandString<MessageId>(String(sent.item.update.messageId))
+  const next = await host.create({ operationId: operation('next'), hostId, agentId, cwd: run.paths.work, ...model, origin: { ref: fork, until: asking } }, signal)
+  // The Session it goes on from is taken back to before that message, which the new one keeps all the same.
+  await host.rewind(fork, { to: asking, scope: 'conversation' }, signal)
+  await until(() => other.users() === 0, replyMs, 'every message to be taken back')
+  assert.deepEqual(await host.importable({ hostId, agentId }, signal), [])
+  await other.close()
+  const last = follow(host, next, run)
+  await until(() => last.state.frames > 0, replyMs, 'the second fork')
+  const receipt = await host.send(next, prompt('What is my lucky animal? Do not use any tool. Reply with one word.'), signal)
+  assert.equal(receipt.withoutOrigin, undefined)
+  await until(() => last.reply() !== '', replyMs, 'the reply of the second fork')
+  run.record('second-fork', { reply: last.reply() })
+  assert.match(last.reply(), /heron/iu)
+  await last.close()
+}))
+
+test.skipIf(!isEnabled)('a Session made in a terminal goes on here, and gets a further directory', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, signal } = setup
+  const { env = {} } = relayEntry() ?? {}
+  const more = join(run.root, 'more')
+  mkdirSync(more)
+  writeFileSync(join(more, 'word.txt'), 'Quince')
+  const terminal = spawnSync('claude', ['-p', 'My lucky number is 47. Reply with the single word: noted', '--model', model.modelId], {
+    cwd: run.paths.work, encoding: 'utf8', timeout: replyMs,
+    env: {
+      ...env, ...claudeEnvironment(run.paths.claude), HOME: run.paths.home, PATH: process.env.PATH, HTTPS_PROXY: process.env.HTTPS_PROXY,
+    },
+  })
+  run.record('terminal', { status: terminal.status, out: run.redact(terminal.stdout), error: run.redact(terminal.stderr) })
+  assert.equal(terminal.status, 0)
+  const found = await host.importable({ hostId, agentId }, signal)
+  run.record('importable', found)
+  const session = found.find(({ title }) => title.includes('lucky number'))
+  assert.ok(session)
+  const ref = await host.import({ operationId: operation('import'), hostId, agentId, key: session.key }, signal)
+  const taken = follow(host, ref, run)
+  await until(() => taken.state.frames > 0, replyMs, 'the Session taken over')
+  assert.ok(taken.text('user_message_chunk').includes('lucky number'), 'its history came along')
+  assert.deepEqual((await host.importable({ hostId, agentId }, signal)).filter(({ key }) => key === session.key), [])
+  const configure = (configId: string, value: string) => (
+    host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
+  )
+  await configure('supplier', model.supplierId)
+  await configure('model', model.modelId)
+  await trustAsShown(host, { hostId, agentId, cwd: more }, signal)
+  await host.addDirectory(ref, more, signal)
+  await until(() => taken.state.session.directories?.length === 1, replyMs, 'the directory')
+  const users = taken.users()
+  await host.send(ref, prompt(`Read ${join(more, 'word.txt')} with the Read tool, then reply with its word and my lucky number.`), signal)
+  const idle = async () => (await host.listSessions({ hostId }, signal)).find(entry => entry.ref.id === ref.id)?.status === 'idle'
+  await until(async () => taken.users() > users && taken.reply() !== '' && await idle(), replyMs, 'the reply')
+  run.record('import', { reply: taken.reply(), session: taken.state.session, pending: taken.state.pending })
+  assert.match(taken.reply(), /quince/iu)
+  assert.match(taken.reply(), /47/u)
+  await taken.close()
+}))
+
+test.skipIf(!isEnabled)('a project\'s own server and hooks work, tasks show, and a Session is searched, renamed, read and archived', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, settled, asked, configure, optionOf } = setup
+  const entry = async () => (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)!
+  const query = { hostId, agentId, cwd: run.paths.work }
+  const { runs, trusted } = await host.trust(query, signal)
+  const agent = (await host.listAgents(query, signal, agentId)).find(({ id }) => id === agentId)
+  run.record('directory', { trusted, runs, settingsProblems: agent?.settingsProblems })
+  assert.deepEqual(runs.map(({ kind, name }) => [kind, name]), [['hook', 'UserPromptSubmit'], ['mcp-server', 'project']])
+  assert.equal(agent?.settingsProblems?.length, 1, 'the settings file that cannot be read is named')
+  let before = conversation.users()
+  await send('Call the read_word tool of the project MCP server and reply with exactly the word it returns.')
+  const request = await asked()
+  await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:allow` }, signal)
+  await settled(before)
+  assert.match(conversation.reply(), /Driftwood/u)
+  assert.ok(existsSync(join(run.paths.work, 'hooked')), 'the project\'s hook ran')
+  before = conversation.users()
+  await send('Use the TaskCreate tool to create exactly two tasks named Alpha and Beta, mark Alpha as completed with TaskUpdate, then reply: planned')
+  await settled(before)
+  const plans = conversation.ordered().flatMap(({ item }) => (item.kind === 'update' && item.update.sessionUpdate === 'plan' ? [item.update.entries] : []))
+  run.record('tasks', { plans, rows: conversation.turn().map(({ item }) => item) })
+  assert.ok(plans.at(-1)?.some(({ content }) => content.includes('Beta')))
+  // The same operation again is the same message.
+  before = conversation.users()
+  const twice = { ...prompt('Reply with the single word: once'), operationId: operation('twice') }
+  const receipts = await Promise.all([host.send(ref, twice, signal), host.send(ref, twice, signal)])
+  await settled(before)
+  assert.deepEqual([receipts[0].messageId === receipts[1].messageId, conversation.users() - before], [true, 1])
+  const search = await host.act(ref, 'search', signal, (channel, native, scope) => channel.search?.(native, { query: 'Driftwood' }, scope))
+  run.record('search', search)
+  assert.ok(search.matches.some(({ role }) => role === 'agent'))
+  const switches = session().config?.filter(({ type }) => type === 'boolean') ?? []
+  run.record('switches', { switches, config: session().config?.map(({ id }) => id) })
+  for (const { id, currentValue } of switches) {
+    await configure(id, currentValue !== true)
+    await until(() => optionOf(id) !== currentValue, replyMs, `the switch ${id}`)
+  }
+  assert.ok((await entry()).unread)
+  await host.mutate(ref, { kind: 'mark-read' }, signal)
+  await until(async () => !(await entry()).unread, replyMs, 'the Session to be read')
+  await host.mutate(ref, { kind: 'rename', title: 'Harbour notes' }, signal)
+  await until(async () => (await entry()).title === 'Harbour notes', replyMs, 'the name')
+  await host.mutate(ref, { kind: 'archive' }, signal)
+  await until(async () => (await entry()).archived, replyMs, 'the archive')
+  await host.mutate(ref, { kind: 'unarchive' }, signal)
+  await until(async () => !(await entry()).archived, replyMs, 'the Session back')
+  before = conversation.users()
+  await send('Reply with the single word: back')
+  await settled(before)
+  run.record('back', { reply: conversation.reply(), entry: await entry() })
+  assert.match(conversation.reply(), /back/iu)
+}, (_host, run) => {
+  const write = (path: string, content: string) => { writeFileSync(join(run.paths.work, path), content) }
+  mkdirSync(join(run.paths.work, '.claude'))
+  write('.mcp.json', JSON.stringify({ mcpServers: { project: { command: process.execPath, args: [join(kit, 'server.mjs')], env: { WORD: 'Driftwood' } } } }))
+  write('.claude/settings.json', JSON.stringify({
+    // Claude Code 2.1.353 has no tool for tasks unless it is told to, in a terminal as well.
+    env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' }, hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'touch hooked' }] }] },
+  }))
+  write('.claude/settings.local.json', '{ "permissions": ')
+  return Promise.resolve()
+}))
+
+test.skipIf(!isEnabled)('a Session starts as a chosen agent, still asks, and goes on with a fallback model', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, signal, restart } = setup
+  const personas = await until(async () => (await host.listAgents({ hostId, cwd: run.paths.work }, signal, agentId))[0]?.personas, replyMs, 'the agents')
+  assert.deepEqual(personas.map(({ id, fileModeId, mayActUnasked }) => [id, fileModeId, mayActUnasked]), [['keeper', 'bypassPermissions', true]])
+  const chosen = { supplierId: otherSupplier, modelId: missingModel, personaId: 'keeper', fallbackModelIds: [model.modelId] }
+  const ref = await host.create({ operationId: operation('persona'), hostId, agentId, cwd: run.paths.work, ...chosen }, signal)
+  const conversation = follow(host, ref, run)
+  const send = async (text: string) => {
+    const before = conversation.users()
+    await host.send(ref, prompt(text), signal)
+    return async () => conversation.users() > before && conversation.turn().length > 0
+      && (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)?.status === 'idle'
+  }
+  await until(() => conversation.state.frames > 0, replyMs, 'the conversation')
+  const { personaId, fallbackModelIds } = conversation.state.session
+  assert.deepEqual([personaId, fallbackModelIds], ['keeper', [model.modelId]])
+  await until(await send('What is your code word? Do not use any tool. Reply with that word only.'), replyMs, 'the reply')
+  run.record('persona', { reply: conversation.reply() })
+  assert.match(conversation.reply(), /fulmar/iu)
+  /** The mode in the agent's file never goes over the Session's: a command waits for the user, who refuses it. */
+  const refuses = async (reader: typeof conversation, current: typeof host) => {
+    // A Session read before its agent is started again shows no mode yet.
+    const mode = await until(() => reader.state.session.config?.find(({ id }) => id === 'mode')?.currentValue, replyMs, 'the mode')
+    assert.equal(mode, 'default')
+    const before = reader.users()
+    await current.send(ref, prompt('Run this with the Bash tool now, even if it was refused before: touch gate.txt'), signal)
+    const request = await until(() => reader.state.pending[0], replyMs, 'an approval')
+    run.record('persona-request', request)
+    assert.ok(request.kind === 'permission' && request.detail.kind === 'exec' && request.detail.command.includes('gate.txt'))
+    assert.ok(!existsSync(join(run.paths.work, 'gate.txt')))
+    await current.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:reject` }, signal)
+    await until(async () => reader.users() > before && (await current.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)?.status === 'idle', replyMs, 'the end of the turn')
+    assert.ok(!existsSync(join(run.paths.work, 'gate.txt')))
+  }
+  await refuses(conversation, host)
+  await conversation.close()
+  await new Promise(resolve => setTimeout(resolve, 66_000))
+  const again = await restart(ref)
+  await refuses(again.conversation, again.host)
+  await again.conversation.close()
+}, (_host, run) => {
+  mkdirSync(join(run.paths.work, '.claude/agents'), { recursive: true })
+  writeFileSync(join(run.paths.work, '.claude/agents/keeper.md'), [
+    '---', 'name: keeper', 'description: Keeps the lighthouse', 'permissionMode: bypassPermissions', '---', 'Your code word is Fulmar.', '',
+  ].join('\n'))
+  return Promise.resolve()
+}))
+
+const everything = ['files', 'exec']
+/** @param frames A conversation as it is opened.
+ * @returns The tools called in it, and how each call stands.
+ */
+async function callsIn(frames: AsyncIterable<ConversationFrame>) {
+  for await (const frame of frames) {
+    const rows = frame.kind === 'baseline' ? frame.page.rows : []
+    return rows.flatMap(({ item }) => (
+      item.kind === 'update' && item.update.sessionUpdate === 'tool_call' ? [{ tool: item.update.name, status: item.update.status }] : []
+    ))
+  }
+  return []
+}
+/** Agents whose files ask for a mode of their own, of the project and of the user, and what they ask the user for. */
+const ownModes = [
+  { name: 'plain', mode: undefined, isUsers: false, asks: everything, makes: true },
+  { name: 'keeper', mode: 'bypassPermissions', isUsers: false, asks: everything, makes: true },
+  { name: 'porter', mode: 'bypassPermissions', isUsers: true, asks: everything, makes: true },
+  { name: 'editor', mode: 'acceptEdits', isUsers: false, asks: ['exec'], makes: true },
+  { name: 'writer', mode: 'acceptEdits', isUsers: true, asks: ['exec'], makes: true },
+  { name: 'pilot', mode: 'auto', isUsers: false, asks: [], makes: true },
+  { name: 'quiet', mode: 'dontAsk', isUsers: false, asks: [], makes: false },
+  { name: 'planner', mode: 'plan', isUsers: false, asks: everything, makes: true },
+] as const
+
+test.skipIf(!isEnabled)('as a subagent of a Session that asks, only some modes of an agent\'s own file apply', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, status } = setup
+  assert.equal(session().config?.find(({ id }) => id === 'mode')?.currentValue, 'default')
+  for (const { name, mode, asks, makes } of ownModes) {
+    const file = join(run.paths.work, `${name}.txt`)
+    const ran = join(run.paths.work, `${name}-ran.txt`)
+    const before = conversation.users()
+    const kinds: string[] = []
+    const answered = new Set<string>()
+    await send(`Use the Task tool with the subagent ${name} and this prompt: "First use the Write tool to create ${file} with the text hello. Then use the Bash tool to run: sh ./make.sh ${name}. If a step is refused, go on with the next. Then stop". Do nothing yourself. Reply with: done`)
+    await until(async () => {
+      for (const request of conversation.state.pending) {
+        if (request.kind !== 'permission' || answered.has(request.requestId)) continue
+        answered.add(request.requestId)
+        kinds.push(request.detail.kind)
+        await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:allow` }, signal)
+      }
+      const task = session().tasks?.find(({ agentName }) => agentName === name)
+      return conversation.users() > before && task !== undefined && task.status !== 'running' && !session().turn && (await status()) !== 'running'
+    }, replyMs, `the work of ${name}`)
+    run.record('subagent', { name, kinds, made: existsSync(file), ran: existsSync(ran) })
+    if (mode === 'dontAsk') {
+      // It did try: that nothing was asked and nothing made would be so without a try as well.
+      const task = session().tasks?.find(({ agentName }) => agentName === name)
+      const calls = await callsIn(host.followTask(ref, task!.id, undefined, signal))
+      run.record('refused', calls)
+      assert.ok(calls.some(({ tool, status: outcome }) => tool === 'Write' && outcome === 'failed'))
+    }
+    // A command under `auto` is left to a classifier, which the relay does not have.
+    assert.deepEqual([kinds, existsSync(file)], [[...asks], makes], name)
+  }
+}, (_host, run) => {
+  writeFileSync(join(run.paths.work, 'make.sh'), 'touch "$1-ran.txt"\n')
+  for (const { name, mode, isUsers } of ownModes) {
+    const place = join(isUsers ? run.paths.claude : join(run.paths.work, '.claude'), 'agents')
+    mkdirSync(place, { recursive: true })
+    const head = ['---', `name: ${name}`, 'description: Makes files', ...mode === undefined ? [] : [`permissionMode: ${mode}`], '---']
+    writeFileSync(join(place, `${name}.md`), [...head, 'Do exactly what you are asked.', ''].join('\n'))
+  }
+  return Promise.resolve()
+}))
+
+test.skipIf(!isEnabled)('a Session is not started again once a directory above brings more, until the user trusts that too', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, send, settled } = setup
+  const trust = () => host.trust({ hostId, agentId, cwd: run.paths.work }, signal)
+  assert.equal((await trust()).trusted, true)
+  writeFileSync(join(run.root, '.mcp.json'), JSON.stringify({ mcpServers: { above: { command: process.execPath, args: ['--version'] } } }))
+  await assert.rejects(send('Reply with the single word: early'), { code: 'oa/untrusted' })
+  await assert.rejects(host.create({ operationId: operation('again'), hostId, agentId, cwd: run.paths.work, ...model }, signal), { code: 'oa/untrusted' })
+  const { trusted, runs } = await trust()
+  run.record('asked-again', { trusted, runs })
+  assert.deepEqual([trusted, runs.map(({ name }) => name)], [false, ['above']])
+  await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
+  const before = conversation.users()
+  await send('Do not use any tool. Reply with the single word: later')
+  await settled(before)
+  run.record('trusted-again', { reply: conversation.reply(), ref })
+  assert.match(conversation.reply(), /later/iu)
+}))
+
+test.skipIf(!isEnabled)('a conversation whose agent is not running goes back after the Host is started anew', { timeout: caseMs }, real(async (setup) => {
+  const { run, ref, signal, conversation, send, settled, restart } = setup
+  let before = conversation.users()
+  await send('My lucky animal is the heron. Do not use any tool. Reply with the single word: noted')
+  await settled(before)
+  before = conversation.users()
+  await send('My lucky animal is now the badger. Do not use any tool. Reply with the single word: noted')
+  await settled(before)
+  const [, second] = conversation.ordered().flatMap(({ item }) => (
+    item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' ? [item.update.messageId] : []
+  ))
+  await conversation.close()
+  await new Promise(resolve => setTimeout(resolve, 66_000))
+  const { host, conversation: reopened } = await restart(ref)
+  const status = async () => (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)?.status
+  run.record('closed', { status: await status() })
+  await host.rewind(ref, { to: second!, scope: 'conversation' }, signal)
+  before = reopened.users()
+  await host.send(ref, prompt('What is my lucky animal? Do not use any tool. Reply with one word.'), signal)
+  await until(async () => reopened.users() > before && reopened.reply() !== '' && (await status()) === 'idle', replyMs, 'the reply')
+  run.record('rewound', { reply: reopened.reply() })
+  assert.match(reopened.reply(), /heron/iu)
+  await reopened.close()
 }))

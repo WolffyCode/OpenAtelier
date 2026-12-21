@@ -4,7 +4,7 @@ import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
-import type { CanvasComponentInfo, ComponentWriteResult } from '@openatelier/canvas/client/contract'
+import type { CanvasComponentInfo, CanvasExcerptMenuTarget, ComponentWriteResult } from '@openatelier/canvas/client/contract'
 import type {
   AddressTarget, CHAT_SCENES, ChatKind, ChatState, ConversationTarget, ConversationTargetKind, ConversationTargetOf,
 } from '../contract.ts'
@@ -60,6 +60,11 @@ export interface ChatContentProvider {
    * @returns whether the draft took them.
    */
   attach?(target: ConversationTarget, host: HostId | undefined, references: readonly ReferenceInsert[]): boolean
+  /**
+   * Put part of a file into the conversation's draft as a quote below its path and lines, unsent.
+   * @returns whether the draft took it.
+   */
+  quote?(target: ConversationTarget, host: HostId | undefined, excerpt: CanvasExcerptMenuTarget): boolean
 }
 
 /** A blank tab switching workspaces, with the draft owned by its current Session. */

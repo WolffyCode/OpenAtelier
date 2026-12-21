@@ -6,6 +6,8 @@ import type { PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-pas
 import { appCommands, hiddenCommands } from './commands.ts'
 import { type ClaudeFiles, inspectDirectory } from './directory-report.ts'
 import { loginOf } from './login.ts'
+import { openSessions } from './open-sessions.ts'
+import { personasIn } from './personas.ts'
 import { answerInput, callIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn } from './requests.ts'
 import { settingsProblems } from './settings-problems.ts'
 
@@ -35,9 +37,16 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     suppliers,
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
+    rewinds: ['conversation', 'files'],
+    importsSessions: true,
+    openSessions: () => openSessions(files.sessions),
     takesDirectories: true,
-    launchArguments: ({ plugins, directories }) => [
+    takesFallbackModels: true,
+    personasIn: directory => personasIn(directory, files.agents),
+    launchArguments: ({ plugins, directories, personaId, fallbackModelIds }) => [
       ...plugins.map(path => `--plugin-dir=${path}`), ...directories.map(path => `--add-dir=${path}`),
+      ...(personaId === undefined ? [] : [`--agent=${personaId}`]),
+      ...(fallbackModelIds.length === 0 ? [] : [`--fallback-model=${fallbackModelIds.join(',')}`]),
     ],
     pluginCommandName: (plugin, name) => `${plugin}:${name}`,
     // Its shell tool takes no directory. One the model adds is shown by the daemon, and ignored by Claude Code.

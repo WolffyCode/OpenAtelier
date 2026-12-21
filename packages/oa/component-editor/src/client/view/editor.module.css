@@ -1,4 +1,6 @@
+/* The selection's button sits in the corner, out of the way of the lines. */
 .root {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -15,4 +17,22 @@
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   text-align: center;
+}
+
+.excerpt {
+  position: absolute;
+  right: 18px;
+  bottom: 14px;
+  z-index: 2;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--dsw-specific-menu);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  box-shadow: var(--dsw-elevation-panel);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
 }

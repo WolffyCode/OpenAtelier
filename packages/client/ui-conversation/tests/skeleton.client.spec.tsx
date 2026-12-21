@@ -399,7 +399,7 @@ function mount(
       renderSlotChain,
       renderFactorySlot,
       moveDraft,
-      registerSurface,
+      registerSurface, loadsRemoteImages: () => false,
       t,
     }
     const useFactorySlot = ((name: string, fallback: (props: never) => ReactNode) => (

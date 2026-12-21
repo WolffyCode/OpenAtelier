@@ -9,9 +9,9 @@ import { ProviderFailure } from './failure.ts'
 import type { PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 
-/** What the provider must be able to do for an action. The interface has the others to itself. */
+/** What the provider must be able to do for an action. Every Session can be renamed, and the interface has the others to itself. */
 const needed: Partial<Record<CommandAction, Capability>> = {
-  'new-session': 'create', rewind: 'rewind-conversation', fork: 'fork', rename: 'rename',
+  'new-session': 'create', rewind: 'rewind-conversation', fork: 'fork',
   model: 'configure', mode: 'configure', plan: 'configure', effort: 'configure', speed: 'configure',
   'add-directory': 'add-directory', tasks: 'follow-task',
 }

@@ -2,12 +2,28 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JsonBlock, MarkdownText } from './markdown-test-components.tsx'
-import { LinkIconMedium, MarkdownDelegateProvider } from '../src/client/index.ts'
+import { LinkIconMedium, MarkdownDelegateProvider, MarkdownText as PlainMarkdownText, RemoteImagesProvider } from '../src/client/index.ts'
+import { markdownLabels } from './labels.client.ts'
 import { cjkFriendlyStrong } from '../src/client/markdown/cjkFriendlyStrong.ts'
 
 afterEach(cleanup)
 
 describe('MarkdownText', () => {
+  it('waits for the user before it loads an image from another server, unless the place that shows it may load them', () => {
+    const text = '![chart](https://far.example/a.png)\n\n[![badge](https://far.example/b.png)](https://far.example)'
+    const document = <PlainMarkdownText text={text} labels={markdownLabels} />
+    const view = render(document)
+    expect(view.container.querySelector('img')).toBeNull()
+    expect(screen.getByRole('button', { name: 'far.example · chart' })).toBeTruthy()
+    view.rerender(<RemoteImagesProvider loads={false} ask={host => `Load from ${host}`}>{document}</RemoteImagesProvider>)
+    expect(view.container.querySelector('img')).toBeNull()
+    expect(screen.getByRole('link').textContent).toBe('Load from far.example · badge')
+    fireEvent.click(screen.getByRole('button', { name: 'Load from far.example · chart' }))
+    expect(view.container.querySelector('img')?.getAttribute('src')).toBe('https://far.example/a.png')
+    view.rerender(<RemoteImagesProvider loads ask={host => host}>{document}</RemoteImagesProvider>)
+    expect(view.container.querySelectorAll('img')).toHaveLength(2)
+  })
+
   it('renders CommonMark and GFM elements as semantic DOM', () => {
     const markdown = [
       '# Heading',

@@ -1,14 +1,14 @@
 /** Open requests as the directory shows them, the answers sent back for them, and stopping a turn. */
 import assert from 'node:assert/strict'
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { Answer, Question, RequestId } from '@openatelier/agent-contracts/public'
+import type { Answer, MessageId, Question, RequestId, SendInput } from '@openatelier/agent-contracts/public'
 import { CallNotes } from '../src/call-notes.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import type { PaseoAgent } from '../src/agent.ts'
-import { PaseoInteractions, missingIn, nativeResponse, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
+import { PaseoInteractions, missingIn, planNoteIntro, nativeResponse, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
 import { stoppedTurns } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -191,20 +191,50 @@ test('an answer that does not fit the questions is refused before it reaches the
   assert.throws(() => nativeResponse(scripted, shell('/work'), modes, { kind: 'permission', optionId: 'p2:allow' }), failsWith('invalid'))
 })
 
-function setup() {
+function setup(agent = scripted) {
   const paseo = fakePaseo()
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot({ pendingPermissions: [shell('/work')] })]
   const reported: unknown[] = []
-  const notes = new CallNotes(scripted)
+  const notes = new CallNotes(agent)
   const announced: string[] = []
-  const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, {
-    answerTimeoutMs: 1234, notes,
+  const send = vi.fn((_native: NativeRef, _input: SendInput, _id: MessageId, _signal: AbortSignal) => Promise.resolve())
+  const interactions = new PaseoInteractions(doubles.runtime, instance, agent, {
+    answerTimeoutMs: 1234, notes, send,
     options: { announce: (agentId) => { announced.push(agentId) } },
     report: (error) => { reported.push(error) },
   })
-  return { ...paseo, ...doubles, reported, announced, interactions, notes }
+  return { ...paseo, ...doubles, reported, announced, interactions, notes, send }
 }
+
+test('a note on a refused plan joins the turn of an agent that is not told it, once, only with words, and says when it failed', async () => {
+  const plan = request({ name: 'ExitPlanMode', kind: 'plan', metadata: { planText: '1. do it' } })
+  const refuse = (note?: string): Answer => ({ kind: 'permission', optionId: 'p1:reject', ...(note === undefined ? {} : { note }) })
+  for (const [agent, note, sent] of [
+    [{ ...scripted, dropsPlanNote: true }, ' Split it in two. ', `${planNoteIntro}\n\nSplit it in two.`],
+    [{ ...scripted, dropsPlanNote: true }, ' ', undefined],
+    [{ ...scripted, dropsPlanNote: true }, undefined, undefined],
+    // The agent reads it from the refusal itself.
+    [scripted, 'Split it in two.', undefined],
+  ] as const) {
+    const { interactions, calls, state, send } = setup(agent)
+    state.agents[0]!.pendingPermissions = [plan]
+    assert.deepEqual(await interactions.respond(native, requestId, refuse(note), signal), {})
+    assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 1)
+    assert.deepEqual(send.mock.calls.map(([, input]) => [input.prompt, input.whenBusy]), sent === undefined ? [] : [[[{ type: 'text', text: sent }], 'steer']])
+    await assert.rejects(interactions.respond(native, requestId, refuse(note), signal), failsWith('stale'))
+    assert.equal(send.mock.calls.length, sent === undefined ? 0 : 1)
+  }
+  // Nothing is sent while the refusal is not confirmed, and a message that does not go out leaves the refusal as it is.
+  const unsure = setup({ ...scripted, dropsPlanNote: true })
+  unsure.state.agents[0]!.pendingPermissions = [plan]
+  unsure.calls.respondToPermissionAndWait.mockRejectedValueOnce(new Error('timeout'))
+  await assert.rejects(unsure.interactions.respond(native, requestId, refuse('again'), signal), failsWith('unknown-result'))
+  assert.equal(unsure.send.mock.calls.length, 0)
+  unsure.send.mockRejectedValueOnce(new ProviderFailure('busy', 'busy'))
+  assert.deepEqual(await unsure.interactions.respond(native, requestId, refuse('again'), signal), { noteFailed: 'busy' })
+  assert.deepEqual([unsure.send.mock.calls.length, unsure.reported.length], [1, 1])
+})
 
 test('an answer waits for the daemon to confirm it, and an answer to a request no longer open is stale', async () => {
   const { interactions, calls } = setup()
@@ -382,6 +412,8 @@ test('the mode the user approved with is set after the approval, and a plan whos
   await interactions.respond(native, requestId, approve, signal)
   assert.deepEqual([calls.setAgentMode.mock.calls, calls.cancelAgent.mock.calls], [[['agent-1', 'default']], []])
   assert.ok(calls.respondToPermissionAndWait.mock.invocationCallOrder[0]! < calls.setAgentMode.mock.invocationCallOrder[0]!)
+  const early = pendingWith(scripted, plan, [])
+  assert.ok(early.kind === 'permission' && early.unclear !== undefined, 'says why it cannot be approved yet')
   // Neither a mode that acts without asking nor one the agent has no more is offered or taken.
   for (const availableModes of [[{ id: 'default', label: 'Default', isUnattended: true }], []]) {
     state.agents = [agentSnapshot({ pendingPermissions: [plan], availableModes })]

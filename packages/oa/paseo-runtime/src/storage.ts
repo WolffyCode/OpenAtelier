@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
 import { isObject, parseObject } from './json.ts'
-import { installPlugin, pluginDirectory } from './suppliers.ts'
+import { installPlugin, isPluginIntact, pluginDirectory } from './suppliers.ts'
 import { checkedProviders, isLocal, privateConfig, type ProviderSettings } from './policy.ts'
 
 const formatVersion = 1
@@ -99,8 +99,7 @@ function parseOwner(value: unknown): Owner | undefined {
   const stage = stages.find(item => item === value.stage)
   const reason = shutdownReasons.find(item => item === value.reason)
   const isProcess = typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 1
-  const beforeHandshake = stage === 'acquired' || stage === 'stopped'
-  const hasServer = isText(serverId) || (serverId === null && beforeHandshake)
+  const hasServer = isText(serverId) || (serverId === null && stage !== 'online')
   const hasReason = value.reason === undefined || reason !== undefined
   const hasEndpoints = typeof listen === 'string' && (ownerEndpoint === null || isText(ownerEndpoint))
   if (!stage || !isProcess || !isText(startedAt) || !isText(version) || !hasEndpoints || !hasServer || !hasReason) {
@@ -142,7 +141,7 @@ export class ChannelFiles {
     this.config = join(this.home, 'config.json')
   }
 
-  /** @returns Verified journal, including a completed installation's last endpoint. */
+  /** @returns Verified journal, including a completed installation's last endpoint. None before the first daemon ran. */
   owner(): Owner | undefined {
     const record = read(this.record)
     if (record === undefined) {
@@ -153,6 +152,9 @@ export class ChannelFiles {
     }
     if (!isObject(record) || !isDeepStrictEqual(record.identity, this.identity)) {
       throw new IdentityConflict('Wrong daemon installation')
+    }
+    if (!('owner' in record)) {
+      return undefined
     }
     const owner = parseOwner(record.owner)
     if (!owner) {
@@ -190,6 +192,10 @@ export class ChannelFiles {
 
   /** @param listen Endpoint selected while no daemon owns the lock. */
   configure(listen: string): void {
+    if (!lstatSync(this.record, { throwIfNoEntry: false })) {
+      // The home is claimed before anything is in it, or a first start that fails would leave it to nobody.
+      write(this.record, { identity: this.identity })
+    }
     installPlugin(this.home)
     write(this.config, this.policy(listen))
   }
@@ -198,6 +204,9 @@ export class ChannelFiles {
   verify(listen: string): void {
     if (!isDeepStrictEqual(read(this.config), this.policy(listen))) {
       throw new IdentityConflict('Private daemon policy changed')
+    }
+    if (!isPluginIntact(this.home)) {
+      throw new IdentityConflict('Private daemon plugin changed')
     }
   }
 

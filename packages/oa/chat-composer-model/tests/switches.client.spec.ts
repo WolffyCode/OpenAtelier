@@ -1,0 +1,72 @@
+/** What a conversation can be started with beyond model and mode, and what stays of it when the selection changes. */
+import type { AgentChoice, DraftOffer } from '@openatelier/chat-agent-sessions/client/service'
+import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
+import { expect, it } from 'vitest'
+import { draftSwitches, keepSwitches, runningSwitches, withSwitch } from '../src/switches.ts'
+
+const agent: AgentEntry = {
+  id: 'one', label: 'One', defaults: { supplierId: 'own' }, modes: [{ id: 'free', label: 'Free' }], inputs: { fallbackModels: true },
+  suppliers: [{ id: 'own', defaultModelId: 'a', models: ['a', 'b', 'c'].map(id => ({ id, label: id.toUpperCase() })) }],
+} as never
+const offer: DraftOffer = {
+  personas: [
+    { id: 'reviewer', label: 'Reviewer', description: 'Reads', fileModeId: 'free', mayActUnasked: true },
+    { id: 'writer', label: 'Writer', description: 'Writes', fileModeId: 'unheard' },
+  ],
+  options: [
+    { id: 'fast_mode', name: 'Quick', description: '', type: 'boolean', currentValue: false },
+    { id: 'model', name: 'Model', description: '', category: 'model', type: 'select', currentValue: 'a', options: [] },
+  ],
+}
+const plain = { agentId: 'one', supplierId: 'own', modelId: 'b' } as AgentChoice
+const listed = (choice: AgentChoice) => Object.fromEntries(draftSwitches(choice, agent, offer).map(entry => [entry.id, entry]))
+
+it('offers definitions, the other models and the agent\'s own switches, and only what the agent has', () => {
+  const shown = listed(plain)
+  expect(Object.keys(shown)).toEqual(['oa:persona', 'oa:fallback', 'fast_mode'])
+  // Told of whoever may act unasked, chosen or not.
+  expect(shown['oa:persona']).toMatchObject({ currentValue: '', unasked: ['Reviewer'] })
+  expect(shown['oa:persona']).not.toHaveProperty('fileMode')
+  expect(shown['oa:fallback']).toMatchObject({ currentValue: [], options: [{ value: 'a' }, { value: 'c' }] })
+  expect(draftSwitches(plain, { ...agent, inputs: {} } as AgentEntry, { personas: [], options: [] })).toEqual([])
+  expect(draftSwitches(plain, agent, undefined)).toEqual([])
+})
+
+it('has a switch it does not know confirmed first', () => {
+  const unknown = { id: 'sandbox_off', name: 'No sandbox', description: '', type: 'boolean', currentValue: false } as const
+  const alone = { ...agent, inputs: {} } as AgentEntry
+  const [known, other] = draftSwitches(plain, alone, { personas: [], options: [...offer.options, unknown] })
+  expect(known).not.toHaveProperty('asksFirst')
+  expect(other).toMatchObject({ id: 'sandbox_off', asksFirst: true })
+})
+
+it('says which mode of its file a definition does not get, by the mode\'s name where there is one', () => {
+  expect(listed(withSwitch(plain, 'oa:persona', 'reviewer'))['oa:persona']).toMatchObject({ fileMode: 'Free', description: 'Reads' })
+  expect(listed(withSwitch(plain, 'oa:persona', 'writer'))['oa:persona']).toMatchObject({ fileMode: 'unheard' })
+})
+
+it('sets each switch and takes it back', () => {
+  const chosen = withSwitch(withSwitch(withSwitch(plain, 'oa:persona', 'reviewer'), 'oa:fallback', ['c', 'a']), 'fast_mode', true)
+  expect(chosen).toEqual({ ...plain, personaId: 'reviewer', fallbackModelIds: ['c', 'a'], config: [{ configId: 'fast_mode', value: true }] })
+  expect(listed(chosen).fast_mode).toMatchObject({ currentValue: true })
+  expect(withSwitch(chosen, 'fast_mode', false).config).toEqual([{ configId: 'fast_mode', value: false }])
+  expect(withSwitch(withSwitch(chosen, 'oa:persona', ''), 'oa:fallback', [])).toEqual({ ...plain, config: chosen.config })
+})
+
+it('keeps the switches through another model or mode, and lets go of what cannot go along', () => {
+  const chosen = { ...plain, personaId: 'reviewer', fallbackModelIds: ['c', 'a'] }
+  expect(keepSwitches(chosen, { ...plain, modelId: 'c' })).toEqual({ ...plain, modelId: 'c', personaId: 'reviewer', fallbackModelIds: ['a'] })
+  const elsewhere = { ...plain, supplierId: 'relay' } as AgentChoice
+  expect(keepSwitches(chosen, elsewhere)).toEqual({ ...elsewhere, personaId: 'reviewer' })
+  const another = { agentId: 'two' } as AgentChoice
+  expect(keepSwitches(chosen, another)).toBe(another)
+})
+
+it('shows what a started conversation was settled on, and sets only the agent\'s own switches', () => {
+  const entry: SessionEntry = { supplierId: 'own', actions: ['configure'] } as never
+  const state = { personaId: 'gone', fallbackModelIds: ['c'], config: offer.options }
+  expect(runningSwitches(entry, state, agent)).toMatchObject([
+    { kind: 'persona', isFixed: true, options: [{ name: 'gone' }] }, { kind: 'fallback', isFixed: true, options: [{ name: 'C' }] }, { id: 'fast_mode' },
+  ])
+  expect(runningSwitches({ ...entry, actions: [] }, { config: offer.options }, agent)).toEqual([])
+})

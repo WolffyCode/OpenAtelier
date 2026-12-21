@@ -12,7 +12,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ReferenceInsert } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { isOutOfReach, type CanvasId, type ComponentId } from '@openatelier/canvas/client/contract'
+import { isOutOfReach, type CanvasExcerptMenuTarget, type CanvasId, type ComponentId } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { ChatContentProvider } from './service.ts'
 import { OA_CHAT_NOT_FOUND, OA_CHAT_UNSUPPORTED_ATTACH } from './error-codes.ts'
@@ -137,11 +137,26 @@ export class AddToConversation {
    * @param componentId - the conversation's tab.
    * @param references - what goes in.
    */
-  async add(componentId: ComponentId, references: readonly ReferenceInsert[]): Promise<void> {
+  add(componentId: ComponentId, references: readonly ReferenceInsert[]): Promise<void> {
+    return this.put(componentId, (provider, { target, hostId }) => provider?.attach?.(target, hostId, references) === true)
+  }
+
+  /**
+   * Put part of a file into a conversation's draft and bring its tab to the user with the keyboard in its input.
+   * @param componentId - the conversation's tab.
+   * @param excerpt - the selected lines and where they are from.
+   */
+  quote(componentId: ComponentId, excerpt: CanvasExcerptMenuTarget): Promise<void> {
+    return this.put(componentId, (provider, { target, hostId }) => provider?.quote?.(target, hostId, excerpt) === true)
+  }
+
+  private async put(
+    componentId: ComponentId, take: (provider: ChatContentProvider | undefined, tab: ConversationTab) => boolean,
+  ): Promise<void> {
     const tab = this.sessions.conversationTabs().find(candidate => candidate.componentId === componentId)
     if (tab === undefined) throw new HarnessError('The conversation is gone', OA_CHAT_NOT_FOUND)
     const provider = await claimantOf(this.providers.getSnapshot(), tab.target, tab.hostId, AbortSignal.timeout(CLAIM_WAIT_MS))
-    if (provider?.attach?.(tab.target, tab.hostId, references) !== true) throw new HarnessError('The conversation would not take the file', OA_CHAT_UNSUPPORTED_ATTACH)
+    if (!take(provider, tab)) throw new HarnessError('The conversation would not take the file', OA_CHAT_UNSUPPORTED_ATTACH)
     this.lastUsed.set(this.ctx.canvas.currentCanvas.getSnapshot(), componentId)
     await this.ctx.canvas.reveal(componentId, { userInitiated: true, focus: true })
   }

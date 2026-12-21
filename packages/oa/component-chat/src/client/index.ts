@@ -12,7 +12,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh-client-ui-reference/client'
-import { CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type TabActivity } from '@openatelier/canvas/client/contract'
+import { CANVAS_EXCERPT_MENU_TARGET, CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type TabActivity } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
@@ -195,7 +195,8 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat: kind')
   ctx.effect(() => sessions.watch(), 'component-chat: draft ownership')
   ctx.effect(() => ctx.agentSessions.showStarted((draft, session) => sessions.showSession(draft, session)), 'component-chat: started drafts')
-  ctx.effect(() => ctx.agentSessions.showTasks(async (task) => { await sessions.openRecent(task) }), 'component-chat: subagents')
+  ctx.effect(() => ctx.agentSessions.showSessions(async (session) => { await sessions.openRecent(session) }), 'component-chat: conversations of agents')
+  ctx.effect(() => ctx.agentSessions.openBlanks(near => sessions.createBlank(near)), 'component-chat: blank conversations')
   ctx.effect(() => chatCommands(ctx, sessions), 'component-chat: commands')
   ctx.effect(() => ctx.search.register(conversationsTab(ctx, t, sessions, recent.rows)), 'component-chat: search tab')
   const timeout = () => {
@@ -283,6 +284,25 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
       }]
     },
   }), 'component-chat: files on the empty canvas')
+  // Lines selected in a file go into the conversation chosen here, with where they are from.
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'component-chat.excerpt', target: CANVAS_EXCERPT_MENU_TARGET, order: 10,
+    resolve: async (excerpt, signal) => {
+      const words = choiceWords(excerpt.label)
+      const choices = await addTo.choices(signal)
+      return [
+        ...choices.map((choice, index) => ({
+          id: `to:${choice.componentId}`, label: choice.title, icon: CONVERSATION_MENU_ICON, ...choiceLook(choice, index === 0, words),
+          run: () => addTo.quote(choice.componentId, excerpt),
+        })),
+        {
+          id: 'new', label: t('addTo.new'), icon: NEW_CONVERSATION_MENU_ICON, separatorBefore: true,
+          ...choices.length === 0 ? { headingBefore: { label: words.heading } } : {},
+          run: () => addTo.inNew(undefined, componentId => addTo.quote(componentId, excerpt)),
+        },
+      ]
+    },
+  }), 'component-chat: lines selected in a file')
   ctx.effect(() => ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
     name: BAR_BUTTON_SLOT, id: BAR_BUTTON_IDS.search, locale,
     inject: () => ({
