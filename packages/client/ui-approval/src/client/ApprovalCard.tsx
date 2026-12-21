@@ -34,7 +34,7 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 }
 
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
-  const { requestKey, title, description, command, location, changes, document: markdown, subject, warning } = props
+  const { requestKey, title, description, caution, command, location, changes, document: markdown, subject, warning } = props
   const { choices, noteLabel, rejectOnly = false, allowLabel, canAnswer, onAllow, onReject, remember, t } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
   const diffLabels = useMemo(() => diffLabelsOf(t), [t])
@@ -136,6 +136,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           {markdown !== undefined && <div ref={documentRef} className={css.document} data-approval-document="" tabIndex={0}>
             <MarkdownText text={markdown} labels={markdownLabels} />
           </div>}
+          {caution !== undefined && <p className={`${css.description} ${css.caution}`} data-approval-caution="">{caution}</p>}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
           {chosen?.detail !== undefined && <div className={css.lets} data-approval-lets="">{chosen.detail}</div>}

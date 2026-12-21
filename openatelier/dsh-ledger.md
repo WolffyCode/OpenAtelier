@@ -1536,6 +1536,10 @@
 | 0311-D109 | `packages/client/ui-commands/tests/service.client.spec.ts` | 假的会话来源标明参数类型 |
 | 0311-D110 | `packages/api/session-controller/tests/manager.client.spec.ts` | 新用例改用文件里已有的建管理器函数 |
 | 0311-D111 | `packages/client/ui-conversation/src/client/service.ts` | 把文件登记成草稿附件的方法列进接口，回退时图片能放回输入框 |
+| 0311-D112 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 会把密钥交出去的话单独醒目写 |
+| 0311-D112 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 醒目色；下面还有内容时底边渐隐 |
+| 0311-D112 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求多一项醒目的话 |
+| 0311-D112 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对醒目的话单独一行 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -2247,6 +2251,7 @@
 | 0311-P101 | `pnpm-lock.yaml` | chat-agent-sessions 加设置、工作区界面的依赖 |
 | 0311-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：别处的会话、输入框、批准卡的说明变了 |
 | 0321-D1220 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的说明重新生成 |
+| 0311-D112 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 
 ## 迁走
 

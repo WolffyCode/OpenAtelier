@@ -1166,7 +1166,9 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     hookContext: '',
     slotInject: '',
     declaredBy: 'an entry in \'conversation.chat.node\' (client-ui-chat), so it exists while that entry is mounted',
-    occupants: [],
+    occupants: [
+      '@openatelier/chat-agent-sessions MessageActions id \'agent-history\'',
+    ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.chat.user-actions\', () => ctx.slots.register(\n      { name: \'conversation.chat.user-actions\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
     source: 'packages/client/ui-chat/src/client/contract/slots.ts:536',
@@ -6655,6 +6657,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'session-auto-resume RecoveryCard id \'session-auto-resume.card\'',
       '@openatelier/canvas CanvasMenu id \'openatelier.canvas.canvas-menu\'',
       '@openatelier/canvas CanvasNamingCard id \'openatelier.canvas.canvas-naming\'',
+      '@openatelier/chat-agent-sessions RewindDialog id \'agent-rewind\'',
       '@openatelier/component-chat SessionsPanel id \'component-chat.sessions-panel\'',
       '@openatelier/notices NoticeCenter id \'notices.center\'',
       '@openatelier/search SearchPanel id \'search.panel\'',

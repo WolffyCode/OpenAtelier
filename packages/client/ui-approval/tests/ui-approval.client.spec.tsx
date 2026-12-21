@@ -495,6 +495,13 @@ describe('ApprovalPanel', () => {
     expect(pending.answerOf(decision)).toEqual({ decision: 'rejected', note: 'Smaller steps' })
   })
 
+  it('sets what the decision gives away apart from what it means', () => {
+    const request = { toolName: 'directory', reason: 'Trust it?', caution: 'Hands KEY to ./run', description: 'It holds for every agent' }
+    render(<ApprovalPanel {...panelProps(new PendingApproval(id('s1'), request))} />)
+    expect(document.querySelector('[data-approval-caution]')?.textContent).toBe('Hands KEY to ./run')
+    expect(screen.getByText('It holds for every agent')).toBeTruthy()
+  })
+
   it('calls allowing what the asker calls it', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'directory', reason: 'Trust it?', allowLabel: 'Trust' })
     render(<ApprovalPanel {...panelProps(pending)} />)
