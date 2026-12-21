@@ -1,7 +1,7 @@
 /** Provider generations never own identifiers already bound to another installation. */
 import type { AgentProvider, NativeFrame, NativeRef, NativeSession, Reservation } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { HostId, OperationId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { HostId, OperationId, Origin, SessionEntry } from '@openatelier/agent-contracts/public'
 import { failure } from './failures.ts'
 import { isStorableId, nativeKey, type Binding, type Snapshot } from './index-store.ts'
 
@@ -20,10 +20,11 @@ interface Standing {
   readonly online: boolean
   readonly problem: SessionEntry['problem']
   readonly undelivered: OperationId | undefined
+  readonly origin: Origin | undefined
 }
 
 /** Project explicitly so future provider metadata cannot escape through object spread. */
-export function present(row: Binding, hostId: HostId, { online, problem: standing, undelivered }: Standing): SessionEntry {
+export function present(row: Binding, hostId: HostId, { online, problem: standing, undelivered, origin }: Standing): SessionEntry {
   const problem = standing ?? row.problem
   return {
     ref: { hostId, id: row.id }, agentId: row.agentId, cwd: row.cwd, title: row.title, updatedAt: row.updatedAt,
@@ -31,6 +32,7 @@ export function present(row: Binding, hostId: HostId, { online, problem: standin
     recovery: row.recovery, actions: standing === undefined ? row.actions.slice() : [],
     ...problem === undefined ? {} : { problem },
     ...undelivered === undefined ? {} : { undelivered },
+    ...origin === undefined ? {} : { origin },
     ...row.supplierId === undefined ? {} : { supplierId: row.supplierId },
     ...row.modelId === undefined ? {} : { modelId: row.modelId },
     ...row.modeId === undefined ? {} : { modeId: row.modeId },

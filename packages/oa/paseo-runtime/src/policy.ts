@@ -170,7 +170,9 @@ export function privateConfig(listen: string, plugin: string, providers: Readonl
   const enabled = Object.entries(providers).map(([id, settings]) => [id, { ...settings, enabled: true }] as const)
   return {
     daemon: {
-      listen, relay: off, cors: { allowedOrigins: [] }, tools: off, usage: off,
+      listen, relay: off, cors: { allowedOrigins: [] }, tools: off,
+      // Fetches nothing on its own: the allowances of an account are read when the user asks for them.
+      usage: { enabled: true },
       enableTerminalAgentHooks: false,
     },
     features: { webUi: off, dictation: off, voiceMode: off },

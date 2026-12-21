@@ -17,6 +17,9 @@ import { foreignAgent, stoppedTurn } from './sessions.ts'
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
 type QuestionReply = Extract<Answer, { kind: 'question' }>['answers'][number]
 
+/** Why a plan cannot be approved yet. The request is shown again once the modes are known. */
+const modesUnknown = 'The agent has not said yet which modes it can go on in'
+
 /** Sent back to the agent when the user closes a question. */
 export const questionDismissal = 'The user chose not to answer this question.'
 
@@ -166,7 +169,9 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
   if (questions) {
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
   }
-  const { detail, unclear } = materialOf(agent, request)
+  const material = materialOf(agent, request)
+  const { detail } = material
+  const unclear = material.unclear ?? (request.kind === 'plan' && modes.length === 0 ? modesUnknown : undefined)
   const isApprovable = unclear === undefined
   // An agent may keep its shell's directory across commands, so the Session's own directory does not answer it.
   const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined

@@ -167,9 +167,12 @@ export class PaseoTasks {
   async archive(native: NativeRef, taskId: TaskId, signal: AbortSignal): Promise<void> {
     const id = idOf(taskId, subagentPrefix)
     await this.change(native, signal, () => Promise.resolve(async (client) => {
-      const { archived } = await client.archiveProviderSubagents(native.id, { subagentIds: [id] })
-      if (archived.length === 0) {
+      const { archived, skippedIds } = await client.archiveProviderSubagents(native.id, { subagentIds: [id] })
+      if (skippedIds.includes(id)) {
         throw new ProviderFailure('busy', 'The subagent is still running')
+      }
+      if (archived.length === 0) {
+        throw new ProviderFailure('not-found', 'The agent has no such subagent')
       }
     }))
   }

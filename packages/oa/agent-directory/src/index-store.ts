@@ -60,6 +60,8 @@ const snapshot = z.strictObject({
   creates: z.array(z.strictObject({
     ...operation, ...route, agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
     phase: z.enum(['reserved', 'bound', 'ready', 'unknown', 'failed']), failure: rejection.optional(),
+    /** The conversation it continues. */
+    origin: z.strictObject({ id: sessionId, until: identifier<MessageId>().optional() }).optional(),
   })),
   sends: z.array(z.discriminatedUnion('status', [
     z.strictObject({ ...operation, id: sessionId, messageId: identifier<MessageId>(), status: z.enum(['accepted', 'unknown']) }),

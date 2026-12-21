@@ -73,6 +73,14 @@ it('refuses a second plugin of the same name', async (context) => {
   const { fingerprint } = await extensions.inspectPlugin(plugin)
   await extensions.addPlugin(plugin, fingerprint)
   await expect(extensions.addPlugin(other, fingerprint)).rejects.toMatchObject({ details: { code: 'invalid', reason: 'There is another plugin called kit' } })
+  // Nor two whose servers an agent could not tell apart.
+  const named = async (name: string) => {
+    mkdirSync(join(root, name, '.claude-plugin'), { recursive: true })
+    writeFileSync(join(root, name, '.claude-plugin/plugin.json'), JSON.stringify({ name }))
+    return extensions.addPlugin(join(root, name), (await extensions.inspectPlugin(join(root, name))).fingerprint)
+  }
+  await named('a.b')
+  await expect(named('a_b')).rejects.toThrow(fails('invalid'))
 })
 
 it('carries what is enabled unless the user chose, and shows every change', async (context) => {

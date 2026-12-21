@@ -1,6 +1,8 @@
 /** The Host's own copies of the agent plugins the user agreed to, which are all an agent ever loads. */
 import { createHash, randomUUID } from 'node:crypto'
-import { constants, copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm, symlink } from 'node:fs/promises'
+import {
+  constants, copyFile, lstat, mkdir, readdir, readFile, readlink, realpath, rename, rm, rmdir, stat, symlink, writeFile,
+} from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
 import type { PluginId } from '@openatelier/agent-contracts/extensions'
 import { UnusablePackage } from './plugin-package.ts'
@@ -12,13 +14,14 @@ const directoryMode = 0o700
 /** The history of a clone is no part of a plugin, and changes with every fetch. */
 const history = '.git'
 const unfinished = '.new-'
+/** Beside a copy nothing refers to, since the Host first found it so. */
+const unusedMark = 'unused'
+const unusedMs = 24 * 60 * 60 * 1000
 
 interface Entry {
   readonly path: string
   readonly kind: 'file' | 'link'
   readonly isProgram: boolean
-  readonly size: number
-  readonly changedAt: number
 }
 
 /** A plugin as far as its copy goes. */
@@ -41,9 +44,9 @@ async function entriesOf(root: string): Promise<Entry[]> {
         continue
       }
       if (!child.isFile() && !child.isSymbolicLink()) throw new UnusablePackage(`${path} is no ordinary file`)
-      const { mode, size, mtimeMs } = await lstat(join(root, path))
+      const { mode, size } = await lstat(join(root, path))
       bytes += size
-      found.push({ path, kind: child.isFile() ? 'file' : 'link', isProgram: (mode & constants.S_IXUSR) !== 0, size, changedAt: mtimeMs })
+      found.push({ path, kind: child.isFile() ? 'file' : 'link', isProgram: (mode & constants.S_IXUSR) !== 0 })
       if (found.length > maxFiles) throw new UnusablePackage(`The plugin has more than ${String(maxFiles)} files`)
       if (bytes > maxBytes) throw new UnusablePackage(`The plugin is larger than ${String(maxBytes / 1024 / 1024)} MB`)
     }
@@ -89,9 +92,6 @@ async function checkLinks(root: string, entries: readonly Entry[]): Promise<void
 
 /** Owns one private directory with a copy per plugin and content. */
 export class PluginCopies {
-  /** The fingerprint of a source by what its files looked like, so an unchanged one is not read again. */
-  private readonly sources = new Map<string, { readonly look: string; readonly fingerprint: string }>()
-
   /** @param root The private directory, which need not exist. */
   constructor(private readonly root: string) {}
 
@@ -120,41 +120,59 @@ export class PluginCopies {
   }
 
   /** @param copy A staged copy.
-   * @param id The plugin it is of. Agents that run keep an earlier copy.
+   * @param id The plugin it is of. Agents that run keep an earlier copy, and the same content is not put in place twice.
    */
   async keep(copy: Staged, id: PluginId): Promise<void> {
     const place = join(this.root, id, copy.fingerprint)
     await mkdir(dirname(place), { recursive: true, mode: directoryMode })
-    await rm(place, { recursive: true, force: true })
-    await rename(dirname(copy.directory), place)
+    try {
+      await rename(dirname(copy.directory), place)
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      if (code !== 'ENOTEMPTY' && code !== 'EEXIST') throw error
+    }
   }
 
   /** @param plugin A plugin the user agreed to.
    * @returns Whether the directory it came from holds something else now. One that is gone or cannot be copied does not.
    */
   async isOutdated({ path, fingerprint }: Kept): Promise<boolean> {
-    let entries: Entry[]
     try {
-      entries = await entriesOf(path)
-      const look = JSON.stringify(entries)
-      if (this.sources.get(path)?.look !== look) this.sources.set(path, { look, fingerprint: await fingerprintOf(path, entries) })
+      return await fingerprintOf(path, await entriesOf(path)) !== fingerprint
     } catch {
       // The copy still works, and nothing newer could be taken over.
       return false
     }
-    return this.sources.get(path)?.fingerprint !== fingerprint
   }
 
-  /** Removes every other copy. Only before any agent runs, since one may use an earlier copy.
+  /** Removes copies nothing refers to, once they were found so a day before: agents outlive the Host for a while, and one
+   * may still use an earlier copy.
    * @param plugins Everything the user agreed to.
+   * @param now The time, in milliseconds.
    */
-  async clean(plugins: readonly Kept[]): Promise<void> {
+  async clean(plugins: readonly Kept[], now = Date.now()): Promise<void> {
     const kept = new Set(plugins.map(({ id, fingerprint }) => join(id, fingerprint)))
     for (const id of await readdir(this.root).catch(() => [])) {
-      const copies = plugins.some(plugin => plugin.id === id) ? await readdir(join(this.root, id)) : ['']
-      for (const copy of copies) {
-        if (!kept.has(join(id, copy))) await rm(join(this.root, id, copy), { recursive: true, force: true })
+      if (id.startsWith(unfinished)) {
+        await rm(join(this.root, id), { recursive: true, force: true })
+        continue
       }
+      for (const copy of await readdir(join(this.root, id))) {
+        await this.retire(join(this.root, id, copy), kept.has(join(id, copy)), now)
+      }
+      // Not empty while a copy is left.
+      if ((await readdir(join(this.root, id))).length === 0) await rmdir(join(this.root, id))
     }
+  }
+
+  private async retire(place: string, isKept: boolean, now: number): Promise<void> {
+    const mark = join(place, unusedMark)
+    if (isKept) {
+      await rm(mark, { force: true })
+      return
+    }
+    const marked = await stat(mark).catch(() => undefined)
+    if (!marked) await writeFile(mark, '')
+    else if (now - marked.mtimeMs > unusedMs) await rm(place, { recursive: true, force: true })
   }
 }

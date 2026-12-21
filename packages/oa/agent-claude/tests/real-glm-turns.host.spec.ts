@@ -4,14 +4,15 @@
  * local only, like `real-glm.host.spec.ts`.
  */
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test, type TestContext } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
 import { memorySecrets } from '../../agent-directory/tests/support/extensions.ts'
-import { relayEntry } from './support/glm-relay.ts'
+import { claudeEnvironment, relayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
 } from './support/real-run.ts'
@@ -386,4 +387,85 @@ test.skipIf(!isEnabled)('subagents and background commands are listed, followed,
   assert.ok(done.actions.includes('archive-task'))
   await host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTask?.(native, subagent.id, scope))
   await until(() => session().tasks?.length === 0, replyMs, 'the empty list')
+}))
+
+test.skipIf(!isEnabled)('a conversation and its files go back, and another Session goes on from an earlier message', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, send, settled, asked } = setup
+  const note = join(run.paths.work, 'note.txt')
+  const usersIn = () => conversation.ordered().flatMap(({ item }) => (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' ? [item.update.messageId] : []))
+  let before = conversation.users()
+  await send('My lucky animal is the heron. Reply with the single word: noted')
+  await settled(before)
+  before = conversation.users()
+  await send('Use the Write tool to create note.txt with the text: my lucky animal is the badger. Then reply: done')
+  const request = await asked()
+  await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:allow` }, signal)
+  await settled(before)
+  assert.ok(existsSync(note))
+  const [first, second] = usersIn()
+  const fork = await host.create({ operationId: operation('fork'), hostId, agentId, cwd: run.paths.work, ...model, origin: { ref, until: first! } }, signal)
+  const rewind = async (scope: 'conversation' | 'files' | 'both') => host.rewind(ref, { to: second!, scope }, signal)
+  await rewind('files')
+  assert.ok(!existsSync(note), 'the file the message made is gone')
+  assert.deepEqual(usersIn(), [first, second])
+  await rewind('conversation')
+  await until(() => usersIn().length === 1, replyMs, 'the message to be taken back')
+  before = conversation.users()
+  await send('What is my lucky animal? Reply with one word.')
+  await settled(before)
+  run.record('rewound', { users: usersIn().length, reply: conversation.reply() })
+  assert.match(conversation.reply(), /heron/iu)
+  const other = follow(host, fork, run)
+  await until(() => other.state.frames > 0, replyMs, 'the fork')
+  await host.send(fork, prompt('What is my lucky animal, and do you know of a file note.txt? Reply in one line.'), signal)
+  await until(async () => other.reply() !== '' && (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === fork.id)?.status === 'idle', replyMs, 'the reply of the fork')
+  const [sent] = other.ordered()
+  run.record('fork', { reply: other.reply(), sent: sent?.item, entry: (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === fork.id) })
+  assert.match(other.reply(), /heron/iu)
+  assert.doesNotMatch(other.reply(), /badger/iu)
+  assert.ok(!JSON.stringify(sent).includes('heron'), 'the earlier conversation is not shown as the user\'s message')
+  await other.close()
+}))
+
+test.skipIf(!isEnabled)('a Session made in a terminal goes on here, and gets a further directory', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, signal } = setup
+  const { env = {} } = relayEntry() ?? {}
+  const more = join(run.root, 'more')
+  mkdirSync(more)
+  writeFileSync(join(more, 'word.txt'), 'Quince')
+  const terminal = spawnSync('claude', ['-p', 'My lucky number is 47. Reply with the single word: noted', '--model', model.modelId], {
+    cwd: run.paths.work, encoding: 'utf8', timeout: replyMs,
+    env: {
+      ...env, ...claudeEnvironment(run.paths.claude), HOME: run.paths.home, PATH: process.env.PATH, HTTPS_PROXY: process.env.HTTPS_PROXY,
+    },
+  })
+  run.record('terminal', { status: terminal.status, out: run.redact(terminal.stdout), error: run.redact(terminal.stderr) })
+  assert.equal(terminal.status, 0)
+  const found = await host.importable({ hostId, agentId }, signal)
+  run.record('importable', found)
+  const session = found.find(({ title }) => title.includes('lucky number'))
+  assert.ok(session)
+  const ref = await host.import({ operationId: operation('import'), hostId, agentId, key: session.key }, signal)
+  const taken = follow(host, ref, run)
+  await until(() => taken.state.frames > 0, replyMs, 'the Session taken over')
+  assert.ok(taken.text('user_message_chunk').includes('lucky number'), 'its history came along')
+  assert.deepEqual((await host.importable({ hostId, agentId }, signal)).filter(({ key }) => key === session.key), [])
+  const configure = (configId: string, value: string) => (
+    host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
+  )
+  // The private daemon answers for the account it runs on, which has no sign-in here.
+  assert.deepEqual(await host.ask({ hostId, agentId }, 'limits', signal, (provider, scope) => provider.limits?.({ hostId, agentId }, scope)), [])
+  await configure('supplier', model.supplierId)
+  await configure('model', model.modelId)
+  await host.trustDirectory({ hostId, cwd: more }, signal)
+  await host.addDirectory(ref, more, signal)
+  await until(() => taken.state.session.directories?.length === 1, replyMs, 'the directory')
+  const users = taken.users()
+  await host.send(ref, prompt(`Read ${join(more, 'word.txt')} with the Read tool, then reply with its word and my lucky number.`), signal)
+  const idle = async () => (await host.listSessions({ hostId }, signal)).find(entry => entry.ref.id === ref.id)?.status === 'idle'
+  await until(async () => taken.users() > users && taken.reply() !== '' && await idle(), replyMs, 'the reply')
+  run.record('import', { reply: taken.reply(), session: taken.state.session, pending: taken.state.pending })
+  assert.match(taken.reply(), /quince/iu)
+  assert.match(taken.reply(), /47/u)
+  await taken.close()
 }))

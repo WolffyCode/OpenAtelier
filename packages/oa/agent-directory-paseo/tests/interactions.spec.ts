@@ -382,6 +382,8 @@ test('the mode the user approved with is set after the approval, and a plan whos
   await interactions.respond(native, requestId, approve, signal)
   assert.deepEqual([calls.setAgentMode.mock.calls, calls.cancelAgent.mock.calls], [[['agent-1', 'default']], []])
   assert.ok(calls.respondToPermissionAndWait.mock.invocationCallOrder[0]! < calls.setAgentMode.mock.invocationCallOrder[0]!)
+  const early = pendingWith(scripted, plan, [])
+  assert.ok(early.kind === 'permission' && early.unclear !== undefined, 'says why it cannot be approved yet')
   // Neither a mode that acts without asking nor one the agent has no more is offered or taken.
   for (const availableModes of [[{ id: 'default', label: 'Default', isUnattended: true }], []]) {
     state.agents = [agentSnapshot({ pendingPermissions: [plan], availableModes })]

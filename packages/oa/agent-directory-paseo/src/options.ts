@@ -3,10 +3,11 @@ import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SupplierEntry } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
-import type { PaseoLaunches } from './launches.ts'
+import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
 import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
@@ -207,6 +208,62 @@ export class PaseoOptions {
     })
   }
 
+  /** The agent takes further directories only as it starts, so its process is started anew and goes on from its history.
+   * @param native Agent to give it to.
+   * @param directory Real path of a directory the user trusts.
+   * @param signal Caller cancellation before the change is sent.
+   */
+  async addDirectory(native: NativeRef, directory: string, signal: AbortSignal): Promise<void> {
+    const foreign = foreignAgent(native, this.agent, this.instance)
+    if (foreign) {
+      throw foreign
+    }
+    await withLease(this.runtime, signal, async (guard) => {
+      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+      if (!found) {
+        throw new ProviderFailure('not-found', 'The daemon has no such agent')
+      }
+      const { agent } = found
+      if (isBusy(agent)) {
+        throw new ProviderFailure('busy', 'A directory can only be added between turns')
+      }
+      const launch = launchOf(agent.metadata)
+      if (directory === agent.cwd || launch.directories.includes(directory)) {
+        return
+      }
+      const added = launchMetadata({ ...launch, directories: [...launch.directories, directory] })
+      try {
+        await this.restart(guard, { ...agent, metadata: { ...agent.metadata, ...added } }, added)
+      } catch (error) {
+        await this.restart(guard, agent, launchMetadata(launch))
+        throw error
+      }
+    }, ({ outcome }) => {
+      this.announce(native.id)
+      valueOf(outcome)
+    })
+  }
+
+  /** @param guard The changing request.
+   * @param agent Agent to start anew, as it is to be.
+   * @param patch The change of its metadata.
+   */
+  private async restart(guard: Guard<Client>, agent: AgentSnapshot, patch: Record<string, JsonValue>): Promise<void> {
+    const supplier = this.supplierWith(supplierIdOf(agent))
+    if (supplier) {
+      await supply(guard, supplier, agent.cwd)
+    }
+    await this.launches.prepare(guard, agent)
+    try {
+      const marking = guard.write(client => client.setAgentMetadata(agent.id, patch))
+      await marking
+      const starting = guard.write(client => client.refreshAgent(agent.id))
+      await starting
+    } catch (error) {
+      throw delivered(error)
+    }
+  }
+
   /** Moves a Session to another connection of the agent. Its process is started anew with the other environment, on the
    * other connection's default model, and goes on from the same history.
    * @param guard The changing request.
@@ -243,21 +300,15 @@ export class PaseoOptions {
    * @param model Model it goes on with, or null for the one it has.
    */
   private async move(guard: Guard<Client>, agent: AgentSnapshot, supplierId: string, model: string | null): Promise<void> {
-    const supplier = this.supplierWith(supplierId)
-    if (supplier) {
-      await supply(guard, supplier, agent.cwd)
+    const { metadata, id: agentId } = agent
+    const mark = { [supplierMetadataKey]: this.supplierWith(supplierId)?.id ?? null }
+    await this.restart(guard, { ...agent, metadata: { ...metadata, ...mark } }, mark)
+    if (model === null) {
+      return
     }
-    const { id: agentId } = agent
-    await this.launches.prepare(guard, agent)
     try {
-      const marking = guard.write(client => client.setAgentMetadata(agentId, { [supplierMetadataKey]: supplier?.id ?? null }))
-      await marking
-      const starting = guard.write(client => client.refreshAgent(agentId))
-      await starting
-      if (model !== null) {
-        const choosing = guard.write(client => client.setAgentModel(agentId, model))
-        await choosing
-      }
+      const choosing = guard.write(client => client.setAgentModel(agentId, model))
+      await choosing
     } catch (error) {
       throw delivered(error)
     }

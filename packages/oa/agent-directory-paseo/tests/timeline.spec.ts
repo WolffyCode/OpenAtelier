@@ -179,7 +179,7 @@ function setup(windowRows = 50, backlogLimit = 100) {
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
   const notes = new CallNotes(scripted)
   const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
-  const commands = new PaseoCommands(doubles.runtime, scripted, usable, noLaunches)
+  const commands = new PaseoCommands(doubles.runtime, scripted, usable(scripted), noLaunches)
   const tasks = new PaseoTasks(doubles.runtime, instance, scripted, { windowRows, backlogLimit })
   const reported: unknown[] = []
   const report = (error: unknown) => { reported.push(error) }

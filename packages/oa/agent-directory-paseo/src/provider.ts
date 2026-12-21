@@ -8,6 +8,7 @@ import { CallNotes } from './call-notes.ts'
 import { PaseoCatalog, usable } from './catalog.ts'
 import type { PaseoClient } from './client.ts'
 import { PaseoCommands } from './commands.ts'
+import { PaseoHistory } from './history.ts'
 import { PaseoInteractions } from './interactions.ts'
 import { PaseoLaunches } from './launches.ts'
 import { PaseoOptions } from './options.ts'
@@ -38,9 +39,10 @@ export function agentProvider(
   const catalog = new PaseoCatalog(runtime, agent, account, report)
   const launches = new PaseoLaunches(agent, options.resources)
   const settings = new PaseoOptions(runtime, instance, agent, launches)
-  const commands = new PaseoCommands(runtime, agent, usable, launches)
+  const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
   const notes = new CallNotes(agent)
-  const sessions = new PaseoSessions(runtime, instance, agent, account, settings, launches)
+  const sessions = new PaseoSessions(runtime, instance, agent, account, settings, { launches, report })
+  const history = new PaseoHistory(runtime, agent)
   const tasks = new PaseoTasks(runtime, instance, agent, options)
   const timeline = new PaseoTimeline(runtime, instance, agent, {
     limits: options, options: settings, commands, notes, launches, tasks, report,
@@ -67,12 +69,16 @@ export function agentProvider(
       followTask: (native, task, _from, signal) => tasks.follow(native, task, signal),
       stopTask: (native, task, signal) => tasks.stop(native, task, signal),
       archiveTask: (native, task, signal) => tasks.archive(native, task, signal),
+      ...(agent.rewinds ? { rewind: (native, input, signal) => sessions.rewind(native, input, signal) } : {}),
+      ...(agent.takesDirectories ? { addDirectory: (native, path, signal) => settings.addDirectory(native, path, signal) } : {}),
       promote: (native, id, how, signal) => sessions.promote(native, id, how, signal),
     },
     catalog: (query, signal) => catalog.follow(query, signal),
     refresh: (query, signal) => catalog.refresh(query, signal),
     options: (query, signal) => settings.draft(query, signal),
     commands: (query, signal) => commands.draft(query, signal),
+    ...(agent.importsSessions ? { importable: (query, signal) => history.importable(query, signal) } : {}),
+    ...(agent.reportsLimits ? { limits: (query, signal) => history.limits(query, signal) } : {}),
     sessions: signal => sessions.follow(signal),
     ...(agent.inspectDirectory ? { inspectDirectory: agent.inspectDirectory.bind(agent) } : {}),
     create: (request, signal) => sessions.create(request, signal),
