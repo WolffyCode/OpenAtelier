@@ -7,7 +7,6 @@
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceFileText } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { textFace } from '../src/client/face.ts'
@@ -388,8 +387,7 @@ describe('textFace', () => {
 
   it.each([PATH, ABSOLUTE_PATH, 'C:/w/notes.md', '//host/share/notes.md'])('uses the addressed Session for %s in both reading modes', async (path) => {
     const first = bench()
-    const secondSession = 'second-caller-session' as SessionId
-    const second = bench(secondSession)
+    const second = bench()
     const address = sessionFileAddress(SESSION, path)
     const firstFile = hostFileOf(address)
     const secondFile = hostFileOf(address)

@@ -166,8 +166,9 @@ export function harness(
   const renderSlot: TextPreviewProps['renderSlot'] = (key: string, owner: unknown, opts?: { hookContext?: unknown }) =>
     key === 'sidebar.right.tab.document'
       ? createElement(TextBody, {
-        ...owner as object, useTabInfo: opts?.hookContext, sessionId: SESSION, useResource,
-      } as DocumentPreviewProps)
+        ...owner as DocumentPreviewProps, useTabInfo: opts?.hookContext as DocumentPreviewProps['useTabInfo'],
+        useResource: useResource as DocumentPreviewProps['useResource'],
+      })
       : key === 'sidebar.right.tab.document.action' ? null : createElement('div', {
         'data-slot': key,
         'data-slot-path': (owner as { absolutePath: string }).absolutePath,

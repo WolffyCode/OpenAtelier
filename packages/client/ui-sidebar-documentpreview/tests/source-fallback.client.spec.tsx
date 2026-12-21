@@ -6,7 +6,6 @@ import { SlotTestRuntime } from '@deepseek-ai/dsh-client-test-runtime'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SyncedConfigRef } from '@deepseek-ai/dsh-client-config/types'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { apply as applyCode } from '../src/client/code/index.ts'
 import { apply } from '../src/client/source/index.ts'
@@ -41,10 +40,6 @@ it('renders the default Code body when the editor fails', async () => {
   const newFilePreview: SyncedConfigRef<boolean | undefined> = {
     get: () => synced.getSnapshot(), getSnapshot: () => synced.getSnapshot(), subscribe: listener => synced.subscribe(listener),
   }
-  const sessionId = 'fallback' as SessionId
-  await rt.sessions.add({ id: sessionId })
-  const reference = rt.sessions.retainFor(rt.ctx, sessionId)
-  await reference.ready
   await rt.mount({ inject: ['slots', 'locale', 'documentPreviews'], apply: applyCode })
   await rt.mount({
     inject: ['slots', 'locale', 'documentPreviews', 'configForms'],
@@ -52,15 +47,15 @@ it('renders the default Code body when the editor fails', async () => {
   })
   const text = 'const answer = 42'
   await rt.root.declare({
-    [SLOT]: { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
-  }, ({ renderSlot, SessionProvider }) => (
-    <SessionProvider session={reference}>
+    [SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
+  }, ({ renderSlot }) => (
+    <>
       {renderSlot(SLOT, {
-        resourceAddress: sessionFileAddress(sessionId, 'source.ts'),
+        resourceAddress: sessionFileAddress('fallback', 'source.ts'),
         content: { kind: 'text', text, pages: [{ offset: 1, text, lines: 1 }], eof: true },
         wrap: false, scrollportRef: vi.fn(), addResource: vi.fn(), setResources: vi.fn(),
       }, { entryKey: CODE_ID, hookContext: vi.fn() })}
-    </SessionProvider>
+    </>
   ))
   const slot = rt.renderRoot()
   await act(async () => {})

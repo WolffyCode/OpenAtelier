@@ -8,7 +8,6 @@ import { DeveloperToolsPreference } from '@deepseek-ai/dsh-client-ui-settings/sr
 import type { DeveloperToolsSettings } from '@deepseek-ai/dsh-client-ui-settings/src/developer-tools-settings.ts'
 import type { Resources, ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { WorkspaceFileStat } from '@deepseek-ai/dsh-api-workspace-files/types'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { TextPreview } from '../src/client/TextPreview.tsx'
 import type { DocumentBodyOwner } from '../src/client/document/contract.ts'
 import { textFace } from '../src/client/face.ts'
@@ -49,7 +48,7 @@ function props(text = '<p>hello</p>'): HtmlBodyProps {
     resourceAddress: 'dsh-resource://file/session/html/index.html',
     content: { kind: 'bytes', data: utf8(text) },
     wrap: false,
-    sessionId: 'html' as SessionId,
+    scrollportRef: vi.fn(),
     useTabInfo: () => ({ tab: { id: TAB_ID, signal } }),
     readRelated: vi.fn(),
     addResource: vi.fn(),

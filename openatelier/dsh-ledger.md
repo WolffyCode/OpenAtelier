@@ -992,6 +992,13 @@
 | 0321-D1145 | `scripts/gen-cordis-catalog.ts` | 客户端服务 ctx.files、ctx.editor 写进不投影的服务表，文档归各自的包 README |
 | 0321-D1145 | `tsconfig.base.json` | 目录树、文件两个包和画布 tab-sessions、use-observed 两个入口的源码路径映射 |
 | 0321-D1145 | `tsconfig.client.json` | 目录树、文件两个包登记进客户端类型检查 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/src/client/SummaryPreview.tsx` | 压缩摘要页签只声明自己用到的入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/face.client.spec.ts` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/fixtures.client.ts` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/html-body.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/image-body.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/source-fallback.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
 
 ## 定制
 

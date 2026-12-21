@@ -16,6 +16,7 @@ import type { FileNavigatorInput } from '@deepseek-ai/dsh-client-ui-sidebar-file
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TextPreview } from '../src/client/TextPreview.tsx'
+import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { TextPreviewProps } from '../src/client/TextPreview.tsx'
 import { CodeBody } from '../src/client/code/CodeBody.tsx'
 import { SourceBody } from '../src/client/source/SourceBody.tsx'
@@ -824,7 +825,7 @@ describe('TextPreview — header controls', () => {
 
 it('binds the path menu it is given to the shown path and requested line, in every state', async () => {
   const h = harness({ 1: page(1, ['first'], true) })
-  const pathTrigger = vi.fn(() => ({ 'data-path-menu': '' }))
+  const pathTrigger = vi.fn(() => ({ 'data-path-menu': '' }) as ContextMenuTriggerProps)
   const withMenu = (props: TextPreviewProps): TextPreviewProps => ({ ...props, sidebar: { ...props.sidebar!, pathTrigger } })
   const view = render(<TextPreview {...withMenu(h.props({ revision: 1, params: { line: 1 } }))} />)
   await settle()
