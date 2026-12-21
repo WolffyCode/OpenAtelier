@@ -221,7 +221,11 @@ export class PendingApproval {
     }, 'pending approval settlement failed')
   }
 
-  /** The decision with what came with it, once {@link result} resolved to it. */
+  /**
+   * Add to a decision what the user gave with it.
+   * @param decision - what {@link result} resolved to.
+   * @returns the decision with the chosen way and the note.
+   */
   answerOf(decision: ApprovalDecision): ApprovalAnswer {
     return { decision, ...this.#more }
   }

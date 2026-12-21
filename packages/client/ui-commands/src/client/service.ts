@@ -451,7 +451,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     if (!result.ok) {
       // A Session source words its refusals for the user.
       const isWorded = result.error.code === 'session/source-refused'
-      throw new Error(isWorded ? result.error.message : `command.execute failed: ${result.error.code}: ${result.error.message}`)
+      throw /* plain-error: The composer shows the message and reads no code. */ new Error(isWorded ? result.error.message : `command.execute failed: ${result.error.code}: ${result.error.message}`)
     }
     if (result.value === undefined) return { kind: 'error', text: `unknown or malformed command: ${line}` }
     this.notifyExecuted(session.sessionId, submittedCommandName(line), result.value.result)

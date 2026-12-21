@@ -1469,6 +1469,11 @@
 | 0311-D103 | `packages/client/ui-approval/README.md` | 说明放大文档和收起的说明框 |
 | 0311-D103 | `packages/client/ui-approval/README.zh.md` | 说明放大文档和收起的说明框 |
 | 0311-D103 | `packages/client/ui-approval/README.i18n.yaml` | 同步放大文档说明的翻译记录 |
+| 0311-D104 | `docs/subsystems/commands.md` | 写上命令的别名和可省的输入 |
+| 0311-D104 | `docs/subsystems/commands.zh.md` | 写上命令的别名和可省的输入 |
+| 0311-D104 | `packages/client/ui-commands/src/client/service.ts` | 注明报错只给人看，不带错误码 |
+| 0311-D104 | `packages/client/ui-approval/src/client/contract/slots.ts` | 补 answerOf 的参数和返回说明 |
+| 0311-D104 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 两位数的列表序号不被切掉 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

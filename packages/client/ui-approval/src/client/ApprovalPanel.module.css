@@ -170,6 +170,10 @@
 }
 
 /* A document is read whole by scrolling it, with the ways to go on in sight below. */
+/* The inset leaves room for the numbers of a long list. */
+.document,
+.wholeDocument { padding-left: 8px; }
+
 .document {
   flex: 0 1 auto;
   min-height: 56px;
@@ -237,7 +241,9 @@
   cursor: text;
 }
 
-.noteHint:hover:not(:disabled) { color: var(--dsw-alias-label-secondary); }
+@media (hover: hover) {
+  .noteHint:hover:not(:disabled) { color: var(--dsw-alias-label-secondary); }
+}
 
 .note {
   flex: none;
