@@ -106,3 +106,83 @@ it('forgets the tree when its owner ends it', async () => {
   await act(async () => { await Promise.resolve() })
   expect(h.instance.getSnapshot().byPane[PANE]).toBeUndefined()
 })
+
+/** A browser that hands its controls out. */
+function openWithControls(given: Partial<Parameters<typeof mountBrowser>[0]> = {}) {
+  const drawn: { controls?: FileBrowserControls } = {}
+  const h = mountBrowser({ directory: ROOT, header: (controls) => { drawn.controls = controls; return null }, onOpen: vi.fn(), ...given })
+  const button = (path: string) => h.view.container.querySelector<HTMLElement>(`[data-files-path="${path}"] button`)
+  return { ...h, row: (path: string): HTMLElement => button(path)!, button, controls: (): FileBrowserControls => drawn.controls! }
+}
+
+it('draws the owner\'s field over the entry being named, or in a new row of the directory', async () => {
+  const h = openWithControls()
+  await list(h)
+  const naming = () => h.view.container.querySelector('[data-files-naming]')
+  const field = <input aria-label="name" />
+  h.given.naming = { type: 'rename', path: `${ROOT}/README.md`, field }
+  h.rerender()
+  expect(naming()?.querySelector('input')).not.toBeNull()
+  expect(h.button(`${ROOT}/README.md`)).toBeNull()
+  h.given.naming = { type: 'create', path: ROOT, field }
+  h.rerender()
+  expect(naming()?.nextElementSibling?.getAttribute('data-files-path')).toBe(`${ROOT}/src`)
+  expect(h.button(`${ROOT}/README.md`)).not.toBeNull()
+  h.given.naming = undefined
+  h.rerender()
+  expect(naming()).toBeNull()
+})
+
+it('gives an entry another name on Enter where the owner does that, and presses it elsewhere', async () => {
+  const onRename = vi.fn()
+  const h = openWithControls({ onRename })
+  await list(h)
+  const row = h.row(`${ROOT}/README.md`)
+  act(() => { row.focus() })
+  expect(fireEvent.keyDown(row, { key: 'Enter' })).toBe(false)
+  expect(onRename).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ path: `${ROOT}/README.md`, name: 'README.md', type: 'file' }))
+  h.given.onRename = undefined
+  h.rerender()
+  expect(fireEvent.keyDown(row, { key: 'Enter' })).toBe(true)
+  expect(onRename).toHaveBeenCalledOnce()
+})
+
+it('subdues the entries the owner names', async () => {
+  const h = openWithControls()
+  await list(h)
+  const plain = h.row(`${ROOT}/README.md`).className
+  h.given.dimmed = new Set([`${ROOT}/README.md`])
+  h.rerender()
+  expect(h.row(`${ROOT}/README.md`).className).not.toBe(plain)
+  h.given.dimmed = undefined
+  h.rerender()
+  expect(h.row(`${ROOT}/README.md`).className).toBe(plain)
+})
+
+it('selects what the owner asks for once it is listed, and tells what a directory holds', async () => {
+  const h = openWithControls()
+  await list(h)
+  expect(h.controls().listedIn(ROOT)?.map(entry => entry.name)).toEqual(['src', 'README.md'])
+  expect(h.controls().listedIn(`${ROOT}/src`)).toBeUndefined()
+  act(() => { h.controls().openDirectory(`${ROOT}/src`) })
+  act(() => { h.controls().select([`${ROOT}/src/a.ts`], true) })
+  await list(h, `${ROOT}/src`, SRC)
+  await vi.waitFor(() => { expect(document.activeElement).toBe(h.row(`${ROOT}/src/a.ts`)) })
+  expect(h.controls().selected().map(entry => entry.path)).toEqual([`${ROOT}/src/a.ts`])
+  // One that is open stays open, and the root always is.
+  act(() => { h.controls().openDirectory(`${ROOT}/src`); h.controls().openDirectory(ROOT) })
+  expect(h.row(`${ROOT}/src`).getAttribute('aria-expanded')).toBe('true')
+})
+
+it('shows the tree again when the owner ends the search', async () => {
+  const h = openWithControls()
+  await list(h)
+  h.searches.answerWith(answer(['src/a.ts']))
+  act(() => { h.controls().toggleSearch() })
+  fireEvent.change(h.view.getByRole('searchbox'), { target: { value: 'a.ts' } })
+  await act(searchesSettled)
+  expect(h.button(`${ROOT}/README.md`)).toBeNull()
+  act(() => { h.controls().endSearch() })
+  expect(h.view.queryByRole('searchbox')).toBeNull()
+  expect(h.button(`${ROOT}/README.md`)).not.toBeNull()
+})

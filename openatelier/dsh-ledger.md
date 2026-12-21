@@ -1178,7 +1178,41 @@
 | 0321-D1209 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 按键打开选中的几个文件时一次交给调用方 |
 | 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
 | 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
+| 0321-D1211 | `tsconfig.base.json` | 组件的 types 入口的源码路径映射 |
+| 0321-D1211 | `tsconfig.client.json` | 组件拆成前后两半 |
+| 0321-D1211 | `tsconfig.host.json` | 组件的后端半边登记进主机类型检查 |
+| 0321-D1211 | `scripts/gen-doc-graphs.ts` | 写文件服务登记进服务图 |
 | 0321-D1390 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 细线半像素，焦点圈用共用色，选中行的悬停样式只给能悬停的设备 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/face.ts` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/store.ts` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 文件树加改名和新建的名字行、变暗的项、由拥有者选中并滚到、展开指定文件夹、结束搜索；不传时和原来一样 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 名字行、回车改名、变暗、选中和展开的用例 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 名字行、回车改名、变暗、选中和展开的用例 |
+| 0321-D1213 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 名字行、回车改名、变暗、选中和展开的用例 |
+| 0321-D1216 | `scripts/gen-cordis-catalog.ts` | 写文件服务登记进服务目录 |
+| 0321-D1216 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 文件树的名字行、变暗、控制项写进说明 |
+| 0321-D1216 | `packages/client/ui-sidebar-files/README.md` | 文件树的名字行、变暗、控制项写进说明 |
+| 0321-D1216 | `packages/client/ui-sidebar-files/README.zh.md` | 文件树的名字行、变暗、控制项写进说明 |
+| 0321-D1216 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 去掉嵌套的三元，行为不变 |
+| 0321-D1217 | `docs/capability-seams.i18n.yaml` | 写文件服务进关系图 |
+| 0321-D1217 | `docs/capability-seams.md` | 写文件服务进关系图 |
+| 0321-D1217 | `docs/capability-seams.zh.md` | 写文件服务进关系图 |
+| 0321-D1217 | `docs/subsystems/workspace.md` | 写文件服务进工作区这一页 |
+| 0321-D1217 | `docs/subsystems/workspace.zh.md` | 写文件服务进工作区这一页 |
+| 0321-D1219 | `docs/subsystems/workspace.md` | 写文件服务的说明重新生成 |
+| 0321-D1219 | `docs/subsystems/workspace.zh.md` | 写文件服务的说明重新生成 |
+| 0321-D1221 | `packages/fs/fs-local/src/directory-watch.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
+| 0321-D1221 | `packages/fs/fs-local/src/directory.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
+| 0321-D1221 | `packages/fs/fs-local/src/index.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
+| 0321-D1221 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
+| 0321-D1221 | `packages/client/ui-sidebar-files/src/client/directory-node.ts` | 读名单期间新打开的文件夹，不按这份旧名单关掉 |
+| 0321-D1221 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 读名单期间新打开的文件夹，不按这份旧名单关掉 |
 
 ## 定制
 
@@ -2196,12 +2230,21 @@
 | 0311-P93 | `pnpm-lock.yaml` | 本地 CLI 对话包的工具依赖改为开发依赖 |
 | 0311-D95 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 gen-cordis-inspect-catalog 生成：会话来源、草稿发送者、批准和提问服务 |
 | 0311-D95 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示行和送达提示条 |
+| 0321-D1212 | `pnpm-lock.yaml` | 目录树组件的后端依赖锁 |
+| 0321-D1215 | `pnpm-lock.yaml` | 目录树组件的后端用写锁认中断的拷贝 |
+| 0321-D1218 | `docs/config-catalog.md` | 写文件服务进目录 |
+| 0321-D1218 | `docs/config-catalog.zh.md` | 写文件服务进目录 |
+| 0321-D1218 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 写文件服务进目录 |
+| 0321-D1218 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务进目录 |
+| 0321-D1218 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 写文件服务进目录 |
+| 0321-D1218 | `pnpm-lock.yaml` | 目录树组件的 zod 归到依赖 |
 | 0311-D102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示条改名 |
 | 0311-D102 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-api 生成：命令别名和可省的输入 |
 | 0311-P95 | `pnpm-lock.yaml` | 本地 CLI 对话包用到的 Agent 类型和会话状态表 |
 | 0311-P100 | `pnpm-lock.yaml` | chat-agent-sessions 加 dsh-attachment 依赖 |
 | 0311-P101 | `pnpm-lock.yaml` | chat-agent-sessions 加设置、工作区界面的依赖 |
 | 0311-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：别处的会话、输入框、批准卡的说明变了 |
+| 0321-D1220 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的说明重新生成 |
 
 ## 迁走
 

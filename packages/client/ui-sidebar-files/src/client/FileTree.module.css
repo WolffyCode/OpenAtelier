@@ -239,6 +239,11 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+/* An entry its caller wants subdued, icon and all, such as one that was cut. */
+.dimmed {
+  opacity: 0.5;
+}
+
 /* Neither an openable file nor a directory: shown so the directory is
    reported whole, greyed so nobody tries to open it. */
 .other {

@@ -240,12 +240,12 @@ function browserProbePatch(home: string): string {
   }))
   writeFileSync(join(root, 'index.js'), 'export function apply() {}')
   writeFileSync(join(root, 'client.js'), BROWSER_PROBE_CLIENT)
-  const layers = JSON.parse(readFileSync(probeOverlay(home, false), 'utf8')) as { readonly insert: readonly InsertedPlugin[] }[]
+  const layers = JSON.parse(readFileSync(probeOverlay(home, false), 'utf8')) as { readonly insert?: readonly InsertedPlugin[] }[]
   const canvasLayer = layers[0]
-  if (canvasLayer === undefined) throw new Error('the canvas probe patch inserts nothing')
+  if (canvasLayer?.insert === undefined) throw new Error('the canvas probe patch inserts nothing')
   const plugins = [...canvasLayer.insert, { id: BROWSER_PROBE_ID, name: join(root, 'index.js') }]
   const patch = join(root, 'probe.yml')
-  writeFileSync(patch, JSON.stringify([{ insert: plugins }]))
+  writeFileSync(patch, JSON.stringify([{ insert: plugins }, ...layers.slice(1)]))
   return patch
 }
 

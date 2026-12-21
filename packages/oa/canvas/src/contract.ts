@@ -168,6 +168,8 @@ export interface CanvasTabMenuItem {
   readonly icon?: IconName
   /** The shortcut command whose keys the row shows; display only, picking the row runs `run`. */
   readonly commandId?: ShortcutCommandId
+  /** Plain words on its right, such as a key that is no command's. */
+  readonly note?: string
   /** True while it can run; a localized reason greys it and is written on its right (卡片实现规格 9.1). */
   readonly enabled?: () => true | string
   readonly separatorBefore?: boolean
@@ -209,6 +211,11 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
    */
   readonly mergeSame?: (present: CanvasComponentStateMap[K], incoming: CanvasComponentStateMap[K]) => CanvasComponentStateMap[K] | undefined
   readonly title?: (ref: ComponentRef<K>) => HostObservable<string>
+  /**
+   * The file a tab shows, for a kind whose tabs are files: the icon of its type stands for the tab in place of the
+   * kind's drawing, so that tabs of one kind are told apart as the file tree tells their files apart.
+   */
+  readonly iconFile?: (state: CanvasComponentStateMap[K]) => string
   /** Where the kind sits in a grid, smallest first (default 1000; equal ones by name). */
   readonly order?: number
   /** The registered shortcut that opens a card of this kind, if any. */

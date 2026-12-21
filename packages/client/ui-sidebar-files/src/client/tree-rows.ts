@@ -39,8 +39,20 @@ export interface NoteRow {
   readonly text?: string | undefined
 }
 
+/** Where an entry is being named: its own row while it gets another name, or the first of a directory for a new one. */
+export type TreeNaming =
+  | { readonly type: 'rename'; readonly key: string }
+  | { readonly type: 'create'; readonly level: string }
+
+/** The row an entry is being named in; the caller draws the field. */
+export interface NamingRow {
+  readonly type: 'naming'
+  readonly key: string
+  readonly depth: number
+}
+
 /** One row of the tree. */
-export type TreeRow = EntryRow | NoteRow
+export type TreeRow = EntryRow | NoteRow | NamingRow
 
 /** What the rows are made from. */
 export interface TreeRowsInput {
@@ -160,6 +172,25 @@ function positionsFor(
 export function lastRowUpTo(rows: readonly TreeRow[], before: number, depth: number): number {
   for (let at = before - 1; at >= 0; at -= 1) if ((rows[at]?.depth ?? 0) <= depth) return at
   return -1
+}
+
+const NAMING_KEY = '\0naming'
+
+/**
+ * The rows with the one an entry is being named in.
+ * @param rows - the tree's rows.
+ * @param naming - what is being named.
+ * @param root - the root's key.
+ * @returns the rows with the naming row; the same ones while its place is not drawn.
+ */
+export function withNaming(rows: readonly TreeRow[], naming: TreeNaming, root: string): readonly TreeRow[] {
+  if (naming.type === 'create' && naming.level === root) return [{ type: 'naming', key: NAMING_KEY, depth: 0 }, ...rows]
+  const key = naming.type === 'rename' ? naming.key : naming.level
+  const at = rows.findIndex(row => row.type === 'entry' && row.run.some(entry => entry.path === key))
+  const row = rows[at]
+  if (row === undefined) return rows
+  if (naming.type === 'rename') return rows.with(at, { type: 'naming', key: NAMING_KEY, depth: row.depth })
+  return rows.toSpliced(at + 1, 0, { type: 'naming', key: NAMING_KEY, depth: row.depth + 1 })
 }
 
 /** Makes the rows of one tree, keeping what it made between calls. */

@@ -9,11 +9,11 @@
  */
 import { useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { DrawnCard } from '../canvas-model.ts'
 import type { CardContext } from './CardContent.tsx'
 import { StatusMark, useCardStatus } from './CardStatus.tsx'
+import { TabDrawing } from './KindGlyph.tsx'
 import css from './SummaryFace.module.css'
 import { useObserved } from './use-observed.ts'
 
@@ -49,6 +49,7 @@ export function SummaryFace({ card, tier, isFocused, context, gestures }: {
   const shown = card.tabs.find(tab => tab.kind === 'component' ? tab.record.id === card.selected : tab.placeholder.id === card.selected)
   const kind = shown?.kind === 'component' ? shown.record.kind : shown?.placeholder.type.kind
   const type = kind === undefined ? undefined : stage.registry.effective(kind)
+  const file = shown?.kind === 'component' ? type?.iconFileOf(shown.record.state) : undefined
   // The card's name follows its shown tab's title (a Session renamed while the card is far away).
   const shownId = shown?.kind === 'component' ? shown.record.id : undefined
   const titleSource = useMemo(() => (shownId === undefined ? undefined : stage.model.titleOf(shownId)) ?? NO_TITLE, [stage, shownId])
@@ -89,7 +90,7 @@ export function SummaryFace({ card, tier, isFocused, context, gestures }: {
     {tier === 'summary' && <>
       <div className={css.title}>
         <span className={css.icon} style={{ color: kindColor }}>
-          <Icon name={type?.glyph ?? 'status/warning'} size={TITLE_ICON_SIZE} />
+          <TabDrawing type={type} file={file} size={TITLE_ICON_SIZE} />
           <StatusMark status={status} t={context.t} isAtIcon />
         </span>
         <span className={css.name} data-oa-summary-name=''>{name}</span>
