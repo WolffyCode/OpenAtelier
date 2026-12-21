@@ -93,6 +93,7 @@
       - '@openatelier/component-editor'
       - '@openatelier/component-files'
       - '@openatelier/component-terminal'
+      - '@openatelier/chat-agent-sessions'
       - '@openatelier/chat-content-embedded'
       - '@openatelier/dsh-open-bridge'
       - '@openatelier/search'
@@ -118,6 +119,8 @@
       name: '@openatelier/component-files'
     - id: oa-component-terminal
       name: '@openatelier/component-terminal'
+    - id: oa-chat-agent-sessions
+      name: '@openatelier/chat-agent-sessions'
     - id: oa-chat-content-embedded
       name: '@openatelier/chat-content-embedded'
     - id: oa-dsh-open-bridge
