@@ -58,6 +58,15 @@ function overlay(home: string, scripted: boolean) {
             {userInitiated:true,inNewCard:true}).then(result=>result.status),
           openSession:session=>ctx.canvas.open({scene:'${CHAT_SCENES.conversation}',target:{target:{type:'session',session}}},
             {userInitiated:true}).then(result=>result.status),
+          registerBarFixtures:count=>{
+            for(let i=0;i<count;i++){
+              const id='fixture.bar.'+i
+              slots.inject('oa.shell.bar.button',()=>slots.register(
+                {name:'oa.shell.bar.button',id,label:()=>id,order:i},
+                ()=>require('react').createElement('button',{'aria-label':id,'data-oa-bar-icon-button':''},i)
+              ))
+            }
+          },
           hostLink:()=>ctx.hostStatus.local.status.getSnapshot().state,
           canvases:()=>({current:ctx.canvases.current.getSnapshot(),list:ctx.canvases.list.getSnapshot(),trash:ctx.canvases.trash.getSnapshot(),
             menu:ctx.canvases.menu.getSnapshot()??null,removal:ctx.canvases.removal.getSnapshot()??null}),
@@ -170,6 +179,7 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   openAgain(session: string): Promise<string>
   /** Open a Session as the user does from a link, in no new card: several cards showing it ask which (S9, A2). */
   openSession(session: string): Promise<string>
+  registerBarFixtures(count: number): void
   hostLink(): string
   canvases(): CanvasListProbe
   /** A card's name as the card head, the menus and the link panel write it (卡片实现规格 8.1). */
