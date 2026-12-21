@@ -1009,6 +1009,11 @@
 | 0321-D1148 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 概述压到 100 词以内 |
 | 0321-D1149 | `packages/api/terminal-controller/package.json` | 运行时要用会话包的目录归属函数，从开发依赖改成正式依赖 |
 | 0321-D1149 | `packages/api/workspace-files/package.json` | 运行时要用会话包的目录归属函数，从开发依赖改成正式依赖 |
+| 0321-D1150 | `packages/client/ui-chat/src/client/chat/compaction-preview.ts` | 压缩行能不能点改看有没有登记 compaction-summary 页签，不看文件预览服务在不在：画布启用了预览但没有摘要页签，原来点了打不开 |
+| 0321-D1150 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 压缩行跟着摘要页签登记走的用例，加一条有预览、没登记摘要页签时不可点 |
+| 0321-D1150 | `packages/client/ui-chat/README.md` | 压缩行什么时候禁用，照新的判断写 |
+| 0321-D1150 | `packages/client/ui-chat/README.zh.md` | 压缩行什么时候禁用，照新的判断写 |
+| 0321-D1150 | `packages/client/ui-chat/README.i18n.yaml` | 压缩行什么时候禁用，照新的判断写 |
 
 ## 定制
 

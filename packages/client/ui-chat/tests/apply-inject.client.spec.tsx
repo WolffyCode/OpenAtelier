@@ -82,9 +82,13 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
     openTab: vi.fn<(kind: string, options?: unknown) => void>(),
   }
   runtime.ctx.provide('sidebarRight', sidebarRight as never)
+  const summaryTabs = createSnapshotStore(false)
   const sidebarRightTabs = {
-    get: vi.fn<(kind: string) => object | undefined>(() => browserAvailable.getSnapshot() ? {} : undefined),
-    subscribe: (listener: () => void) => browserAvailable.subscribe(listener),
+    get: vi.fn<(kind: string) => object | undefined>(kind => (kind === 'compaction-summary' ? summaryTabs : browserAvailable).getSnapshot() ? {} : undefined),
+    subscribe: (listener: () => void) => {
+      const releases = [browserAvailable.subscribe(listener), summaryTabs.subscribe(listener)]
+      return () => { for (const release of releases) release() }
+    },
     register: vi.fn(() => () => {}),
   }
   if (withBrowserRegistry) runtime.ctx.provide('sidebarRightTabs', sidebarRightTabs as never)
@@ -167,7 +171,7 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
       const preference: object = row.inject!()
       return preference as LinkOpeningRowInjected
     },
-    events, runtime, chat, chatSettings, browserAvailable,
+    events, runtime, chat, chatSettings, browserAvailable, summaryTabs,
     layout, open, sidebarRight, sidebarRightTabs, session, chatViewApi, chatFlowApi, rootReference, openSession,
   }
 }
@@ -488,14 +492,14 @@ describe('Chat inject API', () => {
     }
   })
 
-  it('opens recorded summaries by Session and stops pending reads when the viewer unloads', async () => {
+  it('opens recorded summaries by Session and stops pending reads when the summary tab type goes', async () => {
     const b = await bench()
     try {
       const row = b.compactionRow('manual-compaction')
       const signal = new AbortController().signal
       expect(await row.openCompaction(42, signal)).toBeNull()
       expect(b.events).not.toHaveBeenCalled()
-      const viewer = await b.runtime.mount({ apply(ctx) { ctx.provide('documentPreviews', {} as never) } })
+      b.summaryTabs.set(true)
       await vi.waitFor(() => { expect(row.hooks.compactionPreview.getSnapshot()).toBe(true) })
       const surfaces = b.runtime.ctx.uiSession.surfaces
       const commandInstance = createSnapshotStore<string | undefined>('a')
@@ -520,8 +524,8 @@ describe('Chat inject API', () => {
       expect(b.events).toHaveBeenLastCalledWith({ address: { kind: 'subagent', ...child }, throughSeq: 42, maxMessages: 1 }, expect.any(AbortSignal))
       expect(b.sidebarRight.openContent.mock.calls[0]![2]?.key).not.toBe(b.sidebarRight.openContent.mock.calls[1]![2]?.key)
       b.events.mockImplementationOnce(async (_query, active) => {
-        await viewer.dispose()
-        expect(active?.aborted).toBe(true)
+        b.summaryTabs.set(false)
+        await vi.waitFor(() => { expect(active?.aborted).toBe(true) })
         throw new Error('cancelled')
       })
       expect(await row.openCompaction(42, signal)).toBeNull()
@@ -530,12 +534,26 @@ describe('Chat inject API', () => {
     } finally { await b.runtime.dispose() }
   })
 
+  it('keeps rows closed while previews are there and no summary tab type is, and with no registry at all', async () => {
+    for (const withRegistry of [true, false]) {
+      const b = await bench(undefined, withRegistry)
+      try {
+        await b.runtime.mount({ apply(ctx) { ctx.provide('documentPreviews', {} as never) } })
+        const row = b.compactionRow('compaction')
+        expect(row.hooks.compactionPreview.getSnapshot()).toBe(false)
+        expect(await row.openCompaction(42, new AbortController().signal)).toBeNull()
+        expect(b.events).not.toHaveBeenCalled()
+        expect(b.sidebarRight.openContent).not.toHaveBeenCalled()
+      } finally { await b.runtime.dispose() }
+    }
+  })
+
   it('reports unreadable summaries and keeps cancelled reads out of the sidebar', async () => {
     const b = await bench()
     try {
       const row = b.compactionRow('compaction')
       const signal = new AbortController().signal
-      await b.runtime.mount({ apply(ctx) { ctx.provide('documentPreviews', {} as never) } })
+      b.summaryTabs.set(true)
       await vi.waitFor(() => { expect(row.hooks.compactionPreview.getSnapshot()).toBe(true) })
       const event = { seq: 42, time: 0, type: 'compaction/summary', data: { summary: [{ type: 'text', text: 'summary' }] } }
       const records: SessionWireEvent[] = [{ ...event, seq: 41 }, { ...event, type: 'other' },
