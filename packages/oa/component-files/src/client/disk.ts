@@ -6,7 +6,9 @@
 import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@openatelier/component-files/remote'
-import type { CreateRequest, FileChangeErrorCode, FileChangeErrorDetails, MarkedPlace, TransferRequest, TreePlace } from '../types.ts'
+import type {
+  CreateRequest, FileChangeErrorCode, FileChangeErrorDetails, FolderContents, MarkedPlace, PictureRequest, TransferRequest, TreePlace,
+} from '../types.ts'
 import type { Change } from './history.ts'
 
 /** The Host's side, as the application's connection gives it. */
@@ -22,6 +24,10 @@ export type Outcome<Value> = { readonly ok: true; readonly value: Value } | NotD
 export interface NotDone {
   readonly ok: false
   readonly code: ChangeFailure
+  /** What has the name that was taken. */
+  readonly occupant?: FileChangeErrorDetails['occupant']
+  /** What came for it. */
+  readonly source?: FileChangeErrorDetails['source']
   /** What happened all the same, and can be turned around. */
   readonly changes?: readonly Change[]
 }
@@ -102,11 +108,45 @@ export class Disk {
         return { ok: true, value: { at, changes: [...replaced, placed] } }
       }
     } catch (error) {
-      const { replaced } = (remoteErrorOf(error)?.details ?? {}) as Partial<FileChangeErrorDetails>
+      const { replaced, occupant, source } = (remoteErrorOf(error)?.details ?? {}) as Partial<FileChangeErrorDetails>
       const at = { root: request.folder.root, path: `${folder}${request.name}` }
-      return { ...failed(error), ...replaced === undefined ? {} : { changes: [{ type: 'trashed', at, receipt: replaced }] } }
+      return {
+        ...failed(error), ...occupant === undefined ? {} : { occupant }, ...source === undefined ? {} : { source },
+        ...replaced === undefined ? {} : { changes: [{ type: 'trashed', at, receipt: replaced }] },
+      }
     }
     return { ok: false, code: 'unreachable' }
+  }
+
+  /**
+   * What is in a folder.
+   * @param place - the folder.
+   * @returns the names in it.
+   */
+  contents(place: TreePlace): Promise<Outcome<FolderContents>> {
+    return this.ask(remote => remote.contents(place))
+  }
+
+  /**
+   * Write a picture into a new file.
+   * @param request - the picture, and where it goes.
+   * @returns where it is, and the change that brought it there.
+   */
+  async writePicture(request: PictureRequest): Promise<Outcome<Placed>> {
+    const result = await this.ask(remote => remote.writePicture(request))
+    if (!result.ok) return result
+    const { root, path } = request.folder
+    const at = { root, path: path === '' ? result.value.name : `${path}/${result.value.name}` }
+    return { ok: true, value: { at, changes: [{ type: 'added', at, mark: result.value.mark, isNew: true }] } }
+  }
+
+  /**
+   * Put items on the computer's clipboard for other programs.
+   * @param places - the items.
+   * @returns whether they are there; without it they can still be pasted in this window.
+   */
+  async offer(places: readonly TreePlace[]): Promise<boolean> {
+    return (await this.ask(remote => remote.offer(places))).ok
   }
 
   /**

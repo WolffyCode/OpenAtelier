@@ -33,7 +33,9 @@ it('refuses a share reader every change of a file tree', async () => {
     // The share does serve its reader, so a refusal below is about the endpoint.
     expect([decide('session/list', { kind: 'global' }), decide('session/page', shared)]).toEqual(['allow', 'allow'])
     const endpoints = Object.keys(remote.methods)
-    expect(endpoints.toSorted()).toEqual(['fileChanges/create', 'fileChanges/restore', 'fileChanges/transfer', 'fileChanges/trash'])
+    expect(endpoints.toSorted()).toEqual([
+      'contents', 'create', 'offer', 'restore', 'transfer', 'trash', 'writePicture',
+    ].map(name => `fileChanges/${name}`))
     for (const endpoint of endpoints) {
       expect([endpoint, decide(endpoint, { kind: 'global' }), decide(endpoint, shared)]).toEqual([endpoint, 'deny', 'deny'])
     }

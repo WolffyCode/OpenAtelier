@@ -11,11 +11,12 @@ const WORK = '/work/工作 目录'
 
 function setup() {
   const canvas = new TreeCanvas()
-  return { canvas, files: createFilesService(canvas) }
+  const onOpened = vi.fn<(directory: string) => void>()
+  return { canvas, onOpened, files: createFilesService(canvas, onOpened) }
 }
 
 it('opens empty in a new card, or at a directory, beside the focused card', async () => {
-  const { canvas, files } = setup()
+  const { canvas, files, onOpened } = setup()
   const empty = await files.open()
   if (empty.status === 'rejected') throw new Error('It opens')
   expect(files.getSnapshot(empty.tabId)).toEqual({ tabId: empty.tabId, directory: undefined })
@@ -23,6 +24,7 @@ it('opens empty in a new card, or at a directory, beside the focused card', asyn
   const second = await files.open({ directory: WORK })
   if (second.status === 'rejected') throw new Error('It opens')
   expect(second.cardId).not.toBe(empty.cardId)
+  expect(onOpened.mock.calls).toEqual([[WORK]])
   expect(files.getSnapshot(second.tabId)?.directory).toBe(WORK)
   expect(canvas.createCard).toHaveBeenLastCalledWith({
     first: { kind: FILES_KIND, mode: 'state', state: { directory: WORK } }, near: empty.cardId, userInitiated: true,

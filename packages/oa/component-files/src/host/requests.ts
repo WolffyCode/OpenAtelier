@@ -5,7 +5,8 @@
  */
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { z } from 'zod'
-import type { CreateRequest, MarkedPlace, OnTaken, TransferRequest, TrashReceipt } from '../types.ts'
+import type { CreateRequest, MarkedPlace, OnTaken, PictureRequest, TransferRequest, TrashReceipt, TreePlace } from '../types.ts'
+import { PICTURE_AT_MOST_BYTES } from '../picture-size.ts'
 
 const place = z.strictObject({ root: z.string(), path: z.string() })
 const markedPlace: z.ZodType<MarkedPlace> = place.extend({ expected: z.string().exactOptional() })
@@ -20,6 +21,14 @@ export const createRequest: z.ZodType<CreateRequest> = z.strictObject({ folder: 
 /** The form of a request to move or copy something. */
 export const transferRequest: z.ZodType<TransferRequest> = z.strictObject({
   mode: z.enum(['move', 'copy']), source: markedPlace, folder: place, name: z.string(), onTaken,
+})
+/** The form of a request about one folder. */
+export const placeRequest: z.ZodType<TreePlace> = place
+/** The form of a request to offer things to other programs. */
+export const offerRequest: z.ZodType<readonly TreePlace[]> = z.array(place)
+/** The form of a request to write a picture. */
+export const pictureRequest: z.ZodType<PictureRequest> = z.strictObject({
+  folder: place, name: z.string(), data: z.string().max(Math.ceil(PICTURE_AT_MOST_BYTES / 3) * 4),
 })
 /** The form of a request to throw things away. */
 export const trashRequest: z.ZodType<readonly MarkedPlace[]> = z.array(markedPlace)

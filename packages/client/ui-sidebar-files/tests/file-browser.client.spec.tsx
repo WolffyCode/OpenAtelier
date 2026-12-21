@@ -2,7 +2,7 @@
 /** The tree of a directory its owner names: its header, its mark, what opening does, and what is kept between drawings. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
-import type { FileBrowserControls } from '../src/client/FileBrowser.tsx'
+import type { FileBrowserControls, FileBrowserInput } from '../src/client/FileBrowser.tsx'
 import type { DirLevel } from '../src/client/store.ts'
 import { mountBrowser, PANE, ROOT } from './mount.client.tsx'
 import { answer, searchesSettled } from './search-fixture.client.ts'
@@ -185,4 +185,81 @@ it('shows the tree again when the owner ends the search', async () => {
   act(() => { h.controls().endSearch() })
   expect(h.view.queryByRole('searchbox')).toBeNull()
   expect(h.button(`${ROOT}/README.md`)).not.toBeNull()
+})
+
+it('draws a directory\'s color before its row and on the line of what is in it, and nothing on the others', async () => {
+  const h = openWithControls()
+  await list(h)
+  fireEvent.click(h.row(`${ROOT}/src`))
+  await list(h, `${ROOT}/src`, SRC)
+  const colored = () => [...h.view.container.querySelectorAll<HTMLElement>('[style*="--files-guide-color"]')]
+    .map(mark => [mark.closest('[data-files-path]')?.getAttribute('data-files-path'), mark.style.getPropertyValue('--files-guide-color')])
+  expect(colored()).toEqual([])
+  h.given.colors = new Map([[`${ROOT}/src`, 'green']])
+  h.rerender()
+  expect(colored()).toEqual([[`${ROOT}/src`, 'green'], [`${ROOT}/src/a.ts`, 'green']])
+})
+
+it('marks the directory something dragged would go into with what is in it, and lets rows be dragged', async () => {
+  const h = openWithControls({ isDraggable: true })
+  await list(h)
+  fireEvent.click(h.row(`${ROOT}/src`))
+  await list(h, `${ROOT}/src`, SRC)
+  const looks = () => ['src', 'src/a.ts', 'README.md'].map(name => h.row(`${ROOT}/${name}`).parentElement?.className)
+  const plain = looks()
+  expect(h.row(`${ROOT}/src`).parentElement?.draggable).toBe(true)
+  h.given.dropInto = `${ROOT}/src`
+  h.rerender()
+  const [folder, inside, beside] = looks()
+  expect([folder === plain[0], inside === plain[1], beside === plain[2]]).toEqual([false, false, true])
+  h.given.dropInto = undefined
+  h.rerender()
+  expect(looks()).toEqual(plain)
+})
+
+it('opens everything in a directory level by level, but for links and what the owner skips', async () => {
+  const onExpandAll = vi.fn()
+  const h = openWithControls({ onExpandAll })
+  await list(h)
+  fireEvent.click(h.row(`${ROOT}/src`), { altKey: true })
+  expect(onExpandAll).toHaveBeenCalledExactlyOnceWith(`${ROOT}/src`)
+  expect(h.row(`${ROOT}/src`).getAttribute('aria-expanded')).toBe('false')
+  let end: string | undefined
+  act(() => { void h.controls().expandAll(`${ROOT}/src`, (_path, name) => name === 'skipped', new AbortController().signal).then((how) => { end = how }) })
+  await list(h, `${ROOT}/src`, { entries: [
+    { name: 'lib', type: 'directory' }, { name: 'link', type: 'directory', link: { target: '..' } }, { name: 'skipped', type: 'directory' },
+  ] })
+  await list(h, `${ROOT}/src/lib`, SRC)
+  const open = [...h.view.container.querySelectorAll('[aria-expanded="true"]')]
+  expect(open.map(row => row.closest('[data-files-path]')?.getAttribute('data-files-path'))).toEqual([`${ROOT}/src`, `${ROOT}/src/lib`])
+  expect(end).toBe('whole')
+})
+
+const folders = (count: number) => Array.from({ length: count }, (_, index) => ({ name: `d${String(index).padStart(4, '0')}`, type: 'directory' as const }))
+
+it('opens no more of a directory once too many rows came, and leaves the rest closed', async () => {
+  const onPlace = vi.fn<NonNullable<FileBrowserInput['onPlace']>>()
+  const h = openWithControls({ onPlace })
+  await list(h)
+  let end: string | undefined
+  act(() => { void h.controls().expandAll(`${ROOT}/src`, () => false, new AbortController().signal).then((how) => { end = how }) })
+  await list(h, `${ROOT}/src`, { entries: folders(60) })
+  for (let at = 0; at < 50; at += 1) await list(h, `${ROOT}/src/d${String(at).padStart(4, '0')}`, { entries: folders(20) })
+  expect(end).toBe('cut')
+  const expanded = onPlace.mock.lastCall?.[0].expanded ?? []
+  expect([expanded.length, expanded.includes(`${ROOT}/src/d0049`), expanded.includes(`${ROOT}/src/d0050`)]).toEqual([51, true, false])
+  expect(h.controls().listedIn(`${ROOT}/src/d0050`)).toBeUndefined()
+})
+
+it('stops opening a directory when it is told to', async () => {
+  const h = openWithControls()
+  await list(h)
+  const stopping = new AbortController()
+  let end: string | undefined
+  act(() => { void h.controls().expandAll(`${ROOT}/src`, () => false, stopping.signal).then((how) => { end = how }) })
+  await act(async () => {
+    stopping.abort()
+    await Promise.resolve()
+  })
+  expect(end).toBe('stopped')
 })

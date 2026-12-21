@@ -8,6 +8,7 @@ import type * as FileSystem from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { noClipboard } from '../src/host/clipboard.ts'
 import { FileChanges } from '../src/host/file-changes.ts'
 import { folderTrash } from '../src/host/trash.ts'
 import type { TransferFrame, TransferRequest, TreePlace } from '../src/types.ts'
@@ -55,7 +56,7 @@ beforeEach(() => {
   mkdirSync(join(base, OTHER_DISK))
   writeFileSync(join(base, 'here', 'src', 'a'), 'a')
   failing.removal = ''
-  changes = new FileChanges({ protectedFolders: [], report: () => {}, moveToTrash: folderTrash(join(base, 'trash')) })
+  changes = new FileChanges({ putOnClipboard: noClipboard, protectedFolders: [], report: () => {}, moveToTrash: folderTrash(join(base, 'trash')) })
 })
 afterEach(() => { rmSync(base, { recursive: true, force: true }) })
 
