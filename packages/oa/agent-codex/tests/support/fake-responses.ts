@@ -1,6 +1,7 @@
 /**
  * A scripted OpenAI Responses endpoint on 127.0.0.1 for the real `codex` command. The newest user message picks the
- * script: `SAY <word>` thinks, then streams the word; `RUN <command>` asks to run the command outside the sandbox;
+ * script: `SAY <word>` thinks, then streams the word; `RUN <command>` asks to run the command outside the sandbox, and
+ * `EXEC <command>` runs it in the sandbox;
  * `PATCH <file> <file>` changes one existing file and adds another; `SEARCH <query>` searches the web; `ASK` asks one
  * question; `COUNT` streams slowly until it is stopped; `RECALL` answers with the word of the first `SAY`. After a
  * tool call it reports what the tool gave back. It costs nothing and reaches nothing outside this machine.
@@ -11,7 +12,8 @@ import { createServer, type ServerResponse } from 'node:http'
 /** What a request carried, as far as the run checks it. */
 export interface SeenRequest {
   readonly model: string
-  readonly authorized: boolean
+  /** The key it was sent with, when it is one of the endpoint's. */
+  readonly key: string | undefined
   readonly prompt: string
 }
 
@@ -109,6 +111,8 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
         type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'exec_command',
         arguments: JSON.stringify({ cmd: argument, sandbox_permissions: 'require_escalated', justification: 'Run it outside the sandbox?' }),
       }), delayMs: 0 }
+    case 'EXEC':
+      return { reply: reply.item({ type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'exec_command', arguments: JSON.stringify({ cmd: argument }) }), delayMs: 0 }
     case 'PATCH':
       return { reply: reply.item({ type: 'custom_tool_call', id: `ct_${id}`, call_id: `call_${id}`, name: 'apply_patch', input: patchOf(argument) }), delayMs: 0 }
     case 'SEARCH':
@@ -129,10 +133,10 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
   }
 }
 
-/** @param key The key the endpoint expects as a bearer token.
+/** @param keys The keys the endpoint takes as a bearer token.
  * @returns The endpoint's port, what it was asked, and how to close it.
  */
-export async function fakeResponses(key: string) {
+export async function fakeResponses(keys: readonly string[]) {
   const seen: SeenRequest[] = []
   let serial = 0
   const server = createServer((request, response) => {
@@ -145,7 +149,8 @@ export async function fakeResponses(key: string) {
       }
       const data = JSON.parse(body) as { model: string; input: Item[] }
       const users = data.input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
-      seen.push({ model: data.model, authorized: request.headers.authorization === `Bearer ${key}`, prompt: users.at(-1) ?? '' })
+      const key = keys.find(candidate => request.headers.authorization === `Bearer ${candidate}`)
+      seen.push({ model: data.model, key, prompt: users.at(-1) ?? '' })
       const { reply, delayMs } = replyTo(data.input, String(++serial))
       void reply.send(response, delayMs)
     })

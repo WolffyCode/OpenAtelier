@@ -1,8 +1,8 @@
 /**
  * The whole local flow against the real `codex` command, on a private Paseo 0.22.2 daemon, the Codex provider and the
  * Host directory: discovery, the directory's trust, a streamed reply with its thinking, a refused and an approved
- * command, an approved change of two files, a web search, a question, a stop, and after a full restart the same
- * Session with its first turn.
+ * command, an approved change of two files, a web search, a question, a stop, after a full restart the same
+ * Session with its first turn, and a Session on a configured connection whose key stays in memory.
  *
  * The model is a scripted endpoint on 127.0.0.1 (support/fake-responses.ts), and Codex runs in a sandbox that reaches
  * only that port (support/offline-codex.ts): it costs nothing, uses no account and reaches nothing outside this
@@ -11,13 +11,13 @@
  */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentId, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentId, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef, SupplierId } from '@openatelier/agent-contracts/public'
 import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { Roster } from '../../agent-directory/src/roster.ts'
@@ -28,6 +28,7 @@ import type { Connection } from '../../paseo-runtime/src/instance.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
 import { codex } from '../src/agent.ts'
 import { codexConfigFile } from '../src/directory-report.ts'
+import { suppliersOf } from '../src/suppliers.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import { offlineConfig, realCodex, writeOfflineCodex } from './support/offline-codex.ts'
 
@@ -38,6 +39,8 @@ const agentId = brandString<AgentId>('codex')
 const runtimeRoot = join(import.meta.dirname, '../../paseo-runtime')
 const repository = join(import.meta.dirname, '../../../..')
 const model = { modelId: 'gpt-5.5', strengthId: 'low' }
+const supplierId = brandString<SupplierId>('relay')
+const relayModel = { supplierId, modelId: 'relay-model', strengthId: 'low' }
 const keyName = 'OA_FAKE_CODEX_KEY'
 const replyMs = 60_000
 const restartMs = 150_000
@@ -51,7 +54,7 @@ function workspace() {
   const root = realpathSync(mkdtempSync('/tmp/oa-real-codex-'))
   const paths = {
     data: join(root, 'data'), home: join(root, 'home'), work: join(root, 'work'), outside: join(root, 'outside'),
-    codex: join(root, 'codex'), bin: join(root, 'bin'), index: join(root, 'index'), marks: join(root, 'marks'),
+    codex: join(root, 'codex'), bin: join(root, 'bin'), index: join(root, 'index'), marks: join(root, 'marks'), homes: join(root, 'homes'),
   }
   for (const path of Object.values(paths)) mkdirSync(path, { mode: 0o700 })
   writeFileSync(join(paths.data, 'oa-root.json'), JSON.stringify({ formatVersion: 1, channel: 'alpha' }), { mode: 0o600 })
@@ -61,7 +64,7 @@ function workspace() {
 type Run = ReturnType<typeof workspace>
 
 /** The private daemon, the provider and the Host directory, as one Host start. */
-async function start(run: Run, key: string) {
+async function start(run: Run, key: string, port: number, relayKey: string) {
   const { paths } = run
   const requireServer = createRequire(join(runtimeRoot, 'package.json'))
   const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
@@ -81,7 +84,12 @@ async function start(run: Run, key: string) {
     providers: { codex: { env: { CODEX_HOME: paths.codex, [keyName]: key, NO_PROXY: local, no_proxy: local } } },
   })
   const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
-  const provider = agentProvider(codex(codexConfigFile(paths.codex)), runtime, options, report)
+  const relay = {
+    id: supplierId, label: 'Relay', baseUrl: `http://127.0.0.1:${port}/v1`, credential: 'RELAY_KEY',
+    models: [{ id: relayModel.modelId, label: 'Relay model', strengths: [{ id: 'low', label: 'Low' }] }],
+  }
+  const suppliers = suppliersOf([relay], paths.homes, { resolve: () => Promise.resolve({ value: relayKey }) })
+  const provider = agentProvider(codex(codexConfigFile(paths.codex), suppliers), runtime, options, report)
   const store = await IndexStore.open(paths.index, hostId)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Codex', enabled: true }]), 60_000, report)
   const unregister = host.register(provider)
@@ -171,7 +179,8 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
   const run = workspace()
   const { paths } = run
   const key = `fake-${randomBytes(8).toString('hex')}`
-  const fake = await fakeResponses(key)
+  const relayKey = `relay-${randomBytes(8).toString('hex')}`
+  const fake = await fakeResponses([key, relayKey])
   writeOfflineCodex(paths.bin, command!, fake.port)
   writeFileSync(join(paths.codex, 'config.toml'), offlineConfig(fake.port, keyName))
   // The project brings an MCP server of its own, which Codex 0.177.4 starts even in a project it does not trust.
@@ -183,7 +192,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
   const signal = AbortSignal.timeout(15 * 60_000)
   let first: Awaited<ReturnType<typeof start>> | undefined
   try {
-    first = await start(run, key)
+    first = await start(run, key, fake.port, relayKey)
     const { host } = first
     // 1. Discovery: the modes Paseo offers, starting in the one that asks the user.
     const [entry] = await host.listAgents({ hostId, cwd: paths.work }, signal, agentId)
@@ -264,7 +273,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     // 9. Stop the Host and the daemon, start again, find the same Session and continue it.
     assert.deepEqual(await first.stop(), { kind: 'stopped' })
     first = undefined
-    first = await start(run, key)
+    first = await start(run, key, fake.port, relayKey)
     const again = first.host
     assert.ok((await again.listSessions({ hostId }, signal)).some(session => session.ref.id === ref.id), 'the same Session is found after the restart')
     const resumed = follow(again, ref)
@@ -276,9 +285,21 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     await until(answered, replyMs, 'the reply after the restart')
     assert.equal(resumed.reply(), marker, 'the resumed Session remembers its first turn')
     await resumed.close()
-    // Every request went to the scripted endpoint with its key.
-    const isFake = (request: (typeof fake.seen)[number]) => request.authorized && request.model === model.modelId
-    assert.ok(fake.seen.length > 0 && fake.seen.every(isFake), JSON.stringify(fake.seen))
+    // Every request of the user's own account went to the scripted endpoint with its key.
+    const isOwnAccount = (request: (typeof fake.seen)[number]) => request.key === key && request.model === model.modelId
+    assert.ok(fake.seen.length > 0 && fake.seen.every(isOwnAccount), JSON.stringify(fake.seen))
+    // 10. A Session on the configured connection: its own endpoint, model and key, and the key on no file.
+    const relayed = await again.create({ operationId: operation('relay'), hostId, agentId, cwd: paths.work, ...relayModel }, signal)
+    const viaRelay = follow(again, relayed)
+    const relayedStatus = async () => (await again.listSessions({ hostId }, signal)).find(session => session.ref.id === relayed.id)?.status
+    const asked = fake.seen.length
+    await again.send(relayed, prompt(`SAY relay-${marker}`), signal)
+    await until(async () => viaRelay.reply() === `relay-${marker}` && (await relayedStatus()) === 'idle', replyMs, 'the reply through the connection')
+    await viaRelay.close()
+    assert.deepEqual(fake.seen.slice(asked).map(request => [request.key, request.model]), [[relayKey, relayModel.modelId]])
+    const files = readdirSync(run.root, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+    const leaks = files.filter(file => readFileSync(join(file.parentPath, file.name)).includes(relayKey))
+    assert.deepEqual(leaks.map(file => join(file.parentPath, file.name)), [], 'no file holds the connection\'s key')
   } finally {
     if (first) await first.stop().catch((error: unknown) => { console.warn(`stop failed: ${String(error)}`) })
     await fake.close()

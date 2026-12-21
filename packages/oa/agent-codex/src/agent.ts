@@ -1,7 +1,7 @@
 /** What sets Codex apart from other agents in the private daemon. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentId } from '@openatelier/agent-contracts/public'
-import type { AccountLogin, PaseoAgent } from '@openatelier/agent-directory-paseo'
+import type { AccountLogin, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { inspectDirectory } from './directory-report.ts'
 import { answerInput, questionsIn, unshownIn } from './requests.ts'
 
@@ -24,18 +24,20 @@ function loginOf(): AccountLogin {
 }
 
 /** @param userConfig Codex's own configuration file, read for where the user already trusted a project.
+ * @param suppliers Connections besides the user's own account.
  * @returns Codex for the private daemon.
  */
-export function codex(userConfig: string): PaseoAgent {
+export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = []): PaseoAgent {
   return {
     id: codexId,
     provider: 'codex',
     label: 'Codex',
-    // Codex's own approval flow, which asks the user. Paseo 0.22.2 defaults to auto-review where Codex supports it,
-    // which hands the user's approvals to a reviewer agent.
+    // Codex's own default: edits in the workspace and commands in the sandbox run without asking, and the user is asked
+    // only before a command leaves the sandbox. Paseo 0.22.2 offers no mode that asks before each one, and defaults to
+    // auto-review where Codex supports it, which hands the user's approvals to a reviewer agent.
     defaultModeId: 'auto',
     hiddenModeIds: [],
-    suppliers: [],
+    suppliers,
     // Codex reports where each command runs (item/commandExecution/requestApproval `cwd`, sent by 0.177.4 every time).
     namesCommandDirectory: true,
     loginOf,

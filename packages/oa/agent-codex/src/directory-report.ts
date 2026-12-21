@@ -123,7 +123,8 @@ export async function inspectDirectory(directory: string, userConfig: string): P
       return undefined
     }
   }
-  const config = fieldsOf(await readable(userConfig, parse))
+  // The user's own file is no file of the directory: one that cannot be read only trusts nothing, so the user is asked.
+  const config = fieldsOf(await readText(userConfig).then(text => (text === undefined ? {} : parse(text))).catch(() => ({})))
   const configuredMarkers = config.project_root_markers
   const markers = Array.isArray(configuredMarkers) ? configuredMarkers.filter(marker => typeof marker === 'string') : defaultRootMarkers
   const layers = await projectLayers(directory, markers)

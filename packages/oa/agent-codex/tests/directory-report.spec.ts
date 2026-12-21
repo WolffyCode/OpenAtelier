@@ -68,5 +68,5 @@ test('a project the user trusted in Codex is trusted for the directory and its p
   assert.deepEqual((await inspectDirectory(session, userConfig)).trusted, [])
   write(userConfig, 'projects = ')
   const unreadable = await inspectDirectory(session, userConfig)
-  assert.deepEqual([unreadable.trusted, unreadable.unreadable], [[], [userConfig]])
+  assert.deepEqual([unreadable.trusted, unreadable.unreadable], [[], []])
 })
