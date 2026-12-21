@@ -349,10 +349,16 @@ async function zoomOutToSummary(page: Page) {
   await expect.poll(() => page.locator('[data-oa-canvas]').getAttribute('data-oa-tier')).toBe('summary')
 }
 
+/** The middle of the head's stretch without a tab or a button: a press there takes the card, not a tab's × or the +. */
+async function headGrip(card: Locator) {
+  const box = await card.locator('[data-oa-head-blank]').boundingBox()
+  if (box === null) throw new Error('no blank in the head')
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
 async function hoverHead(page: Page, card: Locator) {
-  const box = await card.locator('[data-oa-card-head]').boundingBox()
-  if (box === null) throw new Error('no head')
-  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 4 })
+  const grip = await headGrip(card)
+  await page.mouse.move(grip.x, grip.y, { steps: 4 })
 }
 
 it('draws no line unless asked: on the target\'s head, with ⌥ held, and while the source\'s panel is open (L2)', async () => {
@@ -749,9 +755,7 @@ async function lineFramesDuring(page: Page, lineSelector: string, cardId: string
 
 /** A card's header held and moved by a distance in steps, one frame each, then let go. */
 async function dragHeadBy(page: Page, card: Locator, by: { readonly x: number; readonly y: number }) {
-  const box = await card.locator('[data-oa-card-head]').boundingBox()
-  if (box === null) throw new Error('no head')
-  const from = { x: box.x + box.width * 0.3, y: box.y + box.height / 2 }
+  const from = await headGrip(card)
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
   // ⌘ moves the card freely: no snapping to the other card in between.
