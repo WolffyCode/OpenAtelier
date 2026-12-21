@@ -15,6 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 /** What the page publishes on `window.oaStatusFixture`. */
 interface StatusFixture {
   readonly cards: Readonly<Record<string, string>>
+  readonly shareHeaders: () => Promise<void>
   readonly setActivity: (note: string, activity: unknown) => void
   readonly setAvailability: (note: string, availability: unknown) => void
   readonly setLink: (which: 'local' | 'second', status: unknown) => void
@@ -369,4 +370,22 @@ it('fades the three controls at their own positions while the card close stays c
   }
   expect(previous).toBe(0)
   await transitions.dispose()
+})
+
+it('keeps pinned and counted actions in sight away from the unfocused card', async () => {
+  await fixture(canvas => canvas.shareHeaders())
+  const pinned = await cardOf('focusRun')
+  const linked = await cardOf('running')
+  await pinned.hover()
+  await pinned.locator('button[aria-pressed]').click()
+  await page.mouse.click(30, 850)
+  const actions = (card: Locator) => card.locator('[data-oa-head-actions] button')
+    .evaluateAll(all => all.map(button => getComputedStyle(button).opacity))
+  for (const card of [pinned, linked]) {
+    expect(await card.getAttribute('data-focused')).toBeNull()
+    expect(await card.locator('[data-oa-sync-badge]').textContent()).toBe('2')
+  }
+  expect(await linked.locator('[data-oa-link-count]').textContent()).toBe('1')
+  await expect.poll(() => actions(pinned)).toEqual(['1', '0', '0', '1'])
+  await expect.poll(() => actions(linked)).toEqual(['0', '1', '0', '1'])
 })

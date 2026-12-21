@@ -9,6 +9,7 @@
  */
 import { createElement, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId, HostLink, HostLinkStatus } from '@openatelier/hosts/client/contract'
@@ -123,6 +124,8 @@ async function start(): Promise<void> {
   }
   model.registerType(testNoteType({
     label: () => '对话',
+    accepts: { [CHAT_SCENES.code]: target => ({ note: target.address }) },
+    opens: [{ scene: CHAT_SCENES.code, label: () => '代码', icon: 'fileTypes/typeScript', color: 'lime', rule: 'pin' }],
     title: ref => ({ getSnapshot: () => TITLES[ref.state.note] ?? ref.state.note, subscribe: () => () => {} }),
     status: ref => activityOf(ref.state.note),
     availability: ref => availabilityOf(ref.state.note),
@@ -167,6 +170,18 @@ async function start(): Promise<void> {
   }, recordingShell().services)
   window.oaStatusFixture = {
     cards: Object.fromEntries(cards),
+    shareHeaders: async () => {
+      for (const [index, text] of ['focusRun', 'running'].entries()) {
+        const copy = await model.open({ scene: CHAT_SCENES.code, target: { address: text } }, { userInitiated: false, alwaysNew: true })
+        if (copy.status !== 'opened') throw new Error(`Could not share the fixture content: ${copy.status}`)
+        await model.moveCard(copy.cardId, { x: 1900, y: 600 * index })
+        if (text === 'running') {
+          const original = model.drawn.getSnapshot().find(card => card.record.id === cards.get(text))
+          if (!original?.selected) throw new Error('No running component')
+          await model.links.pickCard({ componentId: original.selected, scene: CHAT_SCENES.code }, copy.cardId)
+        }
+      }
+    },
     setActivity: (text: string, activity: TabActivity | undefined) => { activityOf(text).set(activity) },
     setAvailability: (text: string, availability: Availability) => { availabilityOf(text).set(availability) },
     setLink: (which: 'local' | 'second', status: HostLinkStatus) => { links.get(which === 'local' ? LOCAL_HOST : SECOND_HOST)?.set(status) },

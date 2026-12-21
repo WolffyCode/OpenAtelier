@@ -288,6 +288,7 @@
 /* How many cards show this tab's content (S12 6.1): the sync icon and the count, in the secondary tone. */
 .syncBadge {
   flex: none;
+  margin-left: -2px;
   display: inline-flex;
   align-items: center;
   gap: 2px;
