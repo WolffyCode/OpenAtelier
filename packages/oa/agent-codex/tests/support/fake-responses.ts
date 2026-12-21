@@ -101,10 +101,11 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
   const reply = new Reply(id)
   const users = input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
   const prompt = users.at(-1) ?? ''
-  const last = input.at(-1)
-  const isToolOutput = last?.type === 'function_call_output' || last?.type === 'custom_tool_call_output'
-  if (isToolOutput) {
-    return { reply: reply.say(`tool said: ${String(last.output)}`), delayMs: 0 }
+  // Codex may put more after a tool's output, such as what a terminal left running printed since.
+  const asked = input.findLastIndex(item => item.type === 'message' && item.role === 'user')
+  const output = input.slice(asked + 1).findLast(item => item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
+  if (output) {
+    return { reply: reply.say(`tool said: ${String(output.output)}`), delayMs: 0 }
   }
   const [command = '', ...rest] = prompt.trim().split(' ')
   const argument = rest.join(' ')
