@@ -238,14 +238,48 @@ it('goes on with another model, strength and mode, and says how full the context
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toMatch(/Large/u)
 })
 
+it('says how full the context is, what the conversation has cost and what is left of the account', async () => {
+  const { page, card, say, settled } = await agentDraft({ limited: true })
+  expect(await card.locator('[data-context-ring]').count()).toBe(0)
+  await say('edit the note')
+  await settled()
+  const ring = card.locator('[data-context-ring]')
+  await expect.poll(() => ring.getAttribute('data-context-ring')).toBe('normal')
+  const panel = card.locator('[data-context-panel]')
+  const steps = [{ tokens: 130_000, level: 'normal' }, { tokens: 150_000, level: 'filling' }, { tokens: 190_000, level: 'full' }]
+  for (const [index, { tokens, level }] of steps.entries()) {
+    await say(`fill ${String(tokens)}`)
+    await expect.poll(() => ring.getAttribute('data-context-ring')).toBe(level)
+    await settled()
+    const size = CARD_SIZES[index - 1]
+    if (size !== undefined) await resizeCard(page, card, size)
+    await ring.click()
+    await panel.getByText(`${String(tokens / 2000)}% of the context used`).waitFor()
+    await panel.getByText('$1.84').waitFor()
+    await panel.getByText('Week').waitFor()
+    await shoot(page, `35-context-${level}`)
+    await page.keyboard.press('Escape')
+    await panel.waitFor({ state: 'hidden' })
+  }
+})
+
 it('goes on over another connection of the agent, on its own model', async () => {
   const { page, card, say, settled } = await agentDraft({ connected: true })
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
   await settled()
+  await card.locator('[data-column=model]').click()
+  await card.getByRole('button', { name: /Official/u }).click()
+  await card.getByRole('menuitemradio', { name: 'Relay' }).click()
+  await card.getByText('sends this conversation’s history to Relay').waitFor()
+  await shoot(page, '40-other-connection-440')
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Meta+Shift+Enter')
   await card.locator('[data-column=supplier]').click()
+  await card.getByText('Applies immediately to the next turn').waitFor()
   await card.getByRole('menuitemradio', { name: 'Relay' }).click()
+  await card.getByText('sends this conversation’s history to Relay').waitFor()
+  await shoot(page, '40-other-connection')
   await card.getByRole('menuitemradio', { name: 'Far' }).click()
   await expect.poll(() => card.locator('[data-column=supplier]').innerText()).toContain('Relay')
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toContain('Far')

@@ -64,6 +64,8 @@ export interface Meter {
   breakdown: ContextBreakdownProjection | undefined
   stats: SessionStatsProjection | undefined
   usage: TokenUsageProjection | undefined
+  /** What an agent says the conversation has cost so far. */
+  cost?: ContextUsage['session']['cost']
 }
 
 const FILLING = 0.7
@@ -76,7 +78,7 @@ const FULL = 0.9
  * @returns null when either occupancy input is unknown.
  */
 export function contextOf(meter: Meter, model?: string): ContextUsage | null {
-  const { pressure, breakdown, stats, usage } = meter
+  const { pressure, breakdown, stats, usage, cost } = meter
   const used = pressure?.projectedTokens ?? pressure?.pressureTokens
   const max = pressure?.contextWindow
   if (used === undefined || !max || max < 0) return null
@@ -93,7 +95,7 @@ export function contextOf(meter: Meter, model?: string): ContextUsage | null {
   return {
     used, max, percent: Math.round(share * 100), level, turn: breakdown ?? {},
     session: {
-      ...totals, ...model ? { model } : {},
+      ...totals, ...model ? { model } : {}, ...cost ? { cost } : {},
       ...stats ? { steps: stats.steps, workDurationMs: stats.llmMs + stats.toolMs } : {},
     },
   }

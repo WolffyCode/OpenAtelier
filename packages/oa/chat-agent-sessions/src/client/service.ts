@@ -5,7 +5,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, AgentId, CommandAction, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, CommandAction, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 
 /** What a new conversation is started with. */
 export interface AgentChoice {
@@ -52,6 +52,12 @@ export interface AgentSessionsService {
    * @returns once the agent took it; rejects with the reason in the user's words.
    */
   configure(session: SessionId, choice: AgentChoice): Promise<void>
+  /**
+   * Ask what is left of the allowances of the account a conversation runs on.
+   * @param session - one of {@link sessions}.
+   * @returns the allowances, none when its agent cannot tell; rejects with the reason in the user's words.
+   */
+  limits(session: SessionId): Promise<readonly AccountLimit[]>
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**

@@ -67,7 +67,8 @@ export type Picker = {
   readonly hasSearch: boolean
   /** The selected row of every column before this one. */
   readonly trail: readonly Row[]
-  readonly applies: 'draft' | 'nextTurn' | 'switch' | 'switchWithoutContext'
+  /** `otherSupplier`: the next turn, and the history goes to a connection that has not seen it. */
+  readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'switch' | 'switchWithoutContext'
 }
 
 /** An outstanding interaction takes precedence over running. */
@@ -136,8 +137,17 @@ export type ContextUsage = {
     readonly steps?: number
     readonly tokens?: number
     readonly cacheHitPercent?: number
-    readonly cost?: string
+    readonly cost?: { readonly amount: number; readonly currency: string }
   }
+}
+
+/** One allowance of the account a conversation runs on. */
+export type Allowance = {
+  readonly name: string
+  /** From 0 to 100. */
+  readonly usedPercent: number
+  /** Milliseconds since the epoch. */
+  readonly resetsAt?: number
 }
 
 /** Stable between observable changes. Shared choices and view-local browsing. */
@@ -201,6 +211,8 @@ export interface ComposerModel {
   applyQuickStart(id: string): void
   cancelSwitch(): void
   refresh(): Promise<void>
+  /** Ask what is left of the account's allowances. Empty where the agent reports none. */
+  allowances(): Promise<readonly Allowance[]>
   dispose(): void
 }
 

@@ -11,14 +11,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
-import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/settings/client'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
-import { problemOf, supplierProblemOf } from './errors.ts'
+import { explained, problemOf, supplierProblemOf } from './errors.ts'
 import { ExtensionsSection, type ExtensionsInjected } from './extensions/ExtensionsSection.tsx'
 import { extensionDictionaries, EXTENSIONS_NS } from './extensions/locales.ts'
 import { Extensions } from './extensions/store.ts'
@@ -156,11 +156,20 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         settings.effect(() => sessions.commands.register(action, open), `agent-sessions: ${action} command`)
       }
     })
+    const limits = async (session: SessionId): Promise<readonly AccountLimit[]> => {
+      const entry = sessions.entries.getSnapshot().get(session)
+      if (entry === undefined || agentOf(entry.agentId)?.capabilities.includes('limits') !== true) return []
+      const { agentId, supplierId, cwd } = entry
+      const query = { hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
+      const result = await scope.remote.oaAgentCatalog.limits(query)
+      if (!result.ok) throw explained(result.error, translate)
+      return result.value
+    }
     scope.provide('agentSessions', {
       agents, problemOf: agent => problemOf(agent, translate),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
-      choose: (draft, choice) => { drafts.choose(draft, choice) },
+      limits, choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
       showTasks: (show) => {
         showTask = show

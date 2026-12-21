@@ -68,6 +68,7 @@ class Conversation {
   /** Subagents and commands beside the turn. */
   tasks = []
   title = ''
+  used = 24_000
   /** Whether the agent has a second connection. */
   isConnected = false
 
@@ -105,7 +106,7 @@ class Conversation {
     return {
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
       ...this.tasks.length === 0 ? {} : { tasks: this.tasks },
-      turn: this.running(), commands, queue: this.queue, usage: { used: 24_000, size: 200_000 },
+      turn: this.running(), commands, queue: this.queue, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
@@ -337,6 +338,11 @@ class Conversation {
     look: async (id, attachments) => {
       await this.write(`${id}-after`, 'agent_message_chunk', `It came with ${attachments.map(({ name }) => name).join(' and ') || 'nothing'}.`)
     },
+    fill: async (id, _attachments, text) => {
+      this.used = Number(text.split(' ')[1])
+      this.emit({ kind: 'state', state: { usage: this.state().usage } })
+      await this.write(`${id}-after`, 'agent_message_chunk', 'The context is fuller.')
+    },
     delegate: async (id) => {
       const call = {
         sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Task', kind: 'other', taskId: 'finder',
@@ -365,7 +371,7 @@ class Conversation {
     this.setStatus('running')
     this.emit({ kind: 'state', state: { turn: this.running() } })
     const script = Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
-    await this.scripts[script](`t${String(this.turn)}`, attachments)
+    await this.scripts[script](`t${String(this.turn)}`, attachments, text)
     this.unread = true
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
@@ -401,7 +407,7 @@ const commands = [
 
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `connected` gives the agent a second connection; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `limited` has its account report allowances; `connected` gives the agent a second connection; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
@@ -419,12 +425,15 @@ export function apply(ctx, config) {
     }, ...conversation.isConnected ? [{
       id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
-    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
+    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [] }, upkeep: [], capabilities: [...config?.limited === true ? ['limits'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
     key, instance, agentIds: [agentId], presentation: 'public', pluginParts,
     refresh: () => Promise.resolve(),
     commands: () => Promise.resolve(commands),
+    limits: () => Promise.resolve([
+      { name: '5 hours', usedPercent: 82, resetsAt: Date.now() + 2 * 3_600_000 }, { name: 'Week', usedPercent: 31, resetsAt: Date.now() + 3 * 86_400_000 },
+    ]),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
       trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }], unreadable: ['.fixture/broken.json'],
       runs: [

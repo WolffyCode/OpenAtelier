@@ -74,7 +74,7 @@
 .bars i[data-lit=true] { background: var(--bars-color, var(--v-accent-bright)); }
 .segments .panel { left: -1px; bottom: calc(100% + 2px - var(--shift, 0px)); max-width: calc(100% + 2px); outline: none; }
 .segments .panel[data-below] { bottom: auto; top: calc(100% + var(--shift, 0px)); }
-.panel[data-tight] :is(.title, .footer) { display: none; }
+.panel[data-tight] :is(.title, .footer:not([data-caution='true'])) { display: none; }
 .grid { position: relative; display: grid; grid-template-columns: 130px 128px 138px 132px; gap: 24px; padding: 10px 12px; font-size: var(--v-text-sm); }
 /* On narrow cards the panel can use the composer's side gutters. */
 .segments .panel[data-single=true] {
@@ -122,6 +122,7 @@
 .tag, .detail { color: var(--v-fg-xmuted); font-size: var(--v-text-xs); }
 .check { color: var(--v-accent-bright); }
 .footer { display: flex; gap: 8px; align-items: center; padding: 10px 24px; border-top: 1px solid var(--v-wash-2); font-size: var(--v-text-sm); color: var(--v-fg-xmuted); }
+.footer[data-caution='true'] { color: var(--v-warning); }
 .footer svg, .row svg { flex: none; }
 
 .panel[data-single=true] .footer { padding-inline: 12px; gap: 6px; }

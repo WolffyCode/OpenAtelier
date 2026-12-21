@@ -44,6 +44,7 @@ function Menu({ model, picker, single, snapshot }: {
 }) {
   const t = useWords()
   const panel = useRef<HTMLDivElement>(null)
+  const supplier = picker.rows.supplier.find(row => row.isSelected)
   useLayoutEffect(() => {
     const menu = panel.current
     const choices = menu?.querySelector<HTMLElement>('[data-choices]')
@@ -70,7 +71,7 @@ function Menu({ model, picker, single, snapshot }: {
     menu.style.setProperty('--choices', String(height) + 'px')
     menu.style.setProperty('--shift', String(top - wanted) + 'px')
     if (!menu.contains(menu.ownerDocument.activeElement)) menu.focus({ preventScroll: true })
-  }, [single, picker.column, picker.hasSearch])
+  }, [single, picker.column, picker.hasSearch, picker.applies])
   return <MenuSurface role="menu" tabIndex={-1} ref={panel} className={[shared.popover, css.panel].join(' ')} data-single={single}>
     {single && picker.trail.length > 0 && <button type="button" className={css.back} onClick={() => { model.back() }}>
       <Icon name="lucide/chevron-left" size={14} />{picker.trail.map(row => namesOf(row, t).name).join(' / ')}
@@ -104,9 +105,9 @@ function Menu({ model, picker, single, snapshot }: {
       </div>)}
       <Links selection={picker} />
     </div>
-    <footer className={css.footer}>
-      <Icon name="lucide/zap" size={14} />
-      <span>{t(picker.applies === 'draft' ? 'before' : picker.applies)}</span>
+    <footer className={css.footer} data-caution={picker.applies === 'otherSupplier'}>
+      <Icon name={picker.applies === 'otherSupplier' ? 'lucide/shield-alert' : 'lucide/zap'} size={14} />
+      <span>{t(picker.applies === 'draft' ? 'before' : picker.applies, { name: supplier === undefined ? '' : namesOf(supplier, t).name })}</span>
       {snapshot.canRefresh && picker.rows.cli.some(row => row.isDisabled || row.isWarning) &&
         <button type="button" disabled={snapshot.isRefreshing} onClick={() => { void model.refresh() }}>
           <Icon name="lucide/rotate-ccw" size={13} />{t('refresh')}

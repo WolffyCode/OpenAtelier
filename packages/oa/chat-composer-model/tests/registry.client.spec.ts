@@ -52,7 +52,8 @@ function setup(blank = false) {
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
-    agentSessions: { agents, sessions: store(new Map()), choices, choose, states: store(new Map()), onCommand: () => () => {},
+    agentSessions: { agents, sessions: store(new Map()), choices, choose, states: store(new Map()),
+      onCommand: () => () => {}, limits: async () => [],
       problemOf, supplierProblemOf: () => undefined, refresh: async () => {} },
     permissionOptions: { subscribe: on, read: () => [] },
     modelDirectories: { directoryFor },

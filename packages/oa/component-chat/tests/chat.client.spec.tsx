@@ -56,7 +56,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
   ctx.provide('agentSessions', {
     onCommand: () => () => {},
     agents: createSnapshotStore([]), sessions: createSnapshotStore(new Map()), choices: createSnapshotStore(new Map()),
-    showStarted: () => () => {},
+    showStarted: () => () => {}, showTasks: () => () => {},
   } as never)
   ctx.provide('contextMenus', { register: () => () => {} } as never)
   const chatTargets = new ReferenceChatTargets()

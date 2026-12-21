@@ -154,6 +154,7 @@ it('derives occupancy and cumulative totals without charging reasoning twice or 
   expect(result?.session).toEqual({ tokens: 105, steps: 4, workDurationMs: 450, cacheHitPercent: 50 })
   meter.pressure.projectedTokens = 90
   expect(contextOf(meter)?.level).toBe('full')
+  expect(contextOf({ ...meter, cost: { amount: 1.5, currency: 'USD' } })?.session.cost).toEqual({ amount: 1.5, currency: 'USD' })
   meter.pressure.contextWindow = 0
   expect(contextOf(meter)).toBeNull()
 })

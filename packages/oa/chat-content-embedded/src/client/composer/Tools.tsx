@@ -6,6 +6,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { useWords } from './locales.ts'
 import css from './Composer.module.css'
 import { ModePicker } from './ModePicker.tsx'
+import { ContextRing } from './ContextRing.tsx'
 import { Segments } from './Picker.tsx'
 import type { ComposerModel, Snapshot, composerLayout } from '@openatelier/chat-composer-model'
 import { usePopup } from './popup.ts'
@@ -80,6 +81,7 @@ export function Tools({ bar, model, snapshot, layout }: {
       </span>
     </div>
     {active && bar.renderChild('conversation.input.activity', { locked: bar.locked, onActiveChange: bar.onActivityChange })}
+    {model && snapshot?.context && <ContextRing usage={snapshot.context} model={model} />}
     <Actions bar={bar} />
   </div>
 }

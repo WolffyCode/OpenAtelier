@@ -80,7 +80,7 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
   let applies: Picker['applies'] = 'draft'
   if (!facts.draft) {
     applies = facts.canCarry ? 'switch' : 'switchWithoutContext'
-    if (sameCli) applies = 'nextTurn'
+    if (sameCli) applies = sameSupplier ? 'nextTurn' : 'otherSupplier'
   }
   return { ...cursor, rows, applies, trail, hasSearch: models.length >= SEARCH_FROM }
 }

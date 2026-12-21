@@ -32,7 +32,7 @@ function registry() {
     setWorkspace: vi.fn(),
     selectMode: vi.fn(), showModes: vi.fn(), selectHost: vi.fn(), selectProject: vi.fn(),
     chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),
-    cancelSwitch: vi.fn(), refresh: () => Promise.resolve(),
+    cancelSwitch: vi.fn(), refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]),
   }))
   return { composers: { open: opened, dispose: vi.fn() } as ComposerRegistry, opened, disposed }
 }
