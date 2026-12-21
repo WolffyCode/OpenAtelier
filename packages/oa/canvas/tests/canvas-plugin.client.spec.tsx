@@ -254,6 +254,22 @@ describe('cards on screen', () => {
     expect(canvas.cards.getSnapshot()[0]?.status).toBe('closed')
   })
 
+  it('unloads the stage before a fading card can write its close', async () => {
+    const { canvas, stage, menus, store, dispose } = await mountCanvasUi()
+    await settled(() => canvas.createCard({ userInitiated: true }))
+    const head = stage.container.querySelector('[data-oa-card-head]')
+    if (!(head instanceof HTMLElement)) throw new Error('no header')
+    fireEvent.contextMenu(head)
+    const [menu] = menus.opened
+    if (menu === undefined) throw new Error('no menu')
+    const close = (await menus.actions(menu.target)).find(item => item.id === 'close-card')
+    if (!close?.run) throw new Error('no close command')
+    await settled(async () => { await close.run?.() })
+    await dispose()
+    await cardFadedOut()
+    expect(store.snapshot.cards[0]?.status).toBe('open')
+  })
+
   it('closes a card whose first tab is still waiting from its header menu', async () => {
     const { canvas, stage, menus, runtime, store } = await mountCanvasUi()
     act(() => { canvas.registerType(testNoteType()) })

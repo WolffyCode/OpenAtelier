@@ -280,6 +280,39 @@ export interface TabToReveal {
 
 /** The view's handle on the canvas: the model plus the gestures that change it. */
 export class StageController {
+  private disposed = false
+  private readonly pending = new Set<() => void>()
+
+  /** Cancel the stage's work before the plugin disconnects the model. */
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.stopEdgePan()
+    for (const cancel of this.pending) cancel()
+    this.pending.clear()
+    this.cancelLanding = undefined
+    this.cancelPreview = undefined
+  }
+
+  /** Each cancellation handle also identifies its own release, even if a browser reuses timer ids. */
+  private later(ms: number, run: () => void, onCancel?: () => void): (() => void) | undefined {
+    if (this.disposed) {
+      onCancel?.()
+      return undefined
+    }
+    const cancel = (): void => {
+      if (!this.pending.delete(cancel)) return
+      clearTimeout(timer)
+      onCancel?.()
+    }
+    const timer = setTimeout(() => {
+      this.pending.delete(cancel)
+      run()
+    }, ms)
+    this.pending.add(cancel)
+    return cancel
+  }
+
   /**
    * @param model - the canvas.
    * @param registry - the registered types.
@@ -582,7 +615,7 @@ export class StageController {
       const isSure = await this.askToClose(question)
       if (!isSure) return
     }
-    await this.model.closeOtherTabs(tabId)
+    if (!this.disposed) await this.model.closeOtherTabs(tabId)
   }
 
   /**
@@ -781,7 +814,7 @@ export class StageController {
         if (!isSure) return
       }
     }
-    await this.model.close(tabId)
+    if (!this.disposed) await this.model.close(tabId)
   }
 
   private async closeCardAsking(cardId: CardId): Promise<void> {
@@ -793,9 +826,14 @@ export class StageController {
       const isSure = await this.askToClose({ ...question, brokenLinks })
       if (!isSure) return
     }
-    await this.fadeOut(cardId)
+    const canClose = await this.fadeOut(cardId)
+    if (!canClose || this.disposed) return
     const isClosed = await this.model.closeHere(cardId)
-    if (!isClosed) return
+    if (isClosed) this.offerUndo(cardId, name)
+  }
+
+  private offerUndo(cardId: CardId, name: string): void {
+    if (this.disposed) return
     const copy = this.shell.closingCopy
     this.shell.toasts.show({
       kind: 'undo', text: copy.closed(name), ms: CLOSE_UNDO_MS, undoTitle: copy.undoTip(), onUndo: () => { this.reopenCard(cardId) },
@@ -806,7 +844,19 @@ export class StageController {
    * Ask before closing tabs that have not finished something (8.1 第 3 条, 8.3): one list for every close, each tab with
    * its glyph, its name and 「没保存」 or 「进程在跑」, under 「下面这些会一起关掉：」.
    */
-  private askToClose(question: CloseQuestion): Promise<boolean> {
+  private async askToClose(question: CloseQuestion): Promise<boolean> {
+    const cancelled = Promise.withResolvers<boolean>()
+    const cancel = () => { cancelled.resolve(false) }
+    if (this.disposed) return false
+    this.pending.add(cancel)
+    try {
+      return await Promise.race([this.confirmClose(question), cancelled.promise])
+    } finally {
+      this.pending.delete(cancel)
+    }
+  }
+
+  private confirmClose(question: CloseQuestion): Promise<boolean> {
     const copy = this.shell.closingCopy
     const hasUnfinished = question.unfinished.length > 0
     const links = question.brokenLinks
@@ -888,11 +938,15 @@ export class StageController {
   }
 
   /** Let a card fade out before it closes; with reduced motion it goes at once. */
-  private async fadeOut(cardId: CardId): Promise<void> {
-    if (this.shell.isMotionReduced()) return
+  private async fadeOut(cardId: CardId): Promise<boolean> {
+    if (this.disposed) return false
+    if (this.shell.isMotionReduced()) return true
     this.closingCards.set(new Set([...this.closingCards.getSnapshot(), cardId]))
-    await new Promise<void>((resolve) => { setTimeout(resolve, CARD_CLOSE_MS) })
+    const completed = await new Promise<boolean>((resolve) => {
+      this.later(CARD_CLOSE_MS, () => { resolve(true) }, () => { resolve(false) })
+    })
     this.closingCards.set(new Set([...this.closingCards.getSnapshot()].filter(closing => closing !== cardId)))
+    return completed
   }
 
   /**
@@ -920,9 +974,9 @@ export class StageController {
   private slide(cardIds: readonly CardId[]): void {
     if (this.shell.isMotionReduced()) return
     this.slidingCards.set(new Set([...this.slidingCards.getSnapshot(), ...cardIds]))
-    setTimeout(() => {
+    this.later(FIT_SLIDE_MS, () => {
       this.slidingCards.set(new Set([...this.slidingCards.getSnapshot()].filter(cardId => !cardIds.includes(cardId))))
-    }, FIT_SLIDE_MS)
+    })
   }
 
   /**
@@ -1121,14 +1175,14 @@ export class StageController {
       this.moveGhost.set(undefined)
       return
     }
-    setTimeout(() => { if (this.moveGhost.getSnapshot() === ghost) this.moveGhost.set(undefined) }, DRAG_MS.back)
+    this.later(DRAG_MS.back, () => { if (this.moveGhost.getSnapshot() === ghost) this.moveGhost.set(undefined) })
   }
 
   /** The card a release merged into, while its merge tint fades (K5); undefined while none does. */
   readonly landingCard = new ValueSource<MergedInto | undefined>(undefined)
   /** The last release into a header, for the chip to fly to; taken once read. */
   private landing: MergeLanding | undefined
-  private landingTimer: ReturnType<typeof setTimeout> | undefined
+  private cancelLanding: (() => void) | undefined
 
   /**
    * A release puts tabs into a header: the chip flies to the insertion line, the tabs open there one after another,
@@ -1143,8 +1197,8 @@ export class StageController {
       cardId: targetId, keptIds: plan.merged.map(merge => merge.kept),
       ...landing.onMore && { onMore: true },
     })
-    clearTimeout(this.landingTimer)
-    this.landingTimer = setTimeout(() => { this.landingCard.set(undefined) }, DRAG_MS.tabInDelay + DRAG_MS.tint)
+    this.cancelLanding?.()
+    this.cancelLanding = this.later(DRAG_MS.tabInDelay + DRAG_MS.tint, () => { this.landingCard.set(undefined) })
     this.expectArrivals(plan.moved, DRAG_MS.tabInDelay)
   }
 
@@ -1187,7 +1241,7 @@ export class StageController {
   /** Where the merge chip follows the pointer, relative to the canvas area. */
   readonly mergePointer = new ValueSource<Point>({ x: 0, y: 0 })
   private mergeCandidate: CardId | undefined
-  private mergeTimer: ReturnType<typeof setTimeout> | undefined
+  private cancelPreview: (() => void) | undefined
 
   /**
    * The card whose header is under a point, apart from one card: the topmost card there decides (演示页 mergeTargetAt),
@@ -1259,7 +1313,7 @@ export class StageController {
     this.mergeCandidate = candidate
     if (candidate === undefined) return
     // About to merge, the card is a chip that lines up with nothing: its guides go with the preview.
-    this.mergeTimer = setTimeout(() => {
+    this.cancelPreview = this.later(MERGE_DELAY_MS, () => {
       this.guides.set([])
       const source = this.model.cards.getSnapshot().find(card => card.id === sourceId)
       const shown = tabId ?? source?.selected
@@ -1267,7 +1321,7 @@ export class StageController {
       const tabIds = tabId === undefined ? source.componentIds : [tabId]
       const plan = this.model.planIntoCard(sourceId, tabIds, candidate, shown)
       this.mergePreview.set({ sourceId, targetId: candidate, plan, ...tabId === undefined ? {} : { tabId } })
-    }, MERGE_DELAY_MS)
+    })
   }
 
   /**
@@ -1294,12 +1348,12 @@ export class StageController {
   }
 
   private trackMerge(write: Promise<void>): void {
-    const timer = this.landingTimer
+    const cancel = this.cancelLanding
     void write.catch((error: unknown) => {
       // An older refusal must not cancel a later release, even into the same card.
-      if (timer !== undefined && timer === this.landingTimer) {
-        clearTimeout(timer)
-        this.landingTimer = undefined
+      if (cancel !== undefined && cancel === this.cancelLanding) {
+        cancel()
+        this.cancelLanding = undefined
         this.landing = undefined
         this.arrivals.clear()
         this.landingCard.set(undefined)
@@ -1327,8 +1381,8 @@ export class StageController {
   }
 
   private clearMerge(): void {
-    clearTimeout(this.mergeTimer)
-    this.mergeTimer = undefined
+    this.cancelPreview?.()
+    this.cancelPreview = undefined
     this.mergeCandidate = undefined
     if (this.mergePreview.getSnapshot() !== undefined) this.mergePreview.set(undefined)
   }
@@ -1362,6 +1416,7 @@ export class StageController {
    * @param redraw - places the moved card again.
    */
   edgePan(pointer: Point, redraw: () => void): void {
+    if (this.disposed) return
     this.edgePanPointer = pointer
     this.afterEdgePan = redraw
     const step = edgePanStep(pointer, this.camera.area.getSnapshot())
@@ -1383,7 +1438,7 @@ export class StageController {
   private readonly edgePanTick = (): void => {
     this.camera.panBy(edgePanStep(this.edgePanPointer, this.camera.area.getSnapshot()))
     this.afterEdgePan()
-    this.edgePanFrame = requestAnimationFrame(this.edgePanTick)
+    if (this.edgePanFrame !== undefined) this.edgePanFrame = requestAnimationFrame(this.edgePanTick)
   }
 
   /**

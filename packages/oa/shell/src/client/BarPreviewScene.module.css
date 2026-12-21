@@ -4,7 +4,8 @@
   left: 0;
   width: 1440px;
   height: 900px;
-  zoom: var(--window-scale);
+  transform-origin: top left;
+  transform: scale(var(--window-scale));
   background: radial-gradient(ellipse at top left, color-mix(in srgb,var(--highlight) 14%,transparent),transparent 73%),var(--v-bar-world);
   font-size: var(--v-bar-text-size);
   pointer-events: none;
@@ -44,19 +45,60 @@
   gap: 16px;
 }
 .scene[data-inset] .sample { margin-left: 20px; }
-.sample > div { display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: var(--v-bar-card); box-shadow: var(--v-bar-shadow); }
+.sample > div { display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: var(--v-head-body); box-shadow: var(--v-bar-shadow); }
 .chat { grid-row: span 2; }
-.sample .editor { grid-column: span 2; box-shadow: 0 0 0 2px var(--highlight),var(--v-bar-shadow); }
+.sample .editor { grid-column: span 2; width: 564px; box-shadow: 0 0 0 2px var(--highlight),var(--v-bar-shadow); }
 .head { flex: none; height: 38px; padding: var(--v-head-inset) var(--v-head-inset) 0; gap: var(--v-head-gap); background: var(--v-head-strip); color: var(--v-head-muted); }
 .tab, .other { min-width: 0; height: var(--v-head-tab); gap: 7px; padding: 0 10px 0 11px; white-space: nowrap; }
 .tab { position: relative; background: var(--v-head-body); color: var(--ink); border-radius: var(--v-head-flare) var(--v-head-flare) 0 0; font-weight: 600; }
-.tab::after { content: ''; position: absolute; bottom: 0; right: -8px; width: 8px; height: 8px; background: radial-gradient(circle at 100% 0,transparent 7.5px,var(--v-bar-card) 8px); }
+.tab::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  right: calc(-1 * var(--v-head-flare));
+  width: var(--v-head-flare);
+  height: var(--v-head-flare);
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--v-head-flare) - .5px), var(--v-head-body) var(--v-head-flare));
+}
 .name, .other { overflow: hidden; text-overflow: ellipsis; }
-.tab [data-oa-icon="general/close"] { color: var(--v-head-muted); }
+.head [data-oa-icon="general/close"] { color: var(--v-head-muted); }
 .other { color: var(--v-fg-muted); }
-.head > [data-oa-icon="general/add"] { margin-left: 9px; }
-.sync { margin-left: -2px; gap: 3px; border-radius: 9px; height: 18px; padding: 0 6px 0 4px; color: var(--v-glow-1); font-size: var(--v-text-xs); background: color-mix(in srgb,var(--v-glow-1) 14%,transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--v-glow-1) 35%,transparent); }
-.actions { margin: 0 5px 6px auto; gap: 12px; }
+.add {
+  flex: none;
+  display: grid;
+  place-items: center;
+  align-self: flex-end;
+  width: var(--v-head-button);
+  height: var(--v-head-button);
+  margin: 0 0 var(--v-head-add-bottom) calc(var(--v-head-add-gap) - var(--v-head-gap));
+}
+.running {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: conic-gradient(transparent 0 18%, var(--v-st-running) 100%);
+  mask: radial-gradient(circle, transparent 2.6px, currentColor 3.2px);
+}
+.sync { flex: none; font-weight: 500; line-height: 18px; margin-left: -2px; gap: 3px; border-radius: 9px; height: 18px; padding: 0 6px 0 4px; color: var(--v-glow-1); font-size: var(--v-text-xs); background: color-mix(in srgb,var(--v-glow-1) 14%,transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--v-glow-1) 35%,transparent); }
+.actions {
+  --icon-pad: calc((var(--v-head-button) - 16px) / 2);
+  flex: none;
+  margin: 0 var(--icon-pad) var(--v-head-inset) auto;
+  gap: calc(2 * var(--icon-pad) + var(--v-head-gap));
+}
+.other[data-preview-file] { position: relative; }
+.other [data-oa-icon="general/close"] { visibility: hidden; }
+.other[data-preview-file]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 9px;
+  width: 1px;
+  height: 14px;
+  background: var(--v-bar-line);
+}
 .content { flex: 1; min-height: 0; overflow: hidden; padding: 0 16px; line-height: 1.6; font-size: var(--v-text-base); }
 .bubble, .compose { border-radius: 9px; padding: 10px 14px; background: var(--v-island); }
 .bubble { margin: 10px 0 6px 54px; }
