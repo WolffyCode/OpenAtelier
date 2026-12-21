@@ -37,3 +37,7 @@ Copyright (c) 2013-2022 Binaryify. It is licensed under the MIT License. See LIC
 
 The search panel bundles pinyin-pro (https://github.com/zh-lx/pinyin-pro) to match Chinese by pinyin first letters.
 Copyright (c) 2022-present zh-lx. It is licensed under the MIT License.
+
+File and folder icons are those of Material Icon Theme
+(https://github.com/material-extensions/vscode-material-icon-theme).
+Copyright (c) 2025 Material Extensions. It is licensed under the MIT License. See LICENSE-material-icon-theme-MIT.txt.

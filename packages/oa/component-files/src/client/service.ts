@@ -52,8 +52,12 @@ export function createFilesService(canvas: CanvasOfTrees): FilesService {
     },
     async setDirectory(tabId, directory) {
       if (!isAbsoluteWorkspacePath(directory)) return { status: 'rejected', reason: 'relative-directory' }
-      if (tabOf(tabId) === undefined) return { status: 'rejected', reason: 'no-tab' }
-      const written = await canvas.setState(tabId, { directory } satisfies FilesTabState)
+      const tab = tabOf(tabId)
+      if (tab === undefined) return { status: 'rejected', reason: 'no-tab' }
+      const state = filesStateSchema.safeParse(tab.state)
+      // How it is shown stays; what was open in the other directory does not.
+      const view = state.success && state.data.view !== undefined ? { view: state.data.view } : {}
+      const written = await canvas.setState(tabId, { directory, ...view } satisfies FilesTabState)
       return written.status === 'written' ? { status: 'changed' } : { status: 'rejected', reason: 'not-saved' }
     },
     getSnapshot: snapshotOf,

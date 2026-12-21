@@ -25,6 +25,7 @@ import { SessionsPanel, sessionsPanelStore } from './sessions-panel.tsx'
 import { recentSessions } from './recent.tsx'
 import { SEARCH_TOGGLE_COMMAND } from '@openatelier/search/client/contract'
 import { chatTabMenu } from './tab-menu.ts'
+import { chatCommands } from './commands.ts'
 import { conversationsTab } from './search-provider.ts'
 import { AddToConversation, choiceLook, type ChoiceWords } from './add-to-conversation.ts'
 import { followReadOnlyComposers } from './read-only-composer.tsx'
@@ -194,6 +195,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => ctx.canvas.registerType(type), 'component-chat: kind')
   ctx.effect(() => sessions.watch(), 'component-chat: draft ownership')
   ctx.effect(() => ctx.agentSessions.showStarted((draft, session) => sessions.showSession(draft, session)), 'component-chat: started drafts')
+  ctx.effect(() => chatCommands(ctx, sessions), 'component-chat: commands')
   ctx.effect(() => ctx.search.register(conversationsTab(ctx, t, sessions, recent.rows)), 'component-chat: search tab')
   const timeout = () => {
     const limit = config.contentResolveTimeoutMs.get()

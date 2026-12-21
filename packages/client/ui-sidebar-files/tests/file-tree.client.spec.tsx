@@ -12,7 +12,7 @@ import type { FileTreeInput, TreeEntry } from '../src/client/FileTree.tsx'
 afterEach(() => { cleanup() })
 
 const labels = {
-  loading: en.loading, empty: en.empty, truncated: en.truncated, noViewer: en['entry.noViewer'], other: en['entry.other'],
+  loading: en.loading, empty: en.empty, rest: en.loadingRest, noViewer: en['entry.noViewer'], other: en['entry.other'],
 }
 
 type TestInput = FileTreeInput & { accessory?: Accessory | undefined }
@@ -123,12 +123,29 @@ describe('FileTree', () => {
     expect(notes()).toEqual([['empty', labels.empty], ['loading', labels.loading]])
     rerender({
       expanded: ['pr/src', 'pr/Assets'],
-      directories: { 'pr': { truncated: true }, 'pr/src': { failure: 'Gone', truncated: true }, 'pr/Assets': { failure: 'Denied' } },
+      directories: { 'pr': { isPartial: true }, 'pr/src': { failure: 'Gone', isPartial: true }, 'pr/Assets': { failure: 'Denied' } },
     })
-    expect(notes()).toEqual([['failed', 'Denied'], ['failed', 'Gone'], ['truncated', labels.truncated], ['truncated', labels.truncated]])
+    expect(notes()).toEqual([['failed', 'Denied'], ['failed', 'Gone'], ['rest', labels.rest], ['rest', labels.rest]])
     expect(paths(view.container)).toContain('pr/src/file2.ts')
     rerender({ root: 'empty', entries: [] })
     expect(notes()).toEqual([['empty', labels.empty]])
+  })
+
+  it('hands the selected files over in one call when a key opens them, so that the caller can ask first', () => {
+    const onOpen = vi.fn<FileTreeInput['onOpen']>()
+    const onOpenTogether = vi.fn<NonNullable<FileTreeInput['onOpenTogether']>>()
+    const entries = ['a', 'b', 'c'].map((name): TreeEntry => ({ path: name, name, meta: { kind: 'file' } }))
+    const { view, rerender } = draw({ root: '', entries, onOpen, onOpenTogether })
+    const first = row(view.container, 'a')
+    act(() => { first.focus() })
+    fireEvent.keyDown(first, { key: 'a', ctrlKey: true })
+    fireEvent.keyDown(first, { key: 'ArrowDown', ctrlKey: true })
+    expect(onOpenTogether.mock.calls.map(([opened]) => opened.map(entry => entry.path))).toEqual([['a', 'b', 'c']])
+    expect(onOpen).not.toHaveBeenCalled()
+    // A caller without it gets them one by one.
+    rerender({ onOpenTogether: undefined })
+    fireEvent.keyDown(row(view.container, 'a'), { key: 'ArrowDown', ctrlKey: true })
+    expect(onOpen).toHaveBeenCalledTimes(3)
   })
 
   it('orders only drawn levels, and orders a drawn level again only when its names or directories change', () => {
@@ -141,7 +158,7 @@ describe('FileTree', () => {
       // New entry objects with changed metadata must reach callbacks without another sort.
       const relisted = CHANGES.map(entry => ({ ...entry, meta: { ...entry.meta, size: 2 } }))
       const onOpen = vi.fn<FileTreeInput['onOpen']>()
-      rerender({ expanded: ['pr/src'], entries: relisted, directories: { 'pr/src': { truncated: true } }, onOpen })
+      rerender({ expanded: ['pr/src'], entries: relisted, directories: { 'pr/src': { isPartial: true } }, onOpen })
       expect(compare).not.toHaveBeenCalled()
       fireEvent.click(row(view.container, 'pr/src/file10.ts'))
       expect(onOpen.mock.calls[0]![0]).toBe(relisted[0])

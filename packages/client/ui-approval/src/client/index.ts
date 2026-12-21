@@ -17,7 +17,9 @@ import {
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 
 export type {
+  ApprovalAnswer,
   ApprovalCardInput,
+  ApprovalChoice,
   ApprovalComposerProps,
   ApprovalDecision,
   ApprovalDetailOwnerProps,
@@ -50,6 +52,7 @@ async function present(
   request: ApprovalPresentationRequest,
   registerPendingInteraction: PendingInteractionPublisher<PendingApproval>,
   delegated: () => Promise<ClientApprovalOutcome>,
+  answered: (pending: PendingApproval) => void = () => {},
 ): Promise<ClientApprovalOutcome> {
   const pending = new PendingApproval(sessionId, request)
   const completed = Promise.withResolvers<void>()
@@ -59,7 +62,9 @@ async function present(
   })
   try {
     try {
-      return await pending.result
+      const outcome = await pending.result
+      answered(pending)
+      return outcome
     } catch (error) {
       if (pending.isDelegation(error)) return await delegated()
       throw error
@@ -117,7 +122,12 @@ export function apply(ctx: ClientContext): void {
     }, registerPendingInteraction, next)
   })
   ctx.provide('approvalRequests', {
-    ask: (sessionId, request) => present(sessionId, request, registerPendingInteraction, () =>
-      Promise.reject(/* plain-error: The caller only learns that its card is gone. */ new Error('The approval card was withdrawn'))) as Promise<ApprovalDecision>,
+    ask: async (sessionId, request) => {
+      const withdrawn = () => Promise.reject(/* plain-error: The caller only learns that its card is gone. */ new Error('The approval card was withdrawn'))
+      let card: PendingApproval | undefined
+      const decision = await present(sessionId, request, registerPendingInteraction, withdrawn, (pending) => { card = pending })
+      if (card === undefined) return withdrawn()
+      return card.answerOf(decision as ApprovalDecision)
+    },
   } satisfies ApprovalRequests)
 }

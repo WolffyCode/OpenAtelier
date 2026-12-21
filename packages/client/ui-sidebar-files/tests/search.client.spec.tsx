@@ -23,9 +23,8 @@ const ROOT_LEVEL: DirLevel = {
     { name: 'src', type: 'directory' }, { name: 'node_modules', type: 'directory' },
     { name: '.env', type: 'file', size: 1 }, { name: 'README.md', type: 'file', size: 1 },
   ],
-  truncated: false,
 }
-const SRC_LEVEL: DirLevel = { entries: [{ name: 'a.ts', type: 'file', size: 1 }, { name: 'b.ts', type: 'file', size: 1 }], truncated: false }
+const SRC_LEVEL: DirLevel = { entries: [{ name: 'a.ts', type: 'file', size: 1 }, { name: 'b.ts', type: 'file', size: 1 }] }
 const A = sessionFileAddress(SESSION, `${ROOT}/src/a.ts`)
 const t = makeTranslate(zh)
 
@@ -314,7 +313,7 @@ describe('the hidden-entry control', () => {
     const h = mountNavigator('sidebar://files')
     act(() => { h.instance.actions.shown(PANE, true) })
     await act(() => h.script.watches.ready(ROOT))
-    await act(() => h.script.settle({ ok: true, value: { entries: [{ name: '.env', type: 'file', size: 1 }], truncated: false } }))
+    await act(() => h.script.settle({ ok: true, value: { entries: [{ name: '.env', type: 'file', size: 1 }] } }))
     expect(body(h).querySelector('[data-files-row="empty"]')).toBeNull()
     expect(body(h).querySelector('[data-files-row="hidden-only"]')?.textContent).toBe(zh.emptyHidden)
     act(() => { fireEvent.click(h.view.container.querySelector('[data-files-show-hidden]')!) })
@@ -584,7 +583,10 @@ describe('the keyboard', () => {
     expect(document.activeElement).toBe(rows[0])
     act(() => { fireEvent.keyDown(rows[0]!, { key: 'ArrowDown' }) })
     expect(document.activeElement).toBe(rows[1])
+    // With Shift the rows on the way are selected too.
     act(() => { fireEvent.keyDown(rows[1]!, { key: 'ArrowDown', shiftKey: true }) })
+    expect(document.activeElement).toBe(rows[2])
+    act(() => { fireEvent.keyDown(rows[2]!, { key: 'ArrowUp' }) })
     expect(document.activeElement).toBe(rows[1])
     act(() => { fireEvent.keyDown(rows[1]!, { key: 'ArrowUp' }) })
     act(() => { fireEvent.keyDown(rows[0]!, { key: 'ArrowUp' }) })

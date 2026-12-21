@@ -6,9 +6,10 @@ import type { SidebarFilesConfig } from './types.ts'
 /** Browser placement synced to the Client. */
 export type Config = SidebarFilesConfig
 
-/** The Sidebar browses files unless the deployment leaves it out. */
+/** The Sidebar browses files unless the deployment leaves it out, and leaves hidden entries out unless it lists them. */
 export const Config = z.object({
   sidebar: z.boolean().default(true).volatile(),
+  showHidden: z.boolean().default(false).volatile(),
 })
 
 /**

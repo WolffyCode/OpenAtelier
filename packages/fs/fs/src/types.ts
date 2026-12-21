@@ -114,6 +114,36 @@ export interface FsDirEntry {
   size?: number
 }
 
+/** One direct child as {@link FileSystem.scanDir} tells it: what orders a listing, and nothing that has to be looked up. */
+export interface FsScannedEntry {
+  /** Basename of the child inside the scanned directory. */
+  readonly name: string
+  /** What the child is; a symbolic link is what it leads to, and `other` when it leads nowhere. */
+  readonly type: FsDirEntry['type']
+}
+
+/** One direct child as {@link FileSystem.describeEntries} tells it. A provider leaves out what it cannot tell cheaply. */
+export interface FsEntryFacts extends FsScannedEntry {
+  /** Byte size of a regular file. */
+  readonly size?: number
+  /** When the child's content last changed, in milliseconds since the epoch. */
+  readonly modifiedMs?: number
+  /** Present when the child is a symbolic link. */
+  readonly link?: {
+    /** The path the link holds, as written. */
+    readonly target: string
+    /** The link leads to a directory that contains it, so following it never ends. */
+    readonly isLoop?: true
+  }
+  /** Present when this process may not change the child. */
+  readonly isReadOnly?: true
+  /**
+   * For a directory whose only child is a directory: the name of that child, of its only child, and so on. Metadata files
+   * the operating system leaves in directories do not count.
+   */
+  readonly onlyDirectories?: readonly string[]
+}
+
 /**
  * Guarded write intent. `createIfAbsent` rejects an existing target with
  * `FS_NOT_OBSERVED`; `replaceIfVersion` rejects absence or mismatch with

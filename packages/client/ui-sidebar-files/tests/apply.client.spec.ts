@@ -42,6 +42,9 @@ interface Recorded {
   component: unknown
 }
 
+/** Every listing of these suites is asked for in the plain order. */
+const ORDER: unknown = expect.objectContaining({ by: 'name', directoriesFirst: true })
+
 const SESSION = 'files-session' as SessionId
 const PANE = 'pane-1' as PaneId
 
@@ -73,7 +76,7 @@ async function boot(values: SyncedConfigValues = {}) {
     }),
   }
   const workspaceFiles = {
-    list: vi.fn(async () => ({ ok: true, value: { entries: [], truncated: false } })),
+    list: vi.fn(async function* () { yield { path: '', entries: [], total: 0, isLast: true } }),
     changes: vi.fn(),
     search: vi.fn(async () => new Promise(() => {})),
   }
@@ -321,7 +324,7 @@ describe('ui-sidebar-files apply', () => {
     face.setQuery(PANE, '/work/app', 'readme')
     await vi.waitFor(() => { expect(h.workspaceFiles.list).toHaveBeenCalledOnce() })
     const place = 'directory:/work/app'
-    expect(h.workspaceFiles.list).toHaveBeenCalledWith(place, '/work/app', expect.any(AbortSignal))
+    expect(h.workspaceFiles.list).toHaveBeenCalledWith(place, '/work/app', ORDER, expect.any(AbortSignal))
     expect(h.workspaceFiles.changes).toHaveBeenCalledWith(place, '/work/app', expect.any(AbortSignal))
     expect(h.workspaceFiles.search).toHaveBeenCalledWith(place, expect.objectContaining({ query: 'readme' }), expect.any(AbortSignal))
     expect(h.sidebar.tabDomain.occurrence).not.toHaveBeenCalled()

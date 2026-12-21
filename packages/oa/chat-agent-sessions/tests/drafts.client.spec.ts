@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** A blank conversation started by an agent: chosen, made with the first message, shown, and written to. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
+import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { ComposerMessage, ComposerSender } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentId } from '@openatelier/agent-contracts/public'
@@ -16,7 +16,7 @@ const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
 function setup() {
   const senders = new Map<SessionId, ComposerSender>()
   const input = { setDraft: vi.fn(), submit: vi.fn() }
-  const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<'allowed-once' | 'rejected'>('allowed-once'))
+  const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const { ctx, conversation, catalog } = scopeWith({
     approvalRequests: { ask: approve },
     sessions: {
@@ -121,6 +121,7 @@ it('asks before an agent starts in a directory the user has not trusted, naming 
       { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
     ],
     plugins: [{ name: 'helper', readable: true }, { name: 'far', readable: false }],
+    widens: [{ name: 'permissions.allow', value: 'Bash(*)' }],
   }))
   expect(await send()).toEqual({ kind: 'success' })
   expect(catalog.trust.mock.lastCall?.[0]).toEqual({ hostId, agentId: 'agent', cwd: '/work' })
@@ -132,6 +133,7 @@ it('asks before an agent starts in a directory the user has not trusted, naming 
     'hook PreToolUse: ./check.sh', 'settings command apiKeyHelper: ./key.sh',
     'Plugin helper: may bring hooks and MCP servers', '  MCP notes: npx notes',
     'Plugin far: may bring hooks and MCP servers; it cannot be read, so they are not listed',
+    '', 'It lets these through:', '  permissions.allow: Bash(*)',
   ])
   expect(question?.description?.split('\n')[0]).toBe('These plugins cannot be read, so what they run is not listed: far')
   expect(question?.location).toEqual({ label: 'Directory:', path: '/work' })
@@ -145,8 +147,8 @@ it('starts nothing and keeps the message when the user does not trust the direct
   const { drafts, conversation, catalog, approve, input, send } = setup()
   drafts.choose(draft, choice)
   conversation.create.mockReturnValueOnce(refused('oa/untrusted'))
-  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], plugins: [], unreadable: [] }))
-  approve.mockResolvedValueOnce('rejected')
+  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], plugins: [], widens: [], unreadable: [] }))
+  approve.mockResolvedValueOnce({ decision: 'rejected' })
   expect(await send()).toEqual({ kind: 'error', text: 'The directory was not trusted, so the conversation did not start' })
   expect(approve.mock.lastCall?.[1].command).toBeUndefined()
   expect(catalog.trustDirectory).not.toHaveBeenCalled()

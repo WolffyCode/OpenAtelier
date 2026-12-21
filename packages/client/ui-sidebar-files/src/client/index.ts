@@ -34,6 +34,7 @@ import { FilesTitle } from './FilesTitle.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 import { NavigatorToggle } from './NavigatorToggle.tsx'
 import { createSearchPreferenceBook, SEARCH_PREFERENCES_KEY } from './search-preferences.ts'
+import { defaultSearchPreferences } from './search-rules.ts'
 import { createFilesStore } from './store.ts'
 
 export type { SidebarFilesKey } from './locales.ts'
@@ -45,7 +46,8 @@ export type { ExclusionRule, WorkspaceSearchPreferences } from './search-rules.t
 export type { FilesBodyProps } from './FilesBody.tsx'
 // Also keeps the Factory declaration in this entry's emitted types, which an `import type {}` would not.
 export type { TreeEntry, TreeEntryMeta, TreeEntryKind, TreeDirectoryState, FileTreeInput } from './FileTree.tsx'
-export type { FileBrowserInput, FileBrowserSearch } from './FileBrowser.tsx'
+export type { FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace } from './FileBrowser.tsx'
+export type { TreeSelection } from './tree-selection.ts'
 export type { FileNavigatorInput } from './FileNavigator.tsx'
 export type { NavigatorToggleInput } from './NavigatorToggle.tsx'
 
@@ -91,11 +93,15 @@ export const inject = ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight', 'r
  * Factories, and, unless the entry leaves the Sidebar out, its tab type with
  * the shortcut, the navigator and toggle Factories, the page body, and the chip title.
  * @param ctx - client root context carrying the registry, the slots, and the Remote face.
- * @param config - whether the Sidebar browses files, read once here; an absent value uses the schema default.
+ * @param config - whether the Sidebar browses files and hidden entries are listed, read once here; an absent value
+ *   uses the schema default.
  */
 export function apply(ctx: ClientContext, config: SyncedConfig<SidebarFilesConfig>): void {
   // One book for the plugin, not per Session: Sessions rooted at the same workspace share its preferences.
-  const preferences = createSearchPreferenceBook(createSnapshotStore<unknown>({}, { persist: { name: SEARCH_PREFERENCES_KEY } }))
+  const preferences = createSearchPreferenceBook(
+    createSnapshotStore<unknown>({}, { persist: { name: SEARCH_PREFERENCES_KEY } }),
+    { ...defaultSearchPreferences(), showHidden: config.showHidden.get() ?? false },
+  )
   const bindFace = filesFace(
     createList(ctx.remote), createWatch(ctx.remote), canOpenOf(ctx.sidebarRightTabs), createSearch(ctx.remote), preferences,
   )

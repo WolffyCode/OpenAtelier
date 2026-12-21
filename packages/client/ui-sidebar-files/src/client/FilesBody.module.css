@@ -190,7 +190,9 @@
      stands in for the right padding so the rows keep their inset whether or
      not the tree overflows. */
   margin-right: 2px;
-  padding: 8px 0 8px 8px;
+  --files-scroller-top: 8px;
+
+  padding: var(--files-scroller-top) 0 8px 8px;
   overflow: auto;
   scrollbar-gutter: stable;
 }

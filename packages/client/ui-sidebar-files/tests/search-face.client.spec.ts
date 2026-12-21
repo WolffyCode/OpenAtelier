@@ -225,7 +225,7 @@ describe('the face\'s search', () => {
     h.face.setQuery(PANE, ROOT, 'a')
     await searchesSettled()
     const shown = h.result()
-    h.instance.actions.loaded(PANE, ROOT, { entries: [{ name: 'src', type: 'directory' }], truncated: false })
+    h.instance.actions.loaded(PANE, ROOT, { entries: [{ name: 'src', type: 'directory' }] })
     await searchesSettled()
     expect(h.search).toHaveBeenCalledOnce()
     expect(h.result()).toBe(shown)

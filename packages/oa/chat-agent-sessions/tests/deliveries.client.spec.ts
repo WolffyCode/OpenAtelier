@@ -27,7 +27,7 @@ function setup(draft = '') {
     } },
   })
   const deliveries = new AgentDeliveries(ctx, () => ref, translate)
-  const send = (id: string, text: string, signal?: AbortSignal) => deliveries.send(sessionId, id, text, signal)
+  const send = (id: string, text: string, signal?: AbortSignal) => deliveries.send(sessionId, id, { text, whenBusy: 'queue' }, signal)
   const told = () => deliveries.current.getSnapshot().get(sessionId)
   const sentAs = () => conversation.send.mock.calls.map(([, input]) => (input as { operationId: string }).operationId)
   return { deliveries, conversation, composer, send, told, sentAs }
@@ -67,7 +67,7 @@ it('sends the same text again under its first id, and holds a different one back
   conversation.send.mockReturnValueOnce(receipt('unknown'))
   conversation.reconcile.mockReturnValue(succeeded('unknown'))
   expect(await send('r1', 'hello')).toMatchObject({ ok: false })
-  expect(told()).toEqual({ unsettled: { operationId: 'r1', text: 'hello', isUnclear: true } })
+  expect(told()).toEqual({ unsettled: { operationId: 'r1', text: 'hello', whenBusy: 'queue', isUnclear: true } })
   expect(await send('r2', 'next')).toMatchObject({ ok: false, error: {
     message: 'It is not clear yet whether the message before this one was sent. Settle that one first',
   } })
@@ -125,7 +125,7 @@ it('leaves a lost message the composer still holds where it is', async () => {
   const { deliveries, conversation, composer, told } = setup('hello')
   conversation.send.mockReturnValueOnce(receipt('unknown'))
   conversation.reconcile.mockReturnValueOnce(succeeded('unknown')).mockReturnValueOnce(succeeded('not-delivered'))
-  await deliveries.send(sessionId, 'r1', 'hello', undefined)
+  await deliveries.send(sessionId, 'r1', { text: 'hello' }, undefined)
   deliveries.listedAs(sessionId, undefined)
   await vi.waitFor(() => { expect(told()).toEqual({ lost: 'hello' }) })
   deliveries.refreshComposer(sessionId)

@@ -10,7 +10,7 @@ import type { FileSystem, FsObservation, FsTarget } from '@deepseek-ai/dsh-fs'
 import type { FsVersion } from '@deepseek-ai/dsh-fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { WorkspaceFiles } from '../src/index.ts'
-import { failureOf, openWorkspace, type Harness } from './harness.ts'
+import { failureOf, listAll, openWorkspace, type Harness } from './harness.ts'
 
 let harness: Harness
 let watch: MockInstance<FileSystem['watch']>
@@ -97,7 +97,6 @@ async function ownedEndpoint() {
       maxBytes: 1024,
       maxFileBytes: 1024,
       maxLines: 10,
-      maxEntries: 10,
       search: { maxResults: 100, maxEntries: 1000, graceMs: 3000, timeoutMs: 30000, stderrMaxBytes: 65536 },
     })
   }, { inject: ['fs', 'sandboxPolicy'] }))
@@ -550,8 +549,8 @@ describe('workspaceFiles.changes — backends and access', () => {
           change: { absolutePath: harness.ctx.fs.processPath(target), version: info?.version },
         },
       })
-      const listing = await service.list(harness.scope, harness.workspace, stream.controller.signal)
-      expect(listing.entries.map(entry => [entry.name, entry.type])).toEqual(
+      const listing = await listAll(service, harness.scope, harness.workspace, undefined, stream.controller.signal)
+      expect(listing.entries.map(entry => [entry.name, entry.type]).toSorted()).toEqual(
         operation === 'remove'
           ? [['collapsed', 'directory']]
           : [['child.txt', 'file'], ['collapsed', 'directory']],

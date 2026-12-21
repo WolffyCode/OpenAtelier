@@ -190,6 +190,9 @@ export const SEARCH_TOGGLE_ICON: IconName = 'general/search'
 /** Marks what opens the panel, so a press on it toggles the panel rather than closing it first. */
 export const SEARCH_OPENER_ATTRIBUTE = 'data-oa-search-opener'
 
+/** ⌘F, for menus that show its key: the focused tab's own search (S12 一.3). */
+export const FIND_IN_TAB_COMMAND = 'search.findInTab' as ShortcutCommandId
+
 /** The service name of {@link SearchService}. */
 export const SEARCH_SERVICE = 'search'
 
