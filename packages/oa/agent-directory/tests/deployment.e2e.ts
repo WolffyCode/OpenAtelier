@@ -5,10 +5,11 @@ import { delimiter, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'vitest'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
+import { stopLeftDaemon } from '../../paseo-runtime/tests/support/left-daemon.ts'
 import { isolatedEnvironment, startCanvasWeb } from '../../shell/tests/composition/isolation.ts'
+import { endSandbox } from '../../shell/tests/composition/sandbox-end.ts'
 
 const startMs = 90_000
-const stopMs = 15_000
 
 /** @param pid A process.
  * @returns Whether it is still there.
@@ -24,6 +25,7 @@ function isRunning(pid: number): boolean {
 
 test('the Host lists its configured agents, and starts the private daemon for the one that needs it', { timeout: 2 * startMs }, async () => {
   const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
   const bin = join(sandbox.home, 'bin')
   mkdirSync(bin)
   writeFileSync(join(bin, 'claude'), `#!/bin/sh
@@ -54,8 +56,6 @@ exit 1
     await web.stop()
   }
   // Discovery just ran, so the daemon is left to a process that stops it when that is safe. The test need not wait.
-  process.kill(pid, 'SIGTERM')
-  const deadline = performance.now() + stopMs
-  while (isRunning(pid) && performance.now() < deadline) await delay(100)
+  await stopLeftDaemon(sandbox.env)
   assert.equal(isRunning(pid), false)
 })

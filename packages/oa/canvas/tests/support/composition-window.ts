@@ -10,6 +10,7 @@ import { basename, join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, onTestFinished } from 'vitest'
 import { isolatedEnvironment, startCanvasWeb, startKeyedModel } from '../../../shell/tests/composition/isolation.ts'
+import { endSandbox } from '../../../shell/tests/composition/sandbox-end.ts'
 import { additions, disabled, required } from '../../../shell/tests/composition/roster.ts'
 
 /** A scene supplied only by the test plugin. */
@@ -400,6 +401,7 @@ export async function openCanvas(
   prepare: (sandbox: ReturnType<typeof isolatedEnvironment>) => readonly string[] = () => [],
 ) {
   const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
   const overlays = prepare(sandbox)
   const probe = overlay(sandbox.home, mode === 'script', plugins)
   const model = mode === 'keyed' ? await startKeyedModel(sandbox) : undefined

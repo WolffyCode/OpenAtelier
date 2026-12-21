@@ -13,6 +13,7 @@ import { chromium, type FrameLocator, type Locator, type Page } from 'playwright
 import { expect, onTestFinished } from 'vitest'
 import { probeOverlay, verifyBoot } from '../../../canvas/tests/support/composition-window.ts'
 import { isolatedEnvironment, startCanvasWeb } from '../../../shell/tests/composition/isolation.ts'
+import { endSandbox } from '../../../shell/tests/composition/sandbox-end.ts'
 
 /** The plugin the browser probe is, and the instance its patch layer inserts it as. */
 const BROWSER_PROBE_PLUGIN = '@fixture/oa-browser-probe'
@@ -300,6 +301,7 @@ export interface BrowserWindow {
 /** Open the canvas window, in English and dark, with the canvas probe and the browser probe. */
 export async function openBrowserCanvas(): Promise<BrowserWindow> {
   const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
   const probe = browserProbePatch(sandbox.home)
   let web = await startCanvasWeb(sandbox, { probe })
   onTestFinished(() => web.stop())

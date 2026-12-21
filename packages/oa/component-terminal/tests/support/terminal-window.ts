@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
 import { onTestFinished } from 'vitest'
 import { isolatedEnvironment, startCanvasWeb } from '../../../shell/tests/composition/isolation.ts'
+import { endSandbox } from '../../../shell/tests/composition/sandbox-end.ts'
 import { openAnotherWindow, probeOverlay, verifyBoot } from '../../../canvas/tests/support/composition-window.ts'
 
 /** The probe plugin's id. */
@@ -80,6 +81,7 @@ async function openFirstRun(browser: Browser, url: string): Promise<Page> {
  */
 export async function openTerminalWindow(probeSource: string): Promise<TerminalWindow> {
   const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
   const probe = terminalProbePatch(sandbox.home, probeSource)
   let web = await startCanvasWeb(sandbox, { probe, scripted: true })
   let isStopped = false

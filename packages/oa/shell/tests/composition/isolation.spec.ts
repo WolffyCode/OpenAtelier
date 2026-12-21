@@ -4,9 +4,11 @@ import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { interpolate } from '@deepseek-ai/cordis-plugin-loader'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { isolatedEnvironment, startCanvasWeb, startKeyedModel } from './isolation.ts'
+import { endSandbox } from './sandbox-end.ts'
 
 it('counts authentication failures as well as successful Messages requests on loopback', async () => {
   const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
   const model = await startKeyedModel(sandbox)
   try {
     expect(model.requests()).toEqual([])
@@ -37,7 +39,9 @@ it('allows only PATH from a parent containing credentials, proxies and unrelated
   ]
   onTestFinished(() => { vi.unstubAllEnvs() })
   for (const name of names) vi.stubEnv(name, 'parent-' + name)
-  const { home, env } = isolatedEnvironment()
+  const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
+  const { home, env } = sandbox
   for (const name of names) expect(env[name]).not.toBe('parent-' + name)
   expect(env.PATH).toBe(process.env.PATH)
   expect(env.HOME).toBe(home)
@@ -68,7 +72,9 @@ it('requires the keyed overlay to resolve an explicit loopback endpoint', () => 
 })
 
 it('boots the desktop defaults on a loopback Web Host and completes its network audit', async () => {
-  const web = await startCanvasWeb(isolatedEnvironment(), {})
+  const sandbox = isolatedEnvironment()
+  endSandbox(sandbox)
+  const web = await startCanvasWeb(sandbox, {})
   try {
     const endpoint = new URL(web.url)
     expect(endpoint.hostname).toBe('127.0.0.1')
