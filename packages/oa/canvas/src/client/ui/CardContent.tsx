@@ -183,6 +183,8 @@ function columnsOf(tiles: HTMLElement): number {
 
 /** A narrow card's grid has three columns (卡片实现规格 10.2 紧凑格), or fewer when it has fewer icons. */
 const COMPACT_COLUMNS = 3
+/** Size of the kind icon inside each tile, independent of the number of columns. */
+const GRID_GLYPH_SIZE = 24
 
 const NEXT_TILE: Readonly<Record<string, (index: number, columns: number) => number>> = {
   ArrowLeft: index => index - 1,
@@ -243,7 +245,7 @@ export function GridContent({ record, context }: { readonly record: ComponentRec
         style={{ '--oa-grid-kind': paletteVar(type.color) } as CSSProperties}
         onClick={() => { stage.pickInGrid(record.id, type.kind) }}
       >
-        <span className={css.gridGlyph}><Icon name={type.glyph} size={24} /></span>
+        <span className={css.gridGlyph}><Icon name={type.glyph} size={GRID_GLYPH_SIZE} /></span>
         <span className={css.gridName}>{type.label()}</span>
       </button>)}
     </div>

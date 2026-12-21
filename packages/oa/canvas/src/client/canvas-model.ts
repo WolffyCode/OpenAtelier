@@ -28,7 +28,7 @@ import type {
   UnfinishedWork,
 } from '../contract.ts'
 import { isOutOfReach } from '../contract.ts'
-import { isPinned, newComponentRecord, orderBetween, tabNameWithin } from '../records.ts'
+import { isPinned, newComponentRecord, placeAmong, tabNameWithin } from '../records.ts'
 import type { CanvasChange, CanvasId, CardId, CardRecord, ComponentId, ComponentRecord, PinnedPlace } from '../types.ts'
 import {
   findSpotFrom, isClearSpot, isInsideBounds, placeBeside, placeHeadAt, placeInView, placeInViewCentre, placeNear, planFitInto,
@@ -1518,7 +1518,9 @@ export class CanvasModel implements CanvasService {
     const replaced = siblings.find(sibling => sibling.id === replacesTab)
     const rightOfIndex = siblings.findIndex(sibling => sibling.id === rightOf)
     const insertAt = rightOfIndex < 0 ? siblings.length : rightOfIndex + 1
-    const order = replaced?.order ?? orderBetween(siblings, insertAt)
+    // Only the Host can renumber existing tabs. Create at the end, then move in the same write.
+    const before = siblings[insertAt]
+    const order = replaced?.order ?? placeAmong(siblings, siblings.length).order
     const component = newComponentRecord({
       id: this.newComponentId(), cardId: card.id, order, kind: type.kind, state: jsonOf(state),
       ...hostId === undefined ? {} : { hostId },
@@ -1527,6 +1529,9 @@ export class CanvasModel implements CanvasService {
     const opened: CardRecord = { ...card, status: 'open', selected: component.id }
     const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : []
     changes.push({ type: 'component', value: component })
+    if (replaced === undefined && before !== undefined) {
+      changes.push({ type: 'move-tab', id: component.id, sourceId: card.id, cardId: card.id, before: before.id })
+    }
     // The card keeps its size and place; the new tab fills it where the grid was (卡片实现规格 10.3).
     if (replaced !== undefined) changes.push({ type: 'close-tab', id: replaced.id, keepsCard: true })
     changes.push({ type: 'card', value: opened })
@@ -1623,7 +1628,6 @@ export class CanvasModel implements CanvasService {
     const keepsCard = this.hasPlaceholders(component.cardId)
     const wasFocused = this.focused.getSnapshot()?.componentId === component.id
     const written = this.write([{ type: 'close-tab', id: component.id, keepsCard }])
-    this.focusRequests.delete(component.id)
     // The focus stays in the card, on the tab it shows now; reconcile already let go of the closed one.
     const card = this.cardRecord(component.cardId)
     const shown = card === undefined ? undefined : this.shownTabOf(card)
@@ -1658,6 +1662,15 @@ export class CanvasModel implements CanvasService {
     const maximized = this.maximized.getSnapshot()
     if (maximized !== undefined && this.openCard(maximized) === undefined) this.restore()
     this.dropGoneCandidates()
+    this.dropGoneFocusRequests()
+  }
+
+  /** A merge or a close in another window can remove a tab without going through closeComponent. */
+  private dropGoneFocusRequests(): void {
+    const { components } = this.stored
+    for (const id of this.focusRequests.keys()) {
+      if (!components.has(id) && !this.placeholders.has(id)) this.focusRequests.delete(id)
+    }
   }
 
   /**
@@ -1814,6 +1827,7 @@ export class CanvasModel implements CanvasService {
 
   private dropPlaceholder(placeholder: Placeholder): void {
     this.placeholders.delete(placeholder.id)
+    this.focusRequests.delete(placeholder.id)
     this.failedStarts.delete(placeholder.id)
     this.startsAwaitingHost.delete(placeholder.id)
     if (this.placeholderSelection.get(placeholder.cardId) === placeholder.id) this.placeholderSelection.delete(placeholder.cardId)

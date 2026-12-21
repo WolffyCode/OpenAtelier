@@ -175,6 +175,10 @@ export class CanvasRecords {
   private readonly canvases = new TableMirror<CanvasRecord>()
   private readonly cards = new TableMirror<CardRecord>()
   private readonly components = new TableMirror<ComponentRecord>()
+  private groupedTabs: {
+    readonly view: ReadonlyMap<string, ComponentRecord>
+    readonly byCard: ReadonlyMap<string, readonly ComponentRecord[]>
+  } | undefined
   private readonly listeners = new Set<() => void>()
   private snapshot: CanvasRecordsView = { canvases: new Map(), cards: new Map(), components: new Map() }
   private nextBatch = 0
@@ -299,13 +303,18 @@ export class CanvasRecords {
     const batch = this.nextBatch++
     const sending: CanvasChange[] = []
     try {
-      for (const change of changes) {
+      const steps: CanvasChange[] = []
+      for (const [index, change] of changes.entries()) {
         const sent = this.asSent(change)
         sending.push(sent)
-        // Settled one by one against the view, which already shows the earlier changes of this write.
-        for (const settled of committedChanges([sent], this.shownRecords(), this.now())) {
+        steps.push(sent)
+        // A restored write can find its neighbour gone. Keep creation and initial placement in one settlement.
+        const next = changes[index + 1]
+        if (sent.type === 'component' && next?.type === 'move-tab' && next.id === sent.value.id) continue
+        for (const settled of committedChanges(steps, this.shownRecords(), this.now())) {
           this.apply(settled, (table, key, value) => { table.write(key, value, batch) })
         }
+        steps.length = 0
       }
     } catch (error) {
       this.revertBatch(batch)
@@ -410,6 +419,14 @@ export class CanvasRecords {
     return shown === undefined ? change : { type: 'card-patch', id: change.value.id, fields: cardPatchOf(shown, change.value) }
   }
 
+  /** A write settles change by change. Only a change to the component view invalidates the card index. */
+  private tabsByCard(view: ReadonlyMap<string, ComponentRecord>): ReadonlyMap<string, readonly ComponentRecord[]> {
+    if (this.groupedTabs?.view !== view) {
+      this.groupedTabs = { view, byCard: Map.groupBy(view.values(), component => component.cardId) }
+    }
+    return this.groupedTabs.byCard
+  }
+
   private shownRecords(): StoredRecords {
     const canvases = this.canvases.current()
     const cards = this.cards.current()
@@ -419,7 +436,7 @@ export class CanvasRecords {
       canvases: () => [...canvases.values()],
       card: id => cards.get(id),
       component: id => components.get(id),
-      componentsOf: cardId => [...components.values()].filter(component => component.cardId === cardId),
+      componentsOf: cardId => this.tabsByCard(components).get(cardId) ?? [],
     }
   }
 

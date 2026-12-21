@@ -266,6 +266,11 @@ class SettlingRecords {
     return this.components.has(id) ? this.components.get(id) : this.stored.component(id)
   }
 
+  /** Only the initial placement of a tab created in this write can lose its neighbour without losing the tab. */
+  createdHere(id: ComponentId): boolean {
+    return this.components.has(id) && this.stored.component(id) === undefined
+  }
+
   /** A card's components in tab strip order. */
   componentsOf(cardId: string): ComponentRecord[] {
     const byId = new Map<string, ComponentRecord>(this.stored.componentsOf(cardId).map(component => [component.id, component]))
@@ -309,7 +314,8 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  * - closing a card needs it not closed; a pending card with no tab goes, any other is kept closed with its tabs;
  * - releasing a card deletes it while it is pending with no tab and leaves it alone otherwise, never refusing;
  * - moving a tab needs the tab in an open card and an open card to go to, and a `before` that is another tab of that
- *   card; it goes between its new neighbours without renumbering them, the card it leaves moves `selected` off it, and
+ *   card. A new tab placed in its own card goes last if its neighbour has gone. A full gap renumbers the strip
+ *   in this write. The card a tab leaves moves `selected` off it, and
  *   a card it leaves empty is deleted: nothing is left in it to open again (spec 4-09), and the card it went to takes
  *   its link groups;
  * - setting link rules needs the tab, and a picked card must be a card of the tab's canvas;
@@ -390,27 +396,29 @@ function settledChange(change: WriteStep, records: SettlingRecords, now: number)
     case 'move-tab':
       return settledTabMove(change, records)
     case 'create-canvas':
-      return [{ type: 'canvas', value: settledCanvasCreate(change, records) }]
+      return settledCanvasCreate(change, records)
     case 'canvas-patch':
       return [{ type: 'canvas', value: settledCanvasPatch(change.id, change.fields, records) }]
     case 'move-canvas':
-      return [{ type: 'canvas', value: settledCanvasMove(change.id, change.before, records) }]
+      return settledCanvasMove(change.id, change.before, records)
     case 'delete-canvas':
       return [{ type: 'canvas', value: settledCanvasDelete(change.id, records, now) }]
     case 'restore-canvas':
-      return [{ type: 'canvas', value: settledCanvasRestore(change.id, records) }]
+      return settledCanvasRestore(change.id, records)
   }
 }
 
-function settledCanvasCreate(change: Extract<CanvasChange, { type: 'create-canvas' }>, records: SettlingRecords): CanvasRecord {
+function settledCanvasCreate(change: Extract<CanvasChange, { type: 'create-canvas' }>, records: SettlingRecords): StoredChange[] {
   const { id, name, color, barLayout, barsHidden } = change
   if (records.canvas(id) !== undefined) throw new HarnessError(`canvas: canvas ${id} already exists`, OA_CANVAS_WRITE_REFUSED)
   const open = records.openCanvases()
-  return canvasRecordSchema.parse({
-    id, name: checkedCanvasName(id, name), color, order: orderBetween(open, open.length), status: 'open',
+  const place = placeAmong(open, open.length)
+  const canvas = canvasRecordSchema.parse({
+    id, name: checkedCanvasName(id, name), color, order: place.order, status: 'open',
     ...barLayout === undefined ? {} : { barLayout },
     ...barsHidden === undefined ? {} : { barsHidden },
   })
+  return placedCanvas(canvas, place)
 }
 
 function settledCanvasPatch(id: CanvasId, fields: CanvasPatchFields, records: SettlingRecords): CanvasRecord {
@@ -430,12 +438,12 @@ function isEachButtonOnce(layout: CanvasBarLayout): boolean {
   return new Set(ids).size === ids.length
 }
 
-function settledCanvasMove(id: CanvasId, before: CanvasId | null, records: SettlingRecords): CanvasRecord {
+function settledCanvasMove(id: CanvasId, before: CanvasId | null, records: SettlingRecords): StoredChange[] {
   const current = openCanvas(id, records)
   const others = records.openCanvases().filter(canvas => canvas.id !== id)
   const beforeIndex = before === null ? others.length : others.findIndex(canvas => canvas.id === before)
   if (beforeIndex < 0) throw new HarnessError(`canvas: no other open canvas ${String(before)}`, OA_CANVAS_WRITE_REFUSED)
-  return { ...current, order: orderBetween(others, beforeIndex) }
+  return placedCanvas(current, placeAmong(others, beforeIndex))
 }
 
 function settledCanvasDelete(id: CanvasId, records: SettlingRecords, now: number): CanvasRecord {
@@ -445,14 +453,20 @@ function settledCanvasDelete(id: CanvasId, records: SettlingRecords, now: number
   return { ...current, status: 'deleted', deletedAt: now, deletedIndex }
 }
 
-function settledCanvasRestore(id: CanvasId, records: SettlingRecords): CanvasRecord {
+function settledCanvasRestore(id: CanvasId, records: SettlingRecords): StoredChange[] {
   const current = records.canvas(id)
   if (current?.status !== 'deleted') throw new HarnessError(`canvas: canvas ${id} is ${current?.status ?? 'gone'}`, OA_CANVAS_WRITE_REFUSED)
   const open = records.openCanvases()
   // Its place is gone when fewer canvases are open now than came before it: then it goes last.
   const index = Math.min(current.deletedIndex ?? open.length, open.length)
   const { deletedAt: _deletedAt, deletedIndex: _deletedIndex, ...kept } = current
-  return { ...kept, status: 'open', order: orderBetween(open, index) }
+  return placedCanvas({ ...kept, status: 'open' }, placeAmong(open, index))
+}
+
+function placedCanvas(canvas: CanvasRecord, place: OrderPlace<CanvasRecord>): StoredChange[] {
+  const changes: StoredChange[] = place.renumbered.map(value => ({ type: 'canvas', value }))
+  changes.push({ type: 'canvas', value: { ...canvas, order: place.order } })
+  return changes
 }
 
 function openCanvas(id: CanvasId, records: SettlingRecords): CanvasRecord {
@@ -564,36 +578,53 @@ function settledTabMove(change: Extract<CanvasChange, { type: 'move-tab' }>, rec
   const source = openCard(sourceId, records)
   const target = openCard(cardId, records)
   const neighbours = records.componentsOf(target.id).filter(tab => tab.id !== id)
-  const beforeIndex = before === null ? neighbours.length : neighbours.findIndex(tab => tab.id === before)
-  if (beforeIndex < 0) throw new HarnessError(`canvas: card ${target.id} has no other tab ${String(before)}`, OA_CANVAS_WRITE_REFUSED)
-  const moved: StoredChange = { type: 'component', value: { ...component, cardId: target.id, order: orderBetween(neighbours, beforeIndex) } }
-  if (source.id === target.id) return [moved]
+  const index = before === null ? neighbours.length : neighbours.findIndex(tab => tab.id === before)
+  if (index < 0) {
+    const isInitialPlacement = sourceId === cardId && before !== id && records.createdHere(id)
+    if (!isInitialPlacement) throw new HarnessError(`canvas: card ${target.id} has no other tab ${String(before)}`, OA_CANVAS_WRITE_REFUSED)
+  }
+  const place = placeAmong(neighbours, index < 0 ? neighbours.length : index)
+  const moved: StoredChange[] = place.renumbered.map(value => ({ type: 'component', value }))
+  moved.push({ type: 'component', value: { ...component, cardId: target.id, order: place.order } })
+  if (source.id === target.id) return moved
   const left = records.componentsOf(source.id)
-  if (left.length === 1) return [moved, ...linkGroupsHandedOver(source, target), { type: 'delete', table: 'cards', id: source.id }]
-  if (source.selected !== id) return [moved]
+  if (left.length === 1) return [...moved, ...linkGroupsHandedOver(source, target), { type: 'delete', table: 'cards', id: source.id }]
+  if (source.selected !== id) return moved
   const next = selectionAfterClosing(left, id) ?? null
-  return [moved, { type: 'card', value: patchedCard(source, { selected: next }) }]
+  return [...moved, { type: 'card', value: patchedCard(source, { selected: next }) }]
+}
+
+/** Allow twenty halvings of a unit gap before numbering the list again. */
+const MIN_ORDER_GAP = 2 ** -20
+
+interface OrderPlace<T> {
+  readonly order: number
+  readonly renumbered: readonly T[]
 }
 
 /**
- * The order of a tab or a canvas put before the one at an index of a list, or after the last: halfway between its
- * neighbours, so no other moves.
- * @param list - the list in order, the moved one left out.
- * @param index - where it goes.
- * @returns its order.
+ * @param list - the ordered tabs or canvases without the item being placed.
+ * @param index - the insertion point, or the length to append.
+ * @returns the new order and any neighbours that must be written in the same batch.
  */
-/**
- * An order between the item before `index` and the item at it, so a tab or canvas goes there without moving the others.
- * @param list - the items in order.
- * @param index - where the new item goes; the list's length for after the last.
- * @returns the order.
- */
-export function orderBetween(list: readonly { readonly order: number }[], index: number): number {
+export function placeAmong<T extends { readonly order: number }>(list: readonly T[], index: number): OrderPlace<T> {
   const previous = list[index - 1]
   const next = list[index]
-  if (next === undefined) return previous === undefined ? 0 : previous.order + 1
-  if (previous === undefined) return next.order - 1
-  return (previous.order + next.order) / 2
+  const order = insertionOrder(previous?.order, next?.order)
+  const clearsLeft = previous === undefined || order - previous.order >= MIN_ORDER_GAP
+  const clearsRight = next === undefined || next.order - order >= MIN_ORDER_GAP
+  if (clearsLeft && clearsRight) return { order, renumbered: [] }
+  const renumbered = list.flatMap((item, at) => {
+    const position = at < index ? at : at + 1
+    return item.order === position ? [] : [{ ...item, order: position }]
+  })
+  return { order: index, renumbered }
+}
+
+function insertionOrder(previous: number | undefined, next: number | undefined): number {
+  if (previous === undefined) return next === undefined ? 0 : next - 1
+  if (next === undefined) return previous + 1
+  return previous / 2 + next / 2
 }
 
 function openCard(id: CardId, records: SettlingRecords): CardRecord {
