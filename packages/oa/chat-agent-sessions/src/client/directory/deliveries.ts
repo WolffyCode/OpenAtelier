@@ -43,6 +43,8 @@ export interface Delivery {
   readonly lost?: string
   /** Text that did arrive, though the composer still holds it, and with it the attachments. */
   readonly arrived?: string
+  /** The first message went without the conversation it was to go on from, and the user has not seen that yet. */
+  readonly isWithoutOrigin?: true
 }
 
 type Deliveries = ReadonlyMap<SessionId, Delivery>
@@ -191,6 +193,11 @@ export class AgentDeliveries {
     this.composerOf(session).notify('info', this.translate('delivery.returned'))
   }
 
+  /** The user knows that the earlier conversation was not taken along. */
+  seeOrigin(session: SessionId): void {
+    this.change(session, { isWithoutOrigin: undefined })
+  }
+
   /** Add the text that did not arrive to what the user is writing. */
   putBack(session: SessionId): void {
     const { lost } = this.of(session)
@@ -234,6 +241,7 @@ export class AgentDeliveries {
         this.change(session, { unsettled: undefined, ...signal?.aborted === true ? { arrived: text } : {} })
         // A message that arrived is not sent again; the directory answers with the receipt it kept.
         const receipt = first.ok ? first : await send()
+        if (receipt.ok && receipt.value.withoutOrigin === true) this.change(session, { isWithoutOrigin: true })
         return receipt.ok ? { ok: true, value: receipt.value.messageId } : { ok: false, error: explained(receipt.error, this.translate) }
       }
       case 'not-delivered':

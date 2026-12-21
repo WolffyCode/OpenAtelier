@@ -97,6 +97,10 @@ export class AgentHistory {
     const result = await this.ctx.remote.oaConversation.rewind(this.refOf(session), { to, scope })
     if (!result.ok) {
       const code: string = result.error.code
+      if (code === 'oa/unsupported') {
+        // The conversation can go back, only not to this message; nothing was touched.
+        throw /* plain-error: Shown to the user as it is. */ new Error(this.translate('rewind.tooEarly'), { cause: result.error })
+      }
       if (code !== 'oa/unknown-result') throw explained(result.error, this.translate)
       const { details } = result.error
       const reason = 'reason' in details && typeof details.reason === 'string' ? `\n${details.reason}` : ''

@@ -24,6 +24,8 @@ export interface AgentDockInjected {
   readonly sessionId: SessionId
   /** Start afresh instead of going on from the earlier conversation. */
   readonly leaveOrigin: () => void
+  /** The user read that the earlier conversation was not taken along. */
+  readonly seeOrigin: () => void
   /** Clear a draft that arrived after all, or return text that did not to an empty composer. */
   readonly refreshComposer: () => void
   /** Add the text that did not arrive to the draft. */
@@ -60,10 +62,10 @@ function describeProblems(agent: AgentEntry | undefined): string {
  * @returns the strip, or nothing.
  */
 export function AgentDock({
-  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, useOrigins, leaveOrigin,
+  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, useOrigins, leaveOrigin, seeOrigin,
   refreshComposer, putBack, resend, sendWaiting, t,
 }: AgentDockProps) {
-  const { unsettled, lost, arrived } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
+  const { unsettled, lost, arrived, isWithoutOrigin } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
   const withoutSecret = useStates(states => (states.get(sessionId)?.mcpServers ?? [])
     .filter(server => server.problem === 'secret-missing').map(server => server.name).join(', '))
   const unusable = useStates(states => (states.get(sessionId)?.plugins ?? [])
@@ -117,6 +119,9 @@ export function AgentDock({
     const sends = t(origin.until === undefined ? 'origin.sendsAll' : 'origin.sends', { receiver: receiverOf(taker, choice) })
     return <Strip text={t('origin.line', { title })} detail={sends} {...said} isRemark />
   }
+  if (isWithoutOrigin === true) {
+    return <Strip text={t('origin.missed')} detail={t('origin.missedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeOrigin} isRemark />
+  }
   if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   if (problems !== '' && !seenProblems.has(problems)) {
     return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={seeProblems} />
@@ -139,7 +144,7 @@ interface StripProps {
   readonly hint?: string
   readonly isBusy: boolean
   readonly onAct: () => void
-  /** Nothing is wrong: it only says what will happen, all of it. */
+  /** There is nothing to put right: it only says what will happen or did, all of it. */
   readonly isRemark?: boolean
 }
 

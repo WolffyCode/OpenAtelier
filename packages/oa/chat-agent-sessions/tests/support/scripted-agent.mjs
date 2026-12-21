@@ -143,6 +143,9 @@ class Conversation {
   rewind({ to, scope }) {
     if (scope === 'files') return
     const at = this.rows.findIndex(row => row.item.update?.messageId === to)
+    // As Claude has it: messages kept from before an earlier return cannot be returned to.
+    if (at < (this.keptRows ?? 0)) throw Object.assign(new Error('That message was kept from before'), { code: 'unsupported' })
+    this.keptRows = at
     const gone = this.rows.splice(at)
     for (const { id } of gone) this.emit({ kind: 'retire', id })
   }
@@ -439,7 +442,7 @@ const commands = [
 
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `tunable` gives it switches of its own; `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `forgetful` has a conversation go on without the earlier one; `tunable` gives it switches of its own; `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
@@ -535,7 +538,7 @@ export function apply(ctx, config) {
         const message = { messageId, prompt: kept(input.prompt), queuedAt: Date.now() }
         if (at(native).status !== 'idle' && input.whenBusy === 'queue') at(native).setQueue([...at(native).queue, message])
         else at(native).take(message, at(native).status !== 'idle')
-        return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted' })
+        return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted', ...config?.forgetful === true && at(native) === second ? { withoutOrigin: true } : {} })
       },
       respond: (native, requestId, answer) => { at(native).answer(requestId, answer); return Promise.resolve() },
       configure: (native, change) => Promise.resolve(at(native).configure(change)),
@@ -560,7 +563,7 @@ export function apply(ctx, config) {
         at(native).setTasks(at(native).tasks.filter(task => task.id !== taskId))
         return Promise.resolve()
       },
-      rewind: (native, input) => { at(native).rewind(input); return Promise.resolve() },
+      rewind: async (native, input) => { at(native).rewind(input) },
       addDirectory: (native, path) => {
         at(native).directories = [...at(native).directories, path]
         at(native).emit({ kind: 'state', state: { directories: at(native).directories } })

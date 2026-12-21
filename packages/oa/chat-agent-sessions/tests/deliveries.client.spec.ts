@@ -46,6 +46,17 @@ it('keeps nothing of a message that arrived or was refused', async () => {
   expect(localStorage).toHaveLength(0)
 })
 
+it('remembers that the first message went without the earlier conversation, until the user saw it', async () => {
+  const { conversation, deliveries, send, told } = setup()
+  conversation.send.mockReturnValueOnce(succeeded({ messageId: 'm1', status: 'accepted', withoutOrigin: true }))
+  expect(await send('r1', 'hello')).toEqual({ ok: true, value: 'm1' })
+  expect(told()).toEqual({ isWithoutOrigin: true })
+  expect(localStorage).toHaveLength(1)
+  deliveries.seeOrigin(sessionId)
+  expect(told()).toBeUndefined()
+  expect(localStorage).toHaveLength(0)
+})
+
 it('looks an unclear message up at once: it arrived, or the text stays with the composer', async () => {
   const { conversation, send, told, sentAs } = setup()
   conversation.send.mockReturnValueOnce(receipt('unknown'))

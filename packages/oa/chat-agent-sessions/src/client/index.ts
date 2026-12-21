@@ -105,6 +105,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         },
         sessionId,
         leaveOrigin: () => { drafts.origins.set(sessionId, undefined) },
+        seeOrigin: () => { sessions.deliveries.seeOrigin(sessionId) },
         sendWaiting: () => sessions.sendWaiting(sessionId),
         resend: () => sessions.deliveries.resend(sessionId),
         refreshComposer: () => { sessions.deliveries.refreshComposer(sessionId) },
