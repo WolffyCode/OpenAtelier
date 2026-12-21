@@ -103,8 +103,13 @@ export function supplierIdOf(snapshot: AgentSnapshot): SupplierId {
 /** Hands the connection's environment to the daemon's memory, before anything that may start the agent's process.
  * @param guard The request that needs it.
  * @param supplier Connection of the Session.
+ * @param directory Where the Session works.
  */
-export async function supply(guard: Guard<Client>, supplier: PaseoSupplier): Promise<void> {
+export async function supply(guard: Guard<Client>, supplier: PaseoSupplier, directory: string): Promise<void> {
+  const reason = await supplier.refusalIn?.(directory)
+  if (reason !== undefined) {
+    throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', { reason })
+  }
   const environment = await supplier.environment()
   if (!environment) {
     throw new ProviderFailure('login-required', 'No key is stored for this connection')

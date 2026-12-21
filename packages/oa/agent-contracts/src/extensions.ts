@@ -3,7 +3,7 @@
  * @module @openatelier/agent-contracts/extensions
  */
 import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { AgentId, HostId } from './public.ts'
+import type { AgentId, DirectoryTrust, HostId } from './public.ts'
 
 /** Identifies an agent plugin added on one Host. It does not change when the package's contents do. */
 export type PluginId = Branded<'openatelier.pluginId'>
@@ -20,7 +20,7 @@ export type Support = 'native' | 'converted' | 'unsupported'
 /** The kinds of hook handler a package may declare. */
 export type HookHandler = 'command' | 'http' | 'mcp-tool' | 'prompt' | 'agent'
 
-/** Whether hooks for one event run. An event absent from the list never runs. */
+/** Whether hooks for one event run. */
 export interface HookEventSupport {
   /** Event name as the package spells it, such as `PreToolUse`. */
   readonly event: string
@@ -35,7 +35,7 @@ export interface PartSupport {
   readonly part: PluginPart
   readonly support: Support
   readonly reason?: string
-  /** Only for `hooks`. */
+  /** Only for `hooks` of an agent that does not run them all. An event absent from the list never runs. */
   readonly events?: readonly HookEventSupport[]
 }
 
@@ -58,21 +58,54 @@ export interface PluginContents {
 /** How one agent takes one package: only the parts the package has, each with its reason when it does not work. */
 export interface PluginReach { readonly agentId: AgentId; readonly parts: readonly PartSupport[] }
 
-/** An agent plugin added from a local directory in Claude Code's plugin layout. */
+/**
+ * What agents run from a package, as `DirectoryTrust.runs` lists it: on its own, as soon as a command or skill of it is
+ * used, or instead of the program of the same name. Whatever it runs sees the environment of the agent, the key of the
+ * Session's connection included.
+ */
+export type PluginRun = Omit<DirectoryTrust['runs'][number], 'plugin'>
+
+/** A command or skill that lets the agent use tools without asking while it is carried out. */
+export interface PluginAllowance { readonly name: string; readonly tools: string }
+
+/** A package read before it is added, for the user to decide on. */
+export interface PluginPreview {
+  readonly name: string
+  readonly version?: string
+  readonly description: string
+  /** Its real path. */
+  readonly path: string
+  readonly contents: PluginContents
+  readonly reach: readonly PluginReach[]
+  readonly runs: readonly PluginRun[]
+  readonly allows?: readonly PluginAllowance[]
+  /** What the user agrees to. It changes with every file of the package. */
+  readonly fingerprint: string
+}
+
+/**
+ * An agent plugin added from a local directory in Claude Code's plugin layout. OpenAtelier keeps a copy of what the user
+ * agreed to, and agents load only that.
+ */
 export interface PluginEntry {
   readonly id: PluginId
   readonly name: string
   readonly version?: string
   readonly description: string
-  /** Absolute directory on the Host. The package is read in place, never copied into an agent's own settings. */
+  /** Absolute directory on the Host it was added from. */
   readonly path: string
-  /** Whether new Sessions carry it unless their creation says otherwise. */
+  /** While it is off no agent starts with it, those of Sessions that were created with it included. */
   readonly enabled: boolean
+  /** Of the copy. `missing`: it is gone, and the package has to be added again. */
   readonly status: 'ready' | 'invalid' | 'missing'
+  /** The directory it was added from holds something else now. Reading and adding that directory again takes it over. */
+  readonly hasUpdate?: true
   /** Why the package cannot be used. */
   readonly problem?: string
   readonly contents: PluginContents
   readonly reach: readonly PluginReach[]
+  readonly runs: readonly PluginRun[]
+  readonly allows?: readonly PluginAllowance[]
 }
 
 /** A named value of an MCP server. A secret's value never leaves the Host once saved. */
@@ -89,6 +122,7 @@ export type McpTransport<V> =
 export interface McpServerEntry {
   readonly id: McpServerId
   readonly name: string
+  /** While it is off no agent starts with it, those of Sessions that were created with it included. */
   readonly enabled: boolean
   readonly transport: McpTransport<McpVariable>
 }
@@ -97,6 +131,7 @@ export interface McpServerEntry {
 export interface McpServerInput {
   /** Absent for a new server. */
   readonly id?: McpServerId
+  /** Letters, digits, `-` and `_`. `paseo` and names that begin with `plugin_` are taken. */
   readonly name: string
   readonly enabled: boolean
   readonly transport: McpTransport<{ readonly name: string; readonly secret: boolean; readonly value?: string }>
@@ -106,18 +141,24 @@ export interface McpServerInput {
 export interface ExtensionState {
   readonly plugins: readonly PluginEntry[]
   readonly mcpServers: readonly McpServerEntry[]
-  /** Text given to every agent in addition to its own instruction files. Empty when unset. */
+  /** Text given to every agent in addition to its own instruction files, as it is when the agent starts. Empty when unset. */
   readonly instructions: string
 }
 
 /**
- * Manage what new Sessions carry. A change reaches Sessions created afterwards; a Session already open keeps what it
- * was created with.
+ * Manage what Sessions carry. Which plugins and servers a Session carries is settled when it is created, and one that is
+ * off cannot be chosen. What one of them says now applies whenever the agent of such a Session starts again: one removed
+ * or turned off is then left out. An agent that runs keeps what it started with.
  */
 export interface AgentExtensions {
   follow(hostId: HostId, signal: AbortSignal): AsyncIterable<ExtensionState>
-  /** Read a package from a local directory. An unreadable one is rejected as `invalid` and not added. */
-  addPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginEntry>
+  /** Read a package from a local directory without adding it. One that cannot be used is rejected as `invalid`, with the reason. */
+  inspectPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginPreview>
+  /**
+   * Copy a package the user agreed to, by the `fingerprint` of its preview. One added from the same directory before is
+   * replaced and keeps its id. `stale` when it changed since the preview, `invalid` when another has its name.
+   */
+  addPlugin(hostId: HostId, path: string, fingerprint: string, signal: AbortSignal): Promise<PluginEntry>
   setPluginEnabled(hostId: HostId, id: PluginId, enabled: boolean, signal: AbortSignal): Promise<void>
   /** Forget the package. Its directory is left alone. */
   removePlugin(hostId: HostId, id: PluginId, signal: AbortSignal): Promise<void>

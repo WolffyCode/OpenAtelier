@@ -58,13 +58,61 @@ export function withoutKeys(text: string): string {
   return shown.replace(/(\/\/)[^\s/@]+@/gu, `$1${masked}@`)
 }
 
+/** A variable a declaration refers to, with what stands for it when it is unset. */
+const reference = /\$\{(\w+)(?::-([^}]*))?\}/gu
+/** A shell also takes a variable without the braces. Its own ones are written small. */
+const shellReference = /\$\{?([A-Z_][A-Z0-9_]*)/gu
+/** Set by the agent for the plugin itself. */
+const ownVariables = new Set(['CLAUDE_PLUGIN_ROOT', 'CLAUDE_PLUGIN_DATA', 'CLAUDE_PROJECT_DIR'])
+const secretVariable = /key|token|secret|pass|pwd|credential|signature|auth|cookie/iu
+/** One long word of letters and digits, as keys are and addresses and paths are not. */
+const opaqueValue = /^(?=.*[a-z])(?=.*\d)[\w+=-]{20,}$/iu
+
+function isSecretValue(name: string, text: string): boolean {
+  return secretVariable.test(name) || opaqueValue.test(text)
+}
+
+/** Shows a value a declaration gives by name. The variables it refers to stay readable, whatever else is in it. */
+function shownValue(name: string, text: string): string {
+  if (!isSecretValue(name, text)) return withoutKeys(text)
+  const literals = text.replace(reference, '').replace(/^\s*(?:bearer|basic|token)\b/iu, '').trim()
+  const isOnlyReference = literals === '' && text.trim() !== ''
+  return isOnlyReference ? text.replace(reference, (_whole, variable: string, fallback?: string) => (
+    fallback === undefined ? `\${${variable}}` : `\${${variable}:-${masked}}`
+  )) : [masked, ...Array.from(text.matchAll(reference), ([, variable]) => `\${${variable ?? ''}}`)].join(' ')
+}
+
+function takesOf(names: Iterable<string>): Pick<Run, 'takes'> {
+  const taken = [...new Set(names)].filter(name => !ownVariables.has(name))
+  return taken.length === 0 ? {} : { takes: taken.map(name => ({ name, isSecret: secretVariable.test(name) })) }
+}
+
+function namesIn(text: string, pattern: RegExp): string[] {
+  return Array.from(text.matchAll(pattern), match => match[1] ?? '')
+}
+
+/** Tells what a declared program or address is handed besides its arguments.
+ * @param declaration An MCP or language server.
+ * @returns The variables it is given by name, and those of the agent's environment that are put into it.
+ */
+export function handedTo(declaration: Fields): Pick<Run, 'variables' | 'takes'> {
+  const { env, headers } = declaration
+  const given = [env, headers].map(fieldsOf).flatMap(Object.entries)
+  const variables = given.map(([name, value]) => ({ name, value: shownValue(name, String(value)) }))
+  return { ...variables.length > 0 ? { variables } : {}, ...takesOf(namesIn(JSON.stringify(declaration), reference)) }
+}
+
 /** Lists environment variables a directory sets.
  * @param variables Environment variables by name.
  * @param prefix What the setting is called that holds them.
- * @returns Each as a setting that widens what an agent does. Any value may be a key, so none is shown.
+ * @returns Each as a setting that widens what an agent does. An address stays readable, since it says where requests go;
+ * a value that may be a key does not.
  */
 export function variablesOf(variables: unknown, prefix: string): DirectoryTrust['widens'][number][] {
-  return Object.keys(fieldsOf(variables)).map(name => ({ name: `${prefix}.${name}`, value: masked }))
+  return Object.entries(fieldsOf(variables)).map(([name, content]) => {
+    const text = typeof content === 'string' ? content : JSON.stringify(content)
+    return { name: `${prefix}.${name}`, value: isSecretValue(name, text) ? masked : withoutKeys(text) }
+  })
 }
 
 /** Reads a settings file that may be absent.
@@ -95,8 +143,11 @@ export function hooksOf(hooks: unknown): Run[] {
     for (const group of listOf(groups).map(fieldsOf)) {
       const matcher = textOf(group.matcher)
       const name = matcher === undefined ? event : `${event} (${matcher})`
-      for (const { command, url, type } of listOf(group.hooks).map(fieldsOf)) {
-        runs.push({ kind: 'hook', name, command: withoutKeys(String(command ?? url ?? type)) })
+      for (const handler of listOf(group.hooks).map(fieldsOf)) {
+        const { url, type, headers, allowedEnvVars } = handler
+        const command = textOf(handler.command)
+        const taken = command === undefined ? listOf(allowedEnvVars).map(String) : namesIn(command, shellReference)
+        runs.push({ kind: 'hook', name, command: withoutKeys(command ?? String(url ?? type)), ...handedTo({ headers }), ...takesOf(taken) })
       }
     }
   }
@@ -105,13 +156,17 @@ export function hooksOf(hooks: unknown): Run[] {
 
 /** Lists MCP servers as something an agent runs.
  * @param servers MCP servers by name.
- * @returns Each server with the command or address it is reached by.
+ * @returns Each server with the command or address it is reached by and what that is handed, and the commands that make
+ * the headers of a request.
  */
 export function serversOf(servers: unknown): Run[] {
-  return Object.entries(fieldsOf(servers)).map(([name, server]) => {
-    const { command, args, url } = fieldsOf(server)
+  return Object.entries(fieldsOf(servers)).flatMap(([name, given]): Run[] => {
+    const server = fieldsOf(given)
+    const { command, args, url } = server
+    const helper = textOf(server.headersHelper)
     const reached = command === undefined ? String(url) : [command, ...listOf(args)].join(' ')
-    return { kind: 'mcp-server', name, command: withoutKeys(reached) }
+    const run: Run = { kind: 'mcp-server', name, command: withoutKeys(reached), ...handedTo(server) }
+    return helper === undefined ? [run] : [run, { kind: 'command', name: `${name}: headersHelper`, command: withoutKeys(helper) }]
   })
 }
 

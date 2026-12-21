@@ -21,6 +21,14 @@
       "types": "./lib/typert.remote-client.d.ts",
       "default": "./lib/typert.remote-client.js"
     },
+    "./parsing": {
+      "types": "./lib/types/parsing.d.ts",
+      "default": "./lib/types/parsing.js"
+    },
+    "./plugin-package": {
+      "types": "./lib/types/plugin-package.d.ts",
+      "default": "./lib/types/plugin-package.js"
+    },
     "./types": {
       "types": "./lib/types/types.d.ts",
       "default": "./lib/types/types.js"
@@ -36,10 +44,12 @@
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@openatelier/agent-contracts": "workspace:*",
     "@openatelier/identity": "workspace:*",
+    "yaml": "^2.4.2",
     "zod": "4.6.6"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-credentials": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@deepseek-ai/dsh-typert-registry": "workspace:*",
     "@deepseek-ai/dsh-workspace": "workspace:*",
@@ -49,6 +59,7 @@
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-api-gateway": "workspace:*",
     "@deepseek-ai/dsh-client-connection": "workspace:*",
+    "@deepseek-ai/dsh-credentials": "workspace:*",
     "@deepseek-ai/dsh-typert-generator": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@deepseek-ai/dsh-typert-registry": "workspace:*",

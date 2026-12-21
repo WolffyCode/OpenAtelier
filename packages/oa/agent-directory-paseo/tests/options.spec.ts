@@ -7,7 +7,7 @@ import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contrac
 import type { Controls } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { configOptions, PaseoOptions } from '../src/options.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, hostId, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, hostId, noLaunches, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const native: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
@@ -22,7 +22,7 @@ function setup() {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot({ controls })]
-  return { ...paseo, options: new PaseoOptions(runtime, instance, scripted) }
+  return { ...paseo, options: new PaseoOptions(runtime, instance, scripted, noLaunches) }
 }
 
 const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
@@ -88,7 +88,7 @@ test('a Session moves to another connection between turns, on that one\'s model,
     id: brandString<SupplierId>('relay'), label: 'Relay', models: [{ id: 'glm', label: 'GLM', description: '', strengths: [] }],
     environment: () => Promise.resolve({ KEY: 'k' }),
   }
-  const options = new PaseoOptions(runtime, instance, { ...scripted, suppliers: [relay] })
+  const options = new PaseoOptions(runtime, instance, { ...scripted, suppliers: [relay] }, noLaunches)
   const { calls, state } = paseo
   state.agents = [agentSnapshot()]
   const moved = await options.configure(native, { configId: 'supplier', value: 'relay' }, signal)
@@ -96,14 +96,23 @@ test('a Session moves to another connection between turns, on that one\'s model,
   const steps = [calls.invokePluginRpc, calls.setAgentMetadata, calls.refreshAgent, calls.setAgentModel]
   const order = steps.map(call => call.mock.invocationCallOrder[0]!)
   assert.deepEqual(order, order.toSorted((a, b) => a - b))
+  const fixed = new PaseoOptions(runtime, instance, { ...scripted, suppliers: [relay], keepsSupplier: true }, noLaunches)
+  await assert.rejects(fixed.configure(native, { configId: 'supplier', value: 'official' }, signal), failsWith('unsupported'))
+  assert.ok(!(await fixed.configure(native, { configId: 'mode', value: 'default' }, signal)).some(({ id }) => id === 'supplier'))
   // A key may have changed, and the daemon may start the agent for any change.
   await options.configure(native, { configId: 'mode', value: 'plan' }, signal)
-  assert.equal(calls.invokePluginRpc.mock.calls.length, 2)
+  assert.equal(calls.invokePluginRpc.mock.calls.length, 3)
   await options.configure(native, { configId: 'supplier', value: 'official' }, signal)
   assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])
   calls.refreshAgent.mockRejectedValueOnce(new Error('no process'))
   await assert.rejects(options.configure(native, { configId: 'supplier', value: 'relay' }, signal), failsWith('offline'))
   assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])
+  // On the new connection the earlier model is unknown, so everything goes back when the model does not take.
+  calls.setAgentModel.mockRejectedValueOnce(new Error('unknown model'))
+  await assert.rejects(options.configure(native, { configId: 'supplier', value: 'relay' }, signal), failsWith('offline'))
+  assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])
+  assert.deepEqual(calls.setAgentModel.mock.lastCall, ['agent-1', 'opus'])
+  assert.ok(calls.refreshAgent.mock.invocationCallOrder.at(-1)! > calls.setAgentMetadata.mock.invocationCallOrder.at(-1)!)
   state.agents = [agentSnapshot({ status: 'running' })]
   await assert.rejects(options.configure(native, { configId: 'supplier', value: 'relay' }, signal), failsWith('busy'))
 })

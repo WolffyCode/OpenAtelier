@@ -4,26 +4,34 @@
  * local only, like `real-glm.host.spec.ts`.
  */
 import assert from 'node:assert/strict'
-import { existsSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test, type TestContext } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { MessageId, Pending } from '@openatelier/agent-contracts/public'
+import type { MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
+import { memorySecrets } from '../../agent-directory/tests/support/extensions.ts'
 import { relayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
 } from './support/real-run.ts'
 
 const caseMs = 10 * 60_000
+/** A red square of 64 pixels. */
+const redSquare = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsItw/dMZxQi+hcEKLNO+FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBywLQTQDx3uY1cQAAAABJRU5ErkJggg=='
 const countSlowly = 'Count from 1 to 300, one number per line, with no other text.'
 
+/** Sets up the Host before the Session is created. */
+type Prepare = (host: Awaited<ReturnType<typeof start>>, run: ReturnType<typeof workspace>) => Promise<void>
+
 /** One Session in a trusted directory, and what the cases below do with it. */
-async function open(context: TestContext) {
+async function open(context: TestContext, prepare?: Prepare) {
   const entry = relayEntry()
   assert.ok(entry, 'the relay entry exists')
   const run = workspace(entry)
   const signal = AbortSignal.timeout(caseMs)
-  let current = await start(run, entry)
+  const secrets = memorySecrets()
+  let current = await start(run, entry, secrets)
   context.onTestFinished(async () => {
     run.record('stop', await current.stop().catch((error: unknown) => run.redact(String(error))))
     run.keepLogs()
@@ -32,13 +40,20 @@ async function open(context: TestContext) {
   }, caseMs)
   const { host } = current
   await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+  await prepare?.(current, run)
   const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
   const conversation = follow(host, ref, run)
-  await until(() => conversation.state.frames > 0, replyMs, 'the conversation')
+  await until(() => {
+    assert.equal(conversation.state.failure, undefined, 'the conversation opens')
+    return conversation.state.frames > 0
+  }, replyMs, 'the conversation')
   const status = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
   const session = () => conversation.state.session
   const send = async (text: string, whenBusy?: 'queue' | 'steer' | 'interrupt') => (
     await host.send(ref, { ...prompt(text), ...(whenBusy ? { whenBusy } : {}) }, signal)
+  ).messageId
+  const sendAll = async (blocks: readonly PromptBlock[], whenBusy?: 'queue' | 'steer') => (
+    await host.send(ref, { operationId: operation('send'), prompt: blocks, ...(whenBusy ? { whenBusy } : {}) }, signal)
   ).messageId
   const settled = async (before: number) => {
     await until(async () => conversation.users() > before && conversation.turn().length > 0 && (await status()) === 'idle', replyMs, 'the end of the turn')
@@ -58,21 +73,24 @@ async function open(context: TestContext) {
     await current.host.close()
     await current.runtime.freeze(signal)
     run.record('quit', await current.runtime.stop('quit', performance.now() + 15_000, signal))
-    current = await start(run, entry)
+    current = await start(run, entry, secrets)
     const again = follow(current.host, session, run)
     await until(() => again.state.frames > 0, replyMs, 'the conversation after the restart')
     return { host: current.host, conversation: again }
   }
   const optionOf = (configId: string) => session().config?.find(({ id }) => id === configId)?.currentValue
-  return { run, host, ref, signal, conversation, status, session, send, settled, asked, optionOf, configure, withdraw, promote, restart }
+  return {
+    run, host, ref, signal, conversation, status, session, send, sendAll, settled, asked, optionOf, configure, withdraw, promote, restart,
+  }
 }
 
 /** @param body One case.
+ * @param prepare What the Host is given first.
  * @returns It with every credential kept out of its failure.
  */
-function real(body: (setup: Awaited<ReturnType<typeof open>>) => Promise<void>) {
+function real(body: (setup: Awaited<ReturnType<typeof open>>) => Promise<void>, prepare?: Prepare) {
   return async (context: TestContext) => {
-    const setup = await open(context)
+    const setup = await open(context, prepare)
     try {
       await body(setup)
     } catch (error) {
@@ -225,4 +243,147 @@ test.skipIf(!isEnabled)('a message that joins a turn waiting for an approval, an
   const isWaiting = reopened.state.session.queue?.some(({ messageId }) => messageId === kept) === true
   assert.ok(isWaiting || reopened.text('agent_message_chunk').includes('KEPT'), 'the message was neither kept nor answered')
   await reopened.close()
+}))
+
+test.skipIf(!isEnabled)('images, files and excerpts reach the agent and stay in the history', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, sendAll, settled, withdraw } = setup
+  writeFileSync(join(run.paths.work, 'my notes.txt'), 'The harbour master is called Quillfeather.\n')
+  const image = { type: 'image', mimeType: 'image/png', data: redSquare } as const
+  const file = { type: 'resource_link', uri: pathToFileURL(join(run.paths.work, 'my notes.txt')).href, name: 'my notes.txt' } as const
+  const excerpt = { type: 'resource', resource: { uri: 'file:///work/ship.ts#L3-L4', text: "const ship = 'Marigold'" } } as const
+  const text = 'Use no tools. In one line: the colour of the image, the name of the harbour master, the name of the ship.'
+  let before = conversation.users()
+  await sendAll([{ type: 'text', text }, image, file, excerpt])
+  await settled(before)
+  const sent = () => conversation.ordered().flatMap(({ item }) => (
+    item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' ? [item.update] : []
+  ))
+  const first = sent().at(-1)!
+  run.record('attachments', { first, reply: conversation.reply(), kinds: conversation.kinds() })
+  assert.deepEqual(first.content, { type: 'text', text })
+  assert.deepEqual(first.attachments?.slice(1), [file, excerpt])
+  const [kept] = first.attachments ?? []
+  assert.ok(kept?.type === 'resource_link' && kept.mimeType === 'image/png')
+  assert.equal((await host.image(ref, kept.uri, signal)).data, image.data)
+  for (const word of [/red/iu, /quillfeather/iu, /marigold/iu]) assert.match(conversation.reply(), word)
+  // An image alone waits in the queue, is taken back and sent again by its link, and one joins the turn.
+  await send(countSlowly)
+  await until(() => conversation.reply().includes('\n5'), replyMs, 'the count')
+  const taken = await sendAll([image], 'queue')
+  await until(() => session().queue?.length === 1, replyMs, 'the image in the queue')
+  const link = session().queue?.[0]?.prompt[0]
+  run.record('queued-image', session().queue)
+  assert.ok(link?.type === 'resource_link')
+  await withdraw(taken)
+  before = conversation.users()
+  await sendAll([{ type: 'text', text: 'Stop counting. Which colour is this image? Reply with one word and use no tools.' }, link], 'steer')
+  await settled(before)
+  run.record('steered-image', { last: sent().at(-1), reply: conversation.reply() })
+  assert.equal(sent().at(-1)?.attachments?.length, 1)
+  assert.match(conversation.reply(), /red/iu)
+  before = conversation.users()
+  await sendAll([image])
+  await settled(before)
+  run.record('image-alone', { last: sent().at(-1), reply: conversation.reply() })
+  assert.equal(sent().at(-1)?.attachments?.length, 1)
+}))
+
+const kit = join(import.meta.dirname, 'fixtures/kit')
+const keeperWord = 'Saltgrass'
+
+test.skipIf(!isEnabled)('a plugin\'s five parts, a server with a key and the instructions reach the agent, also after a restart', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, settled, asked, status, restart } = setup
+  const [kept] = session().plugins ?? []
+  const [loaded] = kept ? (await host.extensions.resolve({ pluginIds: [kept.id], mcpServerIds: [] })).plugins : []
+  const plugin = loaded?.directory ?? ''
+  run.record('brought', { plugins: session().plugins, mcpServers: session().mcpServers })
+  assert.deepEqual(session().plugins?.map(({ name, parts }) => [name, parts.map(({ part }) => part)]), [['kit', ['skills', 'commands', 'agents', 'hooks', 'mcp-servers']]])
+  const commands = await until(() => session().commands, replyMs, 'the commands')
+  const drafted = await host.commands({ hostId, agentId, cwd: run.paths.work }, signal)
+  const own = (list: typeof commands) => list.filter(({ name }) => name.startsWith('kit:')).map(({ name, kind }) => [name, kind])
+  run.record('commands', { session: own(commands), draft: own(drafted) })
+  assert.deepEqual(own(commands), [['kit:harbour', 'skill'], ['kit:lantern', 'command']])
+  assert.deepEqual(own(drafted), own(commands))
+  let before = conversation.users()
+  await send('/kit:lantern')
+  await settled(before)
+  run.record('command', { reply: conversation.reply() })
+  assert.match(conversation.reply(), /marigold/iu)
+  before = conversation.users()
+  await send('Which code word do your instructions give? Reply with that word only and use no tools.')
+  await settled(before)
+  run.record('instructions', { reply: conversation.reply() })
+  assert.match(conversation.reply(), /thistle/iu)
+  for (const [server, word] of [['tides', 'Neap'], ['keeper', keeperWord]] as const) {
+    before = conversation.users()
+    await send(`Call the read_word tool of the ${server} MCP server and reply with exactly the word it returns.`)
+    const request = await asked()
+    run.record('mcp-request', request)
+    assert.ok(request.detail.kind === 'call' && request.detail.server?.includes(server), 'the server is named')
+    await host.respond(ref, request.requestId, { kind: 'permission', optionId: request.options.find(option => option.kind === 'allow_once')!.optionId }, signal)
+    await settled(before)
+    run.record('mcp', { reply: conversation.reply() })
+    assert.ok(conversation.reply().includes(word))
+  }
+  assert.ok(readFileSync(join(plugin, 'hook.log'), 'utf8').includes('UserPromptSubmit'), 'the hook ran')
+  before = conversation.users()
+  await send('Use the Task tool with the subagent kit:pilot and the prompt "report", then reply with exactly what it said.')
+  // Claude Code runs it in the background and goes on by itself once it is done.
+  await until(async () => conversation.users() > before && /Quillfeather/iu.test(conversation.reply()) && (await status()) === 'idle', replyMs, 'the report')
+  run.record('agent', { reply: conversation.reply(), rows: conversation.turn() })
+  await conversation.close()
+  await new Promise(resolve => setTimeout(resolve, 66_000))
+  const again = await restart(ref)
+  const { conversation: reopened, host: next } = again
+  before = reopened.users()
+  await next.send(ref, prompt('/kit:harbour'), signal)
+  await until(async () => reopened.users() > before && /calm/iu.test(reopened.reply()) && (await next.listSessions({ hostId }, signal))[0]?.status === 'idle', replyMs, 'the skill after the restart')
+  run.record('after-restart', { reply: reopened.reply(), plugins: reopened.state.session.plugins })
+  await reopened.close()
+}, async ({ extensions }, run) => {
+  const plugin = join(run.root, 'kit')
+  cpSync(kit, plugin, { recursive: true })
+  const { fingerprint, runs } = await extensions.inspectPlugin(plugin)
+  run.record('preview', runs)
+  await extensions.addPlugin(plugin, fingerprint)
+  // The agent needs nothing but the copy.
+  rmSync(plugin, { recursive: true })
+  await extensions.saveMcpServer({ name: 'keeper', enabled: true, transport: {
+    type: 'stdio', command: process.execPath, args: [join(kit, 'server.mjs')], variables: [{ name: 'WORD', secret: true, value: keeperWord }],
+  } })
+  await extensions.setInstructions('The code word is Thistle.')
+}))
+
+test.skipIf(!isEnabled)('subagents and background commands are listed, followed, stopped and put away', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, settled, optionOf, configure } = setup
+  // The only mode in which a command may run in the background: elsewhere it can only be refused.
+  await configure('mode', 'bypassPermissions')
+  await until(() => optionOf('mode') === 'bypassPermissions', replyMs, 'the mode')
+  let before = conversation.users()
+  await send('Use the Bash tool with run_in_background set to true to run: sleep 300. Then reply with the single word: started')
+  const command = await until(() => session().tasks?.find(({ kind }) => kind === 'command'), replyMs, 'the command')
+  run.record('command', command)
+  await settled(before)
+  assert.deepEqual(command.actions, ['stop-task'])
+  await host.act(ref, 'stop-task', signal, (channel, native, scope) => channel.stopTask?.(native, command.id, scope))
+  await until(() => !session().tasks?.some(({ kind }) => kind === 'command'), replyMs, 'the end of the command')
+  before = conversation.users()
+  await send('Use the Agent tool with the subagent type Explore and the prompt "Without using any tool, reply only: The lighthouse is green." Then reply with what it said.')
+  const subagent = await until(() => session().tasks?.find(({ kind }) => kind === 'subagent'), replyMs, 'the subagent')
+  const lines: string[] = []
+  const reader = new AbortController()
+  const reading = (async () => {
+    for await (const frame of host.followTask(ref, subagent.id, undefined, reader.signal)) lines.push(run.redact(JSON.stringify(frame)))
+  })()
+  const done = await until(() => session().tasks?.find(({ id, status }) => id === subagent.id && status === 'completed'), replyMs, 'the subagent to finish')
+  await until(() => lines.some(line => line.includes('lighthouse is green')), replyMs, 'its reply')
+  reader.abort()
+  await reading.catch(() => {})
+  await settled(before)
+  const call = conversation.ordered().find(({ item }) => item.kind === 'update' && 'taskId' in item.update && item.update.taskId === subagent.id)
+  run.record('subagent', { subagent, done, call, frames: lines.map(line => line.slice(0, 400)) })
+  assert.ok(call, 'the call names its subagent')
+  assert.ok(done.actions.includes('archive-task'))
+  await host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTask?.(native, subagent.id, scope))
+  await until(() => session().tasks?.length === 0, replyMs, 'the empty list')
 }))

@@ -12,10 +12,6 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./parsing": {
-      "types": "./lib/types/parsing.d.ts",
-      "default": "./lib/types/parsing.js"
-    },
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },
@@ -32,12 +28,14 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-workspace": "workspace:*",
+    "@openatelier/agent-directory": "workspace:*",
     "@openatelier/paseo-runtime": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
     "@deepseek-ai/dsh-workspace": "workspace:*",
+    "@openatelier/agent-directory": "workspace:*",
     "@openatelier/paseo-runtime": "workspace:*",
     "@deepseek-ai/schemastery": "workspace:~"
   },

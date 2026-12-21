@@ -6731,12 +6731,67 @@ export interface SupplierStrength {
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-claude -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-codex -->
+<a id="openatelieragent-codex"></a>
+
+## `@openatelier/agent-codex`
+
+- `inject`: `oaPaseoAgents` · `credentials`
+- `source`: [`packages/oa/agent-codex/src/index.ts`](../packages/oa/agent-codex/src/index.ts)
+
+```ts config-catalog
+/** Where Codex keeps its own files, and the connections offered besides the user's own account. */
+export interface Config {
+  /** Codex's home, when the runtime sets `CODEX_HOME` for it. Defaults to `~/.codex`. */
+  configDirectory?: string
+  /** Other endpoints that speak the Responses API, such as a relay, over HTTPS unless on this machine. */
+  suppliers?: SupplierConfig[]
+  /** Absolute directory for the Codex home of each connection. Defaults to `oa/codex-homes` in `OA_DATA_ROOT`. */
+  homesDirectory?: string
+}
+
+/** One connection besides the user's own account. */
+export interface SupplierConfig {
+  /** Stays the same for as long as Sessions use the connection, since it names the connection's Codex home. */
+  id: string
+  /** Name shown to the user. */
+  label: string
+  /** Address of the endpoint, up to `/v1`. */
+  baseUrl: string
+  /** Name of the key in the credential store. The key itself is never written here. */
+  credential: string
+  /** Models offered, the default one first. */
+  models: SupplierModel[]
+}
+
+/** A model a connection offers. */
+export interface SupplierModel {
+  /** Identifier the endpoint takes. */
+  id: string
+  /** Name shown for the model. */
+  label: string
+  /** One line about the model. */
+  description?: string
+  /** Reasoning efforts the endpoint takes for it, from the least to the most. */
+  strengths?: SupplierStrength[]
+}
+
+/** A reasoning effort of a model. */
+export interface SupplierStrength {
+  /** Identifier Codex takes for the effort, such as `low`. */
+  id: string
+  /** Name shown for the effort. */
+  label: string
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-codex -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory -->
 <a id="openatelieragent-directory"></a>
 
 ## `@openatelier/agent-directory`
 
-- `inject`: `oaHostSource` · `workspaceRegistry` · `typert`
+- `inject`: `oaHostSource` · `workspaceRegistry` · `typert` · `credentials`
 - `source`: [`packages/oa/agent-directory/src/index.ts`](../packages/oa/agent-directory/src/index.ts)
 
 ```ts config-catalog
@@ -6769,7 +6824,7 @@ export interface AgentConfig {
 
 ## `@openatelier/agent-directory-paseo`
 
-- `inject`: `oaPaseoRuntime` · `oaProviderRegistry`
+- `inject`: `oaPaseoRuntime` · `oaProviderRegistry` · `oaSessionResources`
 - `source`: [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts)
 
 ```ts config-catalog

@@ -1049,6 +1049,9 @@ importers:
       '@openatelier/agent-claude':
         specifier: workspace:*
         version: link:../../packages/oa/agent-claude
+      '@openatelier/agent-codex':
+        specifier: workspace:*
+        version: link:../../packages/oa/agent-codex
       '@openatelier/agent-contracts':
         specifier: workspace:*
         version: link:../../packages/oa/agent-contracts
@@ -19321,6 +19324,37 @@ importers:
       '@deepseek-ai/dsh-credentials':
         specifier: workspace:*
         version: link:../../credentials/credentials
+      '@openatelier/agent-directory':
+        specifier: workspace:*
+        version: link:../agent-directory
+      '@openatelier/agent-directory-paseo':
+        specifier: workspace:*
+        version: link:../agent-directory-paseo
+
+  packages/oa/agent-codex:
+    dependencies:
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      '@openatelier/agent-contracts':
+        specifier: workspace:*
+        version: link:../agent-contracts
+      smol-toml:
+        specifier: ^1.9.0
+        version: 1.9.0
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
+      '@openatelier/agent-directory':
+        specifier: workspace:*
+        version: link:../agent-directory
       '@openatelier/agent-directory-paseo':
         specifier: workspace:*
         version: link:../agent-directory-paseo
@@ -19357,6 +19391,9 @@ importers:
       '@openatelier/identity':
         specifier: workspace:*
         version: link:../identity
+      yaml:
+        specifier: ^2.4.2
+        version: 2.9.1
       zod:
         specifier: 4.6.6
         version: 4.6.6
@@ -19370,6 +19407,9 @@ importers:
       '@deepseek-ai/dsh-client-connection':
         specifier: workspace:*
         version: link:../../client/connection
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@deepseek-ai/dsh-typert-generator':
         specifier: workspace:*
         version: link:../../typert/generator
@@ -19438,6 +19478,9 @@ importers:
       '@deepseek-ai/dsh-workspace':
         specifier: workspace:*
         version: link:../../workspace/workspace
+      '@openatelier/agent-directory':
+        specifier: workspace:*
+        version: link:../agent-directory
       '@openatelier/paseo-runtime':
         specifier: workspace:*
         version: link:../paseo-runtime

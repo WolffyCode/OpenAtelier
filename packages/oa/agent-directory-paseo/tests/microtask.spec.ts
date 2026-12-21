@@ -16,14 +16,15 @@ import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
+import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, noLaunches, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const agent: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
 const messageId = brandString<MessageId>('message-1')
 const input = { operationId: brandString<OperationId>('operation-1'), prompt: [{ type: 'text' as const, text: 'hi' }] }
 const reservation: Reservation = {
-  resources: { plugins: [], mcpServers: [], instructions: '' },
+  resources: carriesNothing,
   proposedId: brandString<OaSessionId>('oa-1'),
   input: { operationId: brandString<OperationId>('operation-1'), hostId, agentId: scripted.id, cwd: '/work/project', modeId: 'default' },
 }
@@ -58,7 +59,9 @@ function setup() {
   }
   return {
     ...paseo, ...doubles, caller, account, flags, staleCalls, raw,
-    sessions: new PaseoSessions(doubles.runtime, instance, scripted, account, new PaseoOptions(doubles.runtime, instance, scripted)),
+    sessions: new PaseoSessions(
+      doubles.runtime, instance, scripted, account, new PaseoOptions(doubles.runtime, instance, scripted, noLaunches), noLaunches,
+    ),
     catalog: new PaseoCatalog(doubles.runtime, scripted, account, () => {}),
   }
 }
@@ -224,7 +227,7 @@ test('an agent created while the account was found signed out, or after the conn
     created.resolve(undefined)
     const session = await creating
     // The agent and its claim on the reserved id are kept; only today's permissions are withheld.
-    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search', 'rename', 'archive']], turn)
+    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search', 'follow-task', 'stop-task', 'archive-task', 'rename', 'archive']], turn)
   }
 })
 

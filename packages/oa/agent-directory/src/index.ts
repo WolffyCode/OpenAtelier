@@ -5,11 +5,15 @@
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-workspace'
-import type { Directory, HostSource, EmbeddedClaim, ProviderRegistry } from '@openatelier/agent-contracts/host'
-import { isAbsolute } from 'node:path'
-import { Catalog, Conversations, Index } from './remote.ts'
+import type {} from '@deepseek-ai/dsh-credentials'
+import type { Directory, HostSource, EmbeddedClaim, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
+import { isAbsolute, join } from 'node:path'
+import { Catalog, Conversations, ExtensionService, Index } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
+import { ExtensionStore } from './extension-store.ts'
+import { Extensions } from './extensions.ts'
 import { IndexStore, writerHandoffMs } from './index-store.ts'
+import { PluginCopies } from './plugin-copies.ts'
 import { type AgentConfig, Roster } from './roster.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -18,13 +22,14 @@ declare module '@deepseek-ai/cordis' {
     oaAgentDirectory: Directory
     oaProviderRegistry: ProviderRegistry
     oaEmbeddedClaim: EmbeddedClaim
+    oaSessionResources: ResourceSource
   }
 }
 
 /** Cordis plugin name. */
 export const name = 'oaAgentDirectory'
 /** Host dependencies, supplied by the deployment. */
-export const inject = ['oaHostSource', 'workspaceRegistry', 'typert']
+export const inject = ['oaHostSource', 'workspaceRegistry', 'typert', 'credentials']
 
 /** The agents offered and how long to wait for them. */
 export interface Config {
@@ -62,7 +67,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     'Local Host identity and OA_DATA_ROOT are required',
   )
   const store = await IndexStore.open(root, owner.id, config.writerWaitMs)
-  const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => { ctx.logger.warn('Agent provider operation failed', error) })
+  const extensionStore = await ExtensionStore.open(root)
+  const copies = new PluginCopies(join(root, 'oa', 'plugins'))
+  await copies.clean(extensionStore.state.plugins)
+  const extensions = new Extensions(extensionStore, ctx.credentials, copies)
+  const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => {
+    ctx.logger.warn('Agent provider operation failed', error)
+  }, extensions)
   ctx.effect(() => {
     const remove = ctx.workspaceRegistry.activities.register(host.operations, name)
     return async () => {
@@ -74,7 +85,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const catalog = new Catalog(ctx, host)
   const index = new Index(ctx, host)
   const conversation = new Conversations(ctx, host)
+  const service = new ExtensionService(ctx, host)
+  ctx.provide('oaSessionResources', extensions)
   ctx.provide('oaProviderRegistry', host)
   ctx.provide('oaEmbeddedClaim', host)
-  ctx.provide(name, { catalog, index, conversation, registry: host, claim: host })
+  ctx.provide(name, { catalog, index, conversation, extensions: service, registry: host, claim: host })
 }

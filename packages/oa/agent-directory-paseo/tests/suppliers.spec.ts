@@ -11,7 +11,8 @@ import { agentEntry } from '../src/catalog.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
 import { keylessSuppliers } from '../src/suppliers.ts'
-import { fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
+import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
+import { fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
 const relayId = brandString<SupplierId>('relay')
@@ -37,10 +38,12 @@ function setup(login = 'authenticated') {
   const sessionsOf = (definition: PaseoAgent) => {
     const account = new PaseoAccount(doubles.runtime, definition, vi.fn())
     const instance = brandString<InstanceId>('installation-1')
-    return new PaseoSessions(doubles.runtime, instance, definition, account, new PaseoOptions(doubles.runtime, instance, definition))
+    return new PaseoSessions(
+      doubles.runtime, instance, definition, account, new PaseoOptions(doubles.runtime, instance, definition, noLaunches), noLaunches,
+    )
   }
   const create = (choices: Partial<CreateInput> = {}) => sessionsOf(agent).create({
-    resources: { plugins: [], mcpServers: [], instructions: '' }, proposedId: brandString<OaSessionId>('oa-1'),
+    resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'),
     input: { operationId, hostId, agentId: agent.id, cwd, supplierId: relayId, ...choices },
   }, signal)
   const send = ({ native }: NativeSession, definition = agent) =>
@@ -53,14 +56,30 @@ test('a Session on another connection gets its current key before it is created 
   const { calls, key, create, send, state } = setup('required')
   const session = await create({ strengthId: 'low' })
   assert.deepEqual([session.supplierId, session.modelId, session.actions.includes('send')], ['relay', 'small', true])
-  assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata, { 'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay' })
-  assert.deepEqual(calls.invokePluginRpc.mock.calls, [supplied('secret-1')])
+  assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata, {
+    'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] },
+  })
+  const supplies = () => calls.invokePluginRpc.mock.calls.filter(([, method]) => method === 'supply')
+  assert.deepEqual(supplies(), [supplied('secret-1')])
   key.value = 'secret-2'
   state.agents[0]!.status = 'idle'
   assert.equal((await send(session)).status, 'accepted')
-  assert.deepEqual(calls.invokePluginRpc.mock.calls[1], supplied('secret-2'))
+  assert.deepEqual(supplies()[1], supplied('secret-2'))
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 0)
   assert.ok(!JSON.stringify(state.agents).includes('secret'))
+})
+
+test('a key is not handed over where the connection says so, and the user is told why', async () => {
+  const { calls, agent, sessionsOf, create, state } = setup()
+  const session = await create()
+  state.agents[0]!.status = 'idle'
+  calls.invokePluginRpc.mockClear()
+  const refusalIn = vi.fn((directory: string) => Promise.resolve(directory === cwd ? 'Its settings pass keys on' : undefined))
+  const careful = sessionsOf({ ...agent, suppliers: agent.suppliers.map(supplier => ({ ...supplier, refusalIn })) })
+  const sending = careful.send(session.native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
+  await assert.rejects(sending, { code: 'unsupported', reason: 'Its settings pass keys on' })
+  assert.deepEqual(calls.invokePluginRpc.mock.calls, [])
+  assert.deepEqual(calls.sendAgentMessage.mock.calls, [])
 })
 
 test('without a key, and when the key could not be handed over, nothing is created or sent', async () => {
@@ -91,7 +110,7 @@ test('a Session whose connection was removed keeps its history, says so and take
   const frames = sessionsOf(scripted).follow(signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.entries.map(({ problem, actions, supplierId }) => [problem, actions, supplierId]), [
-    ['supplier-removed', ['follow', 'earlier', 'search', 'rename', 'archive'], 'relay'],
+    ['supplier-removed', ['follow', 'earlier', 'search', 'follow-task', 'stop-task', 'archive-task', 'rename', 'archive'], 'relay'],
   ])
   await frames.return?.(undefined)
   await assert.rejects(send(session, scripted), { code: 'unsupported' })

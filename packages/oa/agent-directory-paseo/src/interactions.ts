@@ -3,15 +3,15 @@ import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contrac
 import type { Answer, DecisionOption, Detail, FileChange, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { LastingApproval, PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
-import type { PaseoClient as Client, TimelineEntry } from './client.ts'
+import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { changesIn } from './file-changes.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoOptions } from './options.ts'
-import { fieldsOf, textOf } from './parsing.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
@@ -156,9 +156,10 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
 /** Option ids are made for one request, so an id from another request never matches.
  * @param agent The agent asking.
  * @param request Daemon request.
+ * @param modes The agent's modes now.
  * @returns The pending request as the directory shows it.
  */
-export function pendingOf(agent: PaseoAgent, request: PermissionRequest): Pending {
+export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes): Pending {
   const requestId = brandString<RequestId>(request.id)
   const toolUseId = agent.callIn(request)
   const questions = request.kind === 'question' ? agent.questionsIn(request) : undefined
@@ -177,11 +178,14 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest): Pendin
     ...(reason === undefined ? {} : { reason }),
     ...(agent.leavesSandbox(request) ? { outsideSandbox: true } : {}),
     options: [
-      ...(isApprovable ? approvalsOf(agent, request).map(({ option }) => option) : []),
+      ...(isApprovable ? approvalsOf(agent, request, modes).map(({ option }) => option) : []),
       { optionId: `${request.id}:reject`, name: 'Reject', kind: 'reject_once' },
     ],
   }
 }
+
+/** The modes of an agent, some of which act without asking. */
+type Modes = AgentSnapshot['availableModes']
 
 /** A way to approve a request, and what the daemon is answered with for it. */
 interface Approval {
@@ -191,11 +195,14 @@ interface Approval {
 
 /** @param agent The agent asking.
  * @param request Daemon request the user sees all of.
- * @returns The ways to approve it, the narrowest first. A plan is only approved together with the mode it is carried out in.
+ * @param modes The agent's modes now.
+ * @returns The ways to approve it, the narrowest first. A plan is only approved together with the mode it is carried out in,
+ * and never into one that acts without asking.
  */
-function approvalsOf(agent: PaseoAgent, request: PermissionRequest): Approval[] {
+function approvalsOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes): Approval[] {
   const { id } = request
-  const inMode = agent.modesAfter(request).map((modeId): Approval => (
+  const offered = modes.filter(({ isUnattended }) => isUnattended !== true).map(mode => mode.id)
+  const inMode = agent.modesAfter(request).filter(modeId => offered.includes(modeId)).map((modeId): Approval => (
     { option: { optionId: `${id}:mode:${modeId}`, name: `Allow and continue in ${modeId}`, kind: 'allow_once', modeId } }
   ))
   if (request.kind === 'plan') {
@@ -253,11 +260,12 @@ interface Response {
 /** Nothing is sent that the option chosen does not show: a rule is the one shown, and no other input or permission changes.
  * @param agent The agent asking.
  * @param request Daemon request.
+ * @param modes The agent's modes now.
  * @param answer The user's answer.
  * @returns The daemon response.
  */
-export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, answer: Answer): Response {
-  const pending = pendingOf(agent, request)
+export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, modes: Modes, answer: Answer): Response {
+  const pending = pendingOf(agent, request, modes)
   if (pending.kind === 'question') {
     if (answer.kind === 'dismiss') {
       return { response: { behavior: 'deny', message: questionDismissal } }
@@ -275,7 +283,7 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, an
     const note = textOf(answer.note)
     return { response: { behavior: 'deny', ...(note === undefined ? {} : { message: note }) } }
   }
-  const approval = approvalsOf(agent, request).find(candidate => candidate.option.optionId === option.optionId)
+  const approval = approvalsOf(agent, request, modes).find(candidate => candidate.option.optionId === option.optionId)
   const updatedPermissions = approval?.updatedPermissions
   return {
     response: { behavior: 'allow', ...(updatedPermissions === undefined ? {} : { updatedPermissions: [...updatedPermissions] }) },
@@ -441,7 +449,7 @@ export class PaseoInteractions {
     if (!request) {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
-    const { response, modeId } = nativeResponse(this.agent, request, answer)
+    const { response, modeId } = nativeResponse(this.agent, request, found.agent.availableModes, answer)
     const notedCall = this.parts.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.parts.answerTimeoutMs))

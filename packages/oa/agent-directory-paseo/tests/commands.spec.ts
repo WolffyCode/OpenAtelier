@@ -4,7 +4,7 @@ import { test } from 'vitest'
 import type { AppCommand, PaseoAgent } from '../src/agent.ts'
 import { commandList, PaseoCommands } from '../src/commands.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { fakePaseo, fakeRuntime, hostId, providerSnapshot, scripted } from './fake-paseo.ts'
+import { fakePaseo, fakeRuntime, hostId, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const action = (name: string, does: AppCommand['action'], aliases: string[] = []): AppCommand => (
   { name, aliases, description: name, kind: 'command', runner: 'app', action: does }
@@ -26,7 +26,7 @@ test('a command OpenAtelier has an action for is never sent to the agent, not ev
 test('a directory without a Session is asked through a draft, and a failure is no empty list', async () => {
   const { client, calls, state } = fakePaseo()
   const { runtime } = fakeRuntime(client)
-  const commands = new PaseoCommands(runtime, scripted, [])
+  const commands = new PaseoCommands(runtime, scripted, [], noLaunches)
   state.commands = [{ name: 'compact', description: 'Compact', argumentHint: '' }]
   const query = { hostId, agentId: scripted.id }
   assert.deepEqual((await commands.draft({ ...query, cwd: '/work' }, signal)).map(({ name }) => name), ['compact'])

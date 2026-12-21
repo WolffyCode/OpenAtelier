@@ -80,6 +80,9 @@
 | 0311-D28 | `apps/desktop/tests/host-update-tasks.spec.ts` | 改从子路径取登记表 |
 | 0311-D28 | `tsconfig.base.json` | 登记上面那个子路径和 `@openatelier/paseo-runtime/supplier-names` 的源码路径 |
 | 0311-D28 | `tsconfig.host.json` | 私有守护进程编译的那份插件源码放进 Host 编译面，类型和弃用检查才看得到它 |
+| 0311-D35 | `tsconfig.base.json` | 设置读取的子路径从 Paseo 适配挪到 agent 目录，加读插件包的子路径 |
+| 0311-D35 | `scripts/gen-cordis-catalog.ts` | 登记会话带的扩展两个服务归目录包的说明管 |
+| 0311-D35 | `scripts/gen-cordis-catalog-partition.spec.ts` | 同上，核对说明里写了它们 |
 | 0311-D30 | `tsconfig.base.json` | 登记各家模块共用的解析件 `@openatelier/agent-directory-paseo/parsing` 的源码路径 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
@@ -1530,6 +1533,7 @@
 | 0310-D7 | `tsconfig.base.json` | agent-contracts 和画布七个包按导出子路径加编译路径 |
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
 | 0311-D23 | `tsconfig.host.json` | Claude 模块进 Host 编译 |
+| 0311-D140 | `tsconfig.host.json` | Codex 模块进 Host 编译 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
 | 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 和画布七个包说明的模型体验 |
 | 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布、对话组件和主机是浏览器服务，逐键登记客户端 README 归属 |
@@ -1600,9 +1604,11 @@
 | 0310-D6 | `.jscpd.json` | 忽略已拷入外框的主题投放原文件 |
 | 0310-D7 | `apps/desktop-host/package.json` | 桌面宿主依赖七个画布插件 |
 | 0311-D23 | `apps/desktop-host/package.json` | 桌面宿主依赖 Claude 模块 |
+| 0311-D140 | `apps/desktop-host/package.json` | 桌面宿主依赖 Codex 模块 |
 | 0310-D7 | `apps/desktop/scripts/package-target.ts` | 按同一清单逐个准备品牌和七个画布插件 |
 | 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
 | 0311-D23 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加 Claude 模块 |
+| 0311-D140 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加 Codex 模块 |
 | 0311-D26 | `apps/desktop/scripts/daemon-compiler.mjs` | 新增：给私有守护进程放 esbuild，它在归档里起不来 |
 | 0311-D26 | `apps/desktop/scripts/daemon-compiler.d.mts` | 新增：上面这个脚本的类型 |
 | 0311-D26 | `apps/desktop/scripts/smoke-daemon.ts` | 新增：用打好的包起停一次私有守护进程 |
@@ -1815,9 +1821,11 @@
 | 0313-D167 | `scripts/gen-cordis-catalog.ts` | 通知包的 `ctx.notices`、`ctx.noticeCenter` 是浏览器服务，登记由通知包 README 承担文档 |
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
 | 0311-D23 | `scripts/verify-package-readme-model-experience.ts` | 登记 Claude 模块说明的模型体验 |
+| 0311-D140 | `scripts/verify-package-readme-model-experience.ts` | 登记 Codex 模块说明的模型体验 |
 | 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
 | 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
 | 0311-D23 | `tsconfig.base.json` | 登记 `@openatelier/agent-claude` |
+| 0311-D140 | `tsconfig.base.json` | 登记 `@openatelier/agent-codex` |
 | 0313-D261 | `apps/desktop/src/backend-revival.ts` | 新增：后台退出或起不来不弹框，写诊断报告，一秒后重新拉起；两分钟里第 3 次退出就不再拉，窗口照 S16 四说连不上后台（S16 三） |
 | 0313-D261 | `apps/desktop/src/main.ts` | 后台状态变 error 交给重拉，不进原生恢复框；重拉沿用上次就绪的端口，被别的程序占了才换空闲端口并重新加载页面；刚打开起不来先把窗口（等待页）显示出来，boot IPC 等到后台下一次就绪；装更新失败后拉回后台又失败也照此重拉 |
 | 0313-D261 | `apps/desktop/src/host-process.ts` | 宿主进程选项加 `port`，有就给后台传 `--port` |
@@ -2175,20 +2183,35 @@
 | 0311-D23 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
 | 0311-D24 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
 | 0311-D25 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Paseo 适配和运行时的默认值 |
+| 0311-D140 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Codex 模块的配置 |
+| 0311-D141 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Codex 模块的供应商配置 |
+| 0311-D142 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Codex 供应商只许 HTTPS 的说明 |
+| 0311-D144 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：并进的第 3 版里 agent-directory 依赖凭据库、Paseo 适配依赖会话资源 |
 | 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
 | 0311-D23 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
 | 0311-D24 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
 | 0311-D25 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Paseo 适配和运行时的默认值 |
+| 0311-D140 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Codex 模块的配置 |
+| 0311-D141 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Codex 模块的供应商配置 |
+| 0311-D142 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Codex 供应商只许 HTTPS 的说明 |
+| 0311-D144 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：并进的第 3 版里 agent-directory 依赖凭据库、Paseo 适配依赖会话资源 |
 | 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
 | 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
 | 0311-D23 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记 Claude 模块 |
+| 0311-D140 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记 Codex 模块 |
 | 0321-D1149 | `pnpm-lock.yaml` | 终端控制器、文件服务正式依赖会话包 |
 | 0311-D23 | `pnpm-lock.yaml` | Claude 模块的导入项，第三方依赖不变 |
 | 0311-D24 | `pnpm-lock.yaml` | Claude 模块依赖凭据库和配置校验 |
 | 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
+| 0311-D140 | `pnpm-lock.yaml` | Codex 模块的导入项；smol-toml 仓库里已有，第三方依赖不变 |
+| 0311-D141 | `pnpm-lock.yaml` | Codex 模块依赖凭据库，第三方依赖不变 |
+| 0311-D143 | `pnpm-lock.yaml` | Codex 模块依赖 agent-directory 的解析件，第三方依赖不变 |
 | 0311-D28 | `pnpm-lock.yaml` | 守护进程插件的类型包、主机包引协议和目录改成 `workspace:~` |
+| 0311-D35 | `pnpm-lock.yaml` | agent 目录读技能说明用 yaml、存 MCP 密钥用凭据库，Claude 模块和 Paseo 适配引目录包 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 | 0321-D1204 | `pnpm-lock.yaml` | 目录树虚拟列表、图标包的依赖锁 |
+| 0311-D36 | `docs/config-catalog.md` | 由 gen-config-catalog 重新生成：agent 目录注入凭据库，Paseo 适配注入会话带的扩展 |
+| 0311-D36 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 重新生成：agent 目录注入凭据库，Paseo 适配注入会话带的扩展 |
 | 0321-D1204 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：去掉 maxEntries，加 showHidden |
 | 0321-D1204 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：去掉 maxEntries，加 showHidden |
 | 0321-D1204 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：文件图标设置行和目录树的位置 |
