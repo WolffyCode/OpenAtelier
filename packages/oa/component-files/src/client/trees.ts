@@ -40,6 +40,8 @@ const INSTALLED_FOLDER = 'node_modules'
 
 /** Opening a folder whole is told of once it takes longer. */
 const EXPANDING_SHOWN_AFTER_MS = 500
+/** It waits this long at most to be told what Git ignores. */
+const IGNORED_KNOWN_WITHIN_MS = 3000
 
 /** How a file is opened from the tree. */
 export type FileOpening = 'open' | 'keep' | 'beside'
@@ -148,14 +150,15 @@ export class FileTrees {
   /**
    * What the commands of a tab are for.
    * @param tabId - the tab.
-   * @returns the selected entries; none stands for the directory.
+   * @returns the selected entries that have a row; none stands for the directory.
    */
   selectedIn(tabId: ComponentId): readonly FileBrowserEntry[] {
-    return this.ports.trees.get(tabId)?.controls?.selected() ?? []
+    return this.ports.trees.get(tabId)?.controls?.commandEntries() ?? []
   }
 
   /**
-   * Open everything in a folder, but for what is hidden, installed or ignored by Git; a large folder is not opened to its end, and the tab
+   * Open everything in a folder, but for what is not shown, installed or ignored by Git; what is in an ignored folder is
+   * all ignored, and is opened when that is the folder asked for. A large folder is not opened to its end, and the tab
    * says so. One folder at a time: asked for again, it goes on with the new one alone.
    * @param tabId - the tab.
    * @param path - the folder's absolute path.
@@ -163,18 +166,23 @@ export class FileTrees {
   expandAll(tabId: ComponentId, path: string): void {
     const lifetime = this.ports.trees.get(tabId)
     const controls = lifetime?.controls
-    if (lifetime === undefined || controls === undefined) return
+    const directory = this.stateOf(tabId)?.directory
+    if (lifetime === undefined || controls === undefined || directory === undefined) return
     const startedAt = performance.now()
-    const git = lifetime.git.view.getSnapshot()
-    const skips = (each: string, name: string): boolean => (
-      name === INSTALLED_FOLDER || (!controls.isShowingHidden && name.startsWith('.')) || git?.stateOf(each) === 'ignored'
-    )
     lifetime.stopExpanding?.()
     const stopping = new AbortController()
     const stop = (): void => { stopping.abort() }
     lifetime.stopExpanding = stop
     const telling = setTimeout(() => { lifetime.editing.say('expand.running') }, EXPANDING_SHOWN_AFTER_MS)
-    void controls.expandAll(path, skips, stopping.signal).then((outcome) => {
+    const expand = async (): Promise<Awaited<ReturnType<typeof controls.expandAll>>> => {
+      const { git } = lifetime
+      if (git.canAsk) await git.know(directory, AbortSignal.any([stopping.signal, AbortSignal.timeout(IGNORED_KNOWN_WITHIN_MS)]))
+      const isIgnored = git.view.getSnapshot()?.isIgnored
+      const skipsIgnored = isIgnored?.(path) === false
+      const skips = (each: string, name: string): boolean => name === INSTALLED_FOLDER || (skipsIgnored && isIgnored(each))
+      return controls.expandAll(path, skips, stopping.signal)
+    }
+    void expand().then((outcome) => {
       clearTimeout(telling)
       // Another one has taken over, or the tab is gone.
       if (lifetime.stopExpanding !== stop || lifetime.signal.aborted) return

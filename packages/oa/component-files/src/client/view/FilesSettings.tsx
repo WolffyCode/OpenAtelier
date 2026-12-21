@@ -5,6 +5,7 @@
 import { useCallback, useId, useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import { normalizeRulePath } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { DEFAULT_VIEW, type FilesView } from '../../contract.ts'
@@ -58,27 +59,52 @@ function ViewRow({ toggle: [key, title, note], view, setView, t }: {
   return <ToggleRow title={t(title)} note={t(note)} isOn={view[key]} onChange={onChange} />
 }
 
-/** Take a text on Enter, and begin again. */
-function useAdding(add: (text: string) => void) {
+/** Take a text on Enter, and begin again. @param add - takes it; `false` leaves it in the field to be put right. */
+function useAdding(add: (text: string) => boolean) {
   const [text, setText] = useState('')
+  const [isRefused, setRefused] = useState(false)
   const onKeyDown = (event: KeyboardEvent): void => {
     const value = text.trim()
     if (event.key !== 'Enter' || event.nativeEvent.isComposing || value === '') return
     event.preventDefault()
-    add(value)
-    setText('')
+    const isTaken = add(value)
+    setRefused(!isTaken)
+    if (isTaken) setText('')
   }
-  return { value: text, onChange: (event: { readonly target: { readonly value: string } }) => { setText(event.target.value) }, onKeyDown }
+  const onChange = (event: { readonly target: { readonly value: string } }): void => {
+    setText(event.target.value)
+    setRefused(false)
+  }
+  return { isRefused, field: { value: text, onChange, onKeyDown } }
+}
+
+/** A file's name is taken as it is typed: a `*` in it has a meaning. */
+function asTyped(name: string): string {
+  return name
+}
+
+/** A rule as the trees' own list of them takes it, which knows no pattern. */
+function asRule(text: string): string | undefined {
+  const result = normalizeRulePath(text)
+  return result.kind === 'ok' ? result.path : undefined
 }
 
 /** Names as pieces to be taken away, and a field for another. */
-function Names({ names, placeholder, onChange, t }: {
+function Names({ names, placeholder, read = asTyped, onChange, t }: {
   readonly names: readonly string[]
   readonly placeholder: string
+  /** What a typed text stands for; undefined for one that can be no rule. */
+  readonly read?: (text: string) => string | undefined
   readonly onChange: (names: readonly string[]) => void
   readonly t: FilesTranslate
 }): ReactNode {
-  const adding = useAdding((name) => { if (!names.includes(name)) onChange([...names, name]) })
+  const hint = useId()
+  const { field, isRefused } = useAdding((text) => {
+    const name = read(text)
+    if (name === undefined) return false
+    if (!names.includes(name)) onChange([...names, name])
+    return true
+  })
   return (
     <div className={css.names}>
       {names.map(name => (
@@ -89,7 +115,9 @@ function Names({ names, placeholder, onChange, t }: {
           </button>
         </span>
       ))}
-      <input {...adding} placeholder={placeholder} aria-label={placeholder} spellCheck={false} />
+      <input {...field} placeholder={placeholder} aria-label={placeholder} spellCheck={false}
+        aria-invalid={isRefused || undefined} aria-describedby={isRefused ? hint : undefined} />
+      {isRefused && <small id={hint} role="alert">{t('settings.badRule')}</small>}
     </div>
   )
 }
@@ -141,8 +169,9 @@ export function SettingsPage({ settings, change, t }: {
   }, [change, view])
   const setShowingHidden = useCallback((isShowingHidden: boolean): void => { change({ isShowingHidden }) }, [change])
   const setExcluded = useCallback((names: readonly string[]): void => { change({ excluded: names }) }, [change])
-  const adding = useAdding((file) => {
+  const { field } = useAdding((file) => {
     if (!settings.nesting.some(rule => rule.file === file)) change({ nesting: [...settings.nesting, { file, under: [] }] })
+    return true
   })
   const { excluded, nesting } = DEFAULT_SETTINGS
   const isChanged = JSON.stringify([settings.excluded, settings.nesting]) !== JSON.stringify([excluded, nesting])
@@ -162,7 +191,7 @@ export function SettingsPage({ settings, change, t }: {
         <h3 id={`${heading}-rules`}>{t('settings.rules')}</h3>
         <p>{t('settings.rulesNote')}</p>
         <div className={css.card}>
-          <Names names={settings.excluded} placeholder={t('settings.addRule')} onChange={setExcluded} t={t} />
+          <Names names={settings.excluded} placeholder={t('settings.addRule')} read={asRule} onChange={setExcluded} t={t} />
         </div>
       </section>
       <section aria-labelledby={`${heading}-nesting`}>
@@ -170,7 +199,7 @@ export function SettingsPage({ settings, change, t }: {
         <p>{t('settings.nestingNote')}</p>
         <div className={css.card}>
           {settings.nesting.map(rule => <RuleRow key={rule.file} rule={rule} nesting={settings.nesting} change={change} t={t} />)}
-          <div className={css.rule}><input {...adding} placeholder={t('settings.addFile')} aria-label={t('settings.addFile')} spellCheck={false} /></div>
+          <div className={css.rule}><input {...field} placeholder={t('settings.addFile')} aria-label={t('settings.addFile')} spellCheck={false} /></div>
         </div>
       </section>
       {isChanged && (

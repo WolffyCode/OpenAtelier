@@ -6,8 +6,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
-import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { FileBrowserControls } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -47,23 +45,25 @@ afterEach(() => {
 })
 
 /** A tab on a directory, with what its tree was told. */
-function tab(directory = work, order: WorkspaceDirectoryOrder = DEFAULT_DIRECTORY_ORDER) {
+function tab(directory = work) {
   const select = vi.fn<FileBrowserControls['select']>()
   const openDirectory = vi.fn<FileBrowserControls['openDirectory']>()
   const openFile = vi.fn<(path: string) => void>()
   const onChanged = vi.fn<EditingPorts['onChanged']>()
+  const entryAfter = vi.fn<FileBrowserControls['entryAfter']>()
+  const searchChanged = vi.fn()
   const controls = {
     isSearchOpen: false, isShowingHidden: true, toggleSearch: vi.fn(), showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
-    endSearch: vi.fn(), showRules: vi.fn(), selected: () => [], select, openDirectory, expandAll: () => Promise.resolve('whole'),
+    endSearch: vi.fn(), showRules: vi.fn(), commandEntries: () => [], entryAfter, searchChanged, select, openDirectory, expandAll: () => Promise.resolve('whole'),
     listedIn: (path: string) => existsSync(path) ? listed(path) : undefined,
   } satisfies FileBrowserControls
   const editing = new TreeEditing({
-    directory: () => directory, order: () => order, controls: () => controls, disk: new Disk(() => remote), clipboard,
+    directory: () => directory, controls: () => controls, disk: new Disk(() => remote), clipboard,
     openFile, t, onChanged,
   })
   open.push(editing)
   const said = () => editing.view.getSnapshot().notice
-  return { editing, select, openDirectory, openFile, said, controls, onChanged }
+  return { editing, select, openDirectory, openFile, said, controls, onChanged, entryAfter, searchChanged }
 }
 
 const item = (path: string, isFolder = false): TreeItem => ({ path, name: path.slice(path.lastIndexOf('/') + 1), isFolder })
@@ -421,21 +421,21 @@ describe('what other programs bring', () => {
 })
 
 describe('the trash', () => {
-  it('goes on to the next entry, and gives back what it took', async () => {
+  it('goes on to where the tree says, or selects nothing, and gives back what it took', async () => {
     const it = tab()
     const [a, b, c] = ['a', 'b', 'c'].map(each => write(work, each)) as [TreeItem, TreeItem, TreeItem]
+    // Asked while they still have their rows.
+    it.entryAfter.mockImplementationOnce(() => existsSync(a.path) ? c.path : undefined)
     await it.editing.trash([a, b])
+    expect(it.entryAfter).toHaveBeenCalledExactlyOnceWith([a.path, b.path])
+    expect(it.searchChanged).toHaveBeenCalledOnce()
     expect(names(work)).toEqual(['c'])
     expect(it.select).toHaveBeenLastCalledWith([c.path], true)
     expect(it.said()?.text).toBe('已将 2 项移到废纸篓')
     await it.editing.travel('undo')
     expect(names(work)).toEqual(['a', 'b', 'c'])
     await it.editing.trash([c])
-    expect(it.select).toHaveBeenLastCalledWith([b.path], true)
-    // The next is the one shown next.
-    const upwards = tab(work, { ...DEFAULT_DIRECTORY_ORDER, isReversed: true })
-    await upwards.editing.trash([b])
-    expect(upwards.select).toHaveBeenLastCalledWith([a.path], true)
+    expect(it.select).toHaveBeenLastCalledWith([], true)
   })
 
   it('says that it was emptied, and does not go on to an earlier step by itself', async () => {
@@ -466,7 +466,7 @@ describe('the trash', () => {
 it('says that nothing could be asked while the Host half is not there', async () => {
   const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const editing = new TreeEditing({
-    directory: () => work, order: () => DEFAULT_DIRECTORY_ORDER, controls: () => undefined, disk: new Disk(() => undefined), clipboard,
+    directory: () => work, controls: () => undefined, disk: new Disk(() => undefined), clipboard,
     openFile: () => {}, onChanged: () => {}, t,
   })
   open.push(editing)

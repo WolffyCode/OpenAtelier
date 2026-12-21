@@ -28,6 +28,11 @@ export interface GitView {
    * @returns its state; for a folder the weightiest in it, and undefined for one that does not differ.
    */
   readonly stateOf: (path: string) => GitState | undefined
+  /**
+   * Whether an item is ignored, itself or with a folder it is in. The same function for as long as the same are: a tree
+   * that leaves them out goes through all its folders again for another.
+   */
+  readonly isIgnored: (path: string) => boolean
 }
 
 /** A state worth more than another, for a folder that has both. */
@@ -44,8 +49,22 @@ function isOfAllInside(state: GitState | undefined): state is 'untracked' | 'ign
   return state === 'untracked' || state === 'ignored'
 }
 
-/** Look the states up by path. @param directory - the tree's directory. @param own - by path below it. @returns the view. */
-function viewOf(directory: string, own: ReadonlyMap<string, GitState>): GitView {
+function lengthOfStart(directory: string): number {
+  return directory.replace(/\/+$/u, '').length + 1
+}
+
+function ignoredIn(directory: string, ignored: ReadonlySet<string>): GitView['isIgnored'] {
+  const start = lengthOfStart(directory)
+  return (absolute) => {
+    const path = absolute.slice(start)
+    if (ignored.has(path) || ignored.has('')) return true
+    for (const folder of foldersAbove(path)) if (ignored.has(folder)) return true
+    return false
+  }
+}
+
+/** Look the states up by path. @param directory - the tree's directory. @param own - by path below it. @returns the way to. */
+function statesIn(directory: string, own: ReadonlyMap<string, GitState>): GitView['stateOf'] {
   const inside = new Map<string, GitState>()
   for (const [path, state] of own) {
     if (state === 'ignored') continue
@@ -53,20 +72,22 @@ function viewOf(directory: string, own: ReadonlyMap<string, GitState>): GitView 
     const shown = state === 'deleted' ? 'modified' : state
     for (const folder of foldersAbove(path)) inside.set(folder, weightier(inside.get(folder), shown))
   }
-  const start = directory.replace(/\/+$/u, '').length + 1
-  return {
-    stateOf: (absolute) => {
-      const path = absolute.slice(start)
-      const state = own.get(path) ?? inside.get(path)
-      if (state !== undefined) return state
-      for (const folder of foldersAbove(path)) {
-        const above = own.get(folder)
-        if (isOfAllInside(above)) return above
-      }
-      const ofAll = own.get('')
-      return isOfAllInside(ofAll) ? ofAll : undefined
-    },
+  const start = lengthOfStart(directory)
+  return (absolute) => {
+    const path = absolute.slice(start)
+    const state = own.get(path) ?? inside.get(path)
+    if (state !== undefined) return state
+    for (const folder of foldersAbove(path)) {
+      const above = own.get(folder)
+      if (isOfAllInside(above)) return above
+    }
+    const ofAll = own.get('')
+    return isOfAllInside(ofAll) ? ofAll : undefined
   }
+}
+
+function isSameSet(first: ReadonlySet<string>, second: ReadonlySet<string>): boolean {
+  return first.size === second.size && [...first].every(each => second.has(each))
 }
 
 /** Another try after the connection to the Host was lost. */
@@ -78,7 +99,12 @@ export class GitStates {
   /** What the rows show; undefined for a directory without a repository, and while nothing is known. */
   readonly view: HostObservable<GitView | undefined> = this.source
   private known = new Map<string, GitState>()
+  private ignored: ReadonlySet<string> = new Set()
   private directory: string | undefined
+  /** How many follow the directory now. */
+  private followers = 0
+  /** Settles once the Host told of the directory while it is followed. */
+  private told = Promise.withResolvers<undefined>()
 
   /** @param remoteNow - the Host's side; undefined while it is not there. */
   constructor(private readonly remoteNow: () => GitSource | undefined) {}
@@ -89,14 +115,45 @@ export class GitStates {
    * @returns the way to stop.
    */
   follow(directory: string): () => void {
-    if (this.directory !== directory) {
+    const isAnother = this.directory !== directory
+    if (isAnother) {
       this.directory = directory
       this.known = new Map()
       this.source.set(undefined)
     }
+    // What was told before nobody followed may be long gone.
+    if (isAnother || this.followers === 0) this.told = Promise.withResolvers()
+    this.followers += 1
     const stopping = new AbortController()
     void this.listen(directory, stopping.signal)
-    return () => { stopping.abort() }
+    return () => {
+      if (stopping.signal.aborted) return
+      this.followers -= 1
+      stopping.abort()
+    }
+  }
+
+  /** Whether the Host's side is there to be asked. */
+  get canAsk(): boolean {
+    return this.remoteNow() !== undefined
+  }
+
+  /**
+   * Have the states of a directory as they are now, for something that needs them while the rows do not show them.
+   * @param directory - its absolute path.
+   * @param signal - ends the wait.
+   * @returns once {@link view} has them, or the wait ended.
+   */
+  async know(directory: string, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return
+    const isFollowed = this.followers > 0 && this.directory === directory
+    const stop = isFollowed ? undefined : this.follow(directory)
+    const ended = Promise.withResolvers<undefined>()
+    const end = (): void => { ended.resolve(undefined) }
+    signal.addEventListener('abort', end, { once: true })
+    await Promise.race([this.told.promise, ended.promise])
+    signal.removeEventListener('abort', end)
+    stop?.()
   }
 
   private async listen(directory: string, signal: AbortSignal): Promise<void> {
@@ -104,7 +161,11 @@ export class GitStates {
     while (isWanted()) {
       try {
         const remote = this.remoteNow()
-        for await (const frame of remote?.followGit(directory, signal) ?? []) if (isWanted()) this.take(directory, frame)
+        for await (const frame of remote?.followGit(directory, signal) ?? []) {
+          if (!isWanted()) return
+          this.take(directory, frame)
+          this.told.resolve(undefined)
+        }
       } catch (error) {
         if (isWanted()) console.warn('files: the Git states could not be followed', error)
       }
@@ -118,10 +179,15 @@ export class GitStates {
       this.source.set(undefined)
       return
     }
-    const before = frame.type === 'all'
+    const kept = frame.type === 'all'
       ? []
       : [...this.known].filter(([path]) => !frame.paths.some(each => path === each || path.startsWith(`${each}/`)))
-    this.known = new Map([...before, ...frame.entries])
-    this.source.set(viewOf(directory, this.known))
+    this.known = new Map([...kept, ...frame.entries])
+    const ignored = new Set([...this.known].filter(([, state]) => state === 'ignored').map(([path]) => path))
+    const before = this.source.getSnapshot()
+    const isSameIgnored = before !== undefined && isSameSet(ignored, this.ignored)
+    this.ignored = ignored
+    const isIgnored = isSameIgnored ? before.isIgnored : ignoredIn(directory, ignored)
+    this.source.set({ stateOf: statesIn(directory, this.known), isIgnored })
   }
 }

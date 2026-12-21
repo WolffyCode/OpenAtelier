@@ -11,7 +11,7 @@ import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { dropVerdict, type Dragged, type DropVerdict, type TreeDrag } from '../dragging.ts'
 import { canDragOut, dragOut, incomingFiles, knowsPlaces } from '../host-files.ts'
 import type { FilesLocaleKey } from '../locales.ts'
-import type { FilesTranslate } from '../menu.ts'
+import { itemsOf, type FilesTranslate } from '../menu.ts'
 import { folderPathOf } from '../paths.ts'
 import css from './dropping.module.css'
 
@@ -130,8 +130,7 @@ export function useTreeDropping(given: DropPorts): TreeDropping {
         const path = (event.target as Element).closest('[data-files-path]')?.getAttribute('data-files-path')
         const tree = controls()
         if (path === null || path === undefined || tree === undefined) return
-        if (!tree.selected().some(entry => entry.path === path)) tree.select([path], true)
-        const items = tree.selected().map(({ path: at, name, type }) => ({ path: at, name, isFolder: type === 'directory' }))
+        const items = itemsOf(tree.commandEntries(path))
         if (items.length === 0) return
         drag.start({ root: directory, items })
         if (canDragOut()) {

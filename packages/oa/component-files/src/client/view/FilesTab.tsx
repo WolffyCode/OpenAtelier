@@ -98,11 +98,17 @@ function useFinding({ findsBy, isFindExact }: FilesView, setView: (change: Parti
   }), [findsBy, isFindExact, setView])
 }
 
-/** The Git states of the directory, followed while they are of use to the tree. */
+/** The Git states of the directory, followed while they are of use to the tree; else asked for once, as the menus say what can be shown. */
 function useGitView(lifetime: TreeLifetime | undefined, directory: string | undefined, isUsed: boolean): GitView | undefined {
   const states = lifetime?.git
   useEffect(
-    () => states === undefined || directory === undefined || !isUsed ? undefined : states.follow(directory), [states, directory, isUsed],
+    () => {
+      if (states === undefined || directory === undefined) return undefined
+      if (isUsed) return states.follow(directory)
+      const leaving = new AbortController()
+      void states.know(directory, leaving.signal)
+      return () => { leaving.abort() }
+    }, [states, directory, isUsed],
   )
   const view = useObserved(states?.view ?? NO_STATES)
   return isUsed ? view : undefined
@@ -183,10 +189,8 @@ export function FilesTab({
   const lifetime = trees.get(tabId)
   const git = useGitView(lifetime, directory, view.isGitShown || !view.isIgnoredShown)
   const decorate = useMemo(() => rowLooks(view.isGitShown ? git : undefined, t), [git, view.isGitShown, t])
-  const isLeftOut = useMemo(
-    () => view.isIgnoredShown || git === undefined ? undefined : (_name: string, path: string) => git.stateOf(path) === 'ignored',
-    [git, view.isIgnoredShown],
-  )
+  const isIgnored = view.isIgnoredShown ? undefined : git?.isIgnored
+  const isLeftOut = useMemo(() => isIgnored === undefined ? undefined : (_name: string, path: string) => isIgnored(path), [isIgnored])
   const nest = useMemo(() => view.isNested ? nestBy(settings.nesting) : undefined, [view.isNested, settings.nesting])
   const defaults = useMemo(() => ({ showHidden: settings.isShowingHidden, excluded: settings.excluded }), [settings])
   const [about, setAbout] = useState<AboutItem>()

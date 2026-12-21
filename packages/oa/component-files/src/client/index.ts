@@ -34,7 +34,7 @@ import { TreeLifetime } from './lifetime.ts'
 import { commandRows, emptyMenu, FILES_MENU_ICON, FILES_MENU_TARGET, filesMenu, tabRows } from './menu.ts'
 import { OpenWith } from './open-with.ts'
 import { createFilesService, stateBeside } from './service.ts'
-import { filesStateSchema, orderOf, viewOf } from './state.ts'
+import { filesStateSchema } from './state.ts'
 import { TreeEditing } from './tree-editing.ts'
 import { FileTrees, reportFailedOpening } from './trees.ts'
 import { FilesSettings } from './view/FilesSettings.tsx'
@@ -130,7 +130,6 @@ export function apply(ctx: Context): void {
       edit: controls => new TreeEditing({
         controls, disk, clipboard, t,
         directory: () => tabs.stateOf(id)?.directory,
-        order: () => orderOf(viewOf(tabs.stateOf(id) ?? {}, kept.settings.getSnapshot().view)),
         onChanged: (changes) => { kept.follow(changes) },
         openFile: (path) => { tabs.open(id, [path], 'open').catch(reportFailedOpening) },
       }),

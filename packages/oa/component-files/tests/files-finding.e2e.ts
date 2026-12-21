@@ -3,7 +3,7 @@
  * whole window (headless, a real Host, a real repository in a temporary folder).
  */
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -150,4 +150,49 @@ it('lists files under others, tells of an item, and keeps what is chosen in the 
   expect(await rowOf(cardOf(page, second.cardId), join(project, '.gitignore')).count()).toBe(0)
   expect(await page.getByRole('tree').count()).toBe(2)
   expect(await page.getByRole('treeitem', { name: /^\.gitignore/u }).count()).toBe(0)
+})
+
+it('throws away what was found one by one, and never the folder it is in', { timeout: TIMEOUT }, async () => {
+  const { page, card, row, project } = await openRepository()
+  const kept = readdirSync(join(project, 'web')).length
+  await find(card, 'app')
+  // A click on a file opens it, and the keyboard goes with it.
+  await row('web/app.ts').getByRole('treeitem').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '移到废纸篓' }).click()
+  await expect.poll(() => existsSync(join(project, 'web/app.ts')), { timeout: ANSWER_TIMEOUT }).toBe(false)
+  // The results follow, with the other one selected and the keyboard on it.
+  await expect.poll(() => row('web/app.ts').count(), { timeout: ANSWER_TIMEOUT }).toBe(0)
+  await expect.poll(() => page.evaluate('document.activeElement?.closest("[data-files-path]")?.dataset.filesPath ?? ""')).toBe(join(project, 'web/app.test.ts'))
+  await shoot(page, '68-筛选时删掉一个')
+  await page.keyboard.press('Meta+Backspace')
+  await expect.poll(() => existsSync(join(project, 'web/app.test.ts')), { timeout: ANSWER_TIMEOUT }).toBe(false)
+  await expect.poll(() => card.locator(SAID).textContent(), { timeout: ANSWER_TIMEOUT }).toBe('未找到结果')
+  // Nothing is left to go on to, so the key means nothing now.
+  await page.keyboard.press('Meta+Backspace')
+  await page.keyboard.press('Meta+Backspace')
+  await new Promise((resolve) => { setTimeout(resolve, 500) })
+  expect(readdirSync(join(project, 'web'))).toHaveLength(kept - 2)
+})
+
+it('is for the files put away under another too, and says how many', { timeout: TIMEOUT }, async () => {
+  const { page, card, row, project } = await openRepository()
+  await row('web').getByRole('treeitem').click()
+  await row('web/app.test.ts').waitFor({ timeout: ANSWER_TIMEOUT })
+  await chooseView(page, card, '文件嵌套')
+  await expect.poll(() => row('web/app.test.ts').count()).toBe(0)
+  await row('web/app.ts').getByRole('treeitem').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '剪切（2 项）' }).waitFor()
+  await shoot(page, '69-嵌套收着时的菜单')
+  await page.getByRole('menuitem', { name: '移到废纸篓（2 项）' }).click()
+  await card.getByText('已将 2 项移到废纸篓').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect([existsSync(join(project, 'web/app.ts')), existsSync(join(project, 'web/app.test.ts'))]).toEqual([false, false])
+  await shoot(page, '70-嵌套收着时删掉')
+  await page.keyboard.press('Meta+KeyZ')
+  await expect.poll(() => existsSync(join(project, 'web/app.test.ts')), { timeout: ANSWER_TIMEOUT }).toBe(true)
+  // Shown, each is for itself: the arrow selects its row alone.
+  await row('web/app.ts').locator('[data-files-arrow]').click()
+  await row('web/app.test.ts').waitFor({ timeout: ANSWER_TIMEOUT })
+  await page.keyboard.press('Meta+Backspace')
+  await card.getByText('已将「app.ts」移到废纸篓').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(existsSync(join(project, 'web/app.test.ts'))).toBe(true)
 })

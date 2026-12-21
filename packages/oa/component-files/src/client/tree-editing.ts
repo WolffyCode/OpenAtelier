@@ -6,8 +6,6 @@
  */
 import type { FileBrowserControls } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { entryOrder } from '@deepseek-ai/dsh-api-workspace-files/order'
-import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { relativeDirectoryUnder, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import { PICTURE_AT_MOST_BYTES } from '../picture-size.ts'
@@ -79,8 +77,6 @@ export interface EditingPorts {
   /** The tree's directory; undefined while none is chosen. */
   readonly directory: () => string | undefined
   readonly controls: () => FileBrowserControls | undefined
-  /** The order the tree shows its folders in. */
-  readonly order: () => WorkspaceDirectoryOrder
   readonly disk: Disk
   readonly clipboard: FilesClipboard
   /** Open a file that was just made. */
@@ -293,19 +289,19 @@ export class TreeEditing {
   }
 
   /**
-   * Move entries to the trash, and go on to the entry after them.
+   * Move entries to the trash, and go on to the row after theirs.
    * @param items - the entries.
    */
   async trash(items: readonly TreeItem[]): Promise<void> {
     if (items.length === 0) return
     await this.alone(async () => {
-      const after = this.entryAfter(items)
+      const after = this.ports.controls()?.entryAfter(items.map(item => item.path))
       const outcomes = await this.ports.disk.trash(items.map(item => this.placeOf(item.path)))
       const gone = items.filter((_, index) => outcomes[index]?.ok === true)
       const failures = items.flatMap((item, index) => this.failureOf(item.name, outcomes[index]))
       const label = this.ports.t('did.trash', { what: this.nameOf(gone) })
       this.settle(gone.length === 0 ? undefined : label, outcomes.flatMap(outcome => outcome.ok ? [outcome.value] : []), failures)
-      if (gone.length > 0 && after !== undefined) this.ports.controls()?.select([after], true)
+      if (gone.length > 0) this.ports.controls()?.select(after === undefined ? [] : [after], true)
     })
   }
 
@@ -335,9 +331,9 @@ export class TreeEditing {
         turned.push(outcome.value)
       }
       this.history.turned(way, { label: step.label, changes: turned })
-      this.ports.onChanged(turned)
+      this.changed(turned)
       const left = turned.filter(change => change.type !== 'trashed').map(change => this.pathOf(placeAfter(change)))
-      this.ports.controls()?.select(left, true)
+      if (left.length > 0) this.ports.controls()?.select(left, true)
       if (failure === undefined) this.tell(t(way === 'undo' ? 'did.undo' : 'did.redo', { label: step.label }))
       else if (isChangedSinceMade) this.tell(t('undo.changedSinceMade', { name: failure.name }), { isBad: true, failures: [failure] })
       else this.tell(t(way === 'undo' ? 'undo.failed' : 'redo.failed', { label: step.label }), { isBad: true, failures: [failure] })
@@ -480,12 +476,18 @@ export class TreeEditing {
   /** Record what a command did and tell what it came to. */
   private settle(label: string | undefined, changes: readonly Change[], failures: readonly FailedItem[], isCut = false): void {
     const { t } = this.ports
-    this.ports.onChanged(changes)
+    this.changed(changes)
     this.history.did({ label: label ?? t('failed.count', { count: String(failures.length) }), changes })
     const said = label ?? (failures.length > 0 ? t('failed.count', { count: String(failures.length) }) : t('did.nothing'))
     const isPartly = label !== undefined && failures.length > 0
     const text = isPartly ? t('failed.partly', { label: said, count: String(failures.length) }) : said
     this.tell(isCut ? t('did.stopped', { label: text }) : text, { isBad: failures.length > 0, failures, canUndo: changes.length > 0 })
+  }
+
+  private changed(changes: readonly Change[]): void {
+    if (changes.length === 0) return
+    this.ports.onChanged(changes)
+    this.ports.controls()?.searchChanged()
   }
 
   private tell(text: string, { isBad = false, failures = [], canUndo = false }: Partial<Omit<EditingNotice, 'text'>> = {}): void {
@@ -507,20 +509,6 @@ export class TreeEditing {
   /** The search's results are no place to make something in. */
   private showTree(): void {
     this.ports.controls()?.endSearch()
-  }
-
-  /** The entry the keyboard goes to once others are gone: the next of their folder, the one before, or the folder. */
-  private entryAfter(items: readonly TreeItem[]): string | undefined {
-    const last = items.at(-1)
-    if (last === undefined) return undefined
-    const folder = folderPathOf(last.path)
-    const gone = new Set(items.map(item => item.path))
-    const entries = this.ports.controls()?.listedIn(folder) ?? []
-    const siblings = entries.toSorted(entryOrder(this.ports.order())).map(entry => pathIn(folder, entry.name))
-    const at = Math.max(siblings.indexOf(last.path), 0)
-    const isLeft = (path: string): boolean => !gone.has(path)
-    return siblings.slice(at).find(isLeft) ?? siblings.slice(0, at).findLast(isLeft)
-      ?? (folder === this.ports.directory() ? undefined : folder)
   }
 
   private placeOf(path: string, root = this.ports.directory() ?? ''): TreePlace {

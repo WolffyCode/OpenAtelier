@@ -87,6 +87,11 @@
   background: var(--dsw-alias-interactive-bg-active);
 }
 
+.names > small {
+  flex-basis: 100%;
+  color: var(--dsw-alias-state-error-primary);
+}
+
 .page input {
   flex: 1;
   min-width: 130px;

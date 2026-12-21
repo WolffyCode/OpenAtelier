@@ -98,6 +98,21 @@ function itemOf({ path, name, type }: FileBrowserEntry): TreeItem {
 }
 
 /**
+ * What cutting, copying, moving and throwing away are for: the entries, each with the files that are put away under it, as
+ * in VS Code. Every other command is for the entries alone.
+ * @param entries - what the command was given on.
+ * @returns the items, each file after the one it is under.
+ */
+export function itemsOf(entries: readonly FileBrowserEntry[]): readonly TreeItem[] {
+  return entries.flatMap(entry => [entry, ...entry.putAway ?? []]).map(itemOf)
+}
+
+/** A command's words, with how many it is for when that is not the one row it was given on. */
+function counted(label: string, items: readonly TreeItem[], t: FilesTranslate): string {
+  return items.length === 1 ? label : t('menu.counted', { label, count: String(items.length) })
+}
+
+/**
  * The folder new and pasted entries go into, as in VS Code: the folder a command is for, or the one its file is in.
  * @param entries - what the command is for.
  * @param directory - the tree's directory, for a command that is for no entry.
@@ -121,7 +136,11 @@ function keyRow(key: EditingKey, id: string, label: string, run: () => void, rea
 }
 
 function readOnlyReason(entries: readonly FileBrowserEntry[], t: FilesTranslate): string | undefined {
-  return entries.some(entry => entry.isReadOnly) ? t('menu.readOnly') : undefined
+  return hasReadOnly(entries) ? t('menu.readOnly') : undefined
+}
+
+function hasReadOnly(entries: readonly FileBrowserEntry[]): boolean {
+  return entries.some(entry => entry.isReadOnly || entry.putAway?.some(each => each.isReadOnly) === true)
 }
 
 /** The rows that make something new in the folder a menu is for. */
@@ -156,24 +175,28 @@ function pasteRow(entries: readonly FileBrowserEntry[], tree: MenuTree, t: Files
 /** The rows that cut, copy, paste and duplicate entries. */
 function carryRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
   const { editing } = tree
-  const items = entries.map(itemOf)
+  const items = itemsOf(entries)
   return [
-    { ...keyRow('cut', 'cut', t('menu.cut'), () => { editing.hold('cut', items) }, readOnlyReason(entries, t)), separatorBefore: true },
-    keyRow('copy', 'copy', t('menu.copy'), () => { editing.hold('copy', items) }),
+    { ...keyRow('cut', 'cut', counted(t('menu.cut'), items, t), () => { editing.hold('cut', items) }, readOnlyReason(entries, t)), separatorBefore: true },
+    keyRow('copy', 'copy', counted(t('menu.copy'), items, t), () => { editing.hold('copy', items) }),
     ...entries.length === 1 ? [pasteRow(entries, tree, t)] : [],
-    { id: 'duplicate', label: t('menu.duplicate'), run: () => { void editing.duplicate(items) } },
+    { id: 'duplicate', label: counted(t('menu.duplicate'), items, t), run: () => { void editing.duplicate(items) } },
   ]
 }
 
 /** The rows that give an entry another name and throw entries away, last in their menu. */
 function endRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): MenuAction[] {
-  const items = entries.map(itemOf)
-  const reason = readOnlyReason(entries, t)
-  const [only] = items
-  const renameRow: MenuAction[] = only === undefined || items.length > 1
+  const items = itemsOf(entries)
+  const [only] = entries
+  const isRenamable = only?.isReadOnly !== true
+  const renameRow: MenuAction[] = only === undefined || entries.length > 1
     ? []
-    : [{ id: 'rename', label: t('menu.rename'), note: '↩', separatorBefore: true, ...greyedFor(reason), run: () => { tree.editing.startRenaming(only) } }]
-  const trashRow = keyRow('trash', 'trash', t('menu.trash'), () => { void tree.editing.trash(items) }, reason)
+    : [{
+      id: 'rename', label: t('menu.rename'), note: '↩', separatorBefore: true, ...greyedFor(isRenamable ? undefined : t('menu.readOnly')),
+      run: () => { tree.editing.startRenaming(itemOf(only)) },
+    }]
+  const reason = readOnlyReason(entries, t)
+  const trashRow = keyRow('trash', 'trash', counted(t('menu.trash'), items, t), () => { void tree.editing.trash(items) }, reason)
   return [...renameRow, { ...trashRow, icon: namedMenuIcon('general/delete'), ...renameRow.length === 0 ? { separatorBefore: true } : {} }]
 }
 
@@ -196,8 +219,8 @@ function historyRows({ editing }: MenuTree, t: FilesTranslate): MenuAction[] {
  */
 export function runEditingKey(key: EditingKey, entries: readonly FileBrowserEntry[], tree: MenuTree): void {
   const { editing, directory } = tree
-  const items = entries.map(itemOf)
-  const changeable = entries.some(entry => entry.isReadOnly) ? [] : items
+  const items = itemsOf(entries)
+  const changeable = hasReadOnly(entries) ? [] : items
   switch (key) {
     case 'cut': editing.hold('cut', changeable); break
     case 'copy': editing.hold('copy', items); break

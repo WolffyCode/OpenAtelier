@@ -103,7 +103,8 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const browsers: FileBrowserInput[] = []
   const controls = {
     isSearchOpen: false, toggleSearch: vi.fn(), isShowingHidden: true, showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
-    selected: vi.fn((): readonly FileBrowserEntry[] => []), select: vi.fn(), openDirectory: vi.fn(), endSearch: vi.fn(), showRules: vi.fn(),
+    commandEntries: vi.fn((): readonly FileBrowserEntry[] => []), entryAfter: vi.fn(), searchChanged: vi.fn(), select: vi.fn(),
+    openDirectory: vi.fn(), endSearch: vi.fn(), showRules: vi.fn(),
     expandAll: vi.fn<FileBrowserControls['expandAll']>(() => Promise.resolve('whole')), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
   } satisfies FileBrowserControls
   const pickers: Picker[] = []
@@ -367,7 +368,7 @@ it('takes its keys while a tree is the focused tab, for what is selected and els
   await run('reveal')
   expect(reveal).toHaveBeenLastCalledWith({ path: '/work', action: 'reveal' }, expect.any(AbortSignal))
   expect(press('copyRelativePath')).toEqual({ status: 'blocked', reason: zh['menu.nothingPicked'] })
-  controls.selected.mockReturnValue([entry('/work/src/a.ts')])
+  controls.commandEntries.mockReturnValue([entry('/work/src/a.ts')])
   await run('reveal')
   expect(reveal).toHaveBeenLastCalledWith({ path: '/work/src/a.ts', action: 'reveal' }, expect.any(AbortSignal))
   reveal.mockResolvedValueOnce({ ok: false, error: new Error('gone') } as never)
@@ -535,11 +536,11 @@ it('takes the keys for files while the keyboard is in the tree, for what is sele
   const { directory, press, paste, controls, browsers, notice, changes } = drawn
   writeFileSync(join(directory, 'a.ts'), '')
   mkdirSync(join(directory, 'src'))
-  controls.selected.mockReturnValue([entry(join(directory, 'a.ts'))])
+  controls.commandEntries.mockReturnValue([entry(join(directory, 'a.ts'))])
   expect(press({ code: 'KeyX' })).toBe(false)
   expect(notice()).toContain('已剪切「a.ts」')
   expect(browsers.at(-1)?.dimmed).toEqual(new Set([join(directory, 'a.ts')]))
-  controls.selected.mockReturnValue([entry(join(directory, 'src'), 'directory')])
+  controls.commandEntries.mockReturnValue([entry(join(directory, 'src'), 'directory')])
   paste()
   await vi.waitFor(() => { expect(notice()).toContain('已移动「a.ts」到「src」') })
   expect(existsSync(join(directory, 'src/a.ts'))).toBe(true)
@@ -561,13 +562,36 @@ it('greys what a read-only entry does not allow, and does not do it from the key
   const menu = await menuOf(drawn, [readOnly])
   const greyed = [...menu.values()].filter(row => row.disabledReason === zh['menu.readOnly']).map(row => row.id)
   expect(greyed).toEqual(['cut', 'rename', 'trash'])
-  controls.selected.mockReturnValue([readOnly])
+  controls.commandEntries.mockReturnValue([readOnly])
   press({ code: 'Backspace' })
   press({ code: 'KeyX' })
   browsers.at(-1)?.onRename?.(readOnly)
   await Promise.resolve()
   expect(changes.trash).not.toHaveBeenCalled()
   expect([browsers.at(-1)?.dimmed, browsers.at(-1)?.naming]).toEqual([undefined, undefined])
+})
+
+it('counts the files put away under another in what is cut, copied and thrown away, and in nothing else', async () => {
+  const { directory, controls, menus, tabId, press, notice } = await drawOnDisk()
+  const names = ['a.ts', 'a.test.ts', 'a.module.css']
+  for (const name of names) writeFileSync(join(directory, name), '')
+  const [first, ...putAway] = names.map(name => entry(join(directory, name))) as [FileBrowserEntry, ...FileBrowserEntry[]]
+  const item = { ...first, putAway }
+  const menuOf = async (entries: readonly FileBrowserEntry[]) => byId(
+    await menus[0]!.resolve({ tabId, entries }, new AbortController().signal),
+  )
+  const labels = (rows: Awaited<ReturnType<typeof menuOf>>) => ['cut', 'copy', 'duplicate', 'trash', 'rename', 'copy-path'].map(id => rows.get(id)?.label)
+  expect(labels(await menuOf([item]))).toEqual(['剪切（3 项）', '拷贝（3 项）', '制作副本（3 项）', '移到废纸篓（3 项）', '重命名…', '拷贝路径'])
+  expect(labels(await menuOf([first])).slice(0, 4)).toEqual(['剪切', '拷贝', '制作副本', '移到废纸篓'])
+  const isLocked = { ...first, putAway: [{ ...putAway[0]!, isReadOnly: true }] }
+  const locked = await menuOf([isLocked])
+  expect([locked.get('trash')?.disabled, locked.get('rename')?.disabled]).toEqual([true, undefined])
+  controls.commandEntries.mockReturnValue([item])
+  press({ code: 'KeyC' })
+  expect(notice()).toContain('3 项')
+  press({ code: 'Backspace' })
+  await vi.waitFor(() => { expect(names.filter(name => existsSync(join(directory, name)))).toEqual([]) })
+  await vi.waitFor(() => { expect(notice()).toContain('已将 3 项移到废纸篓') })
 })
 
 it('offers to paste what is held in any tree, and what can be taken back in the tab\'s menu', async () => {
@@ -578,7 +602,7 @@ it('offers to paste what is held in any tree, and what can be taken back in the 
   expect((await menuOf(drawn, [])).get('paste')).toMatchObject({ note: '⌘V' })
   const item = entry(join(directory, 'a.ts'))
   act(() => { void menuOf(drawn, [item]).then(menu => menu.get('copy')?.run?.()) })
-  controls.selected.mockReturnValue([item])
+  controls.commandEntries.mockReturnValue([item])
   press({ code: 'Backspace' })
   await vi.waitFor(() => { expect(notice()).toContain('已将「a.ts」移到废纸篓') })
   const tabMenu = await kinds[0]!.tabMenu?.({ id: tabId } as never)

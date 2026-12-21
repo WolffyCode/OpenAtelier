@@ -62,6 +62,31 @@ it('counts a folder once it is asked to, and tells where a link leads', async ()
   expect(link.lines()).toMatchObject({ 种类: '符号链接', 链接到: '../gone（已失效）' })
 })
 
+it('says that a folder was not counted to its end, and counts it again', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const folder = await about({ kind: 'folder', ...TIMES })
+  const press = (name: string) => act(async () => {
+    fireEvent.click(screen.getByText(name))
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+  })
+  // eslint-disable-next-line @typescript-eslint/require-await -- the Host's stream is asynchronous.
+  folder.measure.mockImplementationOnce(async function* () {
+    yield { files: 1, bytes: 10, isDone: false }
+    throw new Error('lost')
+  })
+  await press('计算')
+  expect(folder.lines()).toMatchObject({ 大小: '没能算完 重新计算' })
+  // eslint-disable-next-line @typescript-eslint/require-await -- as above.
+  folder.measure.mockImplementationOnce(async function* () { yield { files: 1, bytes: 10, isDone: false } })
+  await press('重新计算')
+  expect(folder.lines()).toMatchObject({ 大小: '没能算完 重新计算' })
+  // eslint-disable-next-line @typescript-eslint/require-await -- as above.
+  folder.measure.mockImplementationOnce(async function* () { yield { files: 2, bytes: 20, isDone: true } })
+  await press('重新计算')
+  expect(folder.lines()).toMatchObject({ 大小: '20 字节，2 个文件' })
+  warn.mockRestore()
+})
+
 it('says so when there is nothing to tell', async () => {
   await about(undefined)
   expect(screen.getByRole('alert').textContent).toBe(zh['about.failed'])
@@ -79,7 +104,15 @@ it('changes what every tree shows, what none lists, and which files go under oth
   again()
   expect(kept.settings.getSnapshot()).toMatchObject({ view: { isNested: true }, isShowingHidden: false })
   const field = screen.getByLabelText(zh['settings.addRule'])
-  fireEvent.change(field, { target: { value: ' dist ' } })
+  // A rule is a name or a place, as in the tree's own list of them.
+  fireEvent.change(field, { target: { value: '*.log' } })
+  fireEvent.keyDown(field, { key: 'Enter' })
+  again()
+  expect(screen.getByRole('alert').textContent).toBe(zh['settings.badRule'])
+  expect(field).toMatchObject({ value: '*.log', ariaInvalid: 'true' })
+  expect(kept.settings.getSnapshot().excluded).toEqual(DEFAULT_SETTINGS.excluded)
+  fireEvent.change(field, { target: { value: ' ./dist/ ' } })
+  expect(screen.queryByRole('alert')).toBeNull()
   fireEvent.keyDown(field, { key: 'Enter' })
   again()
   fireEvent.click(screen.getByRole('button', { name: '去掉 .git' }))

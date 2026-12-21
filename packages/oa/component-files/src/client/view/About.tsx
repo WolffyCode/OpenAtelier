@@ -41,19 +41,30 @@ function Measured({ path, facts, onStart, t }: {
   readonly t: FilesTranslate
 }): ReactNode {
   const [size, setSize] = useState<FolderSize>()
+  const [hasFailed, setFailed] = useState(false)
   const counting = useRef<AbortController>(undefined)
   useEffect(() => () => { counting.current?.abort() }, [])
   const count = useCallback((): void => {
     const controller = new AbortController()
     counting.current = controller
     const listen = async (): Promise<void> => {
-      for await (const frame of facts.measure({ root: path, path: '' }, controller.signal)) setSize(frame)
+      let isWhole = false
+      for await (const frame of facts.measure({ root: path, path: '' }, controller.signal)) {
+        setSize(frame)
+        isWhole = frame.isDone
+      }
+      if (!isWhole && !controller.signal.aborted) setFailed(true)
     }
+    setFailed(false)
+    setSize(undefined)
     onStart()
     listen().catch((error: unknown) => {
-      if (!controller.signal.aborted) console.warn('files: the folder could not be counted', error)
+      if (controller.signal.aborted) return
+      console.warn('files: the folder could not be counted', error)
+      setFailed(true)
     })
   }, [facts, onStart, path])
+  if (hasFailed) return <><span role="alert">{t('about.measureFailed')}</span> <button type="button" onClick={count}>{t('about.measureAgain')}</button></>
   if (size === undefined) return <button type="button" onClick={count}>{t('about.measure')}</button>
   return t(size.isDone ? 'about.folderSize' : 'about.measuring', { size: sizeText(size.bytes, t), count: size.files.toLocaleString('en-US') })
 }

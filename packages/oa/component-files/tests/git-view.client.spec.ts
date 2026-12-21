@@ -67,6 +67,45 @@ it('keeps what it knew over another drawing of the same directory, and asks agai
   expect(states.view.getSnapshot()).toBeUndefined()
 })
 
+it('tells what is ignored by the same function until that changes', async () => {
+  const { states, tell } = host()
+  states.follow('/work')
+  const isIgnored = () => states.view.getSnapshot()?.isIgnored
+  await tell(all([['dist', 'ignored'], ['a.ts', 'modified']]))
+  const first = isIgnored()
+  expect(['dist', 'dist/x/y.js', 'a.ts', 'distant'].map(path => first?.(`/work/${path}`))).toEqual([true, true, false, false])
+  await tell({ type: 'some', paths: ['b.ts'], entries: [['b.ts', 'modified']] })
+  expect(isIgnored()).toBe(first)
+  await tell({ type: 'some', paths: ['x.log'], entries: [['x.log', 'ignored']] })
+  expect(isIgnored()).not.toBe(first)
+  expect(isIgnored()?.('/work/x.log')).toBe(true)
+  states.follow('/work/dist')
+  await tell(all([['', 'ignored']]))
+  expect(isIgnored()?.('/work/dist/y.js')).toBe(true)
+})
+
+it('asks once for something that needs to know while nobody follows, and waits no longer than it is told to', async () => {
+  const { states, tell, followGit } = host()
+  const known = vi.fn()
+  void states.know('/work', new AbortController().signal).then(known)
+  await vi.advanceTimersByTimeAsync(10)
+  expect(known).not.toHaveBeenCalled()
+  await tell(all([['dist', 'ignored']]))
+  expect(known).toHaveBeenCalledOnce()
+  expect(states.view.getSnapshot()?.isIgnored('/work/dist')).toBe(true)
+  expect(followGit.mock.lastCall?.[1].aborted).toBe(true)
+  // What it knew then may have changed since.
+  const leaving = new AbortController()
+  const waiting = states.know('/work', leaving.signal)
+  expect(followGit).toHaveBeenCalledTimes(2)
+  leaving.abort()
+  await waiting
+  states.follow('/work')
+  await tell(all([]))
+  await states.know('/work', new AbortController().signal)
+  expect(followGit).toHaveBeenCalledTimes(3)
+})
+
 it('says in words what a row says by its color', async () => {
   const { states, tell } = host()
   states.follow('/work')
