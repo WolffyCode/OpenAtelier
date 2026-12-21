@@ -1498,6 +1498,8 @@
 | 0311-D108 | `packages/api/session-controller/src/client/sessions/manager.ts` | 别处保管的子 agent 按它自己的会话读，撤下时不留 |
 | 0311-D108 | `packages/api/session-controller/src/client/sessions/service.ts` | 告诉目录哪些会话是别处保管的 |
 | 0311-D108 | `packages/api/session-controller/tests/manager.client.spec.ts` | 核对别处保管的子 agent 怎么读、怎么撤 |
+| 0311-D109 | `packages/api/session-controller/tests/manager.client.spec.ts` | 假远端按文件里别处的写法标类型 |
+| 0311-D109 | `packages/client/ui-commands/tests/service.client.spec.ts` | 假的会话来源标明参数类型 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -2199,6 +2201,7 @@
 | 0311-P95 | `pnpm-lock.yaml` | 本地 CLI 对话包用到的 Agent 类型和会话状态表 |
 | 0311-P100 | `pnpm-lock.yaml` | chat-agent-sessions 加 dsh-attachment 依赖 |
 | 0311-P101 | `pnpm-lock.yaml` | chat-agent-sessions 加设置、工作区界面的依赖 |
+| 0311-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：别处的会话、输入框、批准卡的说明变了 |
 
 ## 迁走
 

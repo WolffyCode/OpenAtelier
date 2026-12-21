@@ -195,7 +195,7 @@ describe('SessionManager instances', () => {
 
   it('reads a subagent another source keeps as a Session of its own, and drops it with its row', ({ remote }) => {
     const kept = new Set([S2])
-    const manager = new SessionManager(remote, id => kept.has(id))
+    const manager = new SessionManager(remote as unknown as SessionRemotes, id => kept.has(id))
     onTestFinished(() => manager.dispose())
     const child = summary(S2, { origin: 'subagent', parentSessionId: S1 })
     manager.handleSessionAdded(summary(S1))
