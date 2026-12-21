@@ -123,7 +123,7 @@ export interface SessionChannel {
    * A busy retry cannot rule out delivery of a previous attempt with the same id.
    */
   send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>
-  respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<void>
+  respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>
   cancel(native: NativeRef, signal: AbortSignal): Promise<void>
   /** The rest is optional: a provider offers a capability only with the method behind it. */
   configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>

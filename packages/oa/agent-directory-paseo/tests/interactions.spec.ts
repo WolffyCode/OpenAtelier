@@ -207,7 +207,7 @@ function setup(agent = scripted) {
   return { ...paseo, ...doubles, reported, announced, interactions, notes, send }
 }
 
-test('a note on a refused plan goes to an agent that is not told it as the next message, once, and only with words', async () => {
+test('a note on a refused plan joins the turn of an agent that is not told it, once, only with words, and says when it failed', async () => {
   const plan = request({ name: 'ExitPlanMode', kind: 'plan', metadata: { planText: '1. do it' } })
   const refuse = (note?: string): Answer => ({ kind: 'permission', optionId: 'p1:reject', ...(note === undefined ? {} : { note }) })
   for (const [agent, note, sent] of [
@@ -219,9 +219,9 @@ test('a note on a refused plan goes to an agent that is not told it as the next 
   ] as const) {
     const { interactions, calls, state, send } = setup(agent)
     state.agents[0]!.pendingPermissions = [plan]
-    await interactions.respond(native, requestId, refuse(note), signal)
+    assert.deepEqual(await interactions.respond(native, requestId, refuse(note), signal), {})
     assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 1)
-    assert.deepEqual(send.mock.calls.map(([, input]) => [input.prompt, input.whenBusy]), sent === undefined ? [] : [[[{ type: 'text', text: sent }], 'queue']])
+    assert.deepEqual(send.mock.calls.map(([, input]) => [input.prompt, input.whenBusy]), sent === undefined ? [] : [[[{ type: 'text', text: sent }], 'steer']])
     await assert.rejects(interactions.respond(native, requestId, refuse(note), signal), failsWith('stale'))
     assert.equal(send.mock.calls.length, sent === undefined ? 0 : 1)
   }
@@ -232,7 +232,7 @@ test('a note on a refused plan goes to an agent that is not told it as the next 
   await assert.rejects(unsure.interactions.respond(native, requestId, refuse('again'), signal), failsWith('unknown-result'))
   assert.equal(unsure.send.mock.calls.length, 0)
   unsure.send.mockRejectedValueOnce(new ProviderFailure('busy', 'busy'))
-  await unsure.interactions.respond(native, requestId, refuse('again'), signal)
+  assert.deepEqual(await unsure.interactions.respond(native, requestId, refuse('again'), signal), { noteFailed: 'busy' })
   assert.deepEqual([unsure.send.mock.calls.length, unsure.reported.length], [1, 1])
 })
 

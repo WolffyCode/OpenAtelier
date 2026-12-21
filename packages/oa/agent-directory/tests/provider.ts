@@ -68,7 +68,7 @@ export function provider(name = 'remote', presentation: AgentProvider['presentat
   const conversation = new Feed<ConversationFrame>()
   const channel = {
     follow: vi.fn<SessionChannel['follow']>((_native, _from, signal) => conversation.read(signal)),
-    respond: vi.fn<SessionChannel['respond']>().mockResolvedValue(undefined),
+    respond: vi.fn<SessionChannel['respond']>().mockResolvedValue({}),
     cancel: vi.fn<SessionChannel['cancel']>().mockResolvedValue(undefined),
     send: vi.fn<SessionChannel['send']>((_native, request, messageId) =>
       Promise.resolve({ messageId, operationId: request.operationId, status: 'accepted' })),
