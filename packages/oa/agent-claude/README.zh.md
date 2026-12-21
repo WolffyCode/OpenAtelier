@@ -56,7 +56,7 @@ kind: "package-reference"
 <a id="dev-note"></a>
 ### 开发备注
 
-`tests/real-glm.host.spec.ts` 经 Anthropic 兼容中转用真实的 `claude` 命令跑完整流程。只有设了 `OA_REAL_CLAUDE_GLM=1`、且本机 Paseo 配置里有那条中转条目时才运行；只读这一条，放进用完即删的私有守护进程目录，证据里的凭据一律写成 `<redacted>`。默认运行不包括它。脱敏按原样替换该条目环境里的每个值和其中每个网址的主机部分；少于 8 个字符的值、网址带端口时单独出现的主机名、大小写不同的主机名都不会被替换，那条中转条目里没有这几种。
+`tests/real-glm.host.spec.ts` 经 Anthropic 兼容中转用真实的 `claude` 命令跑完整流程。只有设了 `OA_REAL_CLAUDE_GLM=1`、且本机 Paseo 配置里有那条中转条目时才运行；只读这一条，放进用完即删的私有守护进程目录，证据里的凭据一律写成 `<redacted>`。默认运行不包括它。`tests/relay.host.spec.ts` 在同样条件下，用真实 Host 和随包部署清单走这条中转；别的测试用 `tests/support/glm-relay.ts` 接它。脱敏按原样替换该条目环境里的每个值和其中每个网址的主机部分；少于 8 个字符的值、网址带端口时单独出现的主机名、大小写不同的主机名都不会被替换，那条中转条目里没有这几种。
 
 验收发布时，在发布那次提交上手动跑一次：
 

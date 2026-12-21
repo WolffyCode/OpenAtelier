@@ -11,7 +11,6 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'vitest'
@@ -25,14 +24,13 @@ import { Roster } from '../../agent-directory/src/roster.ts'
 import { PaseoRuntime } from '../../paseo-runtime/src/index.ts'
 import type { PaseoClient } from '../../agent-directory-paseo/src/client.ts'
 import type { Connection } from '../../paseo-runtime/src/instance.ts'
-import type { ProviderModel } from '../../paseo-runtime/src/policy.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
 import { agentProvider } from '../../agent-directory-paseo/src/index.ts'
 import { claudeCode } from '../src/agent.ts'
 import { suppliersOf } from '../src/suppliers.ts'
+import { claudeEnvironment, redactor, type RelayEntry, relayEntry, relayModels } from './support/glm-relay.ts'
 
 const isEnabled = process.env.OA_REAL_CLAUDE_GLM === '1'
-const entryName = 'glm-opencodebay'
 const hostId = brandString<HostId>('host-real-glm')
 const agentId = brandString<AgentId>('claude-code')
 const runtimeRoot = join(import.meta.dirname, '../../paseo-runtime')
@@ -48,41 +46,6 @@ const pollMs = 250
 
 /** The published daemon-control module, typed as the runtime takes it. */
 type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
-
-interface RelayEntry {
-  readonly env: Readonly<Record<string, string>>
-  readonly models: readonly ProviderModel[]
-  readonly disallowedTools?: readonly string[]
-}
-
-/** @returns The relay entry, or undefined when this machine has none. */
-function relayEntry(): RelayEntry | undefined {
-  const path = join(homedir(), '.paseo', 'config.json')
-  if (!existsSync(path)) return undefined
-  let config: { agents?: { providers?: Record<string, RelayEntry> } }
-  try {
-    config = JSON.parse(readFileSync(path, 'utf8')) as typeof config
-  } catch {
-    // The parser quotes the text around a syntax error, which may be another provider's credentials.
-    throw new Error('~/.paseo/config.json is not valid JSON')
-  }
-  return config.agents?.providers?.[entryName]
-}
-
-/** Values shorter than this are not credentials, and replacing them would garble the evidence. */
-const shortestSecret = 8
-
-/** @param entry The relay entry.
- * @returns Replaces every credential and relay address in a text, the longest first so an address goes whole.
- */
-function redactor(entry: RelayEntry): (text: string) => string {
-  const secrets = Object.values(entry.env)
-  for (const value of Object.values(entry.env)) {
-    if (URL.canParse(value)) secrets.push(new URL(value).host)
-  }
-  const ordered = secrets.filter(secret => secret.length >= shortestSecret).sort((a, b) => b.length - a.length)
-  return text => ordered.reduce((result, secret) => result.split(secret).join('<redacted>'), text)
-}
 
 /** @param redact The run's redaction.
  * @param error What the run failed with.
@@ -166,23 +129,14 @@ async function start(run: Run, entry: RelayEntry) {
     timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
     providers: {
       claude: {
-        // Its own config directory keeps the command away from the owner's settings and keychain entry. It is signed in
-        // nowhere, so only the relay can answer.
-        env: {
-          CLAUDE_CONFIG_DIR: paths.claude, DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1',
-          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
-        },
+        env: claudeEnvironment(paths.claude),
         ...(entry.disallowedTools ? { disallowedTools: entry.disallowedTools } : {}),
       },
     },
   })
   const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
   const { ANTHROPIC_BASE_URL: baseUrl = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
-  const models = entry.models.map(({ id, label, thinkingOptions = [] }) => {
-    const strengths = thinkingOptions.map(level => ({ id: level.id, label: level.label }))
-    return { id, label, strengths }
-  })
-  const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models }
+  const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models: relayModels(entry) }
   const suppliers = suppliersOf([relay], { resolve: () => Promise.resolve({ value: key }) })
   const provider = agentProvider(claudeCode(join(paths.claude, '.claude.json'), suppliers), runtime, options, report)
   const store = await IndexStore.open(paths.index, hostId)
@@ -288,7 +242,7 @@ const prompt = (text: string) => ({ operationId: operation('send'), prompt: [{ t
 test.skipIf(!isEnabled)('the local flow runs end to end on the real command through the relay', { timeout: 30 * 60_000 }, async () => {
   const entry = relayEntry()
   if (!entry) {
-    console.warn(`OA_REAL_CLAUDE_GLM=1 but ~/.paseo/config.json has no agents.providers["${entryName}"]; skipped`)
+    console.warn('OA_REAL_CLAUDE_GLM=1 but ~/.paseo/config.json has no glm-opencodebay provider; skipped')
     return
   }
   const run = workspace(entry)

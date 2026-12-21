@@ -50,7 +50,7 @@ Prompts and cache keys stay unchanged.
 
 ### Dev Note
 
-`tests/real-glm.host.spec.ts` runs the whole flow on the real `claude` command through an Anthropic-compatible relay. It runs only with `OA_REAL_CLAUDE_GLM=1` on a machine whose Paseo configuration has the relay entry, reads that one entry, keeps it in a private daemon home that is removed afterwards, and writes evidence with the credentials replaced by `<redacted>`. It is not part of the default run. The redaction replaces each value of the entry's environment and the host of each URL in it, exactly as written; it leaves a value shorter than eight characters, a host name that appears without its port when the URL has one, and a host name in other letter case, none of which the relay entry has.
+`tests/real-glm.host.spec.ts` runs the whole flow on the real `claude` command through an Anthropic-compatible relay. It runs only with `OA_REAL_CLAUDE_GLM=1` on a machine whose Paseo configuration has the relay entry, reads that one entry, keeps it in a private daemon home that is removed afterwards, and writes evidence with the credentials replaced by `<redacted>`. It is not part of the default run. `tests/relay.host.spec.ts`, under the same condition, runs the shipped deployment on a real Host through that relay; `tests/support/glm-relay.ts` is what other suites use for it. The redaction replaces each value of the entry's environment and the host of each URL in it, exactly as written; it leaves a value shorter than eight characters, a host name that appears without its port when the URL has one, and a host name in other letter case, none of which the relay entry has.
 
 To accept a release, run it once by hand on the release commit:
 
