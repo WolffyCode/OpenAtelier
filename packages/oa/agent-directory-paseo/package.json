@@ -20,8 +20,8 @@
   },
   "dependencies": {
     "@deepseek-ai/dsh-brand": "workspace:*",
-    "@getpaseo/client": "0.21.4",
-    "@getpaseo/protocol": "0.21.4",
+    "@getpaseo/client": "0.22.2",
+    "@getpaseo/protocol": "0.22.2",
     "@openatelier/agent-contracts": "workspace:*"
   },
   "peerDependencies": {

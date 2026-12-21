@@ -1,8 +1,9 @@
 /** Fake control and client with the exact public launch, lock and subscription signatures. */
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
-import { existsSync, renameSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, linkSync, mkdtempSync, realpathSync, renameSync, rmSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { vi, type Mock, type TestContext } from 'vitest'
 import type { DaemonInstance } from '@getpaseo/server/daemon-control'
@@ -17,7 +18,6 @@ interface RuntimeFixture {
   stops: number[]
   state: {
     lock: DaemonInstance | null
-    token: string | null
     serverId: string
     fail: number
     release: boolean
@@ -27,7 +27,8 @@ interface RuntimeFixture {
   env: ReturnType<typeof isolation>['env']
   listeners: Parameters<Connection['subscribeConnectionStatus']>[0][]
   close: Mock<() => Promise<void>>
-  tokens: string[]
+  /** Sockets the clients were opened on, in order. */
+  targets: string[]
   report: Mock
   unsubscribe: Mock
   configFile: string
@@ -35,9 +36,11 @@ interface RuntimeFixture {
   lock: DaemonInstance
   lockFile: string
   socket: string
+  /** The daemon's private channel, outside its home. */
+  channel: string
   terminal: string
   cleanups: number[]
-  leftovers: { socket: boolean; terminal: boolean; lock: boolean }
+  leftovers: { socket: boolean; channel: boolean; terminal: boolean; lock: boolean }
   retire: (path: string) => void
 }
 
@@ -54,7 +57,7 @@ export function readJson(path: string): unknown {
 export function fixture(context: TestContext): RuntimeFixture {
   const { env, root } = isolation(context)
   const channel = 'alpha'
-  const version = '0.21.4'
+  const version = '0.22.2'
   const installationId = 'synthetic'
   const configFile = join(env.PASEO_HOME, 'config.json')
   const record = join(env.OA_DATA_ROOT, 'oa', 'contract', 'paseo-instance.json')
@@ -64,14 +67,19 @@ export function fixture(context: TestContext): RuntimeFixture {
     uid: process.getuid!(), listen: null, serverId: 'fixture',
   }
   const state = {
-    lock: null as DaemonInstance | null, token: 'first' as string | null, serverId: 'fixture',
+    lock: null as DaemonInstance | null, serverId: 'fixture',
     fail: 0, release: true, connected: Promise.resolve(), existing: false,
   }
   const lockFile = join(env.PASEO_HOME, 'paseo.pid')
   const socket = join(env.PASEO_HOME, 'daemon.sock')
+  // The name Paseo gives it: the hash of the home it serves, in a directory every daemon of the user shares.
+  // Under /tmp like Paseo's own fallback, since macOS allows a socket path 103 bytes.
+  const runtimeDirectory = mkdtempSync(join(realpathSync('/tmp'), 'oa-run-'))
+  context.onTestFinished(() => { rmSync(runtimeDirectory, { recursive: true }) })
+  const ownerChannel = join(runtimeDirectory, `owner-${createHash('sha256').update(env.PASEO_HOME).digest('hex').slice(0, 16)}.sock`)
   const terminal = join(env.PASEO_HOME, 'terminal-worker', '123.json')
   const cleanups: number[] = []
-  const leftovers = { socket: false, terminal: false, lock: false }
+  const leftovers = { socket: false, channel: false, terminal: false, lock: false }
   let retired = 0
   // Retired files stay under the test root until the owning test trashes it.
   function retire(path: string) {
@@ -80,7 +88,18 @@ export function fixture(context: TestContext): RuntimeFixture {
       renameSync(path, join(root, `retired-${retired}`))
     }
   }
-  const tokens: string[] = []
+  const targets: string[] = []
+  /** Closes a listener without unlinking its socket, as after a crash. */
+  async function abandonedSocket(path: string) {
+    const server = createServer()
+    server.listen(path)
+    await once(server, 'listening')
+    const parked = join(root, 'parked')
+    renameSync(path, parked)
+    await server[Symbol.asyncDispose]()
+    renameSync(parked, path)
+    chmodSync(path, 0o600)
+  }
   const listeners: Parameters<Connection['subscribeConnectionStatus']>[0][] = []
   const starts: Parameters<Deployment<Connection>['control']['startDaemonInstance']>[0][] = []
   const stops: number[] = []
@@ -93,11 +112,6 @@ export function fixture(context: TestContext): RuntimeFixture {
     report, retries: 1, retryDelayMs: 1, timeoutMs: 5000,
     control: {
       async readDaemonInstance() { return state.lock },
-      readLocalCredentialForTarget(home, target) {
-        assert.equal(home, env.PASEO_HOME)
-        assert.equal(target, state.lock?.listen)
-        return state.token
-      },
       async startDaemonInstance(input) {
         starts.push(input)
         const { listen } = (readJson(configFile) as { daemon: { listen: string } }).daemon
@@ -105,20 +119,13 @@ export function fixture(context: TestContext): RuntimeFixture {
         if (state.fail-- > 0) {
           throw new Error('address already in use')
         }
-        const ready = { ...lock, listen }
+        const ready = { ...lock, listen, ownerEndpoint: ownerChannel }
         // Paseo's acquirePidLock removes an empty lock before creating its own.
         if (existsSync(lockFile) && !statSync(lockFile).size) retire(lockFile)
         writeFileSync(lockFile, JSON.stringify(ready), { mode: 0o644, flag: 'wx' })
-        if (listen === socket) {
-          // Close the fixture listener without unlinking its socket, as after a crash.
-          const server = createServer()
-          server.listen(socket)
-          await once(server, 'listening')
-          const parked = join(root, 'parked')
-          renameSync(socket, parked)
-          await server[Symbol.asyncDispose]()
-          renameSync(parked, socket)
-        }
+        if (listen === socket) await abandonedSocket(socket)
+        retire(ownerChannel)
+        await abandonedSocket(ownerChannel)
         input.onReady?.(ready)
         state.lock = ready
         return { spawned: !state.existing, instance: ready }
@@ -142,16 +149,17 @@ export function fixture(context: TestContext): RuntimeFixture {
           state.lock = null
           retire(lockFile)
           if (!leftovers.socket) retire(socket)
+          if (!leftovers.channel) retire(ownerChannel)
           if (!leftovers.terminal) retire(terminal)
         }
         return { action: 'stopped', pid: lock.pid, forced: false, usedLifecycleRpc: true }
       },
     },
-    client(target, options) {
-      assert.equal(target, state.lock?.listen)
+    client(target) {
+      assert.equal(target, state.lock?.ownerEndpoint)
       return {
         async connect() {
-          tokens.push((await options.localCredential!())!)
+          targets.push(target)
           await state.connected
         },
         close,
@@ -164,6 +172,13 @@ export function fixture(context: TestContext): RuntimeFixture {
     },
   }
   const runtime = new PaseoRuntime(config)
-  return { runtime, config, starts, stops, state, env, listeners, close, tokens, report, unsubscribe, configFile, record, lock,
-    lockFile, socket, terminal, cleanups, leftovers, retire }
+  return { runtime, config, starts, stops, state, env, listeners, close, targets, report, unsubscribe, configFile, record, lock,
+    lockFile, socket, channel: ownerChannel, terminal, cleanups, leftovers, retire }
+}
+
+/** @param from An abandoned socket.
+ * @param to Second name for it, as another daemon's socket beside it.
+ */
+export function copySocket(from: string, to: string): void {
+  linkSync(from, to)
 }

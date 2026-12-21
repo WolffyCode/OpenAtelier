@@ -6684,12 +6684,26 @@ export interface Config {
 - `source`: [`packages/oa/agent-directory/src/index.ts`](../packages/oa/agent-directory/src/index.ts)
 
 ```ts config-catalog
-/** Maximum wait for the first provider snapshot or an outstanding creation. */
+/** The agents offered and how long to wait for them. */
 export interface Config {
+  /** Agents users can choose, in the order they are listed. An agent no provider registers is listed as not connected. */
+  agents: AgentConfig[]
   /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
   timeoutMs: number
   /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
   writerWaitMs?: number
+}
+
+/** One configured agent. The list order is the order users see. */
+export interface AgentConfig {
+  /** The id its provider registers. */
+  id: string
+  /** Name shown to the user. */
+  label: string
+  /** Icon name of the interface's icon set. */
+  icon?: string
+  /** Whether it is offered. Sessions of an agent turned off stay readable. */
+  enabled: boolean
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-directory -->

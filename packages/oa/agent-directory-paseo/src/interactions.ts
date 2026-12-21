@@ -26,7 +26,7 @@ export const SHELL_APPROVAL_WITHOUT_CWD = 'Paseo gives no working directory for 
  */
 export const planRejection = 'Approving a plan is not supported in this version of OpenAtelier, so the plan was not approved.'
 
-/** Fields of Claude's own tool input that widen what a call does beyond what Paseo's tool detail shows: 0.21.4 keeps
+/** Fields of Claude's own tool input that widen what a call does beyond what Paseo's tool detail shows: 0.22.2 keeps
  * none of them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only
  * the command). A call with one of them set can only be refused, since approving would allow more than the user saw.
  * Write has no such field: it always replaces the whole file with the content shown.
@@ -141,7 +141,7 @@ function textOf(value: unknown): string | undefined {
 }
 
 /** Claude's AskUserQuestion input. Each question is keyed by its full text, which is how Claude reads the answers
- * (paseo@f2d79300 server/agent/providers/claude/agent.ts resolveClaudeAskUserQuestionAnswers).
+ * (paseo 0.22.2 server/agent/providers/claude/agent resolveClaudeAskUserQuestionAnswers).
  * Claude lets the client add a free-text answer to any question.
  * @param input Request input.
  * @returns The questions, or undefined when any of them cannot be shown faithfully.

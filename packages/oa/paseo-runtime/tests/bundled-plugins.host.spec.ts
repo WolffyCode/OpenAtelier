@@ -81,7 +81,7 @@ test('the private daemon starts, serves a client and stops without Paseo bundled
   const stopped = await runtime.stop('quit', performance.now() + stopMs, AbortSignal.timeout(stopMs))
   assert.deepEqual(stopped, { kind: 'stopped' })
   const entries = daemonLog(join(env.OA_DATA_ROOT, 'paseo'))
-  assert.equal(entries.filter(entry => entry.msg === 'Failed to start built-in plugin').length, 20)
+  assert.equal(entries.filter(entry => entry.msg === 'Failed to start built-in plugin').length, 21)
   const pluginClients = entries.filter(entry => typeof entry.clientId === 'string' && entry.clientId.startsWith('plugin:'))
   assert.deepEqual(pluginClients, [])
   assert.deepEqual(reports, [])

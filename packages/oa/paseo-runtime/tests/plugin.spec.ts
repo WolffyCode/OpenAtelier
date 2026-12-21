@@ -4,7 +4,7 @@ import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace'
 import { apply, type Runtime } from '../src/index.ts'
 import { fixture } from './fixture.ts'
 
-vi.mock('../src/resources.ts', () => ({ serverResources: () => ({ supervisor: 'fixture', version: '0.21.4' }) }))
+vi.mock('../src/resources.ts', () => ({ serverResources: () => ({ supervisor: 'fixture', version: '0.22.2' }) }))
 
 test('the runtime registers before publication and unregisters after disposal', async (context) => {
   const { config, stops, starts, close } = fixture(context)

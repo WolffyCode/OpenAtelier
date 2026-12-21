@@ -1,6 +1,6 @@
 /**
  * The whole local flow against the real `claude` command, through an Anthropic-compatible relay, on a private Paseo
- * 0.21.4 daemon, the Claude provider and the Host directory: discovery, creation, a streamed reply, an approval, a
+ * 0.22.2 daemon, the Claude provider and the Host directory: discovery, creation, a streamed reply, an approval, a
  * refused shell command, a question, a stop, and after a full restart the same Session with its first turn.
  *
  * Optional and local only: it runs when OA_REAL_CLAUDE_GLM=1 and the owner's Paseo configuration has the relay entry.

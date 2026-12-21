@@ -27,6 +27,8 @@ Supply the canonical desktop root, channel, stable installation ID and deploymen
 
 The runtime checks storage ownership, marker permissions and the server entry files before use. It forwards the command path, locale, temporary directory, home and proxy settings. Host credentials and preload options stay in the Host. The channel stores the policy under `paseo/` and the ownership journal in `oa/contract/paseo-instance.json`. The journal records the last supervisor identity and shutdown phase across restarts.
 
+The client connects through the private channel Paseo names in its lock: a socket only the user can open, kept in the user's runtime directory beside those of any other Paseo daemon. Its name carries the hash of the home it serves. The runtime refuses a channel named for another home or open to others, records it in the journal, and after a crash removes only that socket and the one in its own home.
+
 ## Model Experience
 
 None, as the runtime manages local processes without submitting prompts.

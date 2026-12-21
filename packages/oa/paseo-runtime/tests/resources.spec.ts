@@ -25,14 +25,14 @@ function artifact(context: TestContext) {
     writeFileSync(path, '', { flag: 'wx', mode: 0o600 })
   }
   const manifest = join(server, 'package.json')
-  writeFileSync(manifest, JSON.stringify({ name: '@getpaseo/server', version: '0.21.4' }), { mode: 0o600 })
+  writeFileSync(manifest, JSON.stringify({ name: '@getpaseo/server', version: '0.22.2' }), { mode: 0o600 })
   const entry = pathToFileURL(join(server, control)).href
   return { deployment: join(root, 'deployment'), server, entry, decoy, manifest }
 }
 
 test('requires the pinned release and confines resolution to the installation', (context) => {
   const { deployment, server, entry, decoy, manifest } = artifact(context)
-  assert.deepEqual(serverResources(deployment, entry), { supervisor: join(server, supervisor), version: '0.21.4' })
+  assert.deepEqual(serverResources(deployment, entry), { supervisor: join(server, supervisor), version: '0.22.2' })
   assert.throws(() => serverResources('relative', entry), /absolute installation root/)
   assert.throws(() => serverResources(decoy, entry), /location/)
   writeFileSync(manifest, JSON.stringify({ name: '@getpaseo/server', version: '0.21.3' }))

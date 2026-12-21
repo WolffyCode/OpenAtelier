@@ -15,8 +15,8 @@ const installed = 'installed'
 const unavailable = 'not-installed'
 const failed = 'error'
 // The diagnostic is the provider's rows, ending with Auth (the raw `claude auth status` output, possibly several
-// lines), then the two rows the daemon appends (paseo@f2d79300 claude/agent.ts getDiagnostic,
-// provider-snapshot-manager.ts getProviderDiagnostic).
+// lines), then the two rows the daemon appends (paseo 0.22.2 claude/agent getDiagnostic,
+// provider-snapshot-manager getProviderDiagnostic).
 const header = 'Claude Code\n'
 const authRow = '\n  Auth: '
 const modelsRow = '\n  Models: '

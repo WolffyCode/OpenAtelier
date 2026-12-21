@@ -1184,6 +1184,7 @@
 | 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
 | 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
 | 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
+| 0311-D22 | `pnpm-workspace.yaml` | 私有守护进程换到 Paseo 0.22.2，六个包按确切版本放行 |
 | 0311-D3 | `tsconfig.base.json` | 登记协议的公共、Host 子路径、四个 Host 包源码入口与目录远程游标请求类型 |
 | 0311-D20 | `tsconfig.base.json` | 登记协议的 agent 插件、MCP 和全局说明子路径 |
 | 0311-D80 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源的登记，按会话归属把调用分给来源或 Host |
@@ -1842,6 +1843,7 @@
 | 0321-D1102 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记浏览器页签组件包 |
 | 0311-P5 | `pnpm-lock.yaml` | 0310 画布补声明 typescript，vite-tsconfig-paths 的对等依赖回到 6.0.3 |
 | 0311-D2 | `pnpm-lock.yaml` | 桌面宿主链接 0311 的六个工作区包 |
+| 0311-P10 | `pnpm-lock.yaml` | Paseo 六个包从 0.21.4 换到 0.22.2，第三方依赖不变 |
 | 0321-D1145 | `pnpm-lock.yaml` | 目录树、文件两个组件包的依赖锁 |
 | 0321-D1145 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
 | 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |

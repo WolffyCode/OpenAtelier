@@ -1,9 +1,9 @@
 /** Installation-scoped durable ownership. Nothing in the daemon directory proves ownership by itself. */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createConnection } from 'node:net'
 import { lstatSync, unlinkSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync, type Stats } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
@@ -15,6 +15,8 @@ const mode = 0o600
 const unsafe = 0o077
 const directoryMode = 0o700
 const lockName = 'paseo.pid'
+/** Hexadecimal digits of the home's hash in the private channel's name. */
+const channelHashLength = 16
 const stages = ['acquired', 'online', 'pending', 'stopped'] as const
 const shutdownReasons = ['quit', 'update', 'replace', 'dispose'] as const satisfies readonly ShutdownReason[]
 
@@ -43,6 +45,8 @@ export interface Owner {
   serverId: string | null
   version: string
   listen: string
+  /** The daemon's private channel, known once it is online. It lives outside the home, in the user's runtime directory. */
+  ownerEndpoint: string | null
   stage: 'acquired' | 'online' | 'pending' | 'stopped'
   reason?: ShutdownReason
 }
@@ -87,17 +91,18 @@ function parseOwner(value: unknown): Owner | undefined {
   if (!isObject(value)) {
     return undefined
   }
-  const { pid, startedAt, serverId, version, listen } = value
+  const { pid, startedAt, serverId, version, listen, ownerEndpoint } = value
   const stage = stages.find(item => item === value.stage)
   const reason = shutdownReasons.find(item => item === value.reason)
   const isProcess = typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 1
   const beforeHandshake = stage === 'acquired' || stage === 'stopped'
   const hasServer = isText(serverId) || (serverId === null && beforeHandshake)
   const hasReason = value.reason === undefined || reason !== undefined
-  if (!stage || !isProcess || !isText(startedAt) || !isText(version) || typeof listen !== 'string' || !hasServer || !hasReason) {
+  const hasEndpoints = typeof listen === 'string' && (ownerEndpoint === null || isText(ownerEndpoint))
+  if (!stage || !isProcess || !isText(startedAt) || !isText(version) || !hasEndpoints || !hasServer || !hasReason) {
     return undefined
   }
-  const owner: Owner = { pid, startedAt, serverId, version, listen, stage }
+  const owner: Owner = { pid, startedAt, serverId, version, listen, ownerEndpoint, stage }
   return reason ? { ...owner, reason } : owner
 }
 
@@ -148,7 +153,7 @@ export class ChannelFiles {
     if (!owner) {
       throw new IdentityConflict('Invalid ownership record')
     }
-    if (!isLocal(this.home, owner.listen)) {
+    if (!isLocal(this.home, owner.listen) || (owner.ownerEndpoint !== null && !this.isOwnChannel(owner.ownerEndpoint))) {
       throw new IdentityConflict('Wrong daemon installation')
     }
     return owner
@@ -221,14 +226,49 @@ export class ChannelFiles {
     return stats?.size ? stats : undefined
   }
 
-  /** The upstream stop path releases an orphaned PID file but leaves the Unix socket.
+  /** Paseo names the socket after the home it serves (paseo 0.22.2 server/owner-ipc.ts resolveUnixOwnerSocketPath).
+   * @param path Socket reported by a lock or the journal.
+   * @returns Whether it belongs to this home and no other daemon of the user.
+   */
+  private isOwnChannel(path: string): boolean {
+    const home = createHash('sha256').update(this.home).digest('hex').slice(0, channelHashLength)
+    return basename(path) === `owner-${home}.sock`
+  }
+
+  /** @param path Private channel named by the owned lock.
+   * @returns The same path, checked to be this home's socket in a directory only the user can enter.
+   */
+  ownerChannel(path: string): string {
+    const directory = lstatSync(dirname(path))
+    const socket = lstatSync(path)
+    const isPrivate = directory.isDirectory() && directory.uid === process.getuid?.() && !(directory.mode & unsafe)
+    if (!this.isOwnChannel(path) || !isPrivate || !socket.isSocket() || socket.uid !== directory.uid || (socket.mode & unsafe)) {
+      throw new IdentityConflict('Unsafe daemon channel')
+    }
+    return path
+  }
+
+  /** @param owner Verified journal entry.
+   * @returns The sockets its daemon may have left: the listener in the home and the private channel outside it.
+   */
+  private sockets(owner: Owner): string[] {
+    const listener = join(this.home, 'daemon.sock')
+    return [...(owner.listen === listener ? [listener] : []), ...(owner.ownerEndpoint === null ? [] : [owner.ownerEndpoint])]
+  }
+
+  /** The upstream stop path releases an orphaned PID file but leaves the sockets of a daemon that crashed.
    * @param owner Previously verified supervisor identity.
    * @param signal Cleanup deadline.
    */
-  async retireSocket(owner: Owner, signal: AbortSignal): Promise<void> {
-    const path = join(this.home, 'daemon.sock')
+  async retireSockets(owner: Owner, signal: AbortSignal): Promise<void> {
+    for (const path of this.sockets(owner)) {
+      await this.retireSocket(path, signal)
+    }
+  }
+
+  private async retireSocket(path: string, signal: AbortSignal): Promise<void> {
     const before = lstatSync(path, { throwIfNoEntry: false })
-    if (!before || owner.listen !== path) {
+    if (!before) {
       return
     }
     if (!before.isSocket() || before.uid !== process.getuid?.()) {
@@ -264,8 +304,7 @@ export class ChannelFiles {
         return false
       }
     }
-    const socket = join(this.home, 'daemon.sock')
-    const hasSocket = owner.listen === socket && lstatSync(socket, { throwIfNoEntry: false })
+    const hasSocket = this.sockets(owner).some(path => lstatSync(path, { throwIfNoEntry: false }))
     return !hasSocket && !this.lockStats()
   }
 }
