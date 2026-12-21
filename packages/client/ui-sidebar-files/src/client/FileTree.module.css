@@ -140,16 +140,24 @@
 }
 
 /* The directory something dragged would go into, and what of it is in sight. */
-.dropInto,
-.dropInto:hover {
+.dropInto {
   background: var(--files-row-drop, var(--dsw-alias-interactive-bg-active));
   box-shadow: inset 0 0 0 1.5px var(--files-row-drop-line, var(--dsw-alias-state-business-primary));
 }
 
-.dropInside,
-.dropInside:hover {
+.dropInside {
   border-radius: 0;
   background: var(--files-row-drop-inside, var(--dsw-alias-interactive-bg-hover));
+}
+
+@media (hover: hover) {
+  .dropInto:hover {
+    background: var(--files-row-drop, var(--dsw-alias-interactive-bg-active));
+  }
+
+  .dropInside:hover {
+    background: var(--files-row-drop-inside, var(--dsw-alias-interactive-bg-hover));
+  }
 }
 
 .arrow {
