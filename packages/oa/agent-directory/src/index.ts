@@ -7,12 +7,13 @@ import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-credentials'
 import type { Directory, HostSource, EmbeddedClaim, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
-import { isAbsolute } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { Catalog, Conversations, ExtensionService, Index } from './remote.ts'
 import { DirectoryHost } from './directory.ts'
 import { ExtensionStore } from './extension-store.ts'
 import { Extensions } from './extensions.ts'
 import { IndexStore, writerHandoffMs } from './index-store.ts'
+import { PluginCopies } from './plugin-copies.ts'
 import { type AgentConfig, Roster } from './roster.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -66,7 +67,10 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     'Local Host identity and OA_DATA_ROOT are required',
   )
   const store = await IndexStore.open(root, owner.id, config.writerWaitMs)
-  const extensions = new Extensions(await ExtensionStore.open(root), ctx.credentials)
+  const extensionStore = await ExtensionStore.open(root)
+  const copies = new PluginCopies(join(root, 'oa', 'plugins'))
+  await copies.clean(extensionStore.state.plugins)
+  const extensions = new Extensions(extensionStore, ctx.credentials, copies)
   const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => {
     ctx.logger.warn('Agent provider operation failed', error)
   }, extensions)

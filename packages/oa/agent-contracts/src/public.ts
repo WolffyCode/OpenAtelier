@@ -290,6 +290,17 @@ export interface DirectoryTrust {
     readonly command: string
     /** The one of `plugins` that brings it. */
     readonly plugin?: string
+    /**
+     * Values given to it by name: the environment of a command, the headers of a request. What may be a key is masked,
+     * the name of a variable a value refers to is not.
+     */
+    readonly variables?: readonly { readonly name: string; readonly value: string }[]
+    /**
+     * Variables of the agent's own environment whose values are put into `command` or `variables`. That environment
+     * holds the key of the Session's connection. With `isSecret` the name is one of a password or key, which is then
+     * handed to whatever `command` runs or reaches.
+     */
+    readonly takes?: readonly { readonly name: string; readonly isSecret: boolean }[]
   }[]
   /**
    * Plugins the directory's settings turn on, each of which can bring hooks and MCP servers of its own. What one of them
@@ -374,7 +385,10 @@ export interface CreateInput {
   readonly modeId?: string
   /** The agent's own switches, from `AgentCatalog.options`. */
   readonly config?: readonly ConfigChange[]
-  /** Absolute directories the agent may work in besides `cwd`. */
+  /**
+   * Absolute directories the agent may work in besides `cwd`. Each needs the same trust, since agents take skills from
+   * them as well: `untrusted` until the user gave it. The root, the home directory and what holds it are `invalid`.
+   */
   readonly directories?: readonly string[]
   /** Agent plugins to carry. Absent for every enabled one, empty for none. */
   readonly pluginIds?: readonly PluginId[]
@@ -649,14 +663,20 @@ export interface Task {
 }
 
 /** An agent plugin this Session was created with and what became of each of its parts. */
-export interface SessionPlugin { readonly id: PluginId; readonly name: string; readonly parts: readonly PartSupport[] }
+export interface SessionPlugin {
+  readonly id: PluginId
+  readonly name: string
+  readonly parts: readonly PartSupport[]
+  /** Why the agent does not get it the next time it starts. One that runs already keeps it until then. */
+  readonly problem?: 'disabled' | 'unusable'
+}
 
 /** An MCP server added in OpenAtelier that this Session was created with. */
 export interface SessionMcpServer {
   readonly id: McpServerId
   readonly name: string
-  /** Why the agent does not get it. */
-  readonly problem?: 'secret-missing'
+  /** Why the agent does not get it the next time it starts. One that runs already keeps it until then. */
+  readonly problem?: 'disabled' | 'secret-missing'
 }
 
 /** What holds for the Session now, beside its history. An absent field is not reported by this agent. */

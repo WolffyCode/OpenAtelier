@@ -1,5 +1,6 @@
 /** No agent that runs what a directory brings starts there before the user trusts it. */
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -76,6 +77,22 @@ it('remembers the decision across a restart, for the directories below and not f
   await start()
   const trusted = await Promise.all([cwd, inside, beside, link, work].map(async path => (await catalog.trust(asked(path), live)).trusted))
   expect(trusted).toEqual([true, true, false, false, false])
+})
+
+it('asks the same trust for further directories, and never gives away the home directory', async () => {
+  const cwd = directory('repo')
+  const more = directory('more')
+  symlinkSync(more, join(cwd, 'link'))
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  const withMore = (path: string, name: string) => (
+    host.create({ ...fake.input, cwd, directories: [path], operationId: brandString<OperationId>(name) }, live)
+  )
+  await expect(withMore(join(cwd, 'link'), 'untrusted')).rejects.toMatchObject({ code: 'oa/untrusted' })
+  await catalog.trustDirectory({ hostId, cwd: more }, live)
+  await withMore(join(cwd, 'link'), 'trusted')
+  expect(fake.adapter.create.mock.lastCall?.[0].input.directories).toEqual([more])
+  own = ['/', homedir()]
+  for (const path of ['/', homedir(), 'relative']) await expect(withMore(path, `refused ${path}`)).rejects.toMatchObject({ code: 'oa/invalid' })
 })
 
 it('takes over what the user trusted in the agent itself', async () => {

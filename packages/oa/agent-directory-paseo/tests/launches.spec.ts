@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { McpServerId, PluginEntry, PluginId } from '@openatelier/agent-contracts/extensions'
-import type { Resources } from '@openatelier/agent-contracts/host'
+import type { McpServerId, PluginId } from '@openatelier/agent-contracts/extensions'
+import type { CarriedPlugin, Resources } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from '../src/agent.ts'
@@ -17,24 +17,25 @@ const { signal } = new AbortController()
 const operationId = brandString<OperationId>('op')
 const kit = brandString<PluginId>('kit')
 const docs = brandString<McpServerId>('docs')
-const carried = { pluginIds: [kit], mcpServerIds: [docs], instructions: true }
+const carried = { pluginIds: [kit], mcpServerIds: [docs] }
 
-const entry = (status: PluginEntry['status'], path = '/plugins/kit'): PluginEntry => ({
-  id: kit, path, enabled: true, name: 'kit', description: '', status, reach: [], runs: [],
+const entry = (enabled: boolean, directory?: string): CarriedPlugin => ({
+  id: kit, enabled, name: 'kit', ...directory === undefined ? {} : { directory },
   contents: { skills: [{ name: 'hello', description: '' }], commands: [], agents: [], hooks: [], mcpServers: [], other: [] },
 })
 const loading: PaseoAgent = {
   ...scripted, pluginParts: [{ part: 'skills', support: 'native' }], mcpTransports: { http: true },
-  launchArguments: ({ plugins, directories }) => [...plugins.map(path => `--plugin=${path}`), ...directories.map(path => `--dir=${path}`)],
+  takesDirectories: true,
+  launchArguments: ({ cwd, plugins, directories }) => [`--in=${cwd}`, ...plugins.map(path => `--plugin=${path}`), ...directories.map(path => `--dir=${path}`)],
   pluginCommandName: (plugin, name) => `${plugin}:${name}`,
 }
 
-function setup(agent: PaseoAgent, plugin = entry('ready')) {
+function setup(agent: PaseoAgent, plugin = entry(true, '/plugins/kit')) {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
   const resources: Resources = {
     plugins: [plugin], instructions: 'Be brief.',
-    mcpServers: [{ id: docs, name: 'docs', server: { type: 'http', name: 'docs', url: 'https://h.invalid', headers: [{ name: 'Key', value: 'secret-1' }] } }],
+    mcpServers: [{ id: docs, name: 'docs', enabled: true, server: { type: 'http', name: 'docs', url: 'https://h.invalid', headers: [{ name: 'Key', value: 'secret-1' }] } }],
   }
   const options = { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: { resolve: () => Promise.resolve(resources) } }
   const provider = agentProvider(agent, runtime, options, vi.fn())
@@ -50,7 +51,7 @@ test('a Session\'s plugins, servers, instructions and directories are handed ove
   const { calls, provider, create, prepared, state } = setup(loading)
   const { native } = await create()
   const brought = {
-    sessionId: 'oa-1', arguments: ['--plugin=/plugins/kit', '--dir=/more'], instructions: 'Be brief.',
+    sessionId: 'oa-1', arguments: ['--in=/work', '--plugin=/plugins/kit', '--dir=/more'], instructions: 'Be brief.',
     mcpServers: { docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } } },
   }
   assert.deepEqual(prepared(), [brought])
@@ -70,15 +71,17 @@ test('a Session\'s plugins, servers, instructions and directories are handed ove
   })
 })
 
-test('a plugin that changed is not loaded and reads so, and a draft lists the commands of one that can be used', async () => {
-  const changed = setup(loading, entry('changed'))
-  const { native } = await changed.create()
-  assert.deepEqual((changed.prepared()[0] as { arguments: unknown }).arguments, ['--dir=/more'])
-  const frame = await next(changed.provider.channel!.follow(native, undefined, signal)[Symbol.asyncIterator]())
-  assert.ok(frame.kind === 'baseline')
-  assert.deepEqual(frame.page.state.plugins?.[0]?.parts, [{ part: 'skills', support: 'unsupported' }])
+test('a plugin that is turned off or cannot be used is not loaded and says why, and a draft lists the commands of one that can be used', async () => {
   const query = { hostId, agentId: scripted.id, cwd: '/work', pluginIds: [kit] }
-  assert.deepEqual(await changed.provider.commands!(query, signal), [])
+  for (const [enabled, problem] of [[true, 'unusable'], [false, 'disabled']] as const) {
+    const off = setup(loading, entry(enabled))
+    const { native } = await off.create()
+    assert.deepEqual((off.prepared()[0] as { arguments: unknown }).arguments, ['--in=/work', '--dir=/more'])
+    const frame = await next(off.provider.channel!.follow(native, undefined, signal)[Symbol.asyncIterator]())
+    assert.ok(frame.kind === 'baseline')
+    assert.deepEqual(frame.page.state.plugins, [{ id: kit, name: 'kit', parts: [{ part: 'skills', support: 'unsupported' }], problem }])
+    assert.deepEqual(await off.provider.commands!(query, signal), [])
+  }
   const { provider, state } = setup(loading)
   const hello = { name: 'kit:hello', aliases: [], description: '', kind: 'skill', pluginId: kit, runner: 'agent' }
   assert.deepEqual(await provider.commands!(query, signal), [hello])
@@ -91,14 +94,16 @@ test('an agent that cannot load plugins gets their servers on their own, and ref
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-launch-')))
   context.onTestFinished(() => { rmSync(root, { recursive: true }) })
   mkdirSync(join(root, '.claude-plugin'))
-  writeFileSync(join(root, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'kit', mcpServers: { files: { command: '${CLAUDE_PLUGIN_ROOT}/serve' } } }))
+  writeFileSync(join(root, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'kit', mcpServers: { files: { command: '${CLAUDE_PLUGIN_ROOT}/serve' }, docs: { command: 'other' } } }))
   const agent: PaseoAgent = { ...scripted, pluginParts: [{ part: 'mcp-servers', support: 'converted' }] }
-  const { create, provider, prepared } = setup(agent, entry('ready', root))
+  const { create, provider, prepared } = setup(agent, { ...entry(true, root), name: 'my.kit' })
   await assert.rejects(create(), { code: 'unsupported' })
   await provider.create({
     proposedId: brandString<OaSessionId>('oa-2'), resources: { carried }, input: { operationId, hostId, agentId: scripted.id, cwd: '/work' },
   }, signal)
   assert.deepEqual(prepared().map(input => (input as { mcpServers: object }).mcpServers), [{
-    files: { type: 'stdio', command: `${root}/serve`, args: [], env: {} }, docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } },
+    'plugin_my-kit_files': { type: 'stdio', command: `${root}/serve`, args: [], env: {} },
+    // The one of the plugin does not take the place of the user's.
+    'plugin_my-kit_docs': { type: 'stdio', command: 'other', args: [], env: {} }, docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } },
   }])
 })

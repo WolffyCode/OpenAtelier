@@ -3,12 +3,13 @@
  * Files are only read.
  * @module @openatelier/agent-directory/plugin-package
  */
-import { createHash } from 'node:crypto'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, join, relative, resolve, sep } from 'node:path'
-import type { HookHandler, PartSupport, PluginContents, PluginHook, PluginItem, PluginPart } from '@openatelier/agent-contracts/extensions'
+import type {
+  HookHandler, PartSupport, PluginAllowance, PluginContents, PluginHook, PluginItem, PluginPart,
+} from '@openatelier/agent-contracts/extensions'
 import { parse as parseYaml } from 'yaml'
-import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, textOf, withoutKeys } from './parsing.ts'
+import { type Fields, fieldsOf, handedTo, hooksOf, listOf, readFields, type Run, serversOf, textOf, withoutKeys } from './parsing.ts'
 
 /** A package as it is on disk now. */
 export interface PluginPackage {
@@ -16,24 +17,22 @@ export interface PluginPackage {
   readonly version?: string
   readonly description: string
   readonly contents: PluginContents
-  /** What an agent that loads it runs without being asked. */
+  /** What an agent that loads it runs without being asked, or once a command or skill of it is used. */
   readonly runs: readonly Run[]
-  /** Changes with what the package runs on its own, the files of the package it names there included. */
-  readonly fingerprint: string
+  /** Commands and skills that let the agent use tools without asking. */
+  readonly allows: readonly PluginAllowance[]
 }
+
+/** A package that cannot be used. The message says why, for the user. */
+export class UnusablePackage extends /* plain-error: The reason is shown beside the package. */ Error {}
 
 const manifestFile = '.claude-plugin/plugin.json'
 const skillFile = 'SKILL.md'
 const markdown = '.md'
-/** A file a command writes to, such as its log, changes as it runs. */
-const redirection = />\s*\\?["']?$/u
-const packageRoot = /\$\{?CLAUDE_PLUGIN_ROOT\}?\/([^\s"'\\`;|&)]+)/gu
+/** Commands in a command or skill that run as soon as it is used, before the agent reads it. */
+const inlineCommand = /(?<=^|\s)!`([^`]+)`|^```!\s*\n(.*?)^```/gmsu
 const handlers: Readonly<Record<string, HookHandler>> = {
   command: 'command', http: 'http', mcp_tool: 'mcp-tool', prompt: 'prompt', agent: 'agent',
-}
-
-function unusable(reason: string): Error {
-  return /* plain-error: The reason is shown beside the package. */ new Error(reason)
 }
 
 async function isDirectory(path: string): Promise<boolean> {
@@ -44,7 +43,7 @@ async function isDirectory(path: string): Promise<boolean> {
 /** Resolves a path a manifest names, which must stay in the package. */
 function inside(root: string, path: string): string {
   const target = resolve(root, path)
-  if (target !== root && !target.startsWith(root + sep)) throw unusable(`${path} is outside the plugin`)
+  if (target !== root && !target.startsWith(root + sep)) throw new UnusablePackage(`${path} is outside the plugin`)
   return target
 }
 
@@ -64,7 +63,7 @@ async function monitorsOf(root: string, manifest: Fields): Promise<readonly unkn
   try {
     return listOf(JSON.parse(text))
   } catch {
-    throw unusable(`${relative(root, path)} cannot be read`)
+    throw new UnusablePackage(`${relative(root, path)} cannot be read`)
   }
 }
 
@@ -79,10 +78,10 @@ async function declared(root: string, standardFile: string, ...parts: readonly u
     try {
       content = await readFields(path)
     } catch {
-      throw unusable(`${relative(root, path)} cannot be read`)
+      throw new UnusablePackage(`${relative(root, path)} cannot be read`)
     }
     if (content) found.push(content)
-    else if (isNamed) throw unusable(`${relative(root, path)} is missing`)
+    else if (isNamed) throw new UnusablePackage(`${relative(root, path)} is missing`)
   }
   await add(join(root, standardFile), false)
   for (const item of parts.flatMap(itemsOf)) {
@@ -157,16 +156,48 @@ async function skillsOf(root: string, manifest: Fields): Promise<Document[]> {
   return found
 }
 
-async function commandsOf(root: string, manifest: Fields): Promise<PluginItem[]> {
-  const items: PluginItem[] = []
+/** A command or skill under the name it is used by. */
+interface Called extends Document { readonly name: string }
+
+async function commandsOf(root: string, manifest: Fields): Promise<Called[]> {
+  const found: Called[] = []
   for (const place of new Set([join(root, 'commands'), ...pathsOf(root, manifest.commands)])) {
     for (const path of await markdownIn(place)) {
       const name = path === place ? basename(path, markdown) : relative(place, path).slice(0, -markdown.length).split(sep).join(':')
-      items.push({ ...itemOf(await documentAt(path), name), name })
+      found.push({ ...await documentAt(path), name })
     }
   }
   const named = typeof manifest.commands === 'object' && !Array.isArray(manifest.commands) ? fieldsOf(manifest.commands) : {}
-  return [...items, ...Object.entries(named).map(([name, command]) => ({ name, description: textOf(fieldsOf(command).description) ?? '' }))]
+  for (const [name, given] of Object.entries(named)) {
+    const { source, content, description, allowedTools } = fieldsOf(given)
+    const written = typeof source === 'string' ? await documentAt(inside(root, source)) : { path: root, head: {}, body: textOf(content) ?? '' }
+    const head = { ...written.head, ...withGiven({ description, 'allowed-tools': allowedTools }) }
+    found.push({ ...written, head, name })
+  }
+  return found
+}
+
+function withGiven(fields: Fields): Fields {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined))
+}
+
+/** What runs as soon as a command or skill is used. */
+function inlineRuns({ name, body }: Called): Run[] {
+  return Array.from(body.matchAll(inlineCommand), ([, line, block]): Run => (
+    { kind: 'command', name, command: withoutKeys((line ?? block ?? '').trim()) }
+  ))
+}
+
+function allowanceOf({ name, head }: Called): PluginAllowance[] {
+  const given = head['allowed-tools']
+  const tools = Array.isArray(given) ? listOf(given).map(String).join(', ') : textOf(given)
+  return tools === undefined || tools === '' ? [] : [{ name, tools }]
+}
+
+/** Programs of a package go before those of the same name when the agent runs a command. */
+async function programsOf(root: string): Promise<Run[]> {
+  const names = await readdir(join(root, 'bin')).catch(() => [])
+  return names.sort().map(name => ({ kind: 'command', name: `bin/${name}`, command: `\${CLAUDE_PLUGIN_ROOT}/bin/${name}` }))
 }
 
 async function agentsOf(root: string, manifest: Fields): Promise<PluginItem[]> {
@@ -180,16 +211,6 @@ function hookList(events: Fields): PluginHook[] {
     return listOf(group.hooks).map(fieldsOf).map(({ type }): PluginHook => ({
       event, ...matcher === undefined ? {} : { matcher }, handler: handlers[String(type)] ?? 'command',
     }))
-  }))
-}
-
-/** The files of the package its commands name, by content, so a script changed behind the same command shows. */
-async function namedFiles(root: string, declarations: string): Promise<string[]> {
-  const read = [...declarations.matchAll(packageRoot)].filter(({ index }) => !redirection.test(declarations.slice(0, index)))
-  const paths = [...new Set(read.map(match => match[1] ?? ''))].sort()
-  return Promise.all(paths.map(async (path) => {
-    const content = await readFile(inside(root, path)).catch(() => undefined)
-    return JSON.stringify([path, content === undefined ? null : createHash('sha256').update(content).digest('hex')])
   }))
 }
 
@@ -215,10 +236,11 @@ export type PluginServer =
   | { type: 'stdio'; command: string; args: string[]; env: Record<string, string> }
   | { type: 'http' | 'sse'; url: string; headers: Record<string, string> }
 
-/** Fills in the package's directory and the variables of this process, as an agent that loads plugins does. */
+/** Fills in the package's directory and the defaults. This process holds keys a package has no business with, so another
+ * variable stays as it is written, as an agent leaves one it does not know. */
 function expanded(root: string, value: unknown): string {
   return String(value).replaceAll(/\$\{?CLAUDE_PLUGIN_ROOT\}?/gu, () => root)
-    .replaceAll(/\$\{(\w+)(?::-([^}]*))?\}/gu, (_whole, name: string, fallback: string | undefined) => process.env[name] ?? fallback ?? '')
+    .replaceAll(/\$\{\w+:-([^}]*)\}/gu, (_whole, fallback: string) => fallback)
 }
 
 /** Reads the MCP servers of a package on their own.
@@ -244,45 +266,57 @@ export async function readPluginServers(root: string): Promise<Record<string, Pl
  * @throws When it is no plugin, or part of it cannot be read. The message says which, for the user.
  */
 export async function readPluginPackage(root: string, listed: Fields = {}): Promise<PluginPackage> {
-  if (!await isDirectory(root)) throw unusable('The directory is missing')
+  if (!await isDirectory(root)) throw new UnusablePackage('The directory is missing')
   let manifest: Fields
   try {
     manifest = await readFields(join(root, manifestFile)) ?? {}
   } catch {
-    throw unusable(`${manifestFile} is not valid JSON`)
+    throw new UnusablePackage(`${manifestFile} is not valid JSON`)
   }
   const declarations = await declarationsOf(root, manifest, listed)
   const skills = await skillsOf(root, manifest)
-  const skillHooks = skills.map(skill => ({ name: itemOf(skill, basename(join(skill.path, '..'))).name, events: fieldsOf(skill.head.hooks) }))
+  const commands = await commandsOf(root, manifest)
+  const skillItems = skills.map(skill => itemOf(skill, basename(join(skill.path, '..'))))
+  const called = [...commands, ...skills.map((skill, index) => ({ ...skill, name: skillItems[index]?.name ?? '' }))]
+  const programs = await programsOf(root)
+  const statusLine = textOf(fieldsOf((await settingsOf(root)).subagentStatusLine).command)
   const servers = declarations.servers.flatMap(serversOf)
   const languageServers = declarations.languageServers.flatMap(Object.entries)
   const has = (directory: string): Promise<boolean> => isDirectory(join(root, directory))
   const other: PluginPart[] = [
     ...languageServers.length > 0 ? ['lsp-servers' as const] : [],
     ...await has('output-styles') || manifest.outputStyles !== undefined ? ['output-styles' as const] : [],
-    ...await has('bin') ? ['programs' as const] : [],
+    ...programs.length > 0 ? ['programs' as const] : [],
   ]
   const contents: PluginContents = {
-    skills: skills.map(skill => itemOf(skill, basename(join(skill.path, '..')))),
-    commands: await commandsOf(root, manifest), agents: await agentsOf(root, manifest),
-    hooks: [...declarations.hooks, ...skillHooks.map(({ events }) => events)].flatMap(hookList),
-    mcpServers: servers.map(({ name, command }) => ({ name, description: command })), other,
+    skills: skillItems, commands: commands.map(command => ({ ...itemOf(command, command.name), name: command.name })),
+    agents: await agentsOf(root, manifest),
+    hooks: [...declarations.hooks, ...called.map(({ head }) => fieldsOf(head.hooks))].flatMap(hookList),
+    mcpServers: servers.filter(({ kind }) => kind === 'mcp-server').map(({ name, command }) => ({ name, description: command })), other,
   }
   const isEmpty = partsIn(contents).length === 0 && declarations.monitors.length === 0
-  if (isEmpty && Object.keys(manifest).length === 0) throw unusable('The directory holds no plugin')
+  if (isEmpty && Object.keys(manifest).length === 0) throw new UnusablePackage('The directory holds no plugin')
   const runs: Run[] = [
     ...declarations.hooks.flatMap(hooksOf),
-    ...skillHooks.flatMap(({ name, events }) => hooksOf(events).map(run => ({ ...run, name: `${name}: ${run.name}` }))),
+    ...called.flatMap(({ name, head }) => hooksOf(head.hooks).map(run => ({ ...run, name: `${name}: ${run.name}` }))),
     ...servers,
-    ...languageServers.map(([name, server]): Run => ({ kind: 'command', name, command: commandLine(server) })),
+    ...languageServers.map(([name, server]): Run => ({ kind: 'command', name, command: commandLine(server), ...handedTo(fieldsOf(server)) })),
     ...declarations.monitors.map((monitor): Run => ({ kind: 'command', name: String(fieldsOf(monitor).name), command: commandLine(monitor) })),
+    ...statusLine === undefined ? [] : [{ kind: 'command' as const, name: 'subagentStatusLine', command: withoutKeys(statusLine) }],
+    ...called.flatMap(inlineRuns), ...programs,
   ]
   const version = textOf(manifest.version)
-  const material = JSON.stringify([declarations, skillHooks])
-  const fingerprint = createHash('sha256').update(material).update((await namedFiles(root, material)).join('\n')).digest('hex')
   return {
     name: textOf(manifest.name) ?? basename(root), ...version === undefined ? {} : { version },
-    description: textOf(manifest.description) ?? '', contents, runs, fingerprint,
+    description: textOf(manifest.description) ?? '', contents, runs, allows: called.flatMap(allowanceOf),
+  }
+}
+
+async function settingsOf(root: string): Promise<Fields> {
+  try {
+    return await readFields(join(root, 'settings.json')) ?? {}
+  } catch {
+    throw new UnusablePackage('settings.json cannot be read')
   }
 }
 
