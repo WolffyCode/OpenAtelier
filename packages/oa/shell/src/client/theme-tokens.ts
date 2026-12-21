@@ -58,7 +58,6 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-window-close': { light: '#ff5f57', dark: '#ff5f57' },
   '--oa-window-minimize': { light: '#febc2e', dark: '#febc2e' },
   '--oa-window-zoom': { light: '#28c840', dark: '#28c840' },
-  '--oa-sample-head': { light: '#121315', dark: '#121315' },
   '--dsh-font-family-text-default': {
     light: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Helvetica, Arial, sans-serif",
     dark: "'Inter Var', Inter, 'PingFang SC', -apple-system, BlinkMacSystemFont, 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
@@ -182,6 +181,10 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-shadow-popup': {
     light: '0 6px 20px rgba(0, 0, 0, 0.15), 0 0 0 0.5px rgba(0, 0, 0, 0.2)',
     dark: '0 6px 20px rgba(0, 0, 0, .45)',
+  },
+  '--oa-card-strip': {
+    light: 'var(--dsw-alias-bg-layer-1)',
+    dark: 'rgb(from var(--dsw-alias-bg-layer-1) calc(r - 7) calc(g - 7) calc(b - 7))',
   },
   '--oa-bg-field': { light: '#ffffff', dark: '#191a1c' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#40434a' },

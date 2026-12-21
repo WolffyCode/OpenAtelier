@@ -47,13 +47,16 @@
 .sample > div { display: flex; flex-direction: column; overflow: hidden; border-radius: 10px; background: var(--v-bar-card); box-shadow: var(--v-bar-shadow); }
 .chat { grid-row: span 2; }
 .sample .editor { grid-column: span 2; box-shadow: 0 0 0 2px var(--highlight),var(--v-bar-shadow); }
-.head { flex: none; height: 38px; padding: 6px 10px 0 0; gap: 8px; background: var(--v-sample-head); color: var(--v-fg-muted); }
-.tab, .other { min-width: 0; height: 32px; gap: 7px; padding: 0 10px; white-space: nowrap; }
-.tab { position: relative; background: var(--v-bar-card); color: var(--ink); border-radius: 8px 8px 0 0; font-weight: 500; }
+.head { flex: none; height: 38px; padding: var(--v-head-inset) var(--v-head-inset) 0; gap: var(--v-head-gap); background: var(--v-head-strip); color: var(--v-head-muted); }
+.tab, .other { min-width: 0; height: var(--v-head-tab); gap: 7px; padding: 0 10px 0 11px; white-space: nowrap; }
+.tab { position: relative; background: var(--v-head-body); color: var(--ink); border-radius: var(--v-head-flare) var(--v-head-flare) 0 0; font-weight: 600; }
 .tab::after { content: ''; position: absolute; bottom: 0; right: -8px; width: 8px; height: 8px; background: radial-gradient(circle at 100% 0,transparent 7.5px,var(--v-bar-card) 8px); }
 .name, .other { overflow: hidden; text-overflow: ellipsis; }
-.sync { gap: 3px; border-radius: 9px; height: 18px; padding: 0 6px 0 4px; color: var(--v-glow-1); font-size: var(--v-text-xs); background: color-mix(in srgb,var(--v-glow-1) 14%,transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--v-glow-1) 35%,transparent); }
-.actions { margin-left: auto; gap: 9px; }
+.tab [data-oa-icon="general/close"] { color: var(--v-head-muted); }
+.other { color: var(--v-fg-muted); }
+.head > [data-oa-icon="general/add"] { margin-left: 9px; }
+.sync { margin-left: -2px; gap: 3px; border-radius: 9px; height: 18px; padding: 0 6px 0 4px; color: var(--v-glow-1); font-size: var(--v-text-xs); background: color-mix(in srgb,var(--v-glow-1) 14%,transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--v-glow-1) 35%,transparent); }
+.actions { margin: 0 5px 6px auto; gap: 12px; }
 .content { flex: 1; min-height: 0; overflow: hidden; padding: 0 16px; line-height: 1.6; font-size: var(--v-text-base); }
 .bubble, .compose { border-radius: 9px; padding: 10px 14px; background: var(--v-island); }
 .bubble { margin: 10px 0 6px 54px; }

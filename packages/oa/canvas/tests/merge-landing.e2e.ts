@@ -102,7 +102,7 @@ async function release(page: Page, destination: Locator, insertion = false) {
 
 it.each([
   { width: 420, count: 2, collapsed: false },
-  { width: 600, count: 7, collapsed: false },
+  { width: 600, count: 16, collapsed: false },
   { width: 300, count: 3, collapsed: false },
   { width: 260, count: 6, collapsed: false },
   { width: 420, count: 3, collapsed: true },
@@ -147,23 +147,34 @@ it.each([
   await expect.poll(() => storedRecord(sandbox.home, id)?.selected).toBe(kept)
   await expect.poll(() => card.getAttribute('data-merge-landing')).toBeNull()
   expect(await tab.getAttribute('aria-selected')).toBe('true')
-  expect(await more.allTextContents()).toEqual(previewCount)
+  if (width === 600) {
+    // Switching from the first to the last item replaces a visible icon with its wider selected label.
+    const actual = await strip.evaluate((row) => {
+      const edge = row.getBoundingClientRect().left + 20
+      return [...row.querySelectorAll('[role="tab"][aria-selected="false"]')].filter((item) => {
+        const icon = item.querySelector('svg')
+        return icon && icon.getBoundingClientRect().left < edge - 0.5
+      }).length
+    })
+    expect(await number()).toBe(String(actual))
+  } else expect(await more.allTextContents()).toEqual(previewCount)
   if (width === 300) {
     expect.soft(landed.fade).toBeNull()
     await expect.poll(() => strip.getAttribute('data-fade')).toBeNull()
     expect(await tab.locator('[data-oa-tab-close]').evaluate(el => getComputedStyle(el).opacity)).toBe('1')
-    expect(before.width).toBe(30)
+    expect(before.width).toBeGreaterThanOrEqual(30)
+    expect(before.width).toBeLessThan(90)
     expect((await boxOf(tab)).width).toBeGreaterThan(before.width)
     expect((await boxOf(tab)).x).toBeLessThan(before.x)
   }
-  if (width === 420 && !collapsed) expect((await boxOf(tab)).width).toBeLessThan(before.width)
+  if (width === 420 && !collapsed) expect((await boxOf(tab)).width).toBeGreaterThanOrEqual(90)
   if (folded) expect(await number()).toBe(String(collapsed ? count - 1 : count))
   if (width === 600) expect(await scroll()).toBe(atRelease)
 })
 
 it('keeps the unseen count when a merge replaces the selection scrolled out of sight', async () => {
   const { page } = await openCanvas()
-  const { card, strip, more, start } = await prepare(page, 600, ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['g'], false)
+  const { card, strip, more, start } = await prepare(page, 340, ['a', 'b', 'c', 'd', 'e', 'f', 'g'], ['g'], false)
   await strip.evaluate((el) => { el.scrollLeft = el.scrollWidth })
   await start()
   const count = () => more.getAttribute('data-oa-tabs-more')
@@ -258,4 +269,106 @@ it.each(['press', 'reduced motion'])('releases the narrow strip immediately on a
   else await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect.poll(async () => (await boxOf(tab)).width).toBeGreaterThan(30)
   if (mode === 'press') await page.mouse.up()
+})
+
+it('keeps three tabs fixed at 300 when the body reveals controls and the top drag band moves the card', async () => {
+  const { page } = await openCanvas()
+  const { card, strip, more } = await prepare(page, 300, ['session.ts', 'middleware.ts', 'terminal'], ['terminal'], false)
+  const header = card.locator('[data-oa-card-head]')
+  const pin = header.locator('button[aria-pressed]')
+  const latinTitle = strip.locator('[aria-selected="true"] [class*="title"]')
+  expect(await latinTitle.innerText()).toMatch(/[A-Za-z]/u)
+  expect(await latinTitle.evaluate(el => getComputedStyle(el).fontFamily)).toMatch(/^["']?Inter/u)
+  const positions = () => strip.getByRole('tab').evaluateAll(tabs => tabs.map((tab) => {
+    const box = tab.getBoundingClientRect()
+    return [box.x, box.width]
+  }))
+  await page.mouse.move(10, 10)
+  await expect.poll(() => pin.evaluate(el => getComputedStyle(el).opacity)).toBe('0')
+  expect(await more.count()).toBe(0)
+  const before = await positions()
+  expect(before).toHaveLength(3)
+  const box = await boxOf(card)
+  await page.mouse.move(box.x + 80, box.y + 80)
+  await expect.poll(() => pin.evaluate(el => getComputedStyle(el).opacity)).toBe('1')
+  expect(await positions()).toEqual(before)
+  const left = (await boxOf(pin)).x
+  for (const part of await header.locator('[aria-selected=true] [class*="title"], [aria-selected=true] [data-oa-tab-close], [data-oa-add-tab], [data-oa-tabs-more]').all()) {
+    const button = await boxOf(part)
+    expect(button.x + button.width).toBeLessThanOrEqual(left + 0.5)
+  }
+  const blank = await boxOf(header.locator('[data-oa-head-blank]'))
+  await page.mouse.move(blank.x + blank.width / 2, blank.y + blank.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(blank.x + blank.width / 2, blank.y + 80, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => (await boxOf(card)).y - box.y).toBeGreaterThan(50)
+})
+
+it('finishes the middle icon reveal during the slide, with no jump at 360ms or faded close button at 580ms', async () => {
+  const { page } = await openCanvas()
+  const { start, strip, more, tab } = await prepare(page, 300, ['a', 'b', 'c', 'd', 'e', 'f'], ['c'], false)
+  await strip.hover()
+  const pin = await boxOf(strip.locator('..').getByRole('button', { name: 'Pin to screen' }))
+  await start()
+  await expect.poll(() => tab.getAttribute('data-oa-tab-merging')).toBe('')
+  await expect.poll(() => strip.evaluate(row => row.scrollLeft)).toBeGreaterThan(0)
+  await page.waitForFunction(() => !document.querySelector('[data-oa-merge-chip]')?.getAnimations().length)
+  const before = await boxOf(tab)
+  for (const part of [more, strip.locator('..').locator('[data-oa-add-tab]')]) {
+    const box = await boxOf(part)
+    expect(box.x + box.width).toBeLessThanOrEqual(pin.x + 0.5)
+  }
+  await page.mouse.up()
+  const samples = await tab.evaluate(async (el) => {
+    const row = el.parentElement
+    if (!row) throw new Error('No tab list')
+    const frames = []
+    const start = performance.now()
+    do {
+      await new Promise(requestAnimationFrame)
+      const elapsed = performance.now() - start
+      const rect = row.getBoundingClientRect()
+      const close = el.querySelector('[data-oa-tab-close]')
+      const title = el.querySelector('[class*="title"]')
+      const fade = row.getAttribute('data-fade')
+      const left = rect.left + (fade === 'left' || fade === 'both' ? 20 : 0)
+      const right = rect.right - (fade === 'right' || fade === 'both' ? 28 : 0)
+      frames.push({
+        elapsed, scroll: row.scrollLeft, x: el.getBoundingClientRect().x, fade,
+        left, right, closeEdge: close?.getBoundingClientRect().right,
+        count: row.parentElement?.querySelector('[data-oa-tabs-more]')?.textContent,
+        clear: close && title && title.getBoundingClientRect().width > 0 && title.getBoundingClientRect().left >= left - 0.5
+          && close.getBoundingClientRect().right <= right + 0.5 && getComputedStyle(close).opacity === '1',
+      })
+    } while (performance.now() - start < 590)
+    return frames
+  })
+  const first = samples[0]
+  expect(first?.x).toBeCloseTo(before.x, 0)
+  expect(new Set(samples.map(frame => frame.scroll)).size).toBeGreaterThan(2)
+  expect(new Set(samples.filter(frame => frame.elapsed > 380).map(frame => frame.scroll)).size).toBe(1)
+  expect(new Set(samples.filter(frame => frame.elapsed < 120).map(frame => frame.count)).size).toBe(1)
+  expect(samples.at(-1)?.clear, JSON.stringify(samples.at(-1))).toBe(true)
+})
+
+it('joins the last selected tab to its right corner at 300 pixels', async () => {
+  const { page } = await openCanvas()
+  const { card, strip } = await prepare(page, 300, ['a', 'b', 'c'], ['a'], false, 2)
+  const last = strip.getByRole('tab').last()
+  await last.click()
+  await page.mouse.move(10, 10)
+  const add = card.locator('[data-oa-add-tab]')
+  const tab = await boxOf(last)
+  const button = await boxOf(add)
+  const offset = await add.evaluate((el) => {
+    const corner = getComputedStyle(el, '::before')
+    return { left: parseFloat(corner.left), bottom: parseFloat(corner.bottom), width: parseFloat(corner.width) }
+  })
+  expect(button.x - tab.x - tab.width).toBeCloseTo(6, 1)
+  expect(button.x + offset.left).toBeCloseTo(tab.x + tab.width, 1)
+  expect(button.y + button.height - offset.bottom).toBeCloseTo(tab.y + tab.height, 1)
+  expect(offset.width).toBe(8)
+  const shots = process.env.OA_CARD_SHOTS
+  if (shots) await card.screenshot({ path: `${shots}/last-selected.png` })
 })

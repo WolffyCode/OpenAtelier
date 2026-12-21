@@ -24,7 +24,6 @@ async function conversationWithViewer(page: Page, withNotes = false) {
 }
 
 async function openCardPanel(page: Page, card: Locator) {
-  // The header's second button (卡片实现规格 5.1); a card wide enough shows it, narrow cards fold it into 「⋯」.
   await card.locator('[data-oa-card-head]').getByRole('button', { name: 'Card links' }).click()
   await page.locator(panel).waitFor()
 }
