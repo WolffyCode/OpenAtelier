@@ -14,6 +14,7 @@ import { pendingOf, toolDetail } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNote, CallNotes } from './call-notes.ts'
 import type { PaseoCommands } from './commands.ts'
+import { messageOf, queuedPrompt } from './message.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
 import { UpdateBuffer } from './update-buffer.ts'
@@ -200,16 +201,19 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
     kind: 'update', update: { sessionUpdate, content: { type: 'text', text: body }, messageId: brandString<MessageId>(id ?? rowId) },
   })
   switch (item.type) {
-    case 'user_message':
+    case 'user_message': {
+      const { typed, attachments } = messageOf(item)
       // The directory's message id is what this provider sent as the client id.
       return {
         kind: 'update',
         update: {
-          sessionUpdate: 'user_message_chunk', content: { type: 'text', text: item.text },
+          sessionUpdate: 'user_message_chunk', content: { type: 'text', text: typed },
+          ...(attachments.length === 0 ? {} : { attachments }),
           messageId: brandString<MessageId>(item.clientMessageId ?? item.messageId ?? rowId),
           ...(context.isSteered ? { steered: true } : {}),
         },
       }
+    }
     case 'assistant_message':
       return text('agent_message_chunk', item.text, item.messageId)
     case 'reasoning':
@@ -555,7 +559,7 @@ function usageOf(usage: AgentSnapshot['lastUsage']): Usage | undefined {
  */
 function queueOf(queue: Pick<QueueState, 'items' | 'meta'>): Required<Pick<SessionState, 'queue' | 'queueHeld'>> {
   const items = queue.items.filter(({ sender }) => sender.kind === 'user').map((item): QueuedMessage => ({
-    messageId: brandString<MessageId>(item.id), prompt: [{ type: 'text', text: item.text }], queuedAt: Date.parse(item.enqueuedAt),
+    messageId: brandString<MessageId>(item.id), prompt: queuedPrompt(item), queuedAt: Date.parse(item.enqueuedAt),
   }))
   return { queue: items, queueHeld: queue.meta.held && items.length > 0 }
 }

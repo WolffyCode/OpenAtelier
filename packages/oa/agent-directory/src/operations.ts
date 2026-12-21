@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
-import type { CreateInput, MessageId, OperationId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
+import type { CreateInput, MessageId, OperationId, PromptBlock, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import { nativeKey, type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import { failure, providerFailure, uncertain, type Report } from './failures.ts'
@@ -189,7 +189,8 @@ export class Operations implements ActivitySource {
     }
   }
 
-  async send(ref: SessionRef, input: SendInput, select: () => {
+  /** @param prompt What the provider is given: the blocks of the input, with the content of images it only names. */
+  async send(ref: SessionRef, input: SendInput, prompt: readonly PromptBlock[], select: () => {
     binding: Binding
     channel: SessionChannel
     signal: AbortSignal
@@ -216,7 +217,7 @@ export class Operations implements ActivitySource {
       let receipt: SendReceipt
       try {
         signal.throwIfAborted()
-        receipt = await channel.send(binding.native, input, messageId, signal)
+        receipt = await channel.send(binding.native, { ...input, prompt }, messageId, signal)
         signal.throwIfAborted()
       } catch (error) {
         const problem = providerFailure(error, binding.native.provider, 'send', this.report, signal)

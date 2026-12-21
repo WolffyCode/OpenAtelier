@@ -91,6 +91,8 @@ export interface SupplierEntry {
 export interface AgentInputs {
   /** ACP prompt capabilities: image blocks, and embedded resources such as a selection of code. */
   readonly prompt: { readonly image?: boolean; readonly embeddedContext?: boolean }
+  /** What the images of one message may be, for an agent that takes them. */
+  readonly images?: { readonly mediaTypes: readonly string[]; readonly maxCount: number; readonly maxBytes: number }
   /** Transports of MCP servers a new Session can be given. */
   readonly mcp: { readonly stdio?: boolean; readonly http?: boolean; readonly sse?: boolean }
   /** Parts of an agent plugin the agent takes, with the reason for each one it does not. */
@@ -293,7 +295,7 @@ export interface DirectoryTrust {
   /**
    * Settings of the directory that let an agent do more without asking, or change what its commands run in, such as
    * network access, a further writable folder or an environment variable. `name` is the setting's full name, `value` what
-   * it is set to, as text. The value of an environment variable may be a key, so it is always masked.
+   * it is set to, as text. What may be a key in it is masked.
    */
   readonly widens: readonly { readonly name: string; readonly value: string }[]
   /** Settings files of the directory that could not be read, so neither what they run nor what they widen is listed. */
@@ -387,7 +389,10 @@ export type TextBlock = Pick<Extract<ACP.ContentBlock, { type: 'text' }>, 'type'
 /** An image given inline, base64 encoded. */
 export type ImageBlock = Pick<Extract<ACP.ContentBlock, { type: 'image' }>, 'type' | 'data' | 'mimeType'>
 
-/** A file or directory of the Host, by `file:` address. */
+/**
+ * A file or directory of the Host, by `file:` address. One whose `mimeType` is an image's stands for an image of the
+ * conversation, whose content `Conversation.image` gives.
+ */
 export type LinkBlock = Pick<Extract<ACP.ContentBlock, { type: 'resource_link' }>, 'type' | 'uri' | 'name'>
   & { readonly mimeType?: string }
 
@@ -397,8 +402,14 @@ export interface ExcerptBlock {
   readonly resource: { readonly uri: string; readonly text: string; readonly mimeType?: string }
 }
 
-/** `image` needs `inputs.prompt.image`, `resource` needs `inputs.prompt.embeddedContext`. */
+/**
+ * `image` needs `inputs.prompt.image`, `resource` needs `inputs.prompt.embeddedContext`. An image taken back from the
+ * queue is sent again as the link the queue gave for it.
+ */
 export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock
+
+/** What a message brought besides its text. */
+export type Attachment = LinkBlock | ExcerptBlock
 
 /** An agent's reply. Files and images it made are links to the Host's files. */
 export type ReplyBlock = TextBlock | LinkBlock
@@ -529,6 +540,8 @@ export type PublicUpdate =
   | {
     sessionUpdate: 'user_message_chunk'
     content: PromptBlock
+    /** What was sent along. Images are links here. */
+    attachments?: readonly Attachment[]
     messageId: MessageId
     /** It joined a turn already running. */
     steered?: true
@@ -598,7 +611,7 @@ export interface Row {
   readonly item: ConversationItem
 }
 
-/** A message waiting for the current turn to end, in the order they will be sent. */
+/** A message waiting for the current turn to end, in the order they will be sent. Its images are links. */
 export interface QueuedMessage {
   readonly messageId: MessageId
   readonly prompt: readonly PromptBlock[]
@@ -701,6 +714,11 @@ export interface Conversation {
   /** `before` is the oldest row the reader holds, not counting `turn-end` rows. `stale` when the history was replaced since. */
   earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>
   search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>
+  /**
+   * The content of an image this conversation showed by its `file:` address: one sent with a message, or one the agent
+   * put into a reply. `not-found` for anything else, and when the file is gone.
+   */
+  image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock>
   /** The conversation of one subagent, or the output of one command, as rows of its own. */
   followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>
   stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>
