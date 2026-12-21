@@ -4,6 +4,7 @@
  * heading's own color (9.2 「页签特有」).
  * @module
  */
+import type { ReactNode } from 'react'
 import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
@@ -15,12 +16,17 @@ import css from './Canvas.module.css'
 export const KIND_HEADING_ICON = 'openatelier.canvas.kind-heading'
 
 /**
- * @param props - the kind, none for one whose plugin is gone, and its size: a tab's 16 unless the place says less.
+ * @param props - the kind, none for one whose plugin is gone; its size: a tab's 16 unless the place says less; and the
+ *   mark at its corner, if any.
  * @returns the glyph.
  */
-export function KindGlyph({ type, size = TAB_ICON_SIZE.kind }: { readonly type: ErasedComponentType | undefined; readonly size?: number }) {
-  if (type === undefined) return <span className={css.icon}><Icon name='status/warning' size={size} /></span>
-  return <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={size} /></span>
+export function KindGlyph({ type, size = TAB_ICON_SIZE.kind, mark }: {
+  readonly type: ErasedComponentType | undefined
+  readonly size?: number
+  readonly mark?: ReactNode
+}) {
+  if (type === undefined) return <span className={css.icon}><Icon name='status/warning' size={size} />{mark}</span>
+  return <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={size} />{mark}</span>
 }
 
 /** What the canvas gives its menu icon: the kinds registered. */

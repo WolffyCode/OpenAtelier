@@ -238,17 +238,18 @@ export function StatusMark({ status, t, isAtIcon = false }: {
 /**
  * A tab's state on a card of several: the shown tab's chip, and another's mark where its × is until the pointer is on the
  * tab (S7 四), at the icon's corner on a tab shown as its icon alone.
- * @param props - the tab, whether the card shows it, and the card context.
+ * @param props - the tab, whether the card shows it, whether the mark lies on its icon's corner, and the card context.
  * @returns the chip or the mark, or nothing.
  */
-export function TabStatusMark({ componentId, context, selected }: {
+export function TabStatusMark({ componentId, context, selected, isAtIcon = false }: {
   readonly componentId: ComponentId
   readonly context: CardContext
   readonly selected: boolean
+  readonly isAtIcon?: boolean
 }) {
   const status = useTabStatus(context.stage, componentId)
   if (selected) return <StatusChip status={status} t={context.t} />
-  return <StatusMark status={status} t={context.t} />
+  return <StatusMark status={status} t={context.t} isAtIcon={isAtIcon} />
 }
 
 /**
