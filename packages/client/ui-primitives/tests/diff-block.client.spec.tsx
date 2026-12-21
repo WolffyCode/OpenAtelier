@@ -228,4 +228,14 @@ describe('DiffBlock copy', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: '复制成功' })) })
     expect(writeText).toHaveBeenCalledTimes(1)
   })
+
+  it('draws the changed lines alone when compact, and names the files only when there are several', () => {
+    const change = { path: 'a.ts', oldText: 'old', newText: 'new' }
+    const { container, rerender } = render(<DiffBlock diffs={[change]} compact />)
+    expect(container.textContent).toBe('oldnew')
+    expect(container.querySelector('[data-diff]')?.getAttribute('data-code-wrap')).toBe('true')
+    expect(screen.queryByRole('button')).toBeNull()
+    rerender(<DiffBlock diffs={[change, { ...change, path: 'b.ts' }]} compact />)
+    expect(container.textContent).toBe('a.tsoldnewb.tsoldnew')
+  })
 })

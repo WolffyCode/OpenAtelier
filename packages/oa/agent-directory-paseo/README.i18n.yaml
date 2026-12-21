@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/agent-directory-paseo/README.md
+/:
+  en: ae4eae8fd07eed6b
+  zh: 75dcb85001a74fdb
+/openatelier-agent-directory-paseo:
+  en: 00396798f2104c7c
+  zh: c46edc4f0dc03fbc
+/openatelier-agent-directory-paseo/summary:
+  en: a2ebf248cddd5907
+  zh: 924f43dd3d9c8df4
+/openatelier-agent-directory-paseo/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: a72979f9d00d7009
+/openatelier-agent-directory-paseo/use-this-package:
+  en: 7d1ec9fc71e709fc
+  zh: 2eb9f60f3a7c47fb
+/openatelier-agent-directory-paseo/understand-the-implementation:
+  en: 3f18bac267644b9b
+  zh: 21bdc2a195ce5c56
+/openatelier-agent-directory-paseo/model-experience:
+  en: b3e9ce1e76786787
+  zh: 51ef66d5915aa68c
+/openatelier-agent-directory-paseo/model-experience/kv-cache-effect:
+  en: a26d4dad3b1dddc6
+  zh: 6ccbddf8a5a43646
+/openatelier-agent-directory-paseo/known-limitations-and-deferred-work:
+  en: fbff9672a93f8ca4
+  zh: edf7e14b75e12df0
+/openatelier-agent-directory-paseo/known-limitations-and-deferred-work/dev-note:
+  en: 46cf38db75e1ffca
+  zh: d24d00ce7b2e8467

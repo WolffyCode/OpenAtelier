@@ -1,0 +1,115 @@
+/** The part of the official daemon client this provider calls, narrowed so tests can stand in without the SDK. */
+import type { createHostClient } from '@getpaseo/client/node'
+import type { AgentPermissionResponse, JsonValue } from '@getpaseo/protocol/agent-types'
+import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
+
+type Official = ReturnType<typeof createHostClient>
+type Result<K extends keyof Official> = Official[K] extends (...args: never[]) => Promise<infer T> ? T : never
+type Listener = Parameters<Official['subscribe']>[0]
+
+/** One provider entry in a daemon snapshot. */
+export type ProviderSnapshot = Result<'getProvidersSnapshot'>['entries'][number]
+
+/** A daemon agent as the directory and the creation call return it. */
+export type AgentSnapshot = Result<'createAgent'>
+
+/** One page of the daemon's agent directory. */
+export interface AgentsPage {
+  readonly entries: readonly { readonly agent: AgentSnapshot }[]
+  readonly pageInfo: { readonly hasMore: boolean; readonly nextCursor: string | null }
+}
+
+/** Directory filter shared by the subscription and its follow-up pages. */
+export interface AgentsQuery {
+  filter: { includeArchived: true }
+  page: { limit: number; cursor?: string }
+}
+
+/** Creation fields this provider sets. Everything else keeps the daemon's defaults. */
+export interface CreateRequest {
+  provider: string
+  cwd: string
+  workspaceId: string
+  model: string
+  modeId: string
+  thinkingOptionId?: string
+  idempotencyKey: string
+  metadata: Record<string, string>
+}
+
+type Opened = Result<'openProject'>
+
+/** What creation reads after opening a directory. */
+export interface OpenedProject {
+  readonly workspace: Pick<NonNullable<Opened['workspace']>, 'id'> | null
+  readonly error: Opened['error']
+  readonly errorCode?: Opened['errorCode']
+}
+
+type Page = Result<'fetchAgentTimeline'>
+
+/** One row of a timeline page, already merged by the daemon from its source events. */
+export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'timestamp' | 'seqStart' | 'seqEnd'>
+
+/** The whole turns asked for: the newest ones, or those right before a row. */
+export type TimelineQuery = { limit: number; wholeTurns: true }
+  & ({ direction: 'tail' } | { direction: 'before'; cursor: { epoch: string; seq: number } })
+
+/** Whole turns of an agent's history and the agent as the daemon held it then. */
+export interface TimelinePage {
+  readonly epoch: string
+  readonly agent: AgentSnapshot | null
+  readonly entries: readonly TimelineEntry[]
+  readonly endCursor: Pick<NonNullable<Page['endCursor']>, 'seq'> | null
+  readonly hasOlder: boolean
+  /** The cursor asked about belongs to history that was replaced, so the page is the newest one instead. */
+  readonly staleCursor: boolean
+}
+
+type Found = Result<'searchAgentTimeline'>
+
+/** Messages that contain a text, by the last source event of each. */
+export type TimelineMatches = Pick<Found, 'nextCursor'> & { readonly locations: readonly Pick<Found['locations'][number], 'seq' | 'role'>[] }
+
+/** Live timeline changes of one agent, delivered after the subscription is ready. */
+export interface TimelineObservation {
+  readonly ready: Promise<unknown>
+  subscribe(observer: { snapshot(): void; update(message: SessionOutboundMessage): void; error(error: unknown): void }): () => void
+  release(): Promise<void>
+}
+
+/** Calls this provider makes. The official client satisfies it structurally. */
+export interface PaseoClient {
+  getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly ProviderSnapshot[]; readonly generatedAt: string }>
+  refreshProvidersSnapshot(options: { cwd?: string; providers: [string] }): Promise<{ readonly acknowledged: boolean }>
+  inspectProviderInstallation(provider: string, options: { refresh: true }): Promise<
+    Pick<Result<'inspectProviderInstallation'>, 'provider' | 'installation' | 'error'>
+  >
+  getProviderDiagnostic(provider: string): Promise<{ readonly diagnostic: string }>
+  observeEvents(events: ['providers_snapshot_update'], options: { signal: AbortSignal }): {
+    readonly ready: Promise<unknown>
+    release(): Promise<void>
+  }
+  subscribe(listener: Listener): () => void
+  observeAgents(query: AgentsQuery & { signal: AbortSignal }): {
+    readonly ready: Promise<AgentsPage>
+    subscribe(observer: { snapshot(): void; update(message: SessionOutboundMessage): void }): () => void
+    release(): Promise<void>
+  }
+  fetchAgents(query: AgentsQuery): Promise<AgentsPage>
+  fetchAgent(agentId: string): Promise<{ readonly agent: AgentSnapshot } | null>
+  openProject(cwd: string): Promise<OpenedProject>
+  fetchAgentTimeline(agentId: string, options: TimelineQuery): Promise<TimelinePage>
+  searchAgentTimeline(options: { agentId: string; query: string; cursor?: number }): Promise<TimelineMatches>
+  observeTimeline(agentIds: [string], options: { signal: AbortSignal }): TimelineObservation
+  createAgent(request: CreateRequest): Promise<AgentSnapshot>
+  sendAgentMessage(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: 'interrupt' }): Promise<unknown>
+  respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
+  cancelAgent(agentId: string): Promise<void>
+  invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>
+  updateAgent(agentId: string, updates: { name: string }): Promise<void>
+  archiveAgent(agentId: string): Promise<unknown>
+  unarchiveAgent(agentId: string): Promise<void>
+  clearAgentAttention(agentId: string): Promise<void>
+  setAgentMetadata(agentId: string, patch: Record<string, JsonValue>): Promise<unknown>
+}

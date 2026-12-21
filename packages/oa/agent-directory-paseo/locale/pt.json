@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "agentes de linha de comando",
+    "description": "Conecta ao diretório de agentes do OpenAtelier os agentes locais de linha de comando executados pelo Paseo."
+  }
+}

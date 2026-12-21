@@ -1,0 +1,51 @@
+---
+description: "Isolate the local Paseo supervisor."
+kind: "package-reference"
+---
+
+# @openatelier/paseo-runtime
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The desktop Host shares one managed supervisor and leases the connected client to providers.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+## Use this package
+
+The desktop root and channel come from `OA_DATA_ROOT` and `OA_CHANNEL`, the installation ID from `ctx.oaHostSource`, and the deployment root from where this package is installed. The configuration can replace each of them. `providers` names the providers the private daemon enables, each with its settings as given, such as the environment of another endpoint and the models it offers. Every other provider stays off, and a reopen with other settings is refused as a changed policy. Register the runtime before its provider. On disposal the plugin freezes and stops the runtime, then ends its activity registration with the stop result, so a confirmed stop tells the registry the runtime is destroyed. Release each lease when its subscriber leaves and discard it when its loss signal fires.
+
+## Understand the implementation
+
+The runtime checks storage ownership, marker permissions and the server entry files before use. It forwards the command path, locale, temporary directory, home and proxy settings. Host credentials and preload options stay in the Host. The channel stores the policy under `paseo/` and the ownership journal in `oa/contract/paseo-instance.json`. The journal records the last supervisor identity and shutdown phase across restarts.
+
+The daemon loads one plugin, which ships in `plugin/` and is copied into the daemon's directory at each launch, because its compiler cannot read an application archive. The Host gives it the environment of another connection, such as a relay's address and key. The plugin keeps it in memory and adds it when an agent of that connection starts. No key reaches a file. A Session whose environment was never handed over fails to start and does not fall back to the user's account. The plugin is required, so the daemon does not run without it.
+
+The client connects through the private channel Paseo names in its lock: a socket only the user can open, kept in the user's runtime directory beside those of any other Paseo daemon. Its name carries the hash of the home it serves. The runtime refuses a channel named for another home or open to others, records it in the journal, and after a crash removes only that socket and the one in its own home.
+
+## Model Experience
+
+None, as the runtime manages local processes without submitting prompts.
+
+#### KV Cache effect
+
+The checks do not change prompts or cache keys.
+
+## Known Limitations and Deferred Work
+
+- The first acquisition starts or reattaches to the private daemon. The runtime protects known discovery operations for 65 seconds after completion. A provider must report its first stable baseline after reattachment. Background refreshes without observable events cannot extend the window. A discovery that has not finished 65 seconds after it started is reported once as a Host warning. A pending shutdown blocks replacement.
+- A stop asked while a discovery is still protected returns pending for the refresh. The Host may leave: a detached process, `scripts/stop-later.mjs`, stops the daemon when the protection ends, unless another Host has taken it over by then. Any later stop by the same runtime reports unconfirmed, because recovery only reclaims a daemon whose lock is gone. A caller that must stop now waits until inspection reports idle first.
+- The desktop package leaves out Paseo's own plugins, and Paseo has no setting that turns them off. It writes 21 `Failed to start built-in plugin` errors to the daemon's log at every start and goes on without them.
+- Within that protection inspection reports the runtime as active although no agent works, so a quit in the first minute after a launch can warn about running work.
+
+### Dev Note
+
+Run `pnpm exec vitest run packages/oa/paseo-runtime/tests` on macOS.

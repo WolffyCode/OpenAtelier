@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "environnement d’exécution Paseo",
+    "description": "Démarre, connecte et arrête le service Paseo en arrière-plan propre à OpenAtelier."
+  }
+}

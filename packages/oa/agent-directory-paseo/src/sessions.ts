@@ -1,0 +1,552 @@
+/** An agent's Sessions in the private daemon: the directory's native view, empty creation and message delivery. */
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type {
+  InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
+} from '@openatelier/agent-contracts/host'
+import type { Capability, CreateInput, MessageId, PromptBlock, Reconciled, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import type { PaseoAccount } from './account.ts'
+import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
+import { offeredModes } from './catalog.ts'
+import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
+import { delivered, ProviderFailure, translate } from './failure.ts'
+import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
+import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
+import { UpdateBuffer } from './update-buffer.ts'
+
+/** Agent metadata that ties a daemon agent to the Session id reserved by the directory. */
+export const sessionMetadataKey = 'oa.sessionId'
+
+/** Agent metadata that marks each turn the user stopped, which the daemon's history does not tell from a finished one. */
+const stoppedTurnPrefix = 'oa.stoppedTurn.'
+
+/** @param turnId Turn the user stopped.
+ * @returns The agent metadata that remembers it.
+ */
+export function stoppedTurn(turnId: string): Record<string, true> {
+  return { [stoppedTurnPrefix + turnId]: true }
+}
+
+/** @param agent Daemon agent.
+ * @returns The turns the user stopped.
+ */
+export function stoppedTurns(agent: AgentSnapshot | null): string[] {
+  const keys = Object.keys(agent?.metadata ?? {})
+  return keys.filter(key => key.startsWith(stoppedTurnPrefix)).map(key => key.slice(stoppedTurnPrefix.length))
+}
+const pageSize = 200
+const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
+/** History stays readable in every state of a Session. */
+const reads: readonly Capability[] = ['follow', 'earlier', 'search']
+const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile']
+const statuses: Record<AgentSnapshot['status'], SessionEntry['status']> = {
+  initializing: 'running', idle: 'idle', running: 'running', error: 'error', closed: 'closed',
+}
+
+type AgentUpdate = Extract<Parameters<Parameters<ReturnType<Client['observeAgents']>['subscribe']>[0]['update']>[0], { type: 'agent_update' }>['payload']
+/** A daemon change, or a finished account read that may withdraw or restore sending. */
+type ViewChange = AgentUpdate | { readonly kind: 'account' }
+
+/**
+ * A message this provider started delivering to one agent. Until the daemon answers for it, no other message may go
+ * to that agent: a delivery that failed in transit may still start its turn later, and a second message would then
+ * replace it. The same message may be retried, and the daemon answers the retry from its receipt.
+ */
+interface DeliveryClaim {
+  readonly messageId: MessageId
+  /** Calls delivering it now. */
+  attempts: number
+  /** Sent, and no answer has said whether the daemon took it. */
+  isUnsettled: boolean
+  /** An answer or the agent's history showed the daemon took it. A later failure cannot undo that. */
+  isConfirmed: boolean
+  /** Another message is checking the agent's history for it, so every other message waits its turn. */
+  isVerifying: boolean
+}
+
+/** What one delivery attempt established about its message. */
+type Attempt = 'not-sent' | 'answered' | 'unsettled'
+
+/** @param definition The agent this provider serves.
+ * @param agent Daemon agent.
+ * @param instance Installation that owns it.
+ * @param isSignedIn False once the agent's own account is confirmed signed out, so the directory withdraws sending.
+ * @returns The directory's native view, or undefined for agents this provider does not offer.
+ */
+export function nativeSession(
+  definition: PaseoAgent, agent: AgentSnapshot, instance: InstanceId, isSignedIn: boolean,
+): NativeSession | undefined {
+  if (agent.provider !== definition.provider || agent.internal || agent.background) {
+    return undefined
+  }
+  const claimed = agent.metadata?.[sessionMetadataKey]
+  const isClosed = agent.status === 'closed'
+  const needsInput = agent.pendingPermissions.length > 0
+  const reachable = agent.providerUnavailable !== true
+  const supplierId = supplierIdOf(agent)
+  const isOfficial = supplierId === officialSupplier
+  const isRemoved = !isOfficial && !definition.suppliers.some(({ id }) => id === supplierId)
+  const canWrite = isOfficial ? isSignedIn : !isRemoved
+  let recovery: SessionEntry['recovery'] = 'ready'
+  if (isClosed) {
+    recovery = agent.persistence ? 'requires-resume' : 'history-only'
+  }
+  const archived = Boolean(agent.archivedAt)
+  const unread = agent.requiresAttention === true
+  // Writing needs an account, a reachable provider and a Session that can continue and was not put away.
+  const isWritable = canWrite && reachable && !archived && recovery !== 'history-only'
+  const managing: Capability[] = ['rename', archived ? 'unarchive' : 'archive', ...unread ? ['mark-read' as const] : []]
+  return {
+    native: { provider: providerKey(definition), instance, id: brandString<NativeId>(agent.id) },
+    ...(typeof claimed === 'string' ? { claimedId: brandString<OaSessionId>(claimed) } : {}),
+    agentId: definition.id,
+    title: agent.title ?? '',
+    cwd: agent.cwd,
+    updatedAt: Date.parse(agent.updatedAt),
+    archived,
+    unread,
+    reachable,
+    status: needsInput ? 'needs-input' : statuses[agent.status],
+    supplierId,
+    ...(isRemoved ? { problem: 'supplier-removed' } : {}),
+    ...(agent.model ? { modelId: agent.model } : {}),
+    ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
+    recovery,
+    actions: [...reads, ...isWritable ? writes : [], ...managing],
+  }
+}
+
+/** @param prompt Blocks of one message.
+ * @returns Their text. The catalog offers no other kind of block.
+ */
+function promptText(prompt: readonly PromptBlock[]): string {
+  return prompt.map((block) => {
+    if (block.type !== 'text') {
+      throw new ProviderFailure('unsupported', 'The agent takes only text here')
+    }
+    return block.text
+  }).join('\n\n')
+}
+
+/** @param client Connected daemon.
+ * @param agentId Busy agent.
+ * @param messageId Message being delivered.
+ * @returns Whether that message is in the agent's newest turn, so the agent is busy with it.
+ */
+async function startedLatestTurn(client: Client, agentId: string, messageId: MessageId): Promise<boolean> {
+  const turn = await client.fetchAgentTimeline(agentId, { direction: 'tail', limit: 1, wholeTurns: true })
+  return turn.entries.some(({ item }) => item.type === 'user_message'
+    && (item.messageId === messageId || item.clientMessageId === messageId))
+}
+
+/** @param native Session the directory routed here.
+ * @param agent The agent this provider serves.
+ * @param instance This provider's installation.
+ */
+export function requireOwnAgent(native: NativeRef, agent: PaseoAgent, instance: InstanceId): void {
+  const foreign = foreignAgent(native, agent, instance)
+  if (foreign) {
+    throw foreign
+  }
+}
+
+/** @param native A Session's native reference.
+ * @param agent The agent this provider serves.
+ * @param instance This provider's installation.
+ * @returns The refusal for a Session of another agent or installation, or undefined for one of ours.
+ */
+export function foreignAgent(native: NativeRef, agent: PaseoAgent, instance: InstanceId): ProviderFailure | undefined {
+  const isOwn = native.provider === providerKey(agent) && native.instance === instance
+  return isOwn ? undefined : new ProviderFailure('not-found', 'The Session belongs to another installation')
+}
+
+/** Creation, delivery and the Session view for one installation's daemon. */
+export class PaseoSessions {
+  private readonly claims = new Map<string, DeliveryClaim>()
+
+  /** @param runtime Shared private daemon.
+   * @param instance Installation that owns the agents.
+   * @param agent The agent served.
+   * @param account The connection's account, shared with the catalog.
+   */
+  constructor(
+    private readonly runtime: Runtime<Client>,
+    private readonly instance: InstanceId,
+    private readonly agent: PaseoAgent,
+    private readonly account: PaseoAccount,
+  ) {}
+
+  /** @param signal Ends the stream.
+   * @returns A baseline per connection generation, then upserts and removals.
+   */
+  follow(signal: AbortSignal): AsyncIterableIterator<NativeFrame> {
+    return outlet(this.frames(signal))
+  }
+
+  private async *frames(signal: AbortSignal): AsyncGenerator<Offer<NativeFrame>> {
+    for await (const lease of leases(this.runtime, signal)) {
+      // While the daemon is unavailable the directory keeps the last summary.
+      if (!lease) {
+        continue
+      }
+      const scope = AbortSignal.any([signal, lease.lost])
+      yield* scoped(this.observe(lease, scope), scope)
+    }
+  }
+
+  /** Creates an empty agent. No prompt or title is sent, so the first message names it.
+   * @param request Directory reservation with the proposed Session id.
+   * @param signal Caller cancellation before the daemon is asked.
+   * @returns The created Session, claiming the proposed id.
+   */
+  create(request: Reservation, signal: AbortSignal): Promise<NativeSession> {
+    const { input, proposedId } = request
+    const { provider } = this.agent
+    return withLease(this.runtime, signal, async (guard) => {
+      const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: input.cwd }))).take()
+      const snapshot = entries.find(entry => entry.provider === provider)
+      const { supplier, options } = creationOptions(this.agent, snapshot, input)
+      await this.admit(guard, supplier)
+      const opened = (await guard.run(client => client.openProject(input.cwd))).take()
+      if (!opened.workspace) {
+        const code = opened.errorCode === 'directory_not_found' ? 'invalid' : 'offline'
+        throw new ProviderFailure(code, opened.error ?? 'The daemon did not open the directory')
+      }
+      const workspaceId = opened.workspace.id
+      const write = (client: Client) => client.createAgent({
+        provider, cwd: input.cwd, workspaceId, ...options,
+        // The same reservation always uses the same key, so a retry returns the same agent.
+        idempotencyKey: `oa-create:${proposedId}`,
+        metadata: { [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}) },
+      })
+      const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
+      try {
+        return await sent
+      } catch (error) {
+        throw delivered(error)
+      }
+    }, ({ outcome, moment }) => {
+      if ('error' in outcome) {
+        throw translate(outcome.error)
+      }
+      // The agent exists whatever happened meanwhile. Whether it may be written to is the answer as the result goes
+      // out, not the answer of the connection or account the request started on.
+      const session = nativeSession(this.agent, outcome.value, this.instance, this.canWrite(moment))
+      if (session?.claimedId !== proposedId) {
+        throw new ProviderFailure('conflict', 'The created agent does not carry the reserved Session id')
+      }
+      return session
+    })
+  }
+
+  /** Delivers one prompt under the directory's message id. The daemon's receipt for that id makes a retry safe.
+   * Every await resumes through the request's guard: the connection is current, and the claim the call relies on (the
+   * held message while it is checked, then its own) is still the agent's.
+   * @param native Bound agent.
+   * @param input Prompt and operation.
+   * @param messageId Delivery key, reused on every retry.
+   * @param signal Caller cancellation before delivery starts.
+   * @returns The accepted receipt.
+   */
+  send(native: NativeRef, input: SendInput, messageId: MessageId, signal: AbortSignal): Promise<SendReceipt> {
+    const foreign = foreignAgent(native, this.agent, this.instance)
+    if (foreign) {
+      return Promise.reject(foreign)
+    }
+    // Decided before any await, so no other message to this agent can pass the checks below meanwhile.
+    const held = this.claims.get(native.id)
+    const isOtherMessage = held !== undefined && held.messageId !== messageId
+    if (isOtherMessage && (held.attempts > 0 || held.isVerifying)) {
+      return Promise.reject(new ProviderFailure('busy', 'Another message to this agent is being delivered'))
+    }
+    // Either another message's claim is checked first, or this message holds the claim now.
+    let start: { readonly verifying: DeliveryClaim } | { readonly claim: DeliveryClaim }
+    if (isOtherMessage) {
+      held.isVerifying = true
+      start = { verifying: held }
+    } else {
+      const own = held ?? { messageId, attempts: 0, isUnsettled: false, isConfirmed: false, isVerifying: false }
+      own.attempts++
+      this.claims.set(native.id, own)
+      start = { claim: own }
+    }
+    let claim = 'claim' in start ? start.claim : undefined
+    // Set inside the request, read after it: a record keeps the compiler from fixing it at its first value.
+    const progress: { attempt: Attempt } = { attempt: 'not-sent' }
+    return withLease(this.runtime, signal, async (guard) => {
+      // A request the gate runs again already holds the claim it took over.
+      if (!claim && 'verifying' in start) {
+        claim = await this.handOver(guard, native.id, start.verifying, messageId)
+      }
+      // No other message can take a claim while a call is delivering under it (handOver needs no attempt in
+      // flight, settle frees only an idle claim), so from here the guard only has the connection to check.
+      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+      if (!found) {
+        throw new ProviderFailure('not-found', 'The daemon has no such agent')
+      }
+      const supplier = this.supplierOf(found.agent)
+      await this.admit(guard, supplier)
+      const { status, pendingPermissions } = found.agent
+      const isBusy = status === 'running' || status === 'initializing' || pendingPermissions.length > 0
+      // Paseo would interrupt or queue a busy agent, and neither is a plain send. A retry of the message that
+      // started the current turn goes through: the daemon answers it from its receipt without interrupting.
+      if (isBusy && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
+        throw new ProviderFailure('busy', 'The agent is working on another turn')
+      }
+      const text = promptText(input.prompt)
+      const write = (client: Client) => {
+        progress.attempt = 'unsettled'
+        return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: 'interrupt' })
+      }
+      const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
+      // Once handed over, its outcome is recorded whatever happened meanwhile.
+      try {
+        await sent
+      } catch (error) {
+        const failure = delivered(error)
+        // Only a conflict proves the daemon answered for this id. Anything else may still start the turn.
+        if (failure instanceof ProviderFailure && failure.code === 'conflict') {
+          progress.attempt = 'answered'
+        }
+        throw failure
+      }
+      progress.attempt = 'answered'
+      const receipt: SendReceipt = { operationId: input.operationId, messageId, status: 'accepted' }
+      return receipt
+    }, ({ outcome }) => {
+      // Settled before the result goes out, so the next message sees the agent free at once.
+      if ('verifying' in start) {
+        start.verifying.isVerifying = false
+      }
+      if (claim) {
+        this.settle(native.id, claim, progress.attempt)
+      }
+      if ('error' in outcome) {
+        throw translate(outcome.error)
+      }
+      return outcome.value
+    })
+  }
+
+  /** The history shows a message that arrived. That it is missing only proves the opposite when this provider holds no
+   * delivery of it: then the Host was started anew, and with it the daemon the message was on its way to.
+   * @param native Agent the message went to.
+   * @param messageId Its delivery key.
+   * @param signal Caller cancellation.
+   * @returns What became of it.
+   */
+  async reconcile(native: NativeRef, messageId: MessageId, signal: AbortSignal): Promise<Reconciled> {
+    const foreign = foreignAgent(native, this.agent, this.instance)
+    if (foreign) {
+      throw foreign
+    }
+    return withLease(this.runtime, signal, async (guard) => {
+      const isStarted = (await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()
+      if (isStarted) {
+        return 'accepted'
+      }
+      return this.claims.get(native.id)?.messageId === messageId ? 'unknown' : 'not-delivered'
+    }, ({ outcome }) => valueOf(outcome))
+  }
+
+  /** @param agent Daemon agent.
+   * @returns The connection its Session runs on, or undefined for the agent's own account.
+   * @throws When the connection is no longer configured.
+   */
+  private supplierOf(agent: AgentSnapshot): PaseoSupplier | undefined {
+    const id = supplierIdOf(agent)
+    const supplier = this.agent.suppliers.find(candidate => candidate.id === id)
+    if (!supplier && id !== officialSupplier) {
+      throw new ProviderFailure('unsupported', 'The connection of this Session was removed')
+    }
+    return supplier
+  }
+
+  /** The step before a write: the agent's own account is not signed out, or the other connection's key is in place.
+   * @param guard The writing request.
+   * @param supplier Connection of the Session, or undefined for the agent's own account.
+   */
+  private admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined): Promise<void> {
+    return supplier ? supply(guard, supplier) : this.account.confirm(guard)
+  }
+
+  /** The held message counts as delivered only once the agent's newest turn shows it. Only then is the agent claimed
+   * for the new message, and only if the held claim is still the agent's when the history comes back: meanwhile the
+   * held message's own retry may have settled it and a third message claimed the agent. The turn the held message
+   * started still refuses the new message while it runs.
+   * @param guard The new message's delivery.
+   * @param agentId Agent the held message went to.
+   * @param held Claim of the held message.
+   * @param messageId New message.
+   * @returns The new message's claim.
+   */
+  private async handOver(guard: Guard<Client>, agentId: string, held: DeliveryClaim, messageId: MessageId): Promise<DeliveryClaim> {
+    const release = guard.hold(this.owns(agentId, held))
+    // The last owner check, in take, and the takeover run together, with nothing awaited in between.
+    const isDelivered = (await guard.run(client => startedLatestTurn(client, agentId, held.messageId))).take()
+    release()
+    if (!isDelivered) {
+      throw new ProviderFailure('busy', 'An earlier message to this agent has no confirmed outcome')
+    }
+    // Its own retry may still be in flight. Its outcome settles the held message, and this one waits for that.
+    if (held.attempts > 0) {
+      throw new ProviderFailure('busy', 'Another message to this agent is being delivered')
+    }
+    const claim = { messageId, attempts: 1, isUnsettled: false, isConfirmed: false, isVerifying: false }
+    this.claims.set(agentId, claim)
+    return claim
+  }
+
+  /** @param agentId Agent a delivery relies on.
+   * @param claim The claim it relies on.
+   * @returns A stake that holds while that claim is still the agent's, the one owner token per agent.
+   */
+  private owns(agentId: string, claim: DeliveryClaim): Stake {
+    return {
+      isHeld: () => this.claims.get(agentId) === claim,
+      failure: () => new ProviderFailure('busy', 'Another message to this agent took it over'),
+    }
+  }
+
+  /** @param moment Where the created Session goes out, or undefined once its connection is lost.
+   * @returns Whether its Session may be written to then: its connection is current and its account not signed out.
+   */
+  private canWrite(moment: Moment | undefined): boolean {
+    return moment !== undefined && this.account.shown(moment) !== 'required'
+  }
+
+  /** @param agentId Agent the claim holds.
+   * @param claim This call's claim.
+   * @param attempt What this call established.
+   */
+  private settle(agentId: string, claim: DeliveryClaim, attempt: Attempt): void {
+    claim.attempts--
+    // An outcome only moves forward: once confirmed, a failure that arrives later changes nothing.
+    if (attempt === 'answered') {
+      claim.isConfirmed = true
+    }
+    claim.isUnsettled = !claim.isConfirmed && (claim.isUnsettled || attempt === 'unsettled')
+    const isFree = claim.attempts === 0 && !claim.isUnsettled
+    if (isFree && this.claims.get(agentId) === claim) {
+      this.claims.delete(agentId)
+    }
+  }
+
+  /** Offers are built where they are handed out (`outlet`), so a frame shows the connection and the account as they
+   * are then, and an agent as this view last read it.
+   */
+  private async *observe(lease: Lease<Client>, scope: AbortSignal): AsyncGenerator<Offer<NativeFrame>> {
+    const guard = new Guard(lease, scope)
+    const offer = (frame: (moment: Moment) => NativeFrame | undefined) => offerFrom(guard, frame)
+    const changes = new UpdateBuffer<ViewChange>()
+    let subscription: ReturnType<Client['observeAgents']> | undefined
+    let stop = () => {}
+    const unwatch = this.account.watch(() => { changes.push({ kind: 'account' }) })
+    // A reader parked on a frame may never resume, so the listener goes as soon as the scope ends.
+    scope.addEventListener('abort', unwatch, { once: true })
+    const ref = (id: string): NativeRef => ({ provider: providerKey(this.agent), instance: this.instance, id: brandString<NativeId>(id) })
+    const project = (moment: Moment, agent: AgentSnapshot) => nativeSession(this.agent, agent, this.instance, this.canWrite(moment))
+    const upsert = (agent: AgentSnapshot) => offer((moment): NativeFrame => {
+      const session = project(moment, agent)
+      return session ? { kind: 'upsert', entry: session } : { kind: 'remove', key: ref(agent.id) }
+    })
+    // Later pages and buffered updates interleave, so an older copy of an agent must not replace a newer one.
+    const agents = new Map<string, AgentSnapshot>()
+    const isLatest = (agent: AgentSnapshot) => {
+      const known = agents.get(agent.id)
+      const isOlder = known !== undefined && Date.parse(agent.updatedAt) < Date.parse(known.updatedAt)
+      if (!isOlder) {
+        agents.set(agent.id, agent)
+      }
+      return !isOlder
+    }
+    try {
+      subscription = guard.use(client => client.observeAgents({ ...query, signal: scope }))
+      stop = subscription.subscribe({
+        // The runtime turns off client reconnection and ends the lease on any disconnect, so one subscription
+        // never takes a second snapshot here.
+        snapshot: () => {},
+        update: (message) => {
+          if (message.type === 'agent_update') {
+            changes.push(message.payload)
+          }
+        },
+      })
+      // Nothing is asked or handed out from the first page except through the guard: further pages and frames check.
+      let page = await subscription.ready
+      for (;;) {
+        for (const { agent } of page.entries) {
+          isLatest(agent)
+        }
+        if (!page.pageInfo.hasMore || !page.pageInfo.nextCursor) {
+          break
+        }
+        const cursor = page.pageInfo.nextCursor
+        page = (await guard.run(client => client.fetchAgents({ ...query, page: { limit: pageSize, cursor } }))).take()
+      }
+      const baseline = [...agents.values()]
+      yield offer(moment => ({
+        kind: 'baseline',
+        entries: baseline.map(agent => project(moment, agent)).filter(session => session !== undefined),
+      }))
+      for await (const change of changes.drain(scope)) {
+        if (change.kind === 'account') {
+          // Sending may have been withdrawn or restored for every agent.
+          for (const agent of [...agents.values()]) {
+            yield offer((moment) => {
+              const session = project(moment, agent)
+              return session && { kind: 'upsert', entry: session }
+            })
+          }
+          continue
+        }
+        if (change.kind === 'remove') {
+          agents.delete(change.agentId)
+          yield offer(() => ({ kind: 'remove', key: ref(change.agentId) }))
+          continue
+        }
+        if (isLatest(change.agent)) {
+          yield upsert(change.agent)
+        }
+      }
+    } catch (error) {
+      if (!scope.aborted) {
+        throw error
+      }
+    } finally {
+      scope.removeEventListener('abort', unwatch)
+      unwatch()
+      stop()
+      await subscription?.release()
+    }
+  }
+}
+
+/** Selected options must be on offer now for this directory. Without a selection the daemon's default is used, and
+ * creation fails when that default may not be offered (§5.1).
+ * @param agent The agent asked for.
+ * @param snapshot Its daemon entry for the directory.
+ * @param input Requested options.
+ * @returns Model and mode for the daemon, and the connection when it is not the agent's own account.
+ */
+function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefined, input: CreateInput) {
+  if (!snapshot?.enabled) {
+    throw new ProviderFailure('unsupported', 'The agent is disabled in the private daemon')
+  }
+  if (snapshot.status !== 'ready') {
+    throw new ProviderFailure('offline', 'The agent is not ready for this directory')
+  }
+  const { supplier, modelId: model } = chosenModel(agent, snapshot, input)
+  const modeId = input.modeId ?? agent.defaultModeId
+  if (!offeredModes(agent, snapshot).some(mode => mode.id === modeId)) {
+    throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
+  }
+  // Neither is offered in the catalog, so a request for one comes from a caller that did not read it.
+  if (input.config?.length || input.directories?.length) {
+    throw new ProviderFailure('unsupported', 'The agent takes no further options or directories')
+  }
+  const { strengthId } = input
+  return { supplier, options: { model, modeId, ...(strengthId === undefined ? {} : { thinkingOptionId: strengthId }) } }
+}

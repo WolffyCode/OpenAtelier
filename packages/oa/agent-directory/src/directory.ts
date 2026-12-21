@@ -1,0 +1,522 @@
+/** One local Host maps public Session references to registered provider generations. */
+import { stat, realpath } from 'node:fs/promises'
+import { isAbsolute, normalize } from 'node:path'
+import type {
+  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust,
+  IndexFrame, IndexQuery, PromptBlock, RequestId, RewindInput, SendInput, SessionEntry, SessionRef, Capability, OperationId,
+  Reconciled, TaskId, TrustQuery,
+} from '@openatelier/agent-contracts/public'
+import type {
+  AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel,
+} from '@openatelier/agent-contracts/host'
+import { applyFrame, type Registration, present } from './bindings.ts'
+import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
+import { callProvider, failure, providerFailure, type Report } from './failures.ts'
+import { Operations } from './operations.ts'
+import { blankReport, type Roster } from './roster.ts'
+import { SharedFeed } from './subscriptions.ts'
+import { isTrusted } from './trust.ts'
+
+function validText(value: string): boolean { return !!value.trim() && !value.includes('\0') }
+function valid(value: string): boolean { return validText(value) && value.trim() === value }
+
+/** @returns Whether a block of a prompt carries something. Only text can be empty. */
+function hasContent(block: PromptBlock): boolean {
+  return block.type !== 'text' || validText(block.text)
+}
+
+function check(signal: AbortSignal): void {
+  if (signal.aborted) throw failure('cancelled')
+}
+
+/** @param agent What the agent offers now.
+ * @param input Choices of a new Session.
+ * @returns Whether every choice made is among them.
+ */
+function isOffered(agent: AgentEntry, input: CreateInput): boolean {
+  const { supplierId, modelId, strengthId, modeId } = input
+  const chosen = supplierId ?? agent.defaults.supplierId
+  const supplier = agent.suppliers.find(entry => entry.id === chosen)
+  const model = supplier?.models.find(entry => entry.id === (modelId ?? supplier.defaultModelId))
+  const hasSupplier = supplierId === undefined || supplier?.status === 'ready'
+  const hasModel = modelId === undefined || model !== undefined
+  const hasStrength = strengthId === undefined || !!model?.strengths.some(entry => entry.id === strengthId)
+  const hasMode = modeId === undefined || agent.modes.some(entry => entry.id === modeId)
+  return hasSupplier && hasModel && hasStrength && hasMode
+}
+
+/** @param cwd Directory as the user chose it.
+ * @returns Its real path, so a link cannot lend a trusted name to another directory.
+ */
+async function realDirectory(cwd: string): Promise<string> {
+  try {
+    const path = await realpath(cwd)
+    if ((await stat(path)).isDirectory()) return path
+  } catch (error) {
+    throw failure('invalid', error)
+  }
+  throw failure('invalid')
+}
+
+/** @returns Whether the Session would run on the agent's own sign-in, which other connections do not need. */
+function usesOwnAccount(agent: AgentEntry, input: CreateInput): boolean {
+  const chosen = input.supplierId ?? agent.defaults.supplierId
+  return agent.suppliers.find(entry => entry.id === chosen)?.official !== false
+}
+
+class AgentView {
+  readonly entries = new Map<AgentId, AgentReport>()
+  readonly ready = new Set<Registration>()
+  readonly feed: SharedFeed<Registration>
+
+  constructor(query: CatalogQuery, timeoutMs: number, report: Report) {
+    this.feed = new SharedFeed(timeoutMs, (registration) => {
+      for (const id of registration.provider.agentIds) {
+        this.entries.set(id, { ...blankReport(query, id), login: 'checking' })
+      }
+      this.ready.add(registration)
+      this.feed.changes.publish()
+    }, async (registration, signal, ready) => {
+      const { provider } = registration
+      for await (const frame of provider.catalog(query, signal)) {
+        if (signal.aborted) break
+        ready()
+        if (frame.kind === 'remove') {
+          if (!provider.agentIds.includes(frame.key)) throw failure('conflict')
+          this.entries.delete(frame.key)
+        } else {
+          const incoming = frame.kind === 'baseline' ? frame.entries : [frame.entry]
+          const ids = new Set<AgentId>()
+          for (const agent of incoming) {
+            if (agent.hostId !== query.hostId || !provider.agentIds.includes(agent.id) || ids.has(agent.id)) throw failure('conflict')
+            ids.add(agent.id)
+          }
+          if (frame.kind === 'baseline') {
+            for (const id of provider.agentIds) this.entries.delete(id)
+          }
+          for (const agent of incoming) this.entries.set(agent.id, agent)
+        }
+        this.ready.add(registration)
+        this.feed.changes.publish()
+      }
+    }, (registration, error) => {
+      if (error) providerFailure(error, registration.provider.key, 'catalog', report, registration.lifetime.signal)
+      const isRevoked = registration.lifetime.signal.aborted
+      for (const id of registration.provider.agentIds) {
+        const agent = this.entries.get(id) ?? blankReport(query, id)
+        if (isRevoked) this.entries.delete(id)
+        else this.entries.set(id, { ...agent, availability: 'unreachable', capabilities: [] })
+      }
+      if (isRevoked) this.ready.delete(registration)
+      else this.ready.add(registration)
+      this.feed.changes.publish()
+    })
+  }
+}
+
+/** State shared by all three Cordis services and both Host-only registration ports. */
+export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
+  private readonly registrations = new Map<ProviderKey, Registration>()
+  private readonly agents = new Map<AgentId, Registration>()
+  private readonly catalogs = new Map<string, AgentView>()
+  private readonly loaded = new Set<Registration>()
+  private readonly offline = new Set<Registration>()
+  private readonly sessions: SharedFeed<Registration>
+  private readonly lifetime = new AbortController()
+  readonly operations: Operations
+
+  constructor(private readonly store: IndexStore, private readonly roster: Roster, private readonly timeoutMs: number,
+    private readonly report: Report) {
+    const unavailable = (registration: Registration, error?: unknown): void => {
+      if (error) providerFailure(error, registration.provider.key, 'sessions', this.report, registration.lifetime.signal)
+      if (this.registrations.get(registration.provider.key) === registration) {
+        this.offline.add(registration)
+        this.loaded.add(registration)
+      }
+      this.sessions.changes.publish()
+    }
+    this.sessions = new SharedFeed(timeoutMs, unavailable, async (registration, signal, ready) => {
+      const { provider } = registration
+      this.loaded.delete(registration)
+      for await (const frame of provider.sessions(signal)) {
+        if (signal.aborted) break
+        let skipped = 0
+        await this.store.update((state) => {
+          if (!signal.aborted) skipped = applyFrame(state, provider, frame)
+        })
+        // The identifiers are the provider's data, so the diagnostic names only the provider.
+        if (skipped > 0) this.report({ provider: provider.key, operation: 'sessions', category: 'unstorable-id' })
+        if (this.registrations.get(provider.key) !== registration) break
+        ready()
+        this.loaded.add(registration)
+        this.offline.delete(registration)
+        this.sessions.changes.publish()
+      }
+    }, unavailable)
+    this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report,
+      row => this.refreshCreation(row), key => this.registrations.get(key))
+  }
+
+  private async refreshCreation(row: Snapshot['creates'][number]): Promise<void> {
+    const source = this.registrations.get(row.provider)
+    if (!source || source.provider.instance !== row.instance) return
+    const release = this.sessions.retain([source], source.lifetime.signal)
+    try {
+      if (this.loaded.has(source)) this.sessions.restart(source)
+      await this.sessions.changes.until(() => this.loaded.has(source), source.lifetime.signal)
+    } finally { release() }
+  }
+
+  register(provider: AgentProvider): () => void {
+    check(this.lifetime.signal)
+    if (!valid(provider.key) || !valid(provider.instance) || !provider.agentIds.length || provider.agentIds.some(id => !valid(id))) {
+      throw failure('invalid')
+    }
+    if (this.registrations.has(provider.key) || new Set(provider.agentIds).size !== provider.agentIds.length
+      || provider.agentIds.some(id => this.agents.has(id))) throw failure('conflict')
+    const registration = { provider, lifetime: new AbortController() }
+    this.registrations.set(provider.key, registration)
+    for (const id of provider.agentIds) this.agents.set(id, registration)
+    for (const view of this.catalogs.values()) view.feed.attach(registration)
+    this.sessions.attach(registration)
+    this.sessions.changes.publish()
+    return () => {
+      if (this.registrations.get(provider.key) !== registration) return
+      this.registrations.delete(provider.key)
+      this.loaded.delete(registration)
+      this.offline.delete(registration)
+      for (const id of provider.agentIds) this.agents.delete(id)
+      registration.lifetime.abort()
+      for (const view of this.catalogs.values()) view.feed.detach(registration)
+      this.sessions.detach(registration)
+    }
+  }
+
+  checkQuery(query: CatalogQuery): void {
+    if (query.hostId !== this.store.state.hostId) throw failure('not-found')
+    if (query.cwd !== undefined && (!isAbsolute(query.cwd) || normalize(query.cwd) !== query.cwd || !valid(query.cwd))) {
+      throw failure('invalid')
+    }
+  }
+
+  private scope(signal: AbortSignal): AbortSignal {
+    return AbortSignal.any([signal, this.lifetime.signal, AbortSignal.timeout(this.timeoutMs)])
+  }
+
+  private retainCatalog(query: CatalogQuery, signal: AbortSignal) {
+    this.checkQuery(query)
+    check(signal)
+    const key = query.cwd ?? ''
+    const view = this.catalogs.get(key) ?? new AgentView(query, this.timeoutMs, this.report)
+    this.catalogs.set(key, view)
+    const release = view.feed.retain(this.registrations.values(), signal)
+    const read = () => this.roster.entries(query, view.entries, this.embeddedAgents())
+    const close = (): void => {
+      release()
+      if (!view.feed.active && this.catalogs.get(key) === view) this.catalogs.delete(key)
+      signal.removeEventListener('abort', close)
+    }
+    signal.addEventListener('abort', close, { once: true })
+    return { view, read, close }
+  }
+
+  private embeddedAgents(): ReadonlySet<AgentId> {
+    const providers = [...this.registrations.values()].map(({ provider }) => provider)
+    return new Set(providers.filter(({ presentation }) => presentation === 'embedded').flatMap(({ agentIds }) => agentIds))
+  }
+
+  async listAgents(query: CatalogQuery, signal: AbortSignal, target?: AgentId): Promise<readonly AgentEntry[]> {
+    const scope = AbortSignal.any([signal, this.lifetime.signal])
+    const { view, read, close } = this.retainCatalog(query, scope)
+    try {
+      if (target) {
+        await view.feed.changes.until(() => {
+          const source = this.agents.get(target)
+          const entry = view.entries.get(target)
+          return !!source && view.ready.has(source) && entry?.availability !== 'loading' && entry?.login !== 'checking'
+        }, this.scope(scope))
+      } else {
+        await view.feed.changes.until(() => [...this.registrations.values()].every(source => view.ready.has(source)), scope)
+      }
+      check(scope)
+      return read()
+    } finally { close() }
+  }
+
+  async *followAgents(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame> {
+    const scope = AbortSignal.any([signal, this.lifetime.signal])
+    const { view, read, close } = this.retainCatalog(query, scope)
+    try {
+      await view.feed.changes.until(() => !this.registrations.size || !!view.ready.size, scope)
+      yield* view.feed.changes.follow(read, agent => agent.id, scope)
+    } finally { close() }
+  }
+
+  async refresh(query: CatalogQuery, signal: AbortSignal): Promise<void> {
+    check(signal)
+    const results = await Promise.allSettled([...this.registrations.values()].map(({ provider, lifetime }) => {
+      const scope = AbortSignal.any([signal, lifetime.signal])
+      return callProvider(provider.key, 'refresh', this.report, scope, () => provider.refresh(query, scope))
+    }))
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason
+    }
+  }
+
+  /** An agent that runs nothing a directory brings needs no trust there. */
+  async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
+    this.checkQuery(query)
+    const registration = this.agents.get(query.agentId)
+    if (registration && !registration.provider.inspectDirectory) return { trusted: true, runs: [], plugins: [], unreadable: [] }
+    const directory = await realDirectory(query.cwd)
+    const { trusted, runs, plugins, unreadable } = await this.ask(query, 'trust', signal, (provider, scope) =>
+      provider.inspectDirectory?.(directory, scope))
+    return { trusted: isTrusted(directory, [...this.store.state.trusted, ...trusted]), runs, plugins, unreadable }
+  }
+
+  async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {
+    this.checkQuery(query)
+    await this.operations.admit(signal, async () => {
+      const directory = await realDirectory(query.cwd)
+      await this.store.update((state) => {
+        if (!state.trusted.includes(directory)) state.trusted.push(directory)
+      })
+    })
+  }
+
+  private registration(row: Binding): Registration | undefined {
+    const current = this.registrations.get(row.native.provider)
+    if (!this.roster.offers(row.agentId) || !current || this.offline.has(current) || current.provider.instance !== row.native.instance
+      || !current.provider.agentIds.includes(row.agentId)) return undefined
+    return current
+  }
+
+  private visible(query: IndexQuery): SessionEntry[] {
+    const text = query.query?.toLowerCase() ?? ''
+    const configuring = new Set(this.store.state.creates.filter(row => row.configure && row.phase !== 'ready').map(row => row.proposedId))
+    return this.store.state.bindings
+      .filter(row => !configuring.has(row.id) && !row.removed && (!query.cwd || row.cwd === query.cwd)
+        && (!query.agentId || row.agentId === query.agentId)
+        && (query.archived === undefined || query.archived === row.archived)
+        && (row.title.toLowerCase().includes(text) || row.cwd.toLowerCase().includes(text)))
+      .sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))
+      .map(row => this.present(row))
+  }
+
+  private present(row: Binding): SessionEntry {
+    const undelivered = this.store.state.sends.find(send => send.id === row.id && send.status === 'unknown')
+    return present(row, this.store.state.hostId, {
+      online: !!this.registration(row),
+      problem: this.roster.problem(row.agentId, this.agents.has(row.agentId)),
+      undelivered: undelivered?.operationId,
+    })
+  }
+
+  async listSessions(query: IndexQuery, signal: AbortSignal): Promise<readonly SessionEntry[]> {
+    this.checkQuery(query)
+    check(signal)
+    const scope = AbortSignal.any([signal, this.lifetime.signal])
+    const release = this.sessions.retain(this.registrations.values(), scope)
+    try {
+      await this.sessions.changes.until(() => [...this.registrations.values()].every(source =>
+        this.loaded.has(source)), scope)
+      return this.visible(query)
+    } finally { release() }
+  }
+
+  async *followSessions(query: IndexQuery, signal: AbortSignal): AsyncIterable<IndexFrame> {
+    this.checkQuery(query)
+    check(signal)
+    const scope = AbortSignal.any([signal, this.lifetime.signal])
+    const release = this.sessions.retain(this.registrations.values(), scope)
+    try {
+      yield* this.sessions.changes.follow(() => this.visible(query), row => row.ref, scope)
+    } finally { release() }
+  }
+
+  private route(ref: SessionRef, action?: Capability) {
+    this.checkQuery(ref)
+    if (this.store.state.creates.some(row => row.proposedId === ref.id && row.configure && row.phase === 'bound')) {
+      throw failure('busy', undefined, 'configure')
+    }
+    const binding = this.store.state.bindings.find(row => row.id === ref.id && !row.removed)
+    if (!binding) throw failure('not-found')
+    const registration = this.registration(binding)
+    if (!registration || !binding.reachable) throw failure('offline')
+    if (action && !binding.actions.includes(action)) throw failure('unsupported')
+    return { binding, provider: registration.provider, signal: registration.lifetime.signal }
+  }
+
+  private channel(ref: SessionRef, action: Capability) {
+    const route = this.route(ref, action)
+    if (!route.provider.channel || route.provider.presentation === 'embedded') throw failure('unsupported')
+    return { ...route, channel: route.provider.channel }
+  }
+
+  async resolve(ref: SessionRef, signal: AbortSignal) {
+    this.checkQuery(ref)
+    check(signal)
+    if (this.store.state.creates.some(row => row.proposedId === ref.id && row.phase === 'reserved')) {
+      await this.sessions.changes.until(() => !this.store.state.creates.some(row =>
+        row.proposedId === ref.id && row.phase === 'reserved'), this.scope(signal))
+    }
+    const { provider } = this.route(ref)
+    return provider.presentation === 'embedded' ? 'mine' as const : 'not-mine' as const
+  }
+
+  async mutate(ref: SessionRef, command: Mutation, signal: AbortSignal): Promise<void> {
+    if (command.kind === 'rename' && !validText(command.title)) throw failure('invalid')
+    await this.operations.admit(signal, async () => {
+      const route = this.route(ref, command.kind)
+      await callProvider(route.provider.key, command.kind, this.report, route.signal, () =>
+        route.provider.mutate(route.binding.native, command, route.signal))
+    })
+  }
+
+  async create(input: CreateInput, signal: AbortSignal): Promise<SessionRef> {
+    this.checkQuery(input)
+    if (!valid(input.operationId)) throw failure('invalid')
+    return this.operations.admit(signal, () => this.operations.create(input, async () => {
+      const registration = this.agents.get(input.agentId)
+      if (!registration || !this.roster.offers(input.agentId)) throw failure('not-found')
+      const query = { hostId: input.hostId, cwd: input.cwd }
+      const entries = await this.listAgents(query, registration.lifetime.signal, input.agentId)
+      const agent = entries.find(entry => entry.id === input.agentId)
+      if (!agent || agent.availability !== 'ready') throw failure('offline')
+      if (agent.login === 'required' && usesOwnAccount(agent, input)) throw failure('login-required')
+      if (!agent.capabilities.includes('create')) throw failure('unsupported')
+      if (!isOffered(agent, input)) throw failure('invalid')
+      // Resolved by the directory once it manages plugins, servers and earlier conversations.
+      if (input.pluginIds?.length || input.mcpServerIds?.length || input.origin) throw failure('unsupported')
+      // The Session starts in the very directory the trust was checked for, wherever a link points by then.
+      const cwd = await realDirectory(input.cwd)
+      const { trusted } = await this.trust({ ...query, cwd, agentId: input.agentId }, registration.lifetime.signal)
+      if (!trusted) throw failure('untrusted')
+      return { provider: registration.provider, signal: registration.lifetime.signal, cwd }
+    }))
+  }
+
+  async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {
+    this.checkQuery(ref)
+    if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
+    return this.operations.admit(signal, () => this.operations.send(ref, input, () => this.channel(ref, 'send')))
+  }
+
+  async *follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
+    const frames = this.read(ref, 'follow', signal, (channel, native, scope) => channel.follow(native, from, scope))
+    for await (const frame of frames) {
+      const rows = frame.kind === 'baseline' ? frame.page.rows : []
+      if (frame.kind === 'upsert') await this.confirm(ref, frame.row)
+      for (const row of rows) await this.confirm(ref, row)
+      yield frame
+    }
+  }
+
+  followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
+    return this.read(ref, 'follow-task', signal, (channel, native, scope) => channel.followTask?.(native, taskId, from, scope))
+  }
+
+  /** A stream about one Session, ended by the reader or by the provider's registration.
+   * @param ref Session to read.
+   * @param action Capability the Session must report.
+   * @param signal Ends the stream.
+   * @param open Starts the provider's stream, or gives nothing when it has none.
+   * @yields What the provider sends.
+   */
+  async *read<T>(ref: SessionRef, action: Capability, signal: AbortSignal,
+    open: (channel: SessionChannel, native: NativeRef, scope: AbortSignal) => AsyncIterable<T> | undefined): AsyncIterable<T> {
+    check(signal)
+    const route = this.channel(ref, action)
+    const scope = AbortSignal.any([signal, route.signal])
+    try {
+      const frames = open(route.channel, route.binding.native, scope)
+      if (!frames) throw failure('unsupported')
+      for await (const frame of frames) {
+        if (scope.aborted) break
+        yield frame
+      }
+    } catch (error) {
+      if (!scope.aborted) throw providerFailure(error, route.provider.key, action, this.report, scope)
+    }
+    if (route.signal.aborted && !signal.aborted) throw failure('offline')
+  }
+
+  private async confirm(ref: SessionRef, row: import('@openatelier/agent-contracts/public').Row) {
+    const { item } = row
+    if (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk') {
+      await this.operations.confirm(ref.id, item.update.messageId, 'accepted')
+    }
+  }
+
+  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void> {
+    if (!valid(requestId)) throw failure('invalid')
+    await this.operations.admit(signal, async () => {
+      const route = this.channel(ref, 'respond')
+      await callProvider(route.provider.key, 'respond', this.report, route.signal, () =>
+        route.channel.respond(route.binding.native, requestId, answer, route.signal))
+    })
+  }
+
+  async reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled> {
+    this.checkQuery(ref)
+    const send = this.operations.sent(ref.id, operationId)
+    if (!send) throw failure('not-found')
+    if (send.status !== 'unknown') return send.status === 'accepted' ? 'accepted' : 'not-delivered'
+    const outcome = await this.act(ref, 'reconcile', signal, (channel, native, scope) => channel.reconcile?.(native, send.messageId, scope))
+    if (outcome === 'accepted') await this.operations.confirm(ref.id, send.messageId, 'accepted')
+    if (outcome === 'not-delivered') await this.operations.forget(ref.id, send.messageId)
+    this.sessions.changes.publish()
+    return outcome
+  }
+
+  async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
+    await this.act(ref, 'cancel', signal, (channel, native, scope) => channel.cancel(native, scope))
+  }
+
+  /** One action on an open Session. The Session must offer it, and the provider must have the method behind it.
+   * @param ref Session to act on.
+   * @param action Capability the Session must report.
+   * @param signal Ends the caller's wait, not an accepted write.
+   * @param call Starts the provider's method, or gives nothing when it has none.
+   * @returns What the provider answered.
+   */
+  async act<T>(ref: SessionRef, action: Capability, signal: AbortSignal,
+    call: (channel: SessionChannel, native: NativeRef, scope: AbortSignal) => Promise<T> | undefined): Promise<T> {
+    return this.operations.admit(signal, async () => {
+      const route = this.channel(ref, action)
+      return callProvider(route.provider.key, action, this.report, route.signal, () =>
+        call(route.channel, route.binding.native, route.signal) ?? Promise.reject(failure('unsupported')))
+    })
+  }
+
+  async rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void> {
+    if (input.scope === 'both') this.channel(ref, 'rewind-files')
+    const action = input.scope === 'files' ? 'rewind-files' : 'rewind-conversation'
+    await this.act(ref, action, signal, (channel, native, scope) => channel.rewind?.(native, input, scope))
+  }
+
+  /** A read of one agent's own lists. A provider without the method has nothing to offer.
+   * @param query Host, directory and agent asked about.
+   * @param operation Name for the Host's diagnostics.
+   * @param signal Caller cancellation.
+   * @param call Starts the provider's method, or gives nothing when it has none.
+   * @returns What the provider answered.
+   */
+  async ask<T>(query: CatalogQuery & { readonly agentId: AgentId }, operation: string, signal: AbortSignal,
+    call: (provider: AgentProvider, scope: AbortSignal) => Promise<T> | undefined): Promise<T> {
+    this.checkQuery(query)
+    check(signal)
+    const registration = this.agents.get(query.agentId)
+    if (!registration || !this.roster.offers(query.agentId)) throw failure('not-found')
+    const scope = AbortSignal.any([this.scope(signal), registration.lifetime.signal])
+    return callProvider(registration.provider.key, operation, this.report, scope, () =>
+      call(registration.provider, scope) ?? Promise.reject(failure('unsupported')))
+  }
+
+  async close(): Promise<void> {
+    this.lifetime.abort()
+    await this.operations.stop()
+    for (const { lifetime } of this.registrations.values()) lifetime.abort()
+    await this.store.close()
+  }
+}

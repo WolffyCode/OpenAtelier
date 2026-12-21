@@ -45,7 +45,9 @@ function workspaceFile(overrides: Readonly<Record<string, string>> = {}): string
   const coreBuildKey = coreBuildSpec === undefined
     ? CORE_BUILD_PACKAGE
     : `${CORE_BUILD_PACKAGE}@${coreBuildSpec.replace('file:./', 'file:')}`
-  return `packages:\n  - .\n\n${overrideSection}${WORKSPACE_SETTINGS}allowBuilds:\n  node-pty: true\n  koffi: true\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n`
+  // Paseo's esbuild and msgpackr-extract only verify prebuilt platform packages: the private daemon runs with plugins
+  // off and without its bundled plugins, and msgpackr falls back to JavaScript, so neither script runs.
+  return `packages:\n  - .\n\n${overrideSection}${WORKSPACE_SETTINGS}allowBuilds:\n  node-pty: true\n  koffi: true\n  fs-ext: true\n  ${JSON.stringify(coreBuildKey)}: true\n  '@google/genai': false\n  protobufjs: false\n  node-addon-require-builtin: false\n  esbuild: false\n  msgpackr-extract: false\n`
 }
 
 function migrateProfileSettings(projectDir: string): void {
@@ -130,8 +132,15 @@ export class DesktopProjectManager {
   }
 }
 
-/** Create build-only project metadata for materializing the signed runtime. */
-export function createRuntimeProjectMetadata(projectDir: string, release: DesktopRelease): void {
+/**
+ * Create build-only project metadata for materializing the signed runtime.
+ * @param projectDir - Build directory holding the verified package set.
+ * @param release - Release identity of the package set.
+ * @param removals - Optional packages the runtime install leaves out, as `parent@version>child: '-'` overrides.
+ */
+export function createRuntimeProjectMetadata(
+  projectDir: string, release: DesktopRelease, removals: Readonly<Record<string, string>> = {},
+): void {
   mkdirSync(projectDir, { recursive: true, mode: 0o700 })
   const packageSet = verifyDesktopCorePackageSet(projectDir, release.version)
   const manifest = {
@@ -144,7 +153,7 @@ export function createRuntimeProjectMetadata(projectDir: string, release: Deskto
   writeJson(join(projectDir, 'package.json'), manifest)
   writeFileSync(
     join(projectDir, 'pnpm-workspace.yaml'),
-    workspaceFile(desktopCorePackageOverrides(packageSet)),
+    workspaceFile({ ...desktopCorePackageOverrides(packageSet), ...removals }),
     { mode: 0o600 },
   )
 }

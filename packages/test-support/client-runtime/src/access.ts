@@ -63,6 +63,9 @@ export class StaticRemoteAccess extends Service implements ClientRemoteAccess {
   whenResourceAccess(_kind: TypertResourceKind, _id: string, action: RemoteEndpoint, callback: () => AccessEffect): () => void {
     return this.whenAccess(action, callback)
   }
+
+  // The answers are fixed, whoever owns the resource.
+  grant(): () => void { return () => {} }
 }
 
 /** The plugin shape {@link staticAccessPlugin} returns. */

@@ -33,6 +33,7 @@ import { desktopArtifactOutput, desktopTargetBuildPaths, resolveDesktopBuildTarg
 import { installWindowsDirectoryInstaller } from './windows-directory-installer.mjs'
 import { preserveWindowsRuntimeSignature, signWindowsCode } from './windows-runtime-signature.mjs'
 import { prepareWindowsAsarUnpack, verifyWindowsAsarUnpack } from './windows-asar-unpack.mjs'
+import { placeDaemonCompiler } from './daemon-compiler.mjs'
 import { recordPackagingEvent } from './packaging-run.mjs'
 import {
   resolveMacOSAppUpdateFeed,
@@ -226,6 +227,7 @@ export function createElectronBuilderConfig(
           context.packager.appInfo.updaterCacheDirName)
       }
       await verifyDesktopRuntime(buildPaths.dsh, dshVersion, { platform: resolvedPlatform, arch: resolvedArch })
+      await placeDaemonCompiler(buildPaths.dsh, resourcesDir, { platform: resolvedPlatform, arch: resolvedArch })
       // Unsigned Windows builds skip electron-builder's afterSign hook.
       if (packagesWindows && unsigned) await verifyWindowsAsarUnpack(buildPaths.dsh, resourcesDir, windowsCode)
     },

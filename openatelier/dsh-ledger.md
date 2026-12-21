@@ -69,6 +69,17 @@
 | 0307-D2 | `packages/session/session-telemetry-otel/tsconfig.json` | 内置发送路径读取启动快照 |
 | 0307-D2 | `packages/util/launch-environment/src/index.ts` | 内置发送路径读取启动快照 |
 | 0307-D2 | `packages/util/launch-environment/tests/launch-environment.spec.ts` | 内置发送路径读取启动快照 |
+| 0311-D27 | `packages/util/atomic-write/src/index.ts` | 锁可以选记持有者的启动时间，PID 被别的进程占用时也能接管；不选的调用方不变 |
+| 0311-D27 | `packages/util/atomic-write/tests/atomic-write.spec.ts` | 上一条的用例 |
+| 0311-D27 | `packages/util/atomic-write/README.md` | 写明上一条的用法 |
+| 0311-D27 | `packages/util/atomic-write/README.zh.md` | 写明上一条的用法 |
+| 0311-D27 | `packages/util/atomic-write/README.i18n.yaml` | 中英说明的配对记录 |
+| 0311-D28 | `packages/workspace/workspace/src/index.ts` | 插件入口只留加载器要读的导出，可中断活动登记表改从子路径取，入口只导出它的类型 |
+| 0311-D28 | `packages/workspace/workspace/package.json` | 加 `./interruptible-activity` 子路径 |
+| 0311-D28 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 改从子路径取登记表 |
+| 0311-D28 | `apps/desktop/tests/host-update-tasks.spec.ts` | 改从子路径取登记表 |
+| 0311-D28 | `tsconfig.base.json` | 登记上面那个子路径和 `@openatelier/paseo-runtime/supplier-names` 的源码路径 |
+| 0311-D28 | `tsconfig.host.json` | 私有守护进程编译的那份插件源码放进 Host 编译面，类型和弃用检查才看得到它 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 产品文案、欢迎页及账号能力开关 |
@@ -143,6 +154,31 @@
 | 0309-D9 | `packages/client/ui-settings-general/tests/components.client.spec.tsx` | 验证设置的产品版本与内核版本可以不同 |
 | 0309-D9 | `packages/client/ui-sidebar/src/client/SidebarRoot.tsx` | 本地构建徽标使用产品版本并保留提交后缀 |
 | 0309-D9 | `packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx` | 验证徽标的版本选择和提交后缀 |
+| 0311-D1 | `packages/workspace/workspace/src/types.ts` | 声明活动登记和停止结果，撤销句柄可接收本代销毁确认 |
+| 0311-D1 | `packages/workspace/workspace/src/interruptible-activity.ts` | 按登记代次冻结和逆序停止，拒绝逾期确认，撤销后解冻失败须由所有者确认销毁 |
+| 0311-D21 | `packages/workspace/workspace/src/interruptible-activity.ts` | 内置错误按错误类型规则写明理由 |
+| 0311-D1 | `packages/workspace/workspace/src/index.ts` | 工作区注册表提供活动登记表并导出类型 |
+| 0311-D1 | `packages/workspace/workspace/tests/interruptible-activity.spec.ts` | 验证登记变化、逆序停止、截止、解冻重试和销毁确认的代次隔离 |
+| 0311-D1 | `packages/workspace/workspace/README.md` | 说明活动登记、复查、解冻重试、销毁确认和关停截止 |
+| 0311-D1 | `packages/workspace/workspace/README.zh.md` | 说明活动登记、复查、解冻重试、销毁确认和关停截止 |
+| 0311-D1 | `packages/workspace/workspace/README.i18n.yaml` | 同步登记和销毁责任移交的双语记录 |
+| 0311-D1 | `apps/desktop-host/src/update-tasks.ts` | 按时限冻结复查，拒绝忙、未知或失效的锁，解锁失败后仅在全部恢复或确认销毁时恢复准入 |
+| 0311-D21 | `apps/desktop-host/src/update-tasks.ts` | 内置错误按错误类型规则写明理由 |
+| 0311-D1 | `apps/desktop-host/src/quit-inspection.ts` | 限时检查可打断活动，同一份会话清单核对提醒 |
+| 0311-D21 | `apps/desktop-host/src/quit-inspection.ts` | 内置错误按错误类型规则写明理由 |
+| 0311-D1 | `apps/desktop-host/src/authentication.ts` | 显式关停按锁状态决定更新或退出，只有认证终止或断连才触发销毁 |
+| 0311-D1 | `apps/desktop-host/src/index.ts` | 经认证通道统一分派关停原因，校验更新动作并拒绝未停净更新的确认 |
+| 0311-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 验证退出检查计入忙和未知的活动，限制无应答请求的生命周期 |
+| 0311-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 验证认证与关停顺序、锁代次、解冻重试和撤销来源销毁后重新加锁 |
+| 0311-D1 | `apps/desktop/tests/fixtures/host-update-qualification.mjs` | 适配更新准入的新接口 |
+| 0311-D4 | `packages/typert/generator/src/cordis-catalog.ts` | 目录按每个服务和事件的声明来源选取类型，区分跨编译面引用、命名空间与泛型形参，歧义标记未解析，逐项登记同名引用的来源或排除决定，输出遵守箭头函数的参数括号规则 |
+| 0311-D4 | `packages/typert/generator/tests/cordis-catalog-runtime-types.spec.ts` | 覆盖同名来源、文本误收、跨编译面、歧义、声明与方法的泛型形参和命名空间成员 |
+| 0311-D4 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 实查 sessions 与 uiWorkspace 的队列消息类型来自 DSH LLM |
+| 0311-D4 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 客户端目录生成物，@deepseek-ai/dsh-llm / MessageId → sessions、uiWorkspace。@deepseek-ai/dsh-llm / TextBlock → sessions、uiWorkspace，补全 ConnectionHandle、ConnectionInteractions、Session 的来源 |
+| 0311-D4 | `scripts/slot-walk.ts` | 沿插槽所有者的导入和转导出找同名字段类型，区分值声明和类型声明，导入别名按声明原名登记 |
+| 0311-D4 | `scripts/gen-client-catalog.ts` | 在插槽引用列表中保留来源可确定的同名类型 |
+| 0311-D4 | `scripts/slot-walk.spec.ts` | 验证两包同名、转导出、同名函数、形参遮蔽、别名、索引外声明和可见来源冲突 |
+| 0311-D4 | `scripts/gen-client-catalog.spec.ts` | 核对聊天助手与用户操作插槽均引用 MessageId |
 | 0310-D1 | `packages/account/deepseek-chat-import/package.json` | 依赖 ui-session（会话界面登记） |
 | 0310-D1 | `packages/account/deepseek-chat-import/src/client/ImportSessions.tsx` | 默认工作区改读命令对象 |
 | 0310-D1 | `packages/account/deepseek-chat-import/src/client/mount.ts` | 注入 uiSession，给导入对话框命令对象 |
@@ -850,6 +886,7 @@
 | 0316-D823 | `packages/core/session/src/types.ts` | 会话纯函数入口定义归属路径深度上限和最近归档祖先判定，不加载服务 |
 | 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记脱离接口、detachedRecord 返回值与工作区文档的类型链接 |
 | 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
+| 0311-D24 | `packages/workspace/workspace/src/index.ts` | 脱离子会话时用一个状态对象记下是否已提交，原来的写法过不了类型 lint |
 | 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
 | 0316-D828 | `packages/api/workspace-controller/src/client/model.ts` | 补全客户端解除归属方法的导出说明 |
 | 0316-D905 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
@@ -1132,9 +1169,11 @@
 | 0307-D6 | `apps/desktop/scripts/package-target.ts` | 在品牌包存在后打入桌面 Host 的私有插件 |
 | 0307-VI | `apps/desktop/scripts/smoke-channel.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0307-VI | `apps/desktop/scripts/smoke-network.mjs` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0311-D25 | `apps/desktop/scripts/smoke-network.mjs` | 断网守卫放行本机套接字文件，私有守护进程走它 |
 | 0307-VI | `apps/desktop/scripts/smoke-runtime.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0307-VI | `apps/desktop/src/host-process.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0307-VI | `apps/desktop/tests/smoke-network.spec.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
+| 0311-D25 | `apps/desktop/tests/smoke-network.spec.ts` | 断网守卫放行本机套接字文件的用例 |
 | 0307-VI | `apps/desktop/tests/smoke-runtime.spec.ts` | 逐个核验打包 Host 的隔离环境、网络自检与退出记录 |
 | 0308-C1 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 无凭据发送时按错误码显示行内提示，保留错误码 |
 | 0308-C1 | `packages/client/ui-chat/src/client/locale.ts` | 八种语言说明如何在设置中配置提供商或选择已有模型 |
@@ -1142,6 +1181,7 @@
 | 0309-C1 | `apps/desktop/scripts/package-target.ts` | 用身份包的产品版本生成构建号、产物名和完成记录，仍检查 DSH 清单一致性 |
 | 0309-C1 | `apps/desktop/scripts/desktop-build-version.mjs` | 说明产品版本和运行时版本的来源 |
 | 0309-C1 | `apps/desktop/scripts/electron-builder-config.mjs` | ASAR 和 macOS 应用使用产品构建号，运行时校验仍用 DSH 版本 |
+| 0311-D26 | `apps/desktop/scripts/electron-builder-config.mjs` | 打包后把私有守护进程要用的 esbuild 放到归档外、它会去找的位置 |
 | 0309-C1 | `apps/desktop/electron-builder.config.d.mts` | 声明 ASAR 和 macOS 版本字段 |
 | 0309-C1 | `apps/desktop/scripts/local-client-branding.ts` | 从产品身份和构建号生成本地客户端展示版本 |
 | 0309-C1 | `apps/desktop/scripts/development-app.ts` | 开发包两处版本使用产品版本，升版后重建开发壳 |
@@ -1156,10 +1196,128 @@
 | 0309-C1 | `apps/desktop/tests/oa-identity.spec.ts` | 验证成品和开发启动对应用版本的选择 |
 | 0309-C1 | `apps/desktop/tests/pack-local-packages.spec.ts` | 本地构建记录夹具包含产品版本 |
 | 0309-C1 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 对照验证产品号、测试构建号和内核运行时版本 |
+| 0311-D26 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 打包钩子的用例避开放 esbuild 这一步 |
+| 0311-D26 | `apps/desktop/tests/windows-asar-unpack.spec.ts` | 打包钩子的用例避开放 esbuild 这一步 |
 | 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
 | 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
+| 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
+| 0311-D22 | `pnpm-workspace.yaml` | 私有守护进程换到 Paseo 0.22.2，六个包按确切版本放行 |
+| 0311-D3 | `tsconfig.base.json` | 登记协议的公共、Host 子路径、四个 Host 包源码入口与目录远程游标请求类型 |
+| 0311-D20 | `tsconfig.base.json` | 登记协议的 agent 插件、MCP 和全局说明子路径 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源的登记，按会话归属把调用分给来源或 Host |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/service.ts` | 提供 ctx.sessionSources，来源的行进会话目录 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/manager.ts` | 收下来源给的一行 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/remotes.ts` | 会话对象用到的调用单列成一个类型 |
+| 0311-D80 | `packages/api/session-controller/src/client/index.ts` | 导出来源类型，声明 ctx.sessionSources |
+| 0311-D80 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 核对来源会话的列表、打开、调用分派和撤掉 |
+| 0311-D80 | `packages/api/session-controller/README.md` | 说明会话来源 |
+| 0311-D80 | `packages/api/session-controller/README.zh.md` | 说明会话来源 |
+| 0311-D80 | `packages/api/session-controller/README.i18n.yaml` | 同步会话来源说明的翻译记录 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/contract/composer-senders.ts` | 定下输入框消息交给别的归属方的契约 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/input/senders.ts` | 按会话登记替代的发送方 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/input/hub.ts` | 普通消息先交给登记的发送方 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/service.ts` | 提供 ctx.conversation.senders |
+| 0311-D81 | `packages/client/ui-conversation/src/client/index.ts` | 导出发送方类型 |
+| 0311-D81 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 矮卡片可以给出输入区文字的可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 核对消息转交、拒收留草稿和撤掉后恢复 |
+| 0311-D81 | `packages/client/ui-conversation/README.md` | 说明发送方和可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/README.zh.md` | 说明发送方和可用高度 |
+| 0311-D81 | `packages/client/ui-conversation/README.i18n.yaml` | 同步发送方说明的翻译记录 |
+| 0311-D82 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可带命令、说明和只能拒绝，定下 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/src/client/index.ts` | 提供 ctx.approvalRequests，与 Agent 的批准共用一套呈现 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 把请求自带的命令和说明交给卡片 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画请求自带的命令，只能拒绝时去掉允许 |
+| 0311-D82 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 长命令自己滚动，长路径换行 |
+| 0311-D82 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对别的来源的批准、撤回、命令原文和只能拒绝 |
+| 0311-D82 | `packages/client/ui-approval/README.md` | 说明 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/README.zh.md` | 说明 ctx.approvalRequests |
+| 0311-D82 | `packages/client/ui-approval/README.i18n.yaml` | 同步批准请求说明的翻译记录 |
+| 0311-D83 | `packages/client/ui-user-questions/src/client/index.ts` | 提供 ctx.questionRequests，别的来源也用同一个提问面板 |
+| 0311-D83 | `packages/client/ui-user-questions/tests/browser-plugin.client.spec.ts` | 核对别的来源提问的回答、放弃和撤回 |
+| 0311-D83 | `packages/client/ui-user-questions/README.md` | 说明 ctx.questionRequests |
+| 0311-D83 | `packages/client/ui-user-questions/README.zh.md` | 说明 ctx.questionRequests |
+| 0311-D83 | `packages/client/ui-user-questions/README.i18n.yaml` | 同步提问请求说明的翻译记录 |
+| 0311-D84 | `packages/api/remote-access/src/client/state.ts` | Host 不持有的资源由归属方回答能做什么 |
+| 0311-D84 | `packages/api/remote-access/src/client/mount.ts` | 提供 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/tests/client-access.client.spec.ts` | 核对归属方的回答、更新和撤掉 |
+| 0311-D84 | `packages/api/remote-access/README.md` | 说明 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/README.zh.md` | 说明 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/README.i18n.yaml` | 同步访问回答说明的翻译记录 |
+| 0311-D84 | `packages/test-support/client-runtime/src/access.ts` | 测试用的访问服务补上 grant |
+| 0311-D85 | `packages/client/ui-approval/src/client/index.ts` | 撤回批准卡时用内置错误的理由 |
+| 0311-D85 | `packages/api/session-controller/src/client/sessions/sources.ts` | 补上取全部来源行的说明 |
+| 0311-D85 | `scripts/gen-cordis-catalog.ts` | 登记四个客户端服务的文档归属 |
+| 0311-D86 | `scripts/verify-package-readme-model-experience.ts` | 登记本地 CLI 对话包的模型体验 |
+| 0311-D86 | `tsconfig.base.json` | 登记本地 CLI 对话包的源码入口 |
+| 0311-D86 | `tsconfig.client.json` | 把本地 CLI 对话包纳入客户端编译 |
+| 0311-D86 | `apps/desktop/scripts/prepare-package-set.ts` | 本地 CLI 对话包随桌面打包 |
+| 0311-D86 | `apps/desktop-host/package.json` | 桌面宿主依赖本地 CLI 对话包 |
+| 0311-D87 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可以给允许按钮起名 |
+| 0311-D87 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对允许按钮用请求给的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.md` | 说明允许按钮的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.zh.md` | 说明允许按钮的名字 |
+| 0311-D87 | `packages/client/ui-approval/README.i18n.yaml` | 说明允许按钮的名字 |
+| 0311-D88 | `packages/api/session-controller/src/client/sessions/sources.ts` | 来源会话自己给出斜杠命令清单 |
+| 0311-D88 | `packages/api/session-controller/src/client/sessions/service.ts` | 提供 ctx.sessionSources.commandsOf |
+| 0311-D88 | `packages/api/session-controller/src/client/index.ts` | 导出来源的命令类型 |
+| 0311-D88 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 来源会话的命令替身补上清单和执行结果 |
+| 0311-D88 | `packages/api/session-controller/README.md` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/api/session-controller/README.zh.md` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/api/session-controller/README.i18n.yaml` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/client/ui-commands/src/client/service.ts` | 命令清单和执行走会话所属的来源 |
+| 0311-D88 | `packages/client/ui-commands/src/client/index.ts` | 依赖会话来源服务 |
+| 0311-D88 | `packages/client/ui-commands/tests/service.client.spec.ts` | 核对来源会话问自己的来源，不认识的命令当消息 |
+| 0311-D88 | `packages/client/ui-commands/tests/browser-plugin.client.spec.ts` | 补上会话来源服务的替身 |
+| 0311-D89 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可以单独给出目录 |
+| 0311-D89 | `packages/client/ui-approval/src/client/index.ts` | 导出批准卡的目录类型 |
+| 0311-D89 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 目录单独一行，省略中间，指着看全 |
+| 0311-D89 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 命令让出高度自己滚，矮卡里决定所需的内容不滚动就能看到 |
+| 0311-D89 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对目录行的全文和最后一段 |
+| 0311-D89 | `packages/client/ui-approval/README.md` | 说明批准卡的目录行 |
+| 0311-D89 | `packages/client/ui-approval/README.zh.md` | 说明批准卡的目录行 |
+| 0311-D89 | `packages/client/ui-approval/README.i18n.yaml` | 说明批准卡的目录行 |
+| 0311-D90 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 标出只介绍命令的标题 |
+| 0311-D90 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮卡按标记收起标题，过样式选择器规则 |
+| 0311-D92 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 加 compact：只画改动的行，单个文件不重复路径 |
+| 0311-D92 | `packages/client/ui-primitives/src/client/DiffBlock.module.css` | compact 的边距 |
+| 0311-D92 | `packages/client/ui-primitives/tests/diff-block.client.spec.tsx` | 核对 compact 画什么 |
+| 0311-D92 | `packages/client/ui-primitives/README.md` | 说明 compact |
+| 0311-D92 | `packages/client/ui-primitives/README.zh.md` | 说明 compact |
+| 0311-D92 | `packages/client/ui-primitives/README.i18n.yaml` | 同步 compact 说明的翻译记录 |
+| 0311-D93 | `packages/client/ui-approval/src/client/contract/slots.ts` | 目录改叫 location（文件或目录），批准请求可带文件改动 changes |
+| 0311-D93 | `packages/client/ui-approval/src/client/index.ts` | 导出改名后的类型 |
+| 0311-D93 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画要写的内容，自己滚动 |
+| 0311-D93 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 改动内容让位滚动，矮卡里也看得到 |
+| 0311-D93 | `packages/client/ui-approval/src/client/locales.ts` | 展开和收起改动的八种语言文案 |
+| 0311-D93 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对改动内容和文件名都在卡里 |
+| 0311-D93 | `packages/client/ui-approval/README.md` | 说明 location 和 changes |
+| 0311-D93 | `packages/client/ui-approval/README.zh.md` | 说明 location 和 changes |
+| 0311-D93 | `packages/client/ui-approval/README.i18n.yaml` | 同步 location 和 changes 说明的翻译记录 |
+| 0311-D94 | `packages/api/session-controller/src/types.ts` | 会话来源拒绝调用的错误码 session/source-refused |
+| 0311-D94 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 来源写给用户的话原样显示，不带错误码 |
+| 0311-D94 | `packages/api/session-controller/README.md` | 说明 session/source-refused |
+| 0311-D94 | `packages/api/session-controller/README.zh.md` | 说明 session/source-refused |
+| 0311-D94 | `packages/api/session-controller/README.i18n.yaml` | 同步 session/source-refused 说明的翻译记录 |
+| 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
+| 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
+| 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
+| 0311-D3 | `scripts/gen-cordis-catalog.ts` | 为目录的七个私有服务登记文档归属，公开服务目录保持原边界 |
+| 0311-D3 | `scripts/gen-cordis-catalog-partition.spec.ts` | 逐项检查七个私有服务的说明和漏登报错 |
+| 0311-D3 | `apps/desktop/scripts/runtime-overrides.ts` | 从源码工作区取出按父包精确版本删除的可选包（Paseo 带来的 Claude SDK 0.3.326 八个原生平台包），并核运行时锁里没有它们 |
+| 0311-D3 | `apps/desktop/tests/runtime-overrides.spec.ts` | 验证只取精确父版本的删除项、不带版本改写，锁里还解析被删的包时拒绝 |
+| 0311-D3 | `apps/desktop/src/project-manager.ts` | 运行时工作区配置带上构建传入的可选包删除项，Paseo 带来的 esbuild、msgpackr-extract 安装脚本不放行 |
+| 0311-D3 | `apps/desktop/scripts/prepare-dsh.ts` | 构建运行时时传入源码工作区的删除项，生成锁后核对 |
+| 0311-D2 | `apps/desktop/scripts/runtime-file-policy.ts` | 桌面运行时不带 Paseo 随包插件（其中有的会读本机凭据、连厂商服务），私有守护进程不靠它们也能启动；不拷应用归档不收的 .gitkeep 占位文件 |
+| 0311-D2 | `apps/desktop/tests/runtime-file-policy.spec.ts` | 验证只去掉 Paseo server 的随包插件目录，server 其余文件和别的包同名目录都保留；.gitkeep 不拷 |
+| 0311-D2 | `apps/desktop-host/package.json` | 桌面宿主依赖 0311 的四个 Host 插件及运行时要用的 agent-contracts、identity，随包但默认不启用 |
+| 0311-D2 | `apps/desktop/scripts/prepare-package-set.ts` | 私有包清单加上 0311 的六个包，逐个核在生产闭包里 |
+| 0311-D2 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具直接用私有包清单，不再抄一份 |
+| 0311-D2 | `scripts/gen-third-party-notices.ts` | 把单个运行时包的许可判定（宽松许可、项目方授权、LibreOffice Kit 的 MPL-2.0）导出成 isAcceptedRuntimeLicense，供成品闭包逐包复用，原断言改用它 |
+| 0311-D2 | `scripts/gen-third-party-notices.spec.ts` | 验证单包判定与断言用同一套政策 |
+| 0311-D2 | `THIRD_PARTY_NOTICES.md` | 重生成：paseo-runtime 运行时依赖的 @getpaseo/client、protocol、server 三个 Apache-2.0 包补进第三方声明 |
 | 0310-D7 | `tsconfig.base.json` | agent-contracts 和画布七个包按导出子路径加编译路径 |
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
+| 0311-D23 | `tsconfig.host.json` | Claude 模块进 Host 编译 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
 | 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 和画布七个包说明的模型体验 |
 | 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布、对话组件和主机是浏览器服务，逐键登记客户端 README 归属 |
@@ -1194,6 +1352,7 @@
 | 0313-D202 | `tsconfig.base.json` | 加通知插件根入口 `@openatelier/notices` 的源码路径：开发时宿主（CLI、整窗用例）按它找到插件（E6） |
 | 0313-D208 | `tsconfig.base.json` | 加通知插件 `@openatelier/notices/client` 子路径的源码路径（官方包清单的产品用途检查要它能解析到源码，E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
+| 0311-D29 | `THIRD_PARTY_NOTICES.md` | 开发依赖清单加 `@getpaseo/plugin` |
 | 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
 | 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
 | 0313-D48 | `packages/client/ui-workspace/README.md` | 说明分叉会话网页上用 ⌥⇧⌘F |
@@ -1228,8 +1387,16 @@
 | 0310-D7 | `docs/subsystems/storage.zh.md` | 生成画布存储服务的中文页目录，写入按 Host 当时的记录结算、回执带提交版本 |
 | 0310-D6 | `.jscpd.json` | 忽略已拷入外框的主题投放原文件 |
 | 0310-D7 | `apps/desktop-host/package.json` | 桌面宿主依赖七个画布插件 |
+| 0311-D23 | `apps/desktop-host/package.json` | 桌面宿主依赖 Claude 模块 |
 | 0310-D7 | `apps/desktop/scripts/package-target.ts` | 按同一清单逐个准备品牌和七个画布插件 |
 | 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
+| 0311-D23 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加 Claude 模块 |
+| 0311-D26 | `apps/desktop/scripts/daemon-compiler.mjs` | 新增：给私有守护进程放 esbuild，它在归档里起不来 |
+| 0311-D26 | `apps/desktop/scripts/daemon-compiler.d.mts` | 新增：上面这个脚本的类型 |
+| 0311-D26 | `apps/desktop/scripts/smoke-daemon.ts` | 新增：用打好的包起停一次私有守护进程 |
+| 0311-D26 | `apps/desktop/tests/smoke-daemon.spec.ts` | 新增：起不来时打包失败，并把守护进程的日志打出来 |
+| 0311-D26 | `apps/desktop/scripts/smoke-packaged-runtime.ts` | 打包后固定跑一次私有守护进程的冒烟，失败就算打包失败 |
+| 0311-D26 | `apps/desktop/tests/daemon-compiler.spec.ts` | 新增：放的是守护进程自己那一版，位置对、能执行，缺了就打包失败 |
 | 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
 | 0313-D57 | `packages/client/ui-action-cards/src/client/SettingsRow.tsx` | 去掉 `delayMs={300}`：悬停改统一 0.5 秒；它是点开钉住的说明，点击照样马上出 |
 | 0313-D57 | `packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx` | 去掉 `delayMs={400}`（截断描述的全文）：悬停改统一 0.5 秒 |
@@ -1435,8 +1602,10 @@
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 删分栏、全屏、收起键帽的两条 |
 | 0313-D167 | `scripts/gen-cordis-catalog.ts` | 通知包的 `ctx.notices`、`ctx.noticeCenter` 是浏览器服务，登记由通知包 README 承担文档 |
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
+| 0311-D23 | `scripts/verify-package-readme-model-experience.ts` | 登记 Claude 模块说明的模型体验 |
 | 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
 | 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
+| 0311-D23 | `tsconfig.base.json` | 登记 `@openatelier/agent-claude` |
 | 0313-D261 | `apps/desktop/src/backend-revival.ts` | 新增：后台退出或起不来不弹框，写诊断报告，一秒后重新拉起；两分钟里第 3 次退出就不再拉，窗口照 S16 四说连不上后台（S16 三） |
 | 0313-D261 | `apps/desktop/src/main.ts` | 后台状态变 error 交给重拉，不进原生恢复框；重拉沿用上次就绪的端口，被别的程序占了才换空闲端口并重新加载页面；刚打开起不来先把窗口（等待页）显示出来，boot IPC 等到后台下一次就绪；装更新失败后拉回后台又失败也照此重拉 |
 | 0313-D261 | `apps/desktop/src/host-process.ts` | 宿主进程选项加 `port`，有就给后台传 `--port` |
@@ -1546,6 +1715,24 @@
 | 0307-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有品牌插件清单 |
 | 0307-D6 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 桌面组合检查和身份选项的 Host 服务目录 |
 | 0307-D6 | `pnpm-lock.yaml` | 桌面组合和启动身份检查 |
+| 0311-P1 | `pnpm-lock.yaml` | 五个私有包的依赖、ACP 类型和 Paseo 发布包 |
+| 0311-P1 | `docs/config-catalog.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
+| 0311-P1 | `docs/config-catalog.zh.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
+| 0311-D3 | `pnpm-lock.yaml` | 排除 Claude SDK 0.3.326 平台包，恢复模型适配和 OAR 的 MCP SDK 1.31.0、ws 8.21.3，测试的 yaml 2.9.0 及文档站不加载 qrcode 的解析 |
+| 0311-P1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有 Paseo 运行时列入可加载插件 |
+| 0311-D4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | Host 目录生成物，@deepseek-ai/dsh-workspace / activities → workspaceRegistry。@deepseek-ai/dsh-workspace / Activity → workspaceRegistry。@deepseek-ai/dsh-workspace / ActivityRegistry → workspaceRegistry。@deepseek-ai/dsh-workspace / ActivitySource → workspaceRegistry。@deepseek-ai/dsh-cordis-host-runner / ApprovalRequestId → event/cordis/request-run、event/cordis/request-run-resolved。@deepseek-ai/dsh-agent-loop / Config → agentLoop。@deepseek-ai/dsh-mcp-client / Config → mcpClientHost。@deepseek-ai/dsh-client-ui-im-connector / ImBotId → imConnectorController。@deepseek-ai/dsh-im-connector / ImBotId → imConnector。@deepseek-ai/dsh-workspace / InterruptibleActivityLogger → workspaceRegistry。@deepseek-ai/dsh-workspace / InterruptibleActivityRegistry → workspaceRegistry。@deepseek-ai/dsh-agent / ModelSelection → agentDefaultModel、subagents、event/agent/pre-step、event/subagent/end、event/subagent/start。@deepseek-ai/dsh-api-session-controller / PromptContentPart → sessionController。@deepseek-ai/dsh-attachment / PromptContentPart → attachments、subagents。@deepseek-ai/dsh-api-session-controller / SessionSearchRequest → sessionController。@deepseek-ai/dsh-session-query / SessionSearchRequest → sessionQuery。@deepseek-ai/dsh-session-title / SessionTitleProviderId → sessionQuery。@deepseek-ai/dsh-workspace / ShutdownReason → workspaceRegistry。@deepseek-ai/dsh-mcp-client / StdioConfig → mcpClientHost。@deepseek-ai/dsh-workspace / StopResult → workspaceRegistry。@deepseek-ai/dsh-tools / ToolCallResult → tools、event/tools/execute、event/tools/post-execute、event/tools/pre-execute、event/tools/ptc-dispatch-log、event/tools/result。@deepseek-ai/dsh-experimental-claude-code-mods / ToolCallResult → claudeCodeMods。@deepseek-ai/dsh-workspace / WorkspaceId → sessionController、workspaceController |
+| 0311-P2 | `pnpm-lock.yaml` | 仅更新 agent-directory 的导入项，登记写锁、校验、Typert 及无头客户端夹具所需依赖 |
+| 0311-P2 | `docs/config-catalog.md` | 目录插件的注入项、首帧时限和写锁交接等待时限 |
+| 0311-P2 | `docs/config-catalog.zh.md` | 目录插件的注入项、首帧时限和写锁交接等待时限 |
+| 0311-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 将目录列入可加载插件 |
+| 0311-P3 | `docs/config-catalog.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P3 | `docs/config-catalog.zh.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P3 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P4 | `docs/config-catalog.md` | Paseo 的 Claude 提供方列入可加载插件，登记会话窗口、积压和答复确认时限 |
+| 0311-P4 | `docs/config-catalog.zh.md` | Paseo 的 Claude 提供方列入可加载插件，登记会话窗口、积压和答复确认时限 |
+| 0311-P4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | Paseo 的 Claude 提供方列入可加载插件 |
+| 0311-D1 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 活动登记的销毁确认参数和恢复状态 |
+| 0311-D21 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 并入 alpha-2.0 后重新生成 |
 | 0310-P1 | `pnpm-lock.yaml` | agent 协议标识和画布七个私有包 |
 | 0310-D1 | `pnpm-lock.yaml` | 三个包依赖 ui-session |
 | 0310-D1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 右栏三处对话插槽加 onScreen |
@@ -1768,13 +1955,36 @@
 | 0321-D1102 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：登记浏览器页签组件包 |
 | 0321-D1102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：浏览器页签组件包的正文 BrowserTab |
 | 0321-D1102 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记浏览器页签组件包 |
+| 0311-P5 | `pnpm-lock.yaml` | 0310 画布补声明 typescript，vite-tsconfig-paths 的对等依赖回到 6.0.3 |
+| 0311-D2 | `pnpm-lock.yaml` | 桌面宿主链接 0311 的六个工作区包 |
+| 0311-P10 | `pnpm-lock.yaml` | Paseo 六个包从 0.21.4 换到 0.22.2，第三方依赖不变 |
 | 0321-D1145 | `pnpm-lock.yaml` | 目录树、文件两个组件包的依赖锁 |
 | 0321-D1145 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
+| 0311-D23 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
+| 0311-D24 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
+| 0311-D25 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Paseo 适配和运行时的默认值 |
 | 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
+| 0311-D23 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
+| 0311-D24 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
+| 0311-D25 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Paseo 适配和运行时的默认值 |
 | 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
 | 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
+| 0311-D23 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记 Claude 模块 |
 | 0321-D1149 | `pnpm-lock.yaml` | 终端控制器、文件服务正式依赖会话包 |
+| 0311-D23 | `pnpm-lock.yaml` | Claude 模块的导入项，第三方依赖不变 |
+| 0311-D24 | `pnpm-lock.yaml` | Claude 模块依赖凭据库和配置校验 |
+| 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
+| 0311-D28 | `pnpm-lock.yaml` | 守护进程插件的类型包、主机包引协议和目录改成 `workspace:~` |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
+| 0311-D86 | `pnpm-lock.yaml` | 本地 CLI 对话包和引用它的四个包的依赖锁 |
+| 0311-D86 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
+| 0311-D86 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
+| 0311-D86 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：本地 CLI 对话包 |
+| 0311-D89 | `pnpm-lock.yaml` | 本地 CLI 对话包使用错误消息工具 |
+| 0311-P87 | `pnpm-lock.yaml` | 本地 CLI 对话包画提示行要用的界面依赖 |
+| 0311-P93 | `pnpm-lock.yaml` | 本地 CLI 对话包的工具依赖改为开发依赖 |
+| 0311-D95 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 gen-cordis-inspect-catalog 生成：会话来源、草稿发送者、批准和提问服务 |
+| 0311-D95 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示行和送达提示条 |
 
 ## 迁走
 

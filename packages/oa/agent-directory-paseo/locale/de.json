@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Kommandozeilen-Agenten",
+    "description": "Bindet lokale Kommandozeilen-Agenten, die über Paseo laufen, in das Agentenverzeichnis von OpenAtelier ein."
+  }
+}

@@ -27,8 +27,17 @@ import { capture } from '../../../scripts/release/process.ts'
 import { tarballFiles } from '../../../scripts/release/tarball.ts'
 import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 
-/** Private plugins shipped outside the public DSH release family. */
-export const desktopPlugins = ['ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-browser', 'component-chat', 'component-chat-tree', 'component-editor', 'component-files', 'component-terminal', 'chat-content-embedded', 'dsh-open-bridge', 'search', 'notices']
+/**
+ * Private packages shipped outside the public DSH release family: the plugins, and the 0311 Host plugins with the
+ * contracts and identity they need at run time. The Host plugins ship inactive until a deployment enables them.
+ */
+export const desktopPlugins = [
+  'ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-browser', 'component-chat',
+  'component-chat-tree', 'component-editor', 'component-files', 'component-terminal', 'chat-agent-sessions',
+  'chat-content-embedded',
+  'dsh-open-bridge', 'search', 'notices',
+  'agent-contracts', 'identity', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'agent-claude', 'paseo-runtime',
+]
 
 const DSH_PACKAGE = '@deepseek-ai/dsh'
 const ROOT_PACKAGES = [DSH_PACKAGE, DESKTOP_HOST_PACKAGE] as const

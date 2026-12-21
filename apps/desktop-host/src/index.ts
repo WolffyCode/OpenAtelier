@@ -14,15 +14,25 @@ import type {} from '@deepseek-ai/dsh-deepseek-account'
 import { localDragResource } from './file-drag.ts'
 import * as sharedTexture from './shared-texture.ts'
 
-import { installDesktopUpdateTaskControl } from './update-tasks.ts'
+import {
+  acknowledgesShutdown, installDesktopUpdateTaskControl, stopDesktopInterruptibleWork, type DesktopUpdateTaskControl,
+} from './update-tasks.ts'
+import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installOperationDiagnostics } from './operation-diagnostics.ts'
-import { DesktopAuthenticationEnd, receiveDesktopSecret } from './authentication.ts'
+import { DesktopAuthenticationEnd, installDesktopShutdown, receiveDesktopSecret } from './authentication.ts'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 
 /** The highest TCP port. */
 const MAX_PORT = 65_535
+
+/**
+ * Time from the shell's shutdown request within which registered interruptible
+ * work must settle. The shell escalates to SIGTERM 10 seconds after the request
+ * (`apps/desktop/src/host-process.ts` `stop`); the remainder releases plugins and IPC.
+ */
+const INTERRUPTIBLE_WORK_BUDGET_MS = 8_000
 
 /**
  * Build the application-owned desktop launch options.
@@ -101,16 +111,21 @@ async function main(): Promise<void> {
   const dragReads = new Map<number, AbortController>()
   const dragTasks = new Set<Promise<void>>()
   const control: {
-    updateTasks?: ReturnType<typeof installDesktopUpdateTaskControl>
+    updateTasks?: DesktopUpdateTaskControl
     quitInspection?: ReturnType<typeof installDesktopQuitInspection>
   } = {}
-  const stop = (): Promise<void> => stopping ??= (async () => {
+  const stop = (reason: ShutdownReason): Promise<void> => stopping ??= (async () => {
+    const interruptibleDeadline = performance.now() + INTERRUPTIBLE_WORK_BUDGET_MS
     for (const abort of dragReads.values()) abort.abort()
     await Promise.allSettled(dragTasks)
     // Startup failure is reported by main; shutdown only owns a tree that booted.
     const running = await application.catch(() => undefined)
+    const interruptible = running === undefined
+      ? { kind: 'stopped' as const }
+      : await stopDesktopInterruptibleWork(running.ctx, reason, interruptibleDeadline)
+    if (interruptible.kind === 'pending') console.error(`desktop-host: interruptible work still pending at ${reason} (${interruptible.reason})`)
     await running?.shutdown.shutdown(0)
-    await send({ type: 'shutdown-complete' })
+    if (acknowledgesShutdown(reason, interruptible)) await send({ type: 'shutdown-complete' })
     if (process.connected) process.disconnect()
     // A handle a disposed plugin left open would otherwise keep the Host alive past the shell's graceful
     // deadline; a startup failure keeps its own diagnostic exit.
@@ -118,7 +133,6 @@ async function main(): Promise<void> {
   })()
   process.on('message', (message: unknown) => {
     if (typeof message !== 'object' || message === null || !('type' in message)) return
-    if (message.type === 'shutdown') { void stop(); return }
     if (message.type === 'file-drag-cancel') {
       if ('requestId' in message && typeof message.requestId === 'number') dragReads.get(message.requestId)?.abort()
       return
@@ -161,11 +175,13 @@ async function main(): Promise<void> {
       return
     }
     if (message.type !== 'update-tasks' || !('requestId' in message) || !Number.isSafeInteger(message.requestId)
-      || !('action' in message) || !['inspect', 'lock', 'unlock'].includes(String(message.action))) return
+      || !('action' in message)) return
+    const { action } = message
+    if (action !== 'inspect' && action !== 'lock' && action !== 'unlock') return
     void (async () => {
       try {
         if (stopping !== undefined || control.updateTasks === undefined) throw new Error('desktop update: Host is unavailable')
-        const active = await control.updateTasks(message.action as 'inspect' | 'lock' | 'unlock')
+        const active = await control.updateTasks.request(action)
         await send({ type: 'update-tasks', requestId: message.requestId, active })
       } catch (error) {
         await send({ type: 'update-tasks', requestId: message.requestId, active: true,
@@ -173,15 +189,15 @@ async function main(): Promise<void> {
       }
     })().catch((error: unknown) => { console.error(error) })
   })
-  const onAuthenticationEnd = (): void => { void stop() }
-  authentication.signal.addEventListener('abort', onAuthenticationEnd, { once: true })
-  if (authentication.signal.aborted) onAuthenticationEnd()
-  process.once('disconnect', () => { void stop() })
+  const detachShutdown = installDesktopShutdown(process, authentication.signal, {
+    get locked() { return control.updateTasks?.locked === true },
+    stop(reason) { void stop(reason) },
+  })
   const { ctx } = await application
   const canPublish = (): boolean => stopping === undefined && process.connected && !authentication.signal.aborted
   if (!canPublish()) return
   ctx.effect(() => () => {
-    authentication.signal.removeEventListener('abort', onAuthenticationEnd)
+    detachShutdown()
     authentication.dispose()
   }, 'desktop-host: authentication channel')
   installOperationDiagnostics(ctx, record => send({ type: 'plugin-operation', record }), 32, runId)

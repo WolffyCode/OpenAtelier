@@ -22,10 +22,13 @@ import { defaultWorkspaceTitle, fullyQualifiedWorkspacePath, realpathNormalize }
 import { workspaceDomainSpec } from './spec.ts'
 import type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
 import type { SessionActivity, Workspace, WorkspaceId as WorkspaceIdBrand } from './types.ts'
+import { InterruptibleActivityRegistry } from './interruptible-activity.ts'
 
 export type {
-  SessionActivity, SessionActivityItem, SessionActivityKind, SessionActivityKindMap, Workspace,
+  Activity, ActivityRegistry, ActivitySource, SessionActivity, SessionActivityItem, SessionActivityKind,
+  SessionActivityKindMap, ShutdownReason, StopResult, Workspace,
 } from './types.ts'
+export type { InterruptibleActivityLogger, InterruptibleActivityRegistry } from './interruptible-activity.ts'
 export { workspaceDomainState, workspaceRecord, workspaceDomainSpec } from './spec.ts'
 export type { WorkspaceDomainState, WorkspaceRecord } from './spec.ts'
 export { realpathNormalize } from './paths.ts'
@@ -325,6 +328,15 @@ export class WorkspaceRegistry extends Service {
   private readonly missingSessionPaths = new Set<SessionId>()
   private readonly invalidSessionPaths = new Map<SessionId, string>()
   private operationTail: Promise<void> = Promise.resolve()
+
+  /**
+   * Interruptible work outside Sessions. Contributors register an
+   * `ActivitySource` through `ctx.effect`; the Desktop Host consults the
+   * registry for quit inspection, update admission, and shutdown.
+   */
+  readonly activities: InterruptibleActivityRegistry = new InterruptibleActivityRegistry({
+    warn: (message) => { this.ctx.logger.warn(message) },
+  })
 
   private readonly host: WorkspaceEntityHost = {
     table: () => this.requireTable(),
@@ -663,9 +675,9 @@ export class WorkspaceRegistry extends Service {
         'workspace/session-activity', { sessionId }, () => Promise.resolve([]),
       )).length > 0
       if (!stopActivity && await active()) throw new WorkspaceDetachError('active')
-      let committed = false
+      const outcome = { isCommitted: false }
       const commit = async () => {
-        if (committed) return
+        if (outcome.isCommitted) return
         validate()
         if (await active()) throw new WorkspaceDetachError('active')
         const state = this.requireState()
@@ -684,12 +696,11 @@ export class WorkspaceRegistry extends Service {
         }
         const record = { sessionId, parentId, detachedAt: Date.now(), ...(workspaceId ? { workspaceId } : {}) }
         await this.setState({ ...state, detached: [...state.detached ?? [], record] })
-        committed = true
+        outcome.isCommitted = true
       }
-      await this.ctx.waterfall('workspace/release-child', { ...input, commit }, async () => {
-        throw new WorkspaceDetachError('unavailable')
-      })
-      if (!committed) throw new WorkspaceDetachError('unavailable')
+      await this.ctx.waterfall('workspace/release-child', { ...input, commit }, () =>
+        Promise.reject(new WorkspaceDetachError('unavailable')))
+      if (!outcome.isCommitted) throw new WorkspaceDetachError('unavailable')
       return true
     })
   }

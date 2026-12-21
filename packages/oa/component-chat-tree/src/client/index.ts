@@ -23,6 +23,7 @@ declare module '@openatelier/canvas/client/contract' {
 
 /** Services required to offer the tree in the grid. */
 export const inject = [
+  'agentSessions',
   'canvas', 'slots', 'locale', 'shortcuts', 'uiWorkspace', 'sessions', 'workspaces', 'uiSession', 'uiSession.sessionStatus',
   'hosts', 'hostStatus', 'contextMenus', 'remoteAccess', 'search',
 ]

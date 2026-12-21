@@ -15,6 +15,8 @@ import { verifyRuntimeArchive } from '../scripts/verify-runtime-archive.ts'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
 import { inventoryDesktopRuntime, type DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
 
+// The prepared runtimes here hold no daemon; daemon-compiler.spec.ts covers that step.
+vi.mock('../scripts/daemon-compiler.mjs', () => ({ placeDaemonCompiler: async () => '' }))
 vi.mock('../scripts/windows-sign.mjs', async importOriginal => ({
   ...await importOriginal<typeof import('../scripts/windows-sign.mjs')>(),
   createWindowsTokenSigner: () => async () => {},

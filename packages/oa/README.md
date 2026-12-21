@@ -20,8 +20,13 @@ The OpenAtelier desktop build uses private packages for application identity, br
 
 | Package | Role |
 |---|---|
-| [`agent-contracts`](agent-contracts/README.md) | Declares the identifier types of the agent protocol. |
+| [`agent-contracts`](agent-contracts/README.md) | Declares public agent services and Host registration types. |
+| [`agent-directory`](agent-directory/README.md) | Routes Session operations through registered providers. |
+| [`agent-directory-builtin`](agent-directory-builtin/README.md) | Adapts built-in Sessions to the directory. |
+| [`agent-directory-paseo`](agent-directory-paseo/README.md) | Adapts Paseo agents to the directory. |
+| [`agent-claude`](agent-claude/README.md) | Describes Claude Code to the Paseo adapter. |
 | [`identity`](identity/README.md) | Resolves channel names, data roots and the Host environment. |
+| [`paseo-runtime`](paseo-runtime/README.md) | Manages private Paseo process resources. |
 | [`ui-brand`](ui-brand/README.md) | Supplies the sidebar and blank conversation artwork and product copy. |
 | [`hosts`](hosts/README.md) | Publishes the host list and host identity types. |
 | [`shell`](shell/README.md) | Occupies the window and declares the stage and island slots. |
@@ -37,6 +42,7 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`component-files`](component-files/README.md) | Registers the file tree component kind and provides `ctx.files`. |
 | [`component-terminal`](component-terminal/README.md) | Registers the terminal component kind and provides `ctx.terminal`. |
 | [`chat-composer-model`](chat-composer-model/README.md) | Provides the model picker, workspace choices and keyboard hints for embedded chats. |
+| [`chat-agent-sessions`](chat-agent-sessions/README.md) | Shows the conversations of the agent directory in the interface every conversation uses; provides `ctx.agentSessions`. |
 | [`chat-content-embedded`](chat-content-embedded/README.md) | Renders DSH conversation content; converts Session ids. |
 | [`dsh-open-bridge`](dsh-open-bridge/README.md) | Takes DSH right-sidebar open requests. |
 

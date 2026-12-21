@@ -1,0 +1,89 @@
+/** What Claude Code would run on its own in a directory, and where the user already trusted it. Its files are only read. */
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import type { DirectoryReport } from '@openatelier/agent-contracts/host'
+import { inspectPlugins } from './directory-plugins.ts'
+import { type Fields, fieldsOf } from './fields.ts'
+import { hooksOf, readFields, type Run, serversOf } from './settings-files.ts'
+
+const projectSettings = ['.claude/settings.json', '.claude/settings.local.json']
+const mcpSettings = '.mcp.json'
+/** Settings that hold a command Claude Code runs without asking once the directory is trusted (2.1.353). */
+const commandSettings = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper']
+
+/** Claude Code's own files. */
+export interface ClaudeFiles {
+  /** Its state file, which remembers the directories the user trusted. */
+  readonly state: string
+  /** Its plugins and their marketplaces. */
+  readonly plugins: string
+}
+
+/** @param configDirectory `CLAUDE_CONFIG_DIR`, when it is set for Claude Code.
+ * @returns Where its files are. Without one the state file is beside `~/.claude`, not in it.
+ */
+export function claudeFiles(configDirectory: string | undefined): ClaudeFiles {
+  return {
+    state: join(configDirectory ?? homedir(), '.claude.json'),
+    plugins: join(configDirectory ?? join(homedir(), '.claude'), 'plugins'),
+  }
+}
+
+/** @param settings A project's settings.
+ * @returns The commands they set, named by their setting.
+ */
+function commandsOf(settings: Fields): Run[] {
+  return commandSettings.flatMap((name) => {
+    const command = settings[name]
+    return typeof command === 'string' ? [{ kind: 'command' as const, name, command }] : []
+  })
+}
+
+/** @param directory Directory a Session would start in.
+ * @returns It and every directory above, since Claude Code takes MCP servers from all of them.
+ */
+function upward(directory: string): string[] {
+  const above = dirname(directory)
+  return above === directory ? [directory] : [directory, ...upward(above)]
+}
+
+/** @param stateFile Claude Code's own state file.
+ * @returns The directories trusted there. A file that cannot be read trusts nothing, so the user is asked.
+ */
+async function trustedIn(stateFile: string): Promise<string[]> {
+  const state = await readFields(stateFile).catch(() => undefined)
+  const projects = Object.entries(fieldsOf(state?.projects))
+  return projects.filter(([, project]) => fieldsOf(project).hasTrustDialogAccepted === true).map(([path]) => path)
+}
+
+/** @param directory Real path of the directory.
+ * @param files Claude Code's own files.
+ * @returns What it runs there, and where the user trusts it.
+ */
+export async function inspectDirectory(directory: string, files: ClaudeFiles): Promise<DirectoryReport> {
+  const unreadable: string[] = []
+  const readable = async (path: string): Promise<Fields> => {
+    try {
+      return await readFields(path) ?? {}
+    } catch {
+      // Named to the user, who decides without knowing what the file runs.
+      unreadable.push(path)
+      return {}
+    }
+  }
+  const runs: Run[] = []
+  const settings: Record<string, unknown> = {}
+  for (const name of projectSettings) {
+    const file = await readable(join(directory, name))
+    runs.push(...hooksOf(file), ...commandsOf(file))
+    // The local file goes over the shared one, key by key in both of these.
+    for (const key of ['enabledPlugins', 'extraKnownMarketplaces']) {
+      settings[key] = { ...fieldsOf(settings[key]), ...fieldsOf(file[key]) }
+    }
+  }
+  for (const path of upward(directory)) {
+    runs.push(...serversOf((await readable(join(path, mcpSettings))).mcpServers))
+  }
+  const found = await inspectPlugins(directory, settings, files.plugins)
+  return { trusted: await trustedIn(files.state), runs: [...runs, ...found.runs], plugins: found.plugins, unreadable }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Paseo ランタイム",
+    "description": "OpenAtelier 専用の Paseo バックグラウンドサービスを起動し、接続し、停止します。"
+  }
+}

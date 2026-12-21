@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ambiente de execução do Paseo",
+    "description": "Inicia, conecta e encerra o serviço do Paseo em segundo plano próprio do OpenAtelier."
+  }
+}

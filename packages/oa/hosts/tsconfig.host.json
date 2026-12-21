@@ -25,6 +25,12 @@
     },
     {
       "path": "../../typert/protocol"
+    },
+    {
+      "path": "../agent-contracts"
+    },
+    {
+      "path": "../agent-directory"
     }
   ]
 }

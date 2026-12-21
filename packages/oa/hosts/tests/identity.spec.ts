@@ -12,7 +12,10 @@ async function readIdentity() {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await ctx.plugin(LocalHostIdentity).await()
-  return ctx.localHostIdentity.describe()
+  const identity = await ctx.localHostIdentity.describe()
+  // The Host's other packages take the same identity, ready as soon as it is published.
+  expect(ctx.oaHostSource.local()).toEqual({ ...identity, isLocal: true, online: true })
+  return identity
 }
 
 async function createRoot() {

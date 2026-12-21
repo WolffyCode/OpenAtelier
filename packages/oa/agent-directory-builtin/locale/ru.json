@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "встроенный DeepSeek",
+    "description": "Регистрирует встроенные сессии DeepSeek в каталоге агентов OpenAtelier."
+  }
+}

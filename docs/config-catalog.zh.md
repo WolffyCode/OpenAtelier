@@ -6675,6 +6675,113 @@ export interface Config {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-workspace-changes -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-claude -->
+<a id="openatelieragent-claude"></a>
+
+## `@openatelier/agent-claude`
+
+- `inject`: `oaPaseoAgents` · `credentials`
+- `source`: [`packages/oa/agent-claude/src/index.ts`](../packages/oa/agent-claude/src/index.ts)
+
+```ts config-catalog
+/** Where Claude Code keeps its own files, and the connections offered besides the user's own account. */
+export interface Config {
+  /** Claude Code's configuration directory, when the runtime sets `CLAUDE_CONFIG_DIR` for it. Defaults to the home directory. */
+  configDirectory?: string
+  /** Other endpoints, such as a relay. */
+  suppliers?: SupplierConfig[]
+}
+
+/** One connection besides the user's own account. */
+export interface SupplierConfig {
+  /** Stays the same for as long as Sessions use the connection. */
+  id: string
+  /** Name shown to the user. */
+  label: string
+  /** Address of the endpoint. */
+  baseUrl: string
+  /** Name of the key in the credential store. The key itself is never written here. */
+  credential: string
+  /** Models offered, the default one first. */
+  models: SupplierModel[]
+}
+
+/** A model a connection offers. */
+export interface SupplierModel {
+  /** Identifier the endpoint takes. */
+  id: string
+  /** Name shown for the model. */
+  label: string
+  /** One line about the model. */
+  description?: string
+  /** Thinking levels the endpoint takes for it, from the least to the most. */
+  strengths?: SupplierStrength[]
+}
+
+/** A thinking level of a model. */
+export interface SupplierStrength {
+  /** Identifier Claude Code takes for the level, such as `low`. */
+  id: string
+  /** Name shown for the level. */
+  label: string
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-claude -->
+
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory -->
+<a id="openatelieragent-directory"></a>
+
+## `@openatelier/agent-directory`
+
+- `inject`: `oaHostSource` · `workspaceRegistry` · `typert`
+- `source`: [`packages/oa/agent-directory/src/index.ts`](../packages/oa/agent-directory/src/index.ts)
+
+```ts config-catalog
+/** The agents offered and how long to wait for them. */
+export interface Config {
+  /** Agents users can choose, in the order they are listed. An agent no provider registers is listed as not connected. */
+  agents: AgentConfig[]
+  /** Time to wait for a provider snapshot or Session identity, in milliseconds. */
+  timeoutMs: number
+  /** Time to wait for the previous Host to release the index writer lock, in milliseconds. */
+  writerWaitMs?: number
+}
+
+/** One configured agent. The list order is the order users see. */
+export interface AgentConfig {
+  /** The id its provider registers. */
+  id: string
+  /** Name shown to the user. */
+  label: string
+  /** Icon name of the interface's icon set. */
+  icon?: string
+  /** Whether it is offered. Sessions of an agent turned off stay readable. */
+  enabled: boolean
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-directory -->
+
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory-paseo -->
+<a id="openatelieragent-directory-paseo"></a>
+
+## `@openatelier/agent-directory-paseo`
+
+- `inject`: `oaPaseoRuntime` · `oaProviderRegistry`
+- `source`: [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts)
+
+```ts config-catalog
+/** Conversation sizes and waits, set by the deployment. */
+export interface Config {
+  /** Rows of the newest whole turns a reader starts from. Defaults to 200. */
+  windowRows: number
+  /** Live changes a reader may fall behind by before it gets a fresh window. Defaults to 1000. */
+  backlogLimit: number
+  /** Milliseconds to wait for the daemon to confirm an answer. Defaults to 15000. */
+  answerTimeoutMs: number
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-directory-paseo -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/component-chat -->
 <a id="openateliercomponent-chat"></a>
 
@@ -6691,6 +6798,94 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/component-chat -->
+
+<!-- BEGIN GENERATED config-catalog:@openatelier/paseo-runtime -->
+<a id="openatelierpaseo-runtime"></a>
+
+## `@openatelier/paseo-runtime`
+
+- `inject`: `workspaceRegistry` · `oaHostSource`
+- `source`: [`packages/oa/paseo-runtime/src/index.ts`](../packages/oa/paseo-runtime/src/index.ts)
+
+```ts config-catalog
+/** Everything about the installation comes from the running Host unless it is given here. */
+export interface Config extends Partial<PaseoInstallation> {
+  /**
+   * Absolute directory of the running installation. The pinned `@getpaseo/server` package must resolve inside it,
+   * so a workspace or machine-wide Paseo is never launched. Defaults to the installation this package belongs to.
+   */
+  deploymentRoot?: string
+  /** Milliseconds allowed for each launch, credential read and handshake attempt. Defaults to 15000. */
+  timeoutMs?: number
+  /** Further connection attempts after a failure. Identity conflicts are never retried. Defaults to 2. */
+  retries?: number
+  /** Milliseconds to wait between connection attempts. Defaults to 250. */
+  retryDelayMs?: number
+}
+
+/** The shell supplies a stable identity across upgrades. */
+export interface PaseoInstallation {
+  /**
+   * Canonical channel data root from the desktop identity. It holds the `oa-root.json` marker,
+   * the private `paseo/` home and the `oa/contract/` ownership journal.
+   */
+  root: string
+  /** Desktop channel recorded in the root marker. A different channel refuses to start. */
+  channel: string
+  /**
+   * Installation identifier that stays the same across upgrades.
+   * A journal written under another identifier is never adopted or stopped.
+   */
+  installationId: string
+  /**
+   * The providers the private daemon enables, by its own id for each. Without settings a provider uses its command's
+   * own account and models.
+   */
+  providers?: Record<string, ProviderSettings>
+}
+
+/**
+ * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
+ * such as another endpoint and its token, the models it offers and the tools it may not use.
+ * Nothing else Paseo accepts for a provider is allowed here, because a replacement command, provider options or
+ * Paseo's own tools would change what runs in the private daemon.
+ */
+export interface ProviderSettings {
+  /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
+  readonly env?: Readonly<Record<string, string>>
+  /** Models the provider offers in place of the ones the command reports. */
+  readonly models?: readonly ProviderModel[]
+  /** Tools the command may not use. */
+  readonly disallowedTools?: readonly string[]
+}
+
+/** A model a provider offers, in Paseo's provider model shape. */
+export interface ProviderModel {
+  /** Identifier the command is started with, such as an endpoint's own model name. */
+  readonly id: string
+  /** Name shown for the model. */
+  readonly label: string
+  /** One line about the model, shown beside its name. */
+  readonly description?: string
+  /** Whether a new conversation starts with this model. */
+  readonly isDefault?: boolean
+  /** Thinking levels the model offers. */
+  readonly thinkingOptions?: readonly ThinkingOption[]
+}
+
+/** A thinking level a model offers, in Paseo's provider model shape. */
+export interface ThinkingOption {
+  /** Identifier the model takes for this thinking level. */
+  readonly id: string
+  /** Name shown for the level. */
+  readonly label: string
+  /** One line about the level, shown beside its name. */
+  readonly description?: string
+  /** Whether a new conversation starts with this level. */
+  readonly isDefault?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/paseo-runtime -->
 
 ## 无配置的可加载插件
 
@@ -6837,7 +7032,9 @@ export interface Config {
 | `@deepseek-ai/dsh-user-questions` | — | [`packages/interaction/user-questions/src/index.ts`](../packages/interaction/user-questions/src/index.ts) |
 | `@deepseek-ai/dsh-webhook` | `agents` · `agentDefaultModel` · `agentPresets` · `permissionPresets` · `sessionTitle` · `workspaceRegistry` | [`packages/experimental/webhook/src/index.ts`](../packages/experimental/webhook/src/index.ts) |
 | `@deepseek-ai/dsh-working-directory-context` | `systemPrompt` · `workingDirectory` | [`packages/context/working-directory-context/src/index.ts`](../packages/context/working-directory-context/src/index.ts) |
+| `@openatelier/agent-directory-builtin` | `oaHostSource` · `oaProviderRegistry` · `llm` · `agentDefaultModel` · `permissionPresets` · `sessionController` · `workspaceController` · `workspaceRegistry` | [`packages/oa/agent-directory-builtin/src/index.ts`](../packages/oa/agent-directory-builtin/src/index.ts) |
 | `@openatelier/canvas` | `storageDomain` | [`packages/oa/canvas/src/index.ts`](../packages/oa/canvas/src/index.ts) |
+| `@openatelier/chat-agent-sessions` | — | [`packages/oa/chat-agent-sessions/src/index.ts`](../packages/oa/chat-agent-sessions/src/index.ts) |
 | `@openatelier/chat-content-embedded` | — | [`packages/oa/chat-content-embedded/src/index.ts`](../packages/oa/chat-content-embedded/src/index.ts) |
 | `@openatelier/component-browser` | — | [`packages/oa/component-browser/src/index.ts`](../packages/oa/component-browser/src/index.ts) |
 | `@openatelier/component-chat-tree` | — | [`packages/oa/component-chat-tree/src/index.ts`](../packages/oa/component-chat-tree/src/index.ts) |

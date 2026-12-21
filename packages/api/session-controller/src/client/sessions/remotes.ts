@@ -12,6 +12,7 @@ import type {
   SubagentInterruptReceipt, SubagentPromptReceipt, SubagentPromptRequest,
 } from '@deepseek-ai/dsh-subagent/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { SessionFollowFrame, SessionFollowRequest, SessionPage, SessionPageRequest } from '../../types.ts'
 import type { SessionRemote } from '../transport.ts'
 
 /** Narrow Commands namespace consumed by a Client Session. */
@@ -35,10 +36,20 @@ export interface SessionSubagentsRemote {
   ): Promise<RemoteResult<SubagentInterruptReceipt>>
 }
 
+/** Session calls the Client Session object layer makes. */
+export interface SessionCallsRemote extends Pick<
+  SessionRemote,
+  'control' | 'list' | 'search' | 'create' | 'fork' | 'prompt' | 'attachment' | 'updateQueue' | 'cancel' | 'rename'
+  | 'projections'
+> {
+  follow(request: SessionFollowRequest, signal?: AbortSignal): AsyncIterable<SessionFollowFrame>
+  page(request: SessionPageRequest, signal?: AbortSignal): Promise<RemoteResult<SessionPage>>
+}
+
 /** Generated Remote namespaces consumed by the Client Session object layer. */
 export interface SessionRemotes {
   readonly $stream: ClientRemote['$stream']
   readonly commands: SessionCommandsRemote
-  readonly session: SessionRemote
+  readonly session: SessionCallsRemote
   readonly subagents: SessionSubagentsRemote
 }

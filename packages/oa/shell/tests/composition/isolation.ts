@@ -7,7 +7,7 @@ import { join, resolve, sep } from 'node:path'
 import { createInterface } from 'node:readline'
 import { initProfile, loadOverlayPatches, PROFILES_DIR } from '@deepseek-ai/dsh-app-boot'
 import { PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
-import { configureDesktopEnvironment, desktopIdentity, desktopPaths } from '../../../identity/index.mjs'
+import { configureDesktopEnvironment, desktopIdentity, desktopPaths, initializeDesktopRoot } from '../../../identity/index.mjs'
 import { localClientBranding } from '../../../../../apps/desktop/scripts/local-client-branding.ts'
 import { SmokeChannel } from '../../../../../apps/desktop/scripts/smoke-channel.ts'
 
@@ -39,6 +39,8 @@ export function isolatedEnvironment() {
   const env: NodeJS.ProcessEnv = {
     HOME: home, PATH: process.env.PATH, DSH_AGENTS_HOME: join(home, 'agents'), ...branding,
   }
+  // As the application does before anything writes there: the private root and its channel marker.
+  initializeDesktopRoot(identity, paths, branding.DSH_CLIENT_PRODUCT_VERSION)
   configureDesktopEnvironment(env, identity, { ...paths, documents }, branding.DSH_CLIENT_PRODUCT_VERSION)
   installDeploymentLayer(paths.home)
   return { home, env }
@@ -167,6 +169,8 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   /** Reuse the first ephemeral port across restarts to preserve the browser storage origin. */
   port?: string
   probe?: string
+  /** Further patches, applied before the probe. */
+  overlays?: readonly string[]
   scripted?: boolean
   model?: Awaited<ReturnType<typeof startKeyedModel>>
 }) {
@@ -180,6 +184,7 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   }
   const fixture = options.scripted ? 'scripted-model.patch.yml' : 'fixed-model.patch.yml'
   const patches = [
+    ...(options.overlays ?? []),
     ...(probe ? [probe] : []),
     join(fixtureRoot, model ? 'keyed-model.patch.yml' : fixture),
   ]
