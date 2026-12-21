@@ -32,7 +32,7 @@ const chosen: Snapshot['chosen'] = {
 }
 const picker: Snapshot['picker'] = {
   path: choice, column: scene === '08' ? 'supplier' : 'model', query: scene === '10' ? 'glm' : '', hasSearch: scene === '10',
-  applies: 'nextTurn', trail: ['Claude', 'GLM (OpenCodeBay)'],
+  applies: 'nextTurn', trail: [cli, suppliers].flatMap(rows => rows.filter(row => row.isSelected)),
   rows: {
     cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: i === 2 })),
     supplier: suppliers.map((row, index) => ({

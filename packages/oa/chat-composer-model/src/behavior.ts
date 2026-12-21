@@ -1,7 +1,7 @@
 /** Editor gestures and toolbar policies shared by all surfaces. */
 import type { Chosen, Hint, Phase, Snapshot } from './types.ts'
 
-const LIMIT = { advanced: 600, cli: 545, mode: 460, supplier: 405, hideStrength: 260, strength: 350, columns: 610 }
+const LIMIT = { advanced: 600, cli: 545, mode: 460, supplier: 405, hideStrength: 260, strength: 350, columns: 626 }
 
 /**
  * Choose visible content. Text measurement belongs to the layout engine.

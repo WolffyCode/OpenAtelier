@@ -86,7 +86,7 @@ class Conversation {
     return {
       turn: this.running(), commands, queue: this.queue, usage: { used: 24_000, size: 200_000 },
       config: [
-        select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
+        select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
         ...strengths.length === 0 ? [] : [select('thought_level', this.strengthId, strengths)],
       ],
@@ -173,15 +173,16 @@ class Conversation {
       const detail = { kind: 'exec', command: 'echo canvas > note.txt && cat note.txt', cwd: this.cwd }
       const call = { sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Bash', kind: 'execute', detail }
       this.put(`${id}-tool`, { kind: 'update', update: { ...call, status: 'pending' } })
-      const { optionId } = await this.ask({
+      const { optionId, note } = await this.ask({
         kind: 'permission', requestId: `${id}-request`, toolCallId: call.toolCallId, detail,
         options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }],
       })
       const isAllowed = optionId === 'yes'
+      const refusal = note === undefined ? 'I left the note unwritten.' : `I left the note unwritten: ${note}.`
       this.settle(`${id}-tool`, call, isAllowed
         ? { status: 'completed', output: { text: 'canvas', truncated: false, exitCode: 0, links: [] } }
         : { status: 'failed', outcome: 'denied', error: 'The user refused' })
-      await this.write(`${id}-after`, 'agent_message_chunk', isAllowed ? 'The note is written: **canvas**.' : 'I left the note unwritten.')
+      await this.write(`${id}-after`, 'agent_message_chunk', isAllowed ? 'The note is written: **canvas**.' : refusal)
     },
     // One row of every way a tool can end, and the rows between them that are not tools.
     tools: async (id) => {
@@ -273,12 +274,12 @@ class Conversation {
       const { optionId, note = 'nothing' } = await this.ask({
         kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`, detail: { kind: 'plan', markdown: `## Change the note\n\n${steps.join('\n')}` },
         options: [
-          { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' }, { optionId: 'ask', name: 'Ask', kind: 'allow_once', modeId: 'ask' },
-          { optionId: 'no', name: 'No', kind: 'reject_once' },
+          { optionId: 'ask', name: 'Ask', kind: 'allow_once', modeId: 'ask' }, { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' },
+          { optionId: 'free', name: 'Free', kind: 'allow_once', modeId: 'free' }, { optionId: 'no', name: 'No', kind: 'reject_once' },
         ],
       })
-      if (optionId === 'edits') this.configure({ configId: 'mode', value: 'edits' })
-      await this.write(`${id}-after`, 'agent_message_chunk', optionId === 'no' ? `To change: ${note}.` : 'The plan is carried out.')
+      if (optionId !== 'no') this.configure({ configId: 'mode', value: optionId })
+      await this.write(`${id}-after`, 'agent_message_chunk', optionId === 'no' ? `To change: ${note}.` : `The plan is carried out in ${optionId}.`)
     },
     edit: async (id) => {
       const call = {
@@ -335,7 +336,7 @@ const commands = [
 
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `connected` gives the agent a second connection; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `connected` gives the agent a second connection; `models` that many models more; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
@@ -347,11 +348,12 @@ export function apply(ctx, config) {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
     suppliers: [{
       id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large',
-      models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] }],
+      models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
+      ...Array.from({ length: config?.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...conversation.isConnected ? [{
       id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
-    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
+    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
     key, instance, agentIds: [agentId], presentation: 'public',

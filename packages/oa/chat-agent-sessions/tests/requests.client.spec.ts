@@ -26,7 +26,7 @@ function setup() {
   const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
     Promise.resolve<QuestionAnswer>({ answers: [{ id: 'color', selected: ['Blue'] }] }))
   const { ctx, conversation } = scopeWith({ approvalRequests: { ask: approve }, questionRequests: { ask: answer } })
-  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', modes: [{ id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }] }))
+  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', modes: [{ id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', description: 'Nothing is asked', unattended: true }] }))
   return { approve, answer, conversation, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
 }
 
@@ -120,6 +120,17 @@ it('shows a plan as a document and tells the agent what to change in a refused o
   await vi.waitFor(() => {
     expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no', note: 'Smaller steps' })
   })
+})
+
+it('keeps the order the agent gives the ways to go on, and has one that never asks confirmed', () => {
+  const { approve, show } = setup()
+  const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
+  show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [way('edits'), way('free'), way('unheard'), no] } as Pending)
+  expect(approve.mock.lastCall?.[1].choices).toEqual([
+    { id: 'edits', label: 'Accept edits' },
+    { id: 'free', label: 'Free', confirmation: { title: 'Go on in “Free”?', detail: 'Nothing is asked\nFrom then on it acts without asking' } },
+    { id: 'unheard', label: 'unheard', confirmation: { title: 'Go on in “unheard”?', detail: 'From then on it acts without asking' } },
+  ])
 })
 
 it('answers a question in the agent\'s ids, and tells it when the user leaves one unanswered', async () => {

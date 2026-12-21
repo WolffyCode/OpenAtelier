@@ -62,7 +62,7 @@ it('browses without changing the toolbar and uses the provider default before th
   expect(snapshot.picker?.path).toMatchObject({ modelId: 'b', strengthId: 'low' })
   expect(snapshot.picker?.rows.model.some(row => row.isInUse)).toBe(false)
   expect(snapshot.picker?.rows.supplier[0]?.isInUse).toBe(true)
-  expect(snapshot.picker?.trail).toEqual(['Local', 'Two'])
+  expect(snapshot.picker?.trail.map(row => row.label)).toEqual(['Local', 'Two'])
   expect(configure).not.toHaveBeenCalled()
   view.pick('model', 'a', false)
   expect(view.getSnapshot().picker?.column).toBe('strength')

@@ -11,7 +11,7 @@ export type Cli = AgentEntry & { readonly suppliers: readonly SupplierEntry[] }
  */
 export function resolveCli(agent: AgentEntry): Cli {
   const suppliers: readonly SupplierEntry[] = agent.suppliers ?? [
-    { id: agent.id, label: '官方', official: true, status: 'ready', models: agent.models },
+    { id: agent.id, label: agent.label, official: true, status: 'ready', models: agent.models },
   ]
   return { ...agent, suppliers: suppliers.toSorted((left, right) => Number(right.official) - Number(left.official)) }
 }
@@ -100,7 +100,8 @@ export function chosenOf(clis: readonly Cli[], choice: Choice | null, loading: b
   else if (supplier.status !== 'ready') kind = 'warning'
   else if (supplier.official) kind = 'official'
   const strengths = model?.strengths ?? []
-  const level = strengths.findIndex(item => item.id === (choice.strengthId ?? model?.defaultStrengthId))
+  // The model's default is not claimed for a conversation that reports no strength: it may run with another one.
+  const level = strengths.findIndex(item => item.id === choice.strengthId)
   let selected: Item | null = model ?? null
   if (!selected && !loading && choice.modelId) selected = { id: choice.modelId, label: choice.modelId }
   return {

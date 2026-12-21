@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
-import type { Column, ComposerModel, Picker, Snapshot, composerLayout } from '@openatelier/chat-composer-model'
+import type { Column, ComposerModel, Picker, Row, Snapshot, composerLayout } from '@openatelier/chat-composer-model'
 import { Links } from './Links.tsx'
 import { usePopup } from './popup.ts'
 import { useWords } from './locales.ts'
@@ -13,6 +13,10 @@ const columns: Column[] = ['cli', 'supplier', 'model', 'strength']
 const marks = new Map<string, IconName>([['claude', 'cli/claude'], ['codex', 'cli/codex']])
 const shortest = 4
 const growth = 8
+/** Heights of a column's search box and rows, and the space kept around the menu, in unscaled pixels. */
+const tallestChoices = 188
+const shortestChoices = 120
+const gap = 8
 type Inputs = { snapshot: Snapshot; model: ComposerModel; layout: ReturnType<typeof composerLayout> }
 
 function Mark({ icon }: { icon: string | undefined }) {
@@ -26,6 +30,12 @@ function Bars({ count, level }: { count: number; level: number }) {
   </span>
 }
 
+/** What a row is called: an agent's own connection has no name of its own. */
+function namesOf({ official, label, detail, problem }: Row, t: ReturnType<typeof useWords>): { name: string; detail: string | undefined } {
+  if (official !== true) return { name: label, detail: problem ?? detail }
+  return { name: t('official'), detail: problem ?? t('ownLogin') }
+}
+
 function Menu({ model, picker, single, snapshot }: {
   model: ComposerModel
   picker: Picker
@@ -36,47 +46,60 @@ function Menu({ model, picker, single, snapshot }: {
   const panel = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const menu = panel.current
-    const anchor = menu?.parentElement
-    if (!menu || !anchor) return
+    const choices = menu?.querySelector<HTMLElement>('[data-choices]')
+    const anchor = menu?.offsetParent
+    if (!menu || !choices || !(anchor instanceof HTMLElement)) return
     const viewport = menu.closest('[data-conversation-scroll]') ?? menu.ownerDocument.documentElement
     const rect = anchor.getBoundingClientRect()
     const bounds = viewport.getBoundingClientRect()
     const scale = rect.height / anchor.offsetHeight
+    const room = bounds.height / scale - 2 * gap
+    const chromeOf = () => menu.offsetHeight - choices.offsetHeight
+    menu.toggleAttribute('data-tight', false)
+    menu.toggleAttribute('data-tight', room - chromeOf() < shortestChoices)
+    const chrome = chromeOf()
     const before = (rect.top - bounds.top) / scale
     const after = (bounds.bottom - rect.bottom) / scale
-    const list = menu.querySelector<HTMLElement>('[data-list]')
-    if (!list) return
-    const chrome = menu.offsetHeight - list.offsetHeight
-    const gap = 8
-    const below = before < menu.offsetHeight + gap && after > before
+    const below = before < chrome + tallestChoices + gap && after > before
+    const beside = Math.max(shortestChoices, (below ? after : before) - gap - chrome)
+    const height = Math.min(tallestChoices, beside, Math.max(0, room - chrome))
+    // With too little room beside the toolbar the menu covers it: rows that cannot be reached are no choice.
+    const wanted = below ? room + 2 * gap - after : before - chrome - height
+    const top = Math.max(gap, Math.min(wanted, gap + room - chrome - height))
     menu.toggleAttribute('data-below', below)
-    menu.style.setProperty('--available', String(Math.max(0, (below ? after : before) - chrome - gap)) + 'px')
+    menu.style.setProperty('--choices', String(height) + 'px')
+    menu.style.setProperty('--shift', String(top - wanted) + 'px')
     if (!menu.contains(menu.ownerDocument.activeElement)) menu.focus({ preventScroll: true })
   }, [single, picker.column, picker.hasSearch])
   return <MenuSurface role="menu" tabIndex={-1} ref={panel} className={[shared.popover, css.panel].join(' ')} data-single={single}>
     {single && picker.trail.length > 0 && <button type="button" className={css.back} onClick={() => { model.back() }}>
-      <Icon name="lucide/chevron-left" size={14} />{picker.trail.join(' / ')}
+      <Icon name="lucide/chevron-left" size={14} />{picker.trail.map(row => namesOf(row, t).name).join(' / ')}
     </button>}
     <div className={css.grid}>
       {(single ? [picker.column] : columns).map(column => <div key={column} data-active={picker.column === column}>
         <div className={css.title}>{t(column)}</div>
-        {column === 'model' && picker.hasSearch && <input className={css.search} value={picker.query} placeholder={t('searchModel')}
-          onChange={(event) => { model.search(event.target.value) }} />}
-        <div className={css.list} data-list={column}>
-          {picker.rows[column].map((row, index) => <button key={row.id} type="button" role="menuitemradio" tabIndex={-1}
-            className={css.row} aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
-            title={row.problem ?? row.detail ?? row.label} data-two={column === 'supplier'} data-warning={row.isWarning}
-            onMouseDown={(event) => { event.preventDefault() }} onClick={() => { model.pick(column, row.id, single) }}>
-            {column === 'cli' && <Mark icon={row.icon} />}
-            <span className={css.lines}>
-              <span>{row.official ? t('official') : row.label}</span>
-              {column === 'supplier' && row.detail && <span className={css.detail}>{row.official && !row.problem ? t('ownLogin') : row.detail}</span>}
-            </span>
-            {row.isInUse && <Icon name="lucide/check" size={14} className={css.check} />}
-            {row.isDisabled && <span className={css.tag}>{t('disabled')}</span>}
-            {!row.isDisabled && row.isDefault && <span className={css.tag}>{t('defaultItem')}</span>}
-            {column === 'strength' && <Bars level={index} count={picker.rows.strength.length} />}
-          </button>)}
+        <div className={css.choices} data-choices="">
+          {column === 'model' && picker.hasSearch && <input className={css.search} value={picker.query} placeholder={t('searchModel')}
+            onChange={(event) => { model.search(event.target.value) }} />}
+          <div className={css.list} data-list={column}>
+            {picker.rows[column].map((row, index) => {
+              const { name, detail } = namesOf(row, t)
+              return <button key={row.id} type="button" role="menuitemradio" tabIndex={-1}
+                className={css.row} aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
+                title={detail ?? name} data-two={column === 'supplier'} data-warning={row.isWarning}
+                onMouseDown={(event) => { event.preventDefault() }} onClick={() => { model.pick(column, row.id, single) }}>
+                {column === 'cli' && <Mark icon={row.icon} />}
+                <span className={css.lines}>
+                  <span>{name}</span>
+                  {column === 'supplier' && detail && <span className={css.detail}>{detail}</span>}
+                </span>
+                {row.isInUse && <Icon name="lucide/check" size={14} className={css.check} />}
+                {row.isDisabled && <span className={css.tag}>{t('disabled')}</span>}
+                {!row.isDisabled && row.isDefault && <span className={css.tag}>{t('defaultItem')}</span>}
+                {column === 'strength' && <Bars level={index} count={picker.rows.strength.length} />}
+              </button>
+            })}
+          </div>
         </div>
       </div>)}
       <Links selection={picker} />

@@ -65,7 +65,8 @@ export type Picker = {
   readonly rows: Readonly<Record<Column, readonly Row[]>>
   readonly query: string
   readonly hasSearch: boolean
-  readonly trail: readonly string[]
+  /** The selected row of every column before this one. */
+  readonly trail: readonly Row[]
   readonly applies: 'draft' | 'nextTurn' | 'switch' | 'switchWithoutContext'
 }
 
