@@ -52,14 +52,34 @@ export async function projectPersonas(directory: string): Promise<Persona[]> {
   return (await Promise.all(places.map(place => definedIn(join(place, projectAgents))))).flat()
 }
 
-/** Claude Code 2.1.353 goes by `--permission-mode`, which the daemon always gives, and leaves out the mode an agent's file
- * asks for even without it. The user is told, as the file says otherwise.
+/**
+ * Modes in the file of an agent with which it may do things unasked as a subagent of a Session that asks. Measured on
+ * Claude Code 2.1.353: with `acceptEdits` it changes files unasked and asks for other commands, with `auto` it asks for
+ * nothing and a classifier decides. With `bypassPermissions` it still asked for everything, but Claude Code's documentation
+ * says otherwise and another version may follow it, so the user is warned all the same. With `plan` it asks, and with
+ * `dontAsk` it is refused what would be asked for.
+ */
+const unaskedModes = ['acceptEdits', 'auto', 'bypassPermissions']
+
+/** @param persona One agent.
+ * @returns The mode its file asks for, and whether it may act unasked for it.
+ */
+export function modeOf({ head }: Persona): Pick<PersonaEntry, 'fileModeId' | 'mayActUnasked'> {
+  const mode = textOf(head.permissionMode)
+  if (mode === undefined) {
+    return {}
+  }
+  return unaskedModes.includes(mode) ? { fileModeId: mode, mayActUnasked: true } : { fileModeId: mode }
+}
+
+/** A Session started as the agent goes by `--permission-mode`, which the daemon always gives, whatever the file asks for
+ * (measured on 2.1.353 for every mode).
  * @param persona One agent.
  * @returns It as a choice for a Session.
  */
-function entryOf({ name, description, head }: Persona): PersonaEntry {
-  const mode = textOf(head.permissionMode)
-  return { id: name, label: name, description, ...mode === undefined ? {} : { unusedModeId: mode } }
+function entryOf(persona: Persona): PersonaEntry {
+  const { name, description } = persona
+  return { id: name, label: name, description, ...modeOf(persona) }
 }
 
 /** @param directory Directory a Session would start in, absent for the user's own agents only.

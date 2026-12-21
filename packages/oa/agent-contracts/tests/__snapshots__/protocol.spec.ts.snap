@@ -343,7 +343,8 @@ export interface AgentInputs {
     readonly fallbackModels?: true;
 }
 export interface PersonaEntry extends Choice {
-    readonly unusedModeId?: string;
+    readonly fileModeId?: string;
+    readonly mayActUnasked?: true;
 }
 export interface AgentEntry {
     readonly hostId: HostId;
@@ -497,6 +498,7 @@ export interface DirectoryTrust {
     readonly widens: readonly {
         readonly name: string;
         readonly value: string;
+        readonly mayActUnasked?: true;
     }[];
     readonly unreadable: readonly string[];
 }
