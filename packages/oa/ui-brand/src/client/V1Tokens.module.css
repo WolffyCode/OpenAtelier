@@ -79,6 +79,10 @@
 
 /* Bar icon settings, preview and tray. */
 .metrics {
+  --v-window-close: var(--oa-window-close);
+  --v-window-minimize: var(--oa-window-minimize);
+  --v-window-zoom: var(--oa-window-zoom);
+  --v-sample-head: var(--oa-sample-head);
   --v-bar-text-size: var(--oa-shell-font-size);
   --v-bar-mask: var(--dsw-alias-bg-mask-1);
   --v-bar-card: var(--dsw-alias-bg-layer-1);
