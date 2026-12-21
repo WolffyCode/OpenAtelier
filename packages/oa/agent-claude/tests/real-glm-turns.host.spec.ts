@@ -43,7 +43,10 @@ async function open(context: TestContext, prepare?: Prepare) {
   await prepare?.(current, run)
   const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
   const conversation = follow(host, ref, run)
-  await until(() => conversation.state.frames > 0, replyMs, 'the conversation')
+  await until(() => {
+    assert.equal(conversation.state.failure, undefined, 'the conversation opens')
+    return conversation.state.frames > 0
+  }, replyMs, 'the conversation')
   const status = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
   const session = () => conversation.state.session
   const send = async (text: string, whenBusy?: 'queue' | 'steer' | 'interrupt') => (
@@ -345,4 +348,38 @@ test.skipIf(!isEnabled)('a plugin\'s five parts, a server with a key and the ins
     type: 'stdio', command: process.execPath, args: [join(plugin, 'server.mjs')], variables: [{ name: 'WORD', secret: true, value: keeperWord }],
   } })
   await extensions.setInstructions('The code word is Thistle.')
+}))
+
+test.skipIf(!isEnabled)('subagents and background commands are listed, followed, stopped and put away', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, settled, optionOf, configure } = setup
+  // The only mode in which a command may run in the background: elsewhere it can only be refused.
+  await configure('mode', 'bypassPermissions')
+  await until(() => optionOf('mode') === 'bypassPermissions', replyMs, 'the mode')
+  let before = conversation.users()
+  await send('Use the Bash tool with run_in_background set to true to run: sleep 300. Then reply with the single word: started')
+  const command = await until(() => session().tasks?.find(({ kind }) => kind === 'command'), replyMs, 'the command')
+  run.record('command', command)
+  await settled(before)
+  assert.deepEqual(command.actions, ['stop-task'])
+  await host.act(ref, 'stop-task', signal, (channel, native, scope) => channel.stopTask?.(native, command.id, scope))
+  await until(() => !session().tasks?.some(({ kind }) => kind === 'command'), replyMs, 'the end of the command')
+  before = conversation.users()
+  await send('Use the Agent tool with the subagent type Explore and the prompt "Without using any tool, reply only: The lighthouse is green." Then reply with what it said.')
+  const subagent = await until(() => session().tasks?.find(({ kind }) => kind === 'subagent'), replyMs, 'the subagent')
+  const lines: string[] = []
+  const reader = new AbortController()
+  const reading = (async () => {
+    for await (const frame of host.followTask(ref, subagent.id, undefined, reader.signal)) lines.push(run.redact(JSON.stringify(frame)))
+  })()
+  const done = await until(() => session().tasks?.find(({ id, status }) => id === subagent.id && status === 'completed'), replyMs, 'the subagent to finish')
+  await until(() => lines.some(line => line.includes('lighthouse is green')), replyMs, 'its reply')
+  reader.abort()
+  await reading.catch(() => {})
+  await settled(before)
+  const call = conversation.ordered().find(({ item }) => item.kind === 'update' && 'taskId' in item.update && item.update.taskId === subagent.id)
+  run.record('subagent', { subagent, done, call, frames: lines.map(line => line.slice(0, 400)) })
+  assert.ok(call, 'the call names its subagent')
+  assert.ok(done.actions.includes('archive-task'))
+  await host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTask?.(native, subagent.id, scope))
+  await until(() => session().tasks?.length === 0, replyMs, 'the empty list')
 }))

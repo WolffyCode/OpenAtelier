@@ -72,7 +72,7 @@ type Found = Result<'searchAgentTimeline'>
 /** Messages that contain a text, by the last source event of each. */
 export type TimelineMatches = Pick<Found, 'nextCursor'> & { readonly locations: readonly Pick<Found['locations'][number], 'seq' | 'role'>[] }
 
-/** Live timeline changes of one agent, delivered after the subscription is ready. */
+/** Changes of the kind asked for, such as those of one agent's timeline, delivered after the subscription is ready. */
 export interface TimelineObservation {
   readonly ready: Promise<unknown>
   subscribe(observer: { snapshot(): void; update(message: SessionOutboundMessage): void; error(error: unknown): void }): () => void
@@ -96,6 +96,26 @@ export type SlashCommand = Pick<Awaited<ReturnType<Official['listCommands']>>['c
 /** A Session that was not created yet. */
 export interface Draft { provider: string; cwd: string; model?: string }
 
+/** Something the daemon pushes only to those who ask for it. */
+export type ObservedEvent = 'providers_snapshot_update' | 'agent.provider_subagents.update' | 'agent.background_work.update'
+
+/** A subagent as the daemon lists it. */
+export type Subagent = Pick<
+  Result<'listProviderSubagents'>['subagents'][number],
+  'id' | 'parentSubagentId' | 'title' | 'description' | 'status' | 'createdAt' | 'updatedAt' | 'toolCallId'
+>
+
+/** A command an agent left running. */
+export type BackgroundItem = Result<'listAgentBackgroundWork'>[number]
+
+type SubagentTimeline = Result<'fetchProviderSubagentTimeline'>
+
+/** The newest rows of a subagent's conversation. */
+export type SubagentPage = Pick<SubagentTimeline, 'epoch' | 'rows'> & {
+  readonly window: Pick<SubagentTimeline['window'], 'maxSeq'>
+  readonly descriptor?: Pick<Subagent, 'status'> | null | undefined
+}
+
 /** Calls this provider makes. The official client satisfies it structurally. */
 export interface PaseoClient {
   getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly ProviderSnapshot[]; readonly generatedAt: string }>
@@ -104,10 +124,7 @@ export interface PaseoClient {
     Pick<Result<'inspectProviderInstallation'>, 'provider' | 'installation' | 'error'>
   >
   getProviderDiagnostic(provider: string): Promise<{ readonly diagnostic: string }>
-  observeEvents(events: ['providers_snapshot_update'], options: { signal: AbortSignal }): {
-    readonly ready: Promise<unknown>
-    release(): Promise<void>
-  }
+  observeEvents(events: ObservedEvent[], options: { signal: AbortSignal }): TimelineObservation
   subscribe(listener: Listener): () => void
   observeAgents(query: AgentsQuery & { signal: AbortSignal }): {
     readonly ready: Promise<AgentsPage>
@@ -149,6 +166,11 @@ export interface PaseoClient {
   archiveAgent(agentId: string): Promise<unknown>
   unarchiveAgent(agentId: string): Promise<void>
   clearAgentAttention(agentId: string): Promise<void>
+  listProviderSubagents(agentId: string): Promise<{ readonly subagents: readonly Subagent[] }>
+  fetchProviderSubagentTimeline(agentId: string, subagentId: string, options: { direction: 'tail'; limit: number }): Promise<SubagentPage>
+  archiveProviderSubagents(agentId: string, options: { subagentIds: string[] }): Promise<{ readonly archived: readonly unknown[] }>
+  listAgentBackgroundWork(agentId: string): Promise<BackgroundItem[]>
+  stopAgentBackgroundWork(agentId: string, item: BackgroundItem): Promise<void>
   /** `null` removes a key. */
   setAgentMetadata(agentId: string, patch: Record<string, JsonValue>): Promise<unknown>
 }
