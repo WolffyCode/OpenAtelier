@@ -136,12 +136,14 @@ export class DirectoryNode {
     try {
       do {
         this.dirty = false
+        // A child opened while the listing is on its way may be newer than what it tells.
+        const known = [...this.children.keys()]
         const level = await this.load(this.path, this.signal)
         if (this.signal.aborted || level === undefined) return
         this.initialized = true
         const directories = new Set(level.entries.filter(entry => entry.type === 'directory')
           .map(entry => `${this.path.replace(/[/\\]+$/, '')}/${entry.name}`))
-        for (const path of this.children.keys()) {
+        for (const path of known) {
           if (!directories.has(path)) await this.collapse(path)
         }
         for (const path of directories) {

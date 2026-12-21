@@ -28,7 +28,8 @@ import type {
   FsWriteBytesOutcome,
   FsWriteOutcome,
 } from '@deepseek-ai/dsh-fs'
-import { describeChildren, scanDirectory, watchDirectory } from './directory.ts'
+import { watchDirectory } from './directory-watch.ts'
+import { describeChildren, scanDirectory } from './directory.ts'
 import { expandHomePrefix, localFileOperation, readByteWindow, streamWholeText } from './fsio.ts'
 import { fileOperations, type FileOperationHooks, type SharedFileOperations } from '@deepseek-ai/dsh-util-file-operations'
 

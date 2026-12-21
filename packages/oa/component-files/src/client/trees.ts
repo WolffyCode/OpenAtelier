@@ -9,6 +9,7 @@ import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import { FILES_KIND, type FilesTabState, type FilesView } from '../contract.ts'
+import type { FilesClipboard } from './clipboard.ts'
 import type { TreeLifetime } from './lifetime.ts'
 import type { MenuTree } from './menu.ts'
 import type { CanvasOfTrees } from './service.ts'
@@ -22,6 +23,7 @@ export interface TreePorts {
   readonly icons: () => FileIconsService | undefined
   readonly reveal: (path: string) => Promise<void>
   readonly say: (words: string) => void
+  readonly clipboard: Pick<FilesClipboard, 'held'>
   /** Ask whether so many files should open. */
   readonly mayOpenMany: (count: number, tabId: ComponentId) => Promise<boolean>
 }
@@ -100,7 +102,7 @@ export class FileTrees {
     const state = this.stateOf(tabId)
     const lifetime = this.ports.trees.get(tabId)
     const controls = lifetime?.controls
-    if (state?.directory === undefined || controls === undefined) return undefined
+    if (state?.directory === undefined || lifetime === undefined || controls === undefined) return undefined
     const icons = this.ports.icons()
     const themeInForce = icons?.current.getSnapshot()
     return {
@@ -114,7 +116,9 @@ export class FileTrees {
       find: () => { this.find(tabId) },
       collapseAll: controls.collapseAll,
       refresh: controls.refresh,
-      chooseFolder: () => { lifetime?.chooseFolder?.() },
+      chooseFolder: () => { lifetime.chooseFolder?.() },
+      editing: lifetime.editing,
+      hasHeld: this.ports.clipboard.held.getSnapshot() !== undefined,
       open: this.ports.editor() === undefined
         ? undefined
         : (paths, isInNewCard) => { this.open(tabId, paths, isInNewCard ? 'beside' : 'open').catch(reportFailedOpening) },

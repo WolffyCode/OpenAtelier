@@ -1,7 +1,7 @@
 /**
  * Listing a directory of any size on this machine: its names first, then only the children asked about, a few at a time.
  */
-import { watch, type Dirent, type Stats } from 'node:fs'
+import type { Dirent, Stats } from 'node:fs'
 import { lstat, opendir, readdir, readlink, realpath, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import type { FsEntryFacts, FsScannedEntry } from '@deepseek-ai/dsh-fs'
@@ -138,17 +138,4 @@ export async function describeChildren(
 ): Promise<readonly FsEntryFacts[]> {
   const facts = await mapTogether(names, signal, name => factsOf(directory, name))
   return facts.filter(fact => fact !== undefined)
-}
-
-/**
- * Watch a directory's direct children through the system's own directory watch. It is in place at once, however many
- * children there are, where a watch of every child takes a second for ten thousand of them.
- * @param directory - the directory's real path.
- * @param changed - called after each change, or with why watching ended.
- * @returns the way to stop.
- */
-export function watchDirectory(directory: string, changed: (error?: Error) => void): () => void {
-  const watcher = watch(directory, { persistent: false }, () => { changed() })
-  watcher.on('error', changed)
-  return () => { watcher.close() }
 }

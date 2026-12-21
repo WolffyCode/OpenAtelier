@@ -182,6 +182,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   workspaceRegistry: 'workspace.md',
   workspaceController: 'workspace.md',
   workspaceFiles: 'workspace.md',
+  fileChanges: 'workspace.md',
   desktopFiles: 'workspace.md',
   workspaceChanges: 'deliverables.md',
   terminalController: 'workspace.md',
@@ -1344,6 +1345,15 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   RemoteConfigSnapshot: 'packages/boot/remote-config/README.md',
+  // Only the file tree's own browser half calls `fileChanges`, so its requests and answers stay with the package.
+  CreateRequest: 'packages/oa/component-files/README.md',
+  CreatedEntry: 'packages/oa/component-files/README.md',
+  MarkedPlace: 'packages/oa/component-files/README.md',
+  RestoreResult: 'packages/oa/component-files/README.md',
+  TransferFrame: 'packages/oa/component-files/README.md',
+  TransferRequest: 'packages/oa/component-files/README.md',
+  TrashReceipt: 'packages/oa/component-files/README.md',
+  TrashResult: 'packages/oa/component-files/README.md',
   // Only the canvas plugin's own browser half calls `canvasStore`, so its record types stay with the package.
   CanvasChange: 'canvas record writes are owned by packages/oa/canvas/README.md',
   CanvasFollowFrame: 'canvas record stream frames are owned by packages/oa/canvas/README.md',

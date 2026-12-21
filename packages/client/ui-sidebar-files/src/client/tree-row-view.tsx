@@ -10,7 +10,7 @@ import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/c
 import { FileTypeIcon, IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TreeEntry } from './FileTree.tsx'
 import { matchRanges } from './search-tree.ts'
-import { canExpand, type EntryRow, type NoteRow } from './tree-rows.ts'
+import { canExpand, type EntryRow, type NamingRow, type NoteRow } from './tree-rows.ts'
 import css from './FileTree.module.css'
 
 /** Names up to this long are cut only at their end. */
@@ -119,13 +119,16 @@ function LockGlyph(): ReactNode {
 
 /** One entry's row. */
 export const Entry = memo(function Entry({
-  row, top, isOpenable, isCurrent, isPicked, isJoinedAbove, isJoinedBelow, isStop, litGuide, highlight, currentRef, actions, Accessory, t,
+  row, top, isOpenable, isCurrent, isPicked, isDimmed, isJoinedAbove, isJoinedBelow, isStop, litGuide, highlight, currentRef,
+  actions, Accessory, t,
 }: RowLook & {
   /** Where the row is when only the rows in sight are drawn. */
   readonly top: number | undefined
   readonly isOpenable: boolean
   readonly isCurrent: boolean
   readonly isPicked: boolean
+  /** The caller wants it subdued, as an entry that is about to be moved away. */
+  readonly isDimmed: boolean
   readonly isJoinedAbove: boolean
   readonly isJoinedBelow: boolean
   /** The row takes the keyboard when it comes to the tree. */
@@ -139,7 +142,7 @@ export const Entry = memo(function Entry({
   const icon = <FileTypeIcon {...isDirectory ? { folder: (run[0] ?? entry).name, isOpen: isExpanded } : { path: entry.name }} size={16}
     className={isDirectory ? css.icon : css.fileIcon} />
   const content = <RowContent row={row} actions={actions} highlight={highlight} t={t} icon={kind === 'other' && entry.meta?.link === undefined ? null : icon} />
-  const isDimmed = entry.meta?.hidden === true && css.hidden
+  const subdued = clsx(entry.meta?.hidden === true && css.hidden, isDimmed && css.dimmed)
   const isPressable = isDirectory || isOpenable
   const openState = isDirectory ? isExpanded : undefined
   const menuKind = isDirectory ? 'directory' : 'file'
@@ -153,14 +156,14 @@ export const Entry = memo(function Entry({
         !isPressable && css.inactive,
       )}>
         {isPressable
-          ? <button type="button" className={clsx(css.action, isDimmed)} aria-expanded={openState}
+          ? <button type="button" className={clsx(css.action, subdued)} aria-expanded={openState}
             aria-current={isCurrent || undefined} ref={ownRef}
             onClick={(event) => { actions.press(row, event) }}
             {...actions.triggerProps(entry, menuKind)} tabIndex={tabIndex}>
             {content}
           </button>
           // A file the caller refuses is listed like anything else that does not open.
-          : <span className={clsx(css.action, isDimmed, css.other)} aria-disabled="true" title={unopenableReason(row, t)}>{content}</span>}
+          : <span className={clsx(css.action, subdued, css.other)} aria-disabled="true" title={unopenableReason(row, t)}>{content}</span>}
         <div className={css.accessory}><Accessory entry={entry} /></div>
         <Guides depth={depth} lit={litGuide} />
       </div>
@@ -183,6 +186,22 @@ function noteText(row: NoteRow, t: RowLook['t']): string | undefined {
     case 'rest': return t('loadingRest')
     case 'failed': return row.text
   }
+}
+
+/** The row an entry is being named in, with the caller's field where its icon and name would be. */
+export function Naming({ row, top, field }: {
+  readonly row: NamingRow
+  readonly top: number | undefined
+  readonly field: ReactNode
+}): ReactNode {
+  return (
+    <li className={clsx(css.item, top !== undefined && css.placed)} style={{ '--files-depth': row.depth, top } as object} data-files-naming>
+      <div className={css.row}>
+        <span className={css.action}><i className={css.arrow} aria-hidden />{field}</span>
+        <Guides depth={row.depth} lit={undefined} />
+      </div>
+    </li>
+  )
 }
 
 /** What a directory says in place of entries. */

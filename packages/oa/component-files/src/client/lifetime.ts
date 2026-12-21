@@ -4,7 +4,14 @@
  * @module
  */
 import type { FileBrowserControls } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
+import type { TreeEditing } from './tree-editing.ts'
 import type { TabSession } from '@openatelier/canvas/client/tab-sessions'
+
+/** What a tab's lifetime is made of. */
+export interface TreeLifetimeOptions {
+  /** The tab's changes of files, made with what reads the tree's controls while it is drawn. */
+  readonly edit: (controls: () => FileBrowserControls | undefined) => TreeEditing
+}
 
 /** One tab's lifetime. */
 export class TreeLifetime implements TabSession {
@@ -17,9 +24,17 @@ export class TreeLifetime implements TabSession {
   anchor: (() => DOMRect) | undefined
   /** Opens the folder picker while the tab is drawn. */
   chooseFolder: (() => void) | undefined
+  /** The tab's changes of files; a copy goes on while the tab is out of sight. */
+  readonly editing: TreeEditing
+
+  /** @param options - what the lifetime is made of. */
+  constructor({ edit }: TreeLifetimeOptions) {
+    this.editing = edit(() => this.controls)
+  }
 
   /** The tab is gone. */
   dispose(): void {
     this.controller.abort()
+    this.editing.dispose()
   }
 }

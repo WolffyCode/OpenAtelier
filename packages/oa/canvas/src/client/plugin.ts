@@ -64,7 +64,7 @@ import { presentCanvasRemoval } from './canvas-removal.ts'
 import { CanvasStage } from './ui/CanvasStage.tsx'
 import { ZOOM_ICON, ZoomBar, ZoomChip } from './ui/Zoom.tsx'
 import { CLOSE_UNDO_MS } from './card-closing.ts'
-import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon } from './ui/KindGlyph.tsx'
+import { KIND_HEADING_ICON, KindHeadingIcon, KindMenuIcon, TAB_FILE_ICON, TabFileIcon } from './ui/KindGlyph.tsx'
 import { windowForeground } from './view-signals.ts'
 import type { CanvasRecordsView, WaitingWritesReport } from './records.ts'
 import { WaitingWritesNotice } from './waiting-writes-notice.ts'
@@ -488,6 +488,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       key: KIND_MENU_ICON,
       inject: () => ({ registry }),
     }, KindMenuIcon)),
+    ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: TAB_FILE_ICON }, TabFileIcon)),
     ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
       name: 'contextMenu.icon',
       key: KIND_HEADING_ICON,
@@ -585,7 +586,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
       unfinishedOn: canvasId => model.unfinishedOn(canvasId),
       tabNameOf: tabId => stage.tabNameOf(tabId),
       cardNameOf: cardId => model.cardNameOf(cardId)?.name,
-      typeOf: tabId => stage.tabTypeOf(tabId),
+      iconOf: tabId => stage.tabIconOf(tabId),
       goTo: (canvasId, tabId) => {
         canvases.switchTo(canvasId)
         void model.reveal(tabId, { userInitiated: true, focus: true })
