@@ -39,10 +39,8 @@ const capabilities = Object.keys({
   create: true, send: true, follow: true, cancel: true, respond: true, rename: true, archive: true, unarchive: true,
   'mark-read': true, configure: true, steer: true, queue: true, interrupt: true, retry: true, reconcile: true,
   'finish-setup': true, abandon: true, shell: true, 'add-directory': true, 'rewind-conversation': true,
-  'rewind-files': true, fork: true, 'carry-in': true, import: true, limits: true, rules: true, hooks: true, aside: true,
-  background: true,
-  'follow-task': true, 'stop-task': true,
-  'mcp-login': true, 'mcp-reconnect': true, 'mcp-toggle': true,
+  'rewind-files': true, fork: true, 'carry-in': true, import: true, limits: true, earlier: true, search: true,
+  'follow-task': true, 'stop-task': true, 'archive-task': true,
 } satisfies Record<Capability, true>) as [Capability, ...Capability[]]
 const binding = z.strictObject({
   id: sessionId, native: z.strictObject({ ...route, id: identifier<NativeId>() }),

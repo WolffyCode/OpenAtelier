@@ -27,13 +27,13 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-公共入口只投影选定的 ACP 字段。ACP v1 没有对应形状的内容，如排队的消息、hook 的执行记录、目录信任，类型上注明是 OpenAtelier 自己的。
+公共入口只投影选定的 ACP 字段。ACP v1 没有对应形状的内容，如排队的消息、重发的模型请求、目录信任，类型上注明是 OpenAtelier 自己的。
 
 界面只凭三样东西决定显示什么：agent 的 `capabilities`、会话的 `actions`，以及 agent 报出的列表和选项，不判断 agent 的标识。提供方只在对应方法真能用时才报能力。
 
 `SessionState` 存放会话此刻的状态，与正文各行分开。`state` 帧替换它带的字段。`SessionState.turn` 换成别的轮次或变成空以后，原轮次的行不再变化。
 
-批准请求总是带上已知的调用内容。`unclear` 写明缺什么，这时只提供拒绝。Host 入口从工作区服务转出活动类型。
+批准请求总是带上已知的调用内容。`unclear` 写明缺什么，这时只提供拒绝。`directoryUnknown` 说明没人知道命令会在哪里执行，用户可以接受这一点。Host 入口从工作区服务转出活动类型。
 
 模型或提供方出错导致本轮对话终止时，正文中的错误条目使用 `turn-failed`。单次操作失败沿用该操作的错误码。
 

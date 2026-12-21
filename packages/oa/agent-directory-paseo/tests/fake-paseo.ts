@@ -5,7 +5,7 @@ import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { ClaudeAccount } from '../src/account.ts'
-import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, ProviderSnapshot, TimelineObservation, TimelinePage } from '../src/client.ts'
+import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, ProviderSnapshot, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery } from '../src/client.ts'
 import { Guard } from '../src/leases.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
@@ -71,7 +71,7 @@ export interface TurnRow { readonly item: TimelinePage['entries'][number]['item'
  */
 export function turnPage(rows: readonly TurnRow[]): TimelinePage {
   return {
-    epoch: 'epoch-1', agent: null, hasOlder: false,
+    epoch: 'epoch-1', agent: null, hasOlder: false, staleCursor: false,
     entries: rows.map((row, index) => ({ ...row, timestamp: '2026-12-15T00:00:00.000Z', seqStart: index, seqEnd: index })),
     endCursor: rows.length === 0 ? null : { seq: rows.length - 1 },
   }
@@ -99,6 +99,7 @@ export function fakePaseo() {
     deliveryFailure: undefined as Error | undefined,
     // The newest whole turn per agent, as the daemon's timeline returns it.
     turns: new Map<string, readonly TurnRow[]>(),
+    matches: { locations: [], nextCursor: null } as TimelineMatches,
     // A reader's window per agent: rows merged by the daemon and the last source event they cover.
     pages: new Map<string, { epoch: string; entries: TimelinePage['entries']; endSeq: number; hasOlder: boolean }>(),
   }
@@ -161,7 +162,7 @@ export function fakePaseo() {
       workspace: state.workspace, error: state.openError?.error ?? null, errorCode: state.openError?.errorCode ?? null,
     })),
     // A one-row tail is the delivery check of the newest turn. A longer one is a reader's window.
-    fetchAgentTimeline: vi.fn(async (agentId: string, options: { direction: 'tail'; limit: number; wholeTurns: true }) => {
+    fetchAgentTimeline: vi.fn(async (agentId: string, options: TimelineQuery) => {
       const page = state.pages.get(agentId)
       const isTurnCheck = options.limit === 1 && page === undefined
       return {
@@ -170,8 +171,10 @@ export function fakePaseo() {
         entries: isTurnCheck ? turnPage(state.turns.get(agentId) ?? []).entries : (page?.entries ?? []),
         endCursor: page && page.endSeq >= 0 ? { seq: page.endSeq } : null,
         hasOlder: page?.hasOlder ?? false,
+        staleCursor: options.direction === 'before' && options.cursor.epoch !== (page?.epoch ?? 'epoch-1'),
       }
     }),
+    searchAgentTimeline: vi.fn((_options: { agentId: string; query: string; cursor?: number }) => Promise.resolve(state.matches)),
     observeTimeline: vi.fn((_agentIds: [string], _options: { signal: AbortSignal }) => ({
       ready: Promise.resolve(),
       subscribe: (observer: TimelineObserver) => {
@@ -187,6 +190,10 @@ export function fakePaseo() {
       return {}
     }),
     cancelAgent: vi.fn(async (_agentId: string) => {}),
+    setAgentMetadata: vi.fn(async (agentId: string, patch: Record<string, true>) => {
+      const agent = state.agents.find(candidate => candidate.id === agentId)
+      if (agent) agent.metadata = { ...agent.metadata, ...patch }
+    }),
     createAgent: vi.fn(async (request: CreateRequest) => {
       const { idempotencyKey, ...rest } = request
       const fingerprint = JSON.stringify(rest)

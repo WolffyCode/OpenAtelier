@@ -40,8 +40,8 @@ const excludedModes = new Set(['plan'])
  * nothing is approved for the user (design §1.3). The other offered modes stay choosable.
  */
 export const askEveryTime = 'default'
-const usable: readonly Capability[] = ['create', 'send', 'follow', 'cancel', 'respond']
-const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond']
+const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'earlier', 'search']
+const usable: readonly Capability[] = ['create', ...sendOnly]
 const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
 }

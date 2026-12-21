@@ -7,24 +7,19 @@ import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
-import { foreignAgent } from './sessions.ts'
+import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type Request = AgentSnapshot['pendingPermissions'][number]
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
 type QuestionReply = Extract<Answer, { kind: 'question' }>['answers'][number]
 
-/**
- * Decision point, the one place to change: a shell call without a working directory can only be refused. Paseo's
- * Claude tool details leave `cwd` out, and the Session's directory is no proof of where the command runs, because
- * Claude Code keeps shell state across commands; approving it would show the user the wrong directory. Allowing such a
- * call needs the directory from upstream, or the owner's decision to fall back to the Session directory, marked so.
- */
-export const SHELL_APPROVAL_WITHOUT_CWD = 'Paseo gives no working directory for this command'
-
 /** Sent back to Claude when a plan is refused. Approving one would switch the Session to accept edits, which is a
  * permission the user never granted here, so only refusal is offered (design §5.2).
  */
 export const planRejection = 'Approving a plan is not supported in this version of OpenAtelier, so the plan was not approved.'
+
+/** Sent back to Claude when the user closes a question. */
+export const questionDismissal = 'The user chose not to answer this question.'
 
 /** Fields of Claude's own tool input that widen what a call does beyond what Paseo's tool detail shows: 0.22.2 keeps
  * none of them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only
@@ -103,7 +98,7 @@ const searchPlaces = { search: 'contents', grep: 'contents', glob: 'files', web_
 export function missingIn(call: NamedCall, detail: ToolDetail): string | undefined {
   switch (detail.type) {
     case 'shell':
-      return detail.cwd === undefined ? SHELL_APPROVAL_WITHOUT_CWD : undefined
+      return textOf(detail.command) === undefined ? 'The command has no text' : undefined
     case 'write':
       return detail.content === undefined ? 'The write has no content' : undefined
     case 'edit': {
@@ -177,6 +172,17 @@ function questionsOf(input: unknown): Question[] | undefined {
 /** What the user is asked, and why it can only be refused if part of it is not shown. */
 interface Material { readonly detail: Detail; readonly unclear?: string | undefined }
 
+/** @param input Untrusted request input.
+ * @param detail What the user would be shown.
+ * @returns Whether a command is shown other than the tool was asked to run.
+ */
+function isAltered(input: unknown, detail: ToolDetail): boolean {
+  if (detail.type !== 'shell' || !isRecord(input) || typeof input.command !== 'string') {
+    return false
+  }
+  return input.command.trim() !== detail.command.trim()
+}
+
 /** @param request Daemon request.
  * @returns What the user is asked, with the material an approval needs.
  */
@@ -191,14 +197,15 @@ function materialOf(request: Request): Material {
   const { input } = request
   const toolDetails: ToolDetail = request.detail ?? { type: 'unknown', input, output: null }
   const unshown = isRecord(input) ? unshownEffects.find(([field]) => input[field] === true) : undefined
-  return { detail: toolDetail(request, toolDetails), unclear: unshown?.[1] ?? missingIn(request, toolDetails) }
+  const altered = isAltered(input, toolDetails) ? 'The command shown is not the one that would run' : undefined
+  return { detail: toolDetail(request, toolDetails), unclear: unshown?.[1] ?? altered ?? missingIn(request, toolDetails) }
 }
 
 /** Option ids are made for one request, so an id from another request never matches.
  * @param request Daemon request.
  * @returns The pending request as the directory shows it.
  */
-export function pendingOf(request: Request): Exclude<Pending, { kind: 'elicitation' }> {
+export function pendingOf(request: Request): Pending {
   const requestId = brandString<RequestId>(request.id)
   const toolUseId = textOf(request.metadata?.toolUseId)
   const questions = request.kind === 'question' ? questionsOf(request.input) : undefined
@@ -210,9 +217,13 @@ export function pendingOf(request: Request): Exclude<Pending, { kind: 'elicitati
   const allow: DecisionOption = { optionId: `${request.id}:allow`, name: 'Allow once', kind: 'allow_once' }
   // Approving a plan would raise the Session's permissions.
   const canAllow = unclear === undefined && request.kind !== 'plan'
+  // The daemon's Claude details leave out where a command runs, and Claude Code keeps its shell's directory across
+  // commands, so the agent's own directory does not answer it.
+  const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined
   return {
     kind: 'permission', requestId, toolCallId: toolUseId ?? request.id, detail,
     ...(unclear === undefined ? {} : { unclear }),
+    ...(isPlaceUnknown ? { directoryUnknown: true } : {}),
     options: canAllow ? [allow, reject] : [reject],
   }
 }
@@ -267,6 +278,9 @@ function questionAnswers(questions: readonly Question[], replies: readonly Quest
 export function nativeResponse(request: Request, answer: Answer): AgentPermissionResponse {
   const pending = pendingOf(request)
   if (pending.kind === 'question') {
+    if (answer.kind === 'dismiss') {
+      return { behavior: 'deny', message: questionDismissal }
+    }
     if (answer.kind !== 'question') {
       throw new ProviderFailure('invalid', 'The request is a question')
     }
@@ -290,11 +304,13 @@ export class ClaudeInteractions {
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
    * @param answerTimeoutMs How long to wait for the daemon to confirm an answer.
+   * @param report Host warning for a stop that could not be remembered.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly answerTimeoutMs: number,
+    private readonly report: (error: unknown) => void,
   ) {}
 
   /** Two answers to one request are handled in turn: the first waits for the daemon's confirmation, and the later one
@@ -346,6 +362,17 @@ export class ClaudeInteractions {
         await stopping
       } catch (error) {
         throw delivered(error)
+      }
+      const turnId = found.agent.activeTurn?.turnId
+      if (turnId === undefined) {
+        return
+      }
+      try {
+        const marking = guard.write(client => client.setAgentMetadata(native.id, stoppedTurn(turnId)))
+        await marking
+      } catch (error) {
+        // The turn is stopped all the same. Only a later reader would take it for a finished one.
+        this.report(error)
       }
     }, ({ outcome }) => { valueOf(outcome) })
   }

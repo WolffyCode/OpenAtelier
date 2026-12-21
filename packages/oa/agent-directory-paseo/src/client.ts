@@ -51,14 +51,25 @@ type Page = Result<'fetchAgentTimeline'>
 /** One row of a timeline page, already merged by the daemon from its source events. */
 export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'timestamp' | 'seqStart' | 'seqEnd'>
 
-/** The newest whole turns of an agent's history and the agent as the daemon held it then. */
+/** The whole turns asked for: the newest ones, or those right before a row. */
+export type TimelineQuery = { limit: number; wholeTurns: true }
+  & ({ direction: 'tail' } | { direction: 'before'; cursor: { epoch: string; seq: number } })
+
+/** Whole turns of an agent's history and the agent as the daemon held it then. */
 export interface TimelinePage {
   readonly epoch: string
   readonly agent: AgentSnapshot | null
   readonly entries: readonly TimelineEntry[]
   readonly endCursor: Pick<NonNullable<Page['endCursor']>, 'seq'> | null
   readonly hasOlder: boolean
+  /** The cursor asked about belongs to history that was replaced, so the page is the newest one instead. */
+  readonly staleCursor: boolean
 }
+
+type Found = Result<'searchAgentTimeline'>
+
+/** Messages that contain a text, by the last source event of each. */
+export type TimelineMatches = Pick<Found, 'nextCursor'> & { readonly locations: readonly Pick<Found['locations'][number], 'seq' | 'role'>[] }
 
 /** Live timeline changes of one agent, delivered after the subscription is ready. */
 export interface TimelineObservation {
@@ -88,10 +99,12 @@ export interface PaseoClient {
   fetchAgents(query: AgentsQuery): Promise<AgentsPage>
   fetchAgent(agentId: string): Promise<{ readonly agent: AgentSnapshot } | null>
   openProject(cwd: string): Promise<OpenedProject>
-  fetchAgentTimeline(agentId: string, options: { direction: 'tail'; limit: number; wholeTurns: true }): Promise<TimelinePage>
+  fetchAgentTimeline(agentId: string, options: TimelineQuery): Promise<TimelinePage>
+  searchAgentTimeline(options: { agentId: string; query: string; cursor?: number }): Promise<TimelineMatches>
   observeTimeline(agentIds: [string], options: { signal: AbortSignal }): TimelineObservation
   createAgent(request: CreateRequest): Promise<AgentSnapshot>
   sendAgentMessage(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: 'interrupt' }): Promise<unknown>
   respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
   cancelAgent(agentId: string): Promise<void>
+  setAgentMetadata(agentId: string, patch: Record<string, true>): Promise<unknown>
 }

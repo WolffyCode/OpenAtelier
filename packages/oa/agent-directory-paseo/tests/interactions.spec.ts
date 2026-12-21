@@ -6,8 +6,8 @@ import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contrac
 import type { Answer, RequestId } from '@openatelier/agent-contracts/public'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { ClaudeInteractions, missingIn, nativeResponse, pendingOf, planRejection, SHELL_APPROVAL_WITHOUT_CWD, toolDetail } from '../src/interactions.ts'
-import { paseoProvider } from '../src/sessions.ts'
+import { ClaudeInteractions, missingIn, nativeResponse, pendingOf, planRejection, questionDismissal, toolDetail } from '../src/interactions.ts'
+import { paseoProvider, stoppedTurns } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime } from './fake-paseo.ts'
 
 type Request = AgentSnapshot['pendingPermissions'][number]
@@ -28,17 +28,26 @@ function failsWith(code: string) {
   return (error: unknown) => error instanceof ProviderFailure && error.code === code
 }
 
-test('a shell request without a working directory can only be refused, and with one it may be allowed once', () => {
-  const blind = pendingOf(shell())
-  assert.deepEqual(blind.kind === 'permission' && [blind.toolCallId, blind.detail, blind.unclear, options(blind)], ['call-1', { kind: 'exec', command: 'rm -rf build' }, SHELL_APPROVAL_WITHOUT_CWD, ['reject_once']])
-  assert.throws(() => nativeResponse(shell(), allow), failsWith('invalid'))
-  assert.deepEqual(nativeResponse(shell(), reject), { behavior: 'deny' })
-  const seen = pendingOf(shell('/work'))
-  assert.deepEqual(seen.kind === 'permission' && [seen.detail, seen.options], [{ kind: 'exec', command: 'rm -rf build', cwd: '/work' }, [
-    { optionId: 'p1:allow', name: 'Allow once', kind: 'allow_once' }, { optionId: 'p1:reject', name: 'Reject', kind: 'reject_once' },
-  ]])
-  // A single allow: no remembered decision and no changed input.
-  assert.deepEqual(nativeResponse(shell('/work'), allow), { behavior: 'allow' })
+test('a command is approved from its whole text, and one of unknown place says so', () => {
+  const choices = [{ optionId: 'p1:allow', name: 'Allow once', kind: 'allow_once' }, { optionId: 'p1:reject', name: 'Reject', kind: 'reject_once' }]
+  assert.deepEqual(pendingOf(shell()), {
+    kind: 'permission', requestId: 'p1', toolCallId: 'call-1', detail: { kind: 'exec', command: 'rm -rf build' },
+    directoryUnknown: true, options: choices,
+  })
+  assert.deepEqual(pendingOf(shell('/work')), {
+    kind: 'permission', requestId: 'p1', toolCallId: 'call-1', detail: { kind: 'exec', command: 'rm -rf build', cwd: '/work' }, options: choices,
+  })
+  for (const cwd of [undefined, '/work']) {
+    // A single allow: no remembered decision and no changed input.
+    assert.deepEqual(nativeResponse(shell(cwd), allow), { behavior: 'allow' })
+    assert.deepEqual(nativeResponse(shell(cwd), reject), { behavior: 'deny' })
+  }
+})
+
+test('a question may be left unanswered, and nothing else may be', () => {
+  const pick = question([{ question: 'Which?', options: [{ label: 'A' }] }])
+  assert.deepEqual(nativeResponse(pick, { kind: 'dismiss' }), { behavior: 'deny', message: questionDismissal })
+  assert.throws(() => nativeResponse(shell(), { kind: 'dismiss' }), failsWith('invalid'))
 })
 
 test('a plan can only be refused, and the refusal tells Claude why', () => {
@@ -84,7 +93,8 @@ test('tool details carry what the user approves, and say what is not known', () 
   const file = (change: object) => ({ kind: 'files', changes: [{ path: 'a.ts', ...change }] })
   const cases = [
     [{ type: 'shell', command: 'ls', cwd: '/w' }, { kind: 'exec', command: 'ls', cwd: '/w' }, false],
-    [{ type: 'shell', command: 'ls' }, { kind: 'exec', command: 'ls' }, true],
+    [{ type: 'shell', command: 'ls' }, { kind: 'exec', command: 'ls' }, false],
+    [{ type: 'shell', command: ' ' }, { kind: 'exec', command: ' ' }, true],
     [{ type: 'write', filePath: 'a.ts', content: 'x' }, file({ before: null, after: 'x' }), false],
     [{ type: 'write', filePath: 'a.ts' }, file({ before: null, after: '' }), true],
     [{ type: 'edit', filePath: 'a.ts', oldString: 'a', newString: 'b' }, file({ before: 'a', after: 'b' }), false],
@@ -168,7 +178,9 @@ function setup() {
   const paseo = fakePaseo()
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot({ pendingPermissions: [shell('/work')] })]
-  return { ...paseo, ...doubles, interactions: new ClaudeInteractions(doubles.runtime, instance, 1234) }
+  const reported: unknown[] = []
+  const interactions = new ClaudeInteractions(doubles.runtime, instance, 1234, (error) => { reported.push(error) })
+  return { ...paseo, ...doubles, reported, interactions }
 }
 
 test('an answer waits for the daemon to confirm it, and an answer to a request no longer open is stale', async () => {
@@ -275,7 +287,7 @@ test('a caller who leaves before a stop or an answer goes out gets the cancellat
 test('a call whose own input does more than its detail shows can only be refused, and a forged allow is refused', () => {
   const allowIds = (pending: ReturnType<typeof pendingOf>) => (pending.kind === 'permission' ? pending.options.filter(option => option.kind === 'allow_once').map(option => option.optionId) : [])
   const edit = { type: 'edit', filePath: '/p/a.ts', oldString: 'foo', newString: 'bar' } as const
-  const command = { type: 'shell', command: 'npm test', cwd: '/p' } as const
+  const command = { type: 'shell', command: 'npm test' } as const
   // The same material without the widening field stays approvable.
   assert.deepEqual(allowIds(pendingOf(request({ name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'foo', new_string: 'bar' }, detail: edit }))), ['p1:allow'])
   assert.deepEqual(allowIds(pendingOf(request({ input: { command: 'npm test' }, detail: command }))), ['p1:allow'])
@@ -283,10 +295,25 @@ test('a call whose own input does more than its detail shows can only be refused
     request({ name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'foo', new_string: 'bar', replace_all: true }, detail: edit }),
     request({ input: { command: 'npm test', run_in_background: true }, detail: command }),
     request({ input: { command: 'npm test', dangerouslyDisableSandbox: true }, detail: command }),
+    request({ input: { command: 'npm test && rm -rf .' }, detail: command }),
   ]
-  for (const asked of widened) {
-    const pending = pendingOf(asked)
-    assert.deepEqual([allowIds(pending), pending.kind === 'permission' && typeof pending.unclear], [[], 'string'], asked.name)
-    assert.throws(() => nativeResponse(asked, allow), failsWith('invalid'))
+  for (const wide of widened) {
+    const pending = pendingOf(wide)
+    assert.deepEqual([allowIds(pending), pending.kind === 'permission' && typeof pending.unclear], [[], 'string'], wide.name)
+    assert.throws(() => nativeResponse(wide, allow), failsWith('invalid'))
   }
+})
+
+test('a stop marks the running turn, and stands when the mark cannot be kept', async () => {
+  const { interactions, calls, state, reported } = setup()
+  const { signal } = new AbortController()
+  await interactions.cancel(native, signal)
+  assert.equal(calls.setAgentMetadata.mock.calls.length, 0)
+  state.agents[0]!.activeTurn = { turnId: 'turn-9', startedAt: null }
+  await interactions.cancel(native, signal)
+  assert.deepEqual(stoppedTurns(state.agents[0]!), ['turn-9'])
+  const lost = new Error('socket closed')
+  calls.setAgentMetadata.mockRejectedValueOnce(lost)
+  await interactions.cancel(native, signal)
+  assert.deepEqual(reported, [lost])
 })

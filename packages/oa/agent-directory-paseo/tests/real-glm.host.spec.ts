@@ -1,7 +1,7 @@
 /**
  * The whole local flow against the real `claude` command, through an Anthropic-compatible relay, on a private Paseo
  * 0.22.2 daemon, the Claude provider and the Host directory: discovery, creation, a streamed reply, an approval, a
- * refused shell command, a question, a stop, and after a full restart the same Session with its first turn.
+ * refused and an approved shell command, a question, a stop, and after a full restart the same Session with its first turn.
  *
  * Optional and local only: it runs when OA_REAL_CLAUDE_GLM=1 and the owner's Paseo configuration has the relay entry.
  * The entry is read once, kept in memory, and written only into this run's private daemon home (0700, removed at the
@@ -35,6 +35,9 @@ const agentId = brandString<AgentId>('claude-code')
 const runtimeRoot = join(import.meta.dirname, '../../paseo-runtime')
 // The installed packages live under the repository's store, which is the deployment root here.
 const repository = join(import.meta.dirname, '../../../..')
+// The cheapest model of the entry at the lowest effort it takes, since Paseo refuses `off` for it: the run checks the
+// path, not the model.
+const model = { modelId: 'glm-5.3-flash[1m]', strengthId: 'low' }
 const replyMs = 180_000
 const restartMs = 150_000
 const pollMs = 250
@@ -82,7 +85,15 @@ function redactor(entry: RelayEntry): (text: string) => string {
  * @returns The failure as it may be shown: only its redacted text goes on, never the original error.
  */
 function scrubbed(redact: (text: string) => string, error: unknown): Error {
-  return new Error(redact(error instanceof Error ? error.stack ?? error.message : String(error)))
+  const texts: string[] = []
+  // The directory shows a fixed message; what the daemon or its client said is the cause.
+  let cause = error
+  while (cause instanceof Error) {
+    texts.push(cause.stack ?? cause.message)
+    cause = cause.cause
+  }
+  if (cause !== undefined) texts.push(JSON.stringify(cause))
+  return new Error(redact(texts.join('\nCaused by: ')))
 }
 
 /** Everything a run writes under its private root, and the evidence kept after it. */
@@ -287,7 +298,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     }
     // 2. An empty Session, claimed under the reserved id.
     // No mode chosen: the default asks, so the write and the command below come to the user.
-    const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work }, signal)
+    const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
     const listed = await host.listSessions({ hostId }, signal)
     const claimed = listed.some(session => session.ref.id === ref.id)
     run.record('created', { ref, sessions: listed.length, claimed })
@@ -317,20 +328,30 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     const isWritten = existsSync(written) && readFileSync(written, 'utf8').trim() === content
     run.record('write-result', { exists: existsSync(written), matches: isWritten })
     assert.ok(isWritten, 'the approved write wrote what the request showed')
-    // 5. A shell command that changes something (Claude Code runs read-only ones like echo without asking): without
-    // a working directory from the daemon it can only be refused.
+    // 5. A shell command that changes something (Claude Code runs read-only ones like echo without asking), refused
+    // and then allowed. The daemon does not say where it runs.
     before = conversation.users()
     await host.send(ref, prompt('Use the Bash tool to run: touch shell-check.txt'), signal)
     const shell = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the shell approval')
     run.record('shell-request', shell)
     const refuse = shell.kind === 'permission' ? shell.options.find(option => option.kind === 'reject_once') : undefined
     assert.ok(refuse, 'the shell command may be refused')
-    assert.deepEqual(shell.kind === 'permission' && shell.options.map(option => option.kind), ['reject_once'], 'a command without a directory can only be refused')
+    assert.deepEqual(shell.kind === 'permission' && [shell.detail, shell.directoryUnknown], [{ kind: 'exec', command: 'touch shell-check.txt' }, true])
     await host.respond(ref, shell.requestId, { kind: 'permission', optionId: refuse.optionId }, signal)
     await until(() => ended(before), replyMs, 'the end of the shell turn')
     const isCreated = existsSync(join(run.paths.work, 'shell-check.txt'))
     assert.ok(!isCreated, 'the refused command did not run')
     run.record('shell-result', { created: isCreated, reply: conversation.reply(), kinds: conversation.turn().map(row => row.item.kind === 'update' ? row.item.update.sessionUpdate : row.item.kind) })
+    before = conversation.users()
+    await host.send(ref, prompt('Now it is fine. Use the Bash tool to run: touch shell-allowed.txt'), signal)
+    const askedAgain = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the second shell approval')
+    const permit = askedAgain.kind === 'permission' ? askedAgain.options.find(option => option.kind === 'allow_once') : undefined
+    assert.ok(permit, 'the shell command may be allowed once')
+    await host.respond(ref, askedAgain.requestId, { kind: 'permission', optionId: permit.optionId }, signal)
+    await until(() => ended(before), replyMs, 'the end of the allowed shell turn')
+    const isRun = existsSync(join(run.paths.work, 'shell-allowed.txt'))
+    run.record('shell-allowed', { request: askedAgain, created: isRun })
+    assert.ok(isRun, 'the approved command ran')
     // 6. A question, answered with its own choice ids.
     before = conversation.users()
     await host.send(ref, prompt('Use the AskUserQuestion tool to ask me one question: "Pick a color" with the options Red and Blue. Then tell me what I picked.'), signal)
@@ -349,7 +370,9 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     await host.cancel(ref, signal)
     await until(async () => (await status()) === 'idle', replyMs, 'the stopped turn to end')
     const isCutShort = !conversation.reply().includes('399')
-    run.record('stopped', { cutShort: isCutShort, tail: conversation.reply().slice(-40) })
+    const endOf = (rows: ReturnType<typeof follow>['rows']) => [...rows.values()].filter(row => row.item.kind === 'turn-end').map(row => row.item)
+    run.record('stopped', { cutShort: isCutShort, tail: conversation.reply().slice(-40), ends: endOf(conversation.rows) })
+    assert.deepEqual(endOf(conversation.rows), [{ kind: 'turn-end', reason: 'cancelled' }])
     assert.ok(isCutShort, 'the stop cut the count short')
     const userMessages = [...conversation.rows.values()].filter(row => row.item.kind === 'update' && row.item.update.sessionUpdate === 'user_message_chunk').length
     await conversation.close()
@@ -369,6 +392,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     assert.ok(same, 'the same Session is found after the restart')
     const resumed = follow(first.host, ref, run)
     await until(() => resumed.state.frames > 0, restartMs, 'the history after the restart')
+    assert.deepEqual(endOf(resumed.rows), [{ kind: 'turn-end', reason: 'cancelled' }], 'the stopped turn is still told apart')
     const again2 = first.host
     const resumedStatus = async () => (await again2.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
     before = resumed.users()

@@ -25,13 +25,13 @@ Import the three services from `@openatelier/agent-contracts/public` with `impor
 
 ## Understand the implementation
 
-The public entry projects selected ACP fields. Where ACP v1 has no shape for something, such as queued messages, hook runs or directory trust, the type says that it is OpenAtelier's own.
+The public entry projects selected ACP fields. Where ACP v1 has no shape for something, such as queued messages, a repeated model request or directory trust, the type says that it is OpenAtelier's own.
 
 An interface decides what to show from three things only: `capabilities` on an agent, `actions` on a Session, and the lists and options an agent reports. It never tests an agent's id. A provider reports a capability only when the method behind it works.
 
 `SessionState` holds what is true of a Session now, beside its rows. A `state` frame replaces the fields it carries. A row is final once `SessionState.turn` names another turn or none.
 
-A permission request always carries what is known about the call. `unclear` says what is missing, and then only refusals are offered. The Host entry re-exports activity types from the workspace service.
+A permission request always carries what is known about the call. `unclear` says what is missing, and then only refusals are offered. `directoryUnknown` says that nobody knows where a command will run, which the user may accept. The Host entry re-exports activity types from the workspace service.
 
 A conversation error item carries `turn-failed` when the model or provider ends a turn with an error. An individual operation reports its own failure code.
 

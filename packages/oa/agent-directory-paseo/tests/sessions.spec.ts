@@ -52,20 +52,20 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   assert.deepEqual(nativeSession(agent, instance, true), {
     native: ref('agent-1'), claimedId: 'oa-9', agentId: claudeCodeId, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
-    status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'send', 'cancel', 'respond'],
+    status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'earlier', 'search', 'send', 'cancel', 'respond'],
   })
   const bare = nativeSession(agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
 })
 
 const states = [
-  [{ status: 'initializing' }, 'running', 'ready', ['follow', 'send', 'cancel', 'respond']],
-  [{ status: 'running' }, 'running', 'ready', ['follow', 'send', 'cancel', 'respond']],
-  [{ status: 'error' }, 'error', 'ready', ['follow', 'send', 'cancel', 'respond']],
-  [{ pendingPermissions: [{ id: 'p', provider: 'claude', name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', ['follow', 'send', 'cancel', 'respond']],
-  [{ status: 'closed', persistence: { provider: 'claude', sessionId: 's' } }, 'closed', 'requires-resume', ['follow', 'send', 'cancel', 'respond']],
-  [{ status: 'closed' }, 'closed', 'history-only', ['follow']],
-  [{ providerUnavailable: true }, 'idle', 'ready', ['follow']],
+  [{ status: 'initializing' }, 'running', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
+  [{ status: 'running' }, 'running', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
+  [{ status: 'error' }, 'error', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
+  [{ pendingPermissions: [{ id: 'p', provider: 'claude', name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
+  [{ status: 'closed', persistence: { provider: 'claude', sessionId: 's' } }, 'closed', 'requires-resume', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
+  [{ status: 'closed' }, 'closed', 'history-only', ['follow', 'earlier', 'search']],
+  [{ providerUnavailable: true }, 'idle', 'ready', ['follow', 'earlier', 'search']],
 ] as const
 for (const [patch, status, recovery, actions] of states) {
   test(`${JSON.stringify(patch)} maps to ${status}, ${recovery}`, () => {
@@ -463,16 +463,16 @@ test('the view withdraws sending when the account is found signed out, and resto
   state.diagnostic = signedOut
   const stream = sessions.follow(signal)
   const baseline = await next(stream)
-  assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, ['follow', 'send', 'cancel', 'respond'])
+  assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, ['follow', 'earlier', 'search', 'send', 'cancel', 'respond'])
   const lease = await acquire(signal)
   await account.login(new Guard(lease, signal))
   const withdrawn = await next(stream)
-  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, ['follow'])
+  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, ['follow', 'earlier', 'search'])
   state.diagnostic = diagnosticOf('{"loggedIn":true}')
   forgetAccount(account)
   await account.login(new Guard(lease, signal))
   const restored = await next(stream)
-  assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, ['follow', 'send', 'cancel', 'respond'])
+  assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, ['follow', 'earlier', 'search', 'send', 'cancel', 'respond'])
   lease.release()
 })
 

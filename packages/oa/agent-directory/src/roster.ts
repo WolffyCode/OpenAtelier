@@ -29,12 +29,13 @@ export class Roster {
   /**
    * @param query Host and directory being described.
    * @param reports What registered providers say.
+   * @param embedded Agents whose provider brings its own conversation interface.
    * @returns Every offered agent in order. One without a provider is listed as not connected.
    */
-  entries(query: CatalogQuery, reports: ReadonlyMap<string, AgentReport>): AgentEntry[] {
+  entries(query: CatalogQuery, reports: ReadonlyMap<string, AgentReport>, embedded: ReadonlySet<string>): AgentEntry[] {
     return this.offered.map(({ id, label, icon }, order) => {
       const report = reports.get(id) ?? { ...blankReport(query, id as AgentId), availability: 'not-connected' }
-      return { ...report, label, order, ...icon === undefined ? {} : { icon } }
+      return { ...report, label, order, ...icon === undefined ? {} : { icon }, ...embedded.has(id) ? { embedded: true } : {} }
     })
   }
 

@@ -18,8 +18,28 @@ import { UpdateBuffer } from './update-buffer.ts'
 export const paseoProvider = brandString<ProviderKey>('paseo')
 /** Agent metadata that ties a daemon agent to the Session id reserved by the directory. */
 export const sessionMetadataKey = 'oa.sessionId'
+
+/** Agent metadata that marks each turn the user stopped, which the daemon's history does not tell from a finished one. */
+const stoppedTurnPrefix = 'oa.stoppedTurn.'
+
+/** @param turnId Turn the user stopped.
+ * @returns The agent metadata that remembers it.
+ */
+export function stoppedTurn(turnId: string): Record<string, true> {
+  return { [stoppedTurnPrefix + turnId]: true }
+}
+
+/** @param agent Daemon agent.
+ * @returns The turns the user stopped.
+ */
+export function stoppedTurns(agent: AgentSnapshot | null): string[] {
+  const keys = Object.keys(agent?.metadata ?? {})
+  return keys.filter(key => key.startsWith(stoppedTurnPrefix)).map(key => key.slice(stoppedTurnPrefix.length))
+}
 const pageSize = 200
 const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
+/** History stays readable in every state of a Session. */
+const reads: readonly Capability[] = ['follow', 'earlier', 'search']
 const writes: readonly Capability[] = ['send', 'cancel', 'respond']
 const statuses: Record<AgentSnapshot['status'], SessionEntry['status']> = {
   initializing: 'running', idle: 'idle', running: 'running', error: 'error', closed: 'closed',
@@ -82,7 +102,7 @@ export function nativeSession(agent: AgentSnapshot, instance: InstanceId, canWri
     ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
     recovery,
     // History stays readable. Writing needs an account, a reachable provider and a Session that can continue.
-    actions: canWrite && reachable && recovery !== 'history-only' ? ['follow', ...writes] : ['follow'],
+    actions: canWrite && reachable && recovery !== 'history-only' ? [...reads, ...writes] : reads,
   }
 }
 

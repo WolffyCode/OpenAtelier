@@ -90,7 +90,7 @@ test('a ready, signed-in Claude offers selectable models and modes but never pla
     }],
     modes: [{ id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
     defaults: { supplierId: 'official', modeId: 'default' }, inputs: nothing,
-    capabilities: ['create', 'send', 'follow', 'cancel', 'respond'],
+    capabilities: ['create', 'send', 'follow', 'cancel', 'respond', 'earlier', 'search'],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])
   assert.deepEqual(calls.inspectProviderInstallation.mock.calls, [['claude', { refresh: true }]])
@@ -159,7 +159,7 @@ for (const [label, diagnostic, login] of logins) {
     await next(stream)
     const entry = entryOf(await next(stream))
     assert.equal(entry.login, login)
-    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', 'send', 'follow', 'cancel', 'respond'])
+    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', 'send', 'follow', 'cancel', 'respond', 'earlier', 'search'])
   })
 }
 
@@ -515,7 +515,7 @@ test('a snapshot without models, modes or a default offers none', async () => {
     state.entries = [claudeSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
   })
   const entry = await until(stream, candidate => candidate.login === 'authenticated')
-  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send', 'follow', 'cancel', 'respond']])
+  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send', 'follow', 'cancel', 'respond', 'earlier', 'search']])
 })
 
 test('a listener that cannot be added releases the lease and leaves nothing behind', async () => {
