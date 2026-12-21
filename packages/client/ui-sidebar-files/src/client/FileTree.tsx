@@ -1,21 +1,21 @@
 /**
- * A controlled file tree Component Factory over flat entries. The caller owns
- * the data, which directories are expanded, each directory's listing
- * state, and what a click does; the tree derives each entry's level from its
- * path, adds the directories the paths imply, orders every drawn level, and
- * draws the rows and their icons. It redraws when its
- * props or the occurrence's local selection change, and orders a drawn level
- * again only when the names or directory kinds in that level change. Given a
- * query to highlight, it marks each occurrence of the query inside a name.
+ * A controlled file tree Component Factory. The caller owns the data, which directories are expanded, each directory's
+ * listing state, what is selected, and what a click does; the tree puts every drawn level in order and draws it as one
+ * flat list. Inside an element with `data-files-body`, which scrolls it, only the rows in sight are drawn, however many
+ * there are. A row is drawn again only when something about that row changes. Given a query to highlight, it marks each
+ * occurrence of the query inside a name.
  */
-import { memo, useMemo } from 'react'
-import type { ReactNode } from 'react'
-import clsx from 'clsx'
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react'
+import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
+import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import { FileTypeIcon, classifyFileType, IconFolderCloseRegular, IconFolderOpenRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from './locales.ts'
-import { matchRanges } from './search-tree.ts'
+import { treeKeyAction, TypedName, type TreeKeyAction, type TreeOpening } from './tree-keys.ts'
+import { Entry, Note, StuckRow, type RowActions } from './tree-row-view.tsx'
+import { canExpand, levelsOf, TreeRowBuilder, type EntryRow, type TreeLevel, type TreeRow } from './tree-rows.ts'
+import { commandRows, NO_SELECTION, pickAlso, pickOnly, pickThrough, type TreeSelection } from './tree-selection.ts'
 import css from './FileTree.module.css'
 
 /** What a row is: a directory toggles, a file opens, and anything else is listed without either. */
@@ -29,6 +29,14 @@ export interface TreeEntryMeta {
   readonly hidden?: boolean
   /** Size in bytes; absent means unknown. The tree does not draw it. */
   readonly size?: number
+  /** When it last changed, in milliseconds since the epoch; only read when ordering by it. */
+  readonly modifiedMs?: number
+  /** Present for a symbolic link; the row marks it, and a loop does not open. */
+  readonly link?: { readonly target: string; readonly isLoop?: true }
+  /** The row marks that the entry may not be changed. */
+  readonly isReadOnly?: true
+  /** For a directory whose only entry is a directory: that one's name, its only one's, and so on, before they are listed. */
+  readonly onlyDirectories?: readonly string[]
 }
 
 /**
@@ -51,8 +59,8 @@ export interface TreeDirectoryState {
   readonly loading?: true
   /** Why the directory could not be listed, already localized; the entries known so far still show. */
   readonly failure?: string
-  /** Entries are missing from the listing. */
-  readonly truncated?: true
+  /** The rest of the listing is still coming. */
+  readonly isPartial?: true
   /**
    * The caller left entries out, which changes what the directory says while
    * none is drawn: `hidden` says that its hidden entries are not shown, and
@@ -74,7 +82,21 @@ export interface FileTreeInput {
    * key is never added. An entry under neither the root nor an expanded
    * directory is not drawn.
    */
-  readonly entries: readonly TreeEntry[]
+  readonly entries?: readonly TreeEntry[] | undefined
+  /**
+   * The same entries already grouped: each directory's by its key, the root's under {@link root}. A caller of a large
+   * tree keeps a directory's list the same while its entries are, so that only what changed is worked out again; no
+   * directory is added for a path here. Used instead of {@link entries}.
+   */
+  readonly levels?: ReadonlyMap<string, TreeLevel> | undefined
+  /** The order of every level; directories first, then by name, without it. Keep it stable between renders. */
+  readonly order?: WorkspaceDirectoryOrder | undefined
+  /** Draw a directory whose only entry is a directory in one row with it. */
+  readonly isCompact?: boolean | undefined
+  /** What is selected; the tree keeps a selection of its own without it. */
+  readonly selection?: TreeSelection | undefined
+  /** The selection changed. @param selection - the new one, to give back as {@link selection}. */
+  readonly onSelect?: ((selection: TreeSelection) => void) | undefined
   /** Keys of the expanded directories. */
   readonly expanded: readonly string[]
   /** Listing state by directory key, root included; a directory absent here is listed and complete. */
@@ -89,13 +111,17 @@ export interface FileTreeInput {
    * A directory row was pressed.
    * @param entry - the caller's directory entry, or the one the tree added.
    * @param expanded - whether the press asks to expand it.
+   * @param run - for a row that stands for several directories, all of them from the first; `entry` is the last.
    */
-  readonly onToggle: (entry: TreeEntry, expanded: boolean) => void
+  readonly onToggle: (entry: TreeEntry, expanded: boolean, run?: readonly TreeEntry[]) => void
+  /** Every directory should be collapsed. */
+  readonly onCollapseAll?: (() => void) | undefined
   /**
-   * An openable file row was pressed.
+   * A file should open: its row was pressed, or a key on it.
    * @param entry - the caller's entry.
+   * @param how - `keep` leaves the keyboard in the tree, and `beside` opens it next to what is open; a plain opening without it.
    */
-  readonly onOpen: (entry: TreeEntry) => void
+  readonly onOpen: (entry: TreeEntry, how?: Exclude<TreeOpening, 'open'>) => void
   /**
    * Whether a file opens; a file it refuses is dimmed and titled with the localized no-viewer message. Every file opens without it.
    * @param entry - the caller's entry.
@@ -103,12 +129,17 @@ export interface FileTreeInput {
    */
   readonly canOpen?: ((entry: TreeEntry) => boolean) | undefined
   /**
-   * Context menu handlers for a directory row or an openable file row's main button.
+   * Context menu handlers for a directory row or an openable file row's main button, and for each name of a row that
+   * stands for several directories.
    * @param entry - the caller's entry, or the directory the tree added.
    * @param kind - the kind the tree resolved for the row.
+   * @param entries - what a command on the row is for, to be read when the menu opens: the selected entries when the
+   *   row is one of them, else its own, which is then selected.
    * @returns the handlers spread onto the row's button.
    */
-  readonly rowTriggerProps?: ((entry: TreeEntry, kind: 'file' | 'directory') => ContextMenuTriggerProps) | undefined
+  readonly rowTriggerProps?: ((
+    entry: TreeEntry, kind: 'file' | 'directory', entries: () => readonly TreeEntry[],
+  ) => ContextMenuTriggerProps) | undefined
 }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -131,191 +162,269 @@ function EmptyAccessory(): null {
   return null
 }
 
-/** One entry with the kind the tree resolved for it. */
-interface TreeNode {
-  readonly entry: TreeEntry
-  readonly kind: TreeEntryKind
-}
+/** The height of a row before one is measured. */
+const ASSUMED_ROW_HEIGHT = 28
+/** Every row of a shorter list is drawn. */
+const DRAW_ALL_UP_TO = 100
+/** Rows drawn above and below those in sight. */
+const OVERSCAN = 8
+/** How many directories stay at the top while what is in them scrolls. */
+const STUCK_MAX = 5
+const SCROLLER = '[data-files-body]'
+const ROW_BUTTON = '[data-files-path] button'
+const PATH_ATTRIBUTE = 'data-files-path'
 
-/** Natural, case-insensitive name order, so `file2` precedes `file10`. */
-const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
-
-/**
- * The key of the level an entry is listed in.
- * @param path - the entry's key.
- * @param root - the root's key.
- * @returns the part of `path` before its last `/`, or `root` when it has none.
- */
-function parentOf(path: string, root: string): string {
-  const slash = path.lastIndexOf('/')
-  return slash < 0 ? root : path.slice(0, slash)
+function isAppleKeyboard(): boolean {
+  return /mac|iphone|ipad/i.test(navigator.platform)
 }
 
 /**
- * Group entries under their parent keys, adding the directories their paths imply.
- * @param entries - the caller's entries; a repeated `path` keeps its first entry.
- * @param root - the root's key.
- * @returns each parent key's children.
+ * The directories whose entries are at the top of what is in sight, while their own rows are not.
+ * @param rows - the tree's rows.
+ * @param firstInSight - which row is at the top, a part of one included.
+ * @returns the rows from the outermost.
  */
-function levelsOf(entries: readonly TreeEntry[], root: string): ReadonlyMap<string, readonly TreeNode[]> {
-  const byPath = new Map<string, TreeEntry>()
-  for (const entry of entries) if (entry.path !== root && !byPath.has(entry.path)) byPath.set(entry.path, entry)
-  for (const entry of entries) {
-    if (entry.path === root) continue
-    for (let parent = parentOf(entry.path, root); parent !== root && parent !== '' && !byPath.has(parent); parent = parentOf(parent, root)) {
-      byPath.set(parent, { path: parent, name: parent.slice(parent.lastIndexOf('/') + 1), meta: { kind: 'directory' } })
-    }
+function stuckRows(rows: readonly TreeRow[], firstInSight: number): readonly EntryRow[] {
+  const stuck: EntryRow[] = []
+  for (let level = 0; level < STUCK_MAX; level += 1) {
+    // Each row held at the top covers one more, so the next is asked of the first row below them.
+    const underAt = Math.floor(firstInSight) + level
+    const under = rows[underAt]
+    if (under === undefined || under.depth <= level) break
+    const at = rows.slice(0, underAt).findLastIndex(row => row.depth <= level)
+    const holder = rows[at]
+    const isInSight = at >= firstInSight + level
+    if (holder?.type !== 'entry' || isInSight) break
+    stuck.push(holder)
   }
-  const groups = new Map<string, TreeEntry[]>()
-  for (const entry of byPath.values()) {
-    const parent = parentOf(entry.path, root)
-    const group = groups.get(parent)
-    if (group === undefined) groups.set(parent, [entry])
-    else group.push(entry)
-  }
-  const levels = new Map<string, readonly TreeNode[]>()
-  for (const [parent, group] of groups) {
-    levels.set(parent, group.map(entry => ({ entry, kind: entry.meta?.kind ?? (groups.has(entry.path) ? 'directory' : 'file') })))
-  }
-  return levels
+  return stuck
 }
 
-/**
- * One level's display order: directories first, then everything else, each by name.
- * @param level - one parent key's children.
- * @returns the children's indices in display order.
- */
-function orderOf(level: readonly TreeNode[]): readonly number[] {
-  return level.map((node, index) => ({ node, index })).sort(({ node: left }, { node: right }) => {
-    const group = Number(right.kind === 'directory') - Number(left.kind === 'directory')
-    return group !== 0 ? group : byName.compare(left.entry.name, right.entry.name)
-  }).map(({ index }) => index)
+/** Which rows are the entries of one directory: from the first to before the last, and how deep. */
+interface LitLevel {
+  readonly from: number
+  readonly to: number
+  readonly guide: number
 }
 
-/** What every level shares: the grouped entries, input, locale, and accessory. */
-interface TreeContext {
-  readonly levels: ReadonlyMap<string, readonly TreeNode[]>
-  readonly expanded: ReadonlySet<string>
-  readonly input: FileTreeInput
-  readonly t: FactoryComponentPropsOf<'sidebar.files.tree'>['t']
-  readonly Accessory: ReturnType<FactoryComponentPropsOf<'sidebar.files.tree'>['useFactorySlot']>
+/** The rows beside the one the keyboard is on, whose line is drawn stronger. */
+function litLevelOf(rows: readonly TreeRow[], focusAt: number): LitLevel | undefined {
+  const depth = rows[focusAt]?.depth ?? 0
+  if (depth === 0) return undefined
+  const from = rows.slice(0, focusAt).findLastIndex(row => row.depth < depth) + 1
+  const after = rows.slice(focusAt).findIndex(row => row.depth < depth)
+  return { from, to: after < 0 ? rows.length : focusAt + after, guide: depth - 1 }
 }
 
-/** One entry's name, with the occurrences of the text to highlight marked. */
-function Name({ name, highlight }: { name: string; highlight: string | undefined }): ReactNode {
-  const ranges = highlight === undefined ? [] : matchRanges(name, highlight)
-  if (ranges.length === 0) return <span className={css.name}>{name}</span>
-  const parts: ReactNode[] = []
-  let at = 0
-  for (const [start, end] of ranges) {
-    if (start > at) parts.push(name.slice(at, start))
-    parts.push(<mark key={start} className={css.match}>{name.slice(start, end)}</mark>)
-    at = end
-  }
-  if (at < name.length) parts.push(name.slice(at))
-  return <span className={css.name}>{parts}</span>
-}
-
-/** One entry's row, and its children when it is an expanded directory. */
-function Entry({ node, tree }: { node: TreeNode; tree: TreeContext }): ReactNode {
-  const { input, Accessory } = tree
-  const { entry, kind } = node
-  const hidden = entry.meta?.hidden === true && css.hidden
-  const label = <Name name={entry.name} highlight={input.highlight} />
-  if (kind === 'directory') {
-    const expanded = tree.expanded.has(entry.path)
-    const current = entry.path === input.current
-    return (
-      <li className={css.item} data-files-entry="directory" data-files-path={entry.path}>
-        <div className={clsx(css.row, current && css.current)}>
-          <button type="button" className={clsx(css.action, hidden)} aria-expanded={expanded} aria-current={current || undefined}
-            ref={current ? input.currentRef : undefined}
-            onClick={() => { input.onToggle(entry, !expanded) }}
-            {...input.rowTriggerProps?.(entry, 'directory')}>
-            {expanded ? <IconFolderOpenRegular className={css.icon} /> : <IconFolderCloseRegular className={css.icon} />}
-            {label}
-          </button>
-          <div className={css.accessory}><Accessory entry={entry} /></div>
-        </div>
-        {expanded && <ul className={css.level}><Level path={entry.path} tree={tree} /></ul>}
-      </li>
-    )
-  }
-  if (kind === 'file' && input.canOpen?.(entry) !== false) {
-    const current = entry.path === input.current
-    return (
-      <li className={css.item} data-files-entry="file" data-files-path={entry.path}>
-        <div className={clsx(css.row, current && css.current)}>
-          <button type="button" className={clsx(css.action, hidden)} aria-current={current || undefined}
-            ref={current ? input.currentRef : undefined}
-            {...input.rowTriggerProps?.(entry, 'file')}
-            onClick={() => { input.onOpen(entry) }}>
-            <FileTypeIcon kind={classifyFileType(entry.name)} size={16} className={css.fileIcon} />
-            {label}
-          </button>
-          <div className={css.accessory}><Accessory entry={entry} /></div>
-        </div>
-      </li>
-    )
-  }
-  // A file the caller refuses is listed like anything else that does not open.
-  const file = kind === 'file'
-  return (
-    <li className={css.item} data-files-entry={kind} data-files-path={entry.path}>
-      <div className={clsx(css.row, css.inactive)}>
-        <span className={clsx(css.action, hidden, css.other)} aria-disabled="true" title={tree.t(file ? 'entry.noViewer' : 'entry.other')}>
-          {file && <FileTypeIcon kind={classifyFileType(entry.name)} size={16} className={css.fileIcon} />}
-          {label}
-        </span>
-        <div className={css.accessory}><Accessory entry={entry} /></div>
-      </div>
-    </li>
-  )
-}
-
-/** No entries, shared so that an empty level orders nothing. */
-const NO_ENTRIES: readonly never[] = []
-
-/** One directory's rows: a loading line until it is listed, then its entries and notes. */
-function Level({ path, tree }: { path: string; tree: TreeContext }): ReactNode {
-  const { t } = tree
-  const state = tree.input.directories?.[path]
-  const level = tree.levels.get(path) ?? NO_ENTRIES
-  // The order reads only each child's name and whether it is a directory, so
-  // it is kept while those are unchanged; the rows draw this render's entries.
-  const sortKey = JSON.stringify(level.map(node => [node.kind === 'directory', node.entry.name]))
-  const order = useMemo(() => orderOf(level), [sortKey])
-  if (state?.loading === true) return <li className={css.note} data-files-row="loading">{t('loading')}</li>
-  return (
-    <>
-      {state?.failure !== undefined && <li className={css.note} data-files-row="failed">{state.failure}</li>}
-      {level.length === 0 && state?.failure === undefined && state?.omitted !== 'unmatched' && (
-        state?.omitted === 'hidden'
-          ? <li className={css.note} data-files-row="hidden-only">{t('emptyHidden')}</li>
-          : <li className={css.note} data-files-row="empty">{t('empty')}</li>
-      )}
-      {order.map(index => level[index]).filter(node => node !== undefined)
-        .map(node => <Entry key={node.entry.path} node={node} tree={tree} />)}
-      {state?.truncated === true && <li className={css.note} data-files-row="truncated">{t('truncated')}</li>}
-    </>
-  )
+/** The scroll container the tree is in, and how high its rows are, once it is in the document. */
+function useMeasuredList(list: RefObject<HTMLUListElement | null>, hasRows: boolean) {
+  const [scroller, setScroller] = useState<HTMLElement | null>()
+  const [rowHeight, setRowHeight] = useState(ASSUMED_ROW_HEIGHT)
+  const [offset, setOffset] = useState(0)
+  useLayoutEffect(() => {
+    const element = list.current
+    if (element === null) return
+    setScroller(element.closest<HTMLElement>(SCROLLER))
+    setOffset(element.offsetTop)
+    const row = element.firstElementChild
+    // Layout pixels: the canvas may draw the card at another scale.
+    const height = row === null ? Number.NaN : Number.parseFloat(getComputedStyle(row).height)
+    if (height > 0) setRowHeight(height)
+  }, [list, hasRows])
+  return { scroller, rowHeight, offset }
 }
 
 /**
  * The tree from its root.
  * @param props - the caller's entries, expansion, states, callbacks, and framework seats.
- * @returns the root level's list.
+ * @returns the rows, below the directories held at the top while their entries scroll.
  */
 function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'sidebar.files.tree'>): ReactNode {
+  const { root, entries, levels: grouped, order, isCompact = false, directories, current, highlight, currentRef, canOpen } = input
   const Accessory = useFactorySlot('accessory', EmptyAccessory)
-  const levels = useMemo(() => levelsOf(input.entries, input.root), [input.entries, input.root])
+  const levels = useMemo(() => grouped ?? levelsOf(entries ?? [], root), [grouped, entries, root])
   const expanded = useMemo(() => new Set(input.expanded), [input.expanded])
-  const tree: TreeContext = { levels, expanded, input, t, Accessory }
-  return <ul className={css.level}><Level path={input.root} tree={tree} /></ul>
+  const [builder] = useState(() => new TreeRowBuilder())
+  const rows = useMemo(
+    () => builder.rows({ root, levels, expanded, directories, order, isCompact }),
+    [builder, root, levels, expanded, directories, order, isCompact],
+  )
+  const [ownSelection, setOwnSelection] = useState(NO_SELECTION)
+  const selection = input.selection ?? ownSelection
+  const select = input.onSelect ?? setOwnSelection
+  const picked = useMemo(() => new Set(selection.picked), [selection.picked])
+  const focusAt = useMemo(() => rows.findIndex(row => row.key === selection.focus), [rows, selection.focus])
+  const currentAt = useMemo(() => rows.findIndex(row => row.key === current), [rows, current])
+  const lit = useMemo(() => litLevelOf(rows, focusAt), [rows, focusAt])
+
+  const list = useRef<HTMLUListElement>(null)
+  const { scroller, rowHeight, offset } = useMeasuredList(list, rows.length > 0)
+  const isScrolled = scroller !== undefined && scroller !== null
+  const drawsAll = !isScrolled || rows.length <= DRAW_ALL_UP_TO
+  const virtualizer = useVirtualizer<HTMLElement, HTMLLIElement>({
+    count: rows.length,
+    enabled: isScrolled,
+    getScrollElement: useCallback(() => scroller ?? null, [scroller]),
+    getItemKey: useCallback((index: number) => rows[index]?.key ?? index, [rows]),
+    estimateSize: useCallback(() => rowHeight, [rowHeight]),
+    scrollMargin: offset,
+    overscan: OVERSCAN,
+    rangeExtractor: useCallback((range: Range) => {
+      // The row with the keyboard and the marked one stay in the document, or both would be lost to whoever holds them.
+      const kept = [focusAt, currentAt].filter(at => at >= 0 && at < range.count)
+      return [...new Set([...defaultRangeExtractor(range), ...kept])].sort((first, second) => first - second)
+    }, [focusAt, currentAt]),
+  })
+  // Another height makes every place kept from before wrong.
+  useLayoutEffect(() => { virtualizer.measure() }, [virtualizer, rowHeight])
+  const firstInSight = Math.max(0, ((virtualizer.scrollOffset ?? 0) - offset) / rowHeight)
+  const stuck = useMemo(() => isScrolled ? stuckRows(rows, firstInSight) : [], [isScrolled, rows, firstInSight])
+
+  // The keyboard goes to a row once that row is drawn.
+  const pendingFocus = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    const key = pendingFocus.current
+    if (key === undefined) return
+    const button = [...list.current?.querySelectorAll<HTMLElement>(ROW_BUTTON) ?? []]
+      .find(each => each.closest(`[${PATH_ATTRIBUTE}]`)?.getAttribute(PATH_ATTRIBUTE) === key)
+    if (button === undefined) return
+    pendingFocus.current = undefined
+    button.focus({ preventScroll: true })
+  })
+  const showRow = (key: string): void => {
+    const at = rows.findIndex(row => row.key === key)
+    if (scroller === null || scroller === undefined || at < 0) return
+    const covered = Math.min(rows[at]?.depth ?? 0, STUCK_MAX) * rowHeight
+    const top = offset + at * rowHeight
+    const bottom = top + rowHeight - scroller.clientHeight
+    if (top - covered < scroller.scrollTop) scroller.scrollTop = Math.max(0, top - covered)
+    else if (bottom > scroller.scrollTop) scroller.scrollTop = bottom
+  }
+  const moveTo = (next: TreeSelection): void => {
+    pendingFocus.current = next.focus
+    select(next)
+    if (next.focus !== undefined) showRow(next.focus)
+  }
+
+  const toggle = (row: EntryRow): void => {
+    if (!canExpand(row.entry)) return
+    if (row.run.length === 1) input.onToggle(row.entry, !row.isExpanded)
+    else input.onToggle(row.entry, !row.isExpanded, row.run)
+  }
+  const open = (opened: readonly EntryRow[], how: TreeOpening): void => {
+    for (const { entry } of opened) {
+      if (canOpen?.(entry) === false) continue
+      if (how === 'open') input.onOpen(entry)
+      else input.onOpen(entry, how)
+    }
+  }
+  const perform = (action: TreeKeyAction): void => {
+    switch (action.type) {
+      case 'select':
+        moveTo(action.selection)
+        break
+      case 'toggle':
+        toggle(action.row)
+        break
+      case 'open':
+        open(action.rows, action.how)
+        break
+      case 'collapse-all':
+        input.onCollapseAll?.()
+        break
+    }
+  }
+  const press = (row: EntryRow, event: MouseEvent): void => {
+    const isAdding = isAppleKeyboard() ? event.metaKey : event.ctrlKey
+    if (isAdding) {
+      select(pickAlso(selection, row.key))
+      return
+    }
+    if (event.shiftKey) {
+      select(pickThrough(selection, row.key, rows))
+      return
+    }
+    select(pickOnly(row.key))
+    if (row.kind === 'directory') toggle(row)
+    else open([row], event.altKey ? 'beside' : 'open')
+  }
+
+  // The rows keep one object of actions, and each action reads the tree as it is when it is used.
+  const commandEntries = (entry: TreeEntry): readonly TreeEntry[] => {
+    const meant = commandRows(selection, entry.path, rows).map(row => row.entry)
+    // A directory inside a run has no row of its own.
+    if (meant.length === 0) return [entry]
+    if (!selection.picked.includes(entry.path)) select(pickOnly(entry.path))
+    return meant
+  }
+  const goTo = (row: EntryRow): void => { moveTo(pickOnly(row.key)) }
+  const latest = useRef({ press, goTo, commandEntries })
+  useLayoutEffect(() => { latest.current = { press, goTo, commandEntries } })
+  const { rowTriggerProps } = input
+  const actions = useMemo((): RowActions => ({
+    press: (row, event) => { latest.current.press(row, event) },
+    goTo: (row) => { latest.current.goTo(row) },
+    triggerProps: (entry, kind) => rowTriggerProps?.(entry, kind, () => latest.current.commandEntries(entry)),
+  }), [rowTriggerProps])
+
+  const [typed] = useState(() => new TypedName())
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.defaultPrevented || event.nativeEvent.isComposing || !(event.target as Element).matches(`${ROW_BUTTON}, ${SCROLLER}`)) return
+    const now = performance.now()
+    const isLetter = event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey
+    if (isLetter && (event.key !== ' ' || typed.isTyping(now))) {
+      event.preventDefault()
+      const found = typed.type(event.key, now, rows, selection.focus)
+      if (found !== undefined) moveTo(pickOnly(found.key))
+      return
+    }
+    const pageRows = Math.max(1, Math.floor((scroller?.clientHeight ?? 0) / rowHeight) - 1)
+    const action = treeKeyAction(event, { rows, selection, pageRows, isApple: isAppleKeyboard() })
+    if (action === undefined) return
+    event.preventDefault()
+    perform(action)
+  }
+  const onFocus = (event: FocusEvent<HTMLElement>): void => {
+    const path = event.target.closest(`[${PATH_ATTRIBUTE}]`)?.getAttribute(PATH_ATTRIBUTE)
+    if (path !== null && path !== undefined && path !== selection.focus) select({ ...selection, focus: path })
+  }
+
+  // Where the tree scrolls is not known in its first pass, which then stops at what fits any window.
+  const drawnAtMost = scroller === undefined ? DRAW_ALL_UP_TO : undefined
+  const isPickedAt = (at: number): boolean => {
+    const row = rows[at]
+    return row?.type === 'entry' && picked.has(row.key)
+  }
+  const drawRow = (at: number, top: number | undefined): ReactNode => {
+    const row = rows[at]
+    if (row === undefined) return null
+    if (row.type === 'note') return <Note key={row.key} row={row} top={top} t={t} />
+    const isPicked = isPickedAt(at)
+    return (
+      <Entry key={row.key} row={row} top={top} isOpenable={row.kind === 'file' && canOpen?.(row.entry) !== false}
+        isCurrent={at === currentAt} isPicked={isPicked} isJoinedAbove={isPicked && isPickedAt(at - 1)}
+        isJoinedBelow={isPicked && isPickedAt(at + 1)} isStop={at === Math.max(focusAt, 0)}
+        litGuide={lit !== undefined && at >= lit.from && at < lit.to ? lit.guide : undefined}
+        highlight={highlight} currentRef={at === currentAt ? currentRef : undefined} actions={actions} Accessory={Accessory} t={t} />
+    )
+  }
+  return (
+    <div className={css.tree} onKeyDown={onKeyDown} onFocus={onFocus}>
+      {stuck.length > 0 && (
+        <div className={css.stuck} data-files-stuck aria-hidden>
+          <div className={css.stuckRows}>
+            {stuck.map(row => <StuckRow key={row.key} row={row} actions={actions} t={t} />)}
+          </div>
+        </div>
+      )}
+      <ul ref={list} className={css.level} style={drawsAll ? undefined : { height: rows.length * rowHeight }}>
+        {drawsAll
+          ? rows.slice(0, drawnAtMost).map((_, at) => drawRow(at, undefined))
+          : virtualizer.getVirtualItems().map(item => drawRow(item.index, item.start - offset))}
+      </ul>
+    </div>
+  )
 }
 
-/**
- * The file tree. It redraws when a prop or the occurrence's local selection
- * changes, so a caller keeps its inputs and local selection stable between renders.
- */
+/** The file tree. It redraws when a prop changes, so a caller keeps its inputs stable between renders. */
 export const FileTree = memo(FileTreeView)

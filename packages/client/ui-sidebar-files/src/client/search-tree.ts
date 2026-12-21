@@ -26,7 +26,7 @@ export interface SearchMatch {
  * that is an ancestor anywhere is a directory. A directory that matched but
  * holds no matching descendant has a level with no entries, which the
  * navigator draws differently from an empty listed directory. Every level is
- * expanded, no level is truncated, and the tree does not refresh itself.
+ * expanded, no level is partial, and the tree does not refresh itself.
  * @param root - absolute path of the workspace root, as `FilesTreeState.root` holds it.
  * @param entries - the search's entries.
  * @returns the tree to draw.
@@ -52,7 +52,7 @@ export function buildSearchTree(root: string, entries: readonly SearchMatch[]): 
   }
   const levels: FilesTreeState['levels'] = {}
   for (const [path, names] of children) {
-    const level: DirLevel = { entries: [...names].map(([name, type]) => ({ name, type })), truncated: false }
+    const level: DirLevel = { entries: [...names].map(([name, type]) => ({ name, type })) }
     levels[path] = { kind: 'ready', level }
   }
   return { autoRefresh: false, root, levels, expanded: [...children.keys()] }

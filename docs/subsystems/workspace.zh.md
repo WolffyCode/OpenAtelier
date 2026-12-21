@@ -643,10 +643,11 @@ scopeOf(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceFileScope 
  * through a link that resolves outside it.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param path - workspace path, absolute or relative to the workspace root.
+ * @param order - the order the pages come in.
  * @param signal - caller cancellation.
- * @returns the directory's children in the backend's stable name order, bounded by the entry cap.
+ * @returns every child, a page at a time; the first page comes before the rest is ordered.
  */
-@Remote async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing>
+@Remote({ mode: 'stream' }) async *list( workspaceFileScope: WorkspaceFileScope, path: string, order: WorkspaceDirectoryOrder, signal: AbortSignal, ): AsyncIterable<WorkspaceDirectoryPage>
 
 /**
  * Search files and their inferred ancestor directories with packaged ripgrep.

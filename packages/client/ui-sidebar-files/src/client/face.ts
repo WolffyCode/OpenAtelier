@@ -13,7 +13,7 @@
  * its inputs: the Remote listing and watch bindings, and `canOpenOf`; the
  * search's binding lives in `search-workspace.ts`.
  */
-import type { ClientRemote, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ClientRemote, RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { SidebarRightTabDefinition, SidebarRightTabNavigation } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -23,7 +23,8 @@ import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import {
   childPath, locateFile, relativeFileOf, type DirLevel, type FilesSearchResult, type FilesStoreInstance,
 } from './store.ts'
-import type { WorkspaceFileWatchFrame } from '@deepseek-ai/dsh-api-workspace-files/types'
+import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
+import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder, WorkspaceDirectoryPage, WorkspaceFileWatchFrame } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { DirectoryNode } from './directory-node.ts'
 import { FILL_BELOW, FULLSCREEN_QUERY } from './navigator-layout.ts'
@@ -87,13 +88,14 @@ export function createWatch(remote: ClientRemote): WatchWorkspaceDirectory {
  *
  * The session travels with the call because the endpoint resolves the workspace
  * root from it: the same path means different directories in different sessions.
- * A Remote call does not reject — the result carries the failure.
+ * The pages come in the order asked for; a listing that fails throws its Remote failure.
  */
 export type ListWorkspaceDirectory = (
   sessionId: SessionId,
   path: string,
+  order: WorkspaceDirectoryOrder,
   signal: AbortSignal,
-) => Promise<RemoteResult<DirLevel>>
+) => AsyncIterable<Pick<WorkspaceDirectoryPage, 'entries' | 'isLast'>>
 
 /**
  * The slice of the Client Remote face this package calls: the `workspaceFiles`
@@ -109,11 +111,7 @@ export type WorkspaceFilesListRemote = {
  * @returns the listing the tree's face performs.
  */
 export function createList(remote: WorkspaceFilesListRemote): ListWorkspaceDirectory {
-  return async (sessionId, path, signal) => {
-    const result = await remote.workspaceFiles.list(sessionId, path, signal)
-    if (!result.ok) return result
-    return { ok: true, value: { entries: result.value.entries, truncated: result.value.truncated } }
-  }
+  return (sessionId, path, order, signal) => remote.workspaceFiles.list(sessionId, path, order, signal)
 }
 
 /** The tree's injected business face, as the navigator receives it. */
@@ -150,9 +148,20 @@ export interface FilesInjected {
    * keeps the listing open and lists nothing.
    * @param paneId - the pane being drawn.
    * @param root - absolute path of the workspace root.
+   * @param options - the order directories are listed in from now on, and what a tree started now has open and where it
+   *   is scrolled to; a kept tree stays as it is.
    * @returns the release; the listing closes once no hold remains when the current task ends.
    */
-  readonly hold: (paneId: PaneId, root: string) => () => void
+  readonly hold: (paneId: PaneId, root: string, options?: HoldOptions) => () => void
+  /**
+   * Scroll a tree started with a place to it, once enough of it is drawn. Called after each drawing of the tree's rows.
+   * @param paneId - the pane being drawn.
+   */
+  readonly settleScroll: (paneId: PaneId) => void
+  /** @param paneId - the pane being drawn. @returns whether it draws its tree, rather than the results of a search. */
+  readonly isTreeShown: (paneId: PaneId) => boolean
+  /** Collapse every directory of a pane's tree. @param paneId - the pane being drawn. */
+  readonly collapseAll: (paneId: PaneId) => void
   /**
    * Refresh the open directory tree, and run the pane's search again when it
    * has a query, since its results are a snapshot of one search.
@@ -167,8 +176,10 @@ export interface FilesInjected {
    * @param parentPath - the listed parent directory's exact tree key.
    * @param path - absolute directory path.
    * @param expanded - current expansion preferences, including descendants to restore.
+   * @param below - the directories the row stands for besides `path`, each the only entry of the one before; they open
+   *   and collapse with it.
    */
-  readonly toggle: (paneId: PaneId, parentPath: string, path: string, expanded: readonly string[]) => void
+  readonly toggle: (paneId: PaneId, parentPath: string, path: string, expanded: readonly string[], below?: readonly string[]) => void
   /**
    * Record where a pane's tree, or its search results while they are shown,
    * is scrolled to, without rendering anything.
@@ -292,6 +303,16 @@ export interface FilesInjected {
   }
 }
 
+/** How {@link FilesInjected.hold} lists a tree. */
+export interface HoldOptions {
+  /** The order the pages of a listing come in, so that the first one is the top of what is drawn. */
+  readonly order?: WorkspaceDirectoryOrder | undefined
+  /** Directories open from the start, absolute paths. */
+  readonly expanded?: readonly string[] | undefined
+  /** Where the tree is scrolled to from the start, in px. */
+  readonly scrollTop?: number | undefined
+}
+
 /** The slice of the right Sidebar's tab type registry that tells whether an address can be opened. */
 export interface TabTypeRegistry {
   /** @returns the registered types; a new array whenever registrations change. */
@@ -335,8 +356,12 @@ interface PaneRecord {
   holds: number
   /** The listing and its watches, while the tree is held. */
   root: DirectoryNode | undefined
+  /** The order directories are listed in. */
+  order: WorkspaceDirectoryOrder
   /** Where the tree was last scrolled to, in px. */
   scrollTop: number
+  /** Where a tree started with a place is still to be scrolled to, until enough of it is drawn or the reader scrolls. */
+  owedScrollTop: number | undefined
   /** Where the search results were last scrolled to, in px. */
   searchScrollTop: number
   /** The trimmed query the pane's search asks for; empty while no search is shown. */
@@ -388,6 +413,25 @@ interface TabHome {
   mounts: number
   revision: number
   readonly navigation: HostObservable<SidebarRightTabNavigation>
+}
+
+/** What a listing threw, as the failure the tree draws. */
+function failureOf(error: unknown): RemoteFailure {
+  return remoteErrorOf(error) ?? new RemoteError('gateway/internal', error instanceof Error ? error.message : String(error), {})
+}
+
+/** Open directories that are each the only entry of the one before, from the first that is not open yet. */
+function openBelow(root: DirectoryNode, parentPath: string, paths: readonly string[], expanded: readonly string[]): void {
+  let parent = root.find(parentPath)
+  for (const path of paths) {
+    const child = parent?.children.get(path)
+    if (child === undefined) {
+      // The ones below are opened from `expanded` as each listing arrives.
+      parent?.expand(path, expanded)
+      return
+    }
+    parent = child
+  }
 }
 
 /** `focus` asked for the search field's keyboard focus. */
@@ -446,7 +490,8 @@ export function filesFace(
       let pane = panes.get(paneId)
       if (pane === undefined) {
         pane = {
-          lifetime: undefined, mounts: 0, tabs: new Set(), holds: 0, root: undefined, scrollTop: 0,
+          lifetime: undefined, mounts: 0, tabs: new Set(), holds: 0, root: undefined, order: DEFAULT_DIRECTORY_ORDER,
+          scrollTop: 0, owedScrollTop: undefined,
           searchScrollTop: 0, searchQuery: '', following: undefined, searching: undefined, input: undefined,
           revealed: undefined, revealing: undefined, revealingDirectory: undefined, revealedDirectory: undefined,
           revealReplacesDrawing: false,
@@ -486,11 +531,26 @@ export function filesFace(
       // A closed node has nothing left to write, and its pane's tree may be gone.
       if (aborted()) return undefined
       actions.loading(paneId, path)
-      const result = await list(owner.keyOf(root), path, signal)
+      const entries: WorkspaceDirectoryEntry[] = []
+      const order = panes.get(paneId)?.order ?? DEFAULT_DIRECTORY_ORDER
+      try {
+        for await (const page of list(owner.keyOf(root), path, order, signal)) {
+          if (aborted()) return undefined
+          entries.push(...page.entries)
+          // The first page is drawn at once and the rest together, as every step in between would order them all again.
+          // A listing already drawn stays until the new one is whole.
+          const isDrawn = store.getSnapshot().byPane[paneId]?.tree?.levels[path]?.kind === 'ready'
+          if (!page.isLast && !isDrawn) actions.loaded(paneId, path, { entries: [...entries], isPartial: true })
+        }
+      } catch (error) {
+        if (aborted()) return undefined
+        actions.failed(paneId, path, failureOf(error))
+        return undefined
+      }
       if (aborted()) return undefined
-      if (result.ok) actions.loaded(paneId, path, result.value)
-      else actions.failed(paneId, path, result.error)
-      return result.ok ? result.value : undefined
+      const level: DirLevel = { entries }
+      actions.loaded(paneId, path, level)
+      return level
     }
     // Store writes after which a reveal takes one step, rather than one per write.
     let batching = false
@@ -516,13 +576,17 @@ export function filesFace(
       if (pane !== undefined && pane.lifetime === undefined) settle(paneId, pane)
     }
     // `manual` is the reader's toggle; a reveal's own expansions pass `false`.
-    const expand = (paneId: PaneId, parentPath: string, path: string, expanded: readonly string[], manual: boolean): void => {
+    const expand = (
+      paneId: PaneId, parentPath: string, path: string, expanded: readonly string[], manual: boolean, below: readonly string[] = [],
+    ): void => {
       const pane = panes.get(paneId)
       const root = pane?.root
       if (pane === undefined || root === undefined) return
       const parent = root.find(parentPath)
       if (parent === undefined && !expanded.includes(parentPath)) return
-      const collapsing = expanded.includes(path)
+      const paths = [path, ...below]
+      // A row that stands for several directories is open when the last of them is.
+      const collapsing = expanded.includes(paths.at(-1) ?? path)
       // A reader who collapses a directory ends the pane's reveal, so it neither
       // expands that directory again nor replays when the tree is drawn again.
       if (manual && collapsing && pane.revealing !== undefined) {
@@ -537,12 +601,13 @@ export function filesFace(
         pane.scrollToCurrent = false
         pane.revealReplacesDrawing = false
       }
-      const next = collapsing ? expanded.filter(value => value !== path) : [...expanded, path]
+      const others = expanded.filter(value => !paths.includes(value))
+      const next = collapsing ? others : [...others, ...paths]
       root.setExpanded(next)
       if (collapsing) void parent?.collapse(path)
-      else parent?.expand(path, next)
+      else openBelow(root, parentPath, paths, next)
       batch(() => {
-        actions.toggled(paneId, path)
+        actions.toggled(paneId, paths, !collapsing)
         if (!collapsing) relisting(paneId, next.filter(value => value === path || value.startsWith(childPath(path, ''))))
       })
       reveal()
@@ -690,14 +755,16 @@ export function filesFace(
       for (const [paneId, pane] of panes) if (pane.revealing !== undefined) step(paneId, pane)
     }
     store.subscribe(() => { if (!batching) reveal() })
-    const open = (paneId: PaneId, pane: PaneRecord, signal: AbortSignal, root: string): void => {
+    const open = (paneId: PaneId, pane: PaneRecord, signal: AbortSignal, root: string, options: HoldOptions): void => {
+      pane.order = options.order ?? DEFAULT_DIRECTORY_ORDER
       if (pane.root?.path === root) return
       void pane.root?.close()
       const tree = store.getSnapshot().byPane[paneId]?.tree
       const kept = tree?.root === root ? tree : undefined
       if (kept === undefined) {
-        actions.start(paneId, root)
+        actions.start(paneId, root, options.expanded)
         pane.scrollTop = 0
+        pane.owedScrollTop = options.scrollTop
         pane.revealed = undefined
         pane.revealedDirectory = undefined
         // The tab drawing this tree reveals what it asked for: the page's
@@ -718,7 +785,7 @@ export function filesFace(
           // face throws it from its own copy of the class, so the marker identifies it, not `instanceof`.
           actions.failed(paneId, path, remoteErrorOf(error)
             ?? new RemoteError('gateway/internal', error instanceof Error ? error.message : String(error), {}))
-        }, signal, kept?.expanded,
+        }, signal, kept?.expanded ?? options.expanded,
       )
       if (kept !== undefined) node.setAutomatic(kept.autoRefresh)
       pane.root = node
@@ -796,11 +863,11 @@ export function filesFace(
         }
       },
       placeBeside: tabId => place(tabId, face),
-      hold(paneId, root) {
+      hold(paneId, root, options = {}) {
         const pane = panes.get(paneId)
         if (pane?.lifetime === undefined) return () => {}
         pane.holds += 1
-        open(paneId, pane, pane.lifetime.signal, root)
+        open(paneId, pane, pane.lifetime.signal, root, options)
         let held = true
         return () => {
           if (!held) return
@@ -823,10 +890,28 @@ export function filesFace(
         actions.autoRefresh(paneId, enabled)
         panes.get(paneId)?.root?.setAutomatic(enabled)
       },
-      toggle: (paneId, parentPath, path, expanded) => { expand(paneId, parentPath, path, expanded, true) },
+      toggle: (paneId, parentPath, path, expanded, below) => { expand(paneId, parentPath, path, expanded, true, below) },
+      isTreeShown: paneId => !resultsShown(paneId),
+      collapseAll(paneId) {
+        const root = panes.get(paneId)?.root
+        if (root === undefined) return
+        root.setExpanded([root.path])
+        for (const path of [...root.children.keys()]) void root.collapse(path)
+        actions.collapsedAll(paneId)
+      },
+      settleScroll(paneId) {
+        const pane = panes.get(paneId)
+        const body = pane?.drawn?.body
+        if (pane?.owedScrollTop === undefined || body === undefined || resultsShown(paneId)) return
+        if (body.scrollHeight - body.clientHeight < pane.owedScrollTop) return
+        body.scrollTop = pane.owedScrollTop
+        pane.owedScrollTop = undefined
+      },
       scrolled: (paneId, scrollTop) => {
         const pane = panes.get(paneId)
         if (pane?.lifetime === undefined) return
+        // The reader is somewhere already.
+        if (scrollTop > 0) pane.owedScrollTop = undefined
         if (resultsShown(paneId)) pane.searchScrollTop = scrollTop
         else pane.scrollTop = scrollTop
       },

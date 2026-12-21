@@ -11,7 +11,7 @@
  * Session's; `FileBrowser.tsx` hands it a directory that belongs to none.
  */
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react'
 import clsx from 'clsx'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
@@ -34,7 +34,10 @@ import {
   DEFAULT_NAVIGATOR_WIDTH, PUSH_FROM, locateFile, navigatorGeometry, relativeFileOf, type createFilesStore,
 } from './store.ts'
 import type { FilesSearchResult, FilesSearchState } from './store.ts'
-import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceEntries } from './workspace-tree.ts'
+import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels } from './workspace-tree.ts'
+import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
+import type { TreeOpening } from './tree-keys.ts'
+import { NO_SELECTION } from './tree-selection.ts'
 import { FILL_BELOW } from './navigator-layout.ts'
 import css from './FilesBody.module.css'
 
@@ -99,19 +102,21 @@ function emptyHint(result: SearchFilters): SidebarFilesKey | undefined {
 }
 
 /**
- * Move keyboard focus one step along the search field and the drawn rows,
- * in document order: ↓ from the field enters the first row, and ↑ on the
- * first row returns to the field. A key that composes text in an input method,
- * or that something in the navigator already handled, stays where it is.
+ * Move keyboard focus between the search field and the rows: ↓ from the field
+ * enters the first row, and ↑ on the first row returns to the field. The tree
+ * moves it from row to row and leaves the key alone at its ends. A key that
+ * composes text in an input method stays where it is.
  * @param event - a key pressed in the navigator.
  */
-function moveAlongRows(event: KeyboardEvent<HTMLElement>): void {
+function moveBetweenFieldAndRows(event: KeyboardEvent<HTMLElement>): void {
   if (event.defaultPrevented || event.nativeEvent.isComposing) return
-  if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-  const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-files-search], [data-files-body] [data-files-path] > div > button')]
-  const at = stops.findIndex(stop => stop === event.target)
-  const next = at === -1 ? undefined : stops[at + (event.key === 'ArrowDown' ? 1 : -1)]
-  if (next === undefined) return
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const field = event.currentTarget.querySelector<HTMLElement>('[data-files-search]')
+  const firstRow = event.currentTarget.querySelector<HTMLElement>('[data-files-body] [data-files-path] > div > button')
+  let next: HTMLElement | null = null
+  if (event.key === 'ArrowDown' && event.target === field) next = firstRow
+  if (event.key === 'ArrowUp' && event.target === firstRow) next = field
+  if (next === null) return
   event.preventDefault()
   next.focus()
 }
@@ -170,7 +175,7 @@ function SearchFailure({ failure, onRetry, t }: {
 }
 
 /** One tree view the navigator hands the factory, before the occurrence's own entries and current row are known. */
-type TreeViewInput = Omit<FileTreeInput, 'entries' | 'directories' | 'highlight' | 'current' | 'currentRef'>
+type TreeViewInput = Omit<FileTreeInput, 'levels' | 'directories' | 'highlight' | 'current' | 'currentRef'>
 
 /**
  * What the navigator draws below its search bar: the tree, one search's matches, or that search's failure.
@@ -178,18 +183,18 @@ type TreeViewInput = Omit<FileTreeInput, 'entries' | 'directories' | 'highlight'
  * @returns the drawn body, or nothing while a shown search has not reported yet.
  */
 function NavigatorBody({
-  tree, entries, directories, current, search, result, found, resultView, resultEntries, resultDirectories,
+  tree, levels, directories, current, search, result, found, resultView, resultLevels, resultDirectories,
   resultCurrent, currentRef, onRetry, renderFactorySlot, t,
 }: {
   readonly tree: TreeViewInput
-  readonly entries: readonly TreeEntry[]
+  readonly levels: NonNullable<FileTreeInput['levels']>
   readonly directories: FileTreeInput['directories']
   readonly current: string | undefined
   readonly search: FilesSearchState | undefined
   readonly result: FilesSearchResult | undefined
   readonly found: Extract<FilesSearchResult, { kind: 'found' }> | undefined
   readonly resultView: TreeViewInput | undefined
-  readonly resultEntries: readonly TreeEntry[] | undefined
+  readonly resultLevels: FileTreeInput['levels']
   readonly resultDirectories: FileTreeInput['directories']
   readonly resultCurrent: string | undefined
   readonly currentRef: (row: HTMLElement | null) => void
@@ -198,15 +203,15 @@ function NavigatorBody({
   readonly t: TranslateNS<'sidebarFiles'>
 }) {
   if (search === undefined) {
-    return renderFactorySlot('sidebar.files.tree', { ...tree, entries, directories, current, currentRef })
+    return renderFactorySlot('sidebar.files.tree', { ...tree, levels, directories, current, currentRef })
   }
   if (result?.kind === 'failed') return <SearchFailure failure={result.failure} onRetry={onRetry} t={t} />
   if (found === undefined) return false
   return (
     <>
-      {resultView !== undefined && resultEntries !== undefined && resultDirectories !== undefined
+      {resultView !== undefined && resultLevels !== undefined && resultDirectories !== undefined
         && renderFactorySlot('sidebar.files.tree', {
-          ...resultView, entries: resultEntries, directories: resultDirectories, highlight: found.query,
+          ...resultView, levels: resultLevels, directories: resultDirectories, highlight: found.query,
           current: resultCurrent, currentRef,
         })}
       <SearchNotes result={found} t={t} />
@@ -289,8 +294,13 @@ export function FileNavigator({
 
 /** What a tree's rows do. Stable between renders, as the tree redraws when it changes. */
 export interface NavigatorRows {
-  /** Open a file. @param root - the tree's root. @param path - the file's absolute path. */
-  readonly onOpen: (root: string, path: string) => void
+  /**
+   * Open a file.
+   * @param root - the tree's root.
+   * @param path - the file's absolute path.
+   * @param how - whether the keyboard stays in the tree, or the file opens beside what is open.
+   */
+  readonly onOpen: (root: string, path: string, how?: Exclude<TreeOpening, 'open'>) => void
   /**
    * Whether a file can be opened.
    * @param root - the tree's root.
@@ -298,14 +308,33 @@ export interface NavigatorRows {
    * @returns `false` to grey its row.
    */
   readonly canOpen: (root: string, path: string) => boolean
-  /** A row's context menu handlers; rows have no menu of their own without it. */
-  readonly triggerProps?: (path: string, kind: 'file' | 'directory') => ContextMenuTriggerProps
+  /**
+   * A row's context menu handlers; rows have no menu of their own without it.
+   * @param path - the entry's absolute path.
+   * @param kind - what the row is.
+   * @param entries - what a command on the row is for, read when the menu opens: the selection when the row is in it,
+   *   else the row alone, which is then selected.
+   * @returns the handlers.
+   */
+  readonly triggerProps?: (path: string, kind: 'file' | 'directory', entries: () => readonly TreeEntry[]) => ContextMenuTriggerProps
+}
+
+/** How a navigator shows its tree. */
+export interface NavigatorLook {
+  /** The order of every directory. */
+  readonly order?: WorkspaceDirectoryOrder | undefined
+  /** Draw a directory whose only entry is a directory in one row with it. */
+  readonly isCompact?: boolean | undefined
+  /** Directories a tree started now has open. */
+  readonly expanded?: readonly string[] | undefined
+  /** Where a tree started now is scrolled to, in px. */
+  readonly scrollTop?: number | undefined
 }
 
 /** The tree a navigator draws, and the pane records and face it draws it through. */
 interface NavigatorViewProps extends Pick<FactoryComponentPropsOf<'files.browser'>,
   | 'useStore' | 'actions' | 'useRowWidth' | 'useSearchPreferences' | 'attach' | 'hold' | 'toggle' | 'scrolled' | 'bodyDrawn'
-  | 'currentDrawn' | 'navigatorDrawn' | 'setQuery' | 'toggleSearch' | 'retrySearch' | 'setSearchPreferences' | 'searchDrawn'
+  | 'currentDrawn' | 'navigatorDrawn' | 'settleScroll' | 'collapseAll' | 'setQuery' | 'toggleSearch' | 'retrySearch' | 'setSearchPreferences' | 'searchDrawn'
   | 't' | 'renderFactorySlot'> {
   readonly paneId: PaneId
   /** The tab the pane's records last for, with its lifetime and content address. */
@@ -321,7 +350,11 @@ interface NavigatorViewProps extends Pick<FactoryComponentPropsOf<'files.browser
   /** The `/`-separated path to mark under the tree's root, or `undefined` for none. */
   readonly markedIn: (root: string) => string | undefined
   readonly rows: NavigatorRows
+  /** Keep it stable between renders. */
+  readonly look?: NavigatorLook | undefined
 }
+
+const PLAIN_LOOK: NavigatorLook = {}
 
 /**
  * Draw one directory's tree with its search.
@@ -329,9 +362,9 @@ interface NavigatorViewProps extends Pick<FactoryComponentPropsOf<'files.browser
  * @returns the navigator, or nothing while hidden or without a directory.
  */
 export function NavigatorView({
-  paneId, tabId, signal, contentId, page, directory: cwd, marks, markedIn, rows,
+  paneId, tabId, signal, contentId, page, directory: cwd, marks, markedIn, rows, look = PLAIN_LOOK,
   useStore, actions, useRowWidth, useSearchPreferences, attach, hold, toggle, scrolled, bodyDrawn, currentDrawn, navigatorDrawn,
-  setQuery, toggleSearch, retrySearch, setSearchPreferences, searchDrawn, t, renderFactorySlot,
+  settleScroll, collapseAll, setQuery, toggleSearch, retrySearch, setSearchPreferences, searchDrawn, t, renderFactorySlot,
 }: NavigatorViewProps): ReactNode {
   const state = useStore(store => store.byPane[paneId])
   const rowWidth = useRowWidth(paneId)
@@ -377,7 +410,7 @@ export function NavigatorView({
   const currentRef = useCallback((row: HTMLElement | null) => { currentDrawn(paneId, row) }, [currentDrawn, paneId, resultsShown])
 
   useEffect(() => attach(paneId, tabId, signal), [attach, paneId, tabId, signal])
-  useEffect(() => cwd === undefined || !open ? undefined : hold(paneId, cwd), [cwd, open, paneId, hold])
+  useEffect(() => cwd === undefined || !open ? undefined : hold(paneId, cwd, look), [cwd, open, paneId, hold, look])
 
   const relativePath = tree === undefined ? undefined : markedIn(tree.root)
   // A directory's mark ends at a directory; a file's names the file shown, and only a regular file is that.
@@ -396,10 +429,12 @@ export function NavigatorView({
     () => marks === 'directory' ? location?.ancestors.map(ancestor => ancestor.path) : undefined,
     [marks, location],
   )
-  const entries = useMemo(
-    () => levels === undefined ? undefined : workspaceEntries(levels, showHidden, asked),
-    [levels, showHidden, asked],
+  const drawnLevels = useMemo(
+    () => root === undefined || levels === undefined ? undefined : workspaceLevels({ root, levels }, showHidden, asked),
+    [root, levels, showHidden, asked],
   )
+  // A tree started with a place is scrolled there once its rows reach that far.
+  useLayoutEffect(() => { settleScroll(paneId) }, [settleScroll, paneId, drawnLevels])
   const directories = useMemo(
     () => root === undefined || levels === undefined || expanded === undefined
       ? undefined
@@ -411,31 +446,51 @@ export function NavigatorView({
     () => resultTree === undefined || relativePath === undefined ? undefined : locateFile(resultTree, relativePath, last).current,
     [resultTree, relativePath, last],
   )
-  const resultEntries = useMemo(
-    () => resultTree === undefined ? undefined : workspaceEntries(resultTree.levels, showHidden),
+  const resultLevels = useMemo(
+    () => resultTree === undefined ? undefined : workspaceLevels(resultTree, showHidden),
     [resultTree, showHidden],
   )
   const resultDirectories = useMemo(() => resultTree === undefined ? undefined : searchDirectories(resultTree), [resultTree])
   // Kept between renders, so the tree redraws only when what it shows changes,
   // not on every measure of the row or render of the host.
-  const view = useMemo(() => {
-    if (tree === undefined) return undefined
+  const { order, isCompact } = look
+  const selection = state?.selection ?? NO_SELECTION
+  const onSelect = useCallback<NonNullable<FileTreeInput['onSelect']>>(
+    (next) => { actions.selected(paneId, next) }, [actions, paneId],
+  )
+  const rowTriggerProps = useMemo((): FileTreeInput['rowTriggerProps'] => {
     const { triggerProps } = rows
-    return {
-      root: treeRootOf(tree.root),
-      expanded: tree.expanded,
-      onToggle: (entry: TreeEntry) => { toggle(paneId, parentOf(tree, entry.path), entry.path, tree.expanded) },
-      onOpen: (entry: TreeEntry) => { rows.onOpen(tree.root, entry.path) },
-      canOpen: (entry: TreeEntry) => rows.canOpen(tree.root, entry.path),
-      rowTriggerProps: triggerProps === undefined
-        ? undefined
-        : (entry: TreeEntry, kind: 'file' | 'directory') => triggerProps(entry.path, kind),
-    }
-  }, [tree, paneId, toggle, rows])
+    return triggerProps === undefined ? undefined : (entry, kind, entries) => triggerProps(entry.path, kind, entries)
+  }, [rows])
+  const onCollapseAll = useCallback((): void => { collapseAll(paneId) }, [collapseAll, paneId])
+  const canOpen = useCallback((entry: TreeEntry): boolean => root === undefined || rows.canOpen(root, entry.path), [rows, root])
+  const onOpen = useCallback<FileTreeInput['onOpen']>((entry, how) => {
+    if (root === undefined) return
+    if (how === undefined) rows.onOpen(root, entry.path)
+    else rows.onOpen(root, entry.path, how)
+  }, [rows, root])
+  const view = useMemo((): TreeViewInput | undefined => tree === undefined ? undefined : {
+    root: treeRootOf(tree.root),
+    expanded: tree.expanded,
+    order,
+    isCompact,
+    selection,
+    onSelect,
+    onCollapseAll,
+    onOpen,
+    canOpen,
+    rowTriggerProps,
+    onToggle: (entry: TreeEntry, _isExpanding: boolean, run: readonly TreeEntry[] = [entry]) => {
+      const paths = run.map(each => each.path)
+      toggle(paneId, parentOf(tree, paths[0] ?? entry.path), paths[0] ?? entry.path, tree.expanded, paths.slice(1))
+    },
+  }, [tree, order, isCompact, selection, onSelect, onCollapseAll, onOpen, canOpen, rowTriggerProps, toggle, paneId])
   // The results keep their own expansion; every other gesture acts as on the tree.
   const resultView = useMemo(() => view === undefined || resultTree === undefined ? undefined : {
     ...view,
     expanded: resultTree.expanded,
+    // Matches are few and stand where they are found.
+    isCompact: false,
     onToggle: (entry: TreeEntry) => { toggleSearch(paneId, entry.path) },
   }, [view, resultTree, toggleSearch, paneId])
   const closeSettings = useCallback((rules: readonly ExclusionRule[], refocus: boolean) => {
@@ -465,7 +520,7 @@ export function NavigatorView({
       data-files-state="tree"
       data-files-root={cwd}
       onKeyDown={(event) => {
-        moveAlongRows(event)
+        moveBetweenFieldAndRows(event)
         // A settings panel keeps its own Escape; a menu or anything else that prevented it keeps it too.
         if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || query === '') return
         event.preventDefault()
@@ -574,10 +629,10 @@ export function NavigatorView({
         aria-busy={pending}
         onScroll={(event) => { scrolled(paneId, event.currentTarget.scrollTop) }}
       >
-        {view === undefined || entries === undefined || directories === undefined
+        {view === undefined || drawnLevels === undefined || directories === undefined
           ? <p className={css.note} data-files-row="loading">{t('loading')}</p>
-          : <NavigatorBody tree={view} entries={entries} directories={directories} current={location?.current}
-            search={search} result={result} found={found} resultView={resultView} resultEntries={resultEntries}
+          : <NavigatorBody tree={view} levels={drawnLevels} directories={directories} current={location?.current}
+            search={search} result={result} found={found} resultView={resultView} resultLevels={resultLevels}
             resultDirectories={resultDirectories} resultCurrent={resultCurrent} currentRef={currentRef}
             onRetry={retryFailedSearch} renderFactorySlot={renderFactorySlot} t={t} />}
       </div>

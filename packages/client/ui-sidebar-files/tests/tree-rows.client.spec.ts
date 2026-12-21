@@ -1,0 +1,125 @@
+/** The flat list of rows: what is in it, and what stays the same between two of them. */
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
+import type { TreeEntry, TreeEntryMeta } from '../src/client/FileTree.tsx'
+import { levelsOf, TreeRowBuilder, type TreeRow, type TreeRowsInput } from '../src/client/tree-rows.ts'
+
+const directory = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'directory', ...meta } })
+const file = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'file', ...meta } })
+
+/** Levels by directory, each given by its entries. */
+const levels = (record: Record<string, readonly TreeEntry[]>): TreeRowsInput['levels'] => new Map(Object.entries(record))
+
+function input(over: Partial<TreeRowsInput> & Pick<TreeRowsInput, 'levels'>): TreeRowsInput {
+  return { root: '/r', expanded: new Set(), directories: undefined, order: undefined, isCompact: false, ...over }
+}
+
+/** Each row as its depth and its names, or its note. */
+function drawn(rows: readonly TreeRow[]): string[] {
+  return rows.map((row) => {
+    const what = row.type === 'note' ? `(${row.note})` : row.run.map(entry => entry.name).join(' / ')
+    return `${'  '.repeat(row.depth)}${what}`
+  })
+}
+
+describe('TreeRowBuilder', () => {
+  const tree = levels({
+    '/r': [file('/r/b.ts'), directory('/r/src'), file('/r/a.ts'), directory('/r/docs')],
+    '/r/src': [file('/r/src/main.ts'), directory('/r/src/lib')],
+    '/r/src/lib': [file('/r/src/lib/x.ts')],
+    '/r/docs': [],
+  })
+
+  it('puts each open directory\'s rows after its own, one step deeper', () => {
+    const rows = new TreeRowBuilder().rows(input({ levels: tree, expanded: new Set(['/r', '/r/src', '/r/src/lib', '/r/docs']) }))
+    expect(drawn(rows)).toEqual(['docs', '  (empty)', 'src', '  lib', '    x.ts', '  main.ts', 'a.ts', 'b.ts'])
+  })
+
+  it('keeps the list while nothing drawn changes, and every row that says the same', () => {
+    const builder = new TreeRowBuilder()
+    const open = new Set(['/r', '/r/src'])
+    const first = builder.rows(input({ levels: tree, expanded: open }))
+    expect(builder.rows(input({ levels: tree, expanded: new Set(open) }))).toBe(first)
+    // A directory opened out of sight draws nothing.
+    expect(builder.rows(input({ levels: tree, expanded: new Set([...open, '/r/gone/x']) }))).toBe(first)
+    const opened = builder.rows(input({ levels: tree, expanded: new Set([...open, '/r/docs']) }))
+    const kept = opened.filter(row => first.includes(row))
+    expect(drawn(kept)).toEqual(['src', '  lib', '  main.ts', 'a.ts', 'b.ts'])
+    // Closed again, the rows below come back as they were, the closed one's own aside.
+    const closed = builder.rows(input({ levels: tree, expanded: open }))
+    expect(drawn(closed)).toEqual(drawn(first))
+    expect(closed.slice(1)).toEqual(first.slice(1))
+    expect(closed.slice(1).every((row, at) => row === first[at + 1])).toBe(true)
+  })
+
+  it('takes in one entry\'s new facts without another row, and a new listing without another order', () => {
+    const builder = new TreeRowBuilder()
+    const before = builder.rows(input({ levels: tree }))
+    const readOnly = file('/r/a.ts', { isReadOnly: true })
+    const listed = levels({ ...Object.fromEntries(tree), '/r': (tree.get('/r') ?? []).map(entry => entry.path === '/r/a.ts' ? readOnly : entry) })
+    const after = builder.rows(input({ levels: listed }))
+    expect(after.map(row => before.includes(row))).toEqual([true, true, false, true])
+  })
+
+  it('orders each level as asked, and again when the times it is ordered by change', () => {
+    const builder = new TreeRowBuilder()
+    const order = { ...DEFAULT_DIRECTORY_ORDER, by: 'modified' } as const
+    const at = (times: Record<string, number>) => levels({ '/r': Object.entries(times).map(([name, modifiedMs]) => file(`/r/${name}`, { modifiedMs })) })
+    expect(drawn(builder.rows(input({ levels: at({ a: 1, b: 2 }), order })))).toEqual(['b', 'a'])
+    expect(drawn(builder.rows(input({ levels: at({ a: 3, b: 2 }), order })))).toEqual(['a', 'b'])
+    expect(drawn(builder.rows(input({ levels: at({ a: 3, b: 2 }), order: { ...order, isReversed: true } })))).toEqual(['b', 'a'])
+  })
+
+  it('says that a directory is being read, has failed, or is still coming', () => {
+    const directories = { '/r/src': { loading: true }, '/r/docs': { failure: 'No' }, '/r': { isPartial: true } } as const
+    const rows = new TreeRowBuilder().rows(input({ levels: tree, expanded: new Set(['/r/src', '/r/docs']), directories }))
+    expect(drawn(rows)).toEqual(['docs', '  (failed)', 'src', '  (loading)', 'a.ts', 'b.ts', '(rest)'])
+  })
+
+  it('never opens a link to a directory that contains it', () => {
+    const loop = levels({ '/r': [directory('/r/up', { link: { target: '..', isLoop: true } })], '/r/up': [file('/r/up/a')] })
+    expect(drawn(new TreeRowBuilder().rows(input({ levels: loop, expanded: new Set(['/r/up']) })))).toEqual(['up'])
+  })
+})
+
+describe('compact directories', () => {
+  const rowsOf = (record: Record<string, readonly TreeEntry[]>, expanded: readonly string[] = [], over: Partial<TreeRowsInput> = {}) =>
+    drawn(new TreeRowBuilder().rows(input({ levels: levels(record), expanded: new Set(expanded), isCompact: true, ...over })))
+
+  it('draws a run told by the listing in one row before any of it is listed', () => {
+    const root = { '/r': [directory('/r/java', { onlyDirectories: ['com', 'acme'] })] }
+    expect(rowsOf(root)).toEqual(['java / com / acme'])
+    expect(rowsOf(root, [], { isCompact: false })).toEqual(['java'])
+  })
+
+  it('goes by the listings once they are there, and opens with the last of the run', () => {
+    const listed = {
+      '/r': [directory('/r/java', { onlyDirectories: ['com'] })],
+      '/r/java': [directory('/r/java/com', { onlyDirectories: ['acme'] })],
+      '/r/java/com': [directory('/r/java/com/acme')],
+      '/r/java/com/acme': [file('/r/java/com/acme/A.java')],
+    }
+    const run = ['/r/java', '/r/java/com', '/r/java/com/acme']
+    expect(rowsOf(listed)).toEqual(['java / com / acme'])
+    expect(rowsOf(listed, run)).toEqual(['java / com / acme', '  A.java'])
+    // A file beside one of them ends the run there.
+    const withFile = { ...listed, '/r/java': [...listed['/r/java'], file('/r/java/pom.xml')] }
+    expect(rowsOf(withFile, run)).toEqual(['java', '  com / acme', '    A.java', '  pom.xml'])
+  })
+
+  it('leaves links, partial listings and hidden siblings out of a run', () => {
+    expect(rowsOf({ '/r': [directory('/r/a', { link: { target: 'b' }, onlyDirectories: ['c'] })] })).toEqual(['a'])
+    const linked = { '/r': [directory('/r/a')], '/r/a': [directory('/r/a/b', { link: { target: 'x' } })] }
+    expect(rowsOf(linked)).toEqual(['a'])
+    const single = { '/r': [directory('/r/a')], '/r/a': [directory('/r/a/b')] }
+    expect(rowsOf(single, [], { directories: { '/r/a': { isPartial: true } } })).toEqual(['a'])
+    expect(rowsOf(single)).toEqual(['a / b'])
+  })
+})
+
+it('groups flat entries, adding the directories their paths imply', () => {
+  const grouped = levelsOf([file('/r/a/b/c.ts'), file('/r/x')], '/r')
+  expect([...grouped].map(([key, level]) => [key, level.map(entry => entry.path)])).toEqual([
+    ['/r/a/b', ['/r/a/b/c.ts']], ['/r', ['/r/x', '/r/a']], ['/r/a', ['/r/a/b']],
+  ])
+})

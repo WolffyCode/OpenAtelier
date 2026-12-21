@@ -12,7 +12,7 @@ import type { FileTreeInput, TreeEntry } from '../src/client/FileTree.tsx'
 afterEach(() => { cleanup() })
 
 const labels = {
-  loading: en.loading, empty: en.empty, truncated: en.truncated, noViewer: en['entry.noViewer'], other: en['entry.other'],
+  loading: en.loading, empty: en.empty, rest: en.loadingRest, noViewer: en['entry.noViewer'], other: en['entry.other'],
 }
 
 type TestInput = FileTreeInput & { accessory?: Accessory | undefined }
@@ -123,9 +123,9 @@ describe('FileTree', () => {
     expect(notes()).toEqual([['empty', labels.empty], ['loading', labels.loading]])
     rerender({
       expanded: ['pr/src', 'pr/Assets'],
-      directories: { 'pr': { truncated: true }, 'pr/src': { failure: 'Gone', truncated: true }, 'pr/Assets': { failure: 'Denied' } },
+      directories: { 'pr': { isPartial: true }, 'pr/src': { failure: 'Gone', isPartial: true }, 'pr/Assets': { failure: 'Denied' } },
     })
-    expect(notes()).toEqual([['failed', 'Denied'], ['failed', 'Gone'], ['truncated', labels.truncated], ['truncated', labels.truncated]])
+    expect(notes()).toEqual([['failed', 'Denied'], ['failed', 'Gone'], ['rest', labels.rest], ['rest', labels.rest]])
     expect(paths(view.container)).toContain('pr/src/file2.ts')
     rerender({ root: 'empty', entries: [] })
     expect(notes()).toEqual([['empty', labels.empty]])
@@ -141,7 +141,7 @@ describe('FileTree', () => {
       // New entry objects with changed metadata must reach callbacks without another sort.
       const relisted = CHANGES.map(entry => ({ ...entry, meta: { ...entry.meta, size: 2 } }))
       const onOpen = vi.fn<FileTreeInput['onOpen']>()
-      rerender({ expanded: ['pr/src'], entries: relisted, directories: { 'pr/src': { truncated: true } }, onOpen })
+      rerender({ expanded: ['pr/src'], entries: relisted, directories: { 'pr/src': { isPartial: true } }, onOpen })
       expect(compare).not.toHaveBeenCalled()
       fireEvent.click(row(view.container, 'pr/src/file10.ts'))
       expect(onOpen.mock.calls[0]![0]).toBe(relisted[0])

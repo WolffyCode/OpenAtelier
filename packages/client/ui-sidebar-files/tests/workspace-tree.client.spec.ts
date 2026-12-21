@@ -4,7 +4,7 @@ import { makeTranslate, RemoteError } from '@deepseek-ai/dsh-client-test-runtime
 import { zh } from '../src/client/locales.ts'
 import type { FilesTreeState } from '../src/client/store.ts'
 import { locateFile } from '../src/client/store.ts'
-import { parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceEntries } from '../src/client/workspace-tree.ts'
+import { parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels } from '../src/client/workspace-tree.ts'
 
 const t = makeTranslate(zh)
 
@@ -14,8 +14,8 @@ function listed(root: string): FilesTreeState {
   return {
     root, autoRefresh: true, expanded: [root, `${top}/src`],
     levels: {
-      [root]: { kind: 'ready', level: { entries: [{ name: 'src', type: 'directory' }, { name: 'pipe', type: 'other' }], truncated: false } },
-      [`${top}/src`]: { kind: 'ready', level: { entries: [{ name: 'a.ts', type: 'file' }], truncated: false } },
+      [root]: { kind: 'ready', level: { entries: [{ name: 'src', type: 'directory' }, { name: 'pipe', type: 'other' }] } },
+      [`${top}/src`]: { kind: 'ready', level: { entries: [{ name: 'a.ts', type: 'file' }] } },
     },
   }
 }
@@ -30,7 +30,7 @@ describe('workspace tree keys', () => {
     ['\\\\server\\share\\', '\\\\server\\share'],
   ])('keys root %j as %j, its entries one slash below it, and their parents back to the root as stored', (root, key) => {
     const tree = listed(root)
-    expect(workspaceEntries(tree.levels, false)).toEqual([
+    expect(workspaceEntries(tree, false)).toEqual([
       { path: `${key}/src`, name: 'src', meta: { kind: 'directory' } },
       { path: `${key}/pipe`, name: 'pipe', meta: { kind: 'other' } },
       { path: `${key}/src/a.ts`, name: 'a.ts', meta: { kind: 'file' } },
@@ -42,21 +42,29 @@ describe('workspace tree keys', () => {
   })
 })
 
+/** Every entry the tree can reach from its root, level by level. */
+function workspaceEntries(tree: Parameters<typeof workspaceLevels>[0], showHidden: boolean, asked?: readonly string[]) {
+  const levels = workspaceLevels(tree, showHidden, asked)
+  const reached = [...levels.get(treeRootOf(tree.root)) ?? []]
+  for (const entry of reached) reached.push(...levels.get(entry.path) ?? [])
+  return reached
+}
+
 describe('workspaceDirectories', () => {
-  it('reports a directory loading until its first listing, then its failure and truncation', () => {
+  it('reports a directory loading until its first listing, then its failure and that the rest is coming', () => {
     const failure = new RemoteError('workspace-file/not-found', 'gone', { path: '/r' })
     const states = workspaceDirectories({
       root: '/r',
       expanded: ['/r', '/r/a', '/r/b', '/r/c', '/r/d'],
       levels: {
-        '/r': { kind: 'ready', level: { entries: [], truncated: true }, failure, refreshing: true },
+        '/r': { kind: 'ready', level: { entries: [], isPartial: true }, failure, refreshing: true },
         '/r/b': { kind: 'loading' },
         '/r/c': { kind: 'failed', failure },
-        '/r/d': { kind: 'ready', level: { entries: [], truncated: false } },
+        '/r/d': { kind: 'ready', level: { entries: [] } },
       },
     }, t, false)
     expect(states).toEqual({
-      '/r': { failure: zh['error.notFound'], truncated: true },
+      '/r': { failure: zh['error.notFound'], isPartial: true },
       '/r/a': { loading: true },
       '/r/b': { loading: true },
       '/r/c': { failure: zh['error.notFound'] },
@@ -67,18 +75,18 @@ describe('workspaceDirectories', () => {
 
 describe('hidden entries', () => {
   const tree: FilesTreeState = {
-    root: '/r', autoRefresh: true, expanded: ['/r', '/r/.git'],
+    root: '/r', autoRefresh: true, expanded: ['/r', '/r/.agents'],
     levels: {
-      '/r': { kind: 'ready', level: { entries: [{ name: '.git', type: 'directory' }, { name: 'a.ts', type: 'file' }], truncated: false } },
-      '/r/.git': { kind: 'ready', level: { entries: [{ name: '.keep', type: 'file' }], truncated: false } },
+      '/r': { kind: 'ready', level: { entries: [{ name: '.agents', type: 'directory' }, { name: 'a.ts', type: 'file' }] } },
+      '/r/.agents': { kind: 'ready', level: { entries: [{ name: '.keep', type: 'file' }] } },
     },
   }
 
   it('leaves them out, and says a directory of only hidden entries holds some, until they are shown', () => {
-    expect(workspaceEntries(tree.levels, false).map(entry => entry.path)).toEqual(['/r/a.ts'])
-    expect(workspaceDirectories(tree, t, false)).toEqual({ '/r': {}, '/r/.git': { omitted: 'hidden' } })
-    expect(workspaceEntries(tree.levels, true).map(entry => entry.path)).toEqual(['/r/.git', '/r/a.ts', '/r/.git/.keep'])
-    expect(workspaceDirectories(tree, t, true)).toEqual({ '/r': {}, '/r/.git': {} })
+    expect(workspaceEntries(tree, false).map(entry => entry.path)).toEqual(['/r/a.ts'])
+    expect(workspaceDirectories(tree, t, false)).toEqual({ '/r': {}, '/r/.agents': { omitted: 'hidden' } })
+    expect(workspaceEntries(tree, true).map(entry => entry.path)).toEqual(['/r/.agents', '/r/a.ts', '/r/.agents/.keep'])
+    expect(workspaceDirectories(tree, t, true)).toEqual({ '/r': {}, '/r/.agents': {} })
   })
 
   it('draws the folder a link opened through its hidden ancestors, and nothing else hidden', () => {
@@ -87,27 +95,26 @@ describe('hidden entries', () => {
         kind: 'ready',
         level: {
           entries: [{ name: '.config', type: 'directory' }, { name: '.config2', type: 'directory' }, { name: '.env', type: 'file' }, { name: 'a.ts', type: 'file' }],
-          truncated: false,
         },
       },
-      '/r/.config': { kind: 'ready', level: { entries: [{ name: '.nested', type: 'directory' }, { name: 'config.json', type: 'file' }], truncated: false } },
-      '/r/.config/.nested': { kind: 'ready', level: { entries: [{ name: 'deep.json', type: 'file' }], truncated: false } },
-      '/r/.config2': { kind: 'ready', level: { entries: [{ name: 'other.json', type: 'file' }], truncated: false } },
+      '/r/.config': { kind: 'ready', level: { entries: [{ name: '.nested', type: 'directory' }, { name: 'config.json', type: 'file' }] } },
+      '/r/.config/.nested': { kind: 'ready', level: { entries: [{ name: 'deep.json', type: 'file' }] } },
+      '/r/.config2': { kind: 'ready', level: { entries: [{ name: 'other.json', type: 'file' }] } },
     }
     // The link named the folder, so the way to it and what it holds are drawn; the
     // hidden siblings beside it stay out.
-    expect(workspaceEntries(levels, false, ['/r/.config', '/r/.config/.nested']).map(entry => entry.path)).toEqual([
+    expect(workspaceEntries({ root: '/r', levels }, false, ['/r/.config', '/r/.config/.nested']).map(entry => entry.path)).toEqual([
       '/r/.config', '/r/a.ts',
       '/r/.config/.nested', '/r/.config/config.json', '/r/.config/.nested/deep.json',
     ])
     // A way that stops higher leaves the deeper hidden levels out with their folder.
-    expect(workspaceEntries(levels, false, ['/r/.config']).map(entry => entry.path)).toEqual([
+    expect(workspaceEntries({ root: '/r', levels }, false, ['/r/.config']).map(entry => entry.path)).toEqual([
       '/r/.config', '/r/a.ts', '/r/.config/config.json',
     ])
     // No folder named: hidden entries stay out, as before.
-    expect(workspaceEntries(levels, false).map(entry => entry.path)).toEqual(['/r/a.ts'])
+    expect(workspaceEntries({ root: '/r', levels }, false).map(entry => entry.path)).toEqual(['/r/a.ts'])
     // Showing hidden entries draws them all, whether or not a folder was named.
-    expect(workspaceEntries(levels, true, ['/r/.config'])).toEqual(workspaceEntries(levels, true))
+    expect(workspaceEntries({ root: '/r', levels }, true, ['/r/.config'])).toEqual(workspaceEntries({ root: '/r', levels }, true))
   })
 
   it('draws a hidden folder a link opened under a Windows root, whose keys keep its spelling', () => {
@@ -115,34 +122,41 @@ describe('hidden entries', () => {
     const tree: FilesTreeState = {
       root, autoRefresh: true, expanded: [root, `${root}/.agents`],
       levels: {
-        [root]: { kind: 'ready', level: { entries: [{ name: '.agents', type: 'directory' }, { name: '.env', type: 'file' }, { name: 'src', type: 'directory' }], truncated: false } },
-        [`${root}/.agents`]: { kind: 'ready', level: { entries: [{ name: 'skill.md', type: 'file' }], truncated: false } },
-        [`${root}/src`]: { kind: 'ready', level: { entries: [], truncated: false } },
+        [root]: { kind: 'ready', level: { entries: [{ name: '.agents', type: 'directory' }, { name: '.env', type: 'file' }, { name: 'src', type: 'directory' }] } },
+        [`${root}/.agents`]: { kind: 'ready', level: { entries: [{ name: 'skill.md', type: 'file' }] } },
+        [`${root}/src`]: { kind: 'ready', level: { entries: [] } },
       },
     }
     // The walk names the way in the tree's own keys, which keep the root's backslashes.
     const location = locateFile(tree, '.agents', 'any')
     expect(location.current).toBe(`${root}/.agents`)
-    expect(workspaceEntries(tree.levels, false, location.ancestors.map(ancestor => ancestor.path)).map(entry => entry.path)).toEqual([
+    expect(workspaceEntries(tree, false, location.ancestors.map(ancestor => ancestor.path)).map(entry => entry.path)).toEqual([
       `${root}/.agents`, `${root}/src`, `${root}/.agents/skill.md`,
     ])
-    expect(workspaceEntries(tree.levels, false)).toEqual([{ path: `${root}/src`, name: 'src', meta: { kind: 'directory' } }])
+    expect(workspaceEntries(tree, false)).toEqual([{ path: `${root}/src`, name: 'src', meta: { kind: 'directory' } }])
   })
 
   it('leaves out the kept levels below a hidden directory once hidden entries are no longer shown', () => {
     const levels: FilesTreeState['levels'] = {
-      '/r': { kind: 'ready', level: { entries: [{ name: '.config', type: 'directory' }, { name: 'src', type: 'directory' }], truncated: false } },
-      '/r/.config': { kind: 'ready', level: { entries: [{ name: 'app', type: 'directory' }, { name: 'config.json', type: 'file' }], truncated: false } },
-      '/r/.config/app': { kind: 'ready', level: { entries: [{ name: 'a.json', type: 'file' }], truncated: false } },
-      '/r/.configs': { kind: 'ready', level: { entries: [{ name: 'kept.json', type: 'file' }], truncated: false } },
-      '/r/src': { kind: 'ready', level: { entries: [{ name: 'b.ts', type: 'file' }], truncated: false } },
+      '/r': { kind: 'ready', level: { entries: [{ name: '.config', type: 'directory' }, { name: 'src', type: 'directory' }] } },
+      '/r/.config': { kind: 'ready', level: { entries: [{ name: 'app', type: 'directory' }, { name: 'config.json', type: 'file' }] } },
+      '/r/.config/app': { kind: 'ready', level: { entries: [{ name: 'a.json', type: 'file' }] } },
+      '/r/src': { kind: 'ready', level: { entries: [{ name: 'b.ts', type: 'file' }] } },
     }
-    // `.configs` shares the hidden directory's name as a prefix but is not below it.
-    expect(workspaceEntries(levels, false).map(entry => entry.path)).toEqual(['/r/src', '/r/.configs/kept.json', '/r/src/b.ts'])
-    expect(workspaceEntries(levels, true).map(entry => entry.path)).toContain('/r/.config/app/a.json')
+    expect(workspaceEntries({ root: '/r', levels }, false).map(entry => entry.path)).toEqual(['/r/src', '/r/src/b.ts'])
+    expect(workspaceEntries({ root: '/r', levels }, true).map(entry => entry.path)).toContain('/r/.config/app/a.json')
+  })
+
+  it('never lists version control\'s own directory or the system\'s files, and keeps a level\'s list while its listing is the same', () => {
+    const level = { entries: [{ name: '.git', type: 'directory' as const }, { name: '.DS_Store', type: 'file' as const }, { name: '.env', type: 'file' as const }] }
+    const listed = (refreshing?: true) => ({ root: '/r', levels: { '/r': { kind: 'ready' as const, level, ...refreshing === undefined ? {} : { refreshing } } } })
+    const first = workspaceLevels(listed(), true).get('/r')
+    expect(first?.map(entry => entry.name)).toEqual(['.env'])
+    expect(workspaceLevels(listed(true), true).get('/r')).toBe(first)
+    expect(workspaceLevels(listed(), false).get('/r')).toBe(workspaceLevels(listed(true), false).get('/r'))
   })
 
   it('draws a search result directory without matches below it as a selection', () => {
-    expect(searchDirectories(tree)).toEqual({ '/r': { omitted: 'unmatched' }, '/r/.git': { omitted: 'unmatched' } })
+    expect(searchDirectories(tree)).toEqual({ '/r': { omitted: 'unmatched' }, '/r/.agents': { omitted: 'unmatched' } })
   })
 })

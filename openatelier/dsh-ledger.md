@@ -1040,6 +1040,67 @@
 | 0321-D1201 | `docs/subsystems/filesystem.md` | 登记两个新类型和两个新方法 |
 | 0321-D1201 | `docs/subsystems/filesystem.zh.md` | 登记两个新类型和两个新方法 |
 | 0321-D1201 | `scripts/type-equiv.manifest.json` | 两个新类型的文档核对 |
+| 0321-D1202 | `packages/api/workspace-files/src/index.ts` | list 改成逐页的流，去掉两千项的截断；条目带修改时间、链接、只读和只有一个子目录的链；排序规矩两端共用 |
+| 0321-D1202 | `packages/api/workspace-files/src/listing.ts` | list 改成逐页的流，去掉两千项的截断；条目带修改时间、链接、只读和只有一个子目录的链；排序规矩两端共用 |
+| 0321-D1202 | `packages/api/workspace-files/src/order.ts` | list 改成逐页的流，去掉两千项的截断；条目带修改时间、链接、只读和只有一个子目录的链；排序规矩两端共用 |
+| 0321-D1202 | `packages/api/workspace-files/src/types.ts` | list 改成逐页的流，去掉两千项的截断；条目带修改时间、链接、只读和只有一个子目录的链；排序规矩两端共用 |
+| 0321-D1202 | `packages/api/workspace-files/tests/binary-rpc.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/changes.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/directory-scope.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/harness.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/list.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/order.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/scope.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 用例跟上逐页的流，加排序和分页的用例 |
+| 0321-D1202 | `packages/api/workspace-files/README.i18n.yaml` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/README.md` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/README.zh.md` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/package.json` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/tsconfig.client.json` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `packages/api/workspace-files/tsconfig.host.json` | 导出排序规矩，说明跟上 |
+| 0321-D1202 | `docs/subsystems/workspace.md` | list 的签名跟上 |
+| 0321-D1202 | `docs/subsystems/workspace.zh.md` | list 的签名跟上 |
+| 0321-D1202 | `scripts/gen-cordis-catalog.ts` | 登记列目录的两个类型、文件系统的两个类型和 ctx.fileIcons |
+| 0321-D1202 | `packages/client/ui-deliverables/tests/changes-open.host.spec.ts` | 用例去掉已删的 maxEntries 配置 |
+| 0321-D1202 | `packages/client/ui-deliverables/tests/present-open.host.spec.ts` | 用例去掉已删的 maxEntries 配置 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/face.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/index.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/locales.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/search-preferences.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/search-tree.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/store.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/tree-selection.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/index.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/src/types.ts` | 行拍平后只画看得见的；加排序、紧凑文件夹、多选、整套键盘、粘性上级；files.browser 能给位置、菜单对象和控件；隐藏文件默认显不显示可配 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/apply.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/files-body.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/files-navigator.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/scripted-list.client.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/search-tree.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/search.client.spec.tsx` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/store.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 用例跟上逐页的流和新的键盘，加行表、选中的用例 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 依赖和说明跟上 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/README.md` | 依赖和说明跟上 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/README.zh.md` | 依赖和说明跟上 |
+| 0321-D1202 | `packages/client/ui-sidebar-files/package.json` | 依赖和说明跟上 |
 
 ## 定制
 

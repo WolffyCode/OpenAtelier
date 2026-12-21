@@ -3,7 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Mock } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { WorkspaceDirectoryListing } from '@deepseek-ai/dsh-api-workspace-files/types'
+import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import { canOpenOf, createList, filesFace } from '../src/client/face.ts'
 import type { FilesInjected, TabTypeRegistry, WorkspaceFilesListRemote } from '../src/client/face.ts'
 import { childPath } from '../src/client/store.ts'
@@ -15,12 +15,15 @@ import { scriptedList } from './scripted-list.client.ts'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 
+/** Every listing of these suites is asked for in the plain order. */
+const ORDER: unknown = expect.objectContaining({ by: 'name', directoriesFirst: true })
+
 const SESSION = 's-1' as SessionId
 const ROOT = '/work/app'
 const PANE = 'pane-1' as PaneId
 const TAB = 'tab-1' as TabId
 
-const LEVEL: DirLevel = { entries: [{ name: 'src', type: 'directory' }], truncated: false }
+const LEVEL: DirLevel = { entries: [{ name: 'src', type: 'directory' }] }
 
 /** Every address opens. */
 const CAN_OPEN = { getSnapshot: () => () => true, subscribe: () => () => {} }
@@ -71,8 +74,8 @@ describe('filesFace', () => {
     h.face.toggle(PANE, root, child, [root])
     const stream = await h.watches.ready(child)
     expect(h.snapshot()?.expanded).toEqual([root, child])
-    expect(h.list).toHaveBeenLastCalledWith(SESSION, child, stream.signal)
-    await h.settle({ ok: true, value: { entries: [], truncated: false } })
+    expect(h.list).toHaveBeenLastCalledWith(SESSION, child, ORDER, stream.signal)
+    await h.settle({ ok: true, value: { entries: [] } })
   })
 
   it('subscribes to the root before listing it and waits for ready', async () => {
@@ -85,7 +88,7 @@ describe('filesFace', () => {
     expect(list).not.toHaveBeenCalled()
     expect(snapshot()).toEqual({ root: ROOT, expanded: [ROOT], levels: {}, autoRefresh: true })
     await stream.deliver('ready')
-    expect(list).toHaveBeenCalledWith(SESSION, ROOT, stream.signal)
+    expect(list).toHaveBeenCalledWith(SESSION, ROOT, ORDER, stream.signal)
     expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'loading' })
     await settle({ ok: true, value: LEVEL })
     expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'ready', level: LEVEL })
@@ -112,7 +115,7 @@ describe('filesFace', () => {
     expect(snapshot()!.expanded).toEqual([ROOT, child])
     expect(list).toHaveBeenCalledTimes(1)
     const childStream = await watches.ready(child)
-    expect(list).toHaveBeenLastCalledWith(SESSION, child, childStream.signal)
+    expect(list).toHaveBeenLastCalledWith(SESSION, child, ORDER, childStream.signal)
     await settle({ ok: true, value: LEVEL })
     face.toggle(PANE, ROOT, child, [ROOT, child])
     expect(childStream.signal.aborted).toBe(true)
@@ -127,8 +130,8 @@ describe('filesFace', () => {
     const reopened = await watches.ready(child, 1)
     expect(reopened.signal).not.toBe(childStream.signal)
     expect(reopened.signal.aborted).toBe(false)
-    expect(list).toHaveBeenLastCalledWith(SESSION, child, reopened.signal)
-    const current: DirLevel = { entries: [{ name: 'new.ts', type: 'file' }], truncated: false }
+    expect(list).toHaveBeenLastCalledWith(SESSION, child, ORDER, reopened.signal)
+    const current: DirLevel = { entries: [{ name: 'new.ts', type: 'file' }] }
     await settle({ ok: true, value: current })
     expect(snapshot()!.levels[child]).toEqual({ kind: 'ready', level: current })
   })
@@ -140,9 +143,9 @@ describe('filesFace', () => {
     const src = `${ROOT}/src`
     const components = `${src}/components`
     const nested = `${components}/nested`
-    const srcLevel: DirLevel = { entries: [{ name: 'components', type: 'directory' }], truncated: false }
-    const componentsLevel: DirLevel = { entries: [{ name: 'nested', type: 'directory' }], truncated: false }
-    const empty: DirLevel = { entries: [], truncated: false }
+    const srcLevel: DirLevel = { entries: [{ name: 'components', type: 'directory' }] }
+    const componentsLevel: DirLevel = { entries: [{ name: 'nested', type: 'directory' }] }
+    const empty: DirLevel = { entries: [] }
     const toggle = (parent: string, path: string): void => {
       h.face.toggle(PANE, parent, path, h.snapshot()!.expanded)
     }
@@ -259,7 +262,7 @@ describe('filesFace', () => {
     expect(h.outstanding()).toEqual([src])
     h.face.toggle(PANE, ROOT, src, h.snapshot()!.expanded)
     expect(h.snapshot()!.expanded).toEqual([ROOT])
-    await h.settle({ ok: true, value: { entries: [{ name: 'a.ts', type: 'file' }], truncated: false } })
+    await h.settle({ ok: true, value: { entries: [{ name: 'a.ts', type: 'file' }] } })
     // The tree drawn again for the same file does not reveal it again either.
     h.face.bodyDrawn(PANE, address, null)
     h.face.bodyDrawn(PANE, address, body)
@@ -462,7 +465,7 @@ describe('filesFace', () => {
     await settle({ ok: true, value: LEVEL })
     expect((await waitForList(3)).path).toBe(child)
     expect(snapshot()!.levels[child]).toEqual({ ...cached.levels[child], refreshing: true })
-    await settle({ ok: true, value: { entries: [], truncated: false } })
+    await settle({ ok: true, value: { entries: [] } })
     expect(snapshot()!.levels[collapsed]).toEqual(cached.levels[collapsed])
     expect(snapshot()).toMatchObject({ expanded: [ROOT, child], autoRefresh: false })
     expect(watches.opened.map(stream => stream.path)).toEqual([ROOT, child])
@@ -610,26 +613,12 @@ describe('canOpenOf', () => {
 })
 
 describe('createList', () => {
-  it('passes the session, the absolute path, and the signal through, and keeps entries and truncation', async () => {
-    const listing: WorkspaceDirectoryListing = {
-      path: 'src',
-      entries: [{ name: 'a.ts', type: 'file', size: 3 }],
-      truncated: true,
-    }
-    const list = vi.fn<WorkspaceFilesListRemote['workspaceFiles']['list']>()
-      .mockResolvedValue({ ok: true, value: listing })
+  it('asks for the pages of the absolute path in an order, with the session and the signal', () => {
+    const pages = (async function* () { yield { path: 'src', entries: [], total: 0, isLast: true } })()
+    const list = vi.fn<WorkspaceFilesListRemote['workspaceFiles']['list']>().mockReturnValue(pages as never)
     const signal = new AbortController().signal
-    const result = await createList({ workspaceFiles: { list } })(SESSION, `${ROOT}/src`, signal)
-    expect(list).toHaveBeenCalledWith(SESSION, `${ROOT}/src`, signal)
-    expect(result).toEqual({ ok: true, value: { entries: listing.entries, truncated: true } })
-  })
-
-  it('returns a failure as the endpoint reported it', async () => {
-    const error = new RemoteError('workspace-file/not-directory', 'file', { path: 'x', kind: 'file' })
-    const list = vi.fn<WorkspaceFilesListRemote['workspaceFiles']['list']>()
-      .mockResolvedValue({ ok: false, error })
-    const result = await createList({ workspaceFiles: { list } })(SESSION, `${ROOT}/x`, new AbortController().signal)
-    expect(result).toEqual({ ok: false, error })
+    expect(createList({ workspaceFiles: { list } })(SESSION, `${ROOT}/src`, DEFAULT_DIRECTORY_ORDER, signal)).toBe(pages)
+    expect(list).toHaveBeenCalledWith(SESSION, `${ROOT}/src`, DEFAULT_DIRECTORY_ORDER, signal)
   })
 })
 

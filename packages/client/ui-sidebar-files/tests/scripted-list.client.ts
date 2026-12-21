@@ -40,6 +40,18 @@ export interface PendingList {
   resolve(result: RemoteResult<DirLevel>): void
 }
 
+const PAGE_TURNS = 12
+
+/** A listing's pages: the answer as the last page, or its failure thrown, as the Remote stream gives them. */
+async function* pagesOf(answer: Promise<RemoteResult<DirLevel>>, signal: AbortSignal): ReturnType<ListWorkspaceDirectory> {
+  const result = await answer
+  if (!result.ok) throw result.error
+  const { entries, isPartial } = result.value
+  yield { entries, isLast: isPartial !== true }
+  // The rest never comes.
+  if (isPartial === true) await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
+}
+
 /**
  * Build a listing whose every call stays pending until the spec settles it.
  * @returns the scripted listing and watch controls.
@@ -49,19 +61,21 @@ export function scriptedList(): ScriptedList {
   const calls: PendingList[] = []
   const waiters = new Map<number, (call: PendingList) => void>()
   const watches = new DirectoryWatches()
-  const list = vi.fn<ListWorkspaceDirectory>((sessionId, path, signal) => {
+  const list = vi.fn<ListWorkspaceDirectory>((sessionId, path, _order, signal) => {
     const result = Promise.withResolvers<RemoteResult<DirLevel>>()
     const call = { sessionId, path, signal, result: result.promise, resolve: result.resolve }
     pending.push(call)
     const index = calls.push(call) - 1
     waiters.get(index)?.(call)
     waiters.delete(index)
-    return result.promise
+    return pagesOf(result.promise, signal)
   })
   const land = async (call: PendingList | undefined, result: RemoteResult<DirLevel>): Promise<void> => {
     if (call === undefined) throw new Error('no outstanding listing to settle')
     call.resolve(result)
     await call.result
+    // The pages pass through a few more turns before their store write.
+    for (let turn = 0; turn < PAGE_TURNS; turn += 1) await Promise.resolve()
   }
   return {
     watch: watches.watch,
