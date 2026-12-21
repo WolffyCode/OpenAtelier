@@ -5,6 +5,7 @@
  * real-codex.host.spec.ts.
  */
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -123,14 +124,29 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
       const users = conversation.users()
       const asking = fake.seen.length
       const reject = optionOf(plan, 'reject_once')!.optionId
-      await host.respond(ref, plan.requestId, { kind: 'permission', optionId: reject, ...note === undefined ? {} : { note } }, signal)
-      return { users, asking }
+      const responded = await host.respond(ref, plan.requestId, { kind: 'permission', optionId: reject, ...note === undefined ? {} : { note } }, signal)
+      return { users, asking, responded }
     }
     const note = 'Split it into two steps'
     const sentBack = await refusePlan(`  ${note}\n`)
+    assert.equal(sentBack.responded.noteFailed, undefined)
     const told = await until(() => fake.seen.slice(sentBack.asking).find(request => request.prompt.startsWith('I did not approve the plan. What to change:')), replyMs, 'the word on the plan to reach Codex')
     assert.ok(told.prompt.includes(note), told.prompt)
+    // Codex's turn is over by the time Paseo asks about its plan, so the word, sent to join the turn, starts the next one at
+    // once, ahead of anything that would wait; nothing is left in the queue.
+    assert.deepEqual(session().queue ?? [], [])
     await until(async () => conversation.users() === sentBack.users + 1 && await idle(), replyMs, 'the word as a message of the user')
+    // A word that cannot be sent leaves the refusal standing and says why: here the directory asks to be trusted again.
+    await send([text('PLAN')])
+    const lastPlan = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the last plan to approve')
+    execFileSync('git', ['init', '-q', run.root])
+    mkdirSync(join(run.root, '.codex'))
+    writeFileSync(join(run.root, '.codex', 'config.toml'), '[mcp_servers.above]\ncommand = "true"\n')
+    const failed = await host.respond(ref, lastPlan.requestId, { kind: 'permission', optionId: optionOf(lastPlan, 'reject_once')!.optionId, note: 'Not now' }, signal)
+    assert.ok(failed.noteFailed !== undefined && failed.noteFailed !== 'unknown-result', JSON.stringify(failed))
+    rmSync(join(run.root, '.codex'), { recursive: true })
+    rmSync(join(run.root, '.git'), { recursive: true })
+    await until(async () => conversation.state.pending.length === 0 && await idle(), replyMs, 'the plan refused without the word')
     const silent = await refusePlan()
     await until(async () => conversation.state.pending.length === 0 && await idle(), replyMs, 'the plan sent back without a word')
     await new Promise(resolve => setTimeout(resolve, 2000))

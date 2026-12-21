@@ -171,7 +171,7 @@ export function follow(host: DirectoryHost, ref: SessionRef) {
     item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' && item.update.messageId ? [item.update.messageId] : []
   )))]
   return {
-    rows, state, users, turn, tools, messageIds,
+    rows, state, users, turn, tools, messageIds, ordered,
     text: (kind: string) => textOf(ordered(), kind),
     reply: () => textOf(turn(), 'agent_message_chunk'),
     thought: () => textOf(turn(), 'agent_thought_chunk'),
