@@ -5,7 +5,8 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { DirectoryTrust, TrustQuery } from '@openatelier/agent-contracts/public'
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { AgentId, DirectoryTrust, SessionEntry, TrustQuery } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 import type { AskTrust } from '../service.ts'
 
@@ -75,6 +76,57 @@ export async function askTrust(
   const stored = await oaAgentCatalog.trustDirectory({ hostId: query.hostId, cwd: query.cwd }, signal)
   if (!stored.ok) throw explained(stored.error, translate)
   return true
+}
+
+/** What a Session refuses with when its directory brings files the user has not agreed to. */
+export const UNTRUSTED = 'oa/untrusted'
+
+/** Asks again for conversations that started already: their directory, or one above it, may bring more than it did then. */
+export class SessionTrust {
+  /** One question per conversation, however many things wait for its answer. */
+  private readonly asking = new Map<SessionId, Promise<boolean>>()
+
+  /**
+   * @param ctx - scope with the approval service and the directory's Remote namespaces.
+   * @param entryOf - a conversation of the directory.
+   * @param nameOf - an agent's name in the interface.
+   * @param translate - copy of this package.
+   */
+  constructor(
+    private readonly ctx: Context, private readonly entryOf: (session: SessionId) => SessionEntry | undefined,
+    private readonly nameOf: (agent: AgentId) => string, private readonly translate: Translate,
+  ) {}
+
+  /**
+   * Have the user decide in the conversation.
+   * @param session - the conversation.
+   * @returns whether its directory is trusted now; rejects with a failure in the user's words.
+   */
+  ask(session: SessionId): Promise<boolean> {
+    const running = this.asking.get(session)
+    if (running !== undefined) return running
+    const entry = this.entryOf(session)
+    if (entry === undefined) return Promise.resolve(false)
+    const { ref: { hostId }, agentId, cwd } = entry
+    const subject = { query: { hostId, agentId, cwd }, agent: this.nameOf(agentId) }
+    const answer = askTrust(this.ctx, subject, inConversation(this.ctx, session, this.translate), this.translate)
+      .finally(() => { this.asking.delete(session) })
+    this.asking.set(session, answer)
+    return answer
+  }
+
+  /**
+   * Make a call that may start the agent, once more after the user agreed to what its directory brings.
+   * @param session - the conversation it is for.
+   * @param call - the call, which changes nothing where it is refused for that.
+   * @returns what it gave; the refusal when the user did not agree.
+   */
+  async retry<T>(session: SessionId, call: () => Promise<RemoteResult<T>>): Promise<RemoteResult<T>> {
+    const first = await call()
+    const code: string | undefined = first.ok ? undefined : first.error.code
+    if (code !== UNTRUSTED || !await this.ask(session)) return first
+    return call()
+  }
 }
 
 /**

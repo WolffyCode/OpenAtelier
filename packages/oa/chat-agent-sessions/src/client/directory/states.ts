@@ -5,6 +5,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ConfigChange, ConfigOption, SessionRef, SessionState } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 import type { AgentChoice } from '../service.ts'
+import type { SessionTrust } from './trust.ts'
 
 type Category = NonNullable<ConfigOption['category']>
 
@@ -21,9 +22,11 @@ export class AgentStates {
    * @param ctx - scope with the directory's Remote namespaces mounted.
    * @param refOf - a Session's address in the directory.
    * @param translate - copy of this package.
+   * @param trust - asks about a directory that brings more than the user agreed to.
    */
   constructor(
     private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef, private readonly translate: Translate,
+    private readonly trust: Pick<SessionTrust, 'retry'>,
   ) {}
 
   /** Take in the state a conversation opens with, or let go of it when the conversation closes. */
@@ -56,7 +59,7 @@ export class AgentStates {
 
   /** Give one option of an open conversation another value; the others may follow it. */
   async change(session: SessionId, change: ConfigChange): Promise<void> {
-    const result = await this.ctx.remote.oaConversation.configure(this.refOf(session), change)
+    const result = await this.trust.retry(session, () => this.ctx.remote.oaConversation.configure(this.refOf(session), change))
     if (!result.ok) throw explained(result.error, this.translate)
     this.merge(session, { config: result.value })
   }

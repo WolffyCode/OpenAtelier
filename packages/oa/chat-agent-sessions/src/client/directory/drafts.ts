@@ -18,7 +18,7 @@ import { storedMap, storeMap } from '../stored.ts'
 import { refusalOf } from './images.ts'
 import { DraftOffers, stillOffered } from './offers.ts'
 import { canGoOnFrom, OriginStore, sessionOf } from './origins.ts'
-import { askTrust, inConversation } from './trust.ts'
+import { askTrust, inConversation, UNTRUSTED } from './trust.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -26,9 +26,6 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
     oaAgentDraft: unknown
   }
 }
-
-/** The directory's answer to starting where the user has not agreed to yet. */
-const UNTRUSTED = 'oa/untrusted'
 
 /** Longer than a creation takes. A Session that changed later than this was used by someone. */
 const CREATION_MS = 60_000

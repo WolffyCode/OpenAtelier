@@ -18,6 +18,9 @@ export const translate: Translate = (key, params = {}) =>
 export const succeeded = <T>(value: T) => Promise.resolve({ ok: true as const, value })
 export const refused = (code: string) => Promise.resolve({ ok: false as const, error: { code, message: 'for the log', details: {} } })
 
+/** Nothing asks about a directory. */
+export const trusting = { ask: () => Promise.resolve(true), retry: <T>(_session: SessionId, call: () => Promise<T>) => call() }
+
 /** A Session as the directory lists it. */
 export function entryOf(actions: readonly Capability[], changes: Partial<SessionEntry> = {}): SessionEntry {
   return {

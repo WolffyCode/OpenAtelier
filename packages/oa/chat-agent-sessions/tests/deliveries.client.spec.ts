@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { DraftInitializationOptions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { OperationId } from '@openatelier/agent-contracts/public'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentDeliveries } from '../src/client/directory/deliveries.ts'
 import { ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
@@ -26,11 +26,12 @@ function setup(draft = '') {
       for: () => ({ state: { getSnapshot: () => composer }, notify: (_level: string, text: string) => { composer.notices.push(text) } }),
     } },
   })
-  const deliveries = new AgentDeliveries(ctx, () => ref, translate)
+  const ask = vi.fn(() => Promise.resolve(true))
+  const deliveries = new AgentDeliveries(ctx, () => ref, translate, { ask })
   const send = (id: string, text: string, signal?: AbortSignal) => deliveries.send(sessionId, id, { text, whenBusy: 'queue' }, signal)
   const told = () => deliveries.current.getSnapshot().get(sessionId)
   const sentAs = () => conversation.send.mock.calls.map(([, input]) => (input as { operationId: string }).operationId)
-  return { deliveries, conversation, composer, send, told, sentAs }
+  return { deliveries, conversation, composer, ask, send, told, sentAs }
 }
 
 beforeEach(() => { localStorage.clear() })
@@ -44,6 +45,47 @@ it('keeps nothing of a message that arrived or was refused', async () => {
   expect(told()).toBeUndefined()
   expect(conversation.reconcile).not.toHaveBeenCalled()
   expect(localStorage).toHaveLength(0)
+})
+
+describe('a message to a directory that brings more than the user agreed to', () => {
+  it('leaves once the user agreed, under another id, as the Host keeps the first one refused', async () => {
+    const { conversation, ask, send, told, sentAs } = setup()
+    conversation.send.mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(receipt('accepted'))
+    expect(await send('r1', 'hello')).toEqual({ ok: true, value: 'm1' })
+    expect(ask).toHaveBeenCalledOnce()
+    const [first, second] = sentAs()
+    expect(first).toBe('r1')
+    expect(second).not.toBe('r1')
+    expect(sentAs()).toHaveLength(2)
+    expect(told()).toBeUndefined()
+  })
+
+  it('stays with the composer when the user does not agree', async () => {
+    const { conversation, ask, send, told } = setup()
+    ask.mockResolvedValueOnce(false)
+    conversation.send.mockReturnValueOnce(refused('oa/untrusted'))
+    expect(await send('r1', 'hello')).toMatchObject({ ok: false, error: { message: 'The directory was not trusted, so this was not sent' } })
+    expect(conversation.send).toHaveBeenCalledOnce()
+    expect(told()).toBeUndefined()
+  })
+
+  it('keeps the id of one that may have arrived already, so it cannot arrive twice', async () => {
+    const { conversation, send, sentAs } = setup()
+    conversation.send.mockReturnValueOnce(receipt('unknown'))
+    conversation.reconcile.mockReturnValueOnce(succeeded('unknown'))
+    await send('r1', 'hello')
+    conversation.send.mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(receipt('accepted'))
+    expect(await send('r2', 'hello')).toEqual({ ok: true, value: 'm1' })
+    expect(sentAs()).toEqual(['r1', 'r1', 'r1'])
+  })
+
+  it('asks once and then says so', async () => {
+    const { conversation, ask, send } = setup()
+    conversation.send.mockReturnValue(refused('oa/untrusted'))
+    expect(await send('r1', 'hello')).toMatchObject({ ok: false })
+    expect(ask).toHaveBeenCalledOnce()
+    expect(conversation.send).toHaveBeenCalledTimes(2)
+  })
 })
 
 it('remembers that the first message went without the earlier conversation, until the user saw it', async () => {

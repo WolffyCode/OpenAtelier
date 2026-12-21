@@ -3,7 +3,7 @@
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentSessions } from '../src/client/source.ts'
 import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -29,7 +29,7 @@ const inputs: AgentInputs = { prompt: { image: true }, images: { mediaTypes: ['i
 function setup() {
   const scope = scopeWith({})
   const pending = vi.fn()
-  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => inputs)
+  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => ({ inputs }) as AgentEntry)
   return { ...scope, pending, sessions }
 }
 

@@ -7,7 +7,7 @@ import { AgentDeliveries } from '../src/client/directory/deliveries.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from '../src/client/directory/queue.ts'
 import { AgentReading } from '../src/client/directory/reading.ts'
 import { AgentStates } from '../src/client/directory/states.ts'
-import { entryOf, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
+import { entryOf, ref, refused, scopeWith, sessionId, succeeded, translate, trusting } from './support/directory.client.ts'
 
 const select = (id: string, category: ConfigOption['category'], currentValue: string): ConfigOption =>
   ({ id, name: id, description: '', category, type: 'select', currentValue, options: [] }) as ConfigOption
@@ -18,7 +18,7 @@ beforeEach(() => { localStorage.clear() })
 
 it('changes only what differs, the model before the strength that depends on it', async () => {
   const { ctx, conversation } = scopeWith({})
-  const states = new AgentStates(ctx, () => ref, translate)
+  const states = new AgentStates(ctx, () => ref, translate, trusting)
   states.set(sessionId, { config: [select('mode', 'mode', 'ask'), select('model', 'model', 'small'), select('think', 'thought_level', 'low')] })
   const after = [select('mode', 'mode', 'ask'), select('model', 'model', 'large'), select('think', 'thought_level', 'medium')]
   conversation.configure.mockReturnValueOnce(succeeded(after)).mockReturnValueOnce(succeeded(after))
@@ -44,8 +44,8 @@ it('asks for the nearest thing the agent offers while a turn runs', () => {
 
 it('takes a waiting message back, sends it now, and keeps the text of a changed one that could not be sent', async () => {
   const { ctx, conversation } = scopeWith({})
-  const deliveries = new AgentDeliveries(ctx, () => ref, translate)
-  const queue = new AgentQueue(ctx, () => ref, deliveries, translate)
+  const deliveries = new AgentDeliveries(ctx, () => ref, translate, trusting)
+  const queue = new AgentQueue(ctx, () => ref, deliveries, translate, trusting)
   await queue.update(entryOf(['steer']), sessionId, waiting, { kind: 'steer' })
   expect(conversation.promote).toHaveBeenLastCalledWith(ref, waiting, 'steer')
   await queue.update(entryOf(['queue']), sessionId, waiting, { kind: 'steer' })
@@ -63,8 +63,8 @@ it('takes a waiting message back, sends it now, and keeps the text of a changed 
 
 it('takes the same words from the composer for another message than a changed one still on its way', async () => {
   const { ctx, conversation } = scopeWith({})
-  const deliveries = new AgentDeliveries(ctx, () => ref, translate)
-  const queue = new AgentQueue(ctx, () => ref, deliveries, translate)
+  const deliveries = new AgentDeliveries(ctx, () => ref, translate, trusting)
+  const queue = new AgentQueue(ctx, () => ref, deliveries, translate, trusting)
   const onItsWay = Promise.withResolvers<unknown>()
   const receipt = { messageId: 'm2', status: 'accepted' }
   conversation.send.mockReturnValueOnce(onItsWay.promise).mockReturnValue(succeeded(receipt))

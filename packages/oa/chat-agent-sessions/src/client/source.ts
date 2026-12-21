@@ -15,7 +15,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef, Task } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef, Task } from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
@@ -24,6 +24,7 @@ import { imageLimitsOf, refusalOf } from './directory/images.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
+import { SessionTrust } from './directory/trust.ts'
 import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
@@ -104,6 +105,8 @@ export class AgentSessions implements SessionSource {
   private readonly requests = new Map<MessageId, SessionRequestId>()
   /** Sends whose receipt has not come yet; rows wait for it, so a message never shows without its request. */
   private readonly sending = new Map<SessionId, Promise<unknown>>()
+  /** Asks about directories that bring more than the user agreed to. */
+  readonly trust: SessionTrust
   /** Messages whose arrival is not certain. */
   readonly deliveries: AgentDeliveries
   /** What holds now for each followed conversation. */
@@ -119,23 +122,29 @@ export class AgentSessions implements SessionSource {
    * @param hostId - Host the directory belongs to.
    * @param publishPending - receives the open requests of each followed conversation.
    * @param translate - copy of this package.
-   * @param inputsOf - what an agent takes beyond text, undefined for one the catalog does not list.
+   * @param agentOf - an agent of the catalog, undefined for one it does not list.
    */
   constructor(
     private readonly ctx: Context, private readonly hostId: HostId, private readonly publishPending: PendingSink,
-    private readonly translate: Translate, readonly inputsOf: (agent: AgentId) => AgentInputs | undefined,
+    private readonly translate: Translate, private readonly agentOf: (agent: AgentId) => AgentEntry | undefined,
   ) {
     const refOf = (id: SessionId): SessionRef => this.refOf(id)
-    this.deliveries = new AgentDeliveries(ctx, refOf, translate)
-    this.states = new AgentStates(ctx, refOf, translate)
+    this.trust = new SessionTrust(ctx, id => this.entries.getSnapshot().get(id), agent => agentOf(agent)?.label ?? agent, translate)
+    this.deliveries = new AgentDeliveries(ctx, refOf, translate, this.trust)
+    this.states = new AgentStates(ctx, refOf, translate, this.trust)
     this.reading = new AgentReading(ctx, refOf)
-    this.history = new AgentHistory(ctx, refOf, translate)
+    this.history = new AgentHistory(ctx, refOf, translate, this.trust)
     this.tasks = new AgentTasks(ctx, refOf, translate)
     this.commands = new AgentCommands(ctx, {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
       say: (id, line) => this.say(id, line),
     }, translate)
-    this.queue = new AgentQueue(ctx, refOf, this.deliveries, translate)
+    this.queue = new AgentQueue(ctx, refOf, this.deliveries, translate, this.trust)
+  }
+
+  /** What an agent takes beyond text, undefined for one the catalog does not list. */
+  inputsOf(agent: AgentId): AgentInputs | undefined {
+    return this.agentOf(agent)?.inputs
   }
 
   /**

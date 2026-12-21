@@ -86,7 +86,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     // The Host opens its own dialog, which a page elsewhere may not ask for.
     const canPick = createSnapshotStore(false)
     const requests = new AgentRequests(scope, translate, askerOf)
-    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, id => agentOf(id)?.inputs)
+    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf)
     const drafts = new AgentDrafts(scope, hostId, sessions, translate, agentOf)
     const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, nameOf })
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
@@ -171,7 +171,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (picked === '') throw said('directory.needsPath')
       const subject = { query: { hostId, agentId: entry.agentId, cwd: picked }, agent: nameOf(entry.agentId) }
       if (!await askTrust(scope, subject, inConversation(scope, session, translate), translate)) throw said('directory.refused')
-      const result = await scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
+      const result = await sessions.trust.retry(session, () => scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked))
       if (!result.ok) throw explained(result.error, translate)
       const binding = scope.sessions.binding(session)
       if (binding !== undefined) scope.conversation.input.for(binding.ctx).notify('info', translate('directory.added', { path: picked }))

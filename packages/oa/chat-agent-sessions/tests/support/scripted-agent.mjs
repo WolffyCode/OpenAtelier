@@ -2,9 +2,9 @@
  * Test-only agent of the directory, loaded as a Host plugin by the window suites. It makes one conversation, and
  * one that goes on from it, and answers each message with the script its first word names.
  */
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 
@@ -51,6 +51,17 @@ class Feed {
       }
     } finally { this.readers.delete(reader) }
   }
+}
+
+/** The directory above the conversation's, once it brings files as well. */
+function layersOf({ cwd, isOutgrown }) {
+  return isOutgrown === true ? [dirname(realpathSync(cwd))] : []
+}
+
+/** Whether the user agreed to all of them, as the Host keeps it: an agent is asked to start only then. */
+function isAgreed(conversation) {
+  const { trustedLayers } = JSON.parse(readFileSync(join(process.env.OA_DATA_ROOT, 'oa', 'contract', 'index.json'), 'utf8'))
+  return layersOf(conversation).every(layer => trustedLayers.some(({ layers }) => layers.includes(layer)))
 }
 
 /** Switches of the agent's own, one of each type. */
@@ -368,6 +379,11 @@ class Conversation {
       this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note now says card.')
     },
+    // From now on the directory above brings files as well.
+    outgrow: async (id) => {
+      this.isOutgrown = true
+      await this.write(`${id}-after`, 'agent_message_chunk', 'There is more above now.')
+    },
     look: async (id, attachments) => {
       await this.write(`${id}-after`, 'agent_message_chunk', `It came with ${attachments.map(({ name }) => name).join(' and ') || 'nothing'}.`)
     },
@@ -491,7 +507,7 @@ export function apply(ctx, config) {
       { name: '5 hours', usedPercent: 82, resetsAt: Date.now() + 2 * 3_600_000 }, { name: 'Week', usedPercent: 31, resetsAt: Date.now() + 3 * 86_400_000 },
     ]),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
-      trusted: [], unreadable: ['.fixture/broken.json'], layers: [],
+      trusted: [], unreadable: ['.fixture/broken.json'], layers: layersOf(conversation),
       widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }, { name: '.fixture/agents/reviewer.md', value: 'free', mayActUnasked: true }],
       runs: [
         { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
@@ -550,20 +566,24 @@ export function apply(ctx, config) {
         if (at(native).rows.some(row => row.item.update?.messageId === messageId)) return Promise.resolve('accepted')
         return Promise.resolve(lost.has(messageId) ? 'unknown' : 'not-delivered')
       },
-      send: (native, input, messageId) => {
+      send: async (native, input, messageId) => {
+        if (!isAgreed(at(native))) throw Object.assign(new Error('The directory brings more now'), { code: 'untrusted' })
         if (input.prompt[0].text?.startsWith('vanish') && !lost.has(messageId)) {
           lost.add(messageId)
-          return Promise.resolve({ operationId: input.operationId, messageId, status: 'unknown' })
+          return { operationId: input.operationId, messageId, status: 'unknown' }
         }
         if (at(native).title === '') at(native).title = 'Scripted agent'
         at(native).unread = false
         const message = { messageId, prompt: kept(input.prompt), queuedAt: Date.now() }
         if (at(native).status !== 'idle' && input.whenBusy === 'queue') at(native).setQueue([...at(native).queue, message])
         else at(native).take(message, at(native).status !== 'idle')
-        return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted', ...config?.forgetful === true && at(native) === second ? { withoutOrigin: true } : {} })
+        return { operationId: input.operationId, messageId, status: 'accepted', ...config?.forgetful === true && at(native) === second ? { withoutOrigin: true } : {} }
       },
       respond: (native, requestId, answer) => { at(native).answer(requestId, answer); return Promise.resolve() },
-      configure: (native, change) => Promise.resolve(at(native).configure(change)),
+      configure: async (native, change) => {
+        if (!isAgreed(at(native))) throw Object.assign(new Error('The directory brings more now'), { code: 'untrusted' })
+        return at(native).configure(change)
+      },
       withdraw: (native, messageId) => {
         at(native).setQueue(at(native).queue.filter(message => message.messageId !== messageId))
         return Promise.resolve()

@@ -66,6 +66,7 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
       <Icon name='general/search' size={14} />
       <input type="search" value={text} aria-label={t('filter')} placeholder={t('filter')} spellCheck={false} autoFocus onChange={change} />
     </label>}
+    {question === undefined && shown.length > 0 && <div role="note" className={css.note}>{t('takeOver.closeFirst')}</div>}
     {failure !== undefined && <div role="alert" className={css.note}>{failure}</div>}
     {question !== undefined && <div className={css.trust} role="group" aria-label={question.about.title}>
       <strong>{question.about.title}</strong>

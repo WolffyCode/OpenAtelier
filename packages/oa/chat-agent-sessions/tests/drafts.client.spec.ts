@@ -31,8 +31,8 @@ function setup() {
     },
   })
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate, () => ({
-    prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [],
-  }))
+    inputs: { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [] },
+  }) as never)
   const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => ({ label: 'Fixture' }) as AgentEntry)
   const send = async (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)

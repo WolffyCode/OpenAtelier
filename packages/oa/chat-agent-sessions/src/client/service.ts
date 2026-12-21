@@ -110,7 +110,10 @@ export interface AgentSessionsService {
   keepDrafts(kept: ReadonlySet<SessionId>): void
   /** What the blank conversations asked about with {@link look} can be started with. */
   readonly offers: HostObservable<ReadonlyMap<SessionId, DraftOffer>>
-  /** Find out what a blank conversation can be started with, again once its directory, connection or model is another. */
+  /**
+   * Find out what a blank conversation can be started with, again once its directory, connection or model is another.
+   * @param draft - the blank conversation.
+   */
   look(draft: SessionId): void
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>

@@ -9,6 +9,7 @@ import type { MessageId, QueuedMessage, SessionEntry, SessionRef, WhenBusy } fro
 import { explained, type Translate } from '../errors.ts'
 import { jsonOf, messageContent } from '../transcript/message.ts'
 import type { AgentDeliveries } from './deliveries.ts'
+import type { SessionTrust } from './trust.ts'
 
 /**
  * Say what an agent is to do with a message while a turn runs.
@@ -48,10 +49,12 @@ export class AgentQueue {
    * @param refOf - a Session's address in the directory.
    * @param deliveries - sends a changed message.
    * @param translate - copy of this package.
+   * @param trust - asks about a directory that brings more than the user agreed to.
    */
   constructor(
     private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef,
     private readonly deliveries: AgentDeliveries, private readonly translate: Translate,
+    private readonly trust: Pick<SessionTrust, 'retry'>,
   ) {}
 
   /**
@@ -68,7 +71,7 @@ export class AgentQueue {
     const ref = this.refOf(session)
     if (action.kind === 'steer') {
       const how = entry.actions.includes('steer') ? 'steer' : 'interrupt'
-      const promoted = await oaConversation.promote(ref, message, how)
+      const promoted = await this.trust.retry(session, () => oaConversation.promote(ref, message, how))
       if (!promoted.ok) throw explained(promoted.error, this.translate)
       return
     }

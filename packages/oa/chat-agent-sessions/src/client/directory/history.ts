@@ -7,6 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { LinkBlock, MessageId, RewindInput, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 import { isImageLink, messageContent } from '../transcript/message.ts'
+import type { SessionTrust } from './trust.ts'
 
 /** A message of the user in the part of the conversation that was loaded. */
 export interface Prompt {
@@ -52,9 +53,11 @@ export class AgentHistory {
    * @param ctx - scope with the directory's Remote namespaces mounted.
    * @param refOf - the directory's reference of a conversation.
    * @param translate - copy of this package.
+   * @param trust - asks about a directory that brings more than the user agreed to.
    */
   constructor(
     private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef, private readonly translate: Translate,
+    private readonly trust: Pick<SessionTrust, 'retry'>,
   ) {}
 
   /**
@@ -94,7 +97,7 @@ export class AgentHistory {
     const prompt = this.prompts.getSnapshot().get(session)?.find(({ id }) => id === to)
     // The files of its images go with the message.
     const images = scope === 'files' || prompt === undefined ? [] : await this.filesOf(session, prompt.images)
-    const result = await this.ctx.remote.oaConversation.rewind(this.refOf(session), { to, scope })
+    const result = await this.trust.retry(session, () => this.ctx.remote.oaConversation.rewind(this.refOf(session), { to, scope }))
     if (!result.ok) {
       const code: string = result.error.code
       if (code === 'oa/unsupported') {
