@@ -12,6 +12,7 @@ import { type PaseoAgent, providerKey } from './agent.ts'
 import { PaseoCatalog } from './catalog.ts'
 import type { PaseoClient } from './client.ts'
 import { PaseoInteractions } from './interactions.ts'
+import { Refusals } from './refusals.ts'
 import { PaseoSessions } from './sessions.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 
@@ -71,8 +72,9 @@ export function agentProvider(
   const account = new PaseoAccount(runtime, agent, report)
   const catalog = new PaseoCatalog(runtime, agent, account, report)
   const sessions = new PaseoSessions(runtime, instance, agent, account)
-  const timeline = new PaseoTimeline(runtime, instance, agent, options)
-  const interactions = new PaseoInteractions(runtime, instance, agent, options.answerTimeoutMs, report)
+  const refusals = new Refusals()
+  const timeline = new PaseoTimeline(runtime, instance, agent, options, refusals)
+  const interactions = new PaseoInteractions(runtime, instance, agent, options.answerTimeoutMs, refusals, report)
   return {
     key: providerKey(agent),
     instance,

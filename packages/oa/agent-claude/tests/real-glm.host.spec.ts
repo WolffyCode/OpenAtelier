@@ -312,6 +312,10 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     await until(() => ended(before), replyMs, 'the end of the shell turn')
     const isCreated = existsSync(join(run.paths.work, 'shell-check.txt'))
     assert.ok(!isCreated, 'the refused command did not run')
+    const refusedCalls = (rows: readonly Row[]) => rows.filter(({ item }) => (
+      item.kind === 'update' && 'outcome' in item.update && item.update.outcome === 'denied' && item.update.toolCallId === shell.toolCallId
+    )).length
+    assert.equal(refusedCalls(conversation.turn()), 1, 'the refused command reads as refused')
     run.record('shell-result', { created: isCreated, reply: conversation.reply(), kinds: conversation.turn().map(row => row.item.kind === 'update' ? row.item.update.sessionUpdate : row.item.kind) })
     before = conversation.users()
     await host.send(ref, prompt('Now it is fine. Use the Bash tool to run: touch shell-allowed.txt'), signal)
@@ -364,6 +368,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     const resumed = follow(first.host, ref, run)
     await until(() => resumed.state.frames > 0, restartMs, 'the history after the restart')
     assert.deepEqual(endOf(resumed.rows), [{ kind: 'turn-end', reason: 'cancelled' }], 'the stopped turn is still told apart')
+    assert.equal(refusedCalls([...resumed.rows.values()]), 1, 'the refused command is still told apart')
     const again2 = first.host
     const resumedStatus = async () => (await again2.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
     before = resumed.users()

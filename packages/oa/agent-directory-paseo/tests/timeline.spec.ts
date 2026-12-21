@@ -6,6 +6,7 @@ import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contrac
 import type { ConversationFrame, ItemId } from '@openatelier/agent-contracts/public'
 import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { Refusals } from '../src/refusals.ts'
 import { stoppedTurn } from '../src/sessions.ts'
 import { PaseoTimeline, conversationItem, TimelineRows } from '../src/timeline.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, next, scripted, scriptedKey } from './fake-paseo.ts'
@@ -170,8 +171,9 @@ function setup(windowRows = 50, backlogLimit = 100) {
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot()]
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
-  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, { windowRows, backlogLimit })
-  return { ...paseo, ...doubles, timeline }
+  const refusals = new Refusals()
+  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, { windowRows, backlogLimit }, refusals)
+  return { ...paseo, ...doubles, timeline, refusals }
 }
 
 type StreamEvent = Extract<Parameters<ReturnType<typeof setup>['stream']>[0], { type: 'agent_stream' }>['payload']['event']
@@ -421,5 +423,38 @@ test('a stopped turn ends with a row before the turn is over, and later readers 
   assert.deepEqual(baseline.kind === 'baseline' && baseline.page.rows.map(row => [row.id, row.order]), [['e:1', 1], ['e:2', 2], ['e:turn-1:end', 2.5], ['e:3', 3]])
   const page = await timeline.earlier(native, brandString<ItemId>('e:9'), later.signal)
   assert.deepEqual(page.rows[2], end)
+  later.abort()
+})
+
+test('a call the user refused says so, for the reader watching and for later ones, unlike one that failed or was refused for the user', async () => {
+  const { timeline, stream, state, refusals } = setup()
+  const failed: Item = { ...tool('running', { type: 'shell', command: 'ls' }), status: 'failed', error: { message: 'Permission request denied' } }
+  const outcomeOf = (frame: ConversationFrame) => (frame.kind === 'upsert' && frame.row.item.kind === 'update' && 'outcome' in frame.row.item.update
+    ? frame.row.item.update.outcome : undefined)
+  const request = { id: 'p1', provider: scripted.provider, name: 'Bash', kind: 'tool' as const, metadata: { toolUseId: 'call-1' } }
+  const denied = turnEvent({ type: 'permission_resolved', provider: scripted.provider, requestId: 'p1', resolution: { behavior: 'deny' } })
+  for (const isUsers of [false, true]) {
+    if (isUsers) refusals.add('agent-1', 'call-1')
+    state.agents[0]!.pendingPermissions = [request]
+    const reader = new AbortController()
+    const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
+    await next(frames)
+    stream(timelineEvent(3, failed))
+    assert.equal((await next(frames)).kind, 'upsert')
+    stream(denied)
+    if (isUsers) assert.equal(outcomeOf(await next(frames)), 'denied')
+    assert.equal((await next(frames)).kind, 'pending')
+    // What the agent reports of the call afterwards keeps it.
+    stream(timelineEvent(4, { ...failed, error: 'again' }))
+    assert.equal(outcomeOf(await next(frames)), isUsers ? 'denied' : undefined)
+    reader.abort()
+  }
+  const restarted = setup()
+  restarted.state.agents[0]!.metadata = { 'oa.refusedCall.call-1': true }
+  restarted.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, failed)], endSeq: 2, hasOlder: false })
+  const later = new AbortController()
+  const baseline = await next(restarted.timeline.follow(native, undefined, later.signal)[Symbol.asyncIterator]())
+  const row = baseline.kind === 'baseline' ? baseline.page.rows[1]?.item : undefined
+  assert.deepEqual(row?.kind === 'update' && 'outcome' in row.update && row.update.outcome, 'denied')
   later.abort()
 })
