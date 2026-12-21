@@ -1700,6 +1700,23 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'how much of the way was there.',
       },
       {
+        signature: '@Remote async contents(place: TreePlace): Promise<readonly FolderItem[]>',
+        description: 'What is in a folder, for bringing two folders together.',
+        parameters: [{ name: 'place', description: 'the folder.' }],
+        returns: 'its items by name.',
+      },
+      {
+        signature: '@Remote async writePicture(request: PictureRequest): Promise<WrittenFile>',
+        description: 'Write a picture into a new file; nothing is written over.',
+        parameters: [{ name: 'request', description: 'the picture, and where it goes.' }],
+        returns: 'what the file is called.',
+      },
+      {
+        signature: '@Remote async offer(places: readonly TreePlace[]): Promise<void>',
+        description: 'Put items on the computer\'s clipboard, for other programs to paste.',
+        parameters: [{ name: 'places', description: 'the items.' }],
+      },
+      {
         signature: '@Remote({ mode: \'stream\' }) transfer(request: TransferRequest, signal: AbortSignal): AsyncIterable<TransferFrame>',
         description: 'Move or copy one item, with all that is in it.',
         parameters: [{ name: 'request', description: 'what, where to, and what to do when the name is taken.' }, { name: 'signal', description: 'stops a copy, which leaves nothing behind.' }],
@@ -9343,7 +9360,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FileChangeErrorCode',
-    declaration: 'export type FileChangeErrorCode = \'file-change/not-found\' | \'file-change/not-a-folder\' | \'file-change/no-permission\' | \'file-change/name-taken\' | \'file-change/invalid-name\' | \'file-change/outside\' | \'file-change/into-itself\' | \'file-change/protected\' | \'file-change/unsupported\' | \'file-change/disk-full\' | \'file-change/trash-unavailable\' | \'file-change/trash-emptied\' | \'file-change/changed-since\' | \'file-change/source-left\' | \'file-change/failed\';',
+    declaration: 'export type FileChangeErrorCode = \'file-change/not-found\' | \'file-change/not-a-folder\' | \'file-change/no-permission\' | \'file-change/name-taken\' | \'file-change/invalid-name\' | \'file-change/outside\' | \'file-change/into-itself\' | \'file-change/protected\' | \'file-change/unsupported\' | \'file-change/clipboard-unavailable\' | \'file-change/disk-full\' | \'file-change/trash-unavailable\' | \'file-change/trash-emptied\' | \'file-change/changed-since\' | \'file-change/source-left\' | \'file-change/failed\';',
   },
   {
     name: 'FileDiff',
@@ -9376,6 +9393,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FinishReasonMap',
     declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
+  },
+  {
+    name: 'FolderItem',
+    declaration: 'export interface FolderItem {\n    readonly name: string;\n    readonly isFolder: boolean;\n}',
   },
   {
     name: 'ForgeActionFailure',
@@ -11386,6 +11407,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PiAiThinkingTokenBudgetField',
     declaration: 'export type PiAiThinkingTokenBudgetField = NonNullable<OpenAICompletionsCompat[\'thinkingTokenBudgetField\']>;',
+  },
+  {
+    name: 'PictureRequest',
+    declaration: 'export interface PictureRequest {\n    readonly folder: TreePlace;\n    readonly name: string;\n    readonly data: string;\n}',
   },
   {
     name: 'PinnedPlace',
@@ -14800,6 +14825,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WriteTicket',
     declaration: 'export interface WriteTicket {\n    readonly writer: string;\n    readonly seq: number;\n    readonly answeredThrough: number;\n}',
+  },
+  {
+    name: 'WrittenFile',
+    declaration: 'export interface WrittenFile {\n    readonly name: string;\n    readonly mark: ItemMark;\n}',
   },
 ]
 

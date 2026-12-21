@@ -377,6 +377,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       '@openatelier/canvas KindMenuIcon',
       '@openatelier/canvas TabFileIcon',
       '@openatelier/canvas KindHeadingIcon',
+      '@openatelier/component-files FilesMenuIcon',
       '@openatelier/shell NamedMenuIcon',
       'session-log-export Icon',
     ],
