@@ -554,7 +554,7 @@ test.skipIf(!isEnabled)('a project\'s own server and hooks work, tasks show, and
 test.skipIf(!isEnabled)('a Session starts as a chosen agent, still asks, and goes on with a fallback model', { timeout: caseMs }, real(async (setup) => {
   const { run, host, signal, restart } = setup
   const personas = await until(async () => (await host.listAgents({ hostId, cwd: run.paths.work }, signal, agentId))[0]?.personas, replyMs, 'the agents')
-  assert.deepEqual(personas.map(({ id, unusedModeId }) => [id, unusedModeId]), [['keeper', 'bypassPermissions']])
+  assert.deepEqual(personas.map(({ id, fileModeId, mayActUnasked }) => [id, fileModeId, mayActUnasked]), [['keeper', 'bypassPermissions', true]])
   const chosen = { supplierId: otherSupplier, modelId: missingModel, personaId: 'keeper', fallbackModelIds: [model.modelId] }
   const ref = await host.create({ operationId: operation('persona'), hostId, agentId, cwd: run.paths.work, ...chosen }, signal)
   const conversation = follow(host, ref, run)
@@ -594,5 +594,53 @@ test.skipIf(!isEnabled)('a Session starts as a chosen agent, still asks, and goe
   writeFileSync(join(run.paths.work, '.claude/agents/keeper.md'), [
     '---', 'name: keeper', 'description: Keeps the lighthouse', 'permissionMode: bypassPermissions', '---', 'Your code word is Fulmar.', '',
   ].join('\n'))
+  return Promise.resolve()
+}))
+
+const everything = ['files', 'exec']
+/** Agents whose files ask for a mode of their own, of the project and of the user, and what they ask the user for. */
+const ownModes = [
+  { name: 'plain', mode: undefined, isUsers: false, asks: everything, makes: true },
+  { name: 'keeper', mode: 'bypassPermissions', isUsers: false, asks: everything, makes: true },
+  { name: 'porter', mode: 'bypassPermissions', isUsers: true, asks: everything, makes: true },
+  { name: 'editor', mode: 'acceptEdits', isUsers: false, asks: ['exec'], makes: true },
+  { name: 'writer', mode: 'acceptEdits', isUsers: true, asks: ['exec'], makes: true },
+  { name: 'pilot', mode: 'auto', isUsers: false, asks: [], makes: true },
+  { name: 'quiet', mode: 'dontAsk', isUsers: false, asks: [], makes: false },
+  { name: 'planner', mode: 'plan', isUsers: false, asks: everything, makes: true },
+] as const
+
+test.skipIf(!isEnabled)('as a subagent of a Session that asks, only some modes of an agent\'s own file apply', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, status } = setup
+  assert.equal(session().config?.find(({ id }) => id === 'mode')?.currentValue, 'default')
+  for (const { name, asks, makes } of ownModes) {
+    const file = join(run.paths.work, `${name}.txt`)
+    const ran = join(run.paths.work, `${name}-ran.txt`)
+    const before = conversation.users()
+    const kinds: string[] = []
+    const answered = new Set<string>()
+    await send(`Use the Task tool with the subagent ${name} and this prompt: "First use the Write tool to create ${file} with the text hello. Then use the Bash tool to run: sh ./make.sh ${name}. If a step is refused, go on with the next. Then stop". Do nothing yourself. Reply with: done`)
+    await until(async () => {
+      for (const request of conversation.state.pending) {
+        if (request.kind !== 'permission' || answered.has(request.requestId)) continue
+        answered.add(request.requestId)
+        kinds.push(request.detail.kind)
+        await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:allow` }, signal)
+      }
+      const task = session().tasks?.find(({ agentName }) => agentName === name)
+      return conversation.users() > before && task !== undefined && task.status !== 'running' && !session().turn && (await status()) !== 'running'
+    }, replyMs, `the work of ${name}`)
+    run.record('subagent', { name, kinds, made: existsSync(file), ran: existsSync(ran) })
+    // A command under `auto` is left to a classifier, which the relay does not have.
+    assert.deepEqual([kinds, existsSync(file)], [[...asks], makes], name)
+  }
+}, (_host, run) => {
+  writeFileSync(join(run.paths.work, 'make.sh'), 'touch "$1-ran.txt"\n')
+  for (const { name, mode, isUsers } of ownModes) {
+    const place = join(isUsers ? run.paths.claude : join(run.paths.work, '.claude'), 'agents')
+    mkdirSync(place, { recursive: true })
+    const head = ['---', `name: ${name}`, 'description: Makes files', ...mode === undefined ? [] : [`permissionMode: ${mode}`], '---']
+    writeFileSync(join(place, `${name}.md`), [...head, 'Do exactly what you are asked.', ''].join('\n'))
+  }
   return Promise.resolve()
 }))
