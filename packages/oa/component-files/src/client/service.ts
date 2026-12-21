@@ -4,7 +4,7 @@
  * @module
  */
 import { isAbsoluteWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import type { CanvasService, ComponentId, ComponentSummary, NewComponent } from '@openatelier/canvas/client/contract'
+import type { CanvasService, ComponentId, ComponentSummary, NewComponent, OpenResult } from '@openatelier/canvas/client/contract'
 import { FILES_KIND, type FilesService, type FilesSnapshot, type FilesTabState } from '../contract.ts'
 import { filesStateSchema } from './state.ts'
 
@@ -38,14 +38,15 @@ export function createFilesService(canvas: CanvasOfTrees): FilesService {
     const state = filesStateSchema.safeParse(tabOf(tabId)?.state)
     return state.success ? { tabId, directory: state.data.directory } : undefined
   }
+  const inNewCard = (first: NewComponent): Promise<OpenResult> => {
+    const near = canvas.focused.getSnapshot()?.cardId
+    return canvas.createCard({ first, ...near === undefined ? {} : { near }, ...TO_THE_USER })
+  }
   return {
     async open({ directory, cardId } = {}) {
       if (directory !== undefined && !isAbsoluteWorkspacePath(directory)) return { status: 'rejected', reason: 'relative-directory' }
       const tab: NewComponent = { kind: FILES_KIND, mode: 'state', state: directory === undefined ? {} : { directory } }
-      const near = canvas.focused.getSnapshot()?.cardId
-      const result = cardId === undefined
-        ? await canvas.createCard({ first: tab, ...near === undefined ? {} : { near }, ...TO_THE_USER })
-        : await canvas.addComponent(cardId, tab, TO_THE_USER)
+      const result = cardId === undefined ? await inNewCard(tab) : await canvas.addComponent(cardId, tab, TO_THE_USER)
       if (result.status !== 'opened') return { status: 'rejected', reason: 'no-card' }
       return { status: 'opened', tabId: result.componentId, cardId: result.cardId }
     },
