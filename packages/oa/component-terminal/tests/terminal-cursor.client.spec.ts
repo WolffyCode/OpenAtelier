@@ -10,7 +10,12 @@ import { observeTerminalCursor } from '../src/client/view/terminal-cursor.ts'
 it('tracks actual cell backgrounds and restores the cursor marker after measuring', () => {
   let update: () => void = () => {}
   const dispose = vi.fn()
-  const terminal = { onRender: (listener: () => void) => { update = listener; return { dispose } } } as unknown as Terminal
+  const terminal: Pick<Terminal, 'onRender'> = {
+    onRender: (listener) => {
+      update = () => { listener({ start: 0, end: 0 }) }
+      return { dispose }
+    },
+  }
   const node = document.createElement('div')
   node.innerHTML = '<div class="xterm-scrollable-element" style="background: white"><span class="xterm-cursor" style="color: cyan"></span></div>'
   document.body.append(node)

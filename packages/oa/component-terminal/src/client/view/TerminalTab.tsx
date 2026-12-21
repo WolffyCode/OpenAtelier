@@ -22,7 +22,7 @@ export interface TerminalInjected {
   readonly tabs: TerminalTabs
 }
 
-type Props = PropsRuntime<'canvas.component.body'> & PropsLocale<'oaTerminal'> & TerminalInjected
+type Props = Pick<PropsRuntime<'canvas.component.body'>, 'useComponentInfo' | 'useTheme'> & PropsLocale<'oaTerminal'> & TerminalInjected
 
 /** A button with the plus, for the status line and for the terminal that is gone. */
 function NewTerminalButton({ size, onClick, label }: { readonly size: 'md' | 'sm'; readonly onClick: () => void; readonly label: string }): ReactNode {
@@ -92,13 +92,15 @@ export function TerminalTab({ useComponentInfo, useTheme, tabs, t }: Props): Rea
   const ended = state.info?.state === 'exited' || state.phase === 'closed'
   const retry = !ended && (state.phase === 'failed' || state.phase === 'disconnected')
   const readOnly = state.phase === 'connected' && state.info?.state === 'running' && !state.writable
+  // Asked of a terminal the Host has said nothing of yet; a lost connection is named as one.
+  const retryKey = state.phase === 'disconnected' ? 'reconnect' : 'retry'
   return (
     <section className={css.root} data-oa-terminal={state.phase}>
       {(status !== undefined || retry || readOnly) && <div className={css.status} role="status">
         {status}
         {readOnly && <>{t('readonly')} <Button variant="outline" size="sm" onClick={connectTerminal}>{t('control')}</Button></>}
         {retry && (state.info === undefined
-          ? <Button variant="outline" size="sm" onClick={refreshTerminal}>{t(state.phase === 'disconnected' ? 'reconnect' : 'retry')}</Button>
+          ? <Button variant="outline" size="sm" onClick={refreshTerminal}>{t(retryKey)}</Button>
           : <Button variant="outline" size="sm" onClick={connectTerminal}>{t('reconnect')}</Button>)}
         {ended && <NewTerminalButton size="sm" onClick={newTerminal} label={t('new')} />}
       </div>}

@@ -10,7 +10,9 @@ import type { IDisposable, Terminal } from '@xterm/xterm'
  * @param preferredCursor - current DSH or application cursor color.
  * @returns listener disposer; no terminal input or palette changes are emitted.
  */
-export function observeTerminalCursor(terminal: Terminal, node: HTMLElement, preferredCursor: () => string): IDisposable {
+export function observeTerminalCursor(
+  terminal: Pick<Terminal, 'onRender'>, node: HTMLElement, preferredCursor: () => string,
+): IDisposable {
   return terminal.onRender(() => {
     const cursor = node.querySelector<HTMLElement>('.xterm-cursor')
     if (cursor === null) return
@@ -28,9 +30,9 @@ export function observeTerminalCursor(terminal: Terminal, node: HTMLElement, pre
     const preferredLuminance = luminance(preferred)
     // WCAG contrast is 3:1 for the cursor and 4.5:1 for the character inside it.
     const contrast = (Math.max(backgroundLuminance, preferredLuminance) + 0.05) / (Math.min(backgroundLuminance, preferredLuminance) + 0.05)
-    const fill = contrast >= 3 ? preferred : backgroundLuminance > 0.179 ? '#000000' : '#ffffff'
+    const fill = contrast >= 3 ? preferred : blackOrWhiteOn(background)
     node.style.setProperty('--terminal-cursor', fill)
-    node.style.setProperty('--terminal-cursor-accent', luminance(fill) > 0.179 ? '#000000' : '#ffffff')
+    node.style.setProperty('--terminal-cursor-accent', blackOrWhiteOn(fill))
     node.style.setProperty('--terminal-cursor-cell-background', background)
     node.style.setProperty('--terminal-cursor-cell-foreground', foreground)
   })
@@ -43,6 +45,11 @@ function luminance(color: string): number {
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   })
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+}
+
+/** Whichever of black and white stands out on that color. */
+function blackOrWhiteOn(color: string): string {
+  return luminance(color) > 0.179 ? '#000000' : '#ffffff'
 }
 
 function colorChannels(color: string): number[] {

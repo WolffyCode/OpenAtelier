@@ -5,6 +5,9 @@ import type { IDisposable, ITheme, Terminal } from '@xterm/xterm'
 const ansiKeys = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite'] as const
 const specialKeys = ['foreground', 'background', 'cursor'] as const
 
+/** What the theme needs of an emulator: its options and a way to hear the program's color sequences. */
+type ThemedTerminal = Pick<Terminal, 'options'> & { readonly parser: Pick<Terminal['parser'], 'registerOscHandler'> }
+
 /** Keep program color overrides separate from the DSH defaults used by OSC resets. */
 export class TerminalTheme implements IDisposable {
   private defaults: ITheme = {}
@@ -16,7 +19,7 @@ export class TerminalTheme implements IDisposable {
    * Observe complete OSC commands without consuming xterm's queries or color handling.
    * @param terminal - opened emulator owned by the mounted screen.
    */
-  constructor(private readonly terminal: Terminal) {
+  constructor(private readonly terminal: ThemedTerminal) {
     const observe = (code: number, change: (data: string) => void): IDisposable =>
       terminal.parser.registerOscHandler(code, (data) => { change(data); return false })
     this.subscriptions = [

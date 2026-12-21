@@ -5,6 +5,7 @@
  * canvas. The screen's cases came over with the screen, from the DSH sidebar terminal's tests, which stay with that
  * package; the keyboard is this package's own, as a canvas tab is shown and focused otherwise than a sidebar pane.
  */
+import type { ComponentProps } from 'react'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -13,11 +14,13 @@ import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
-import type { CardId, ComponentId, ComponentWriteResult, FocusRequest } from '@openatelier/canvas/client/contract'
+import type {
+  CanvasComponentInfo, CardId, ComponentId, ComponentWriteResult, FocusRequest,
+} from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalState } from '../src/client/contract.ts'
+import type { TerminalKind, TerminalState } from '../src/client/contract.ts'
 import { TERMINAL_KIND } from '../src/client/contract.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { TerminalSessions } from '../src/client/sessions.ts'
@@ -105,20 +108,22 @@ function mountTab(state: TerminalViewState, place = home) {
     shown = next
     return { status: 'written' }
   })
-  const props = {
-    useComponentInfo: () => ({
-      component: {
-        id: componentId, cardId, kind: TERMINAL_KIND, hostId: undefined,
-        get state(): TerminalState { return shown },
-        selected: fixed(true), visible, viewed: fixed(true), focused: fixed(true), focusRequest, signal: new AbortController().signal,
-      },
-      actions: { setState, close: vi.fn(async () => true), claimFocus, focusTaken },
-    }),
-    useTheme: (select: (value: ThemeSnapshot) => unknown) => select(theme),
-    tabs,
-    t: (key: string, params?: Record<string, unknown>) => wordsOfWindow(key, params),
+  const info: CanvasComponentInfo<TerminalKind> = {
+    component: {
+      id: componentId, cardId, kind: TERMINAL_KIND, hostId: undefined,
+      get state(): TerminalState { return shown },
+      selected: fixed(true), visible, viewed: fixed(true), focused: fixed(true), focusRequest, signal: new AbortController().signal,
+    },
+    actions: { setState, close: vi.fn(async () => true), claimFocus, focusTaken },
   }
-  const draw = (): ReturnType<typeof render> => render(<TerminalTab {...(props as unknown as Parameters<typeof TerminalTab>[0])} />)
+  // The canvas's hooks are generic only so that a body can name its kind and pick a part of the theme.
+  const props: ComponentProps<typeof TerminalTab> = {
+    useComponentInfo: (() => info) as ComponentProps<typeof TerminalTab>['useComponentInfo'],
+    useTheme: ((select: (value: ThemeSnapshot) => unknown) => select(theme)) as ComponentProps<typeof TerminalTab>['useTheme'],
+    tabs,
+    t: (key, params) => wordsOfWindow(key, params),
+  }
+  const draw = (): ReturnType<typeof render> => render(<TerminalTab {...props} />)
   tabs.sessionOf({ terminalId, place })
   const model = models.viewOf(terminalId)
   if (model === undefined) throw new Error('The model was not asked for the terminal')
@@ -139,11 +144,11 @@ function mountTab(state: TerminalViewState, place = home) {
     requestKeyboard: (seq: number): void => { act(() => { focusRequest.set({ seq, taken: focusRequest.getSnapshot().taken }) }) },
     changeTheme: (next: Partial<ThemeSnapshot> = {}): void => {
       theme = { ...theme, ...next, revision: theme.revision + 1 }
-      view.rerender(<TerminalTab {...(props as unknown as Parameters<typeof TerminalTab>[0])} />)
+      view.rerender(<TerminalTab {...props} />)
     },
     speak: (dictionary: Record<string, string>): void => {
       wordsOfWindow = makeTranslate(dictionary)
-      view.rerender(<TerminalTab {...(props as unknown as Parameters<typeof TerminalTab>[0])} />)
+      view.rerender(<TerminalTab {...props} />)
     },
   }
 }

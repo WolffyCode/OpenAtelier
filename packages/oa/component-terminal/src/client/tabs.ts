@@ -305,9 +305,10 @@ export class TerminalTabs {
   ): Promise<OpenOutcome | undefined> {
     const first = { kind: TERMINAL_KIND, mode: 'state', state: { terminalId: session.id, place: session.place } } as const
     const focused = this.canvas.focused.getSnapshot()?.cardId
+    const near = focused === undefined ? {} : { near: focused }
     const result = placement.kind === 'card'
       ? await this.canvas.addComponent(placement.cardId, first, { userInitiated: true })
-      : await this.canvas.createCard({ ...focused === undefined ? {} : { near: focused }, userInitiated: true, first })
+      : await this.canvas.createCard({ ...near, userInitiated: true, first })
     const isShown = result.status === 'opened' || result.status === 'revealed'
     if (!isShown) return undefined
     session.isAwaitingTab = false

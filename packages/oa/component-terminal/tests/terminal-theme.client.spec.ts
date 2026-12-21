@@ -17,7 +17,7 @@ function harness() {
       handlers.set(code, handler)
       return { dispose }
     } },
-  } as unknown as Terminal
+  }
   const theme = new TerminalTheme(terminal)
   const send = (code: number, data = '') => { expect(handlers.get(code)!(data)).toBe(false) }
   theme.update('#ffffff', '#0f1115')
