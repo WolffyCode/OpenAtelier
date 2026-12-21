@@ -165,6 +165,18 @@ describe.each(['the web page', 'the desktop app'])('a browser session on %s', (c
     expect(await addressShown(h)).toBe(ADDRESS_ONE)
   })
 
+  it('refuses to load again a blank tab, shown or not: it has no address', async () => {
+    const h = harnessOf(carrier)
+    const tabId = h.list(blank())
+    const session = sessionOf(h, tabId)
+
+    expect(session.reload()).toEqual({ status: 'rejected', reason: 'unavailable' })
+
+    h.attach(tabId)
+    expect(session.reload()).toEqual({ status: 'rejected', reason: 'unavailable' })
+    expect(session.getSnapshot()).toMatchObject({ url: undefined, isLoading: false, isAttached: true })
+  })
+
   it('refuses an address by the rule, keeps the reason, and clears it at the next command', async () => {
     const h = harnessOf(carrier)
     const tabId = h.list(blank())
@@ -372,7 +384,8 @@ describe('the sessions of a canvas', () => {
 
   it('gives a blank tab and a tab at an address their records', () => {
     const h = harnessOf('the web page')
-    expect(h.sessions.blankTab()).toEqual({ entries: [], index: -1, request: undefined, navigation: { status: 'empty' } })
+    // Strict: the record is JSON, so what the tab has not asked for is no key at all.
+    expect(h.sessions.blankTab()).toStrictEqual({ entries: [], index: -1, navigation: { status: 'empty' } })
 
     const one = target(ADDRESS_ONE)
     expect(h.sessions.addressTab(ADDRESS_ONE)).toEqual({
@@ -401,6 +414,23 @@ describe('the sessions of a canvas', () => {
     h.unlist(tabId)
     expect(title.getSnapshot()).toBe('')
     stop()
+  })
+
+  it('names a tab after the address it offers from an earlier run, until its page is there', async () => {
+    const h = harnessOf('the web page')
+    const tabId = h.list(browserAddressCheckpoint(target(ADDRESS_ONE, 'Saved page'), 2))
+    const title = h.sessions.titleOf(tabId)
+    expect(title.getSnapshot()).toBe('Saved page')
+
+    // Its body is there and offers the address, loading nothing: the tab is still named after it.
+    h.attach(tabId)
+    expect(sessionOf(h, tabId).getSnapshot()).toMatchObject({ isAttached: true, url: undefined })
+    expect(title.getSnapshot()).toBe('Saved page')
+
+    // The page moves to another address: the tab takes that one's name.
+    sessionOf(h, tabId).navigate(ADDRESS_TWO)
+    await addressShown(h)
+    expect(title.getSnapshot()).toBe(WEB_TITLE)
   })
 
   it('hears of the canvas list changing', () => {

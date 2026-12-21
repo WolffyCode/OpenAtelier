@@ -24,7 +24,7 @@ export class BrowserNavigation {
    * @returns empty serializable state.
    */
   static empty(): BrowserTabState {
-    return { entries: [], index: -1, request: undefined, navigation: { status: 'empty' } }
+    return { entries: [], index: -1, navigation: { status: 'empty' } }
   }
 
   /**

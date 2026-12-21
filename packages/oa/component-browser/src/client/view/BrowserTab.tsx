@@ -4,7 +4,7 @@
  * @module
  */
 import {
-  useCallback, useId, useLayoutEffect, useRef, useState, useSyncExternalStore,
+  useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore,
   type ReactNode, type RefObject, type SyntheticEvent,
 } from 'react'
 import {
@@ -139,6 +139,18 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
     receive()
     return stop
   }, [focusRequest, actions])
+  // Chromium fires no focus event on the iframe of a cross-origin page: the window is what blurs, and the iframe is
+  // what holds the document's focus. So, whenever the window blurs, the body asks whether the keyboard went into its
+  // own page; a focus event that does reach the page's element (below) says so by itself.
+  const viewport = useRef<HTMLDivElement>(null)
+  const claimIfPageTookTheKeyboard = useCallback((): void => {
+    const element = viewport.current
+    if (element !== null && element.contains(document.activeElement)) actions.claimFocus()
+  }, [actions])
+  useEffect(() => {
+    window.addEventListener('blur', claimIfPageTookTheKeyboard)
+    return () => { window.removeEventListener('blur', claimIfPageTookTheKeyboard) }
+  }, [claimIfPageTookTheKeyboard])
   const isAddressUnknown = snapshot?.address === 'unknown'
   // The address last asked for stays in the bar, greyed, after the page moved on; only opening it elsewhere is off then.
   const shownUrl = snapshot?.url ?? snapshot?.restoreTarget?.url
@@ -160,7 +172,7 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
   const isPlaceholderShown = snapshot.restoreTarget === undefined && snapshot.error === undefined
     && (shownUrl === undefined || snapshot.isLoading)
   return (
-    <div className={css.root}>
+    <div className={css.root} data-oa-browser=''>
       <form className={css.toolbar} onSubmit={submit}>
         <button type='button' className={css.tool} aria-label={t('back')} title={t('back')} disabled={!snapshot.canGoBack}
           onClick={() => { session.goBack() }}>
@@ -194,7 +206,7 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
       )}
       <div className={css.content} aria-busy={snapshot.isLoading}>
         {/* The session puts the page's element here; focus reaching it means the user is working in the page. */}
-        <div id={viewportId} className={css.viewport} aria-label={t('kind')} onFocus={() => { actions.claimFocus() }} />
+        <div ref={viewport} id={viewportId} className={css.viewport} aria-label={t('kind')} onFocus={() => { actions.claimFocus() }} />
         {snapshot.restoreTarget !== undefined && (
           <section className={css.restore} aria-label={t('restore.previous')}>
             <p className={css.restoreLabel}>{t('restore.previous')}</p>

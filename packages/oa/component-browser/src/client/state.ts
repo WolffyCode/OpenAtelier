@@ -20,10 +20,14 @@ const navigation = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('unknown'), revision }),
 ])
 
-/** What a tab of kind `openatelier.browser` keeps: the addresses it went through, where it stands and its last request. */
+/**
+ * What a tab of kind `openatelier.browser` keeps: the addresses it went through, where it stands and its last request.
+ * The canvas keeps the record as JSON and holds a kind to it (`jsonOf` in packages/oa/canvas/src/client/canvas-model.ts):
+ * a field nothing was asked for is absent, never present with no value, which is what `exactOptional` says.
+ */
 export const browserStateSchema: z.ZodType<BrowserTabState> = z.strictObject({
   entries: z.array(address),
   index: z.int().min(-1),
-  request: z.strictObject({ revision, target: address }).optional(),
+  request: z.strictObject({ revision, target: address }).exactOptional(),
   navigation,
 })

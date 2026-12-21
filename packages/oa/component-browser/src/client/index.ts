@@ -7,6 +7,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { DesktopBrowserBridge } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
+import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CanvasComponentType, CanvasService, CardId, NewComponent,
 } from '@openatelier/canvas/client/contract'
@@ -91,6 +92,29 @@ function addTabWith(ctx: Context, state: BrowserTabState, options: BrowserOpenOp
 }
 
 /**
+ * A tab's name as the canvas shows it: the site's host once the tab is at an address, and the kind's name while it is
+ * blank. The card's head takes a kind's name only from a kind that gives no title at all, so the blank tab is named
+ * here, and named again when the language changes.
+ * @param site - what the sessions know of the tab's address.
+ * @param t - the kind's copy, in the language shown.
+ * @param language - the language, which may change while the tab is blank.
+ * @returns the name, and what tells the canvas it changed.
+ */
+function tabTitleOf(site: HostObservable<string>, t: TranslateNS<typeof LOCALE>, language: Context['locale']): HostObservable<string> {
+  return {
+    getSnapshot: () => site.getSnapshot() || t('kind'),
+    subscribe: (listener) => {
+      const stopSite = site.subscribe(listener)
+      const stopLanguage = language.subscribe(listener)
+      return () => {
+        stopSite()
+        stopLanguage()
+      }
+    },
+  }
+}
+
+/**
  * Offer the web browser: the kind, its body and `ctx.browser`.
  * @param ctx - browser plugin scope.
  */
@@ -133,7 +157,7 @@ export function apply(ctx: Context): void {
     state: browserStateSchema,
     // The grid's 「浏览器」 opens a blank tab: the record `open()` with no address gives one too.
     start: () => sessions.blankTab(),
-    title: ref => sessions.titleOf(ref.id),
+    title: ref => tabTitleOf(sessions.titleOf(ref.id), t, ctx.locale),
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-browser: kind')
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({

@@ -130,6 +130,8 @@ describe('the body of a browser tab', () => {
   it('is blank: it says to enter an address, and shows no page until one is given', () => {
     const harness = harnessOf()
     const mounted = mountTab(harness, harness.list(blank()), blank())
+    // The mark the window suites find a browser tab by, as the other components mark theirs.
+    expect(mounted.container.querySelector('[data-oa-browser]')).toBe(mounted.container.firstElementChild)
     expect(mounted.view.getByText(zh.start)).toBeDefined()
     expect(addressBar(mounted).value).toBe('')
     expect(mounted.container.querySelector('iframe')).toBeNull()
@@ -217,6 +219,21 @@ describe('the body of a browser tab', () => {
     expect(mounted.claimFocus).not.toHaveBeenCalled()
 
     fireEvent.focus(mounted.container.querySelector('iframe')!)
+    expect(mounted.claimFocus).toHaveBeenCalledOnce()
+  })
+
+  it('claims its card when the keyboard goes into a cross-origin page, which fires no focus event: the window blurs', async () => {
+    const harness = harnessOf()
+    const mounted = mountTab(harness, harness.list(blank()), blank())
+    enter(mounted, ADDRESS_ONE)
+    await addressShown(harness, mounted)
+    // The keyboard elsewhere in the application: a blur of the window claims nothing.
+    fireEvent.blur(window)
+    expect(mounted.claimFocus).not.toHaveBeenCalled()
+
+    // Chromium: the iframe holds the document's focus without an event of its own; only the window says it blurred.
+    vi.spyOn(document, 'activeElement', 'get').mockReturnValue(mounted.container.querySelector('iframe'))
+    fireEvent.blur(window)
     expect(mounted.claimFocus).toHaveBeenCalledOnce()
   })
 

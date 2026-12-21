@@ -183,7 +183,7 @@ export class BrowserSession implements HostObservable<BrowserTabSnapshot> {
     return DONE
   }
 
-  /** Load the address again; a tab that only offers a saved address loads that one. */
+  /** Load the address again; a tab that only offers a saved address loads that one, and a blank tab has none. */
   reload(): BrowserCommandResult {
     if (this.isDisposed) return refused('missing-tab')
     if (this.page === undefined) return this.askWithoutPage(navigation => navigation.reload())
@@ -191,6 +191,7 @@ export class BrowserSession implements HostObservable<BrowserTabSnapshot> {
       this.restore()
       return DONE
     }
+    if (currentBrowserTarget(this.record) === undefined) return refused('unavailable')
     this.command((page) => { page.frame.reload() })
     return DONE
   }
@@ -420,10 +421,12 @@ export interface BrowserSessions {
    */
   addressTab(url: string): BeginResult
   /**
-   * The name a tab shows: the title of the address it is at, as its session knows it. That is the canvas's record, and
-   * also what was asked of the tab while no body showed it, which the canvas learns once a body does.
+   * The name a tab shows: the title of the address its page is at, as its session knows it; of the address it offers
+   * from an earlier run while the page is not there; empty for a blank tab, so the canvas shows the kind's name. That
+   * is the canvas's record, and also what was asked of the tab while no body showed it, which the canvas learns once a
+   * body does.
    * @param tabId - the tab.
-   * @returns the title; empty for a blank tab, so the canvas shows the kind's name.
+   * @returns the title.
    */
   titleOf(tabId: ComponentId): HostObservable<string>
   /** Hear of the canvas's list of tabs changing. */
@@ -496,7 +499,11 @@ export function createBrowserSessions(options: BrowserSessionsOptions): BrowserS
       return navigation.snapshot
     },
     titleOf(tabId) {
-      const read = (): string => sessionOf(tabId)?.getSnapshot().title ?? ''
+      const read = (): string => {
+        const snapshot = sessionOf(tabId)?.getSnapshot()
+        if (snapshot === undefined) return ''
+        return snapshot.title || snapshot.restoreTarget?.title || ''
+      }
       return derived([options.tabs, changes], read)
     },
     follow(listener) {

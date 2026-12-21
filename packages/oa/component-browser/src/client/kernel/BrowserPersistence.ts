@@ -11,12 +11,15 @@ export type BrowserNavigationStatus =
   | { readonly status: 'known'; readonly revision: number }
   | { readonly status: 'unknown'; readonly revision: number }
 
-/** Serializable record; providers retain the history they can restore. */
+/**
+ * Serializable record; the tab keeps the addresses it can come back to. The canvas keeps a record as JSON, where a
+ * key with no value does not exist: what a tab has not asked for is left out, never written as `undefined`.
+ */
 export interface BrowserTabState {
   readonly entries: readonly BrowserHistoryEntry[]
   readonly index: number
-  /** Optional as a record read back may leave it out; written as `undefined` while a tab has asked nothing yet. */
-  readonly request?: { readonly revision: number; readonly target: BrowserTarget } | undefined
+  /** The last request made of the page; absent while the tab has asked nothing. */
+  readonly request?: { readonly revision: number; readonly target: BrowserTarget }
   readonly navigation: BrowserNavigationStatus
 }
 

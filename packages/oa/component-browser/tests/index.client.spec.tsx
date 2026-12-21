@@ -14,7 +14,7 @@ import {
 import { apply, inject } from '../src/client/index.ts'
 import { BrowserNavigation } from '../src/client/kernel/BrowserNavigation.ts'
 import { browserAddressCheckpoint } from '../src/client/kernel/BrowserPersistence.ts'
-import { dictionaries, zh } from '../src/client/locales.ts'
+import { dictionaries, en, zh } from '../src/client/locales.ts'
 import type { BrowserSessions, ListedTab } from '../src/client/sessions.ts'
 import { BrowserTab } from '../src/client/view/BrowserTab.tsx'
 import { drivenGuests, fakeBridge } from './support/sessions-harness.client.ts'
@@ -24,7 +24,10 @@ const CANVAS_ONE = brandString<CanvasId>('canvas-1')
 const CANVAS_TWO = brandString<CanvasId>('canvas-2')
 const CARD_ONE = brandString<CardId>('card-1')
 const CARD_TWO = brandString<CardId>('card-2')
-const messages: Readonly<Record<string, string>> = zh
+/** The dictionary the faked language answers from; a test may switch it. */
+let messages: Readonly<Record<string, string>> = zh
+/** Whom the faked language tells when it changed, as the real one does. */
+const languageListeners = new Set<() => void>()
 /** How long a page gets to do nothing in, before a test reads that it began nothing. */
 const SETTLE_MS = 20
 let hostCount = 0
@@ -77,6 +80,9 @@ afterEach(async () => {
   for (const plugin of plugged.splice(0)) await plugin.ctx.fiber.dispose()
   document.body.replaceChildren()
   vi.restoreAllMocks()
+  // A test may have switched the faked language: the next one starts in Chinese.
+  messages = zh
+  languageListeners.clear()
 })
 
 function makeCanvas(): Canvas {
@@ -139,6 +145,10 @@ function applyPlugin(): Plugged {
     locale: {
       register: localeRegister,
       bind: () => (key: string): string => messages[key] ?? key,
+      subscribe: (listener: () => void): (() => void) => {
+        languageListeners.add(listener)
+        return () => { languageListeners.delete(listener) }
+      },
     },
     slots: {
       inject: slotsInject,
@@ -288,7 +298,7 @@ describe('the browser plugin', () => {
     const ref = (tabId: ComponentId, state: BrowserTabState): ComponentRef<BrowserKind> =>
       ({ id: tabId, cardId: plugin.canvas.cardOf(tabId), hostId: undefined, state })
 
-    expect(titleOf(ref(blankTab, blankRecord)).getSnapshot()).toBe('')
+    expect(titleOf(ref(blankTab, blankRecord)).getSnapshot()).toBe(zh.kind)
     expect(titleOf(ref(keptTab, keptRecord)).getSnapshot()).toBe('Saved page')
 
     const live = titleOf(ref(blankTab, blankRecord))
@@ -298,6 +308,27 @@ describe('the browser plugin', () => {
     expect(live.getSnapshot()).toBe('example.test')
     expect(listener).toHaveBeenCalledOnce()
     stop()
+  })
+
+  it('names a blank tab after the kind, and names it again when the language changes', () => {
+    const plugin = applyPlugin()
+    const titleOf = registeredType(plugin).title
+    if (titleOf === undefined) throw new Error('the kind names no tab')
+    const blankRecord = new BrowserNavigation().snapshot
+    const tabId = plugin.canvas.put(blankRecord)
+    const title = titleOf({ id: tabId, cardId: plugin.canvas.cardOf(tabId), hostId: undefined, state: blankRecord })
+    const listener = vi.fn()
+    expect(title.getSnapshot()).toBe(zh.kind)
+
+    const stop = title.subscribe(listener)
+    messages = en
+    for (const tell of languageListeners) tell()
+
+    expect(title.getSnapshot()).toBe(en.kind)
+    expect(listener).toHaveBeenCalledOnce()
+    stop()
+    // Told no longer: a change of the language does not reach the one that stopped listening.
+    expect(languageListeners.size).toBe(0)
   })
 
   it("registers its body under the kind's implementation, with the sessions it subscribes to", () => {
