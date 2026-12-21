@@ -394,8 +394,6 @@ export interface Config {
   readonly maxFileBytes: number
   /** Default and largest page size in lines; a request asking for more is refused. */
   readonly maxLines: number
-  /** Cap on returned directory entries; the rest is dropped and reported cut. */
-  readonly maxEntries: number
   /** Budgets on one search's matches, listed files, deadline and ripgrep process. */
   readonly search: SearchLimits
 }
@@ -975,6 +973,11 @@ export interface SidebarFilesConfig {
    * A deployment that draws `files.browser` on a surface of its own turns it off. Read once at activation.
    */
   sidebar: Volatile<boolean>
+  /**
+   * List hidden entries in a directory whose reader never chose. A choice made there outlasts a change of this. Read
+   * once at activation.
+   */
+  showHidden: Volatile<boolean>
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-sidebar-files -->
