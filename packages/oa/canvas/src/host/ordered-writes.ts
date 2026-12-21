@@ -5,8 +5,8 @@
  * their number. A write that never comes (its page closed while it was on its way) holds the later ones only so long.
  *
  * A write that comes after the later ones went in without it is stale: applying it then would put older changes over
- * newer ones, so it is refused and its window reverts it to what is stored. Only a second copy of a write that went in
- * is a duplicate, and it gets that write's own outcome.
+ * newer ones, so it is refused and its window reverts it to what is stored. A copy gets its original outcome until
+ * the window confirms it has its answers through that number. After confirmation a copy only needs the current revision.
  * @module
  */
 import { HarnessError } from '@deepseek-ai/dsh-error'
@@ -38,8 +38,7 @@ export const writeTicketSchema = z.object({
 export type StartTimer = (ms: number, run: () => void) => () => void
 
 /**
- * How a write went: it ran, with what it returned; it is a second copy of one that went in, with that one's outcome;
- * or it is stale, past its turn, and ran nothing.
+ * A write ran, is a duplicate (with its outcome until confirmed), or is stale and ran nothing.
  */
 export type Admitted<T> =
   | { readonly kind: 'ran'; readonly value: T }
@@ -56,12 +55,6 @@ interface EarlyWrite<T> {
   readonly drop: () => void
 }
 
-/** Numbers from `from` up to, not including, `to`. */
-interface NumberRange {
-  readonly from: number
-  readonly to: number
-}
-
 /** One window's writes. */
 interface WriterLine<T> {
   /** The number that goes in next. */
@@ -70,8 +63,8 @@ interface WriterLine<T> {
   readonly first: number
   /** Later writes that came early, waiting for their turn. */
   readonly early: Map<number, EarlyWrite<T>>
-  /** Numbers passed without their write going in, skipped or answered before they came: one range for each pass, in order. */
-  readonly passed: NumberRange[]
+  /** The window has an answer for every number through this one, including any gaps it has given up on. */
+  answeredThrough: number
   /** What the writes that went in returned, while their window may still be waiting for it. */
   readonly outcomes: Map<number, Promise<T>>
   cancelPatience: (() => void) | undefined
@@ -138,12 +131,12 @@ export class OrderedWrites<T> {
     }
   }
 
-  /** A write whose turn has passed: a copy of one that went in, or one that never did. */
+  /** Between the confirmation and next, every admitted write has an outcome, even while running. A hole was skipped. */
   private pastTurn(line: WriterLine<T>, seq: number): Admitted<T> {
-    const isPassed = line.passed.some(range => seq >= range.from && seq < range.to)
-    const isNeverApplied = seq < line.first || isPassed
-    if (isNeverApplied) return { kind: 'stale' }
-    return { kind: 'duplicate', original: line.outcomes.get(seq) }
+    if (seq < line.first) return { kind: 'stale' }
+    const original = line.outcomes.get(seq)
+    if (original === undefined && seq > line.answeredThrough) return { kind: 'stale' }
+    return { kind: 'duplicate', original }
   }
 
   private lineOf(ticket: WriteTicket): WriterLine<T> {
@@ -153,15 +146,18 @@ export class OrderedWrites<T> {
     const known = this.lines.get(ticket.writer)
     if (known === undefined) {
       const line: WriterLine<T> = {
-        next: firstOutstanding, first: firstOutstanding, early: new Map(), passed: [], outcomes: new Map(),
+        next: firstOutstanding, first: firstOutstanding, early: new Map(), answeredThrough: ticket.answeredThrough, outcomes: new Map(),
         cancelPatience: undefined,
       }
       this.lines.set(ticket.writer, line)
       return line
     }
-    // The window has its answers up to here: it no longer waits for those outcomes.
-    for (const seq of known.outcomes.keys()) {
-      if (seq < firstOutstanding) known.outcomes.delete(seq)
+    if (ticket.answeredThrough > known.answeredThrough) {
+      known.answeredThrough = ticket.answeredThrough
+      for (const seq of known.outcomes.keys()) {
+        if (seq > known.answeredThrough) break
+        known.outcomes.delete(seq)
+      }
     }
     if (firstOutstanding > known.next) this.passUpTo(known, firstOutstanding)
     return known
@@ -169,10 +165,6 @@ export class OrderedWrites<T> {
 
   /** Move a line's next number on without the writes before it; one of them that comes or waits later is stale. */
   private passUpTo(line: WriterLine<T>, next: number): void {
-    // Passes only move forward from `next`, so a pass that starts where the last one ended extends it.
-    const last = line.passed.at(-1)
-    if (last?.to === line.next) line.passed[line.passed.length - 1] = { from: last.from, to: next }
-    else line.passed.push({ from: line.next, to: next })
     for (const [seq, waiting] of line.early) {
       if (seq >= next) continue
       line.early.delete(seq)

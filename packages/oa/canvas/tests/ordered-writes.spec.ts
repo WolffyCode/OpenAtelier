@@ -165,7 +165,7 @@ describe('ordered writes', () => {
     expect(ran).toEqual([])
   })
 
-  it('passes a whole stretch of numbers at once and refuses any of them that comes later as stale', async () => {
+  it('forgets answered gaps but still refuses a gap beyond the confirmation as stale', async () => {
     const clock = manualClock()
     const { ran, admit } = recorder(new OrderedWrites(clock.startTimer))
     await admit(ticket(1))
@@ -175,10 +175,31 @@ describe('ordered writes', () => {
     const later = admit(ticket(WRITES_AHEAD_LIMIT + 4, WRITES_AHEAD_LIMIT + 2))
     clock.runOut()
     expect(await later).toEqual({ kind: 'ran', value: WRITES_AHEAD_LIMIT + 4 })
-    for (const passed of [2, WRITES_AHEAD_LIMIT / 2, WRITES_AHEAD_LIMIT + 1, WRITES_AHEAD_LIMIT + 3]) {
-      expect(await admit(ticket(passed, 1))).toEqual({ kind: 'stale' })
+    for (const answered of [1, 2, WRITES_AHEAD_LIMIT / 2, WRITES_AHEAD_LIMIT + 1]) {
+      expect(await admit(ticket(answered))).toEqual({ kind: 'duplicate', original: undefined })
     }
-    expect(await admit(ticket(1))).toEqual({ kind: 'duplicate', original: undefined })
+    expect(await admit(ticket(WRITES_AHEAD_LIMIT + 3, 1))).toEqual({ kind: 'stale' })
     expect(ran).toEqual([1, WRITES_AHEAD_LIMIT + 2, WRITES_AHEAD_LIMIT + 4])
+  })
+
+  it('keeps a pending outcome and the unanswered part of a skipped range across late tickets', async () => {
+    const clock = manualClock()
+    const order = new OrderedWrites<number>(clock.startTimer)
+    const { admit, ran } = recorder(order)
+    await admit(ticket(1))
+    const pending = Promise.withResolvers<number>()
+    const fourth = order.admit(ticket(4, 1), () => pending.promise)
+    clock.runOut()
+    await admit(ticket(5, 2))
+    expect(await admit(ticket(2))).toEqual({ kind: 'duplicate', original: undefined })
+    expect(await admit(ticket(3))).toEqual({ kind: 'stale' })
+    const copy = await admit(ticket(4))
+    expect(copy.kind === 'duplicate' && copy.original).toBe(pending.promise)
+    pending.resolve(44)
+    expect(await fourth).toEqual({ kind: 'ran', value: 44 })
+    await admit(ticket(6, 5))
+    expect(await admit(ticket(3))).toEqual({ kind: 'duplicate', original: undefined })
+    expect(await admit(ticket(4))).toEqual({ kind: 'duplicate', original: undefined })
+    expect(ran).toEqual([1, 5, 6])
   })
 })
