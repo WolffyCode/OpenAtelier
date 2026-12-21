@@ -1,7 +1,7 @@
 /** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
 import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RequestId, SendInput,
+  Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RequestId, Responded, SendInput,
 } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { randomUUID } from 'node:crypto'
@@ -358,7 +358,7 @@ export class PaseoInteractions {
    * @param answer The user's answer.
    * @param signal Caller cancellation before the answer is sent.
    */
-  respond(native: NativeRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void> {
+  respond(native: NativeRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded> {
     const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       return Promise.reject(foreign)
@@ -377,24 +377,29 @@ export class PaseoInteractions {
     })
     turn.settled = answered.then(() => undefined, () => undefined)
     this.answering.set(key, turn.settled)
-    return answered.then(note => (note === undefined ? undefined : this.forward(native, note, signal)))
+    return answered.then(note => (note === undefined ? {} : this.forward(native, note, signal)))
   }
 
   /** Sent once, after the refusal is confirmed. A later answer to the same request is stale and sends nothing.
+   * It joins the turn that is running, as the user's words reach the agent with the refusal in its own terminal, so it
+   * comes before every queued message. Paseo 0.22.2 keeps a place in the queue to itself.
    * @param native Agent that proposed the plan.
    * @param note What the user wants changed.
    * @param signal Caller cancellation before the message is sent.
+   * @returns Why the note did not go out, for the user to send it themselves.
    */
-  private async forward(native: NativeRef, note: string, signal: AbortSignal): Promise<void> {
+  private async forward(native: NativeRef, note: string, signal: AbortSignal): Promise<Responded> {
     const id = randomUUID()
     const input: SendInput = {
-      operationId: brandString<OperationId>(id), prompt: [{ type: 'text', text: `${planNoteIntro}\n\n${note}` }], whenBusy: 'queue',
+      operationId: brandString<OperationId>(id), prompt: [{ type: 'text', text: `${planNoteIntro}\n\n${note}` }], whenBusy: 'steer',
     }
     try {
       await this.parts.send(native, input, brandString<MessageId>(id), signal)
+      return {}
     } catch (error) {
       // The refusal stands. The message shows in the conversation when it arrived; it is never sent twice.
       this.parts.report(error)
+      return { noteFailed: error instanceof ProviderFailure ? error.code : 'unknown-result' }
     }
   }
 

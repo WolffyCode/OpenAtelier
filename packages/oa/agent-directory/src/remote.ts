@@ -5,7 +5,7 @@ import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
   ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryTrust, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
-  OptionsQuery, HostId, Reconciled, RequestId, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
+  OptionsQuery, HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
   SessionEntry, SessionIndex, SessionRef, TaskId, TrustInput, TrustQuery, WhenBusy,
 } from '@openatelier/agent-contracts/public'
 import type {
@@ -150,8 +150,8 @@ export class Conversations extends TypertRemoteService implements Conversation {
   }
 
   @Remote
-  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void> {
-    await this.host.respond(ref, requestId, answer, signal)
+  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded> {
+    return this.host.respond(ref, requestId, answer, signal)
   }
 
   @Remote

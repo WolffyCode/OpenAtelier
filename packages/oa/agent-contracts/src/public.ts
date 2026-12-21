@@ -612,6 +612,15 @@ export type Answer =
   /** The user leaves a question unanswered. The agent is told so and the turn goes on. */
   | { kind: 'dismiss' }
 
+/** What became of an answer besides the request itself. */
+export interface Responded {
+  /**
+   * The note on a refused plan went to the agent as a message of its own, since it is not told it with the refusal,
+   * and that message failed: `unknown-result` when it may have arrived. The refusal stands.
+   */
+  readonly noteFailed?: FailureCode
+}
+
 /** Selected ACP fields with OpenAtelier message ids and tool details. */
 export type PublicUpdate =
   | {
@@ -795,7 +804,7 @@ export interface Conversation {
   create(input: CreateInput, signal: AbortSignal): Promise<SessionRef>
   follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>
   send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>
-  respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void>
+  respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded>
   /** Stop the current turn. Queued messages stay queued. */
   cancel(ref: SessionRef, signal: AbortSignal): Promise<void>
   /** Resolves with every option, since one change may alter the others. */
