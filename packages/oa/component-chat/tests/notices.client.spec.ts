@@ -100,6 +100,13 @@ describe('an approval', () => {
     expect(channel.resolve).toHaveBeenCalledTimes(1)
   })
 
+  it('has no buttons when only the card shows all that would be allowed', () => {
+    const { channel, set } = following()
+    const pending = new PendingApproval(SESSION, { toolName: 'exec', reason: '要运行这条命令吗？', command: 'rm -rf notes' })
+    set({ pendingInteraction: pending })
+    expect(channel.post).toHaveBeenCalledWith(expect.objectContaining({ id: `ask/${pending.key}`, ask: 'approval', actions: [] }))
+  })
+
   it('is resolved without an outcome when it was answered in a card', () => {
     const { channel, set } = following()
     const pending = new PendingApproval(SESSION, { toolName: 'shell' })

@@ -67,6 +67,9 @@ it('starts the chosen agent with the first message, streams, asks before a comma
   await allow.waitFor()
   expect(await card.locator('[data-approval-command]').innerText()).toBe('echo canvas > note.txt && cat note.txt')
   await shoot(page, '2-approval')
+  // The notice names no command, so it leads to the card and allows nothing itself.
+  await page.getByRole('button', { name: 'Go and approve' }).first().waitFor()
+  expect(await page.getByRole('button', { name: 'Allow once' }).count()).toBe(1)
   await allow.click()
   await card.locator('strong', { hasText: 'canvas' }).waitFor()
   await settled()
