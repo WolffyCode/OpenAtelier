@@ -179,6 +179,7 @@ export interface PaseoClient {
   respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
   cancelAgent(agentId: string): Promise<void>
   invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>
+  observePluginRpc(pluginId: string, method: string, input: unknown, options: { signal: AbortSignal }): { readonly ready: Promise<unknown> }
   updateAgent(agentId: string, updates: { name: string }): Promise<void>
   archiveAgent(agentId: string): Promise<unknown>
   unarchiveAgent(agentId: string): Promise<void>

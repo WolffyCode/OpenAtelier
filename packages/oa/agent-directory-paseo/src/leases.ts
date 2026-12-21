@@ -1,4 +1,5 @@
 /** One lease per connection generation for a long-lived stream. */
+import { randomUUID } from 'node:crypto'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { ProviderFailure } from './failure.ts'
 
@@ -99,7 +100,9 @@ export interface Resumed<T> {
  */
 export class Guard<C> {
   private readonly stakes = new Set<Stake>()
-  private readonly ends = new Map<string, () => Promise<unknown>>()
+  private readonly ends = new Map<string, (isLive: boolean) => Promise<unknown>>()
+  /** Names the request to the daemon's side, the same on every rerun of it. */
+  readonly id = randomUUID()
   private wrote = false
 
   /** @param lease Connection the request runs on.
@@ -113,24 +116,21 @@ export class Guard<C> {
   }
 
   /** @param key Names the step, which is done once however often it is asked for.
-   * @param end Done on the request's connection once the request is over, whatever its outcome.
+   * @param end Done once the request is over, whatever its outcome, with its connection and whether anything may still go
+   * out on it: not for a caller that left or on a connection that is gone.
    */
-  atEnd(key: string, end: (client: C) => Promise<unknown>): void {
-    this.ends.set(key, () => end(this.lease.client))
+  atEnd(key: string, end: (client: C, isLive: boolean) => Promise<unknown>): void {
+    this.ends.set(key, isLive => end(this.lease.client, isLive))
   }
 
-  /** Does what was left for the end of the request, unless the request may not go on: like any other call, nothing goes
-   * out for a caller that left or on a connection that is gone. A step that fails is only reported: the request's outcome
-   * stands.
+  /** Does what was left for the end of the request. A step that fails is only reported: the request's outcome stands.
    * @param report Where a failed step goes.
    */
   async end(report: (error: unknown) => void): Promise<void> {
     const ends = [...this.ends.values()]
     this.ends.clear()
-    if (!this.isLive()) {
-      return
-    }
-    await Promise.all(ends.map(end => end().catch(report)))
+    const isLive = this.isLive()
+    await Promise.all(ends.map(end => end(isLive).catch(report)))
   }
 
   /** Throws the reason the request may not go on, if there is one. */

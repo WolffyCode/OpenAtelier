@@ -1,11 +1,12 @@
 /** What an agent's process starts with besides the daemon's own settings: its connection, plugins, servers and directories. */
+import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { McpServerId, PluginId, PluginItem } from '@openatelier/agent-contracts/extensions'
 import type { Carried, CarriedPlugin, CarriedServer, EarlierConversations, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Command, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 import { fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 import { plainName, reachOf, readPluginServers, type PluginServer } from '@openatelier/agent-directory/plugin-package'
-import { launchMetadataKey, prepareMethod, releaseMethod, sessionMetadataKey, supplierPlugin } from '@openatelier/paseo-runtime/supplier-names'
+import { holdMethod, launchMetadataKey, prepareMethod, releaseMethod, renewMethod, sessionMetadataKey, supplierPlugin } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
@@ -14,6 +15,12 @@ import type { Guard } from './leases.ts'
 import { supplierIdOf } from './suppliers.ts'
 
 type Metadata = Readonly<Record<string, unknown>>
+
+/** How long what is handed over holds, and how often a request that still runs says so. The connection that handed it
+ * over may be gone for 90 seconds before Paseo 0.22.2 ends its subscriptions, since it waits for the client to come back,
+ * so this is what bounds a handover that was not released. */
+const handedMs = 30_000
+const renewMs = 10_000
 type AcpServer = NonNullable<CarriedServer['server']>
 
 /** What a Session brings to its agent, kept in the agent's metadata. */
@@ -95,10 +102,16 @@ function problemOf<T>(enabled: boolean, otherwise: T): T | 'disabled' {
 
 /** Settles what each start of an agent brings, and hands it to the daemon's memory right before. */
 export class PaseoLaunches {
+  /** The hold of each connection, by its generation. */
+  private readonly holds = new Map<number, Promise<string>>()
+
   /** @param agent The agent served.
    * @param resources What the ids of a Session stand for.
+   * @param report Host warning for a renewal that failed: the handover then lapses sooner and the start is refused.
    */
-  constructor(private readonly agent: PaseoAgent, private readonly resources: ResourceSource) {}
+  constructor(
+    private readonly agent: PaseoAgent, private readonly resources: ResourceSource, private readonly report: (error: unknown) => void,
+  ) {}
 
   /** The conversations of Sessions that go on from another one, until their first message. */
   get earlier(): EarlierConversations {
@@ -135,9 +148,46 @@ export class PaseoLaunches {
         ...Object.fromEntries(mcpServers.flatMap(({ name, server }) => (server ? [[name, daemonServer(server)] as const] : []))),
       },
     }
-    // Left over when the request ends early: the next request that may start the agent hands over anew.
-    guard.atEnd(`release:${sessionId}`, client => client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId }))
-    ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, prepareMethod, input))).take()
+    const holdId = await this.holdOf(guard)
+    const requestId = guard.id
+    const given = { ...input, sessionId, requestId, holdId, forMs: handedMs }
+    // Kept for as long as the request runs; one that is left over is forgotten with its connection, or after its time.
+    const renewing = setInterval(() => {
+      // What is not renewed only holds for less long.
+      if (guard.isLive()) {
+        const renewal = { sessionId, requestId, forMs: handedMs }
+        // A connection that was lost took what it handed over with it, so only a failure on a live one is news.
+        guard.use(client => client.invokePluginRpc(supplierPlugin, renewMethod, renewal)).catch((error: unknown) => {
+          if (guard.isLive()) {
+            this.report(error)
+          }
+        })
+      }
+    }, renewMs)
+    guard.atEnd(`release:${sessionId}`, (client, isLive) => {
+      clearInterval(renewing)
+      return isLive ? client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId, requestId }) : Promise.resolve()
+    })
+    ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, prepareMethod, given))).take()
+  }
+
+  /** @param guard A request on a connection.
+   * @returns The hold of that connection, opened with its first request: what is handed over on it ends with it.
+   */
+  private holdOf(guard: Guard<Client>): Promise<string> {
+    const { generation, lost } = guard.lease
+    const known = this.holds.get(generation)
+    if (known) {
+      return known
+    }
+    const holdId = randomUUID()
+    const opened = guard.use(client => client.observePluginRpc(supplierPlugin, holdMethod, { holdId }, { signal: lost }))
+    const ready = opened.ready.then(() => holdId)
+    // A hold that could not be opened is tried again with the next request.
+    ready.catch(() => { this.holds.delete(generation) })
+    lost.addEventListener('abort', () => { this.holds.delete(generation) }, { once: true })
+    this.holds.set(generation, ready)
+    return ready
   }
 
   /** @param directory Real path of a directory the agent works in.

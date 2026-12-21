@@ -37,7 +37,7 @@ export function agentProvider(
   const instance = brandString<InstanceId>(runtime.installationId)
   const account = new PaseoAccount(runtime, agent, report)
   const catalog = new PaseoCatalog(runtime, agent, account, report)
-  const launches = new PaseoLaunches(agent, options.resources)
+  const launches = new PaseoLaunches(agent, options.resources, report)
   const settings = new PaseoOptions(runtime, instance, agent, launches)
   const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
   const notes = new CallNotes(agent)
@@ -49,6 +49,7 @@ export function agentProvider(
   })
   const interactions = new PaseoInteractions(runtime, instance, agent, {
     answerTimeoutMs: options.answerTimeoutMs, notes, options: settings, report,
+    send: (native, input, id, signal) => sessions.send(native, input, id, signal),
   })
   return {
     key: providerKey(agent),

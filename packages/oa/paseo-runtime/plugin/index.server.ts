@@ -4,7 +4,7 @@
  * just before they are needed and they stay in this process's memory, so no key is ever written to the daemon's files.
  * `src/supplier-names.ts` holds the same names for the Host.
  */
-import { defineRpc } from '@getpaseo/plugin'
+import { defineRpc, defineSubscription } from '@getpaseo/plugin'
 import type { PluginServerContext, PluginSessionOpenRequest } from '@getpaseo/plugin/server'
 import { z } from 'zod'
 
@@ -19,12 +19,18 @@ const supply = defineRpc({
   output: z.object({}),
 })
 
+const request = { sessionId: z.string(), requestId: z.string() }
 const launch = z.object({
-  sessionId: z.string(), arguments: z.array(z.string()), instructions: z.string(),
-  mcpServers: z.record(z.string(), z.custom<McpServers[string]>()),
+  ...request, holdId: z.string(), forMs: z.number().int().positive(),
+  arguments: z.array(z.string()), instructions: z.string(), mcpServers: z.record(z.string(), z.custom<McpServers[string]>()),
 })
 const prepare = defineRpc({ name: 'prepare', input: launch, output: z.object({}) })
-const release = defineRpc({ name: 'release', input: z.object({ sessionId: z.string() }), output: z.object({}) })
+const release = defineRpc({ name: 'release', input: z.object(request), output: z.object({}) })
+const renew = defineRpc({ name: 'renew', input: z.object({ ...request, forMs: z.number().int().positive() }), output: z.object({}) })
+const hold = defineSubscription({ name: 'hold', input: z.object({ holdId: z.string() }), event: z.object({}) })
+
+/** What one request of the Host handed over, and until when it holds. */
+interface Handed { readonly launch: z.output<typeof launch>; until: number }
 
 /** A launcher that starts the agent's command with more arguments, which the daemon's saved options cannot take back.
  * @param added Arguments that go after those of the daemon.
@@ -38,15 +44,41 @@ function launcherWith(added: readonly string[]): Pick<PluginSessionOpenRequest, 
 
 export default function contribute(server: PluginServerContext): () => void {
   const environments = new Map<string, Record<string, string>>()
-  const launches = new Map<string, z.output<typeof launch>>()
+  // By Session, then by request of the Host. A Session may be asked for by two requests at once, each of which forgets
+  // only its own.
+  const launches = new Map<string, Map<string, Handed>>()
+  const holds = new Set<string>()
+  const forget = (sessionId: string, requestId: string) => {
+    launches.get(sessionId)?.delete(requestId)
+    if (launches.get(sessionId)?.size === 0) launches.delete(sessionId)
+  }
+  // The Host forgets what it handed over once a request is over. Should that never arrive, what a connection handed over
+  // goes with the connection, and nothing holds past its time unless the request still runs.
+  server.handle(hold, ({ holdId }) => {
+    holds.add(holdId)
+    return () => {
+      holds.delete(holdId)
+      for (const [sessionId, handed] of launches) {
+        for (const [requestId, { launch: given }] of handed) if (given.holdId === holdId) forget(sessionId, requestId)
+      }
+    }
+  })
   server.handle(prepare, (given) => {
-    launches.set(given.sessionId, given)
+    if (!holds.has(given.holdId)) return Promise.reject(new Error('The connection holds nothing'))
+    const handed = launches.get(given.sessionId) ?? new Map<string, Handed>()
+    // The newest goes last, and is the one a start takes.
+    handed.delete(given.requestId)
+    handed.set(given.requestId, { launch: given, until: Date.now() + given.forMs })
+    launches.set(given.sessionId, handed)
     return Promise.resolve({})
   })
-  // The Host checks each request that may start an agent, and forgets what it handed over once the request is over, so a
-  // start the daemon makes by itself later is refused. Within the request the daemon may open the Session more than once.
-  server.handle(release, ({ sessionId }) => {
-    launches.delete(sessionId)
+  server.handle(release, ({ sessionId, requestId }) => {
+    forget(sessionId, requestId)
+    return Promise.resolve({})
+  })
+  server.handle(renew, ({ sessionId, requestId, forMs }) => {
+    const handed = launches.get(sessionId)?.get(requestId)
+    if (handed) handed.until = Date.now() + forMs
     return Promise.resolve({})
   })
   server.handle(supply, ({ supplierId, environment }) => {
@@ -62,8 +94,9 @@ export default function contribute(server: PluginServerContext): () => void {
     if (!environment) return Promise.reject(new Error('This connection has no key'))
     const env = { ...request.env, ...environment }
     if (request.metadata?.[launchMetadataKey] === undefined) return Promise.resolve({ ...request, env })
-    const sessionId = String(request.metadata[sessionMetadataKey])
-    const brought = launches.get(sessionId)
+    const now = Date.now()
+    const handed = [...launches.get(String(request.metadata[sessionMetadataKey]))?.values() ?? []]
+    const brought = handed.findLast(({ until }) => until > now)?.launch
     // The Session would otherwise go on without what the user gave it, and nobody would know.
     if (!brought) return Promise.reject(new Error('What this Session brings is not known'))
     return Promise.resolve({

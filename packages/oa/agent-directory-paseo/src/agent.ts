@@ -61,6 +61,11 @@ export interface PaseoAgent {
   readonly commands: readonly AppCommand[]
   /** Names of reported commands that are of no use here. */
   readonly hiddenCommands: readonly string[]
+  /**
+   * Set when the agent is not told the note of a plan the user refuses, as the daemon handles the refusal itself. The note
+   * then goes to it as the next message, as it would in the agent's own terminal.
+   */
+  readonly dropsPlanNote?: true
   /** Set when a Session's history stays with the connection it was created on, so it cannot move to another one. */
   readonly keepsSupplier?: true
   /** The parts of an agent plugin it takes. With `converted` MCP servers they are given to it apart from the plugin. */

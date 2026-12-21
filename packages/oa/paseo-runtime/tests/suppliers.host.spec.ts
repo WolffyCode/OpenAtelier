@@ -4,11 +4,14 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { test, type TestContext } from 'vitest'
+import { test, type TestContext, vi } from 'vitest'
 import { createHostClient } from '@getpaseo/client/node'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { PaseoRuntime } from '../src/runtime.ts'
-import { launchMetadataKey, prepareMethod, releaseMethod, sessionMetadataKey, supplierMetadataKey, supplierPlugin, supplyMethod } from '../src/supplier-names.ts'
+import {
+  holdMethod, launchMetadataKey, prepareMethod, releaseMethod, renewMethod, sessionMetadataKey,
+  supplierMetadataKey, supplierPlugin, supplyMethod,
+} from '../src/supplier-names.ts'
 import { serverResources } from '../src/resources.ts'
 
 type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
@@ -116,14 +119,36 @@ test('what a Session brings reaches its agent only, a server\'s key stays out of
   try {
     await assert.rejects(run('early', brought('one')), /What this Session brings is not known/)
     assert.equal(existsSync(`${started}.arguments`), false)
-    await client.invokePluginRpc(supplierPlugin, prepareMethod, {
-      sessionId: 'one', arguments: ["--plugin-dir=/it's $HOME/kit", '--add-dir=/more'], instructions: 'Be brief.',
-      mcpServers: { docs: { type: 'http', url: address, headers: { Authorization: key } } },
+    const holding = new AbortController()
+    await client.observePluginRpc(supplierPlugin, holdMethod, { holdId: 'h1' }, { signal: holding.signal }).ready
+    const hand = (requestId: string, more: Record<string, unknown> = {}) => client.invokePluginRpc(supplierPlugin, prepareMethod, {
+      sessionId: 'one', requestId, holdId: 'h1', forMs: 60_000, arguments: ["--plugin-dir=/it's $HOME/kit", '--add-dir=/more'], instructions: 'Be brief.',
+      mcpServers: { docs: { type: 'http', url: address, headers: { Authorization: key } } }, ...more,
     })
+    await assert.rejects(hand('r0', { holdId: 'nobody' }), /holds nothing/)
+    await hand('r1')
     await run('one', brought('one'))
+    // Within the request the Session may be opened again, and another request's end leaves it its own.
+    await hand('r2')
+    await client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId: 'one', requestId: 'r1' })
     await run('again', brought('one'))
-    await client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId: 'one' })
+    await client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId: 'one', requestId: 'r2' })
     await assert.rejects(run('after', brought('one')), /What this Session brings is not known/)
+    // What is not renewed holds no longer than it was given for.
+    await hand('r3', { forMs: 200 })
+    await new Promise(resolve => setTimeout(resolve, 400))
+    await assert.rejects(run('late', brought('one')), /What this Session brings is not known/)
+    // A request that still runs keeps its own by renewing it.
+    await hand('r5', { forMs: 300 })
+    await new Promise(resolve => setTimeout(resolve, 150))
+    await client.invokePluginRpc(supplierPlugin, renewMethod, { sessionId: 'one', requestId: 'r5', forMs: 60_000 })
+    await new Promise(resolve => setTimeout(resolve, 300))
+    await run('renewed', brought('one'))
+    await client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId: 'one', requestId: 'r5' })
+    // What a connection handed over goes with it.
+    await hand('r4')
+    holding.abort()
+    await vi.waitFor(() => assert.rejects(run(`gone-${Math.random()}`, brought('one')), /What this Session brings is not known/), { timeout: 10_000 })
     const given = readFileSync(`${started}.arguments`, 'utf8').trim().split('\n')
     assert.deepEqual(given.slice(-2), ["--plugin-dir=/it's $HOME/kit", '--add-dir=/more'])
     assert.ok(!given.some(argument => argument.includes(key)))

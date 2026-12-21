@@ -40,7 +40,7 @@ export const scripted: PaseoAgent = {
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
 /** Launches of Sessions that bring nothing. */
-export const noLaunches = new PaseoLaunches(scripted, noResources)
+export const noLaunches = new PaseoLaunches(scripted, noResources, () => {})
 /** The key its provider registers under. */
 export const scriptedKey = providerKey(scripted)
 
@@ -225,6 +225,9 @@ export function fakePaseo() {
     }),
     cancelAgent: vi.fn(async (_agentId: string) => {}),
     invokePluginRpc: vi.fn(async (_pluginId: string, _method: string, _input: unknown): Promise<unknown> => ({})),
+    observePluginRpc: vi.fn((_plugin: string, _method: string, _input: unknown, _options: { signal: AbortSignal }) => (
+      { ready: Promise.resolve() }
+    )),
     updateAgent: vi.fn(async (_agentId: string, _updates: { name: string }) => {}),
     archiveAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     unarchiveAgent: vi.fn(async (_agentId: string) => {}),
