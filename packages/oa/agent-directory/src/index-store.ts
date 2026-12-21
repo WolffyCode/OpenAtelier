@@ -56,7 +56,7 @@ const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
   /** Directories the user trusts, by their real path. */
   trusted: z.array(cwd).default([]),
-  /** The directories each agent took files from there when the user trusted one. */
+  /** The directories an agent took files from there, as the user was shown them when trusting one. */
   trustedLayers: z.array(z.strictObject({ directory: cwd, agentId, layers: z.array(cwd) })).default([]),
   bindings: z.array(binding),
   creates: z.array(z.strictObject({

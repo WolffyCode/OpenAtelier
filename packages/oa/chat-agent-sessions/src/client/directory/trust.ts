@@ -73,10 +73,16 @@ export async function askTrust(
     caution: cautions(found.value, translate), consequences: consequences(found.value, translateFor), allowLabel: translate('trust.allow'),
   })
   if (!isTrusted) return false
-  const stored = await oaAgentCatalog.trustDirectory({ hostId: query.hostId, cwd: query.cwd }, signal)
+  const stored = await oaAgentCatalog.trustDirectory({ hostId: query.hostId, cwd: query.cwd, shown: found.value.shown }, signal)
+  // The card was out of date by then: the user decides on a new one, not on what was not shown.
+  const failure: string | undefined = stored.ok ? undefined : stored.error.code
+  if (failure === STALE) return askTrust(ctx, { query, agent }, ask, translate, signal)
   if (!stored.ok) throw explained(stored.error, translate)
   return true
 }
+
+/** What the Host answers a decision on a card that no longer shows all the agent would take. */
+const STALE = 'oa/stale'
 
 /** What a Session refuses with when its directory brings files the user has not agreed to. */
 export const UNTRUSTED = 'oa/untrusted'

@@ -14,6 +14,7 @@ import { Catalog } from '../src/remote.ts'
 import { isTrusted } from '../src/trust.ts'
 import { hostId, provider, roster } from './provider.ts'
 import { memoryExtensions } from './support/extensions.ts'
+import { trustAsShown } from './support/trust.ts'
 
 const live = new AbortController().signal
 const runs: DirectoryReport['runs'] = [{ kind: 'hook', name: 'SessionStart', command: './setup.sh' }]
@@ -45,6 +46,7 @@ const directory = (name: string) => {
   return path
 }
 const asked = (cwd: string) => ({ hostId, agentId: fake.input.agentId, cwd })
+const trust = (cwd: string) => trustAsShown(catalog, asked(cwd), live)
 const create = (cwd: string, name: string) => host.create({ ...fake.input, cwd, operationId: brandString<OperationId>(name) }, live)
 
 beforeEach(async (context) => {
@@ -60,11 +62,13 @@ afterEach(stop)
 
 it('refuses to start in an untrusted directory without asking the provider, and starts once it is trusted', async () => {
   const cwd = directory('repo')
-  expect(await catalog.trust(asked(cwd), live)).toEqual({ trusted: false, runs, plugins, widens: [], unreadable: [] })
+  expect(await catalog.trust(asked(cwd), live)).toEqual({
+    trusted: false, runs, plugins, widens: [], unreadable: [], shown: { agentId: fake.input.agentId, layers: [] },
+  })
   await expect(create(cwd, 'first')).rejects.toMatchObject({ code: 'oa/untrusted' })
   expect(fake.adapter.create).not.toHaveBeenCalled()
-  await catalog.trustDirectory({ hostId, cwd }, live)
-  await catalog.trustDirectory({ hostId, cwd }, live)
+  await trust(cwd)
+  await trust(cwd)
   expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: true })
   // The refused creation left nothing behind, so the same operation may run again.
   await expect(create(cwd, 'first')).resolves.toMatchObject({ hostId })
@@ -76,7 +80,7 @@ it('remembers the decision across a restart, for the directories below and not f
   const beside = directory('repo-2')
   const link = join(cwd, 'link')
   symlinkSync(beside, link)
-  await catalog.trustDirectory({ hostId, cwd }, live)
+  await trust(cwd)
   await stop()
   await start()
   const trusted = await Promise.all([cwd, inside, beside, link, work].map(async path => (await catalog.trust(asked(path), live)).trusted))
@@ -87,12 +91,12 @@ it('asks the same trust for further directories, and never gives away the home d
   const cwd = directory('repo')
   const more = directory('more')
   symlinkSync(more, join(cwd, 'link'))
-  await catalog.trustDirectory({ hostId, cwd }, live)
+  await trust(cwd)
   const withMore = (path: string, name: string) => (
     host.create({ ...fake.input, cwd, directories: [path], operationId: brandString<OperationId>(name) }, live)
   )
   await expect(withMore(join(cwd, 'link'), 'untrusted')).rejects.toMatchObject({ code: 'oa/untrusted' })
-  await catalog.trustDirectory({ hostId, cwd: more }, live)
+  await trust(more)
   await withMore(join(cwd, 'link'), 'trusted')
   expect(fake.adapter.create.mock.lastCall?.[0].input.directories).toEqual([more])
   own = ['/', homedir()]
@@ -106,14 +110,14 @@ it('asks again once the agent would take files from another directory above, and
   const trusted = async (path: string) => (await catalog.trust(asked(path), live)).trusted
   layers = [cwd]
   expect(await trusted(cwd)).toBe(false)
-  await catalog.trustDirectory({ hostId, cwd }, live)
+  await trust(cwd)
   layers = [cwd, inside]
   expect(await Promise.all([cwd, inside].map(trusted))).toEqual([true, true])
   // The directory above became a repository with settings of its own.
   layers = [above, cwd]
   await expect(create(cwd, 'first')).rejects.toMatchObject({ code: 'oa/untrusted' })
   expect(await Promise.all([cwd, inside].map(trusted))).toEqual([false, false])
-  await catalog.trustDirectory({ hostId, cwd }, live)
+  await trust(cwd)
   await expect(create(cwd, 'first')).resolves.toMatchObject({ hostId })
   for (const now of [[cwd], [], [above, cwd]]) {
     layers = now
@@ -124,40 +128,56 @@ it('asks again once the agent would take files from another directory above, and
   expect(await trusted(cwd)).toBe(true)
 })
 
-it('keeps what the user was shown, not what came up before the answer', async () => {
+it('trusts what the card the user decided on showed, whichever was opened last and whether or not the Host was started anew', async () => {
   const above = directory('team')
   const cwd = directory('team/repo')
   layers = [cwd]
-  await catalog.trust(asked(cwd), live)
+  const { shown } = await catalog.trust(asked(cwd), live)
   layers = [above, cwd]
-  await catalog.trustDirectory({ hostId, cwd }, live)
+  await catalog.trust(asked(cwd), live)
+  await stop()
+  await start()
+  await expect(catalog.trustDirectory({ hostId, cwd, shown }, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
+  // It is gone when the user decides, and comes back later.
+  layers = [cwd]
+  await catalog.trustDirectory({ hostId, cwd, shown }, live)
+  expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: true })
+  layers = [above, cwd]
   expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
 })
 
-it('keeps the directories of every agent, and asks for one that could not tell or came later', async () => {
+it('trusts the directory for every agent, and the ones above it only for the agent they were shown for', async () => {
   const above = directory('team')
   const cwd = directory('team/repo')
   const other = provider('other')
-  const broken = provider('extra')
-  const own = (one: ReturnType<typeof provider>) => ({ ...asked(cwd), agentId: one.input.agentId })
-  const inspectOther = vi.fn(() => Promise.resolve({ ...reported(), layers: [above] }))
-  const inspectBroken = vi.fn<() => Promise<DirectoryReport>>().mockRejectedValueOnce(new Error('broken')).mockResolvedValue(reported())
-  host.register({ ...other.adapter, inspectDirectory: inspectOther })
-  host.register({ ...broken.adapter, inspectDirectory: inspectBroken })
-  await catalog.trustDirectory({ hostId, cwd }, live)
-  expect(await catalog.trust(own(other), live)).toMatchObject({ trusted: true })
-  expect(await catalog.trust(own(broken), live)).toMatchObject({ trusted: false })
+  let otherLayers = [cwd]
+  host.register({ ...other.adapter, inspectDirectory: () => Promise.resolve({ ...reported(), layers: otherLayers }) })
+  const ofOther = { ...asked(cwd), agentId: other.input.agentId }
+  layers = [above, cwd]
+  await trust(cwd)
+  expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: true })
+  expect(await catalog.trust(ofOther, live)).toMatchObject({ trusted: true })
+  otherLayers = [above, cwd]
+  expect(await catalog.trust(ofOther, live)).toMatchObject({ trusted: false, shown: { agentId: ofOther.agentId, layers: [above, cwd] } })
+  await trustAsShown(catalog, ofOther, live)
+  expect(await catalog.trust(ofOther, live)).toMatchObject({ trusted: true })
+  await expect(catalog.trustDirectory({ hostId, cwd, shown: { agentId: provider('changed').input.agentId, layers: [] } }, live))
+    .rejects.toMatchObject({ code: 'oa/not-found' })
 })
 
-it('asks again for a directory trusted before the ones above it were kept', async () => {
-  const cwd = directory('repo')
-  await catalog.trustDirectory({ hostId, cwd }, live)
+it('asks again for a directory trusted before the ones above it were kept, once there is something in them', async () => {
+  const above = directory('team')
+  const cwd = directory('team/repo')
+  await trust(cwd)
   await stop()
   const index = join(root, 'desktop/oa/contract/index.json')
   const { trustedLayers, ...before } = JSON.parse(readFileSync(index, 'utf8')) as { trustedLayers: unknown[]; trusted: string[] }
   expect([before.trusted, trustedLayers]).toEqual([[cwd], [{ directory: cwd, agentId: fake.input.agentId, layers: [] }]])
   writeFileSync(index, JSON.stringify(before))
   await start()
+  expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: true })
+  layers = [above]
   expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
 })
 
@@ -175,7 +195,7 @@ it('needs no trust for an agent that runs nothing a directory brings', async () 
   const other = provider('other')
   host.register(other.adapter)
   const query = { ...asked(directory('repo')), agentId: other.input.agentId }
-  expect(await catalog.trust(query, live)).toEqual({ trusted: true, runs: [], plugins: [], widens: [], unreadable: [] })
+  expect(await catalog.trust(query, live)).toMatchObject({ trusted: true, runs: [], shown: { layers: [] } })
 })
 
 it('refuses what is no directory of this Host, and agents it does not offer', async () => {
@@ -183,7 +203,7 @@ it('refuses what is no directory of this Host, and agents it does not offer', as
   writeFileSync(file, '')
   for (const cwd of [file, join(work, 'missing'), 'relative']) {
     await expect(catalog.trust(asked(cwd), live)).rejects.toMatchObject({ code: 'oa/invalid' })
-    await expect(catalog.trustDirectory({ hostId, cwd }, live)).rejects.toMatchObject({ code: 'oa/invalid' })
+    await expect(catalog.trustDirectory({ hostId, cwd, shown: { agentId: fake.input.agentId, layers: [] } }, live)).rejects.toMatchObject({ code: 'oa/invalid' })
   }
   const unknown = provider('changed')
   await expect(catalog.trust({ ...asked(work), agentId: unknown.input.agentId }, live)).rejects.toMatchObject({ code: 'oa/not-found' })
@@ -209,7 +229,7 @@ it('lists commands only in a trusted directory, and gives the provider its real 
   Object.assign(fake.adapter, { commands })
   await start()
   await expect(host.commands(asked(link), live)).rejects.toMatchObject({ code: 'oa/untrusted' })
-  await catalog.trustDirectory({ hostId, cwd }, live)
+  await trust(cwd)
   await expect(host.commands(asked(link), live)).resolves.toEqual([])
   expect(commands).toHaveBeenCalledExactlyOnceWith({ ...asked(cwd), pluginIds: [] }, expect.anything())
 })

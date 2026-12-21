@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentId, Capability, ConversationFrame, DirectoryQuery, HostId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AgentId, Capability, ConversationFrame, TrustInput, HostId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { onTestFinished, vi } from 'vitest'
@@ -62,7 +62,7 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
   }
   const done = () => vi.fn(() => succeeded(undefined))
   const index = { rename: done(), archive: done(), unarchive: done(), markRead: done() }
-  const catalog = { trust: remoteCall(), commands: remoteCall(), trustDirectory: vi.fn((_query: DirectoryQuery) => succeeded(undefined)) }
+  const catalog = { trust: remoteCall(), commands: remoteCall(), trustDirectory: vi.fn((_input: TrustInput) => succeeded(undefined)) }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index, oaAgentCatalog: catalog } as never)
