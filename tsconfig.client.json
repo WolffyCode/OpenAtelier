@@ -147,7 +147,7 @@
     { "path": "./packages/oa/chat-tree-model" },
     { "path": "./packages/oa/component-chat-tree" },
     { "path": "./packages/oa/component-editor" },
-    { "path": "./packages/oa/component-files" },
+    { "path": "./packages/oa/component-files/tsconfig.client.json" },
     { "path": "./packages/oa/component-terminal" },
     { "path": "./packages/oa/chat-content-embedded/tsconfig.client.json" },
     { "path": "./packages/oa/chat-agent-sessions" },

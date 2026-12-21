@@ -1174,6 +1174,10 @@
 | 0321-D1209 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 按键打开选中的几个文件时一次交给调用方 |
 | 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
 | 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
+| 0321-D1211 | `tsconfig.base.json` | 组件的 types 入口的源码路径映射 |
+| 0321-D1211 | `tsconfig.client.json` | 组件拆成前后两半 |
+| 0321-D1211 | `tsconfig.host.json` | 组件的后端半边登记进主机类型检查 |
+| 0321-D1211 | `scripts/gen-doc-graphs.ts` | 写文件服务登记进服务图 |
 
 ## 定制
 
