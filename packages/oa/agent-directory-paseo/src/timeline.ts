@@ -541,7 +541,10 @@ function activeTurn(agent: AgentSnapshot): NonNullable<SessionState['turn']> | n
  */
 function usageOf(usage: AgentSnapshot['lastUsage']): Usage | undefined {
   const { contextWindowUsedTokens: used, contextWindowMaxTokens: size, totalCostUsd } = usage ?? {}
-  return used === undefined ? undefined : {
+  if (used === undefined) {
+    return undefined
+  }
+  return {
     used, ...(size === undefined ? {} : { size }),
     ...(totalCostUsd === undefined ? {} : { cost: { amount: totalCostUsd, currency: 'USD' } }),
   }

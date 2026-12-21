@@ -518,8 +518,8 @@ test('a search that asked says where it looks, for the reader watching and for l
 
 test('the queue, the settings and the context in use follow the daemon, and nothing is sent for a hint that changes nothing', async () => {
   const { timeline, state, listeners, queue, calls } = setup()
-  const item = (id: string, kind: 'user' | 'agent') => ({ id, text: id, enqueuedAt: recorded, sender: { kind } }) as unknown as QueuedItem
-  state.queue = { items: [item('m1', 'user'), item('report', 'agent')], held: true }
+  const item = (id: string, sender: QueuedItem['sender']): QueuedItem => ({ id, seq: 1, text: id, enqueuedAt: recorded, sender, held: true, state: 'queued' })
+  state.queue = { items: [item('m1', { kind: 'user' }), item('report', { kind: 'agent_message', agentId: 'other' })], held: true }
   state.agents[0]!.lastUsage = { contextWindowUsedTokens: 10, contextWindowMaxTokens: 200, totalCostUsd: 0.5 }
   const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
@@ -530,7 +530,7 @@ test('the queue, the settings and the context in use follow the daemon, and noth
   assert.deepEqual(config?.map(({ id, currentValue }) => [id, currentValue]), [['mode', 'default'], ['model', 'opus']])
   queue([])
   assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { queue: [], queueHeld: false })
-  const update = { type: 'agent_update', agentId: 'agent-1' } as unknown as Parameters<Parameters<typeof calls.subscribe>[0]>[0]
+  const update = { type: 'agent_update', agentId: 'agent-1', payload: { kind: 'remove', agentId: 'agent-1' } } as const
   const later = next(frames)
   for (const listener of listeners) listener(update)
   await vi.waitFor(() => { assert.equal(calls.fetchAgent.mock.calls.length, 1) })

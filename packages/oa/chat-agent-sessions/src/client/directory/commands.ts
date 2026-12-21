@@ -32,11 +32,10 @@ const OPTIONAL_HINT = /^\[|\boptional\b/iu
 
 function descriptorOf(command: Command): CommandDescriptor {
   const { name, aliases, description, input } = command
-  const isOptional = command.runner === 'app' ? OPTIONAL_INPUT.has(command.action) : OPTIONAL_HINT.test(input?.hint ?? '')
-  return {
-    name, description, ...aliases.length === 0 ? {} : { aliases },
-    ...input === undefined ? {} : { input: isOptional ? { ...input, optional: true } : input },
-  }
+  const described = { name, description, ...aliases.length === 0 ? {} : { aliases } }
+  if (input === undefined) return described
+  const isOptional = command.runner === 'app' ? OPTIONAL_INPUT.has(command.action) : OPTIONAL_HINT.test(input.hint)
+  return { ...described, input: { ...input, ...isOptional ? { optional: true } : {} } }
 }
 
 /** Splits `/name input`; the name ends at the first white space. */

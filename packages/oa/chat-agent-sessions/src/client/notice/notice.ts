@@ -43,7 +43,8 @@ export const noticeDefinition: ConversationNodeDefinition<AgentNotice & { readon
   target: 'chat',
   match: (event) => {
     const notice = noticeOf(event)
-    return notice === undefined ? null : { id: notice.id, role: isFirst(event) ? 'start' : 'update', exclusive: true }
+    if (notice === undefined) return null
+    return { id: notice.id, role: isFirst(event) ? 'start' : 'update', exclusive: true }
   },
   start: (_context, { event }) => {
     const notice = noticeOf(event)
