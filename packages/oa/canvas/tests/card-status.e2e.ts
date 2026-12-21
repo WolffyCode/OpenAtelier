@@ -461,11 +461,19 @@ it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s
   const head = card.locator('[data-oa-card-head]')
   const read = () => head.evaluate((el) => {
     const origin = el.getBoundingClientRect().left
-    const add = el.querySelector('[data-oa-add-tab]')?.getBoundingClientRect()
-    if (!add) throw new Error('Add button missing')
+    const button = el.querySelector('[data-oa-add-tab]')
+    if (!button) throw new Error('Add button missing')
+    const add = button.getBoundingClientRect()
+    // A transition serializes even a held color in Oklab. Compare the painted sRGB pixel.
+    const paint = document.createElement('canvas').getContext('2d')
+    if (!paint) throw new Error('No color readback')
+    paint.fillStyle = getComputedStyle(button).backgroundColor
+    paint.fillRect(0, 0, 1, 1)
+    const background = [...paint.getImageData(0, 0, 1, 1).data]
     const controls = [...el.querySelectorAll('[data-oa-head-actions] button')].filter(button =>
       Number(getComputedStyle(button).opacity) > 0 && button.getClientRects().length > 0)
     return {
+      background,
       x: add.left - origin, clear: controls.every(button => button.getBoundingClientRect().left >= add.right),
       width: el.querySelector('[data-oa-title-tab]')?.getBoundingClientRect().width,
     }
@@ -489,6 +497,7 @@ it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s
     await motions.evaluate((all, elapsed) => { for (const animation of all) animation.currentTime = elapsed }, ms)
     const frame = await read()
     expect(frame.clear).toBe(true)
+    if (several && ms < 120) expect(frame.background).toEqual([18, 19, 21, 255])
     expect(frame.x).toBe(ms < 120 ? over.x : idle)
     if (SHOTS) await head.screenshot({ path: join(SHOTS, `fade-${kind}-${ms}.png`) })
   }

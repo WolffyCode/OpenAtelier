@@ -1106,7 +1106,13 @@
   .tabs[data-float] { --floating: 1; }
   .head > .tabs[data-float] + [data-oa-add-tab] {
     z-index: 2;
-    transition: translate 0s var(--v-head-reveal);
+    transition: translate 0s var(--v-head-reveal), background-color 0s var(--v-head-reveal);
+  }
+  /* The background hides the icon row until the foreground buttons have finished fading. */
+  .tabs[data-float] ~ .headActions::before { transition: opacity 0s var(--v-head-reveal); }
+  @media (hover: hover) {
+    .card:is(:hover, :focus-within, [data-focused]) .tabs[data-float] ~ .headActions::before,
+    .head[data-menu-open] .tabs[data-float] ~ .headActions::before { transition: none; }
   }
   .tabs[data-float] .tab[aria-selected='true'] {
     max-width: min(60cqi, calc(100cqi - var(--actions-width) - var(--v-head-button) - var(--v-head-add-gap)));
@@ -1165,6 +1171,7 @@
 @media (prefers-reduced-motion: reduce) {
   .head > .tabs[data-float] + [data-oa-add-tab],
   .head[data-title-line] > .grow,
+  .tabs[data-float] ~ .headActions::before,
   .headActions::before,
   .headActions > .headButton { transition: none; }
 }
