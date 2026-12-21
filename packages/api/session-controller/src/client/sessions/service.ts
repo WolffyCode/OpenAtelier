@@ -315,6 +315,11 @@ export class ClientSessions implements ISessions, SessionSourceRegistry {
   }
 
   /** @inheritdoc */
+  isKeptElsewhere(sessionId: SessionId): boolean {
+    return this.sources.ownerOf(sessionId) !== undefined
+  }
+
+  /** @inheritdoc */
   register(source: SessionSource): () => void {
     const withdraw = this.sources.add(source)
     let known = new Map<SessionId, HostSessionSummary>()

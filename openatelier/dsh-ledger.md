@@ -1483,6 +1483,15 @@
 | 0311-D106 | `packages/client/ui-approval/README.md` | 说明默认取第一项和再确认 |
 | 0311-D106 | `packages/client/ui-approval/README.zh.md` | 说明默认取第一项和再确认 |
 | 0311-D106 | `packages/client/ui-approval/README.i18n.yaml` | 同步默认取第一项和再确认说明的翻译记录 |
+| 0311-D107 | `packages/api/session-controller/src/client/sessions/sources.ts` | 能问一个会话是不是别处保管的 |
+| 0311-D107 | `packages/api/session-controller/src/client/sessions/service.ts` | 转给来源登记处回答 |
+| 0311-D107 | `packages/client/ui-conversation/src/client/service.ts` | 别处保管的会话不上传：图片随消息带，附件可从别的输入框接过来 |
+| 0311-D107 | `packages/client/ui-conversation/src/client/apply.ts` | 上传与否问同一处，收不了的文件当场说明 |
+| 0311-D107 | `packages/client/ui-conversation/src/client/input/hub.ts` | 替代发送方拿到附件本身 |
+| 0311-D107 | `packages/client/ui-conversation/src/client/contract/composer-senders.ts` | 替代发送方拿到附件本身 |
+| 0311-D107 | `packages/client/ui-conversation/src/client/locales.ts` | 按位置收文件的说明，八种语言 |
+| 0311-D107 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 核对接过附件和随消息带图片 |
+| 0311-D107 | `packages/client/ui-attachment/src/MessageImage.tsx` | 没报尺寸的图片按加载出来的大小显示 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
