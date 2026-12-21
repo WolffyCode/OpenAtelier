@@ -77,6 +77,23 @@
   --v-canvas-button-arrow: var(--dsw-alias-label-tertiary);
 }
 
+/* Bar icon settings, preview and tray. */
+.metrics {
+  --v-window-close: var(--oa-window-close);
+  --v-window-minimize: var(--oa-window-minimize);
+  --v-window-zoom: var(--oa-window-zoom);
+  --v-sample-head: var(--oa-sample-head);
+  --v-bar-text-size: var(--oa-shell-font-size);
+  --v-bar-mask: var(--dsw-alias-bg-mask-1);
+  --v-bar-card: var(--dsw-alias-bg-layer-1);
+  --v-bar-head: var(--oa-card-head-bg);
+  --v-bar-rim: var(--oa-card-rim);
+  --v-bar-shadow: var(--oa-shadow-dialog);
+  --v-bar-line: var(--oa-border);
+  --v-bar-world: var(--dsw-alias-bg-base);
+  --v-bar-light: var(--dsw-alias-label-on-color);
+}
+
 /* Card header only: the strip sits seven sRGB steps below the card surface. */
 .metrics {
   --v-head-tab-hover: color-mix(in srgb, var(--dsw-alias-label-on-color) 4.5%, transparent);

@@ -151,6 +151,7 @@ it('opens a button\'s menu on the button, the bar\'s on its empty space, and the
   const searchOnTop = { ...DEFAULT_BAR_LAYOUT, top: { start: [BAR_BUTTON_IDS.search], end: [] } }
   const arrangement = runtime.ctx.get('barArrangement') as BarArrangementService
   arrangement.provide({
+    currentCanvas: createSnapshotStore('first'),
     getSnapshot: () => ({ layout: searchOnTop, isHidden: false }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
   })
   const { slots } = runtime
@@ -221,6 +222,7 @@ it('hides the bars but the canvas button, gives the canvas their room, and bring
   const { runtime } = await mountShell()
   const arrangement = runtime.ctx.get('barArrangement') as BarArrangementService
   arrangement.provide({
+    currentCanvas: createSnapshotStore('first'),
     getSnapshot: () => ({ layout: leftBar, isHidden: true }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
   })
   const { slots } = runtime

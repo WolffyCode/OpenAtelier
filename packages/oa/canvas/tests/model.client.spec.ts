@@ -1028,6 +1028,8 @@ describe('same content entering one card', () => {
     const { model, present, incoming, records } = pair({ mergeSame: current => current })
     const kept = present.component.id
     const id = incoming.component.id
+    const outgoing = model.focusRequestOf(id)
+    const survivor = model.focusRequestOf(kept)
     expect(model.planIntoCard(incoming.card.id, [id], present.card.id, id)).toEqual({
       moved: [], merged: [{ incoming: id, kept }], shown: kept,
     })
@@ -1035,6 +1037,8 @@ describe('same content entering one card', () => {
     expect(records.getSnapshot().cards.has(incoming.card.id)).toBe(false)
     expect(records.getSnapshot().cards.get(present.card.id)).toMatchObject({ selected: kept, linkGroups: ['source#all'] })
     expect(model.component(id)).toBeUndefined()
+    expect(model.focusRequestOf(id)).not.toBe(outgoing)
+    expect(model.focusRequestOf(kept)).toBe(survivor)
     expect(model.focused.getSnapshot()).toEqual(present.target)
   })
 
@@ -1046,7 +1050,9 @@ describe('same content entering one card', () => {
       return undefined
     }
     const { model, present, incoming } = pair(answer === 'absent' ? {} : { mergeSame })
+    const moved = model.focusRequestOf(incoming.component.id)
     await model.mergeTab(incoming.component.id, present.card.id)
+    expect(model.focusRequestOf(incoming.component.id)).toBe(moved)
     expect(model.cards.getSnapshot()[0]?.componentIds).toEqual([present.component.id, incoming.component.id])
     if (answer === 'invalid' || answer === 'threw') {
       expect(report).toHaveBeenCalledWith(expect.any(String), TEST_NOTE_KIND, expect.anything())
@@ -1058,12 +1064,16 @@ describe('same content entering one card', () => {
 
   it('restores the source and its focus if the write that would merge away its tab fails', async () => {
     const { model, present, incoming, failures } = pair({ mergeSame: current => current })
+    const oldRequest = model.focusRequestOf(incoming.component.id)
     model.focus(incoming.target, false)
     await settle()
     failures.push(new Error('refused'))
     await expect(model.mergeTab(incoming.component.id, present.card.id)).rejects.toThrow('refused')
     expect(model.component(incoming.component.id)).toEqual(incoming.component)
     expect(model.focused.getSnapshot()).toEqual(incoming.target)
+    const restored = model.focusRequestOf(incoming.component.id)
+    expect(restored).not.toBe(oldRequest)
+    expect(restored.getSnapshot()).toEqual({ seq: 1, taken: 0 })
   })
 
   it('applies a new state on a move and on a directed open in the same card', async () => {
@@ -1348,7 +1358,9 @@ describe('another window and failed writes', () => {
     const first = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'a' } }, userInitiated: true })
     const second = await model.createCard({ first: { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, userInitiated: true })
     if (first.status !== 'opened' || second.status !== 'opened') throw new Error('not opened')
+    const removed = model.focusRequestOf(second.componentId)
     external({ type: 'delete', table: 'components', id: second.componentId })
+    expect(model.focusRequestOf(second.componentId)).not.toBe(removed)
     expect(model.focused.getSnapshot()).toBeUndefined()
     model.focus({ cardId: first.cardId, componentId: first.componentId }, false)
     await settle()
@@ -1504,6 +1516,12 @@ describe('tab actions (K11)', () => {
     const a = placeOf(await model.open(openRequest('a'), { userInitiated: true }))
     const b = placeOf(await model.open(openRequest('b'), { userInitiated: true, card: a.cardId }))
     const copy = placeOf(await model.duplicateTab(a.componentId))
+    const insertion = harness.sent.find(batch => batch.some(change => change.type === 'component' && change.value.id === copy.componentId))
+    expect(insertion).toMatchObject([
+      { type: 'component', value: { id: copy.componentId, order: 2 } },
+      { type: 'move-tab', id: copy.componentId, sourceId: a.cardId, cardId: a.cardId, before: b.componentId },
+      { type: 'card-patch', id: a.cardId, fields: { selected: copy.componentId } },
+    ])
     expect(near).toBe(a.componentId)
     expect(model.drawn.getSnapshot()[0]?.tabs.map(tab => tab.kind === 'component' ? tab.record.id : 'placeholder'))
       .toEqual([a.componentId, copy.componentId, b.componentId])

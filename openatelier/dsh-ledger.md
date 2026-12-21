@@ -1602,6 +1602,7 @@
 | 0316-D858 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成，记录旧会话菜单槽的共享工厂声明 |
 | 0316-D960 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新画布归档状态扩展后的两处插槽来源行号 |
 | 0321-D1030 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 删除窄卡更多菜单后重新生成画布两处插槽来源行号 |
+| 0321-D1031 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 按合并后的栏种类和卡头契约重新生成画布两处插槽来源 |
 | 0316-D812 | `docs/subsystems/workspace.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `docs/subsystems/workspace.zh.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成全局置顶移动的宿主契约和工作区双语文档 |
@@ -1615,6 +1616,9 @@
 | 0316-D824 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
 | 0316-D830 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成 ISessions.applyDetachedSessions 客户端接口目录 |
 | 0316-D832 | `pnpm-lock.yaml` | 树模型从工作区服务改用会话纯函数的运行时依赖锁 |
+| 0313-D420 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 外壳契约加入栏按钮分组、顺序和种类色，重新生成插槽出处 |
+| 0313-D1000 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新栏布局来源提供画布标识后的三个插槽行号 |
+| 0313-D1001 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新种类登记新卡命令后的画布插槽来源行号 |
 
 ## 迁走
 

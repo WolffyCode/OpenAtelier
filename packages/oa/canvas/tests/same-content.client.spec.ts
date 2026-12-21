@@ -94,6 +94,30 @@ describe('one content open in several cards (K12, S12 6.1)', () => {
 })
 
 describe('a tab whose content is still being made (K12: ⇧⌘N)', () => {
+  it('keeps the pending keyboard request when a record change reconciles a tab still being made', async () => {
+    const harness = canvasHarness({ startingViews: [sessionNote.implementation] })
+    harness.model.registerType(sessionNote)
+    const made = Promise.withResolvers<{ note: string }>()
+    const opening = harness.model.createCard({
+      first: { kind: sessionNote.kind, mode: 'init', init: () => made.promise },
+      userInitiated: true,
+    })
+    await settle()
+    const focus = harness.model.focused.getSnapshot()
+    if (focus === undefined) throw new Error('no focus on the tab being made')
+    const request = harness.model.focusRequestOf(focus.componentId)
+    const pending = request.getSnapshot()
+    expect(pending.seq).toBeGreaterThan(pending.taken)
+    const card = harness.records.getSnapshot().cards.get(focus.cardId)
+    if (card === undefined) throw new Error('no pending card')
+    harness.external({ type: 'card', value: { ...card, x: card.x + 1 } })
+    expect(harness.records.getSnapshot().cards.get(card.id)?.x).toBe(card.x + 1)
+    expect(harness.model.focusRequestOf(focus.componentId)).toBe(request)
+    expect(request.getSnapshot()).toEqual(pending)
+    made.resolve({ note: 'a' })
+    await opening
+  })
+
   it('asks the starting view of a tab the user started for the keyboard, and passes the keyboard on to the made tab', async () => {
     const harness = canvasHarness({ startingViews: [sessionNote.implementation] })
     harness.model.registerType(sessionNote)

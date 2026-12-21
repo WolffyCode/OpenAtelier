@@ -5,6 +5,7 @@
  * booted with: the shown canvas's bars as the boot snapshot kept them.
  * @module
  */
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
@@ -26,6 +27,8 @@ export class BarArrangementStore implements BarArrangementService {
   /** The buttons as placed, the system default for a canvas without its own. */
   readonly layout: HostObservable<BarLayout>
   readonly visibility: HostObservable<BarVisibility>
+  private readonly identity = createSnapshotStore<string | undefined>(undefined)
+  readonly currentCanvas: HostObservable<string | undefined> = this.identity
   private source: BarArrangementSource | undefined
   private releaseSource: (() => void) | undefined
   private arrangement: BarArrangement
@@ -45,10 +48,15 @@ export class BarArrangementStore implements BarArrangementService {
   provide(source: BarArrangementSource): () => void {
     this.releaseSource?.()
     this.source = source
+    const followCanvas = () => { this.identity.set(source.currentCanvas.getSnapshot()) }
+    const stopCanvas = source.currentCanvas.subscribe(followCanvas)
+    followCanvas()
     const follow = () => { this.publish(source.getSnapshot()) }
     const stopFollowing = source.subscribe(follow)
     this.releaseSource = () => {
       stopFollowing()
+      stopCanvas()
+      this.identity.set(undefined)
       this.source = undefined
       this.releaseSource = undefined
     }
