@@ -400,6 +400,32 @@ it('draws the top row 40 high: the canvas button from 84 alone in it; settings a
   // No fill and no line: the buttons sit on the canvas (S11 1.3).
   expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
   expect(layout.badgeLeft).toBe(88)
+  const capsule = top.locator('[data-oa-canvas-button]')
+  const appearance = await capsule.evaluate((button) => {
+    const style = getComputedStyle(button)
+    const square = button.querySelector('[data-oa-canvas-square]')?.getBoundingClientRect()
+    const arrow = button.querySelector(':scope > svg')?.getBoundingClientRect()
+    return {
+      height: button.getBoundingClientRect().height, radius: style.borderRadius,
+      corner: style.getPropertyValue('corner-shape'),
+      fill: style.backgroundColor, line: style.boxShadow,
+      square: [square?.width, square?.height], arrow: [arrow?.width, arrow?.height],
+    }
+  })
+  expect(appearance).toMatchObject({ height: 28, radius: '8px', corner: 'round', square: [20, 20], arrow: [14, 14] })
+  expect(appearance.fill).not.toBe('rgba(0, 0, 0, 0)')
+  expect(appearance.line).toContain('inset')
+  const icons = await page.locator('[data-oa-bar="right"] [data-oa-bar-icon-button]').evaluateAll(buttons => buttons.map((button) => {
+    const glyph = button.querySelector('svg')
+    if (glyph === null) throw new Error('missing bar icon')
+    const style = getComputedStyle(button)
+    return { opacity: style.opacity, color: getComputedStyle(glyph).color }
+  }))
+  expect(icons).toHaveLength(2)
+  for (const icon of icons) {
+    expect(icon.opacity).toBe('1')
+    expect(icon.color).toMatch(/\/ 0\.78\)$/u)
+  }
   expect(layout.parts.map(part => part.name)).toEqual(['Canvas: Canvas 1'])
   // Every part sits on the row's centre line, y = 20.
   for (const part of layout.parts) expect(Math.abs(part.middle - 20)).toBeLessThanOrEqual(0.5)

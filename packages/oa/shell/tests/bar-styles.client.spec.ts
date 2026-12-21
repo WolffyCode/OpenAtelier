@@ -27,8 +27,8 @@ it('draws the bars without a fill or a line, the buttons straight on the canvas 
 it('draws an icon button on a bar 28 × 28 and rounded 6, pressed and ringed in the accent while what it opened shows (S11 1.2)', () => {
   // The top bar is laid in the top row: the same look holds there.
   const button = rule('.bar :global([data-oa-bar-icon-button]), .topRow :global([data-oa-bar-icon-button])')
-  expect(button).toContain('width: 28px;')
-  expect(button).toContain('height: 28px;')
+  expect(button).toContain('width: var(--v-bar-button-size);')
+  expect(button).toContain('height: var(--v-bar-button-size);')
   expect(button).toContain('border-radius: 6px;')
   expect(rule(".bar :global([data-oa-bar-icon-button][aria-pressed='true']), .topRow :global([data-oa-bar-icon-button][aria-pressed='true'])")).toContain('box-shadow: inset 0 0 0 1px var(--oa-tone-primary);')
 })
