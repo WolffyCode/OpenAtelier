@@ -48,7 +48,8 @@ function Confirm({ mode, finish }: { mode: Mode; finish: (ok: boolean) => void }
  */
 export function ModePicker({ snapshot, model, showName }: { snapshot: Snapshot; model: ComposerModel; showName: boolean }) {
   const t = useWords()
-  const [open, setOpen] = useState(false)
+  const open = snapshot.isModeMenuOpen
+  const setOpen = (isOpen: boolean) => { model.showModes(isOpen) }
   const [pending, setPending] = useState<Mode>()
   const root = useRef<HTMLDivElement>(null)
   usePopup(root, open, () => { setOpen(false) })

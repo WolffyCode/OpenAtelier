@@ -12,6 +12,7 @@ export class Surface implements ComposerModel {
   private readonly requests = new Set<(request: LocationRequest) => void>()
   private readonly unsubscribe: () => void
   private closed = false
+  private isModeMenuOpen = false
   private workspace: string | undefined
 
   constructor(private readonly session: ComposerSession, private readonly instance: string) {
@@ -36,7 +37,7 @@ export class Surface implements ComposerModel {
       const project = location.groups.flatMap(group => group.projects).find(item => item.id === this.workspace) ?? null
       location = { ...location, project }
     }
-    this.snapshot = { ...base, picker, location }
+    this.snapshot = { ...base, picker, location, isModeMenuOpen: this.isModeMenuOpen && base.canConfigure }
     return this.snapshot
   }
 
@@ -55,8 +56,19 @@ export class Surface implements ComposerModel {
     this.update()
   }
 
+  /** Show a column whether or not it is shown already. */
+  open(column: Column) {
+    if (this.cursor?.column !== column) this.toggle(column)
+  }
+
   close() {
     this.cursor = null
+    this.update()
+  }
+
+  showModes(isOpen: boolean) {
+    if (this.closed || this.isModeMenuOpen === isOpen) return
+    this.isModeMenuOpen = isOpen
     this.update()
   }
 

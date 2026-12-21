@@ -5,7 +5,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, AgentId, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, CommandAction, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 
 /** What a new conversation is started with. */
 export interface AgentChoice {
@@ -18,6 +18,9 @@ export interface AgentChoice {
 
 /** Shows, in place of a draft, the Session made for it. */
 export type ShowStarted = (draft: SessionId, session: SessionId) => Promise<void>
+
+/** Carries out an action of the interface for a conversation; `input` is what followed the command. */
+export type RunAction = (session: SessionId, input: string) => Promise<void> | void
 
 /** `ctx.agentSessions`. */
 export interface AgentSessionsService {
@@ -37,6 +40,15 @@ export interface AgentSessionsService {
   supplierProblemOf(supplier: AgentEntry['suppliers'][number]): string | undefined
   /** The Sessions of agents DSH does not open itself, by the id they have in `ctx.sessions`. */
   readonly sessions: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
+  /** What holds now for those of {@link sessions} that are open. */
+  readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
+  /**
+   * Have an open conversation go on with another model, strength or mode of its agent.
+   * @param session - one of {@link states}.
+   * @param choice - what it is to run with.
+   * @returns once the agent took it; rejects with the reason in the user's words.
+   */
+  configure(session: SessionId, choice: AgentChoice): Promise<void>
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**
@@ -58,6 +70,13 @@ export interface AgentSessionsService {
    * @returns once the Host stored it; rejects with the reason in the user's words.
    */
   setArchived(session: SessionId, archived: boolean): Promise<void>
+  /**
+   * Carry out what a command after `/` stands for. A command whose action nobody carries out is not offered.
+   * @param action - the action.
+   * @param run - does it; a rejection is shown to the user as it is worded.
+   * @returns the disposer.
+   */
+  onCommand(action: CommandAction, run: RunAction): () => void
   /**
    * Look for the agents again, as after installing one.
    * @returns once the Host looked; the found agents arrive through `agents`.

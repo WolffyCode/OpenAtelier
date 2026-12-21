@@ -3,8 +3,10 @@ import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { agentSource } from './agent-source.ts'
 import { Recall } from './catalog.ts'
+import { pickerCommands } from './commands.ts'
 import { dshSource } from './dsh-source.ts'
 import { ComposerSession } from './session.ts'
 import type { ComposerModel } from './types.ts'
@@ -24,6 +26,9 @@ export interface ComposerRegistry {
 export function createComposerRegistry(ctx: Context): ComposerRegistry {
   const sessions = new Map<SessionBinding, ComposerSession>()
   const recall = new Recall()
+  /** The composer last mounted for a conversation, where a command's list opens. */
+  const surfaces = new Map<SessionId, Surface>()
+  const stopCommands = pickerCommands(ctx.agentSessions, id => surfaces.get(id))
   let disposed = false
   return {
     open(binding, instance) {
@@ -36,12 +41,16 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
         binding.ctx.effect(() => () => {
           sessions.get(binding)?.dispose()
           sessions.delete(binding)
+          surfaces.delete(binding.sessionId)
         }, 'composer: release session')
       }
-      return new Surface(session, instance)
+      const surface = new Surface(session, instance)
+      surfaces.set(binding.sessionId, surface)
+      return surface
     },
     dispose() {
       disposed = true
+      stopCommands()
       for (const session of sessions.values()) session.dispose()
       sessions.clear()
     },

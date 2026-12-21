@@ -2,7 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
-import { agentCli, pickedChoice } from './agent-catalog.ts'
+import { agentChoiceOf, runningChoice, runningCli } from './agent-catalog.ts'
 import type { Source } from './session.ts'
 import { surroundingsOf } from './surroundings.ts'
 
@@ -14,23 +14,27 @@ import { surroundingsOf } from './surroundings.ts'
  */
 export function agentSource(ctx: Context, binding: SessionBinding): Source {
   const surroundings = surroundingsOf(ctx, binding)
-  const { agents, sessions } = ctx.agentSessions
+  const { sessionId } = binding
+  const { agents, sessions, states } = ctx.agentSessions
   return {
     read() {
-      const entry = sessions.getSnapshot().get(binding.sessionId)
-      const clis = agents.getSnapshot().filter(agent => agent.id === entry?.agentId)
-        .map(agent => agentCli(agent, ctx.agentSessions))
+      const entry = sessions.getSnapshot().get(sessionId)
+      const { config = [], usage } = states.getSnapshot().get(sessionId) ?? {}
+      const agent = agents.getSnapshot().find(candidate => candidate.id === entry?.agentId)
+      const clis = agent === undefined || entry === undefined ? [] : [runningCli(agent, entry, config, ctx.agentSessions)]
+      const pressure = usage?.size === undefined ? undefined : { projectedTokens: usage.used, contextWindow: usage.size }
       return {
-        ...surroundings.read(entry?.cwd), clis, current: entry === undefined ? null : pickedChoice(entry, clis[0]),
+        ...surroundings.read(entry?.cwd), clis, current: entry === undefined ? null : runningChoice(entry, config, clis[0]),
         error: null, loading: false, saving: false, canSwitch: false,
-        meter: { pressure: undefined, breakdown: undefined, usage: undefined, stats: undefined },
+        meter: { pressure, breakdown: undefined, usage: undefined, stats: undefined },
       }
     },
     subscribe(listener) {
-      const stops = [surroundings.subscribe(listener), agents.subscribe(listener), sessions.subscribe(listener)]
+      const stops = [surroundings.subscribe(listener), ...[agents, sessions, states].map(store => store.subscribe(listener))]
       return () => { for (const stop of stops) stop() }
     },
     refresh: () => ctx.agentSessions.refresh(),
+    configure: choice => ctx.agentSessions.configure(sessionId, agentChoiceOf(choice)),
     setDraft: surroundings.setDraft.bind(surroundings),
   }
 }

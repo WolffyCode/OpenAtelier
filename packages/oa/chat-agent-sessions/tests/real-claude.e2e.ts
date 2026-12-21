@@ -4,7 +4,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, it, onTestFailed, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import { relayEntry, useRelay } from '../../agent-claude/tests/support/glm-relay.ts'
 import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
 
@@ -30,7 +30,6 @@ it.skipIf(!entry)('chats with the real command: trust, approve, refuse, stop, re
       mkdirSync(shots, { recursive: true })
       await page.screenshot({ path: join(shots, `real-${name}.png`) })
     }
-    onTestFailed(() => shoot('failed'))
     await newChat(page)
     const card = page.locator(cards).last()
     const say = async (text: string) => {

@@ -155,6 +155,7 @@ export type Snapshot = {
   readonly chosen: Chosen | null
   readonly modes: readonly Mode[]
   readonly picker: Picker | null
+  readonly isModeMenuOpen: boolean
   /** Includes drafts. False locks all four segments and the mode menu. */
   readonly canConfigure: boolean
   readonly canCarry: boolean
@@ -184,6 +185,7 @@ export interface ComposerModel {
   subscribe(listener: () => void): () => void
   toggle(column: Column): void
   close(): void
+  showModes(isOpen: boolean): void
   back(): void
   search(query: string): void
   pick(column: Column, id: string, isSingle: boolean): void
