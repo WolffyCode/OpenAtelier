@@ -416,6 +416,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/chat-content-embedded` | no | Embedded DSH conversation content for the OpenAtelier conversation component |
 | `@openatelier/component-chat` | yes | OpenAtelier conversation component for canvas cards |
 | `@openatelier/component-chat-tree` | no | Project and conversation tree for OpenAtelier canvas tabs |
+| `@openatelier/component-terminal` | no | Interactive shell terminals for OpenAtelier canvas tabs, and the terminal service other plugins call |
 | `@openatelier/dsh-open-bridge` | no | OpenAtelier handler of DSH right-sidebar open requests |
 | `@openatelier/hosts` | no | OpenAtelier host list and host identity |
 | `@openatelier/notices` | no | OpenAtelier notices: one way to tell the user something, and the center, rolling line and edge dots drawn from it |

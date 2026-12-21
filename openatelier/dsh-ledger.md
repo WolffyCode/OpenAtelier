@@ -902,6 +902,8 @@
 | 0321-D1085 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上终端页签组件包 |
 | 0321-D1085 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记终端页签组件包：只在浏览器里画 shell，内容不进模型请求 |
 | 0321-D1085 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.terminal 写进不投影的服务表（文档归终端包 README）；目录归属终端的创建请求类型登记文档归属 |
+| 0321-D1086 | `docs/subsystems/workspace.md` | 由 gen-cordis-catalog 生成：终端控制器按目录归属的 6 个端点写进工作区子系统文档 |
+| 0321-D1086 | `docs/subsystems/workspace.zh.md` | 由 gen-cordis-catalog 生成：同上的中文页 |
 
 ## 定制
 
@@ -1636,6 +1638,12 @@
 | 0316-D824 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
 | 0316-D830 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成 ISessions.applyDetachedSessions 客户端接口目录 |
 | 0316-D832 | `pnpm-lock.yaml` | 树模型从工作区服务改用会话纯函数的运行时依赖锁 |
+| 0321-D1086 | `pnpm-lock.yaml` | 终端页签组件包的依赖锁 |
+| 0321-D1086 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：登记终端页签组件包 |
+| 0321-D1086 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：登记终端页签组件包 |
+| 0321-D1086 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：终端页签组件包的正文 TerminalTab |
+| 0321-D1086 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：终端控制器按目录归属的端点 |
+| 0321-D1086 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记终端页签组件包 |
 
 ## 迁走
 
