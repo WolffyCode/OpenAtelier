@@ -1204,6 +1204,12 @@
 | 0321-D1217 | `docs/subsystems/workspace.zh.md` | 写文件服务进工作区这一页 |
 | 0321-D1219 | `docs/subsystems/workspace.md` | 写文件服务的说明重新生成 |
 | 0321-D1219 | `docs/subsystems/workspace.zh.md` | 写文件服务的说明重新生成 |
+| 0321-D1221 | `packages/fs/fs-local/src/directory-watch.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
+| 0321-D1221 | `packages/fs/fs-local/src/directory.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
+| 0321-D1221 | `packages/fs/fs-local/src/index.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
+| 0321-D1221 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
+| 0321-D1221 | `packages/client/ui-sidebar-files/src/client/directory-node.ts` | 读名单期间新打开的文件夹，不按这份旧名单关掉 |
+| 0321-D1221 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 读名单期间新打开的文件夹，不按这份旧名单关掉 |
 
 ## 定制
 

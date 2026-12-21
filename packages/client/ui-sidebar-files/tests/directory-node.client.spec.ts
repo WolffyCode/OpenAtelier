@@ -310,3 +310,21 @@ describe('DirectoryNode', () => {
     await stream.released.promise
   })
 })
+
+it('keeps a child opened while a listing from before it was made is on its way', async () => {
+  const older = Promise.withResolvers<DirLevel>()
+  const load = vi.fn((path: string) => path === ROOT ? older.promise : Promise.resolve(EMPTY))
+  const lifetime = new AbortController()
+  const watch = async function* () { yield await Promise.resolve('ready' as const) }
+  const node = new DirectoryNode(ROOT, load, watch, vi.fn(), lifetime.signal)
+  node.open()
+  await vi.waitFor(() => { expect(load).toHaveBeenCalledOnce() })
+  const made = node.expand(SRC)
+  older.resolve(EMPTY)
+  await new Promise((resolve) => { setTimeout(resolve) })
+  expect(node.find(SRC)).toBe(made)
+  // The next listing has it or not, and is believed.
+  await node.refresh()
+  expect(node.find(SRC)).toBeUndefined()
+  await node.close()
+})
