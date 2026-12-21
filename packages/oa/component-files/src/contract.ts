@@ -1,0 +1,97 @@
+/**
+ * The file tree plugin's public contract: its kind, the values a caller meets, and the service `ctx.files`. Types and
+ * constants only, so any package can `import type` it.
+ * @module @openatelier/component-files/client/contract
+ */
+import type { CardId, ComponentId } from '@openatelier/canvas/client/contract'
+
+/** The file tree component kind. */
+export const FILES_KIND = 'openatelier.files'
+/** The literal type of {@link FILES_KIND}. */
+export type FilesKind = typeof FILES_KIND
+/** `<package>#<name>`: the key the body slot `canvas.component.body` dispatches on. */
+export const FILES_IMPLEMENTATION = '@openatelier/component-files#tree'
+/** The service name of {@link FilesService}. */
+export const FILES_SERVICE = 'files'
+
+/** What a file tree tab keeps, as the canvas records it. */
+export interface FilesTabState {
+  /** The directory's absolute path on the computer the application runs on; absent until one is chosen. */
+  readonly directory?: string
+}
+
+/** A file tree tab as it is now. */
+export interface FilesSnapshot {
+  readonly tabId: ComponentId
+  /** The absolute path of the directory it shows; undefined until one is chosen. */
+  readonly directory: string | undefined
+}
+
+/** Options of {@link FilesService.open}. */
+export interface OpenFilesOptions {
+  /** The absolute path of the directory to show; without it the tab opens empty and asks for one. */
+  readonly directory?: string
+  /** The open card, on the canvas shown, that takes the tab; without it a new card opens beside the focused one. */
+  readonly cardId?: CardId
+}
+
+/** What {@link FilesService.open} came to. */
+export type OpenFilesResult =
+  | { readonly status: 'opened'; readonly tabId: ComponentId; readonly cardId: CardId }
+  | {
+    readonly status: 'rejected'
+    /**
+     * `relative-directory`: `directory` is not absolute. `no-card`: `cardId` names no open card of the canvas shown, or
+     * the canvas takes none now.
+     */
+    readonly reason: 'relative-directory' | 'no-card'
+  }
+
+/** What {@link FilesService.setDirectory} came to. */
+export type SetDirectoryResult =
+  | { readonly status: 'changed' }
+  | {
+    readonly status: 'rejected'
+    /**
+     * `relative-directory`: the path is not absolute. `no-tab`: no file tree tab of that id is on the canvas shown.
+     * `not-saved`: the change could not be recorded, and the tab stays where it was.
+     */
+    readonly reason: 'relative-directory' | 'no-tab' | 'not-saved'
+  }
+
+/** `ctx.files`: the file trees on the canvas. */
+export interface FilesService {
+  /**
+   * Open a file tree in a new tab. Whether the directory is there is not asked first: a tree that cannot be listed says so.
+   * @param options - the directory and the card.
+   * @returns the tab and its card, or why nothing opened.
+   */
+  open(options?: OpenFilesOptions): Promise<OpenFilesResult>
+  /**
+   * Show another directory in a tab, whether or not its card is in sight.
+   * @param tabId - the tab.
+   * @param directory - the directory's absolute path.
+   * @returns that it changed, or why not.
+   */
+  setDirectory(tabId: ComponentId, directory: string): Promise<SetDirectoryResult>
+  /**
+   * A file tree tab as it is now.
+   * @param tabId - the tab.
+   * @returns its snapshot; undefined while no file tree tab of that id is on the canvas shown.
+   */
+  getSnapshot(tabId: ComponentId): FilesSnapshot | undefined
+  /**
+   * Hear of each change of a tab's snapshot, its coming and its going included.
+   * @param tabId - the tab; one that is not there yet counts once it comes.
+   * @param listener - called after each change.
+   * @returns the release.
+   */
+  subscribe(tabId: ComponentId, listener: () => void): () => void
+}
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** The file trees on the canvas, provided by `@openatelier/component-files`. */
+    files: FilesService
+  }
+}

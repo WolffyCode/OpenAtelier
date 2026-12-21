@@ -1,7 +1,6 @@
 /** Image metadata, keyed slot, dictionary, and disposal registration. */
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import { DocumentPreviewRegistry } from '../src/client/document/registry.ts'
 import { ImageBody } from '../src/client/image/ImageBody.tsx'
@@ -40,7 +39,7 @@ describe('image registration', () => {
       key: string
       locale: string
       store: ZoomStore
-      inject: (sessionId: SessionId, actions: ReturnType<ZoomStore['create']>['actions']) => ImageBodyInjected
+      inject: (actions: ReturnType<ZoomStore['create']>['actions']) => ImageBodyInjected
     }
     const entries: Options[] = []
     const register = vi.fn((options: Options, body: unknown) => {
@@ -73,7 +72,7 @@ describe('image registration', () => {
     expect(entries[0]?.store).toBeDefined()
     expect(typeof entries[0]?.inject).toBe('function')
     const instance = entries[0]!.store.create()
-    const face = entries[0]!.inject('image-session' as SessionId, instance.actions)
+    const face = entries[0]!.inject(instance.actions)
     const controller = new AbortController()
     face.retainTab('image-tab' as TabId, controller.signal)
     instance.actions.zoom('image-tab' as TabId, { kind: 'fixed', scale: 1.5 })

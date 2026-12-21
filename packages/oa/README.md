@@ -37,6 +37,8 @@ The OpenAtelier desktop build uses private packages for application identity, br
 | [`component-chat`](component-chat/README.md) | Registers the conversation component kind. |
 | [`chat-tree-model`](chat-tree-model/README.md) | Owns conversation relationships and per-tab directory state. |
 | [`component-chat-tree`](component-chat-tree/README.md) | Connects canvas tabs to `chat-tree-model` through `adapter/` and renders the conversation tree in `view/`. |
+| [`component-editor`](component-editor/README.md) | Registers the file component kind, which no grid offers, and provides `ctx.editor`. |
+| [`component-files`](component-files/README.md) | Registers the file tree component kind and provides `ctx.files`. |
 | [`component-terminal`](component-terminal/README.md) | Registers the terminal component kind and provides `ctx.terminal`. |
 | [`chat-composer-model`](chat-composer-model/README.md) | Provides the model picker, workspace choices and keyboard hints for embedded chats. |
 | [`chat-content-embedded`](chat-content-embedded/README.md) | Renders DSH conversation content; converts Session ids. |

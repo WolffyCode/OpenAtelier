@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Datei",
+    "description": "Zeigt Dateien dieses Computers in Tabs der Leinwand und stellt den Dienst ctx.editor bereit."
+  }
+}

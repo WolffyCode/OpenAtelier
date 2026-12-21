@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 /**
  * What the body draws from its pages and the file's metadata, and what it does
  * with a navigation: load until the asked line is held, jump to it once, then
@@ -17,6 +16,7 @@ import type { FileNavigatorInput } from '@deepseek-ai/dsh-client-ui-sidebar-file
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { TextPreview } from '../src/client/TextPreview.tsx'
+import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { TextPreviewProps } from '../src/client/TextPreview.tsx'
 import { CodeBody } from '../src/client/code/CodeBody.tsx'
 import { SourceBody } from '../src/client/source/SourceBody.tsx'
@@ -823,28 +823,34 @@ describe('TextPreview — header controls', () => {
 })
 
 
-it('opens a path menu with the preview pane and requested line', async () => {
+it('binds the path menu it is given to the shown path and requested line, in every state', async () => {
   const h = harness({ 1: page(1, ['first'], true) })
-  const openFileMenu = vi.fn()
-  const view = render(<TextPreview {...h.props({ revision: 1, params: { line: 1 } })} useContextMenu={contextMenuHook(openFileMenu)} />)
+  const pathTrigger = vi.fn(() => ({ 'data-path-menu': '' }) as ContextMenuTriggerProps)
+  const withMenu = (props: TextPreviewProps): TextPreviewProps => ({ ...props, sidebar: { ...props.sidebar!, pathTrigger } })
+  const view = render(<TextPreview {...withMenu(h.props({ revision: 1, params: { line: 1 } }))} />)
   await settle()
-  fireEvent.contextMenu(view.container.querySelector('[data-textpreview-path]')!, { clientX: 33, clientY: 44 })
-  expect(openFileMenu).toHaveBeenCalledWith({ kind: 'file', value: { sessionId: SESSION, path: ABSOLUTE_PATH, line: 1, paneId: 'pane-1' } }, { x: 33, y: 44 })
-  const p = h.props()
+  expect(view.container.querySelector('[data-textpreview-path]')?.hasAttribute('data-path-menu')).toBe(true)
+  expect(pathTrigger).toHaveBeenLastCalledWith(ABSOLUTE_PATH, 1)
+  const p = withMenu(h.props())
   const info = p.useTabInfo()
-  view.rerender(<TextPreview {...p} useContextMenu={contextMenuHook(openFileMenu)} useDocumentPreviews={selector => selector([])}
+  view.rerender(<TextPreview {...p} useDocumentPreviews={selector => selector([])}
     useTabInfo={() => ({ ...info, tab: { ...info.tab, contentId: 'dsh-resource://file/session/s/archive.zip',
       navigation: { address: 'dsh-resource://file/session/s/archive.zip', revision: 2, params: undefined } } })} />)
-  fireEvent.contextMenu(view.container.querySelector('[data-textpreview-path]')!, { clientX: 55, clientY: 66 })
-  expect(openFileMenu).toHaveBeenLastCalledWith({ kind: 'file', value: { sessionId: SESSION, path: ABSOLUTE_PATH, paneId: 'pane-1' } }, { x: 55, y: 66 })
-  view.rerender(<TextPreview {...h.props({ revision: 3, params: { line: 42 } })}
-    useContextMenu={contextMenuHook(openFileMenu)} useDocumentPreviews={selector => selector([])}
-    useTabInfo={() => ({ ...info, tab: { ...info.tab, contentId: 'dsh-resource://file/session/s/archive.zip',
-      navigation: { address: 'dsh-resource://file/session/s/archive.zip', revision: 3, params: { line: 42 } } } })} />)
-  fireEvent.keyDown(view.container.querySelector('[data-textpreview-path]')!, { key: 'F10', shiftKey: true })
-  expect(openFileMenu).toHaveBeenLastCalledWith({ kind: 'file', value: {
-    sessionId: SESSION, path: ABSOLUTE_PATH, line: 42, paneId: 'pane-1',
-  } }, { x: 0, y: 0 })
+  expect(pathTrigger).toHaveBeenLastCalledWith(ABSOLUTE_PATH, undefined)
+  expect(view.container.querySelector('[data-textpreview-path]')?.hasAttribute('data-path-menu')).toBe(true)
+})
+
+it('stands by itself without the Sidebar: no navigator, no path menu, and a directory keeps its failure line', async () => {
+  const h = harness({ 1: failure('workspace-file/not-regular-file', { path: PATH, kind: 'directory' }) })
+  const { sidebar: _sidebar, ...props } = h.props()
+  const view = render(<TextPreview {...props} />)
+  await settle()
+  expect(view.container.querySelector('[data-navigator-factory]')).toBeNull()
+  expect(view.container.querySelector('[data-textpreview-path]')?.textContent).toContain('notes.md')
+  expect(view.container.querySelector('[data-textpreview-failed]')?.getAttribute('data-textpreview-failed'))
+    .toBe('workspace-file/not-regular-file')
+  expect(h.tabActions.openTab).not.toHaveBeenCalled()
+  expect(h.tabActions.close).not.toHaveBeenCalled()
 })
 
 describe('TextPreview — reading position across reloads', () => {
@@ -941,8 +947,8 @@ describe('TextPreview — workspace navigator Factories', () => {
     const none: TextPreviewProps['useDocumentPreviews'] = select => select([])
     const view = render(<TextPreview {...props} renderFactorySlot={renderFactorySlot} useDocumentPreviews={none} />)
     expect(renderFactorySlot.mock.calls).toEqual([
-      ['sidebar.files.navigator.toggle', { useTabInfo: props.useTabInfo }],
-      ['sidebar.files.navigator', { useTabInfo: props.useTabInfo, page: false, onOpen: expect.any(Function) as FileNavigatorInput['onOpen'] }],
+      ['sidebar.files.navigator.toggle', { useTabInfo: props.sidebar?.useTabInfo }],
+      ['sidebar.files.navigator', { useTabInfo: props.sidebar?.useTabInfo, page: false, onOpen: expect.any(Function) as FileNavigatorInput['onOpen'] }],
     ])
     expect(view.container.querySelector('[data-textpreview-state="loading"]')).not.toBeNull()
     expect(seats(view.container)).toEqual({
@@ -984,7 +990,7 @@ describe('TextPreview — workspace navigator Factories', () => {
       if (name === 'sidebar.files.navigator') open = (input as FileNavigatorInput).onOpen
       return null
     }
-    render(<TextPreview {...props} useTabInfo={useTabInfo} renderFactorySlot={renderFactorySlot} />)
+    render(<TextPreview {...props} sidebar={{ ...props.sidebar!, useTabInfo }} renderFactorySlot={renderFactorySlot} />)
     await settle()
     expect(open).toBeTypeOf('function')
     open!('dsh-resource://file/session/s-1/b.txt')

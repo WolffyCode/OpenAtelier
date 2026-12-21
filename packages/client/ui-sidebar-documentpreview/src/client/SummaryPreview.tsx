@@ -7,7 +7,9 @@ import markdown from './markdown/MarkdownBody.module.css'
 /** @param props - current tab navigation and Markdown labels.
  * @returns the summary or its expired state after a page reload.
  */
-export function SummaryPreview({ useTabInfo, t }: PropsRuntime<'sidebar.right.pane.tab'> & PropsLocale<'documentMarkdown'>) {
+export function SummaryPreview(
+  { useTabInfo, t }: Pick<PropsRuntime<'sidebar.right.pane.tab'>, 'useTabInfo'> & PropsLocale<'documentMarkdown'>,
+) {
   const params = useTabInfo().tab.navigation.params
   const text = params && 'summaryMarkdown' in params ? params.summaryMarkdown : undefined
   return <section className={css.body} aria-label={t('summary.title')} data-compaction-preview>

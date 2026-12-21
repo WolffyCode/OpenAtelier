@@ -6,12 +6,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import { directoryPlace, expandHomeDirectory } from '@deepseek-ai/dsh-session/directory-place'
 import type { SandboxExecutionPolicy } from '@deepseek-ai/dsh-sandbox'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { Remote, RemoteError, TypertRemoteService, type RemoteStream } from '@deepseek-ai/dsh-typert-protocol'
 import { AgentTerminalHandle, type AgentTerminal, type AgentTerminalRequest } from './agent.ts'
-import { directoryPlace, HOME_DIRECTORY } from './place.ts'
 import { discoverShells, findShell, resolveShell } from './shells.ts'
 import { BrowserTerminal } from './terminal.ts'
 import { TerminalRetention } from './retention.ts'
@@ -587,7 +587,7 @@ export class TerminalController extends TypertRemoteService {
    * @throws RemoteError `terminal/invalid-directory` for anything else.
    */
   private resolveDirectory(directory: string): string {
-    const resolved = directory === HOME_DIRECTORY ? homedir() : directory
+    const resolved = expandHomeDirectory(directory, homedir())
     if (!isAbsolute(resolved)) throw new RemoteError('terminal/invalid-directory', 'Terminal directory must be absolute', { directory })
     return resolved
   }

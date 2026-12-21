@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-在预览文件的同时浏览 Session 的工作区目录树。每个分栏保留一棵树，分栏内的每个文件 tab 都显示它，并保留其宽度、展开状态与滚动位置，标出当前文件。搜索栏经 Host 搜索整个工作区。预览旁的目录树在该预览的位置打开文件；`files` 页则在右侧 Sidebar 默认落位的新 tab 中打开文件。根目录与已展开目录通过直接子项监听或重新读取刷新。`files` 页从引导页进入，不认领资源地址。
+在预览文件的同时浏览 Session 的工作区目录树。每个分栏保留一棵树，分栏内的每个文件 tab 都显示它，并保留其宽度、展开状态与滚动位置，标出当前文件。搜索栏搜索整个工作区。预览旁的目录树在该预览的位置打开文件；`files` 页则在新 tab 中打开文件。根目录与已展开目录通过直接子项监听或重新读取刷新。`files` 页从引导页进入，不认领资源地址。Factory `files.browser` 在 Sidebar 之外用同样的树显示任意目录。
 
 ## 目录
 
@@ -18,6 +18,7 @@ kind: "package-reference"
 - [树](#the-tree)
 - [搜索](#search)
 - [复用目录树 Factory](#tree-factory)
+- [浏览不属于会话的目录](#browser-factory)
 - [模型体验](#model-experience)
 - [已知限制与暂缓事项](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -35,6 +36,10 @@ kind: "package-reference"
 - **导航栏**：Session 作用域的 Component Factory `sidebar.files.navigator`。文件页正文和 [`ui-sidebar-documentpreview`](../ui-sidebar-documentpreview/README.zh.md) 直接渲染它，显示在每个预览旁，无论停靠还是浮动。它绘制[搜索栏](#search)、目录树及其调整宽度的边缘，没有自己的标题行：预览旁只有预览自己的标题行，目录树的重新读取与目录操作留在 `files` 页上。
 - **开关**：Session 作用域的 Factory `sidebar.files.navigator.toggle`，在预览头部末端直接渲染，传入 `useTabInfo`。文件夹图形使用 16px，在共用的 28px 热区内补足横向轮廓的视觉尺寸，与相邻工具栏图标保持平衡。两个 Factory 共用文件页的 store handle 和 inject face，每个分栏保留一份开关状态；文件页正文没有导航栏开关。
 - **标签页标题**：以该 id 为键的 `sidebar.right.pane.tab.title` slot：类型标签前的一枚 16px 共享 `FileTypeIcon` 文件夹图标。树本身的行不画这枚图标。
+
+- **浏览器**：root 作用域的 Factory `files.browser`；见[浏览不属于会话的目录](#browser-factory)。
+
+把本条目的 `sidebar` 设为 `false`，就不注册类型、命令、文件页、导航栏和开关，只留 `sidebar.files.tree` 与 `files.browser`；浏览器端在启用时读取一次。
 
 [注册入口](src/client/index.ts) 在共享 [files face](src/client/face.ts) 与[分栏 store](src/client/store.ts) 上组装文件页、导航栏、开关和目录树 Factory。
 
@@ -98,6 +103,15 @@ kind: "package-reference"
 
 局部 `accessory` slot 使用 root 作用域，owner props 为 `{ entry: TreeEntry }`；其组件还可使用派生的 `FactoryLocalComponentPropsOf<'sidebar.files.tree', 'accessory'>` 席位。它只收到 `entry` 和 Factory 自己的席位，拿不到调用方的 store 或 inject face。传入模块级组件以保持身份稳定。附件位于主按钮旁，不在其操作或禁用范围内。默认组件不渲染内容。附件包装容器始终存在于 DOM 中；未提供 slot 或其组件返回空内容时，CSS 将其隐藏且不占用行空间。
 
+<a id="browser-factory"></a>
+## 浏览不属于会话的目录
+
+`renderFactorySlot('files.browser', { id, signal, directory, current?, onOpen?, header })` 在不属于任何会话的画面上显示一个目录的树，搜索、监听和设置都带着。Host 按 `@deepseek-ai/dsh-session/directory-place` 的 `directoryPlace(directory)` 键解析这样的目录，只有所有者能用；分享会话的查看者会被拒绝。
+
+`id` 在所有画这个 Factory 的地方中标明是哪棵树。树保留的东西（列表、展开、滚动、搜索）按这个 id 找回，`signal` 结束时清掉。同一个 id 换了 `directory`，树从头开始。`current` 在文件已列出时标出它那一行，不会为了找它去展开文件夹。`onOpen(path)` 收到被点文件的绝对路径；不给时，文件像没有查看器时那样置灰。`header({ isOpen, toggle })` 画树上方的内容，显示搜索栏的控件由调用方放在那里。各行没有右键菜单。
+
+容器可以用 `--files-row-height`、`--files-row-radius`、`--files-row-gap`、`--files-row-hover`、`--files-row-current` 和 `--files-row-icon` 给各行定自己的尺寸和底色。
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -116,7 +130,7 @@ kind: "package-reference"
 - **含 `/` 的查询不会跨名称高亮。**每个名称单独高亮，因此跨越 `/` 的查询不会在任何行上标出。
 - **含通配符的名称无法排除。**规则不能包含 `* ? [ ] { } !`，因此无法写出 Next.js `app/[slug]` 这类字面路径。
 - **偏好不会同步到其他浏览器标签页。**每个标签页只在插件加载时读取一次浏览器存储，并把所有根的偏好作为一个整体写回，因此一个标签页写入时，会覆盖其他标签页在它加载之后对任何工作区偏好所做的修改，直到它重新加载。
-- **只有一个根。**树以会话工作区根为根；没有办法浏览到它之上，而 Host 拒绝既不解析到工作区根内、也不是由工作区根逐级向下到达的目录。工作区内解析到工作区外的目录链接与普通目录一样展开；搜索不跟随链接，因此搜不到这类链接之下的条目。文件树不标记链接成环：指回自身某个祖先的链接在每一层都会再次展开，直到 Host 对更深一层的列举失败。
+- **只有一个根。**会话的树以会话工作区根为根；没有办法浏览到它之上，而 Host 拒绝既不解析到工作区根内、也不是由工作区根逐级向下到达的目录。工作区内解析到工作区外的目录链接与普通目录一样展开；搜索不跟随链接，因此搜不到这类链接之下的条目。文件树不标记链接成环：指回自身某个祖先的链接在每一层都会再次展开，直到 Host 对更深一层的列举失败。
 
 <a id="dev-note"></a>
 ### 开发备注

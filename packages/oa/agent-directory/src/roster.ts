@@ -6,7 +6,9 @@ import type { AgentReport } from '@openatelier/agent-contracts/host'
 export interface AgentConfig {
   /** The id its provider registers. */
   id: string
+  /** Name shown to the user. */
   label: string
+  /** Icon name of the interface's icon set. */
   icon?: string
   /** Whether it is offered. Sessions of an agent turned off stay readable. */
   enabled: boolean

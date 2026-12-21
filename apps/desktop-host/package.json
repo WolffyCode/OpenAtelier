@@ -28,6 +28,8 @@
     "@openatelier/component-browser": "workspace:*",
     "@openatelier/component-chat": "workspace:*",
     "@openatelier/component-chat-tree": "workspace:*",
+    "@openatelier/component-editor": "workspace:*",
+    "@openatelier/component-files": "workspace:*",
     "@openatelier/component-terminal": "workspace:*",
     "@openatelier/dsh-open-bridge": "workspace:*",
     "@openatelier/hosts": "workspace:*",

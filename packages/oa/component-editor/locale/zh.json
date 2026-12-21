@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "文件",
+    "description": "在画布页签里查看本机文件，并提供 ctx.editor 服务。"
+  }
+}

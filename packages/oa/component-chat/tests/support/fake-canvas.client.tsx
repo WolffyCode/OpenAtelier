@@ -261,6 +261,12 @@ export class FakeCanvas implements CanvasService {
     return { status: 'revealed', cardId: item.cardId, componentId: item.id }
   }
 
+  async setState(id: ComponentId, state: unknown) {
+    await Promise.resolve()
+    this.components.set(this.components.getSnapshot().map(item => item.id === id ? { ...item, state } : item))
+    return { status: 'written' } as const
+  }
+
   async close(id: CardId | ComponentId) {
     for (const [card, request] of this.pending) {
       if (card === id) request.abort()

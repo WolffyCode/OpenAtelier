@@ -12,7 +12,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import { TERMINAL_KIND, type TerminalId, type TerminalState } from '../contract.ts'
 import type { TerminalTabs } from '../tabs.ts'
 import css from './terminal.module.css'
-import { useObserved } from './useObserved.ts'
+import { useObserved } from '@openatelier/canvas/client/use-observed'
 
 /** The terminal screen is a separate chunk: xterm.js and FitAddon stay out of what every window loads first. */
 const TerminalScreen = lazy(async () => ({ default: (await import('./TerminalScreen.tsx')).TerminalScreen }))

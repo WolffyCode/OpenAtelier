@@ -112,7 +112,7 @@ function setup(fileName?: string, native?: (owner: NativeOwner) => ReactNode) {
   function useOffice<T>(selector: (state: OfficeState) => T): T {
     return selector(useSyncExternalStore(subscribe, snapshot))
   }
-  const injected = officeFace(read, error => error.message)(SESSION, office.actions)
+  const injected = officeFace(read, error => error.message)(office.actions)
   let request: Extract<DocumentContent, { kind: 'renderer' }> | undefined
   const slots: TextPreviewProps['renderSlot'] = (key: string, input: unknown, options?: { hookContext?: unknown }) => {
     if (key === 'sidebar.right.tab.document.action') {
@@ -308,7 +308,7 @@ it('isolates a replacement implementation with the same renderer-owned loading m
 it('starts no conversion or store write for an already closed request', () => {
   const read = vi.fn<ReadOfficeDocument>()
   const store = createOfficeStore().create()
-  const face = officeFace(read, error => error.message)(SESSION, store.actions)
+  const face = officeFace(read, error => error.message)(store.actions)
   const controller = new AbortController()
   controller.abort()
   const loaded = vi.fn()

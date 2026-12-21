@@ -37,11 +37,14 @@ function expectEqual(problems: Problems, actual: unknown, expected: unknown, mes
  * merged again: the reference must be reviewed and independent of the lock being checked, or it would check itself.
  */
 export const resolutionBaseline = {
-  alpha: '3d9c3449c07dc7f304887a84a8c26826b5a70b1c',
+  alpha: 'cab0bf14bc561bf1cea08dc18aa6c6a95093d20e',
   reviewed: '2cc4f6581bc2f0a4434722f96b64c9793c6bb637',
 }
 
-const componentPackages = ['canvas', 'chat-content-embedded', 'component-browser', 'component-chat-tree', 'component-terminal']
+const componentPackages = [
+  'canvas', 'chat-content-embedded', 'component-browser', 'component-chat-tree', 'component-editor', 'component-files',
+  'component-terminal',
+]
 /** Packages whose component tests load vite-tsconfig-paths. */
 const typescriptPeers = new Set(componentPackages.map(name => 'packages/oa/' + name))
 const contracts = 'packages/oa/agent-contracts'

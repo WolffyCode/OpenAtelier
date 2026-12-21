@@ -6,7 +6,6 @@ import type { DocumentPreviewDefinition } from '../document/registry.ts'
 import type { PdfBodyInjected } from './pdf.tsx'
 import { LazyPdfBody } from './LazyPdfBody.tsx'
 import type { BoundActions } from '@deepseek-ai/dsh-client-store'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { createPdfStore, type PdfStore } from './store.ts'
 import { ZoomViewport, zoomSurfaceClass } from '../zoom/ZoomViewport.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
@@ -41,13 +40,13 @@ export function apply(ctx: Context): void {
  */
 export function pdfBodyRegistration(ctx: Context): {
   store: PdfStore
-  inject: (sessionId: SessionId, actions: BoundActions<PdfStore>) => PdfBodyInjected
+  inject: (actions: BoundActions<PdfStore>) => PdfBodyInjected
 } {
   const store = createPdfStore()
   const retainTab = retainDocumentTabs(ctx)
   return {
     store,
-    inject: (_sessionId, actions): PdfBodyInjected => ({
+    inject: (actions): PdfBodyInjected => ({
       retainTab: (tabId, signal) => { retainTab(tabId, signal, actions.forget) },
       ZoomViewport,
       zoomSurfaceClass,

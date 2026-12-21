@@ -12,7 +12,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
-import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type {
   CanvasComponentInfo, CardId, ComponentId, ComponentWriteResult, FocusRequest,

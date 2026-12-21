@@ -69,7 +69,7 @@ async function harness(config: Partial<OfficeLimits> = {}, missing?: 'remote' | 
   const stat = vi.fn<ClientRemote['workspaceFiles']['stat']>().mockResolvedValue({ ok: true, value: source })
   const readBytes = vi.fn<ClientRemote['workspaceFiles']['readBytes']>().mockResolvedValue({ ok: true, value: { ...source, data: pdf.subarray(0, 1), eof: false } })
   const removeNotice = vi.fn()
-  const recorded: { options: { name: string; store: OfficeStore; inject: (id: SessionId, actions: ReturnType<OfficeStore['create']>['actions']) => OfficeBodyInjected }; component: unknown }[] = []
+  const recorded: { options: { name: string; store: OfficeStore; inject: (actions: ReturnType<OfficeStore['create']>['actions']) => OfficeBodyInjected }; component: unknown }[] = []
   const register = vi.fn((options: typeof recorded[number]['options'], component: unknown) => { recorded.push({ options, component }); return removeNotice })
   ctx.provide('documentPreviews', registry)
   ctx.provide('slots', { inject: (_name: string, effect: () => () => void) => effect(), register } as never)
@@ -85,7 +85,7 @@ async function harness(config: Partial<OfficeLimits> = {}, missing?: 'remote' | 
   await fiber.await()
   const entry = recorded.find(entry => entry.component === OfficeBody)!.options
   const instance = entry.store.create()
-  const injected = entry.inject(file.sessionId, instance.actions)
+  const injected = entry.inject(instance.actions)
   const [read, describeFailure] = vi.mocked(officeFace).mock.calls.at(-1)!
   return { ctx, registry, instance, injected, describeFailure, recorded, locale, removeLocale, render, rendererGeneration,
     stat, readBytes, register, removeNotice,

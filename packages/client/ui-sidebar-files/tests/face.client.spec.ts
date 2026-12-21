@@ -30,7 +30,10 @@ function mount() {
   const script = scriptedList()
   /** The tabs the face placed itself beside, with each placement's release. */
   const placed: { readonly tabId: TabId; readonly face: FilesInjected; readonly release: Mock<() => void> }[] = []
-  const face = filesFace(script.list, script.watch, CAN_OPEN, () => ({ getSnapshot: () => ({ address: '', params: undefined, revision: 0 }), subscribe: () => () => {} }), scriptedSearch().search, memoryBook())(SESSION, instance, (tabId, bound) => {
+  const face = filesFace(script.list, script.watch, CAN_OPEN, scriptedSearch().search, memoryBook())({
+    keyOf: () => SESSION,
+    navigationOf: () => ({ getSnapshot: () => ({ address: '', params: undefined, revision: 0 }), subscribe: () => () => {} }),
+  }, instance, (tabId, bound) => {
     const release = vi.fn<() => void>()
     placed.push({ tabId, face: bound, release })
     return release

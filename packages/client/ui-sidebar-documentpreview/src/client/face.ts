@@ -3,9 +3,9 @@
  *
  * The component never awaits anything. It asks for a page and this face performs
  * the read and writes the outcome through the store's own actions — the
- * Slot-standard `inject` form, so the write set stays the store's. The session
- * the read runs under comes from the file's address, not from the slot's
- * session: the address is the read's whole authority.
+ * Slot-standard `inject` form, so the write set stays the store's. The owner
+ * the read runs under, a Session or a directory, comes from the file's address:
+ * the address is the read's whole authority.
  *
  * A tab's pages are one file version walked from the first line. Dropping them
  * — a reload, or a page of a newer version arriving past the first line, which
@@ -18,7 +18,6 @@
  */
 import type { BoundActions } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ReadDocumentBytes, ReadWorkspaceFilePage, SessionFile } from './rpc.ts'
 import type { TextStore } from './store.ts'
 import type { DocumentLoadMode } from './document/registry.ts'
@@ -103,14 +102,14 @@ interface TabReads {
  * @param read - the bound `workspaceFiles.read` call.
  * @param readAll - complete-byte workspace Remote read.
  * @param resources - shared metadata sources for the document and its dependencies.
- * @returns the Slot `inject` factory: bound actions in, face out. The slot's session id is unused because the address carries its own.
+ * @returns the Slot `inject` factory: bound actions in, face out. The address names the owner of every read.
  */
 export function textFace(
   read: ReadWorkspaceFilePage,
   readAll: ReadDocumentBytes,
   resources: Resources,
-): (sessionId: SessionId, actions: BoundActions<TextStore>) => TextInjected {
-  return (_sessionId: SessionId, actions: BoundActions<TextStore>): TextInjected => {
+): (actions: BoundActions<TextStore>) => TextInjected {
+  return (actions: BoundActions<TextStore>): TextInjected => {
     const tabs = new Map<TabId, TabReads>()
     // Reached with a live signal only: the record's end forgets the tab's
     // bucket and this bookkeeping in one listener, however often its body mounts.

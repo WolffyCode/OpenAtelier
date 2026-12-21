@@ -23,6 +23,8 @@ import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/c
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import { filesFace } from '../src/client/face.ts'
 import type { FilesInjected } from '../src/client/face.ts'
+import { FileBrowser } from '../src/client/FileBrowser.tsx'
+import type { FileBrowserInput } from '../src/client/FileBrowser.tsx'
 import { FileNavigator } from '../src/client/FileNavigator.tsx'
 import { FilesBody } from '../src/client/FilesBody.tsx'
 import type { FilesBodyProps } from '../src/client/FilesBody.tsx'
@@ -128,7 +130,8 @@ function harness(placement: Placement, controller: AbortController, book: Worksp
   // The owner's count of drawings that placed the face beside each tab.
   const placed = new Map<TabId, number>()
   const navigation = createSnapshotStore({ address: placement.contentId, params: placement.params, revision: 0 })
-  const face = filesFace(script.list, script.watch, canOpen, () => navigation, search, book)(SESSION, instance, (tabId) => {
+  const owner = { keyOf: () => SESSION, navigationOf: () => navigation }
+  const face = filesFace(script.list, script.watch, canOpen, search, book)(owner, instance, (tabId) => {
     placed.set(tabId, (placed.get(tabId) ?? 0) + 1)
     return () => { placed.set(tabId, placed.get(tabId)! - 1) }
   })
@@ -363,4 +366,20 @@ export function mountNavigator(
       </div>
     </>
   ), true, book)
+}
+
+/**
+ * Mount the tree of a directory outside any Session, whose input a spec changes and rerenders.
+ * @param input - what the owner hands the Factory; the tab's id and lifetime are the mount's.
+ * @returns the mounted hands and the input the next render reads.
+ */
+export function mountBrowser(input: Omit<FileBrowserInput, 'id' | 'signal'>) {
+  const given = { ...input }
+  const lifetime = new AbortController()
+  onTestFinished(() => { lifetime.abort() })
+  const mounted = mount({ contentId: '', cwd: null }, (shared) => {
+    const { useTabInfo: _tab, onOpen: _open, sessionId: _session, ...kit } = factoryProps(shared)
+    return <FileBrowser {...kit} {...given} id={PANE} signal={lifetime.signal} />
+  })
+  return { ...mounted, given, lifetime }
 }

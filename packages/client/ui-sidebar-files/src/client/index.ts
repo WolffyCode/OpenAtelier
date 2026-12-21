@@ -1,7 +1,9 @@
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /**
- * Browser half: register `files` as a right-Sidebar tab type, and the
- * workspace navigator beside every file preview. The navigator, the page body,
+ * Browser half: register `files` as a right-Sidebar tab type, the workspace
+ * navigator beside every file preview, and `files.browser`, the tree of any
+ * directory for a surface outside the Sidebar; the `sidebar` setting leaves
+ * the first two out. The navigator, the page body,
  * and the toggle share one store and one face per store instance. The package
  * README lists the registrations. Search lives in `search-workspace.ts`, which
  * binds the Host's workspace search, `search-rules.ts`, `search-tree.ts`,
@@ -13,12 +15,18 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { SyncedConfig } from '@deepseek-ai/dsh-client-config/types'
+import type { SidebarRightTabNavigation } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createSnapshotStore, type BoundActions } from '@deepseek-ai/dsh-client-store'
+import { directoryPlace } from '@deepseek-ai/dsh-session/directory-place'
+import type { SidebarFilesConfig } from '../types.ts'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { FILES_ID, FILES_KIND, filesDefinition } from './definition.tsx'
 import { canOpenOf, createList, createWatch, filesFace, type FilesInjected } from './face.ts'
 import { createSearch } from './search-workspace.ts'
+import { FileBrowser } from './FileBrowser.tsx'
 import { FileTree } from './FileTree.tsx'
 import { FileNavigator } from './FileNavigator.tsx'
 import { FilesBody } from './FilesBody.tsx'
@@ -37,6 +45,7 @@ export type { ExclusionRule, WorkspaceSearchPreferences } from './search-rules.t
 export type { FilesBodyProps } from './FilesBody.tsx'
 // Also keeps the Factory declaration in this entry's emitted types, which an `import type {}` would not.
 export type { TreeEntry, TreeEntryMeta, TreeEntryKind, TreeDirectoryState, FileTreeInput } from './FileTree.tsx'
+export type { FileBrowserInput, FileBrowserSearch } from './FileBrowser.tsx'
 export type { FileNavigatorInput } from './FileNavigator.tsx'
 export type { NavigatorToggleInput } from './NavigatorToggle.tsx'
 
@@ -78,17 +87,63 @@ const NS = 'sidebarFiles'
 export const inject = ['slots', 'locale', 'sidebarRightTabs', 'sidebarRight', 'remote', 'remote.workspaceFiles']
 
 /**
- * Client plugin body: register the type, its shortcut, its dictionaries, the
- * navigator and toggle Factories, the page body, and its
- * chip title.
+ * Client plugin body: register the dictionaries, the tree and browser
+ * Factories, and, unless the entry leaves the Sidebar out, its tab type with
+ * the shortcut, the navigator and toggle Factories, the page body, and the chip title.
  * @param ctx - client root context carrying the registry, the slots, and the Remote face.
+ * @param config - whether the Sidebar browses files, read once here; an absent value uses the schema default.
  */
-export function apply(ctx: ClientContext): void {
-  const t = ctx.locale.bind(NS)
-  const handle = createFilesStore()
+export function apply(ctx: ClientContext, config: SyncedConfig<SidebarFilesConfig>): void {
   // One book for the plugin, not per Session: Sessions rooted at the same workspace share its preferences.
   const preferences = createSearchPreferenceBook(createSnapshotStore<unknown>({}, { persist: { name: SEARCH_PREFERENCES_KEY } }))
-  const face = filesFace(createList(ctx.remote), createWatch(ctx.remote), canOpenOf(ctx.sidebarRightTabs), (sessionId, tabId) => {
+  const bindFace = filesFace(
+    createList(ctx.remote), createWatch(ctx.remote), canOpenOf(ctx.sidebarRightTabs), createSearch(ctx.remote), preferences,
+  )
+  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar-files: dictionaries')
+  ctx.effect(() => ctx.slots.registerFactory({
+    name: 'sidebar.files.tree', scope: 'root', locale: NS, slots: { accessory: { scope: 'root' } },
+  }, FileTree), 'ui-sidebar-files: tree factory')
+  registerBrowser(ctx, bindFace)
+  if (config.sidebar.get() ?? true) registerSidebar(ctx, bindFace)
+}
+
+/** No tab of the right Sidebar shows a directory that belongs to no Session, so none navigates its tree. */
+const UNMOVED: SidebarRightTabNavigation = { address: '', params: undefined, revision: 0 }
+
+/** Register the tree of a directory that belongs to no Session. */
+function registerBrowser(ctx: ClientContext, bindFace: ReturnType<typeof filesFace>): void {
+  const handle = createFilesStore()
+  const faces = new WeakMap<object, FilesInjected>()
+  const store: typeof handle = {
+    ...handle,
+    create: (scopeKey) => {
+      const instance = handle.create(scopeKey)
+      faces.set(instance.actions, bindFace({
+        keyOf: directoryPlace,
+        navigationOf: () => ({ getSnapshot: () => UNMOVED, subscribe: () => () => {} }),
+      }, instance, () => () => {}))
+      return instance
+    },
+  }
+  ctx.effect(() => ctx.slots.registerFactory({
+    name: 'files.browser', scope: 'root', locale: NS, store,
+    inject: (actions): FilesInjected => {
+      const face = faces.get(actions)
+      if (face === undefined) {
+        throw /* plain-error: the slot renderer mints the store before it injects, so this is an assembly fault */ new Error(
+          'ui-sidebar-files: the browser has no files store instance',
+        )
+      }
+      return face
+    },
+  }, FileBrowser), 'ui-sidebar-files: browser factory')
+}
+
+/** Register the Sidebar's `files` page, the navigator beside its previews, and the workspace command. */
+function registerSidebar(ctx: ClientContext, bindFace: ReturnType<typeof filesFace>): void {
+  const t = ctx.locale.bind(NS)
+  const handle = createFilesStore()
+  const navigationOf = (sessionId: SessionId) => (tabId: TabId): HostObservable<SidebarRightTabNavigation> => {
     const source = ctx.sidebarRight.tabDomain.occurrence(sessionId, { id: tabId }).navigation
     return {
       getSnapshot: () => source.getSnapshot(),
@@ -101,7 +156,7 @@ export function apply(ctx: ClientContext): void {
         return () => { active = false; unsubscribe() }
       }, 'ui-sidebar-files: tab navigation'),
     }
-  }, createSearch(ctx.remote), preferences)
+  }
   // A Factory runs its inject per occurrence, so each store instance gets its
   // one face when it is minted. The shortcut, which acts outside any body, finds
   // the face placed beside the target tab; a tab's loading and loaded drawings
@@ -131,7 +186,9 @@ export function apply(ctx: ClientContext): void {
       const instance = handle.create(scopeKey)
       if (scopeKey === undefined) return instance
       const sessionId = scopeKey as SessionId
-      faces.set(instance.actions, face(sessionId, instance, place(sessionId)))
+      faces.set(instance.actions, bindFace({
+        keyOf: () => sessionId, navigationOf: navigationOf(sessionId),
+      }, instance, place(sessionId)))
       return instance
     },
   }
@@ -174,11 +231,6 @@ export function apply(ctx: ClientContext): void {
     }), 'ui-sidebar-files: shortcut')
   })
   ctx.effect(() => ctx.sidebarRightTabs.register(filesDefinition(t)), 'ui-sidebar-files: files type')
-  ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar-files: dictionaries')
-
-  ctx.effect(() => ctx.slots.registerFactory({
-    name: 'sidebar.files.tree', scope: 'root', locale: NS, slots: { accessory: { scope: 'root' } },
-  }, FileTree), 'ui-sidebar-files: tree factory')
   ctx.effect(() => ctx.slots.registerFactory({
     name: 'sidebar.files.navigator', scope: 'session', locale: NS, store, inject: injectFace,
   }, FileNavigator), 'ui-sidebar-files: navigator factory')

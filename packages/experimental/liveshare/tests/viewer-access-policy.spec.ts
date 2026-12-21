@@ -11,6 +11,7 @@ import RemoteAccessService, {
   type RemoteAccessResource,
 } from '@deepseek-ai/dsh-api-remote-access'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
@@ -244,6 +245,37 @@ describe('share reader access policy', () => {
     for (const action of ['goals/create', 'goals/pause', 'goals/resume', 'goals/complete', 'goals/clear'] as const) {
       expect(decide(action, session('source'), CALL)).toEqual(ALLOW)
     }
+  })
+
+  it('refuses the files of a directory that belongs to no Session, and those of the Sessions it can see', async () => {
+    const { decide, grants, offer, select } = await fixture()
+    const fileActions = Object.keys(VIEWER_ENDPOINT_CLASSES).filter((action): action is RemoteAccessEndpoint =>
+      ['workspaceFiles/', 'directoryPicker/', 'officeKit/'].some(namespace => action.startsWith(namespace)))
+    expect(fileActions).toEqual(expect.arrayContaining([
+      'workspaceFiles/changes', 'workspaceFiles/list', 'workspaceFiles/read', 'workspaceFiles/readBytes',
+      'workspaceFiles/search', 'workspaceFiles/stat', 'directoryPicker/list', 'officeKit/render',
+    ]))
+    const directories = [HOME_DIRECTORY, '/', '/users/me/project'].map(directory => session(directoryPlace(directory)))
+    for (const action of fileActions) {
+      for (const resource of [...directories, session('source'), session('own-child'), GLOBAL]) {
+        expect(decide(action, resource)).toEqual(deny('liveshare/read-only'))
+      }
+    }
+    expect(grants().flatMap(grant => grant.actions).filter(action => fileActions.includes(action as RemoteAccessEndpoint))).toEqual([])
+    // Even a plugin that offers a file endpoint, selected by the owner, reaches the shared Sessions alone.
+    offer([catalogGroup(['workspaceFiles/read'])])
+    select([{ plugin: PLUGIN, mode: 'all' }])
+    for (const directory of directories) expect(decide('workspaceFiles/read', directory)).toEqual(deny('liveshare/read-only'))
+  })
+
+  it('refuses the archive dates, whatever the call names, and never grants them', async () => {
+    const { decide, grants } = await fixture()
+    const request = { request: { sessionIds: ['source'] } }
+    // The endpoint names no Workspace, so the Gateway decides its calls on the global resource.
+    for (const resource of [GLOBAL, session('source'), session('own-child'), workspace('shared-ws')]) {
+      expect(decide('workspace/archiveTimes', resource, request)).toEqual(deny('liveshare/read-only'))
+    }
+    expect(grants().flatMap(grant => grant.actions)).not.toContain('workspace/archiveTimes')
   })
 
   it('refuses the preset write endpoint on every Session the reader can see', async () => {
