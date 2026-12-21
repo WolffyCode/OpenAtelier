@@ -4,6 +4,8 @@ import { CodeFileIcon } from './CodeFileIcon.tsx'
 import {
   classifyCodeFileType, isCodeFileType, type CodeFileType, type FileTypeProjectContext,
 } from './code-file-types.ts'
+import { useFileIcons, type FileIconRequest } from './file-icon-source.ts'
+import { IconFolderCloseRegular, IconFolderOpenRegular } from './icons/index.tsx'
 import type { IconProps } from './icons/props.ts'
 import css from './FileTypeIcon.module.css'
 
@@ -30,7 +32,7 @@ type TraditionalFileType = Exclude<FileType, CodeFileType>
 
 export type { CodeFileType, FileTypeProjectContext } from './code-file-types.ts'
 
-/** Props for {@link FileTypeIcon}: either a path to classify or an already resolved kind. */
+/** Props for {@link FileTypeIcon}: a path to classify, a folder by its name, or an already resolved kind. */
 export type FileTypeIconProps = IconProps & (
   | {
     /** File path or name to classify. */
@@ -39,7 +41,13 @@ export type FileTypeIconProps = IconProps & (
     readonly context?: FileTypeProjectContext | undefined
   }
   | {
-    /** Explicit category for callers that already resolved the file type. */
+    /** Folder path or name; an icon theme may draw folders by their names. */
+    readonly folder: string
+    /** Whether the folder is drawn open. */
+    readonly isOpen?: boolean | undefined
+  }
+  | {
+    /** Explicit category for callers that have no file name. */
     readonly kind: FileTypeKind
   }
 )
@@ -269,17 +277,46 @@ function assertNever(value: never): never {
 }
 
 /**
- * Render a decorative file-type glyph for a path or an explicitly resolved kind.
- * @param props - Path or kind selection, optional project context, size, and CSS class.
- * @returns The category-colored SVG; the caller owns the accessible name and may override
- * the color through `--dsh-file-type-icon-color`.
+ * A name that stands for each category, for callers without a file: what an icon theme is asked for in its place. A code
+ * category stands for one language, which its own glyph shows.
  */
-export function FileTypeIcon(props: FileTypeIconProps): ReactNode {
-  const { size = 28, className } = props
-  const resolvedType = 'path' in props
-    ? classifyFileType(props.path, props.context)
-    : props.kind
+const NAME_OF_KIND: Readonly<Record<TraditionalFileType, string>> = {
+  code: 'changes.diff', excel: 'table.xlsx', folder: 'folder', html: 'page.html', image: 'image.png', markdown: 'text.md',
+  other: 'file', pdf: 'document.pdf', ppt: 'slides.pptx', video: 'video.mp4', word: 'document.docx',
+}
+
+function requestOf(props: FileTypeIconProps): FileIconRequest | undefined {
+  if ('path' in props) return { name: basename(props.path), isFolder: false, isOpen: false }
+  if ('folder' in props) return { name: basename(props.folder), isFolder: true, isOpen: props.isOpen === true }
+  if (isCodeFileType(props.kind)) return undefined
+  return { name: NAME_OF_KIND[props.kind], isFolder: props.kind === 'folder', isOpen: false }
+}
+
+/** This package's own glyph, drawn when no icon theme has one. */
+function OwnGlyph(props: FileTypeIconProps & { readonly size: number }): ReactNode {
+  const { size, className } = props
+  if ('folder' in props) {
+    const Folder = props.isOpen === true ? IconFolderOpenRegular : IconFolderCloseRegular
+    return <Folder size={size} className={className} />
+  }
+  const resolvedType = 'path' in props ? classifyFileType(props.path, props.context) : props.kind
   return isCodeFileType(resolvedType)
     ? <CodeFileIcon type={resolvedType} size={size} className={className} />
     : glyph(resolvedType, size, clsx(css.icon, css[resolvedType], className))
+}
+
+/**
+ * Render a decorative file-type glyph for a path, a folder or an explicitly resolved kind: the image of the icon theme
+ * in force (`provideFileIcons`), or this package's own SVG where it has none.
+ * @param props - Path, folder or kind selection, optional project context, size, and CSS class.
+ * @returns The decorative glyph; the caller owns the accessible name and may override the color of this package's own
+ * category glyphs through `--dsh-file-type-icon-color`.
+ */
+export function FileTypeIcon(props: FileTypeIconProps): ReactNode {
+  const { size = 28, className } = props
+  const findIcon = useFileIcons()
+  const request = requestOf(props)
+  const image = request === undefined ? undefined : findIcon(request)
+  if (image === undefined) return <OwnGlyph {...props} size={size} />
+  return <img src={image} width={size} height={size} className={className} alt="" aria-hidden draggable={false} data-file-icon />
 }

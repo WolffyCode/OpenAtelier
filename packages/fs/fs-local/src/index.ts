@@ -12,20 +12,23 @@ import { watch } from 'chokidar'
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import z from '@deepseek-ai/schemastery'
-import { FileSystem, FsError, type FsVersion } from '@deepseek-ai/dsh-fs'
+import { FileSystem, FsError, fsErrorFromErrno, type FsVersion } from '@deepseek-ai/dsh-fs'
 import type {
   FsDeleteOutcome,
   FsMoveOutcome,
   FsDirEntry,
   FsEditOutcome,
   FsEditRequest,
+  FsEntryFacts,
   FsInfo,
   FsPathInfo,
+  FsScannedEntry,
   FsTarget,
   FsWriteIntent,
   FsWriteBytesOutcome,
   FsWriteOutcome,
 } from '@deepseek-ai/dsh-fs'
+import { describeChildren, scanDirectory, watchDirectory } from './directory.ts'
 import { expandHomePrefix, localFileOperation, readByteWindow, streamWholeText } from './fsio.ts'
 import { fileOperations, type FileOperationHooks, type SharedFileOperations } from '@deepseek-ai/dsh-util-file-operations'
 
@@ -59,15 +62,22 @@ export class LocalFileSystem extends FileSystem {
   override async watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>> {
     signal.throwIfAborted()
     const path = resolve(this.processPath(target))
-    const directory = (await this.stat(target, signal))?.type === 'directory'
+    const isDirectory = (await this.stat(target, signal))?.type === 'directory'
     signal.throwIfAborted()
-    const root = directory ? path : dirname(path)
+    if (isDirectory) {
+      const stop = watchDirectory(path, changed)
+      return () => {
+        stop()
+        return Promise.resolve()
+      }
+    }
+    const root = dirname(path)
     const watcher = watch(root, {
       ignoreInitial: true, depth: 0,
-      ignored: entry => !directory && resolve(entry) !== root && resolve(entry) !== path,
+      ignored: entry => resolve(entry) !== root && resolve(entry) !== path,
     })
     watcher.on('all', (_event, entry) => {
-      if (directory || resolve(entry) === path) changed()
+      if (resolve(entry) === path) changed()
     })
     watcher.on('error', (error) => { changed(error instanceof Error ? error : new Error(String(error))) })
     try {
@@ -181,6 +191,18 @@ export class LocalFileSystem extends FileSystem {
 
   override listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]> {
     return this.files.listDir(target, signal)
+  }
+
+  override async scanDir(target: FsTarget, signal?: AbortSignal): Promise<readonly FsScannedEntry[]> {
+    try {
+      return await scanDirectory(this.processPath(target), signal)
+    } catch (error) {
+      throw fsErrorFromErrno('list', target.displayPath, error)
+    }
+  }
+
+  override describeEntries(target: FsTarget, names: readonly string[], signal?: AbortSignal): Promise<readonly FsEntryFacts[]> {
+    return describeChildren(this.processPath(target), names, signal)
   }
 
   override writeText(target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal): Promise<FsWriteOutcome> {

@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from 'react'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { FileTypeIcon, classifyFileType } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './TextPreview.module.css'
 
 /**
@@ -17,7 +17,7 @@ export function TextTitle({ useTabInfo }: PropsRuntime<'sidebar.right.pane.tab.t
   const { tab } = useTabInfo()
   return (
     <>
-      <FileTypeIcon kind={classifyFileType(tab.title)} size={16} className={css.titleIcon} />
+      <FileTypeIcon path={tab.title} size={16} className={css.titleIcon} />
       {tab.title}
     </>
   )

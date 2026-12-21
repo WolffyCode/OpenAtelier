@@ -77,9 +77,12 @@ export interface WorkspaceSearchPreferenceBook {
 /**
  * Keep the preferences of every workspace root in one persisted store.
  * @param store - the persisted store; its rehydrated value may be anything JSON can hold.
+ * @param defaults - what a root the reader never changed gets.
  * @returns the preferences by workspace root.
  */
-export function createSearchPreferenceBook(store: SnapshotStore<unknown>): WorkspaceSearchPreferenceBook {
+export function createSearchPreferenceBook(
+  store: SnapshotStore<unknown>, defaults: WorkspaceSearchPreferences = defaultSearchPreferences(),
+): WorkspaceSearchPreferenceBook {
   const sources = new Map<string, HostObservable<WorkspaceSearchPreferences>>()
   const source = (cwd: string): HostObservable<WorkspaceSearchPreferences> => {
     const key = workspaceKey(cwd)
@@ -90,7 +93,7 @@ export function createSearchPreferenceBook(store: SnapshotStore<unknown>): Works
       getSnapshot: () => {
         const raw = storedEntry(store.getSnapshot(), key)
         if (seen === undefined || seen.raw !== raw) {
-          seen = { raw, preferences: raw === undefined ? defaultSearchPreferences() : readSearchPreferences(raw) }
+          seen = { raw, preferences: raw === undefined ? defaults : readSearchPreferences(raw, defaults) }
         }
         return seen.preferences
       },
@@ -108,7 +111,7 @@ export function createSearchPreferenceBook(store: SnapshotStore<unknown>): Works
       const entries = typeof stored === 'object' && stored !== null && !Array.isArray(stored)
         ? Object.entries(stored).filter(([name]) => name !== key)
         : []
-      const changed = changedSearchPreferences(preferences)
+      const changed = changedSearchPreferences(preferences, defaults)
       if (changed !== undefined) entries.push([key, changed])
       store.set(Object.fromEntries(entries))
     },

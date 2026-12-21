@@ -1,14 +1,18 @@
 /* The tree's rows; the caller's container owns the font, colour, padding, and scrolling. A container that lists other
-   things beside files gives the rows its own measures and fills through the --files-row-* properties. */
+   things beside files gives the rows its own measures and fills through the --files-row-* properties. Every row, a note
+   included, is as high as the others: the tree places the rows in sight by that height. */
+.tree {
+  --files-indent: 14px;
+  /* The arrow's place: the lines run through the middle of it. */
+  --files-arrow: 16px;
+  --files-lead: 4px;
+}
+
 .level {
+  position: relative;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-/* Every nested level indents by one step; the root level sits flush. */
-.level .level {
-  padding-left: calc(16px + 6px);
 }
 
 .item {
@@ -17,6 +21,7 @@
 }
 
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   width: 100%;
@@ -28,20 +33,25 @@
 .action {
   display: flex;
   flex: 1;
-  gap: var(--files-row-gap, 6px);
+  gap: 4px;
   align-items: center;
   min-width: 0;
   height: 100%;
   /* Rows abut, so the hover fill is the whole row; the tree's air is this
      inset, not a gap between rows. */
-  padding: 5px 10px;
+  padding: 5px 10px 5px calc(var(--files-lead) + var(--files-depth, 0) * var(--files-indent));
   color: inherit;
   font: inherit;
   text-align: left;
   background: transparent;
   border: 0;
-  border-radius: var(--files-row-radius, var(--dsw-radius-md));
+  border-radius: inherit;
   cursor: pointer;
+}
+
+.action:focus-visible {
+  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -1px;
 }
 
 /* Local Components can render nothing; empty wrappers must not take row space. */
@@ -72,6 +82,96 @@
   background: var(--files-row-current, var(--dsw-alias-interactive-bg-active));
 }
 
+/* A selected row, hovered or not; stronger while the tree has the keyboard. Selected rows that touch make one block. */
+.picked {
+  background: var(--files-row-picked, var(--dsw-alias-interactive-bg-active));
+}
+
+@media (hover: hover) {
+  .picked:hover {
+    background: var(--files-row-picked, var(--dsw-alias-interactive-bg-active));
+  }
+}
+
+.tree:focus-within .picked {
+  background: var(--files-row-picked-focused, var(--dsw-alias-interactive-bg-active));
+}
+
+.joinedAbove {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.joinedBelow {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* One line per level above the row, through the middle of that level's arrow. */
+.guide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--files-lead) + var(--files-guide-level) * var(--files-indent) + var(--files-arrow) / 2);
+  width: 0.5px;
+  background: var(--files-guide, var(--dsw-alias-border-l3));
+  pointer-events: none;
+}
+
+.litGuide {
+  background: var(--files-guide-lit, var(--dsw-alias-border-l4));
+}
+
+.arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--files-arrow);
+  height: var(--files-arrow);
+  color: var(--files-row-icon, var(--dsw-alias-label-tertiary));
+}
+
+.arrow > svg {
+  transition: transform 120ms ease;
+}
+
+.openArrow > svg {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arrow > svg {
+    transition: none;
+  }
+}
+
+.art {
+  position: relative;
+  display: grid;
+  flex: none;
+  margin-right: 4px;
+}
+
+/* A symbolic link: a small arrow over the icon's corner. */
+.linked::after {
+  content: '\2197';
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 10px;
+  height: 10px;
+  color: var(--dsw-alias-label-primary);
+  font: 600 8px / 1 system-ui, sans-serif;
+  background: var(--dsw-alias-bg-base);
+  border-radius: 3px;
+}
+
+.brokenLink::after {
+  color: var(--dsw-alias-state-error-primary);
+}
+
 /* The folder glyph rides the tertiary ink, as the workspace tree's does (ui-workspace Rows `.slot`). */
 .icon {
   flex: 0 0 auto;
@@ -88,6 +188,49 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* A long name gives way before its end, which keeps the extension in sight. */
+.longName {
+  display: flex;
+}
+
+.nameStart {
+  min-width: 0;
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+}
+
+.nameEnd {
+  flex: none;
+  white-space: pre;
+}
+
+/* Directories that hold nothing but the next, in one row. */
+.run {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.runPart {
+  display: flex;
+  min-width: 0;
+}
+
+.slash {
+  flex: none;
+  padding: 0 3px;
+  color: var(--dsw-alias-label-tertiary);
+  font-style: normal;
+}
+
+.readOnly {
+  display: grid;
+  flex: none;
+  margin-left: 2px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 /* An entry the caller marks hidden: subdued, with the secondary ink that stays
@@ -110,10 +253,70 @@
 }
 
 .note {
+  position: relative;
+  box-sizing: border-box;
+  height: var(--files-row-height, auto);
   margin: 0;
-  padding: 3px 10px;
+  padding: 5px 10px 5px calc(var(--files-lead) + var(--files-depth, 0) * var(--files-indent) + var(--files-arrow) + 4px);
+  overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* A row drawn alone out of a long list, at its place in it. */
+.placed {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+/* A directory read in a moment says nothing about reading. */
+.note[data-files-row='loading'],
+.note[data-files-row='rest'] {
+  animation: files-note-late 0s linear 300ms both;
+}
+
+@keyframes files-note-late {
+  from {
+    visibility: hidden;
+  }
+}
+
+/* The directories held at the top; they take no room, so the rows below stay where they are. */
+/* The browser holds it below the scroller's own padding, where rows would show above it. */
+.stuck {
+  position: sticky;
+  top: calc(-1 * var(--files-scroller-top, 0px));
+  z-index: 1;
+  height: 0;
+}
+
+.stuckRows {
+  background: var(--files-stuck, var(--dsw-alias-bg-base));
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.stuckRow {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--files-row-height, auto);
+  padding: 5px 10px 5px calc(var(--files-lead) + var(--files-depth, 0) * var(--files-indent));
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .stuckRow:hover {
+    background: var(--files-row-hover, var(--dsw-alias-interactive-bg-hover));
+  }
 }
 
 /* The occurrences of the highlighted text in a name. */

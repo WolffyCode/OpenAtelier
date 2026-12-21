@@ -26,7 +26,7 @@ import { isAbsolute, posix, win32 } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-fs'
-import type { FsDirEntry, FsInfo, FsPathInfo, FsTarget } from '@deepseek-ai/dsh-fs'
+import type { FsInfo, FsPathInfo, FsTarget } from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-sandbox-policy'
 import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-persistence'
@@ -36,14 +36,15 @@ import { directoryOfPlace, expandHomeDirectory } from '@deepseek-ai/dsh-session/
 import { Remote, RemoteError, TypertRemoteService, type TypertLookup } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { WorkspaceChangeFeed } from './changes.ts'
+import { listInPages } from './listing.ts'
 import { DesktopFiles } from './desktop-files.ts'
 import { workspaceDescent } from './descent.ts'
 import { searchWorkspace, type SearchLimits } from './search.ts'
 import type {
   WorkspaceByteRange,
   WorkspaceByteReadOptions,
-  WorkspaceDirectoryEntry,
-  WorkspaceDirectoryListing,
+  WorkspaceDirectoryOrder,
+  WorkspaceDirectoryPage,
   WorkspaceFileBytes,
   WorkspaceFileRange,
   WorkspaceFileSearchRequest,
@@ -135,8 +136,6 @@ export interface Config {
   readonly maxFileBytes: number
   /** Default and largest page size in lines; a request asking for more is refused. */
   readonly maxLines: number
-  /** Cap on returned directory entries; the rest is dropped and reported cut. */
-  readonly maxEntries: number
   /** Budgets on one search's matches, listed files, deadline and ripgrep process. */
   readonly search: SearchLimits
 }
@@ -227,15 +226,6 @@ function workspacePathOf(rootUrl: string, targetUrl: string): string {
   return target.slice(root.length + 1).split('/').map(decodeURIComponent).join('/')
 }
 
-/** Strip the resolved child target: the wire carries names and metadata only. */
-function directoryEntry(child: FsDirEntry): WorkspaceDirectoryEntry {
-  return {
-    name: child.name,
-    type: child.type,
-    ...child.size === undefined ? {} : { size: child.size },
-  }
-}
-
 /** Host Remote file reads and workspace directory observations over the composed filesystem. */
 export class WorkspaceFiles extends TypertRemoteService {
   static inject = ['fs', 'sandboxPolicy', 'sessions', 'typert']
@@ -245,7 +235,6 @@ export class WorkspaceFiles extends TypertRemoteService {
     maxBytes: z.number().step(1).min(1).default(2 * 1024 * 1024),
     maxFileBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER - 1).default(32 * 1024 * 1024),
     maxLines: z.number().step(1).min(1).default(5000),
-    maxEntries: z.number().step(1).min(1).default(2000),
     search: z.object({
       maxResults: z.number().step(1).min(1).default(512),
       maxEntries: z.number().step(1).min(1).default(100000),
@@ -366,11 +355,14 @@ export class WorkspaceFiles extends TypertRemoteService {
    * through a link that resolves outside it.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param path - workspace path, absolute or relative to the workspace root.
+   * @param order - the order the pages come in.
    * @param signal - caller cancellation.
-   * @returns the directory's children in the backend's stable name order, bounded by the entry cap.
+   * @returns every child, a page at a time; the first page comes before the rest is ordered.
    */
-  @Remote
-  async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing> {
+  @Remote({ mode: 'stream' })
+  async *list(
+    workspaceFileScope: WorkspaceFileScope, path: string, order: WorkspaceDirectoryOrder, signal: AbortSignal,
+  ): AsyncIterable<WorkspaceDirectoryPage> {
     const { root, workspaceRoot, entry } = await this.inspect(workspaceFileScope, path, signal)
     // A final link — a Windows junction or a symlink — is listed through the
     // directory it resolves to, matching the child type `listDir` reports for
@@ -389,11 +381,11 @@ export class WorkspaceFiles extends TypertRemoteService {
         throw new RemoteError('workspace-file/not-directory', `"${path}" does not resolve to a directory`, { path, kind: 'symlink' })
       }
     }
-    const children = await this.ctx.fs.listDir(target, signal)
-    return {
-      path: workspacePath,
-      entries: children.slice(0, this.config.maxEntries).map(directoryEntry),
-      truncated: children.length > this.config.maxEntries,
+    try {
+      for await (const page of listInPages(this.ctx.fs, target, order, signal)) yield { path: workspacePath, ...page }
+    } catch (error) {
+      if (!isPermissionRefusal(error)) throw error
+      throw new RemoteError('workspace-file/no-permission', `"${path}" may not be read`, { path }, { cause: error })
     }
   }
 
@@ -589,6 +581,11 @@ export class WorkspaceFiles extends TypertRemoteService {
  */
 function isNotTextRefusal(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'FS_NOT_TEXT'
+}
+
+/** The backend's refusal to read, recognized by its code for the same reason as {@link isNotTextRefusal}. */
+function isPermissionRefusal(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'FS_PERMISSION_DENIED'
 }
 
 export default WorkspaceFiles

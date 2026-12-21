@@ -2,20 +2,20 @@
 /** The tree of a directory its owner names: its header, its mark, what opening does, and what is kept between drawings. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
-import type { FileBrowserSearch } from '../src/client/FileBrowser.tsx'
+import type { FileBrowserControls } from '../src/client/FileBrowser.tsx'
 import type { DirLevel } from '../src/client/store.ts'
 import { mountBrowser, PANE, ROOT } from './mount.client.tsx'
 import { answer, searchesSettled } from './search-fixture.client.ts'
 
-const LEVEL: DirLevel = { entries: [{ name: 'README.md', type: 'file', size: 1 }, { name: 'src', type: 'directory' }], truncated: false }
-const SRC: DirLevel = { entries: [{ name: 'a.ts', type: 'file', size: 1 }], truncated: false }
+const LEVEL: DirLevel = { entries: [{ name: 'README.md', type: 'file', size: 1 }, { name: 'src', type: 'directory' }] }
+const SRC: DirLevel = { entries: [{ name: 'a.ts', type: 'file', size: 1 }] }
 const OTHER = '/work/other'
 
 afterEach(cleanup)
 
 /** A browser whose header is one search button. */
-function open(onOpen?: (path: string) => void) {
-  const header = ({ isOpen, toggle }: FileBrowserSearch) => <button type="button" aria-expanded={isOpen} onClick={toggle}>find</button>
+function open(onOpen?: (paths: readonly string[]) => void) {
+  const header = ({ isSearchOpen, toggleSearch }: FileBrowserControls) => <button type="button" aria-expanded={isSearchOpen} onClick={toggleSearch}>find</button>
   const h = mountBrowser({ directory: ROOT, header, ...onOpen === undefined ? {} : { onOpen } })
   const row = (path: string): HTMLElement => h.view.container.querySelector<HTMLElement>(`[data-files-path="${path}"] button, [data-files-path="${path}"] [aria-disabled]`)!
   return { ...h, row }
@@ -32,7 +32,7 @@ it('draws the directory below the owner\'s header and hands a file\'s path to th
   const h = open(onOpen)
   await list(h)
   fireEvent.click(h.row(`${ROOT}/README.md`))
-  expect(onOpen).toHaveBeenCalledExactlyOnceWith(`${ROOT}/README.md`)
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith([`${ROOT}/README.md`], undefined)
   expect(h.view.container.querySelector('[data-files-navigator-resize]')).toBeNull()
 })
 

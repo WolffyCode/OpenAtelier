@@ -15,7 +15,8 @@ import { Context } from '@deepseek-ai/cordis'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import { WorkspaceFiles, type Config, type WorkspaceFileScope } from '../src/index.ts'
+import { WorkspaceFiles, type Config, type WorkspaceDirectoryEntry, type WorkspaceDirectoryOrder, type WorkspaceFileScope } from '../src/index.ts'
+import { DEFAULT_DIRECTORY_ORDER } from '../src/order.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 /** Build the header-derived scope that direct service calls receive after Typert lookup. */
@@ -75,7 +76,6 @@ export async function openWorkspace(prefix: string): Promise<Harness> {
         maxBytes: caps?.maxBytes ?? 1024 * 1024,
         maxFileBytes: caps?.maxFileBytes ?? 1024 * 1024,
         maxLines: caps?.maxLines ?? 5000,
-        maxEntries: caps?.maxEntries ?? 2000,
         search: {
           maxResults: caps?.search?.maxResults ?? 512,
           maxEntries: caps?.search?.maxEntries ?? 100000,
@@ -91,6 +91,44 @@ export async function openWorkspace(prefix: string): Promise<Harness> {
       await rm(root, { recursive: true, force: true })
     },
   }
+}
+
+/** A whole listing, as its pages told it. */
+export interface Listing {
+  readonly path: string
+  readonly entries: readonly WorkspaceDirectoryEntry[]
+  readonly total: number
+}
+
+/**
+ * Every page of a stream, once it has ended.
+ * @param stream - the pages.
+ * @returns them in their order.
+ */
+export async function pagesOf<Page>(stream: AsyncIterable<Page>): Promise<Page[]> {
+  const pages: Page[] = []
+  for await (const page of stream) pages.push(page)
+  return pages
+}
+
+/**
+ * List a directory to its last page.
+ * @param service - the service under test.
+ * @param scope - the workspace.
+ * @param path - the directory.
+ * @param order - the order of the pages.
+ * @param lifetime - ends the listing.
+ * @returns the pages' entries together, without the times they changed at.
+ */
+export async function listAll(
+  service: WorkspaceFiles, scope: WorkspaceFileScope, path: string,
+  order: WorkspaceDirectoryOrder = DEFAULT_DIRECTORY_ORDER, lifetime = signal(),
+): Promise<Listing> {
+  const pages = await pagesOf(service.list(scope, path, order, lifetime))
+  const last = pages.at(-1)
+  if (last === undefined) throw new Error('a listing has at least one page')
+  const entries = pages.flatMap(page => page.entries).map(({ modifiedMs: _changedAt, ...entry }) => entry)
+  return { path: last.path, total: last.total, entries }
 }
 
 /**

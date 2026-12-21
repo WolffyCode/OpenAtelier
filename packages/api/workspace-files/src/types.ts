@@ -106,10 +106,33 @@ export interface WorkspaceDirectoryEntry {
   readonly type: 'file' | 'directory' | 'other'
   /** Byte size, present only for a regular file whose backend reports it. */
   readonly size?: number
+  /** When the entry last changed, in milliseconds since the epoch, when the backend reports it. */
+  readonly modifiedMs?: number
+  /** Present when the entry is a symbolic link the backend can tell as one. */
+  readonly link?: {
+    /** The path the link holds, as written. */
+    readonly target: string
+    /** The link leads to a directory that contains it, so following it never ends. */
+    readonly isLoop?: true
+  }
+  /** Present when the Host may not change the entry. */
+  readonly isReadOnly?: true
+  /** For a directory whose only child is a directory: the name of that child, of its only child, and so on. */
+  readonly onlyDirectories?: readonly string[]
 }
 
-/** Direct children of one workspace directory. */
-export interface WorkspaceDirectoryListing {
+/** The order a listing's pages come in; `order.ts` compares by it. */
+export interface WorkspaceDirectoryOrder {
+  /** What entries are ordered by; `type` is the extension, and `modified` puts the newest first. */
+  readonly by: 'name' | 'type' | 'modified'
+  readonly isReversed: boolean
+  readonly directoriesFirst: boolean
+  /** Whether names in upper and lower case are ordered together, or those that begin with one of them first. */
+  readonly letterCase: 'mixed' | 'upper' | 'lower'
+}
+
+/** One page of the direct children of a workspace directory. */
+export interface WorkspaceDirectoryPage {
   /**
    * The listed directory as a workspace path, relative to the workspace root
    * and empty for the root itself: the resolved directory when it is inside the
@@ -117,13 +140,12 @@ export interface WorkspaceDirectoryListing {
    * path is this value joined with {@link WorkspaceDirectoryEntry.name} by `/`.
    */
   readonly path: string
-  /**
-   * Direct children in the backend's stable name order, cut to the configured
-   * entry cap. Presentation order is the caller's choice.
-   */
+  /** The page's children, in the order asked for. */
   readonly entries: readonly WorkspaceDirectoryEntry[]
-  /** Whether the entry cap dropped children from {@link entries}. */
-  readonly truncated: boolean
+  /** How many children the directory had when its names were read. */
+  readonly total: number
+  /** No page follows. */
+  readonly isLast: boolean
 }
 
 /** One workspace-wide search by entry name or workspace-relative path. */
@@ -212,6 +234,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'workspace-file/watch-unsupported': { readonly path: string }
     /** No entry exists at that path inside the workspace. */
     'workspace-file/not-found': { readonly path: string }
+    /** The operating system does not let the Host read the directory at that path. */
+    'workspace-file/no-permission': { readonly path: string }
     /**
      * The directory listing or watch path resolves outside the Session's
      * workspace root, and the path the backend resolved does not descend from that root.

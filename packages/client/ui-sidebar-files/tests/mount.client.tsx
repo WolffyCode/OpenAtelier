@@ -211,7 +211,8 @@ function measureRows(recordObservers: boolean) {
       callbacks.add(this.report)
     }
     observe(): void {}
-    unobserve(): void {}
+    // Each observer here watches one element.
+    unobserve(): void { this.disconnect() }
     disconnect(): void { callbacks.delete(this.report) }
   }
   const row = {

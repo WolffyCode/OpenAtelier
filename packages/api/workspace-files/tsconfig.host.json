@@ -10,6 +10,9 @@
     "src/index.ts",
     "src/types.ts",
     "src/changes.ts",
+    "src/listing.ts",
+    "src/never-listed.ts",
+    "src/order.ts",
     "src/descent.ts",
     "src/search.ts"
   ],

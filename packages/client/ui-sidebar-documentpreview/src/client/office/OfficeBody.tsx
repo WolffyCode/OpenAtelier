@@ -2,7 +2,7 @@
 import { useCallback, useEffect, type ReactNode } from 'react'
 import type { PropsLocale, PropsRenderSlots, PropsStore, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
-import { Button, FileTypeIcon, classifyFileType } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { DocumentBodyOwner, DocumentPreviewProps, DocumentContent } from '../document/contract.ts'
@@ -103,7 +103,7 @@ function OfficeFallbackBody(props: OfficeBodyProps): ReactNode {
   if (view?.failure !== undefined) {
     const { name } = pathPartsOf(resourceAddress)
     return <div className={common.empty} data-textpreview-failed={view.failure.code}>
-      <FileTypeIcon kind={classifyFileType(name)} size={36} />
+      <FileTypeIcon path={name} size={36} />
       <p className={common.emptyLine}>{view.failure.message}</p>
       <Button size="sm" onClick={request.reload}>{t('retry')}</Button>
     </div>

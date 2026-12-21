@@ -44,6 +44,7 @@ if (opened.status !== 'rejected') {
 - `path` is the file's absolute path. Repeated separators, `.` and `..` are settled first, so two spellings of one path are one file. Any other path is refused as `relative-path`. A file that does not exist still opens, and its tab says so.
 - `line` counts from 1, and a file already open goes to it. Anything but a whole number from 1 is refused as `invalid-line`.
 - `cardId` names the open card, on the canvas shown, that takes a file not open yet. When the canvas takes no tab, the answer is `no-card`.
+- `inNewCard` puts a file not open yet in a new card beside the focused one instead. `cardId` wins over it.
 - The answer's `status` is `opened` for a new tab and `revealed` for one that already showed the file.
 - A snapshot tells `tabId`, `path`, `title`, `type`, `status` (`loading`, `ready` or `failed`) and, when it failed, `failure`, whose `reason` is `missing`, `not-a-file` or `unavailable`.
 - `subscribe` calls its listener after each change of the snapshot, the tab's coming and going included, and not at once.

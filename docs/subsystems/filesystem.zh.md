@@ -111,6 +111,42 @@ interface FsDirEntry {
 }
 ```
 
+逐段显示大目录的调用方可以少要一些。`scanDir` 只给出子项的名字和类型，不保证顺序；`describeEntries` 再去看点名的子项，已经不在的不返回。提供方没有重写时，两者都由 `listDir` 得出。
+
+```ts type-equiv
+/** One direct child as {@link FileSystem.scanDir} tells it: what orders a listing, and nothing that has to be looked up. */
+interface FsScannedEntry {
+  /** Basename of the child inside the scanned directory. */
+  readonly name: string
+  /** What the child is; a symbolic link is what it leads to, and `other` when it leads nowhere. */
+  readonly type: FsDirEntry['type']
+}
+```
+
+```ts type-equiv
+/** One direct child as {@link FileSystem.describeEntries} tells it. A provider leaves out what it cannot tell cheaply. */
+interface FsEntryFacts extends FsScannedEntry {
+  /** Byte size of a regular file. */
+  readonly size?: number
+  /** When the child's content last changed, in milliseconds since the epoch. */
+  readonly modifiedMs?: number
+  /** Present when the child is a symbolic link. */
+  readonly link?: {
+    /** The path the link holds, as written. */
+    readonly target: string
+    /** The link leads to a directory that contains it, so following it never ends. */
+    readonly isLoop?: true
+  }
+  /** Present when this process may not change the child. */
+  readonly isReadOnly?: true
+  /**
+   * For a directory whose only child is a directory: the name of that child, of its only child, and so on. Metadata files
+   * the operating system leaves in directories do not count.
+   */
+  readonly onlyDirectories?: readonly string[]
+}
+```
+
 <a id="patch-syntax-records"></a>
 ## 补丁语法记录
 
@@ -553,6 +589,25 @@ abstract readByteRange(target: FsTarget, range: { offset: number; length: number
  * @returns one entry per direct child, in stable name order.
  */
 abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>
+
+/**
+ * Name the direct children of a directory with what each is, and nothing that takes a look at every child. A listing
+ * of a large directory orders these and describes only the children it shows; {@link describeEntries} does that.
+ * The base implementation takes them from {@link listDir}.
+ * @param target - the resolved directory target.
+ * @param signal - aborts the scan.
+ * @returns the children, in no particular order.
+ */
+async scanDir(target: FsTarget, signal?: AbortSignal): Promise<readonly FsScannedEntry[]>
+
+/**
+ * Look at some of a directory's direct children. The base implementation tells what {@link listDir} does.
+ * @param target - the resolved directory target.
+ * @param names - the children's basenames.
+ * @param signal - aborts the lookup.
+ * @returns what is known of each child that is still there, in the order of `names`.
+ */
+async describeEntries(target: FsTarget, names: readonly string[], signal?: AbortSignal): Promise<readonly FsEntryFacts[]>
 
 /**
  * Atomically create or replace UTF-8 text. `expected` guards intent and

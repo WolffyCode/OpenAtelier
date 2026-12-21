@@ -97,12 +97,12 @@ it('begins a copy where the copied tree is, and any other new tab empty', () => 
   expect(stateBeside(canvas, undefined)).toStrictEqual({})
 })
 
-it('keeps the directory alone, as plain JSON', () => {
-  for (const state of [{}, { directory: WORK }, { directory: 'C:\\work' }]) {
+it('keeps the directory, how it is shown and where it was, as plain JSON', () => {
+  for (const state of [{}, { directory: WORK }, { directory: 'C:\\work' }, { directory: WORK, view: { sortBy: 'type' }, expanded: [`${WORK}/src`], scrollTop: 12 }]) {
     expect(filesStateSchema.parse(state)).toStrictEqual(state)
     expect(z.json().safeParse(filesStateSchema.parse(state)).success).toBe(true)
   }
-  for (const broken of [{ directory: 'work' }, { directory: undefined }, { directory: WORK, expanded: [] }]) {
+  for (const broken of [{ directory: 'work' }, { directory: undefined }, { directory: WORK, open: [] }, { directory: WORK, expanded: ['src'] }, { directory: WORK, view: { sortBy: 'size' } }]) {
     expect(filesStateSchema.safeParse(broken).success).toBe(false)
   }
 })

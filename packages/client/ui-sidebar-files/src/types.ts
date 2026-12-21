@@ -8,4 +8,9 @@ export interface SidebarFilesConfig {
    * A deployment that draws `files.browser` on a surface of its own turns it off. Read once at activation.
    */
   sidebar: Volatile<boolean>
+  /**
+   * List hidden entries in a directory whose reader never chose. A choice made there outlasts a change of this. Read
+   * once at activation.
+   */
+  showHidden: Volatile<boolean>
 }

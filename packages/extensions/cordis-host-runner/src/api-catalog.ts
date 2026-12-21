@@ -2573,6 +2573,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'one entry per direct child, in stable name order.',
       },
       {
+        signature: 'async scanDir(target: FsTarget, signal?: AbortSignal): Promise<readonly FsScannedEntry[]>',
+        description: 'Name the direct children of a directory with what each is, and nothing that takes a look at every child. A listing of a large directory orders these and describes only the children it shows; describeEntries does that. The base implementation takes them from listDir.',
+        parameters: [{ name: 'target', description: 'the resolved directory target.' }, { name: 'signal', description: 'aborts the scan.' }],
+        returns: 'the children, in no particular order.',
+      },
+      {
+        signature: 'async describeEntries(target: FsTarget, names: readonly string[], signal?: AbortSignal): Promise<readonly FsEntryFacts[]>',
+        description: 'Look at some of a directory\'s direct children. The base implementation tells what listDir does.',
+        parameters: [{ name: 'target', description: 'the resolved directory target.' }, { name: 'names', description: 'the children\'s basenames.' }, { name: 'signal', description: 'aborts the lookup.' }],
+        returns: 'what is known of each child that is still there, in the order of `names`.',
+      },
+      {
         signature: 'abstract writeText( target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy, ): Promise<FsWriteOutcome>',
         description: 'Atomically create or replace UTF-8 text. `expected` guards intent and staleness; omission allows unconditional overwrite.',
         parameters: [{ name: 'target', description: 'the resolved target to write.' }, { name: 'content', description: 'the full new file content.' }, { name: 'expected', description: 'the write intent guarding the write; omit for unconditional.' }, { name: 'signal', description: 'aborts before atomic publication takes effect.' }, { name: 'sandboxPolicy', description: 'the per-call mode and workspace root this write runs under; a sandboxing backend fences the write by it, the bare backend ignores it. Omit to leave the backend its own default.' }],
@@ -6502,10 +6514,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the file\'s absolute path, current version, and byte size.',
       },
       {
-        signature: '@Remote async list(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): Promise<WorkspaceDirectoryListing>',
+        signature: '@Remote({ mode: \'stream\' }) async *list( workspaceFileScope: WorkspaceFileScope, path: string, order: WorkspaceDirectoryOrder, signal: AbortSignal, ): AsyncIterable<WorkspaceDirectoryPage>',
         description: 'List the direct children of one directory of the Session\'s workspace: one that resolves inside the workspace root, or one whose path, as the backend spells it before following links, descends from the root by child names through a link that resolves outside it.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'workspace path, absolute or relative to the workspace root.' }, { name: 'signal', description: 'caller cancellation.' }],
-        returns: 'the directory\'s children in the backend\'s stable name order, bounded by the entry cap.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'path', description: 'workspace path, absolute or relative to the workspace root.' }, { name: 'order', description: 'the order the pages come in.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'every child, a page at a time; the first page comes before the rest is ordered.',
       },
       {
         signature: '@Remote async search( workspaceFileScope: WorkspaceFileScope, request: WorkspaceFileSearchRequest, signal: AbortSignal, ): Promise<WorkspaceFileSearchResult>',
@@ -9304,7 +9316,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FileSystem',
-    declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    abstract writeText(target: FsTarget, content: string, expected?: FsWriteIntent, signal?: AbortSignal, sandboxPolicy?: SandboxExecutionPolicy): Promise< /* …truncated — full shape in source */',
+    declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    async scanDir(target: FsTarget, signal?: AbortSignal): Promise<readonly FsScannedEntry[]>;\n    async describeEntries(target: FsTarget, names: readonly  /* …truncated — full shape in source */',
   },
   {
     name: 'FileUploadReceiptId',
@@ -9739,6 +9751,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FsEditRequest {\n    oldString: string;\n    newString: string;\n    replaceAll: boolean;\n}',
   },
   {
+    name: 'FsEntryFacts',
+    declaration: 'export interface FsEntryFacts extends FsScannedEntry {\n    readonly size?: number;\n    readonly modifiedMs?: number;\n    readonly link?: {\n        readonly target: string;\n        readonly isLoop?: true;\n    };\n    readonly isReadOnly?: true;\n    readonly onlyDirectories?: readonly string[];\n}',
+  },
+  {
     name: 'FsErrorCode',
     declaration: 'export type FsErrorCode = typeof FS_ERROR_CODES[number];',
   },
@@ -9761,6 +9777,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FsPathInfo',
     declaration: 'export interface FsPathInfo {\n    version: FsVersion;\n    type: \'file\' | \'directory\' | \'symlink\' | \'other\';\n    size?: number;\n}',
+  },
+  {
+    name: 'FsScannedEntry',
+    declaration: 'export interface FsScannedEntry {\n    readonly name: string;\n    readonly type: FsDirEntry[\'type\'];\n}',
   },
   {
     name: 'FsTarget',
@@ -14580,11 +14600,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceDirectoryEntry',
-    declaration: 'export interface WorkspaceDirectoryEntry {\n    readonly name: string;\n    readonly type: \'file\' | \'directory\' | \'other\';\n    readonly size?: number;\n}',
+    declaration: 'export interface WorkspaceDirectoryEntry {\n    readonly name: string;\n    readonly type: \'file\' | \'directory\' | \'other\';\n    readonly size?: number;\n    readonly modifiedMs?: number;\n    readonly link?: {\n        readonly target: string;\n        readonly isLoop?: true;\n    };\n    readonly isReadOnly?: true;\n    readonly onlyDirectories?: readonly string[];\n}',
   },
   {
-    name: 'WorkspaceDirectoryListing',
-    declaration: 'export interface WorkspaceDirectoryListing {\n    readonly path: string;\n    readonly entries: readonly WorkspaceDirectoryEntry[];\n    readonly truncated: boolean;\n}',
+    name: 'WorkspaceDirectoryOrder',
+    declaration: 'export interface WorkspaceDirectoryOrder {\n    readonly by: \'name\' | \'type\' | \'modified\';\n    readonly isReversed: boolean;\n    readonly directoriesFirst: boolean;\n    readonly letterCase: \'mixed\' | \'upper\' | \'lower\';\n}',
+  },
+  {
+    name: 'WorkspaceDirectoryPage',
+    declaration: 'export interface WorkspaceDirectoryPage {\n    readonly path: string;\n    readonly entries: readonly WorkspaceDirectoryEntry[];\n    readonly total: number;\n    readonly isLast: boolean;\n}',
   },
   {
     name: 'WorkspaceDomainState',
