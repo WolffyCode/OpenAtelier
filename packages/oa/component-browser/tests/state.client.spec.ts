@@ -26,7 +26,7 @@ describe('the state of a browser tab', () => {
     const history = new BrowserNavigation()
     history.navigate(target)
     for (const record of [blank, history.snapshot, browserAddressCheckpoint(target, 2)]) {
-      const through = JSON.parse(JSON.stringify(record)) as unknown
+      const through: unknown = JSON.parse(JSON.stringify(record))
       expect(browserStateSchema.parse(through)).toEqual(record)
     }
   })
