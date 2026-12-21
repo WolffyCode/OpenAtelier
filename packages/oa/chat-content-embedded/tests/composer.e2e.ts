@@ -4,13 +4,16 @@ import { join } from 'node:path'
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 import { expect, it, onTestFinished } from 'vitest'
 import { editor, newChat, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
+import { directoryPlugins } from '../../chat-agent-sessions/tests/support/agent-directory.ts'
 
 const surface = '[data-oa-composer] [data-composer-card]'
 const shots = process.env.OA_COMPOSER_SHOTS
 const viewport = { width: 1440, height: 900 }
 
 async function openChat(locale = 'zh-CN') {
-  const { page, sandbox } = await openCanvas('script')
+  const { page, sandbox } = await openCanvas('script', 'dark', directoryPlugins([
+    { id: 'builtin:deepseek', label: 'DeepSeek' }, { id: 'claude-code', label: 'Claude' }, { id: 'codex', label: 'Codex' },
+  ]))
   const browser = page.context().browser()
   if (!browser) throw new Error('The canvas has no browser')
   const context = await browser.newContext({

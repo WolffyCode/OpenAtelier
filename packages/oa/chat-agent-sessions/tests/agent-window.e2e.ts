@@ -3,16 +3,11 @@ import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
+import { directoryPlugins } from './support/agent-directory.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
-const hostPlugins = [
-  { id: 'fixture-host-source', name: join(support, 'local-host-source.mjs') },
-  { id: 'oa-agent-directory', name: '@openatelier/agent-directory', config: { agents: [
-    { id: 'builtin:deepseek', label: 'Own', enabled: true }, { id: 'fixture-agent', label: 'Fixture', enabled: true },
-  ] } },
-  { id: 'oa-agent-directory-builtin', name: '@openatelier/agent-directory-builtin' },
-]
+const hostPlugins = directoryPlugins([{ id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture' }])
 
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 type Locator = ReturnType<Page['locator']>
