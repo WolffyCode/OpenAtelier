@@ -215,7 +215,7 @@ test.skipIf(!isEnabled)('quitting while an approval waits counts as interrupting
     assert.deepEqual(calls, ['cancelled'])
     assert.ok(!existsSync(join(run.paths.work, 'waiting.txt')), 'the waiting command never ran')
     const before = resumed.users()
-    await host.send(ref, prompt('Reply with the single word: back'), signal)
+    await host.send(ref, prompt('Leave that command. Do not use any tool. Reply with the single word: back'), signal)
     await until(async () => resumed.users() > before && resumed.turn().length > 0 && (await session())?.status === 'idle', replyMs, 'the reply after the restart')
     run.record('continued', { reply: resumed.reply() })
     assert.ok(resumed.reply().includes('back'), 'the Session goes on')

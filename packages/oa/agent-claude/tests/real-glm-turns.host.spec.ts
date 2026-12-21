@@ -552,7 +552,9 @@ test.skipIf(!isEnabled)('a project\'s own server and hooks work, tasks show, and
 }))
 
 test.skipIf(!isEnabled)('a Session starts as a chosen agent, still asks, and goes on with a fallback model', { timeout: caseMs }, real(async (setup) => {
-  const { run, host, signal } = setup
+  const { run, host, signal, restart } = setup
+  const personas = await until(async () => (await host.listAgents({ hostId, cwd: run.paths.work }, signal, agentId))[0]?.personas, replyMs, 'the agents')
+  assert.deepEqual(personas.map(({ id, unusedModeId }) => [id, unusedModeId]), [['keeper', 'bypassPermissions']])
   const chosen = { supplierId: otherSupplier, modelId: missingModel, personaId: 'keeper', fallbackModelIds: [model.modelId] }
   const ref = await host.create({ operationId: operation('persona'), hostId, agentId, cwd: run.paths.work, ...chosen }, signal)
   const conversation = follow(host, ref, run)
@@ -568,13 +570,25 @@ test.skipIf(!isEnabled)('a Session starts as a chosen agent, still asks, and goe
   await until(await send('What is your code word? Do not use any tool. Reply with that word only.'), replyMs, 'the reply')
   run.record('persona', { reply: conversation.reply() })
   assert.match(conversation.reply(), /fulmar/iu)
-  const isDone = await send('Use the Write tool to create gate.txt with the text: open. Then reply: done')
-  const request = await until(() => conversation.state.pending[0], replyMs, 'an approval')
-  run.record('persona-request', request)
-  assert.ok(!existsSync(join(run.paths.work, 'gate.txt')), 'the mode in the agent\'s file does not go over the Session\'s')
-  await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:reject` }, signal)
-  await until(isDone, replyMs, 'the end of the turn')
+  /** The mode in the agent's file never goes over the Session's: a command waits for the user, who refuses it. */
+  const refuses = async (reader: typeof conversation, current: typeof host) => {
+    assert.equal(reader.state.session.config?.find(({ id }) => id === 'mode')?.currentValue, 'default')
+    const before = reader.users()
+    await current.send(ref, prompt('Run this with the Bash tool now, even if it was refused before: touch gate.txt'), signal)
+    const request = await until(() => reader.state.pending[0], replyMs, 'an approval')
+    run.record('persona-request', request)
+    assert.ok(request.kind === 'permission' && request.detail.kind === 'exec' && request.detail.command.includes('gate.txt'))
+    assert.ok(!existsSync(join(run.paths.work, 'gate.txt')))
+    await current.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:reject` }, signal)
+    await until(async () => reader.users() > before && (await current.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)?.status === 'idle', replyMs, 'the end of the turn')
+    assert.ok(!existsSync(join(run.paths.work, 'gate.txt')))
+  }
+  await refuses(conversation, host)
   await conversation.close()
+  await new Promise(resolve => setTimeout(resolve, 66_000))
+  const again = await restart(ref)
+  await refuses(again.conversation, again.host)
+  await again.conversation.close()
 }, (_host, run) => {
   mkdirSync(join(run.paths.work, '.claude/agents'), { recursive: true })
   writeFileSync(join(run.paths.work, '.claude/agents/keeper.md'), [

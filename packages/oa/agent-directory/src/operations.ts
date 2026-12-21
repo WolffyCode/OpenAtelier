@@ -51,7 +51,8 @@ export class Operations implements ActivitySource {
 
   constructor(private readonly store: IndexStore, private readonly publish: () => void,
     private readonly report: Report, private readonly reconcile: (row: Snapshot['creates'][number]) => Promise<void>,
-    private readonly registered: (key: AgentProvider['key']) => import('./bindings.ts').Registration | undefined) {}
+    private readonly registered: (key: AgentProvider['key']) => import('./bindings.ts').Registration | undefined,
+    private readonly forgetEarlier: (key: AgentProvider['key']) => Promise<void>) {}
 
   inspect(): Promise<'active' | 'idle'> { return Promise.resolve(this.writes.size ? 'active' : 'idle') }
 
@@ -143,6 +144,7 @@ export class Operations implements ActivitySource {
         })
         this.publish()
         if (recovered) return this.complete(input)
+        await this.forgetEarlier(provider.key)
         if (uncertain(code) && code !== 'unknown-result') throw failure('unknown-result', error)
         throw problem
       }
