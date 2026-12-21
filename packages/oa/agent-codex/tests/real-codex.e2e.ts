@@ -71,12 +71,17 @@ it.skipIf(!isEnabled)('chats with the real codex command: trust, approve, refuse
   await trust.click()
   await card.getByText('canvas-hello', { exact: true }).waitFor({ timeout: TURN_MS })
   await settled()
+  // The effort chosen before the first message is the one the Session reports.
+  await card.getByText('low', { exact: true }).waitFor()
   await shoot('04-reply')
 
   await say('RUN touch canvas.txt')
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor({ timeout: TURN_MS })
   expect(await card.locator('[data-approval-command]').innerText()).toContain('touch canvas.txt')
+  // Codex asks only to leave its sandbox: the card says so, with the reason Codex gives.
+  await card.getByText('Run it outside the sandbox?', { exact: false }).waitFor()
+  await card.getByText(/runs outside the sandbox/u).waitFor()
   await shoot('05-approval')
   await allow.click()
   await settled()
