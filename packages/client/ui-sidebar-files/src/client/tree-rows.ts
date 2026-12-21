@@ -64,6 +64,8 @@ export interface TreeRowsInput {
   readonly order: WorkspaceDirectoryOrder | undefined
   /** Draw a directory whose only entry is a directory in one row with it. */
   readonly isCompact: boolean
+  /** Directories that keep a row of their own then; the same set while it does not change. */
+  readonly apart?: ReadonlySet<string> | undefined
 }
 
 /** A level put in order. */
@@ -298,22 +300,23 @@ function onlyDirectoryOf({ entries }: TreeLevel): TreeEntry | undefined {
  * The run of only directories from one on: through the levels listed so far, then as the last of them was told when its
  * own level was listed.
  */
-function runFrom(first: TreeEntry, { levels, directories }: TreeRowsInput): readonly TreeEntry[] {
+function runFrom(first: TreeEntry, { levels, directories, apart }: TreeRowsInput): readonly TreeEntry[] {
   const run = [first]
-  if (first.meta?.link !== undefined) return run
+  if (first.meta?.link !== undefined || apart?.has(first.path) === true) return run
   let last = first
   for (;;) {
     const level = levels.get(last.path)
     if (level === undefined) break
     const state = directories?.[last.path]
     const next = state?.isPartial === true || state?.omitted !== undefined ? undefined : onlyDirectoryOf(level)
-    if (next === undefined) return run
+    if (next === undefined || apart?.has(next.path) === true) return run
     run.push(next)
     last = next
   }
   let { path } = last
   for (const name of last.meta?.onlyDirectories ?? []) {
     path = `${path}/${name}`
+    if (apart?.has(path) === true) return run
     run.push({ path, name, meta: { kind: 'directory' } })
   }
   return run

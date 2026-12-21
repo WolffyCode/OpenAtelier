@@ -25,6 +25,10 @@ export function realChanges(trash: string) {
   return {
     create: vi.fn<FileChangesRemote['create']>(request => answered(changes.create(request))),
     transfer: vi.fn((request: TransferRequest, signal: AbortSignal) => changes.transfer(request, signal) as never) as FileChangesRemote['transfer'],
+    contents: vi.fn<FileChangesRemote['contents']>(place => answered(changes.contents(place))),
+    writePicture: vi.fn<FileChangesRemote['writePicture']>(request => answered(changes.writePicture(request))),
+    // Nothing goes on a clipboard here; what was offered is in the calls.
+    offer: vi.fn<FileChangesRemote['offer']>(() => Promise.resolve({ ok: true, value: undefined })),
     trash: vi.fn<FileChangesRemote['trash']>(places => answered(changes.trash(places))),
     restore: vi.fn<FileChangesRemote['restore']>(receipts => answered(changes.restore(receipts))),
   }

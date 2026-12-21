@@ -1213,6 +1213,36 @@
 | 0321-D1221 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
 | 0321-D1221 | `packages/client/ui-sidebar-files/src/client/directory-node.ts` | 读名单期间新打开的文件夹，不按这份旧名单关掉 |
 | 0321-D1221 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 读名单期间新打开的文件夹，不按这份旧名单关掉 |
+| 0321-D1222 | `apps/desktop/src/host-files.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1222 | `apps/desktop/src/ipc.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1222 | `apps/desktop/src/main.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1222 | `apps/desktop/src/preload-app.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1222 | `apps/desktop/tests/host-files.spec.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/README.md` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/README.zh.md` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/face.ts` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1224 | `docs/subsystems/workspace.md` | 写文件服务的新接口 |
+| 0321-D1224 | `docs/subsystems/workspace.zh.md` | 写文件服务的新接口 |
+| 0321-D1224 | `scripts/gen-cordis-catalog.ts` | 写文件服务的新类型归目录树组件说明 |
+| 0321-D1226 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 落点的悬停样式包进 hover 媒体查询 |
+| 0321-D1227 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
+| 0321-D1227 | `packages/client/ui-sidebar-files/README.md` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
+| 0321-D1227 | `packages/client/ui-sidebar-files/README.zh.md` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
+| 0321-D1227 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
+| 0321-D1227 | `packages/client/ui-sidebar-files/src/client/face.ts` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
+| 0321-D1227 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
+| 0321-D1228 | `docs/subsystems/workspace.md` | 写文件服务的接口变了 |
+| 0321-D1228 | `docs/subsystems/workspace.zh.md` | 写文件服务的接口变了 |
+| 0321-D1228 | `scripts/gen-cordis-catalog.ts` | 写文件服务的新类型归目录树组件说明 |
 
 ## 定制
 
@@ -2283,6 +2313,11 @@
 | 0311-P108 | `pnpm-lock.yaml` | chat-agent-sessions 加界面框架的开发依赖 |
 | 0311-D113 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 | 0311-P109 | `pnpm-lock.yaml` | component-editor 加右键菜单的开发依赖 |
+| 0321-D1225 | `docs/config-catalog.md` | 目录树组件的新配置项 |
+| 0321-D1225 | `docs/config-catalog.zh.md` | 目录树组件的新配置项 |
+| 0321-D1225 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 写文件服务的新接口 |
+| 0321-D1225 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的新接口 |
+| 0321-D1228 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的接口变了 |
 
 ## 迁走
 

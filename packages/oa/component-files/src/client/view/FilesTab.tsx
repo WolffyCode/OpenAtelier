@@ -3,7 +3,7 @@
  * draws the tree below. An empty tab asks for a directory first. The rows look like the conversation tree's.
  * @module
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type {
   FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace,
 } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
@@ -25,20 +25,30 @@ import type { TreeLifetime } from '../lifetime.ts'
 import { COPYING_FOLDER } from '../../copying-folder.ts'
 import type { FilesClipboard } from '../clipboard.ts'
 import { editingKey } from '../editing-keys.ts'
-import { FILES_MENU_TARGET, runEditingKey } from '../menu.ts'
+import type { TreeDrag } from '../dragging.ts'
+import { folderColorVar } from '../folder-colors.ts'
+import { incomingFiles } from '../host-files.ts'
+import type { KeptThings } from '../kept.ts'
+import { FILES_MENU_TARGET, folderFor, runEditingKey } from '../menu.ts'
 import type { EditingView } from '../tree-editing.ts'
 import { orderOf } from '../state.ts'
 import { reportFailedOpening, type FileOpening, type FileTrees } from '../trees.ts'
+import { useTreeDropping } from './dropping.tsx'
 import { EditingDock, NameField, TakenCard } from './editing.tsx'
+import { EmptyTab } from './EmptyTab.tsx'
 import css from './files.module.css'
 
 /** What the registration hands every tab body besides the canvas's own props. */
 export interface FilesInjected {
   readonly files: Pick<FilesService, 'setDirectory'>
   readonly trees: Pick<TabSessions<TreeLifetime>, 'get'>
-  readonly tabs: Pick<FileTrees, 'keepPlace' | 'open' | 'find' | 'menuTree' | 'selectedIn'>
+  readonly tabs: Pick<FileTrees, 'keepPlace' | 'open' | 'find' | 'menuTree' | 'selectedIn' | 'expandAll'>
   /** The files held to be pasted. */
   readonly clipboard: Pick<FilesClipboard, 'held'>
+  /** The folders with a color, and the directories opened last. */
+  readonly kept: Pick<KeptThings, 'colors' | 'recent' | 'forget'>
+  /** What is dragged from a tree of this window. */
+  readonly drag: TreeDrag
   /** The file plugin's service while it is there. */
   readonly editor: HostObservable<EditorService | undefined>
   /** The search plugin's service while it is there: ⌘F reaches the tab through it. */
@@ -121,7 +131,8 @@ function ControlsHeld({ lifetime, controls }: {
  * @returns the first row and the tree, or the request for a directory.
  */
 export function FilesTab({
-  useComponentInfo, useContextMenu, renderFactorySlot, t, files, trees, tabs, clipboard, editor: editorSource, search: searchSource,
+  useComponentInfo, useContextMenu, renderFactorySlot, t, files, trees, tabs, clipboard, kept, drag, editor: editorSource,
+  search: searchSource,
 }: Props): ReactNode {
   const { component } = useComponentInfo<FilesKind>()
   const { id: tabId, state } = component
@@ -135,6 +146,12 @@ export function FilesTab({
   const editing = lifetime?.editing
   const { naming, job, question, notice: editingNotice } = useObserved(editing?.view ?? NOTHING_EDITED)
   const dimmed = useCutPaths(clipboard)
+  const chosenColors = useObserved(kept.colors)
+  const colors = useMemo(
+    () => new Map(Object.entries(chosenColors).map(([path, color]) => [path, folderColorVar(color)])), [chosenColors],
+  )
+  const recent = useObserved(kept.recent)
+  const forget = useCallback((path: string): void => { kept.forget(path) }, [kept])
   const [isPicking, setPicking] = useState(false)
   const [notice, setNotice] = useState<string>()
   const root = useRef<HTMLElement>(null)
@@ -172,6 +189,13 @@ export function FilesTab({
   const onRename = useCallback(({ path, name, type, isReadOnly }: FileBrowserEntry): void => {
     if (!isReadOnly) editing?.startRenaming({ path, name, isFolder: type === 'directory' })
   }, [editing])
+  // Before the tree, which has uses of its own for the key.
+  const onStopKey = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'Escape' || lifetime?.stopExpanding === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    lifetime.stopExpanding()
+  }
   const onEditingKey = (event: KeyboardEvent<HTMLElement>): void => {
     const isInField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
     const key = event.defaultPrevented || isInField ? undefined : editingKey(event)
@@ -180,6 +204,17 @@ export function FilesTab({
     event.preventDefault()
     runEditingKey(key, tabs.selectedIn(tabId), tree)
   }
+  const onPaste = (event: ClipboardEvent<HTMLElement>): void => {
+    const isInField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+    if (isInField || directory === undefined) return
+    event.preventDefault()
+    void editing?.pasteIncoming(incomingFiles(event.clipboardData), folderFor(tabs.selectedIn(tabId), directory))
+  }
+  const onExpandAll = useCallback((path: string): void => { tabs.expandAll(tabId, path) }, [tabs, tabId])
+  const dropping = useTreeDropping({
+    directory: directory ?? '', drag, t, controls: () => lifetime?.controls,
+    onDrop: (dragged, into, mode) => { void editing?.drop(dragged, into, mode) },
+  })
   const onPlace = useKeptPlace(useCallback((place: FileBrowserPlace): void => {
     if (directory !== undefined) tabs.keepPlace(tabId, directory, place)
   }, [tabs, tabId, directory]))
@@ -217,20 +252,31 @@ export function FilesTab({
   // A closed tab may be drawn once more before the canvas takes its body away.
   if (lifetime === undefined) return null
   const drawTree = (shown: string): ReactNode => (
-    <div className={css.tree} {...directoryMenu} tabIndex={undefined} onKeyDown={onEditingKey}>
+    <div className={css.tree} {...directoryMenu} tabIndex={undefined} onKeyDownCapture={onStopKey} onKeyDown={onEditingKey}
+      onPaste={onPaste} {...dropping.handlers}
+      data-drop={dropping.into === shown ? 'all' : undefined} data-docked={job !== undefined || editingNotice !== undefined || undefined}>
       {renderFactorySlot('files.browser', {
         id: tabId, signal: lifetime.signal, directory: shown, current, header, order, isCompact: view.isCompact, leftOut: LEFT_OUT,
-        naming: namingField, dimmed, onRename,
+        naming: namingField, dimmed, onRename, colors, isDraggable: true, dropInto: dropping.into, onExpandAll,
         startAt: { expanded: state.expanded ?? [], scrollTop: state.scrollTop ?? 0 }, onPlace, menuTarget,
         onOpen: editor === undefined ? undefined : openFiles,
       }, { fallback: <>{header()}<p className={css.hint} role="alert">{t('unavailable')}</p></> })}
       {editing !== undefined && <EditingDock job={job} notice={editingNotice} editing={editing} t={t} />}
       {question !== undefined && <TakenCard question={question} t={t} />}
+      {dropping.words}
     </div>
   )
   return (
-    <section ref={root} className={`${V1_TOKENS_CLASS} ${QUIET_SCROLL_CLASS} ${css.root}`} data-oa-files={directory ?? ''}>
-      {directory === undefined ? <>{header()}<p className={css.hint}>{t('empty')}</p></> : drawTree(directory)}
+    <section ref={root} className={`${V1_TOKENS_CLASS} ${QUIET_SCROLL_CLASS} ${css.root}`} data-oa-files={directory ?? ''}
+      {...directory === undefined ? { ...directoryMenu, tabIndex: undefined } : {}}>
+      {directory === undefined
+        ? (
+          <>
+            {header()}
+            <EmptyTab recent={recent} drag={drag} open={onPicked} forget={forget} refuse={setNotice} t={t} />
+          </>
+        )
+        : drawTree(directory)}
       {renderFactorySlot('directory.browser', {
         open: isPicking,
         busy: false,

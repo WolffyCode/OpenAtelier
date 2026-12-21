@@ -13,7 +13,7 @@ import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/c
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from './locales.ts'
 import { treeKeyAction, TypedName, type TreeKeyAction, type TreeOpening } from './tree-keys.ts'
-import { Entry, Naming, Note, StuckRow, type RowActions } from './tree-row-view.tsx'
+import { Entry, joinLineColors, Naming, Note, StuckRow, type DropPart, type RowActions } from './tree-row-view.tsx'
 import {
   canExpand, lastRowUpTo, levelsOf, TreeRowBuilder, withNaming, type EntryRow, type TreeLevel, type TreeNaming, type TreeRow,
 } from './tree-rows.ts'
@@ -130,6 +130,14 @@ export interface FileTreeInput {
   readonly naming?: (TreeNaming & { readonly field: ReactNode }) | undefined
   /** Keys of the entries drawn subdued. */
   readonly dimmed?: ReadonlySet<string> | undefined
+  /** CSS colors of directories by key: a bar before the row, and the line of what is below it. */
+  readonly colors?: ReadonlyMap<string, string> | undefined
+  /** Key of the directory something dragged would go into; the root's for the whole tree. */
+  readonly dropInto?: string | undefined
+  /** The rows can be dragged; the caller hears of it as the events reach it. */
+  readonly isDraggable?: boolean | undefined
+  /** A directory was pressed with the key that opens everything in it. @param entry - the directory. */
+  readonly onExpandAll?: ((entry: TreeEntry) => void) | undefined
   /** Bring a row into sight once it is there; another object asks again. */
   readonly reveal?: TreeReveal | undefined
   /** Enter was pressed on an entry, to give it another name; Enter presses the row without it. @param entry - the entry. */
@@ -258,6 +266,38 @@ function useMeasuredList(list: RefObject<HTMLUListElement | null>, hasRows: bool
   return { scroller, rowHeight, offset }
 }
 
+/** The line of a colored directory that is open, before everything in it. */
+interface ColoredLine {
+  /** What the keys of everything in it begin with. */
+  readonly inside: string
+  readonly level: number
+  readonly color: string
+}
+
+function coloredLinesOf(rows: readonly TreeRow[], colors: ReadonlyMap<string, string> | undefined): readonly ColoredLine[] {
+  if (colors === undefined || colors.size === 0) return []
+  return rows.flatMap((row): ColoredLine[] => {
+    const color = row.type === 'entry' && row.isExpanded ? colors.get(row.key) : undefined
+    return color === undefined ? [] : [{ inside: `${row.key}/`, level: row.depth, color }]
+  })
+}
+
+/** The colors of the lines before a row; empty while none has one. */
+function lineColorsFor(key: string, lines: readonly ColoredLine[]): string {
+  const around = lines.filter(line => key.startsWith(line.inside))
+  if (around.length === 0) return ''
+  const colors: (string | undefined)[] = []
+  for (const { level, color } of around) colors[level] = color
+  return joinLineColors(Array.from(colors))
+}
+
+/** Whether something dragged would go into the directory a row stands for, or into one the row is in. */
+function dropPartOf(row: EntryRow, dropInto: string | undefined): DropPart {
+  if (dropInto === undefined) return undefined
+  if (row.run.some(entry => entry.path === dropInto)) return 'into'
+  return row.key.startsWith(`${dropInto}/`) ? 'inside' : undefined
+}
+
 /**
  * The tree from its root.
  * @param props - the caller's entries, expansion, states, callbacks, and framework seats.
@@ -269,11 +309,12 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const levels = useMemo(() => grouped ?? levelsOf(entries ?? [], root), [grouped, entries, root])
   const expanded = useMemo(() => new Set(input.expanded), [input.expanded])
   const [builder] = useState(() => new TreeRowBuilder())
+  const { naming, dimmed, reveal, colors, dropInto, isDraggable = false } = input
+  const apart = useMemo(() => colors === undefined || colors.size === 0 ? undefined : new Set(colors.keys()), [colors])
   const entryRows = useMemo(
-    () => builder.rows({ root, levels, expanded, directories, order, isCompact }),
-    [builder, root, levels, expanded, directories, order, isCompact],
+    () => builder.rows({ root, levels, expanded, directories, order, isCompact, apart }),
+    [builder, root, levels, expanded, directories, order, isCompact, apart],
   )
-  const { naming, dimmed, reveal } = input
   const rows = useMemo(() => naming === undefined ? entryRows : withNaming(entryRows, naming, root), [entryRows, naming, root])
   const [ownSelection, setOwnSelection] = useState(NO_SELECTION)
   const selection = input.selection ?? ownSelection
@@ -282,6 +323,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const focusAt = useMemo(() => rows.findIndex(row => row.key === selection.focus), [rows, selection.focus])
   const currentAt = useMemo(() => rows.findIndex(row => row.key === current), [rows, current])
   const namingAt = useMemo(() => rows.findIndex(row => row.type === 'naming'), [rows])
+  const coloredLines = useMemo(() => coloredLinesOf(rows, colors), [rows, colors])
   const lit = useMemo(() => litLevelOf(rows, focusAt), [rows, focusAt])
 
   const list = useRef<HTMLUListElement>(null)
@@ -396,7 +438,8 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
       return
     }
     select(pickOnly(row.key))
-    if (row.kind === 'directory') toggle(row)
+    if (row.kind === 'directory' && event.altKey && !row.isExpanded && input.onExpandAll !== undefined) input.onExpandAll(row.entry)
+    else if (row.kind === 'directory') toggle(row)
     else open([row], event.altKey ? 'beside' : 'open')
   }
 
@@ -456,6 +499,8 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     return (
       <Entry key={row.key} row={row} top={top} isOpenable={row.kind === 'file' && canOpen?.(row.entry) !== false}
         isCurrent={at === currentAt} isPicked={isPicked} isDimmed={dimmed?.has(row.key) === true}
+        color={colors?.get(row.key)} lineColors={lineColorsFor(row.key, coloredLines)} isDraggable={isDraggable}
+        dropPart={dropPartOf(row, dropInto)}
         isJoinedAbove={isPicked && isPickedAt(at - 1)} isJoinedBelow={isPicked && isPickedAt(at + 1)} isStop={at === Math.max(focusAt, 0)}
         litGuide={lit !== undefined && at >= lit.from && at < lit.to ? lit.guide : undefined}
         highlight={highlight} currentRef={at === currentAt ? currentRef : undefined} actions={actions} Accessory={Accessory} t={t} />

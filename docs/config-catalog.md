@@ -6870,6 +6870,11 @@ export interface Config {
    * suite that starts the application gives one, so that no test puts anything in the user's trash.
    */
   trashFolder?: string
+  /**
+   * The name of a clipboard that stands for the computer's, which only who knows the name reads. Every suite that copies
+   * files gives one, so that no test puts anything on the user's clipboard.
+   */
+  clipboardName?: string
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/component-files -->

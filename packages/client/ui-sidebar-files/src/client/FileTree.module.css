@@ -122,6 +122,44 @@
   background: var(--files-guide-lit, var(--dsw-alias-border-l4));
 }
 
+/* A directory's own color: the line of what is in it, and a bar before its row. */
+.coloredGuide {
+  width: 1px;
+  background: color-mix(in srgb, var(--files-guide-color) 70%, transparent);
+}
+
+.colorBar {
+  position: absolute;
+  top: calc(50% - 8px);
+  left: calc(var(--files-depth, 0) * var(--files-indent) + 1px);
+  width: 3px;
+  height: 16px;
+  border-radius: 1.5px;
+  background: var(--files-guide-color);
+  pointer-events: none;
+}
+
+/* The directory something dragged would go into, and what of it is in sight. */
+.dropInto {
+  background: var(--files-row-drop, var(--dsw-alias-interactive-bg-active));
+  box-shadow: inset 0 0 0 1.5px var(--files-row-drop-line, var(--dsw-alias-state-business-primary));
+}
+
+.dropInside {
+  border-radius: 0;
+  background: var(--files-row-drop-inside, var(--dsw-alias-interactive-bg-hover));
+}
+
+@media (hover: hover) {
+  .dropInto:hover {
+    background: var(--files-row-drop, var(--dsw-alias-interactive-bg-active));
+  }
+
+  .dropInside:hover {
+    background: var(--files-row-drop-inside, var(--dsw-alias-interactive-bg-hover));
+  }
+}
+
 .arrow {
   display: grid;
   flex: none;

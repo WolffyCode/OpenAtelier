@@ -10,10 +10,15 @@ import { entryOrder } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { relativeDirectoryUnder, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { ValueSource } from '@openatelier/canvas/client/observable'
-import type { OnTaken, TreePlace } from '../types.ts'
+import { PICTURE_AT_MOST_BYTES } from '../picture-size.ts'
+import type { TreePlace } from '../types.ts'
+import { Carrying, type Clash, type TakenAnswer, type TakenDecision, type TakenName } from './carrying.ts'
 import type { FilesClipboard, HeldFiles, TreeItem } from './clipboard.ts'
 import type { ChangeFailure, Disk } from './disk.ts'
+import type { Dragged } from './dragging.ts'
 import { History, type Change } from './history.ts'
+import type { IncomingFiles } from './host-files.ts'
+import type { FilesLocaleKey } from './locales.ts'
 import type { FilesTranslate } from './menu.ts'
 import { checkNewName, checkOtherName, type NameVerdict } from './names.ts'
 import { folderPathOf, pathIn } from './paths.ts'
@@ -23,14 +28,13 @@ export type Naming =
   | { readonly type: 'create'; readonly folder: string; readonly isFolder: boolean }
   | { readonly type: 'rename'; readonly item: TreeItem }
 
-/** What the user can answer when a name is taken. */
-export type TakenAnswer = 'keep-both' | 'replace' | 'skip' | 'stop'
-
 /** A question over the tree, which waits for its answer. */
 export interface TakenQuestion {
   readonly name: string
   /** What the folder it goes into is called. */
   readonly folder: string
+  /** What meets; two folders can be brought together. */
+  readonly clash: Clash
   /** Whether more items may meet the same, so that one answer can do for them. */
   readonly hasMore: boolean
   readonly answer: (answer: TakenAnswer, isForAll: boolean) => void
@@ -81,6 +85,8 @@ export interface EditingPorts {
   readonly clipboard: FilesClipboard
   /** Open a file that was just made. */
   readonly openFile: (path: string) => void
+  /** Things changed on disk, for what is kept by path. */
+  readonly onChanged: (changes: readonly Change[]) => void
   readonly t: FilesTranslate
 }
 
@@ -93,21 +99,28 @@ const NOTICE_MS = 5000
 /** Items on their way into a folder. */
 interface Bringing {
   readonly mode: 'move' | 'copy'
-  /** The absolute path of the directory of the tree they come from. */
-  readonly root: string
+  /** The absolute path of the directory of the tree they come from; undefined for another program's files. */
+  readonly root: string | undefined
   readonly items: readonly TreeItem[]
   /** The absolute path of the folder they go into; each stays in its own when undefined, as a duplicate. */
   readonly into: string | undefined
 }
 
-/** How far a {@link Bringing} is. */
-interface Progress {
-  readonly changes: Change[]
-  readonly placed: string[]
-  readonly failures: FailedItem[]
-  /** Answers given for every item of a kind. */
-  readonly remembered: Map<'file' | 'folder', OnTaken | 'skip'>
-  isStopped: boolean
+/** The time as a screenshot's name has it: `2026-12-21 14.40.12`. */
+function timeInName(now: Date): string {
+  const two = (value: number): string => String(value).padStart(2, '0')
+  const day = [now.getFullYear(), two(now.getMonth() + 1), two(now.getDate())].join('-')
+  return `${day} ${[two(now.getHours()), two(now.getMinutes()), two(now.getSeconds())].join('.')}`
+}
+
+function base64Of(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    // A data URL: what is before the comma names the type.
+    reader.onload = () => { resolve(typeof reader.result === 'string' ? reader.result.split(',')[1] ?? '' : '') }
+    reader.onerror = () => { reject(reader.error ?? /* plain-error: The command's own failure is what the user is told. */ new Error('files: the picture could not be read')) }
+    reader.readAsDataURL(file)
+  })
 }
 
 /** Where a change left its item, or took it from when that went to the trash. */
@@ -192,24 +205,81 @@ export class TreeEditing {
   hold(mode: HeldFiles['mode'], items: readonly TreeItem[]): void {
     const root = this.ports.directory()
     if (root === undefined || items.length === 0) return
-    this.ports.clipboard.hold({ mode, root, items })
+    const held: HeldFiles = { mode, root, items }
+    this.ports.clipboard.hold(held)
+    void this.ports.disk.offer(items.map(item => this.placeOf(item.path))).then((isOffered) => {
+      if (isOffered) this.ports.clipboard.isOffered(held)
+    })
     this.tell(this.ports.t(mode === 'cut' ? 'did.cut' : 'did.copy', { what: this.nameOf(items) }))
   }
 
   /**
-   * Paste what is held into a folder.
+   * Paste what is held in this window into a folder.
    * @param into - the folder's absolute path.
    * @param isMoving - move copied entries too.
    */
   async paste(into: string, isMoving = false): Promise<void> {
-    const held = this.ports.clipboard.held.getSnapshot()
-    if (held === undefined) return
+    await this.pasteHeld(this.ports.clipboard.held.getSnapshot(), into, isMoving)
+  }
+
+  /**
+   * Paste what came from the computer's clipboard into a folder: this window's own files as they were cut or copied,
+   * another program's as copies, and a picture alone as a new file.
+   * @param incoming - what came.
+   * @param into - the folder's absolute path.
+   * @param isMoving - move copied entries too.
+   */
+  async pasteIncoming(incoming: IncomingFiles, into: string, isMoving = false): Promise<void> {
+    const { items, picture, hasUnplaced, isTold } = incoming
+    const { clipboard, t } = this.ports
+    if (items.length > 0) await this.pasteHeld(clipboard.broughtBy(items), into, isMoving)
+    else if (picture !== undefined) await this.alone(() => this.pastePicture(picture, into))
+    else if (hasUnplaced) this.tell(t('drop.noPath'))
+    else await this.pasteHeld(clipboard.leftWithout(isTold), into, isMoving)
+  }
+
+  private async pasteHeld(held: HeldFiles | undefined, into: string, isMoving: boolean): Promise<void> {
+    if (held === undefined) {
+      this.tell(this.ports.t('menu.nothingHeld'))
+      return
+    }
     const { root, items } = held
     const mode = isMoving || held.mode === 'cut' ? 'move' : 'copy'
     await this.alone(async () => {
       const hasMoved = await this.bring({ mode, root, items, into })
       if (mode === 'move' && hasMoved) this.ports.clipboard.release(held)
     })
+  }
+
+  /** A screenshot becomes a file named by the time, and is named by the user at once. */
+  private async pastePicture(picture: File, into: string): Promise<void> {
+    const { disk, t } = this.ports
+    if (picture.size > PICTURE_AT_MOST_BYTES) {
+      this.tell(t('picture.tooLarge'), { isBad: true })
+      return
+    }
+    const name = `${t('picture.name', { time: timeInName(new Date()) })}.png`
+    const outcome = await disk.writePicture({ folder: this.placeOf(into), name, data: await base64Of(picture) })
+    if (!outcome.ok) {
+      this.settle(undefined, [], this.failureOf(name, outcome))
+      return
+    }
+    const path = this.pathOf(outcome.value.at)
+    const written = workspaceTitleOf(path)
+    this.settle(t('did.create', { name: written }), outcome.value.changes, [])
+    this.ports.controls()?.openDirectory(into)
+    this.ports.controls()?.select([path], false)
+    this.startRenaming({ path, name: written, isFolder: false })
+  }
+
+  /**
+   * Bring what was dragged into a folder.
+   * @param dragged - what was dragged.
+   * @param into - the folder's absolute path.
+   * @param mode - whether it is moved.
+   */
+  async drop(dragged: Dragged, into: string, mode: 'move' | 'copy'): Promise<void> {
+    await this.alone(async () => { await this.bring({ mode, root: dragged.root, items: dragged.items, into }) })
   }
 
   /**
@@ -265,12 +335,18 @@ export class TreeEditing {
         turned.push(outcome.value)
       }
       this.history.turned(way, { label: step.label, changes: turned })
+      this.ports.onChanged(turned)
       const left = turned.filter(change => change.type !== 'trashed').map(change => this.pathOf(placeAfter(change)))
       this.ports.controls()?.select(left, true)
       if (failure === undefined) this.tell(t(way === 'undo' ? 'did.undo' : 'did.redo', { label: step.label }))
       else if (isChangedSinceMade) this.tell(t('undo.changedSinceMade', { name: failure.name }), { isBad: true, failures: [failure] })
       else this.tell(t(way === 'undo' ? 'undo.failed' : 'redo.failed', { label: step.label }), { isBad: true, failures: [failure] })
     })
+  }
+
+  /** Tell something in the strip at the bottom of the tree. @param key - the words. */
+  say(key: FilesLocaleKey): void {
+    this.tell(this.ports.t(key))
   }
 
   /** Put the notice away. */
@@ -320,10 +396,8 @@ export class TreeEditing {
 
   /** Move or copy items one after another. @returns whether any of them came. */
   private async bring(bringing: Bringing): Promise<boolean> {
-    const { items, into, mode } = bringing
+    const { items, into, mode, root } = bringing
     const stopping = new AbortController()
-    const signal = AbortSignal.any([stopping.signal, this.closing.signal])
-    const progress: Progress = { changes: [], placed: [], failures: [], remembered: new Map(), isStopped: false }
     let job: Job = { mode, name: '', done: 0, total: items.length, stop: () => { stopping.abort() } }
     let isShown = false
     const report = (change: Partial<Job>): void => {
@@ -334,22 +408,34 @@ export class TreeEditing {
       isShown = true
       this.update({ job })
     }, JOB_SHOWN_AFTER_MS)
+    const carrying = new Carrying({
+      disk: this.ports.disk, mode, copyWord: this.ports.t('name.copyWord'),
+      signal: AbortSignal.any([stopping.signal, this.closing.signal]),
+      ask: taken => this.askTaken(taken),
+      onItem: (name) => { report({ name }) },
+      // One item is told by the files in it, several by the items.
+      onFile: (done, total) => { if (items.length === 1) report({ done, total }) },
+    })
+    const placed: string[] = []
     try {
       for (const [index, item] of items.entries()) {
-        if (progress.isStopped || signal.aborted) break
-        report({ name: item.name, ...items.length === 1 ? {} : { done: index } })
-        // One item is told by the files in it, several by the items.
-        const onFile = items.length === 1 ? (done: number, total: number) => { report({ done, total }) } : () => {}
-        await this.bringOne(bringing, item, index < items.length - 1, progress, signal, onFile)
+        if (carrying.isStopped) break
+        if (items.length > 1) report({ done: index })
+        const home = folderPathOf(item.path)
+        const isBeside = (into ?? home) === home
+        // Moving an entry to where it is changes nothing.
+        if (isBeside && mode === 'move') continue
+        const carried = { name: item.name, place: this.placeOf(item.path, root ?? home) }
+        const at = await carrying.bring(carried, this.placeOf(into ?? home), { isBeside, hasMore: index < items.length - 1 })
+        if (at !== undefined) placed.push(this.pathOf(at))
       }
     } finally {
       clearTimeout(showing)
       this.update({ job: undefined })
     }
-    const { placed, failures, changes } = progress
+    const failures = carrying.failures.map(({ name, code }) => ({ name, reason: this.reasonOf(code) }))
     const label = this.broughtLabel(mode, placed, into)
-    const isCut = progress.isStopped || signal.aborted
-    this.settle(placed.length === 0 ? undefined : label, changes, failures, isCut)
+    this.settle(placed.length === 0 ? undefined : label, carrying.changes, failures, carrying.isStopped)
     if (placed.length === 0) return false
     if (into !== undefined) this.ports.controls()?.openDirectory(into)
     this.ports.controls()?.select(placed, true)
@@ -363,58 +449,18 @@ export class TreeEditing {
     return t(mode === 'move' ? 'did.moveTo' : 'did.copyTo', { what, folder: workspaceTitleOf(into) || into })
   }
 
-  private async bringOne(
-    { mode, root, into }: Bringing, item: TreeItem, hasMore: boolean, progress: Progress, signal: AbortSignal,
-    onFile: (done: number, total: number) => void,
-  ): Promise<void> {
-    const home = folderPathOf(item.path)
-    const folder = into ?? home
-    const isAtHome = folder === home
-    // Moving an entry to where it is changes nothing.
-    if (isAtHome && mode === 'move') return
-    const besides: OnTaken = { type: 'keep-both', word: this.ports.t('name.copyWord') }
-    const kind = item.isFolder ? 'folder' : 'file'
-    let onTaken: OnTaken = isAtHome ? besides : { type: 'fail' }
-    for (;;) {
-      const request = { mode, source: this.placeOf(item.path, root), folder: this.placeOf(folder), name: item.name, onTaken } as const
-      const outcome = await this.ports.disk.transfer(request, signal, onFile)
-      if (outcome.ok) {
-        progress.changes.push(...outcome.value.changes)
-        progress.placed.push(this.pathOf(outcome.value.at))
-        return
-      }
-      if (signal.aborted) return
-      if (outcome.code !== 'file-change/name-taken' || onTaken.type !== 'fail') {
-        progress.changes.push(...outcome.changes ?? [])
-        progress.failures.push(...this.failureOf(item.name, outcome))
-        return
-      }
-      const remembered = progress.remembered.get(kind)
-      const answered = remembered ?? await this.askTaken(item, folder, hasMore, kind, progress)
-      if (answered === 'skip') return
-      onTaken = answered.type === 'keep-both' ? besides : answered
-    }
-  }
-
-  private async askTaken(
-    item: TreeItem, folder: string, hasMore: boolean, kind: 'file' | 'folder', progress: Progress,
-  ): Promise<OnTaken | 'skip'> {
-    const { answer, isForAll } = await new Promise<{ readonly answer: TakenAnswer; readonly isForAll: boolean }>((resolve) => {
+  private async askTaken({ name, folder, clash, hasMore }: TakenName): Promise<TakenDecision> {
+    const answered = await new Promise<TakenDecision>((resolve) => {
+      const path = this.pathOf(folder)
       this.update({
         question: {
-          name: item.name, folder: workspaceTitleOf(folder) || folder, hasMore,
-          answer: (given, forAll) => { resolve({ answer: given, isForAll: forAll }) },
+          name, folder: workspaceTitleOf(path) || path, clash, hasMore,
+          answer: (answer, isForAll) => { resolve({ answer, isForAll }) },
         },
       })
     })
     this.update({ question: undefined })
-    if (answer === 'stop') {
-      progress.isStopped = true
-      return 'skip'
-    }
-    const settled = answer === 'skip' ? 'skip' : { type: answer } as const
-    if (isForAll) progress.remembered.set(kind, settled)
-    return settled
+    return answered
   }
 
   /** Run a command unless another is running, which it does not wait for. */
@@ -434,6 +480,7 @@ export class TreeEditing {
   /** Record what a command did and tell what it came to. */
   private settle(label: string | undefined, changes: readonly Change[], failures: readonly FailedItem[], isCut = false): void {
     const { t } = this.ports
+    this.ports.onChanged(changes)
     this.history.did({ label: label ?? t('failed.count', { count: String(failures.length) }), changes })
     const said = label ?? (failures.length > 0 ? t('failed.count', { count: String(failures.length) }) : t('did.nothing'))
     const isPartly = label !== undefined && failures.length > 0
@@ -510,6 +557,7 @@ export class TreeEditing {
       case 'file-change/trash-emptied': return t('reason.trashEmptied')
       case 'file-change/changed-since': return t('reason.changedSince')
       case 'file-change/source-left': return t('reason.sourceLeft')
+      case 'file-change/clipboard-unavailable':
       case 'file-change/failed':
       case 'unreachable': return t('reason.failed')
     }

@@ -3,7 +3,7 @@
  * @module
  */
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
-import type { FileChangeErrorCode, TrashReceipt } from '../types.ts'
+import type { FileChangeErrorCode, FileChangeErrorDetails } from '../types.ts'
 
 const CODE_PREFIX = 'file-change/'
 
@@ -38,14 +38,13 @@ export function systemCodeOf(error: unknown): unknown {
  * @param code - why.
  * @param path - what it is about.
  * @param cause - the error behind it, for the Host's log.
- * @param replaced - what is in the trash now though nothing took its place.
+ * @param more - what else the browser is told.
  * @returns the error to throw.
  */
 export function failure(
-  code: FileChangeErrorCode, path: string, cause?: unknown, replaced?: TrashReceipt,
+  code: FileChangeErrorCode, path: string, cause?: unknown, more: Omit<FileChangeErrorDetails, 'path'> = {},
 ): RemoteError<FileChangeErrorCode> {
-  const details = { path, ...replaced === undefined ? {} : { replaced } }
-  return new RemoteError(code, `${code}: ${path}`, details, cause === undefined ? undefined : { cause })
+  return new RemoteError(code, `${code}: ${path}`, { path, ...more }, cause === undefined ? undefined : { cause })
 }
 
 /**

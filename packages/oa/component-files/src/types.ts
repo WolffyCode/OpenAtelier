@@ -75,6 +75,30 @@ export interface CreatedEntry {
   readonly mark: ItemMark
 }
 
+/** What a folder holds, for bringing it together with another. */
+export interface FolderContents {
+  /** In their order, without what the system writes into every folder. */
+  readonly names: readonly string[]
+  /** Of a folder with nothing in it: which one it is, so that it goes to the trash only while it stays empty. */
+  readonly emptyMark?: ItemMark
+}
+
+/** Write a picture into a new file. */
+export interface PictureRequest {
+  /** The folder it goes into. */
+  readonly folder: TreePlace
+  /** Its name; a number is put behind it when that is taken. */
+  readonly name: string
+  /** The PNG, in base64. */
+  readonly data: string
+}
+
+/** Where a new file is. */
+export interface WrittenFile {
+  readonly name: string
+  readonly mark: ItemMark
+}
+
 /** An item in the trash, as the Host remembers it for as long as it runs. */
 export type TrashReceipt = string
 
@@ -107,6 +131,8 @@ export type FileChangeErrorCode =
   | 'file-change/protected'
   /** Neither a file, a folder nor a link, so it cannot be copied. */
   | 'file-change/unsupported'
+  /** This computer's clipboard takes no files from the application. */
+  | 'file-change/clipboard-unavailable'
   | 'file-change/disk-full'
   /** This computer has no trash the application can use. */
   | 'file-change/trash-unavailable'
@@ -119,9 +145,16 @@ export type FileChangeErrorCode =
   /** Anything else; the Host's log has it. */
   | 'file-change/failed'
 
+/** A folder, or anything else; a link to a folder is no folder. */
+export type ItemKind = 'folder' | 'other'
+
 /** What a failure is about. */
 export interface FileChangeErrorDetails {
   readonly path: string
+  /** What has the name, for `file-change/name-taken` of a transfer: two folders can be brought together. */
+  readonly occupant?: ItemKind
+  /** What came for the name, for the same failure; the browser is not always told of what it pastes. */
+  readonly source?: ItemKind
   /** What a transfer moved to the trash to replace, when it could neither do that nor put it back. */
   readonly replaced?: TrashReceipt
 }
