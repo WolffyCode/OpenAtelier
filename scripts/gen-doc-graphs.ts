@@ -118,6 +118,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Makes, moves, copies, trashes and puts back the items of a file tree tab for its owner.',
   },
   {
+    key: 'fileFacts',
+    pkg: '@openatelier/component-files',
+    title: 'File facts',
+    mode: 'service',
+    consumers: ['@openatelier/component-files'],
+    note: 'Tells the owner’s file trees what an item is, how large a folder is, and the Git states below a directory.',
+  },
+  {
     key: 'deviceHub',
     pkg: 'device-hub',
     title: 'Device directory',

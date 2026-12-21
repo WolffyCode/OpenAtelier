@@ -74,6 +74,7 @@ const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
  * prominent heading in the pull request description.
  */
 const SAFE_HOST_DEPENDENCY_EXPORTS = {
+  '@deepseek-ai/dsh-workspace-changes/git': ['GitRunner', 'resolveGit'],
   '@deepseek-ai/dsh-atomic-write': ['withFileLock', 'writeFileAtomic'],
   '@deepseek-ai/dsh-deque': ['Deque'],
   // Pure rendering of the caller's own value; no shared class identity or module state.

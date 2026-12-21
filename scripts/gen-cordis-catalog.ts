@@ -183,6 +183,7 @@ export const SERVICE_PAGE: Record<string, string> = {
   workspaceController: 'workspace.md',
   workspaceFiles: 'workspace.md',
   fileChanges: 'workspace.md',
+  fileFacts: 'workspace.md',
   desktopFiles: 'workspace.md',
   workspaceChanges: 'deliverables.md',
   terminalController: 'workspace.md',
@@ -1345,10 +1346,13 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   RemoteConfigSnapshot: 'packages/boot/remote-config/README.md',
-  // Only the file tree's own browser half calls `fileChanges`, so its requests and answers stay with the package.
+  // Only the file tree's own browser half calls `fileChanges` and `fileFacts`, so their requests and answers stay with the package.
   CreateRequest: 'packages/oa/component-files/README.md',
   CreatedEntry: 'packages/oa/component-files/README.md',
   FolderContents: 'packages/oa/component-files/README.md',
+  FolderSize: 'packages/oa/component-files/README.md',
+  GitFrame: 'packages/oa/component-files/README.md',
+  ItemFacts: 'packages/oa/component-files/README.md',
   PictureRequest: 'packages/oa/component-files/README.md',
   TreePlace: 'packages/oa/component-files/README.md',
   WrittenFile: 'packages/oa/component-files/README.md',

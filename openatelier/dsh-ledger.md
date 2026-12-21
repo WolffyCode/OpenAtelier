@@ -1296,6 +1296,12 @@
 | 0321-D1231 | `packages/deliverables/workspace-changes/package.json` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
 | 0321-D1231 | `packages/deliverables/workspace-changes/src/git.ts` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
 | 0321-D1231 | `packages/deliverables/workspace-changes/src/index.ts` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
+| 0321-D1232 | `scripts/gen-cordis-catalog.ts` | `ctx.fileFacts` 进能力目录和关系图，文件组件可以用 `resolveGit` |
+| 0321-D1232 | `scripts/gen-doc-graphs.ts` | `ctx.fileFacts` 进能力目录和关系图，文件组件可以用 `resolveGit` |
+| 0321-D1232 | `scripts/package-dependency-policy.ts` | `ctx.fileFacts` 进能力目录和关系图，文件组件可以用 `resolveGit` |
+| 0321-D1232 | `docs/capability-seams.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
+| 0321-D1232 | `docs/subsystems/workspace.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
+| 0321-D1232 | `docs/subsystems/workspace.zh.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
 
 ## 定制
 
