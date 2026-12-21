@@ -48,7 +48,7 @@ export function agentProvider(
     limits: options, options: settings, commands, notes, launches, tasks, report,
   })
   const interactions = new PaseoInteractions(runtime, instance, agent, {
-    answerTimeoutMs: options.answerTimeoutMs, windowRows: options.windowRows, notes, options: settings, report,
+    answerTimeoutMs: options.answerTimeoutMs, notes, options: settings, report,
   })
   return {
     key: providerKey(agent),
