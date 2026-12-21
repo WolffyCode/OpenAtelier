@@ -9,6 +9,7 @@ import type { ImportableSession, MessageId, OperationId, SessionRef } from '@ope
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { DirectoryHost } from '../src/directory.ts'
+import type { EarlierStore } from '../src/earlier-texts.ts'
 import { IndexStore } from '../src/index-store.ts'
 import { Conversations, Index } from '../src/remote.ts'
 import { hostId, provider, query, roster } from './provider.ts'
@@ -22,6 +23,7 @@ let host: DirectoryHost
 let ctx: Context
 let chat: Conversations
 let index: Index
+let earlier: EarlierStore
 let trusted: string[]
 /** Every Session made, which outlive the Host. */
 let sessions: NativeSession[]
@@ -49,7 +51,9 @@ function agent(name: string, able: { session?: 'fork'; agent?: 'carry-in' } = {}
 const originOf = (fake: ReturnType<typeof provider>) => fake.adapter.create.mock.lastCall?.[0].resources.origin
 
 async function start() {
-  host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn(), memoryExtensions().extensions)
+  const { extensions } = memoryExtensions()
+  ;({ earlier } = extensions)
+  host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn(), extensions)
   ctx = new Context()
   chat = new Conversations(ctx, host)
   index = new Index(ctx, host)
@@ -92,6 +96,37 @@ it('goes on from its own conversation with a fork, from another agent\'s with it
   await start()
   agent('remote', { session: 'fork' })
   expect((await index.list({ hostId }, live)).find(session => session.ref.id === fork.id)?.origin).toEqual({ ref, until })
+})
+
+it('drops the earlier conversation of a Session that was not made or is gone, and of none at all once an agent is back', async () => {
+  const one = agent('remote', { session: 'fork' })
+  const ref = await chat.create(one.input, live)
+  const make = one.adapter.create.getMockImplementation()!
+  const ids: OaSessionId[] = []
+  const fork = (name: string, code?: string) => {
+    one.adapter.create.mockImplementationOnce(async (request, signal) => {
+      ids.push(request.proposedId)
+      await earlier.keep(request.proposedId, name)
+      if (code) throw Object.assign(new Error(name), { code })
+      return make(request, signal)
+    })
+    return chat.create({ ...one.input, operationId: operation(name), origin: { ref } }, live)
+  }
+  const kept = () => Promise.all(ids.map(id => earlier.read(id)))
+  await fork('made')
+  await expect(fork('refused', 'invalid')).rejects.toThrow(fails('invalid'))
+  // It may have been made after all.
+  await expect(fork('unknown', 'unknown-result')).rejects.toThrow(fails('unknown-result'))
+  expect(await kept()).toEqual(['made', undefined, 'unknown'])
+  sessions = sessions.filter(({ claimedId }) => claimedId !== ids[0])
+  await stop()
+  const before = earlier
+  await start()
+  for (const [index, name] of ['made', 'refused', 'unknown'].entries()) await earlier.keep(ids[index]!, name)
+  expect(earlier).not.toBe(before)
+  agent('remote', { session: 'fork' })
+  await index.list({ hostId }, live)
+  await vi.waitFor(async () => { expect(await kept()).toEqual([undefined, undefined, 'unknown']) })
 })
 
 it('takes over a Session made elsewhere once its directory is trusted, and only once', async () => {

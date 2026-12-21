@@ -342,6 +342,9 @@ export interface AgentInputs {
     readonly plugins: readonly PartSupport[];
     readonly fallbackModels?: true;
 }
+export interface PersonaEntry extends Choice {
+    readonly unusedModeId?: string;
+}
 export interface AgentEntry {
     readonly hostId: HostId;
     readonly id: AgentId;
@@ -360,7 +363,7 @@ export interface AgentEntry {
         readonly modeId?: string;
     };
     readonly inputs: AgentInputs;
-    readonly personas?: readonly Choice[];
+    readonly personas?: readonly PersonaEntry[];
     readonly settingsProblems?: readonly {
         readonly path: string;
         readonly message: string;

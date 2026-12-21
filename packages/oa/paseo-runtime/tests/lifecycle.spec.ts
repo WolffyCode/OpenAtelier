@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/runtime.ts'
 import { privateConfig } from '../src/policy.ts'
-import type { Owner } from '../src/storage.ts'
+import { IdentityConflict, type Owner } from '../src/storage.ts'
 import { fixture, readJson } from './fixture.ts'
 
 type Journal = { owner: Owner }
@@ -201,6 +201,25 @@ test('a Host that stops while the daemon starts has it ended, or leaves it to be
   await new PaseoRuntime(config).acquire(signal)
   assert.deepEqual([starts.length, stops], [1, []])
 })
+
+for (const { what, reason, fails } of [
+  { what: 'stays', reason: 'unconfirmed', fails: undefined },
+  { what: 'answers with a failure', reason: 'unconfirmed', fails: new Error('failed') },
+  { what: 'does not answer', reason: 'timeout', fails: 'never' },
+  { what: 'turns out to be another one', reason: 'identity', fails: new IdentityConflict('replaced') },
+] as const) {
+  test(`a daemon that ${what} when told to stop is ${reason === 'identity' ? 'left alone' : 'stopped later'}`, async (context) => {
+    const { runtime, config, state, record, stopLater, env } = fixture(context)
+    await runtime.acquire(signal)
+    state.release = false
+    if (fails) {
+      config.control.stopDaemonInstance = () => (fails === 'never' ? new Promise(() => {}) : Promise.reject(fails))
+    }
+    const budgetMs = fails === 'never' ? 50 : 8000
+    assert.deepEqual(await runtime.stop('quit', performance.now() + budgetMs, signal), pending(reason))
+    assert.deepEqual(stopLater.mock.calls, reason === 'identity' ? [] : [[env.PASEO_HOME, record, 0]])
+  })
+}
 
 test('a daemon taken over but not yet reached is stopped once its discovery is over', async (context) => {
   const { runtime, config, state, record, stopLater, env, stops, targets } = fixture(context)

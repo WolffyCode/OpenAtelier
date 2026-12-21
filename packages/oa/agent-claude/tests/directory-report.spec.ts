@@ -155,10 +155,12 @@ test('a Session can start as an agent of the user or the project, and what the p
   agent('repo/app/.claude/agents/near.md', 'near', 'hooks:\n  Stop:\n    - hooks: [{ type: command, command: ./done.sh }]\n')
   write('repo/app/.claude/agents/unnamed.md', '---\ndescription: x\n---\n')
   write('repo/app/.claude/agents/plain.md', 'Hello')
-  const listed = async (directory?: string) => (await personasIn(directory, own)).map(({ id, description }) => [id, description])
+  const listed = async (directory?: string) => (
+    (await personasIn(directory, own)).map(({ id, description, unusedModeId }) => [id, description, ...unusedModeId ? [unusedModeId] : []])
+  )
   // Claude Code 2.1.353 looks no further than the repository's root.
   assert.deepEqual(await listed(repo), [
-    ['both', 'From repo/.claude/agents/both.md'], ['mine', 'From state/agents/deep/mine.md'], ['near', 'From repo/app/.claude/agents/near.md'],
+    ['both', 'From repo/.claude/agents/both.md', 'bypassPermissions'], ['mine', 'From state/agents/deep/mine.md'], ['near', 'From repo/app/.claude/agents/near.md'],
   ])
   assert.deepEqual(await listed(), [['both', 'From state/agents/both.md'], ['mine', 'From state/agents/deep/mine.md']])
   const { runs, widens } = await inspectDirectory(repo, files)
