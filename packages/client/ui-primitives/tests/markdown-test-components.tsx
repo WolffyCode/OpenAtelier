@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import {
   JsonBlock as LocalizedJsonBlock,
   MarkdownText as LocalizedMarkdownText,
+  RemoteImagesProvider,
   type MarkdownCodeLabels,
   type MarkdownLabels,
 } from '../src/client/index.ts'
@@ -12,6 +13,10 @@ type MarkdownTextProps = Omit<ComponentProps<typeof LocalizedMarkdownText>, 'lab
   codeLabels?: MarkdownCodeLabels
 }
 
+const byHost = (host: string) => host
+
+/** How a document looks where its images may load; that they wait anywhere else has a test of its own. */
+
 export function MarkdownText({
   labels,
   codeLabels,
@@ -20,7 +25,7 @@ export function MarkdownText({
   const resolved = labels ?? (codeLabels === undefined
     ? defaultMarkdownLabels
     : { ...defaultMarkdownLabels, code: codeLabels })
-  return <LocalizedMarkdownText {...props} labels={resolved} />
+  return <RemoteImagesProvider loads ask={byHost}><LocalizedMarkdownText {...props} labels={resolved} /></RemoteImagesProvider>
 }
 
 type JsonBlockProps = Omit<ComponentProps<typeof LocalizedJsonBlock>, 'truncatedLabel'> & {

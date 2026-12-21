@@ -1581,6 +1581,24 @@
 | 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/source/excerpt.ts` | 新文件：只画看得见的行的代码视图，把选中的行告诉外面 |
 | 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/source/editor.ts` | 选区一变就告诉外面 |
 | 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/index.ts` | 导出选区的类型 |
+| 0311-D115 | `packages/client/ui-primitives/src/client/markdown/RemoteImages.tsx` | 别处服务器的图片能不能自动加载，由放它的那一块界面定；没人定就等用户点 |
+| 0311-D115 | `packages/client/ui-primitives/src/client/markdown/MarkdownDelegate.tsx` | 撤掉按调用方要求先问的那一项 |
+| 0311-D115 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 默认先画写明域名的按钮，允许的地方才自动加载 |
+| 0311-D115 | `packages/client/ui-primitives/src/client/index.ts` | 导出上面这条规则 |
+| 0311-D115 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 核对没人允许时不加载 |
+| 0311-D115 | `packages/client/ui-primitives/tests/markdown-test-components.tsx` | 渲染用例在允许加载的地方跑 |
+| 0311-D115 | `packages/client/ui-primitives/tests/markdown-render-units.client.spec.tsx` | 同上 |
+| 0311-D115 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 对话内容多一项：这个会话的文字能不能自动加载别处的图片 |
+| 0311-D115 | `packages/client/ui-conversation/src/client/apply.ts` | 只有本机自己的会话能 |
+| 0311-D115 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 规则包住正文和接管输入框的批准卡、提问卡 |
+| 0311-D115 | `packages/client/ui-conversation/src/client/locales.ts` | 按钮上的话，从 ui-chat 挪来 |
+| 0311-D115 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 夹具补上这一项 |
+| 0311-D115 | `packages/client/ui-chat/src/client/apply.ts` | 撤掉只管正文的那一项 |
+| 0311-D115 | `packages/client/ui-chat/src/client/contract/slots.ts` | 撤掉只管正文的那一项 |
+| 0311-D115 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 撤掉只管正文的那一项 |
+| 0311-D115 | `packages/client/ui-chat/src/client/locale.ts` | 按钮上的话挪到 ui-conversation |
+| 0311-D115 | `packages/client/ui-sidebar-documentpreview/tests/markdown-body.client.spec.tsx` | 预览里别处的图片点了才加载 |
+| 0311-D115 | `packages/experimental/client-ui-forge/tests/review-detail.client.spec.tsx` | 说明里别处的图片点了才加载 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -2321,6 +2339,7 @@
 | 0311-P112 | `pnpm-lock.yaml` | chat-agent-sessions 加工具视图的开发依赖 |
 | 0311-P114 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：派子 agent 那一行登记进工具视图 |
 | 0311-P114 | `pnpm-lock.yaml` | chat-agent-sessions 加图标包的开发依赖 |
+| 0311-D115 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 
 ## 迁走
 

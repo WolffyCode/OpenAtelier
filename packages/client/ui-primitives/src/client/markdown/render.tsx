@@ -29,6 +29,7 @@ import { renderTexToReact } from './katex.tsx'
 import type {} from './math.ts'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
 import { useMarkdownDelegate, type MarkdownOpenFileOptions } from './MarkdownDelegate.tsx'
+import { useRemoteImages } from './RemoteImages.tsx'
 import { HoverCard } from '../HoverCard.tsx'
 import { DraggableImage } from '../DraggableImage.tsx'
 import { ImageLightbox } from '../ImageLightbox.tsx'
@@ -724,7 +725,8 @@ function MarkdownImage({ destination, alt, pathImages, streaming, inLink }: {
   streaming: boolean
   inLink: boolean
 }): ReactNode {
-  const { fileImages, askRemoteImage } = useMarkdownDelegate()
+  const { fileImages } = useMarkdownDelegate()
+  const remoteImages = useRemoteImages()
   const [isWanted, setWanted] = useState(false)
   const want = useCallback(() => { setWanted(true) }, [])
   const [load] = useState(nextImageLoad)
@@ -733,8 +735,8 @@ function MarkdownImage({ destination, alt, pathImages, streaming, inLink }: {
   const src = resolved === undefined ? imageSource(destination, pathImages, load) : freshImageUrl(resolved, load)
   if (src === undefined) return <span className={css.imageAlt}>{alt}</span>
   const remote = resolved === undefined ? remoteImageUrl(sanitizeUrl(normalizeUri(destination))) : undefined
-  if (askRemoteImage !== undefined && remote !== undefined && !isWanted) {
-    const label = [askRemoteImage(new URL(remote).host), alt].filter(Boolean).join(' · ')
+  if (remote !== undefined && !remoteImages.loads && !isWanted) {
+    const label = [remoteImages.ask(new URL(remote).host), alt].filter(Boolean).join(' · ')
     // Inside a link the press belongs to the link.
     if (inLink) return <span className={css.imageAlt}>{label}</span>
     return <button type="button" className={css.remoteImage} data-remote-image="" title={destination} onClick={want}>{label}</button>

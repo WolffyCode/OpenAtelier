@@ -370,8 +370,6 @@ export interface ChatViewInjected {
   /** Jump loader: page history back through seq; resolves when the window covers it. */
   loadThrough: (seq: SessionSeq) => Promise<void>
   loadImage: MessageImageLoader
-  /** The Session's agent is not this Host's own, so an image from another server waits for the user. */
-  asksForRemoteImages?: boolean
   chatScroll: {
     save: (position: ChatScrollPosition | null) => void
     read: () => ChatScrollPosition | null

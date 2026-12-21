@@ -128,6 +128,7 @@ export { FenceCodeBlock, FenceMathBlock } from './markdown/FenceBlocks.tsx'
 export type { FenceCodeBlockProps } from './markdown/FenceBlocks.tsx'
 export { JsonBlock } from './markdown/JsonBlock.tsx'
 export { MarkdownDelegateProvider, useMarkdownDelegate } from './markdown/MarkdownDelegate.tsx'
+export { RemoteImagesProvider, type RemoteImages } from './markdown/RemoteImages.tsx'
 export type {
   MarkdownDelegate, MarkdownDelegateProviderProps, MarkdownExternalLinkHandler, MarkdownDelegateFenceInfo, MarkdownOpenFileOptions,
 } from './markdown/MarkdownDelegate.tsx'

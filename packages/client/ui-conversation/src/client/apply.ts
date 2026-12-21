@@ -368,6 +368,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
     },
     inject: (sessionId: SessionId | undefined): ConversationInjected => ({
       registerSurface: registration => ctx.uiSession.surfaces.register(registration),
+      loadsRemoteImages: () => sessionId !== undefined && ctx.get('sessionSources')?.isKeptElsewhere(sessionId) === false,
       hooks: {
         composerBlock: sessionId === undefined ? ABSENT_BLOCK : composerBlocks.storeFor(sessionId),
       },
