@@ -103,6 +103,13 @@ describe('editing one canvas’s bars', () => {
     expect(setLayout).toHaveBeenLastCalledWith(undefined)
   })
 
+  it('sorts the system group independently of plugin activation order and hides unregistered groups', () => {
+    const ids = ['minimap', 'search', 'sessions']
+    const entries = new Map(ids.map(id => [id, id]))
+    const descriptions = new Map(ids.map(id => [id, { id, group: 'system' as const, icon: 'general/layout' as const, press: vi.fn() }]))
+    expect(trayGroups(entries, descriptions, DEFAULT_BAR_LAYOUT)).toEqual([{ group: 'system', ids: ['sessions', 'search', 'minimap'] }])
+  })
+
   it('keeps placed groups, omits absent plugins and orders kinds as in the grid', () => {
     const entries = new Map([['a', 'A'], ['b', 'B'], ['settings', 'Settings']])
     const description = { icon: 'general/layout', press: vi.fn() } as const

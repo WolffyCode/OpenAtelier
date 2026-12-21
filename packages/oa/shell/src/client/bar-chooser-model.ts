@@ -3,7 +3,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BarButtonGroup, BarEdge, BarLayout } from '../contract.ts'
 import type { BarArrangementStore } from './bar-arrangement.ts'
-import type { BarButtonDescriptions } from './bar-buttons.ts'
+import { BUILT_IN_BUTTONS, type BarButtonDescriptions } from './bar-buttons.ts'
 import { spotOf, type BarSpot, type RegisteredBarButtons } from './bar-layout.ts'
 
 /** Registered groups remain visible when their last button has been placed. */
@@ -20,16 +20,17 @@ export interface TrayGroup {
  */
 export function trayGroups(registered: RegisteredBarButtons, descriptions: BarButtonDescriptions, layout: BarLayout): TrayGroup[] {
   const groups: Record<BarButtonGroup, string[]> = { cards: [], system: [], plugins: [] }
-  let hasPlugins = false
+  const present = new Set<BarButtonGroup>()
   for (const id of registered.keys()) {
     const group = descriptions.get(id)?.group ?? 'plugins'
-    if (group === 'plugins') hasPlugins = true
+    present.add(group)
     if (!spotOf(layout, id)) groups[group].push(id)
   }
-  const order = (id: string) => descriptions.get(id)?.order ?? Number.MAX_SAFE_INTEGER
+  const systemOrder = new Map<string, number>(BUILT_IN_BUTTONS.map((id, index) => [id, index]))
+  const order = (id: string) => systemOrder.get(id) ?? descriptions.get(id)?.order ?? Number.MAX_SAFE_INTEGER
   const result: TrayGroup[] = []
   for (const group of ['cards', 'system', 'plugins'] as const) {
-    if (group === 'plugins' && !hasPlugins) continue
+    if (!present.has(group)) continue
     result.push({ group, ids: groups[group].sort((left, right) => order(left) - order(right)) })
   }
   return result
