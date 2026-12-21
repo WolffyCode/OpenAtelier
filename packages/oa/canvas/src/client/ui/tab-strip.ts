@@ -20,6 +20,8 @@ export const ICON_TAB_WIDTH = 30
 /** The gap between adjacent tabs. */
 export const TAB_GAP = 2
 const EXPAND_MARGIN = 1
+/** Two icon tabs may give up two pixels on either side before the menu takes a full control. */
+const TIGHT_ICON_WIDTH = 26
 
 /**
  * Measure against the empty row, independent of the previous scroll mask and count.
@@ -31,7 +33,8 @@ const EXPAND_MARGIN = 1
 export function stripLayout(room: number, count: number, compact: boolean) {
   const gaps = Math.max(0, count - 1) * TAB_GAP
   const full = count * SELECTED_TAB_LEAST_WIDTH + gaps
-  const icons = SELECTED_TAB_LEAST_WIDTH + Math.max(0, count - 1) * ICON_TAB_WIDTH + gaps
+  const iconWidth = count === 3 ? TIGHT_ICON_WIDTH : ICON_TAB_WIDTH
+  const icons = SELECTED_TAB_LEAST_WIDTH + Math.max(0, count - 1) * iconWidth + gaps
   return {
     compact: count > 1 && room < full + (compact ? EXPAND_MARGIN : 0),
     overflow: room < icons,

@@ -87,6 +87,11 @@
   --v-head-flare: 8px;
   --v-head-gap: 2px;
   --v-head-button: 26px;
+  --v-head-add-gap: 6px;
+  --v-head-add-bottom: 3px;
+  --v-head-selected-max: 150px;
+  --v-head-tight-inset: 5px;
+  --v-head-tight-gap: 3px;
   --v-head-blank: 24px;
   --v-head-inset: 6px;
   --v-head-fade: 20px;

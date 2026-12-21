@@ -961,6 +961,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         ref={strip}
         className={css.tabs}
         data-last-selected={lastTab && tabIdOf(lastTab) === headerSelection ? '' : undefined}
+        data-fit-icons={fit.compact && !canFloatAdd && unseen === 0 ? '' : undefined}
         data-compact={fit.compact ? '' : undefined}
         data-float={canFloatAdd ? '' : undefined}
         style={{ '--icon-tab-width': `${String(ICON_TAB_WIDTH)}px`, '--selected-tab-least': `${String(SELECTED_TAB_LEAST_WIDTH)}px` } as CSSProperties}

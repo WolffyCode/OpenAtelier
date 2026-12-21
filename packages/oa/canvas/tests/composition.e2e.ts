@@ -167,7 +167,7 @@ it('keeps the header buttons in one fixed order, 26 square and 2 apart, with one
   const [add, pin] = await buttonsInOrder()
   const strip = await head.getByRole('tablist').boundingBox()
   if (!strip || !pin || !add) throw new Error('Missing header parts')
-  expect(add.x - strip.x - strip.width).toBeCloseTo(4, 0)
+  expect(add.x - strip.x - strip.width).toBeCloseTo(6, 0)
   expect(add.x + add.width + 24).toBeLessThanOrEqual(pin.x)
   expect(pin.y + pin.height / 2).toBe(strip.y + strip.height / 2 - 3)
   await head.getByRole('tab').last().getByRole('button', { name: 'Close tab' }).click()

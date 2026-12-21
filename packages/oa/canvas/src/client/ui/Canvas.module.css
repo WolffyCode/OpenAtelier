@@ -376,9 +376,9 @@
 
 .tabs[data-compact] .tab[aria-selected='true'] {
   flex-shrink: 1;
-  max-width: min(150px, 100%);
-  gap: 3px;
-  padding: 0 5px;
+  max-width: min(var(--v-head-selected-max), 100%);
+  gap: var(--v-head-tight-gap);
+  padding: 0 var(--v-head-tight-inset);
 }
 
 .tab .title,
@@ -1045,7 +1045,7 @@
 
 .head > [data-oa-add-tab] {
   align-self: flex-end;
-  margin: 0 0 3px 4px;
+  margin: 0 0 var(--v-head-add-bottom) var(--v-head-add-gap);
 }
 
 .head .tabsMore { min-width: 34px; justify-content: center; }
@@ -1064,17 +1064,19 @@
     margin-top: 4px;
     height: 2px;
   }
-  .head > [data-oa-add-tab] { margin-left: -2px; }
   .tabs[data-float] { --floating: 1; }
+  .tabs[data-fit-icons] .tab[data-icon-only] {
+    flex-shrink: 1;
+    min-width: var(--v-head-button);
+  }
   .head > .tabs[data-float] + [data-oa-add-tab] {
-    margin-left: 6px;
     z-index: 2;
   }
   .head > .tabs[data-float] ~ .grow {
     min-width: calc(var(--v-head-blank) + var(--v-head-button) + var(--v-head-gap));
   }
   .tabs[data-float] .tab[aria-selected='true'] {
-    max-width: min(60cqi, calc(100cqi - var(--actions-width) - 32px));
+    max-width: min(60cqi, calc(100cqi - var(--actions-width) - var(--v-head-button) - var(--v-head-add-gap)));
     padding: 0 10px 0 11px;
     gap: 7px;
     flex-shrink: 0;
@@ -1106,7 +1108,6 @@
 
   /* The title stays at its left edge. Only its text gives up space to the revealed controls. */
   .head[data-title-line] > [data-oa-add-tab] {
-    margin-left: var(--v-head-inset);
     z-index: 3;
   }
   .head[data-title-line] > .grow {
@@ -1679,12 +1680,20 @@
 .tabMark[data-oa-tab-mark='running'],
 .tabMark[data-oa-tab-mark='creating'] { --oa-st: var(--oa-status-running); }
 
+.tabMark[data-oa-tab-mark='running'] {
+  width: 10px;
+  height: 10px;
+}
+
 .tabMark + .tabClose {
   display: none;
 }
 
 @media (hover: hover) {
   .tab:hover > .tabMark { display: none; }
+  .tab:hover > .tabMark[data-oa-tab-mark='running'] + .tabClose {
+    margin-inline: -2px;
+  }
   .tab:hover > .tabMark + .tabClose { display: grid; }
 }
 

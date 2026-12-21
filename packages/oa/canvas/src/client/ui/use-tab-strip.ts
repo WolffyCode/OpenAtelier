@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { cubicBezier } from '../../layout/camera-flight.ts'
 import { DRAG_MS, isMotionReduced, slideTabs, tabElementIn, tabPlacesIn } from './drag-motion.ts'
 import {
-  FADE_WIDTH, fillsStrip, revealedScrollLeft, REVEAL_ROOM, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, TAB_GAP, unseenTabCount,
+  FADE_WIDTH, fillsStrip, revealedScrollLeft, REVEAL_ROOM, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, unseenTabCount,
   type Span, type StripFades,
 } from './tab-strip.ts'
 
@@ -83,7 +83,9 @@ function measure(
   }
   // The collapsed action group yields space to the following tabs, not to the overflow decision.
   const actionsWidth = header?.querySelector<HTMLElement>('[data-oa-card-close]')?.offsetWidth ?? 0
-  const floatingGain = floating ? actionsWidth * 2 - TAB_GAP : 0
+  const fullWidth = header?.querySelector<HTMLElement>('[data-oa-head-actions]')?.offsetWidth ?? 0
+  const fade = Number.parseFloat(getComputedStyle(strip).getPropertyValue('--v-head-fade'))
+  const floatingGain = floating && actionsWidth > 0 ? fullWidth - fade - growLeast : 0
   const room = strip.offsetWidth + grow.offsetWidth - growLeast - floatingGain
   const available = room + roomTakenBy(tabsMore)
   const { compact, overflow } = stripLayout(available, tabCount, previous)

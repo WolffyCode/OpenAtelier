@@ -56,7 +56,7 @@ export function CardActions({ cardId, context, pinned, maximized }: HeaderProps 
   const keys = useObserved(context.headKeys)
   const pinLabel = pinned ? t('card.unpin') : t('card.pin')
   const maximizeLabel = maximized ? t('card.restore') : t('card.maximize')
-  return <div className={css.headActions} onClick={(event) => { event.stopPropagation() }}>
+  return <div className={css.headActions} data-oa-head-actions='' onClick={(event) => { event.stopPropagation() }}>
     {!maximized && <Tooltip label={pinLabel} detail={pinned ? t('card.unpinDetail') : t('card.pinDetail')} portal>
       <button type='button' className={css.headButton} data-control='' aria-label={pinLabel}
         aria-pressed={pinned} onClick={() => { stage.togglePin(cardId) }}>
