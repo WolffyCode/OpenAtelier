@@ -9,6 +9,7 @@ import { Service } from '@deepseek-ai/cordis'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ISessions, SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WeakMapWithValues } from '@deepseek-ai/dsh-util-values'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { InputTriggerSource } from '../types.ts'
@@ -100,8 +101,8 @@ export class InputTriggerService extends Service implements InputTriggerServiceC
       actx: binding.ctx,
       sessionId: id,
       roster: {
-        sources: trigger => live.sources.filter(s => s.trigger === trigger).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-        all: () => live.sources,
+        sources: trigger => this.sourcesFor(id).filter(s => s.trigger === trigger).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+        all: () => this.sourcesFor(id),
       },
     })
     live.controllers.set(binding, controller)
@@ -110,6 +111,12 @@ export class InputTriggerService extends Service implements InputTriggerServiceC
       live.controllers.delete(binding)
     }, 'slash: session controller')
     return controller
+  }
+
+  /** Asked each time, as the agent of a blank Session is still chosen. */
+  private sourcesFor(session: SessionId): readonly InputTriggerSource[] {
+    const isKeptElsewhere = this.ctx.get('sessionSources')?.commandsOf(session) !== undefined
+    return isKeptElsewhere ? this.live.sources.filter(source => source.ownAgentOnly !== true) : this.live.sources
   }
 
   private sessions(): ISessions {

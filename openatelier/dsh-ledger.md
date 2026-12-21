@@ -1439,6 +1439,13 @@
 | 0311-D98 | `packages/client/ui-commands/README.md` | 说明来源的命令和可省的输入 |
 | 0311-D98 | `packages/client/ui-commands/README.zh.md` | 说明来源的命令和可省的输入 |
 | 0311-D98 | `packages/client/ui-commands/README.i18n.yaml` | 同步来源的命令和可省的输入说明的翻译记录 |
+| 0311-D99 | `packages/client/ui-input-trigger/src/types.ts` | 来源可标明只给 Host 自己的 Agent |
+| 0311-D99 | `packages/client/ui-input-trigger/src/client/service.ts` | 别的 agent 运行的会话去掉这类来源 |
+| 0311-D99 | `packages/client/ui-input-trigger/README.md` | 说明ownAgentOnly |
+| 0311-D99 | `packages/client/ui-input-trigger/README.zh.md` | 说明ownAgentOnly |
+| 0311-D99 | `packages/client/ui-input-trigger/README.i18n.yaml` | 同步ownAgentOnly说明的翻译记录 |
+| 0311-D99 | `packages/client/ui-skill/src/client/index.ts` | Host 的技能只给 Host 自己的 Agent |
+| 0311-D99 | `packages/client/ui-plugin-manager/src/client/plugin-reference.ts` | 插件提及只给 Host 自己的 Agent |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

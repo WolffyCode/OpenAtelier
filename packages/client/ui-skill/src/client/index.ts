@@ -167,6 +167,7 @@ export function apply(ctx: ClientContext): void {
   const source = {
     trigger: '/',
     name: 'skill',
+    ownAgentOnly: true,
     order: 2,
     async candidates(session, { query, signal }) {
       if (sessions.subagentAddress(session.sessionId) !== undefined) return []
