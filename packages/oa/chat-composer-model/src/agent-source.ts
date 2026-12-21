@@ -26,7 +26,9 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       return {
         ...surroundings.read(entry?.cwd), clis, current: entry === undefined ? null : runningChoice(entry, config, clis[0]),
         error: null, loading: false, saving: false, canSwitch: false,
-        meter: { pressure, breakdown: undefined, usage: undefined, stats: undefined },
+        meter: {
+          pressure, breakdown: undefined, usage: undefined, stats: undefined, ...usage?.cost === undefined ? {} : { cost: usage.cost },
+        },
       }
     },
     subscribe(listener) {
@@ -35,6 +37,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
     },
     refresh: () => ctx.agentSessions.refresh(),
     configure: choice => ctx.agentSessions.configure(sessionId, agentChoiceOf(choice)),
+    allowances: () => ctx.agentSessions.limits(sessionId),
     setDraft: surroundings.setDraft.bind(surroundings),
   }
 }

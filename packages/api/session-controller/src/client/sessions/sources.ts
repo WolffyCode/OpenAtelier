@@ -76,6 +76,12 @@ export interface SessionSourceRegistry {
    * @returns the commands of the source that owns it or offers its own to it, or undefined for a Session of the Host.
    */
   commandsOf(sessionId: SessionId): SessionSourceCommands | undefined
+  /**
+   * Tell the Sessions of a source from this Host's own, which alone has an Agent that can take uploads for a message.
+   * @param sessionId - Session asked about.
+   * @returns whether a source keeps it.
+   */
+  isKeptElsewhere(sessionId: SessionId): boolean
 }
 
 /** Registered sources and the Remote surface that routes each call to the owner of its Session. */

@@ -62,7 +62,7 @@ it('browses without changing the toolbar and uses the provider default before th
   expect(snapshot.picker?.path).toMatchObject({ modelId: 'b', strengthId: 'low' })
   expect(snapshot.picker?.rows.model.some(row => row.isInUse)).toBe(false)
   expect(snapshot.picker?.rows.supplier[0]?.isInUse).toBe(true)
-  expect(snapshot.picker?.trail).toEqual(['Local', 'Two'])
+  expect(snapshot.picker?.trail.map(row => row.label)).toEqual(['Local', 'Two'])
   expect(configure).not.toHaveBeenCalled()
   view.pick('model', 'a', false)
   expect(view.getSnapshot().picker?.column).toBe('strength')
@@ -154,6 +154,7 @@ it('derives occupancy and cumulative totals without charging reasoning twice or 
   expect(result?.session).toEqual({ tokens: 105, steps: 4, workDurationMs: 450, cacheHitPercent: 50 })
   meter.pressure.projectedTokens = 90
   expect(contextOf(meter)?.level).toBe('full')
+  expect(contextOf({ ...meter, cost: { amount: 1.5, currency: 'USD' } })?.session.cost).toEqual({ amount: 1.5, currency: 'USD' })
   meter.pressure.contextWindow = 0
   expect(contextOf(meter)).toBeNull()
 })

@@ -16,7 +16,7 @@ export const translate: Translate = (key, params = {}) =>
   dictionaries.en[key].replace(/\{(\w+)\}/gu, (_match, name: string) => params[name] ?? '')
 
 export const succeeded = <T>(value: T) => Promise.resolve({ ok: true as const, value })
-export const refused = (code: string) => Promise.resolve({ ok: false as const, error: { code, message: 'for the log', data: {} } })
+export const refused = (code: string) => Promise.resolve({ ok: false as const, error: { code, message: 'for the log', details: {} } })
 
 /** A Session as the directory lists it. */
 export function entryOf(actions: readonly Capability[], changes: Partial<SessionEntry> = {}): SessionEntry {
@@ -51,7 +51,9 @@ const remoteCall = () => vi.fn<(...args: unknown[]) => unknown>()
 export function scopeWith(services: Readonly<Record<string, unknown>>) {
   const conversation = {
     follow: vi.fn<(ref: unknown, from: unknown, signal: AbortSignal) => unknown>(),
-    earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(), configure: remoteCall(),
+    earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(), configure: remoteCall(), image: remoteCall(),
+    followTask: vi.fn<(ref: unknown, task: unknown, from: unknown, signal: AbortSignal) => unknown>(),
+    stopTask: remoteCall(), archiveTask: remoteCall(),
     withdraw: vi.fn(() => succeeded(undefined)), promote: vi.fn(() => succeeded(undefined)),
     respond: vi.fn(() => succeeded(undefined)), cancel: vi.fn(() => succeeded(undefined)),
   }

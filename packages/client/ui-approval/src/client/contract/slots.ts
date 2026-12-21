@@ -72,6 +72,8 @@ export interface ApprovalChoice {
   readonly label: string
   /** Exactly what is allowed from then on, or what else comes with it. */
   readonly detail?: string
+  /** Asked once more before the request is allowed this way, such as when the agent asks for nothing afterwards. */
+  readonly confirmation?: { readonly title: string; readonly detail: string }
 }
 
 /** Client-visible fields of an approval request projected through Remote Events. */
@@ -94,7 +96,7 @@ export interface ApprovalPresentationRequest {
   readonly changes?: DiffHunk[]
   /** Document asked about, such as a plan, drawn as Markdown. */
   readonly document?: string
-  /** Ways to allow it, the narrowest first and chosen until the user takes another. */
+  /** Ways to allow it, the most cautious first and chosen until the user takes another. */
   readonly choices?: readonly ApprovalChoice[]
   /** What the user may write to go with a refusal; absent when the requester takes no words. */
   readonly noteLabel?: string

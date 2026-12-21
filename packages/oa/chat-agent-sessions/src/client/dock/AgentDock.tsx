@@ -30,8 +30,13 @@ export interface AgentDockInjected {
 /** Props of the dock entry. */
 export type AgentDockProps = PropsRuntime<'conversation.input.dock'> & InjectFace<AgentDockInjected> & PropsLocale<'oaAgentSessions'>
 
-/** Settings problems the user has seen since the page was loaded, for every conversation of the agent. */
+/** Problems the user has seen since the page was loaded, for every conversation they are about. */
 const seenProblems = new Set<string>()
+
+/** @returns how many the user has seen, which draws the strip again. */
+function see(problem: string): number {
+  return seenProblems.add(problem).size
+}
 
 function describeProblems(agent: AgentEntry | undefined): string {
   return (agent?.settingsProblems ?? []).map(({ path, message }) => `${path} — ${message}`).join('\n')
@@ -46,6 +51,10 @@ export function AgentDock({
   input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, refreshComposer, putBack, resend, sendWaiting, t,
 }: AgentDockProps) {
   const { unsettled, lost, arrived } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
+  const withoutSecret = useStates(states => (states.get(sessionId)?.mcpServers ?? [])
+    .filter(server => server.problem === 'secret-missing').map(server => server.name).join(', '))
+  const unusable = useStates(states => (states.get(sessionId)?.plugins ?? [])
+    .filter(plugin => plugin.problem === 'unusable').map(plugin => plugin.name).join(', '))
   const isHeld = useStates((states) => {
     const state = states.get(sessionId)
     return state?.queueHeld === true && (state.queue?.length ?? 0) > 0
@@ -69,10 +78,9 @@ export function AgentDock({
   }, [])
   const again = useCallback(() => { run(resend) }, [run, resend])
   const goOn = useCallback(() => { run(sendWaiting) }, [run, sendWaiting])
-  const see = useCallback(() => {
-    seenProblems.add(problems)
-    setSeen(count => count + 1)
-  }, [problems])
+  const seeProblems = useCallback(() => { setSeen(see(problems)) }, [problems])
+  const seeUnusable = useCallback(() => { setSeen(see(unusable)) }, [unusable])
+  const seeSecret = useCallback(() => { setSeen(see(withoutSecret)) }, [withoutSecret])
 
   if (lost !== undefined && hasOtherDraft) {
     return <Strip text={t('delivery.lost')} detail={lost} action={t('delivery.putBack')} isBusy={!isWriting} onAct={putBack} />
@@ -86,7 +94,13 @@ export function AgentDock({
   }
   if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   if (problems !== '' && !seenProblems.has(problems)) {
-    return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={see} />
+    return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={seeProblems} />
+  }
+  if (withoutSecret !== '' && !seenProblems.has(withoutSecret)) {
+    return <Strip text={t('mcp.secretMissing', { names: withoutSecret })} action={t('settings.seen')} isBusy={false} onAct={seeSecret} />
+  }
+  if (unusable !== '' && !seenProblems.has(unusable)) {
+    return <Strip text={t('plugins.unusable', { names: unusable })} action={t('settings.seen')} isBusy={false} onAct={seeUnusable} />
   }
   return null
 }

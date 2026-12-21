@@ -27,6 +27,7 @@ export const zh = {
   strength: '强度',
   before: '发第一条之前随便换',
   nextTurn: '选了马上生效，下一轮就用新的',
+  otherSupplier: '选了马上生效，这段对话的历史会发给「{name}」',
   switch: '跟着下一条消息换过去，会新开会话、带上整理过的上下文',
   switchWithoutContext: '跟着下一条消息换过去，会新开会话、不带前面的上下文',
   locked: '这一家开聊以后不能换',
@@ -56,6 +57,16 @@ export const zh = {
   structure: '讲讲这个项目的结构',
   changes: '最近改了什么',
   fix: '找最该先修的问题',
+  contextUsed: '上下文用了 {percent}',
+  wholeChat: '整个对话',
+  workTime: '用时',
+  steps: '步数',
+  tokens: 'Token',
+  cacheHits: '命中缓存',
+  cost: '花费',
+  limits: '账号额度',
+  resets: '{time} 重置',
+  limitsFailed: '读不到额度',
 } satisfies Record<string, string>
 
 /** en composer strings. */
@@ -84,6 +95,7 @@ export const en = {
   strength: 'Effort',
   before: 'Change freely before the first message',
   nextTurn: 'Applies immediately to the next turn',
+  otherSupplier: 'Applies at once, and sends this conversation’s history to {name}',
   switch: 'The next message starts a new chat with a summary',
   switchWithoutContext: 'The next message starts a new chat without context',
   locked: 'This CLI cannot change settings after chat starts',
@@ -113,6 +125,16 @@ export const en = {
   structure: 'Explain this project',
   changes: 'Recent changes',
   fix: 'Find the top issue',
+  contextUsed: '{percent} of the context used',
+  wholeChat: 'Whole conversation',
+  workTime: 'Working time',
+  steps: 'Steps',
+  tokens: 'Tokens',
+  cacheHits: 'Cache hits',
+  cost: 'Cost',
+  limits: 'Account limits',
+  resets: 'Resets {time}',
+  limitsFailed: 'The limits could not be read',
 } satisfies Record<keyof typeof zh, string>
 
 /** ja composer strings. */
@@ -141,6 +163,7 @@ export const ja = {
   strength: '強度',
   before: '最初の送信前は変更できます',
   nextTurn: '次のターンから適用',
+  otherSupplier: 'すぐに適用され、この会話の履歴が「{name}」に送信されます',
   switch: '次の送信で要約付きの新規チャットに切り替えます',
   switchWithoutContext: '次の送信で履歴なしの新規チャットに切り替えます',
   locked: '会話開始後は変更できません',
@@ -170,6 +193,16 @@ export const ja = {
   structure: '構成を説明',
   changes: '最近の変更',
   fix: '優先課題を探す',
+  contextUsed: 'コンテキスト使用量 {percent}',
+  wholeChat: '会話全体',
+  workTime: '作業時間',
+  steps: 'ステップ',
+  tokens: 'トークン',
+  cacheHits: 'キャッシュヒット',
+  cost: '費用',
+  limits: 'アカウントの上限',
+  resets: '{time} にリセット',
+  limitsFailed: '上限を取得できません',
 } satisfies Record<keyof typeof zh, string>
 
 /** es composer strings. */
@@ -198,6 +231,7 @@ export const es = {
   strength: 'Esfuerzo',
   before: 'Cambia antes del primer mensaje',
   nextTurn: 'Se aplica en el próximo turno',
+  otherSupplier: 'Se aplica al momento y envía el historial de esta conversación a {name}',
   switch: 'El próximo mensaje inicia otro chat con resumen',
   switchWithoutContext: 'El próximo mensaje inicia otro chat sin contexto',
   locked: 'Este CLI no admite cambios tras empezar',
@@ -227,6 +261,16 @@ export const es = {
   structure: 'Explicar el proyecto',
   changes: 'Cambios recientes',
   fix: 'Buscar lo más urgente',
+  contextUsed: '{percent} del contexto usado',
+  wholeChat: 'Toda la conversación',
+  workTime: 'Tiempo de trabajo',
+  steps: 'Pasos',
+  tokens: 'Tokens',
+  cacheHits: 'Aciertos de caché',
+  cost: 'Coste',
+  limits: 'Límites de la cuenta',
+  resets: 'Se restablece: {time}',
+  limitsFailed: 'No se pudieron leer los límites',
 } satisfies Record<keyof typeof zh, string>
 
 /** fr composer strings. */
@@ -255,6 +299,7 @@ export const fr = {
   strength: 'Effort',
   before: 'Modifiable avant le premier message',
   nextTurn: 'Applicable dès le prochain tour',
+  otherSupplier: 'Effet immédiat : l’historique de cette conversation sera envoyé à {name}',
   switch: 'Nouveau chat avec résumé au prochain message',
   switchWithoutContext: 'Nouveau chat sans contexte au prochain message',
   locked: 'Ce CLI ne permet pas les changements après le début',
@@ -284,6 +329,16 @@ export const fr = {
   structure: 'Expliquer le projet',
   changes: 'Modifications récentes',
   fix: 'Trouver la priorité',
+  contextUsed: '{percent} du contexte utilisé',
+  wholeChat: 'Toute la conversation',
+  workTime: 'Temps de travail',
+  steps: 'Étapes',
+  tokens: 'Tokens',
+  cacheHits: 'Succès du cache',
+  cost: 'Coût',
+  limits: 'Limites du compte',
+  resets: 'Réinitialisation : {time}',
+  limitsFailed: 'Limites illisibles',
 } satisfies Record<keyof typeof zh, string>
 
 /** de composer strings. */
@@ -312,6 +367,7 @@ export const de = {
   strength: 'Aufwand',
   before: 'Bis zur ersten Nachricht frei wählbar',
   nextTurn: 'Gilt ab der nächsten Runde',
+  otherSupplier: 'Gilt sofort und sendet den Verlauf dieses Gesprächs an {name}',
   switch: 'Neue Unterhaltung mit Zusammenfassung ab der nächsten Nachricht',
   switchWithoutContext: 'Neue Unterhaltung ohne Verlauf ab der nächsten Nachricht',
   locked: 'Diese CLI erlaubt nach Beginn keine Änderungen',
@@ -341,6 +397,16 @@ export const de = {
   structure: 'Projekt erklären',
   changes: 'Letzte Änderungen',
   fix: 'Wichtigstes Problem',
+  contextUsed: '{percent} des Kontexts belegt',
+  wholeChat: 'Gesamtes Gespräch',
+  workTime: 'Arbeitszeit',
+  steps: 'Schritte',
+  tokens: 'Tokens',
+  cacheHits: 'Cache-Treffer',
+  cost: 'Kosten',
+  limits: 'Kontolimits',
+  resets: 'Zurückgesetzt: {time}',
+  limitsFailed: 'Limits nicht lesbar',
 } satisfies Record<keyof typeof zh, string>
 
 /** ru composer strings. */
@@ -369,6 +435,7 @@ export const ru = {
   strength: 'Усилие',
   before: 'Можно менять до первого сообщения',
   nextTurn: 'Применится со следующего хода',
+  otherSupplier: 'Действует сразу: история этой беседы будет отправлена «{name}»',
   switch: 'Следующее сообщение откроет новый чат со сводкой',
   switchWithoutContext: 'Следующее сообщение откроет новый чат без контекста',
   locked: 'После начала чата настройки CLI недоступны',
@@ -398,6 +465,16 @@ export const ru = {
   structure: 'Объяснить проект',
   changes: 'Что изменилось',
   fix: 'Главная проблема',
+  contextUsed: 'Контекст заполнен на {percent}',
+  wholeChat: 'Вся беседа',
+  workTime: 'Время работы',
+  steps: 'Шаги',
+  tokens: 'Токены',
+  cacheHits: 'Попадания в кэш',
+  cost: 'Стоимость',
+  limits: 'Лимиты аккаунта',
+  resets: 'Сброс: {time}',
+  limitsFailed: 'Не удалось прочитать лимиты',
 } satisfies Record<keyof typeof zh, string>
 
 /** pt composer strings. */
@@ -426,6 +503,7 @@ export const pt = {
   strength: 'Esforço',
   before: 'Altere antes da primeira mensagem',
   nextTurn: 'Vale no próximo turno',
+  otherSupplier: 'Vale já e envia o histórico desta conversa para {name}',
   switch: 'A próxima mensagem inicia uma conversa com resumo',
   switchWithoutContext: 'A próxima mensagem inicia uma conversa sem contexto',
   locked: 'Esta CLI não permite alterações após o início',
@@ -455,6 +533,16 @@ export const pt = {
   structure: 'Explique o projeto',
   changes: 'Alterações recentes',
   fix: 'Problema prioritário',
+  contextUsed: '{percent} do contexto usado',
+  wholeChat: 'Toda a conversa',
+  workTime: 'Tempo de trabalho',
+  steps: 'Passos',
+  tokens: 'Tokens',
+  cacheHits: 'Acertos de cache',
+  cost: 'Custo',
+  limits: 'Limites da conta',
+  resets: 'Reinicia: {time}',
+  limitsFailed: 'Não foi possível ler os limites',
 } satisfies Record<keyof typeof zh, string>
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

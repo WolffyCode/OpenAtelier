@@ -63,7 +63,6 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
     cli: roster(facts, path),
     supplier: (cli?.suppliers ?? []).map(entry => ({
       ...row(entry, path.supplierId, sameCli ? active.supplierId : undefined),
-      ...entry.official ? { label: '官方', detail: '用它自己的登录' } : {},
       ...entry.problem ? { problem: entry.problem, detail: entry.problem } : {},
       official: entry.official, isDisabled: entry.status === 'unavailable', isWarning: entry.status === 'warning',
     })),
@@ -77,11 +76,11 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
     })),
   }
   const trail = COLUMNS.slice(0, COLUMNS.indexOf(column)).flatMap(key =>
-    rows[key].filter(item => item.isSelected).map(item => item.label))
+    rows[key].filter(item => item.isSelected))
   let applies: Picker['applies'] = 'draft'
   if (!facts.draft) {
     applies = facts.canCarry ? 'switch' : 'switchWithoutContext'
-    if (sameCli) applies = 'nextTurn'
+    if (sameCli) applies = sameSupplier ? 'nextTurn' : 'otherSupplier'
   }
   return { ...cursor, rows, applies, trail, hasSearch: models.length >= SEARCH_FROM }
 }

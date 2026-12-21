@@ -19,6 +19,9 @@ export type Translate = (key: AgentSessionsKey, params?: Readonly<Record<string,
  * @returns the sentence to show; the original message for a failure that is not the directory's.
  */
 export function explain(error: RemoteFailure, translate: Translate): string {
+  const { details } = error
+  // An agent's own reason says more than the kind of failure.
+  if ('reason' in details && typeof details.reason === 'string') return details.reason
   const key = EXPLAINED[error.code]
   return key === undefined ? error.message : translate(key)
 }

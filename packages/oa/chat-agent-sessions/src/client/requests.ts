@@ -27,7 +27,7 @@ export interface Asker {
 }
 
 /** What the card shows of a request. */
-type Subject = Pick<ApprovalPresentationRequest, 'command' | 'location' | 'changes' | 'description' | 'document' | 'allowLabel' | 'noteLabel'>
+type Subject = Pick<ApprovalPresentationRequest, 'command' | 'location' | 'changes' | 'description' | 'document' | 'allowLabel'>
 
 /** Where a command runs, or that the agent may have left the directory the conversation started in. */
 function describeDirectory(
@@ -80,7 +80,7 @@ function subjectOf(
     case 'fetch': return { description: detail.url }
     case 'task': return { description: detail.description }
     case 'files': return describeChanges(detail.changes, translate)
-    case 'plan': return { document: detail.markdown, allowLabel: translate('permission.startPlan'), noteLabel: translate('permission.planNote') }
+    case 'plan': return { document: detail.markdown, allowLabel: translate('permission.startPlan') }
     case 'call': return {
       description: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, command: detail.input,
     }
@@ -106,8 +106,15 @@ function choicesOf({ options, detail }: PermissionRequest, asker: Asker, transla
         if (option.modeId === undefined) return [{ id: option.optionId, label: translate('permission.once') }]
         const mode = asker.modes.find(candidate => candidate.id === option.modeId)
         const name = mode?.label ?? option.modeId
+        // Nothing is known of a mode the agent does not list, so it may be one that never asks.
+        const isAttended = mode?.unattended === false
+        const confirmation = {
+          title: translate('permission.confirmMode', { mode: name }),
+          detail: [mode?.description ?? '', translate('permission.unattended')].filter(line => line !== '').join('\n'),
+        }
         // Every way to go ahead with a plan names a mode, so the name is enough.
-        return [{ id: option.optionId, label: detail.kind === 'plan' ? name : translate('permission.continueIn', { mode: name }) }]
+        const label = detail.kind === 'plan' ? name : translate('permission.continueIn', { mode: name })
+        return [{ id: option.optionId, label, ...isAttended ? {} : { confirmation } }]
       }
     }
   })
@@ -201,6 +208,7 @@ export class AgentRequests {
         ].filter(line => line !== undefined).join('\n')
         const { decision, choiceId, note } = await this.ctx.approvalRequests.ask(session, {
           toolName: request.detail.kind, reason: this.translate(`permission.${request.detail.kind}`), signal, ...subject,
+          noteLabel: this.translate('permission.note'),
           ...explained === '' ? {} : { description: explained }, ...choices.length > 0 ? { choices } : { rejectOnly: true },
         })
         if (decision === 'allowed-once') return { kind: 'permission', optionId: choiceId ?? optionOf(request, 'allow_once') }

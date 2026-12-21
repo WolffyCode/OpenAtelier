@@ -3,7 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { createScope, scopeOf } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApprovalCard } from '../src/client/ApprovalCard.tsx'
 import { ApprovalWarning } from '../src/client/ApprovalWarning.tsx'
@@ -455,6 +455,33 @@ describe('ApprovalPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
     const decision = await pending.result
     expect(pending.answerOf(decision)).toEqual({ decision: 'allowed-once', choiceId: 'always' })
+  })
+
+  it('takes the first way unless the user picks another, and asks once more for one that needs it', async () => {
+    const choices = [
+      { id: 'ask', label: 'Ask' }, { id: 'free', label: 'Free', confirmation: { title: 'Go on without asking?', detail: 'Nothing is asked' } },
+    ]
+    const first = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Go?', choices })
+    const { unmount } = render(<ApprovalPanel {...panelProps(first)} />)
+    const group = screen.getByRole('group')
+    group.focus()
+    fireEvent.keyDown(group, { key: 'Enter' })
+    expect(first.answerOf(await first.result)).toEqual({ decision: 'allowed-once', choiceId: 'ask' })
+    unmount()
+    const second = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Go?', choices })
+    render(<ApprovalPanel {...panelProps(second)} />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'free' } })
+    screen.getByRole('group').focus()
+    fireEvent.keyDown(screen.getByRole('group'), { key: 'Enter' })
+    expect(screen.getByRole('dialog', { name: 'Go on without asking?' }).textContent).toContain('Nothing is asked')
+    // Leaving it at that answers nothing, and an Enter pressed too long lands on the way back.
+    expect(document.activeElement?.textContent).toBe('cancel')
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(second.answerable).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Allow' }))
+    expect(second.answerOf(await second.result)).toEqual({ decision: 'allowed-once', choiceId: 'free' })
   })
 
   it('draws a document and sends the words written to its refusal', async () => {

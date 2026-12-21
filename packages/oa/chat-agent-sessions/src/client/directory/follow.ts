@@ -15,45 +15,59 @@ export interface Followed<T, K> {
 }
 
 /**
- * Follow a list for as long as the returned disposer is not called. A Host without the directory has no such list,
- * which then stays empty.
+ * Follow a stream of the directory for as long as the returned disposer is not called. A Host without the directory
+ * has no such stream, which then tells nothing.
  * @param ctx - scope with the directory's Remote namespaces mounted.
- * @param followed - the list.
+ * @param name - what the stream is called in the log.
+ * @param open - opens it, again after every interruption.
+ * @param take - called with each value.
  * @returns stops following and waits for the stream to close.
  */
-export function follow<T, K>(ctx: Context, followed: Followed<T, K>): () => Promise<void> {
-  const stream = ctx.remote.$stream<Change<T, K>>({
-    name: followed.name,
-    open: signal => followed.open(signal),
+export function watch<T>(
+  ctx: Context, name: string, open: (signal: AbortSignal) => AsyncIterable<T>, take: (value: T) => void,
+): () => Promise<void> {
+  const stream = ctx.remote.$stream<T>({
+    name, open,
     ended: accepted => accepted
-      ? new RemoteStreamCarrierError(`${followed.name} ended`)
-      : /* plain-error: The stream reports it to the log. */ new Error(`${followed.name} is not available`),
+      ? new RemoteStreamCarrierError(`${name} ended`)
+      : /* plain-error: The stream reports it to the log. */ new Error(`${name} is not available`),
   })
-  const entries = new Map<string, T>()
   const read = async (): Promise<void> => {
     for await (const delivery of stream) {
       delivery.accept()
-      const { value } = delivery
-      switch (value.kind) {
-        case 'baseline':
-          entries.clear()
-          for (const entry of value.entries) entries.set(followed.keyOf(entry), entry)
-          break
-        case 'upsert':
-          entries.set(followed.keyOf(value.entry), value.entry)
-          break
-        case 'remove':
-          entries.delete(followed.removedKey(value.key))
-      }
-      followed.changed([...entries.values()])
+      take(delivery.value)
     }
   }
   const reading = read().catch((error: unknown) => {
     // The deployment decides whether the Host has a directory; without one the interface offers DSH alone.
-    console.info(`[agent-sessions] ${followed.name} is not followed`, error)
+    console.info(`[agent-sessions] ${name} is not followed`, error)
   })
   return async () => {
     await stream.dispose()
     await reading
   }
+}
+
+/**
+ * Keep a list current from its change stream.
+ * @param ctx - scope with the directory's Remote namespaces mounted.
+ * @param followed - the list.
+ * @returns stops following and waits for the stream to close.
+ */
+export function follow<T, K>(ctx: Context, followed: Followed<T, K>): () => Promise<void> {
+  const entries = new Map<string, T>()
+  return watch(ctx, followed.name, signal => followed.open(signal), (value) => {
+    switch (value.kind) {
+      case 'baseline':
+        entries.clear()
+        for (const entry of value.entries) entries.set(followed.keyOf(entry), entry)
+        break
+      case 'upsert':
+        entries.set(followed.keyOf(value.entry), value.entry)
+        break
+      case 'remove':
+        entries.delete(followed.removedKey(value.key))
+    }
+    followed.changed([...entries.values()])
+  })
 }

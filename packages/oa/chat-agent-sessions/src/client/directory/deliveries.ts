@@ -9,12 +9,16 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { DraftInitializationOptions, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { MessageId, OperationId, Reconciled, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
+import type { MessageId, OperationId, PromptBlock, Reconciled, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
+
+/** What goes with a message beside its text. */
+export type MessageAttachment = Exclude<PromptBlock, { type: 'text' }>
 
 /** A message as it leaves. */
 export interface Outgoing {
   readonly text: string
+  readonly attachments?: readonly MessageAttachment[] | undefined
   /** Part of what the directory knows the message by, so another try repeats it. */
   readonly whenBusy?: WhenBusy | undefined
   /** Changed on the queue strip, so the composer never held it and the same words written there are another message. */
@@ -22,10 +26,12 @@ export interface Outgoing {
 }
 
 /** A message that left and whose arrival is not certain. */
-interface Unsettled extends Partial<Outgoing> {
+interface Unsettled extends Partial<Omit<Outgoing, 'attachments'>> {
   readonly operationId: OperationId
   /** Unknown for a message sent from another window. */
   readonly text?: string
+  /** Set for a message with attachments, which are too large to outlive the page. */
+  readonly hasAttachments?: true | undefined
   /** The agent could not tell whether it arrived. */
   readonly isUnclear: boolean
 }
@@ -35,7 +41,7 @@ export interface Delivery {
   readonly unsettled?: Unsettled
   /** Text that did not arrive and goes back to the composer. */
   readonly lost?: string
-  /** Text that did arrive, though the composer still holds it. */
+  /** Text that did arrive, though the composer still holds it, and with it the attachments. */
   readonly arrived?: string
 }
 
@@ -69,6 +75,8 @@ function storedDeliveries(): Deliveries {
 export class AgentDeliveries {
   readonly current = createSnapshotStore<Deliveries>(storedDeliveries())
   private readonly leaving = new Set<SessionId>()
+  /** What went with a message not settled yet, to send it again. */
+  private readonly attached = new Map<OperationId, readonly MessageAttachment[]>()
   /** The last message of each Session on its way; the next one waits, as it may read the same. */
   private readonly last = new Map<SessionId, Promise<unknown>>()
   private readonly checking = new Map<SessionId, Promise<Reconciled>>()
@@ -107,28 +115,37 @@ export class AgentDeliveries {
     session: SessionId, requestId: string, message: Outgoing, signal: AbortSignal | undefined,
   ): Promise<RemoteResult<MessageId>> {
     const before = this.of(session).unsettled
-    const isAnotherTry = before?.operationId === requestId || before?.text === message.text && before.isFromQueue !== true
+    const isAnotherTry = before?.operationId === requestId || before !== undefined && this.isSame(before, message)
     if (before !== undefined && !isAnotherTry && await this.check(session) === 'unknown') return this.failed('delivery.first')
     const { unsettled } = this.of(session)
     const operationId = unsettled?.operationId ?? brandString<OperationId>(requestId)
     const { whenBusy, isFromQueue } = unsettled ?? message
+    const { text, attachments = [] } = message
     this.leaving.add(session)
     try {
-      return await this.deliver(session, { operationId, text: message.text, whenBusy, isFromQueue, isUnclear: false }, signal)
+      return await this.deliver(session, { operationId, text, attachments, whenBusy, isFromQueue, isUnclear: false }, signal)
     } finally {
       this.leaving.delete(session)
     }
+  }
+
+  /** Whether the composer sends an unsettled message again. */
+  private isSame(before: Unsettled, { text, attachments = [] }: Outgoing): boolean {
+    const known = this.attached.get(before.operationId) ?? []
+    return before.text === text && before.isFromQueue !== true && JSON.stringify(known) === JSON.stringify(attachments)
   }
 
   /** Send the unclear message once more; the composer still holding it is cleared when it arrives. */
   async resend(session: SessionId): Promise<void> {
     const { unsettled } = this.of(session)
     const text = unsettled?.text
-    if (unsettled === undefined || text === undefined) {
+    const attachments = unsettled === undefined ? undefined : this.attached.get(unsettled.operationId)
+    // Without what went with it the message would be another one under the same id.
+    if (unsettled === undefined || text === undefined || unsettled.hasAttachments === true && attachments === undefined) {
       await this.check(session)
       return
     }
-    const result = await this.send(session, unsettled.operationId, { text }, undefined)
+    const result = await this.send(session, unsettled.operationId, { text, attachments }, undefined)
     if (result.ok) this.change(session, { arrived: text })
   }
 
@@ -164,7 +181,7 @@ export class AgentDeliveries {
     const { lost, arrived } = this.of(session)
     const { draft } = this.composerOf(session).state.getSnapshot()
     if (arrived !== undefined) {
-      if (draft.trim() === arrived.trim()) this.initialize(session, { whenDraftExists: 'replace' })
+      if (draft.trim() === arrived.trim()) this.initialize(session, { whenDraftExists: 'replace', releaseAttachments: true })
       this.change(session, { arrived: undefined })
     }
     if (lost === undefined) return
@@ -195,12 +212,14 @@ export class AgentDeliveries {
   }
 
   private async deliver(
-    session: SessionId, message: Unsettled & Outgoing, signal: AbortSignal | undefined,
+    session: SessionId, { attachments = [], ...message }: Unsettled & Outgoing, signal: AbortSignal | undefined,
   ): Promise<RemoteResult<MessageId>> {
     const { operationId, text, whenBusy } = message
-    const input = { operationId, prompt: [{ type: 'text' as const, text }], ...whenBusy === undefined ? {} : { whenBusy } }
+    const input = { operationId, prompt: [...text === '' ? [] : [{ type: 'text' as const, text }], ...attachments], ...whenBusy === undefined ? {} : { whenBusy } }
     const isRetry = this.of(session).unsettled !== undefined
-    this.change(session, { unsettled: message })
+    const unsettled: Unsettled = { ...message, ...attachments.length === 0 ? {} : { hasAttachments: true } }
+    if (attachments.length > 0) this.attached.set(operationId, attachments)
+    this.change(session, { unsettled })
     const send = () => this.ctx.remote.oaConversation.send(this.refOf(session), input, signal)
     const first = await send()
     // A refusal of another try says nothing about the first one.
@@ -221,7 +240,7 @@ export class AgentDeliveries {
         this.change(session, { unsettled: undefined })
         return this.failed('delivery.notSent')
       case 'unknown':
-        this.change(session, { unsettled: { ...message, isUnclear: true } })
+        this.change(session, { unsettled: { ...unsettled, isUnclear: true } })
         // The strip above the composer says so, with what can be done.
         return { ok: false, error: isRefused ? explained(first.error, this.translate) : new RemoteError('session/source-refused', '', {}) }
     }
@@ -261,7 +280,7 @@ export class AgentDeliveries {
         break
       case 'not-delivered':
         this.change(session, { unsettled: undefined })
-        if (text !== undefined) this.giveBack(session, text)
+        if (text !== undefined && text !== '') this.giveBack(session, text)
         break
       case 'unknown':
         this.change(session, { unsettled: { ...unsettled, isUnclear: true } })
@@ -287,6 +306,8 @@ export class AgentDeliveries {
   private change(session: SessionId, changes: { readonly [Key in keyof Delivery]?: Delivery[Key] | undefined }): void {
     const left = Object.entries({ ...this.of(session), ...changes }).filter(([, value]) => value !== undefined)
     const next = new Map(this.current.getSnapshot())
+    const settling = this.of(session).unsettled?.operationId
+    if (settling !== undefined && 'unsettled' in changes && changes.unsettled?.operationId !== settling) this.attached.delete(settling)
     if (left.length === 0) {
       next.delete(session)
       localStorage.removeItem(STORAGE_PREFIX + session)
