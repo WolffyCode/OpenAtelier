@@ -1,4 +1,5 @@
 /** An agent's conversations in the private daemon: the newest history window merged with live rows, and the open requests. */
+import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
@@ -723,9 +724,11 @@ export class PaseoTimeline {
         hint()
       }
     }))
+    // The daemon sends the updates of what it offers only to those who ask for them.
+    const offers = guard.use(client => client.observeEvents(['providers_snapshot_update'], { signal: scope }))
     let hasCommands = false
     try {
-      await observation.ready
+      await Promise.all([observation.ready, offers.ready])
       while (!ended()) {
         const { windowRows } = this.parts.limits
         const page = (await guard.run(client => client.fetchAgentTimeline(agentId, { direction: 'tail', limit: windowRows, wholeTurns: true }))).take()
@@ -774,7 +777,7 @@ export class PaseoTimeline {
       leaveQueue()
       unwatch()
       leaveUpdates()
-      await observation.release()
+      await Promise.all([observation.release(), offers.release()])
     }
   }
 
@@ -855,6 +858,16 @@ export class PaseoTimeline {
         reading.isDue = false
         const found = (await guard.run(client => client.fetchAgent(agentId))).take()
         const settings = found ? await this.settings(guard, found.agent) : {}
+        // A request may outlast its turn, such as one to carry out the plan the turn ended with, and another end with it.
+        const open = found?.agent.pendingPermissions ?? []
+        if (found && !isDeepStrictEqual([...pending.keys()], open.map(({ id }) => id))) {
+          pending.clear()
+          for (const request of open) {
+            pending.set(request.id, request)
+            this.parts.notes.add(agentId, request)
+          }
+          yield offerFrom(guard, requests)
+        }
         const text = JSON.stringify(settings)
         // Most hints change nothing the user sees.
         if (found && text !== shown) {
@@ -926,11 +939,6 @@ export class PaseoTimeline {
             yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
           }
           yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: stop }))
-        }
-        // A turn that ended no longer waits for anything it asked.
-        if (pending.size > 0) {
-          pending.clear()
-          yield offerFrom(guard, requests)
         }
         yield state({ turn: null })
       }

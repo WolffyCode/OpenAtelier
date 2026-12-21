@@ -867,6 +867,7 @@ export interface Failure {
     readonly code: FailureCode;
     readonly message: string;
     readonly retryable: boolean;
+    readonly reason?: string;
 }
 "
 `;

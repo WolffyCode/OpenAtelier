@@ -66,6 +66,19 @@ test('a Session on another connection gets its current key before it is created 
   assert.ok(!JSON.stringify(state.agents).includes('secret'))
 })
 
+test('a key is not handed over where the connection says so, and the user is told why', async () => {
+  const { calls, agent, sessionsOf, create, state } = setup()
+  const session = await create()
+  state.agents[0]!.status = 'idle'
+  calls.invokePluginRpc.mockClear()
+  const refusalIn = vi.fn((directory: string) => Promise.resolve(directory === cwd ? 'Its settings pass keys on' : undefined))
+  const careful = sessionsOf({ ...agent, suppliers: agent.suppliers.map(supplier => ({ ...supplier, refusalIn })) })
+  const sending = careful.send(session.native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
+  await assert.rejects(sending, { code: 'unsupported', reason: 'Its settings pass keys on' })
+  assert.deepEqual(calls.invokePluginRpc.mock.calls, [])
+  assert.deepEqual(calls.sendAgentMessage.mock.calls, [])
+})
+
 test('without a key, and when the key could not be handed over, nothing is created or sent', async () => {
   const { calls, key, create, send, state } = setup()
   const session = await create()

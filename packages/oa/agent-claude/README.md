@@ -25,7 +25,7 @@ Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` a
 
 ## Understand the implementation
 
-New Sessions start in the mode that asks before each tool use. Paseo's own default lets a classifier approve on the user's behalf. A plan is approved together with the mode it is carried out in: with edits allowed, or asking each time.
+New Sessions start in the mode that asks before each tool use. Paseo's own default lets a classifier approve on the user's behalf. A plan is approved together with the mode it is carried out in: asking each time, or with edits allowed.
 
 Claude Code suggests permission rules with a request. They are offered for the Session, and for the project when Claude Code would save them itself, in the project's local settings. A rule without content covers every call of its tool, and names that tool in `wholeTools`. Commands that only exist in Claude Code's own terminal interface are carried out by OpenAtelier or left out.
 

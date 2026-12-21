@@ -485,6 +485,9 @@ export interface ToolOutput {
  * settings or the user's own. `rule` shows exactly what is approved from then on, and `wholeTools` names the tools of which
  * it lets every call through, whatever that call does. With `modeId` the Session goes on in that
  * mode: every way to approve a plan has one, and a call may offer one that lets the like of it through.
+ *
+ * The first option of a request is the most cautious way to approve it, so it can be preselected. A plan is never
+ * approved into a mode that acts without asking.
  */
 export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
   | { readonly kind: 'allow_once'; readonly modeId?: string }
@@ -745,4 +748,10 @@ export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 
   | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed'
 
 /** Public error details exclude the underlying provider exception. */
-export interface Failure { readonly code: FailureCode; readonly message: string; readonly retryable: boolean }
+export interface Failure {
+  readonly code: FailureCode
+  readonly message: string
+  readonly retryable: boolean
+  /** Why, in words for the user, where the agent's module can tell. */
+  readonly reason?: string
+}

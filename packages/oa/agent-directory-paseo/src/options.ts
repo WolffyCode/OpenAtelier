@@ -190,7 +190,7 @@ export class PaseoOptions {
         // The daemon starts a closed agent to change it.
         const supplier = this.supplierWith(supplierIdOf(found.agent))
         if (supplier) {
-          await supply(guard, supplier)
+          await supply(guard, supplier, found.agent.cwd)
         }
         await this.launches.prepare(guard, found.agent.metadata)
         const changing = guard.write(client => applied(client, native.id, change))
@@ -230,6 +230,9 @@ export class PaseoOptions {
     } catch (error) {
       // Its process may run on the new connection with the earlier model, which that connection does not know.
       await this.move(guard, agent, earlier.supplierId, earlier.model)
+      if (error instanceof ProviderFailure && error.reason !== undefined) {
+        throw error
+      }
       throw new ProviderFailure('offline', 'The agent did not start on the other connection', { cause: error })
     }
   }
@@ -242,7 +245,7 @@ export class PaseoOptions {
   private async move(guard: Guard<Client>, agent: AgentSnapshot, supplierId: string, model: string | null): Promise<void> {
     const supplier = this.supplierWith(supplierId)
     if (supplier) {
-      await supply(guard, supplier)
+      await supply(guard, supplier, agent.cwd)
     }
     const { id: agentId } = agent
     await this.launches.prepare(guard, agent.metadata)

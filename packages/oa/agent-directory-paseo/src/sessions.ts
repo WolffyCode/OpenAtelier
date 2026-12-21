@@ -220,7 +220,7 @@ export class PaseoSessions {
       const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: input.cwd }))).take()
       const snapshot = entries.find(entry => entry.provider === provider)
       const { supplier, options } = creationOptions(this.agent, snapshot, input)
-      await this.admit(guard, supplier)
+      await this.admit(guard, supplier, input.cwd)
       const config = input.config ?? []
       if (config.length > 0) {
         const switches = await this.options.switches(guard, input.cwd, options.model)
@@ -309,7 +309,7 @@ export class PaseoSessions {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
       const supplier = this.supplierOf(found.agent)
-      await this.admit(guard, supplier)
+      await this.admit(guard, supplier, found.agent.cwd)
       await this.launches.prepare(guard, found.agent.metadata)
       // Paseo would interrupt a busy agent, which a plain send never asks for. A retry of the message that started the
       // current turn goes through: the daemon answers it from its receipt without interrupting.
@@ -400,7 +400,7 @@ export class PaseoSessions {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
       const supplier = this.supplierOf(found.agent)
-      await this.admit(guard, supplier)
+      await this.admit(guard, supplier, found.agent.cwd)
       await this.launches.prepare(guard, found.agent.metadata)
       return supplier ? this.account.bypass(guard, call) : this.account.permit(guard, call)
     })
@@ -447,9 +447,10 @@ export class PaseoSessions {
   /** The step before a write: the agent's own account is not signed out, or the other connection's key is in place.
    * @param guard The writing request.
    * @param supplier Connection of the Session, or undefined for the agent's own account.
+   * @param directory Where the Session works.
    */
-  private admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined): Promise<void> {
-    return supplier ? supply(guard, supplier) : this.account.confirm(guard)
+  private admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined, directory: string): Promise<void> {
+    return supplier ? supply(guard, supplier, directory) : this.account.confirm(guard)
   }
 
   /** The held message counts as delivered only once the agent's newest turn shows it. Only then is the agent claimed

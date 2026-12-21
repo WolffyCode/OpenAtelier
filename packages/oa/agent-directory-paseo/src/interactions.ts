@@ -442,6 +442,10 @@ export class PaseoInteractions {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
     const { response, modeId } = nativeResponse(this.agent, request, answer)
+    const mode = found.agent.availableModes.find(({ id }) => id === modeId)
+    if (request.kind === 'plan' && mode?.isUnattended) {
+      throw new ProviderFailure('invalid', 'A plan is not approved into a mode that acts without asking')
+    }
     const notedCall = this.parts.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.parts.answerTimeoutMs))

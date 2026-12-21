@@ -31,7 +31,7 @@ export const scripted: PaseoAgent = {
   unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
   lastingIn: ({ input }) => (input?.lasting ?? []) as LastingApproval[],
-  modesAfter: ({ kind, input }) => (kind === 'plan' ? ['fast', 'default'] : (input?.modes ?? []) as string[]),
+  modesAfter: ({ kind, input }) => (kind === 'plan' ? ['default', 'fast'] : (input?.modes ?? []) as string[]),
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
 /** Launches of Sessions that bring nothing. */
