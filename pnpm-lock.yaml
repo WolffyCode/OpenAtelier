@@ -19340,6 +19340,9 @@ importers:
       '@deepseek-ai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@openatelier/agent-directory-paseo':
         specifier: workspace:*
         version: link:../agent-directory-paseo

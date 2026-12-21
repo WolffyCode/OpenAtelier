@@ -1868,11 +1868,13 @@
 | 0311-D24 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
 | 0311-D25 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Paseo 适配和运行时的默认值 |
 | 0311-D140 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Codex 模块的配置 |
+| 0311-D141 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Codex 模块的供应商配置 |
 | 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
 | 0311-D23 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
 | 0311-D24 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
 | 0311-D25 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Paseo 适配和运行时的默认值 |
 | 0311-D140 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Codex 模块的配置 |
+| 0311-D141 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Codex 模块的供应商配置 |
 | 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
 | 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
 | 0311-D23 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记 Claude 模块 |
@@ -1882,6 +1884,7 @@
 | 0311-D24 | `pnpm-lock.yaml` | Claude 模块依赖凭据库和配置校验 |
 | 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
 | 0311-D140 | `pnpm-lock.yaml` | Codex 模块的导入项；smol-toml 仓库里已有，第三方依赖不变 |
+| 0311-D141 | `pnpm-lock.yaml` | Codex 模块依赖凭据库，第三方依赖不变 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 
 ## 迁走
