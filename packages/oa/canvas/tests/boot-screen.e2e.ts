@@ -226,7 +226,7 @@ it('greys only the chat kind while the backend is down in use, says why when poi
   const box = await chatButton.locator('[data-oa-offline]').boundingBox()
   if (box === null) throw new Error('Chat is not drawn')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await page.getByText('The backend is offline. Reconnect to open a new card', { exact: true }).waitFor()
+  await page.getByText('The backend disconnected. Cards can open once it reconnects', { exact: true }).waitFor()
   await shot(page, '08-down-chat')
   const before = await page.locator(cards).count()
   await page.mouse.down()

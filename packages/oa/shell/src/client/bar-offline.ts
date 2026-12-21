@@ -43,7 +43,8 @@ export function hostReachOf(status: HostLinkStatus): HostReach {
 export function offlineReasonOf(
   id: string, reach: HostReach, t: Translate<ShellLocaleKey>, group: BarButtonGroup = 'plugins',
 ): string | undefined {
-  if (reach === 'starting' && (group === 'cards' || NEEDS_BACKEND_AT_START.has(id))) return t('bar.offlineStarting')
+  if (reach === 'starting' && group === 'cards') return t('bar.startingCard')
+  if (reach === 'starting' && NEEDS_BACKEND_AT_START.has(id)) return t('bar.offlineStarting')
   if (reach === 'down' && group === 'cards') return t('bar.offlineCard')
   return undefined
 }
