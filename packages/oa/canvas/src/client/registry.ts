@@ -5,6 +5,7 @@
  * @module
  */
 import { HarnessError } from '@deepseek-ai/dsh-error'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { iconNamed, type IconName } from '@openatelier/ui-brand/client/icons'
@@ -39,6 +40,7 @@ export interface ErasedComponentType {
   readonly color: PaletteName
   /** Where a grid lists the kind; the default when the type gives none. */
   readonly order: number
+  readonly newCardCommand?: ShortcutCommandId
   /** Whether the kind says how to start a new one (a grid tab turning, 复制页签). */
   readonly hasStart: boolean
   /** Whether a grid offers the kind: it says how to start one, and does not opt out. */
@@ -99,6 +101,7 @@ function erase<K extends ComponentKind>(type: CanvasComponentType<K>): ErasedCom
     glyph: iconNamed(type.glyph),
     color: type.color,
     order: type.order ?? DEFAULT_GRID_ORDER,
+    ...type.newCardCommand ? { newCardCommand: type.newCardCommand } : {},
     hasStart: type.start !== undefined,
     isInGrid: type.start !== undefined && type.inGrid !== false,
     defaultSize: type.defaultSize,

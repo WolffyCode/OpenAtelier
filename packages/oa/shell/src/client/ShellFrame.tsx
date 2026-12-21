@@ -2,11 +2,12 @@
 import { useEffect, useMemo, type CSSProperties } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarEdge, type BarInsets } from '../contract.ts'
+import { SHELL_STAGE_SLOT, type BAR_BUTTON_SLOT, type BAR_CANVAS_SLOT, type BarInsets } from '../contract.ts'
 import { placedLayout, type RegisteredBarButtons } from './bar-layout.ts'
 import type { BarLayout, BarVisibility } from '../contract.ts'
 import type { BarButtonDescriptions } from './bar-buttons.ts'
 import type { HostReach } from './bar-offline.ts'
+import type { BarChooserModel } from './bar-chooser-model.ts'
 import { BarChooser } from './BarChooser.tsx'
 import { BootLookKeeper, type BootLookSource } from './boot-look.tsx'
 import { Bars, type BarActions } from './Bars.tsx'
@@ -38,9 +39,8 @@ type FrameProps = TitleProps & PropsRenderSlots<FrameSlots> & Pick<PropsRuntime<
 
 /** What the frame's bars and 「栏里放什么…」 change, held by the shell. */
 export interface BarControl extends BarActions {
-  /** Put a button on an edge's bar, or off the bars with undefined. */
-  readonly placeOn: (id: string, edge: BarEdge | undefined) => void
-  readonly closeChooser: () => void
+  readonly chooser: BarChooserModel
+  readonly keys: HostObservable<ReadonlyMap<string, readonly string[]>>
 }
 
 function WindowTitle({ useCommandTarget, useSessions, t }: TitleProps) {
@@ -102,6 +102,7 @@ export function ShellFrame({
     <WindowTitle {...title} />
     <div className={css.stage}>{renderSlot(SHELL_STAGE_SLOT, {})}</div>
     <Bars
+      descriptions={descriptions}
       placed={layout} visibility={visibility} isAside={isAside} reach={reach} isCanvasButtonDrawn={isCanvasButtonDrawn} actions={bars}
       menus={menus} t={overlays.t} renderSlot={renderSlot}
     />
@@ -111,7 +112,7 @@ export function ShellFrame({
     <ConfirmDialog confirm={overlays.confirm} t={overlays.t} />
     <BootLookKeeper layout={wanted} isHidden={visibility.isHidden} {...bootLook} />
     {isChoosing && <BarChooser
-      layout={wanted} registered={registered} descriptions={descriptions} placeOn={bars.placeOn} close={bars.closeChooser}
+      layout={wanted} registered={registered} descriptions={descriptions} model={bars.chooser} keys={bars.keys}
       t={overlays.t}
     />}
   </div>

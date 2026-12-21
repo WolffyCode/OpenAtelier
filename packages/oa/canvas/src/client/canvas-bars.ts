@@ -35,8 +35,8 @@ export class CanvasBars implements BarArrangementSource {
    * @param records - the canvas records of this connection.
    * @param shown - the canvas this window shows.
    */
-  constructor(private readonly records: CanvasRecords, private readonly shown: HostObservable<CanvasId>) {
-    this.arrangement = derived([records, shown], () => arrangementOf(this.shownCanvas()), isSameArrangement)
+  constructor(private readonly records: CanvasRecords, readonly currentCanvas: HostObservable<CanvasId>) {
+    this.arrangement = derived([records, currentCanvas], () => arrangementOf(this.shownCanvas()), isSameArrangement)
   }
 
   getSnapshot = (): BarArrangement => this.arrangement.getSnapshot()
@@ -52,11 +52,11 @@ export class CanvasBars implements BarArrangementSource {
   }
 
   private shownCanvas(): CanvasRecord | undefined {
-    return this.records.getSnapshot().canvases.get(this.shown.getSnapshot())
+    return this.records.getSnapshot().canvases.get(this.currentCanvas.getSnapshot())
   }
 
   private patch(fields: { readonly barLayout?: BarLayout | null; readonly barsHidden?: true | null }): void {
-    const id = this.shown.getSnapshot()
+    const id = this.currentCanvas.getSnapshot()
     // The write shows at once; one the Host refuses is taken back by the records, and the bars with it.
     this.records.write([{ type: 'canvas-patch', id, fields }]).catch((error: unknown) => {
       console.error('canvas: the bars were not kept', error)

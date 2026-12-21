@@ -13,13 +13,14 @@ import type { HostReach } from '../src/client/bar-offline.ts'
 import { drawnButtonAnchor } from '../src/client/Bars.tsx'
 import type { ShellLocaleKey } from '../src/client/locales.ts'
 
-const { sessions, newSession, search, notifications, settings, zoom } = BAR_BUTTON_IDS
+const { sessions, minimap, search, notifications, settings, zoom } = BAR_BUTTON_IDS
 const t = ((key: string) => key) as Translate<ShellLocaleKey>
 
 /** Every built-in button on the top row, each 28 long but the zoom (48). */
 const TOP: BarFit = {
-  row: { start: [sessions, newSession, search], end: [notifications, settings, zoom] },
-  lengths: new Map([[sessions, 28], [newSession, 28], [search, 28], [notifications, 28], [settings, 28], [zoom, 48]]),
+  descriptions: new Map(),
+  row: { start: [sessions, minimap, search], end: [notifications, settings, zoom] },
+  lengths: new Map([[sessions, 28], [minimap, 28], [search, 28], [notifications, 28], [settings, 28], [zoom, 48]]),
   room: 1000,
   kept: 0,
   gap: 2,
@@ -29,15 +30,20 @@ const TOP: BarFit = {
 const ALL_LENGTH = 211
 
 describe('folding a bar too short for its buttons', () => {
-  it('folds plugins first from the end back, then settings, new session, sessions, search, notifications and zoom last', () => {
-    expect(foldOrder({ start: ['plugin.a', sessions, search], end: [zoom, 'plugin.b', settings] }))
-      .toEqual(['plugin.b', 'plugin.a', settings, sessions, search, zoom])
+  it('folds plugins from the end back, kinds in reverse grid order and system buttons last', () => {
+    const descriptions = new BarButtonDescriptionStore(() => undefined)
+    for (const [order, id] of ['kind:first', 'kind:last'].entries()) {
+      descriptions.describe({ id, order, group: 'cards', icon: 'g-note', press: () => {} })
+    }
+    const row = { start: ['kind:last', 'plugin.a', sessions, search], end: [zoom, 'kind:first', 'plugin.b', settings] }
+    expect(foldOrder(row, descriptions.getSnapshot()))
+      .toEqual(['plugin.b', 'plugin.a', 'kind:last', 'kind:first', settings, sessions, search, zoom])
   })
 
   it('folds nothing while they fit, and one at a time until the rest and the 「⋯」 fit', () => {
     expect(foldedButtons({ ...TOP, room: ALL_LENGTH })).toEqual([])
-    // One short: settings gives back 30 with its gap, the 「⋯」 takes 30, so new session goes too.
-    expect(foldedButtons({ ...TOP, room: ALL_LENGTH - 1 })).toEqual([settings, newSession])
+    // One short: settings gives back 30 with its gap, the 「⋯」 takes 30, so sessions goes too.
+    expect(foldedButtons({ ...TOP, room: ALL_LENGTH - 1 })).toEqual([settings, sessions])
     // A wide plugin button goes first and alone makes room for the 「⋯」.
     const withWide: BarFit = {
       ...TOP, row: { ...TOP.row, start: [...TOP.row.start, 'plugin.wide'] }, lengths: new Map([...TOP.lengths, ['plugin.wide', 60]]),
@@ -46,17 +52,18 @@ describe('folding a bar too short for its buttons', () => {
   })
 
   it('drops the divider once the start end has no button left, and keeps the zoom the longest', () => {
-    expect(foldedButtons({ ...TOP, room: 28 + 2 + 48 + 2 + 28 })).toEqual([settings, newSession, sessions, search])
-    expect(foldedButtons({ ...TOP, room: 0 })).toEqual([settings, newSession, sessions, search, notifications, zoom])
+    expect(foldedButtons({ ...TOP, room: 28 + 2 + 48 + 2 + 28 })).toEqual([settings, sessions, search, minimap])
+    expect(foldedButtons({ ...TOP, room: 0 })).toEqual([settings, sessions, search, minimap, notifications, zoom])
   })
 
   it('keeps the drag stretch out of the room', () => {
     expect(foldedButtons({ ...TOP, room: ALL_LENGTH + 120, kept: 120 })).toEqual([])
-    expect(foldedButtons({ ...TOP, room: ALL_LENGTH + 119, kept: 120 })).toEqual([settings, newSession])
+    expect(foldedButtons({ ...TOP, room: ALL_LENGTH + 119, kept: 120 })).toEqual([settings, sessions])
   })
 
   it('counts a button never measured as a plain one', () => {
     const side: BarFit = {
+      descriptions: new Map(),
       row: { start: [sessions, 'plugin.timer'], end: [] }, lengths: new Map(), room: 60, kept: 0, gap: 4, startLead: 0,
     }
     expect(foldedButtons(side)).toEqual([])
@@ -121,16 +128,17 @@ describe('the 「⋯」 menu', () => {
     const descriptions = new BarButtonDescriptionStore(() => undefined)
     const pressSettings = vi.fn()
     descriptions.describe({ id: settings, icon: 'general/settings', command: 'settings.open' as ShortcutCommandId, press: pressSettings })
-    descriptions.describe({ id: newSession, icon: 'session-new', press: () => {} })
+    const card = 'kind:chat'
+    descriptions.describe({ id: card, group: 'cards', icon: 'session-new', press: () => {} })
     const registered = { getSnapshot: (): RegisteredBarButtons => new Map(), subscribe: () => () => {} }
     const hostReach = createSnapshotStore<HostReach>('connected')
     registerOverflowMenu(menus, { descriptions, registered, hostReach }, t)
     document.body.innerHTML = `<div data-oa-bar="top"><button ${OVERFLOW_ATTRIBUTE}>⋯</button></div>`
-    const items = contribution?.resolve({ edge: 'top', ids: [settings, newSession, 'plugin.quiet'] }, new AbortController().signal) as readonly MenuAction[]
+    const items = contribution?.resolve({ edge: 'top', ids: [settings, card, 'plugin.quiet'] }, new AbortController().signal) as readonly MenuAction[]
     expect(items.map(item => [item.label, item.icon?.value, item.commandId, item.disabled === true, item.hint === true]))
       .toEqual([
         ['button.settings', 'general/settings', 'settings.open', false, false],
-        ['button.new-session', 'session-new', undefined, false, false],
+        ['kind:chat', 'session-new', undefined, false, false],
         ['plugin.quiet', 'general/layout', undefined, true, false],
         ['bar.overflowWider', undefined, undefined, false, true],
       ])
@@ -141,10 +149,10 @@ describe('the 「⋯」 menu', () => {
     expect(contribution?.resolve({ edge: 'top', ids: [] }, new AbortController().signal)).toEqual([])
     void items[0]?.run?.()
     expect(pressSettings).toHaveBeenCalledWith(document.querySelector(`[${OVERFLOW_ATTRIBUTE}]`))
-    // Cut off from the backend, 新会话 is grey in the menu as on the bar, saying why (S16 一).
+    // Cut off from the backend, the card button is grey in the menu as on the bar, saying why (S16 一).
     hostReach.set('down')
-    const offline = contribution?.resolve({ edge: 'top', ids: [settings, newSession] }, new AbortController().signal) as readonly MenuAction[]
+    const offline = contribution?.resolve({ edge: 'top', ids: [settings, card] }, new AbortController().signal) as readonly MenuAction[]
     expect(offline.slice(0, 2).map(item => [item.label, item.disabled === true, item.disabledReason]))
-      .toEqual([['button.settings', false, undefined], ['button.new-session', true, 'bar.offlineNewSession']])
+      .toEqual([['button.settings', false, undefined], ['kind:chat', true, 'bar.offlineCard']])
   })
 })

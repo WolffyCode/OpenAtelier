@@ -14,6 +14,7 @@ import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/clien
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { BarChooserModel } from './bar-chooser-model.ts'
 import { NAMED_MENU_ICON, NamedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import { BarArrangementStore, TOGGLE_BARS_COMMAND, TOGGLE_BARS_ICON } from './bar-arrangement.ts'
 import { bootedArrangement } from '../boot/snapshot.ts'
@@ -53,9 +54,10 @@ export function apply(ctx: Context): void {
   // The shown canvas's bars (S11 1.4 第 6 条), kept with the canvas: the menus and the frame share this one view of them.
   const bars = new BarArrangementStore(bootedArrangement(window.localStorage))
   const barsAside = new BarsAside()
-  const barChooser = createSnapshotStore(false)
   const barButtonDescriptions = new BarButtonDescriptionStore(id => drawnButtonAnchor(id, bars.layout.getSnapshot()))
   const barButtons = registeredBarButtons(ctx)
+  const chooser = new BarChooserModel(bars, barButtons)
+  ctx.effect(() => () => { chooser.dispose() }, 'shell: bar chooser')
   const barInsets = followBarInsets({ layout: bars.layout, registered: barButtons, visibility: bars.visibility })
   const hostReach = followHostReach(ctx)
   const isCanvasButtonDrawn = canvasButtonDrawn(ctx)
@@ -64,16 +66,13 @@ export function apply(ctx: Context): void {
   const openOverflow = (edge: BarEdge, ids: readonly string[], anchor: HTMLElement) => {
     contextMenus?.open({ kind: BAR_OVERFLOW_MENU_TARGET, value: { edge, ids } }, barMenuPoint(anchor))
   }
+  const keys = createSnapshotStore<ReadonlyMap<string, readonly string[]>>(new Map())
   const barControl: BarControl = {
+    chooser, keys,
     openOverflow,
     place: (id, spot) => { bars.place(id, spot) },
-    placeOn: (id, edge) => {
-      if (edge === undefined) bars.place(id, undefined)
-      else bars.moveToEdge(id, edge)
-    },
-    closeChooser: () => { barChooser.set(false) },
   }
-  const chooserActions = { chooseButtons: () => { barChooser.set(true) } }
+  const chooserActions = { chooseButtons: chooser.open }
   ctx.inject(['contextMenus'], (scope) => {
     scope.effect(() => registerBarMenus(
       scope.contextMenus, bars, chooserActions, scope.locale.bind(SHELL_LOCALE),
@@ -91,6 +90,16 @@ export function apply(ctx: Context): void {
     name: 'contextMenu.icon', key: NAMED_MENU_ICON,
   }, NamedMenuIcon)), 'shell: menu icons by name')
   ctx.inject(['shortcuts'], (scope) => {
+    scope.effect(() => {
+      const catalog = scope.shortcuts.catalog
+      const refresh = () => { keys.set(new Map(catalog.getSnapshot().map(entry => [entry.id, entry.keys]))) }
+      refresh()
+      const release = catalog.subscribe(refresh)
+      return () => {
+        release()
+        keys.set(new Map())
+      }
+    }, 'shell: effective keys for the bar chooser')
     scope.effect(() => {
       const t = scope.locale.bind(SHELL_LOCALE)
       return scope.shortcuts.register({
@@ -136,7 +145,7 @@ export function apply(ctx: Context): void {
       },
       inject: () => ({
         hooks: {
-          commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout: bars.layout, barChooser,
+          commandTarget: ctx.uiSession.surfaces.commandTarget, barButtons, barLayout: bars.layout, barChooser: chooser.isOpen,
           barVisibility: bars.visibility, barsAside: barsAside.isAside,
           barButtonDescriptions, barInsets, hostReach, isCanvasButtonDrawn,
         },

@@ -207,6 +207,8 @@ export interface CanvasComponentType<K extends ComponentKind = ComponentKind> {
   readonly title?: (ref: ComponentRef<K>) => HostObservable<string>
   /** Where the kind sits in a grid, smallest first (default 1000; equal ones by name). */
   readonly order?: number
+  /** The registered shortcut that opens a card of this kind, if any. */
+  readonly newCardCommand?: ShortcutCommandId
   /** Whether a grid offers the kind (default true): a kind only other tabs open, as an image preview, says false. */
   readonly inGrid?: boolean
   /**
