@@ -115,7 +115,7 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
     await runtime.freeze(signal)
     return await runtime.stop('dispose', performance.now() + 15_000, signal)
   }
-  return { host, warnings, stop }
+  return { host, warnings, extensions, stop }
 }
 
 const isUpdate = (row: Row, kind: string) => row.item.kind === 'update' && row.item.update.sessionUpdate === kind

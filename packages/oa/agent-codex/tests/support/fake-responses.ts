@@ -4,7 +4,8 @@
  * `EXEC <command>` runs it in the sandbox, `BG <command>` leaves it running in a terminal outside the sandbox;
  * `PATCH <file> <file>` changes one existing file and adds another;
  * `SEARCH <query>` searches the web; `ASK` asks one question; `COUNT [lines]` streams slowly, 400 lines unless told;
- * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`. After a tool call it reports what the
+ * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`; `MCP <namespace> <tool>` finds the tool with
+ * Codex's tool search, then calls it. After a tool call it reports what the
  * tool gave back. It costs nothing and reaches nothing outside this machine.
  */
 import { once } from 'node:events'
@@ -37,6 +38,14 @@ const countLines = 400
 function textOf(item: Item): string {
   const content = Array.isArray(item.content) ? item.content as Item[] : []
   return content.map(part => (typeof part.text === 'string' ? part.text : '')).join('')
+}
+
+/** @param output A tool's output: text, or parts of it as Codex gives an MCP tool's result.
+ * @returns Its text.
+ */
+function outputText(output: unknown): string {
+  if (!Array.isArray(output)) return String(output)
+  return (output as Item[]).map(part => (typeof part.text === 'string' ? part.text : '')).join(' ')
 }
 
 /** One scripted answer, as Responses events. */
@@ -110,8 +119,9 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
   const asked = input.findLastIndex(item => item.type === 'message' && item.role === 'user')
   const output = input.slice(asked + 1).findLast(item => item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
   if (output) {
-    return { reply: reply.say(`tool said: ${String(output.output)}`), delayMs: 0 }
+    return { reply: reply.say(`tool said: ${outputText(output.output)}`), delayMs: 0 }
   }
+  const found = input.slice(asked + 1).findLast(item => item.type === 'tool_search_output')
   const [command = '', ...rest] = prompt.trim().split(' ')
   const argument = rest.join(' ')
   switch (command) {
@@ -149,6 +159,14 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
     }
     case 'PLAN':
       return { reply: reply.say('<proposed_plan>\n1. Write the file\n</proposed_plan>'), delayMs: 0 }
+    case 'MCP': {
+      const [namespace = '', tool = ''] = rest
+      if (found) {
+        return { reply: reply.item({ type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: tool, namespace, arguments: '{}' }), delayMs: 0 }
+      }
+      const search = { type: 'tool_search_call', id: `ts_${id}`, call_id: `call_${id}`, execution: 'client', status: 'completed', arguments: { query: tool } }
+      return { reply: reply.item(search), delayMs: 0 }
+    }
     case 'RECALL': {
       const first = users.find(text => text.startsWith('SAY ')) ?? 'SAY nothing'
       return { reply: reply.say(first.slice('SAY '.length)), delayMs: 0 }
