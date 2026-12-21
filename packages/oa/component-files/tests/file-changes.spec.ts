@@ -12,7 +12,7 @@ import { COPYING_FOLDER } from '../src/copying-folder.ts'
 import { noClipboard } from '../src/host/clipboard.ts'
 import { FileChanges } from '../src/host/file-changes.ts'
 import { folderTrash, type MoveToTrash } from '../src/host/trash.ts'
-import type { OnTaken, TransferFrame, TransferRequest, TreePlace } from '../src/types.ts'
+import type { FileChangeErrorDetails, OnTaken, TransferFrame, TransferRequest, TreePlace } from '../src/types.ts'
 
 let base: string
 let root: string
@@ -367,6 +367,15 @@ describe('copying', () => {
   })
 })
 
+it('says that a name is taken before it copies anything', async () => {
+  mkdirSync(join(root, 'big'))
+  write('big/x', 'x')
+  mkdirSync(join(root, 'into', 'big'), { recursive: true })
+  const firstFrame = (name: string) => changes.transfer(transfer('copy', 'big', 'into', name), new AbortController().signal).next()
+  expect(await codeOf(firstFrame('big'))).toBe('file-change/name-taken')
+  expect((await firstFrame('free')).value).toMatchObject({ type: 'progress' })
+})
+
 describe('bringing two folders together', () => {
   it('tells what has the name, and what is in a folder without what systems write there', async () => {
     mkdirSync(join(root, 'a', 'sub'), { recursive: true })
@@ -375,11 +384,16 @@ describe('bringing two folders together', () => {
     write('a/.DS_Store', '')
     write('b/x', '')
     symlinkSync(outside, join(root, 'a', 'way-out'))
-    const occupantOf = async (request: TransferRequest): Promise<unknown> =>
-      run(request).catch((error: unknown) => (Reflect.get(error as object, 'details') as { readonly occupant?: string }).occupant)
-    expect(await occupantOf(transfer('move', 'a', 'b', 'a'))).toBe('folder')
-    expect(await occupantOf(transfer('copy', 'a', 'b', 'x'))).toBe('other')
-    expect(await changes.contents(at('a'))).toEqual([{ name: 'sub', isFolder: true }, { name: 'way-out', isFolder: false }, { name: 'x', isFolder: false }])
+    const meetingOf = async (request: TransferRequest): Promise<unknown> =>
+      run(request).catch((error: unknown) => {
+        const { source, occupant } = Reflect.get(error as object, 'details') as FileChangeErrorDetails
+        return [source, occupant]
+      })
+    expect(await meetingOf(transfer('move', 'a', 'b', 'a'))).toEqual(['folder', 'folder'])
+    expect(await meetingOf(transfer('copy', 'a', 'b', 'x'))).toEqual(['folder', 'other'])
+    expect(await meetingOf(transfer('copy', 'a/x', 'b', 'a'))).toEqual(['other', 'folder'])
+    expect(await changes.contents(at('a'))).toEqual({ names: ['sub', 'way-out', 'x'] })
+    expect(await changes.contents(at('b/a'))).toEqual({ names: [], emptyMark: ANY_MARK })
     expect(await codeOf(changes.contents(at('a/way-out')))).toBe('file-change/outside')
     expect(await codeOf(changes.contents(at('a/x')))).toBe('file-change/not-a-folder')
   })

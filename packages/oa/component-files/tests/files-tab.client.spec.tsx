@@ -104,7 +104,7 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const controls = {
     isSearchOpen: false, toggleSearch: vi.fn(), isShowingHidden: true, showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
     selected: vi.fn((): readonly FileBrowserEntry[] => []), select: vi.fn(), openDirectory: vi.fn(), endSearch: vi.fn(),
-    expandAll: vi.fn(() => Promise.resolve(true)), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
+    expandAll: vi.fn<FileBrowserControls['expandAll']>(() => Promise.resolve('whole')), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
   } satisfies FileBrowserControls
   const pickers: Picker[] = []
   const renderFactorySlot = (name: string, props: never, options?: { readonly fallback?: ReactNode }): ReactNode => {
@@ -490,6 +490,28 @@ async function drawOnDisk() {
   const paste = (): void => { fireEvent.paste(tree) }
   return { ...drawn, directory, press, paste, notice: () => drawn.view.container.querySelector('[data-oa-files-notice]')?.textContent }
 }
+
+it('opens everything in a folder until it is too much or Escape is pressed, and says so', async () => {
+  const { browsers, controls } = await draw({ directory: '/work' })
+  controls.expandAll.mockResolvedValueOnce('cut')
+  await act(async () => {
+    browsers.at(-1)?.onExpandAll?.('/work/src')
+    await Promise.resolve()
+  })
+  expect(screen.getByText(zh['expand.cut'])).toBeTruthy()
+  controls.expandAll.mockImplementationOnce((_path, _skips, signal) => new Promise((resolve) => {
+    signal.addEventListener('abort', () => { resolve('stopped') })
+  }))
+  act(() => { browsers.at(-1)?.onExpandAll?.('/work/src') })
+  await screen.findByText(zh['expand.running'])
+  await act(async () => {
+    fireEvent.keyDown(screen.getByTestId('tree'), { key: 'Escape' })
+    await Promise.resolve()
+  })
+  expect(screen.getByText(zh['expand.stopped'])).toBeTruthy()
+  // The key is the tree's again.
+  expect(fireEvent.keyDown(screen.getByTestId('tree'), { key: 'Escape' })).toBe(true)
+})
 
 it('hands the tree a field to name a new file in, and makes and opens the file', async () => {
   const { ctx, directory, browsers, controls, menus, tabId, changes } = await drawOnDisk()

@@ -10,8 +10,9 @@ import { entryOrder } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { relativeDirectoryUnder, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { ValueSource } from '@openatelier/canvas/client/observable'
+import { PICTURE_AT_MOST_BYTES } from '../picture-size.ts'
 import type { TreePlace } from '../types.ts'
-import { Carrying, type TakenAnswer, type TakenDecision, type TakenName } from './carrying.ts'
+import { Carrying, type Clash, type TakenAnswer, type TakenDecision, type TakenName } from './carrying.ts'
 import type { FilesClipboard, HeldFiles, TreeItem } from './clipboard.ts'
 import type { ChangeFailure, Disk } from './disk.ts'
 import type { Dragged } from './dragging.ts'
@@ -32,8 +33,8 @@ export interface TakenQuestion {
   readonly name: string
   /** What the folder it goes into is called. */
   readonly folder: string
-  /** Both are folders, which can be brought together. */
-  readonly canMerge: boolean
+  /** What meets; two folders can be brought together. */
+  readonly clash: Clash
   /** Whether more items may meet the same, so that one answer can do for them. */
   readonly hasMore: boolean
   readonly answer: (answer: TakenAnswer, isForAll: boolean) => void
@@ -253,6 +254,10 @@ export class TreeEditing {
   /** A screenshot becomes a file named by the time, and is named by the user at once. */
   private async pastePicture(picture: File, into: string): Promise<void> {
     const { disk, t } = this.ports
+    if (picture.size > PICTURE_AT_MOST_BYTES) {
+      this.tell(t('picture.tooLarge'), { isBad: true })
+      return
+    }
     const name = `${t('picture.name', { time: timeInName(new Date()) })}.png`
     const outcome = await disk.writePicture({ folder: this.placeOf(into), name, data: await base64Of(picture) })
     if (!outcome.ok) {
@@ -420,7 +425,7 @@ export class TreeEditing {
         const isBeside = (into ?? home) === home
         // Moving an entry to where it is changes nothing.
         if (isBeside && mode === 'move') continue
-        const carried = { name: item.name, isFolder: item.isFolder, place: this.placeOf(item.path, root ?? home) }
+        const carried = { name: item.name, place: this.placeOf(item.path, root ?? home) }
         const at = await carrying.bring(carried, this.placeOf(into ?? home), { isBeside, hasMore: index < items.length - 1 })
         if (at !== undefined) placed.push(this.pathOf(at))
       }
@@ -444,12 +449,12 @@ export class TreeEditing {
     return t(mode === 'move' ? 'did.moveTo' : 'did.copyTo', { what, folder: workspaceTitleOf(into) || into })
   }
 
-  private async askTaken({ name, folder, canMerge, hasMore }: TakenName): Promise<TakenDecision> {
+  private async askTaken({ name, folder, clash, hasMore }: TakenName): Promise<TakenDecision> {
     const answered = await new Promise<TakenDecision>((resolve) => {
       const path = this.pathOf(folder)
       this.update({
         question: {
-          name, folder: workspaceTitleOf(path) || path, canMerge, hasMore,
+          name, folder: workspaceTitleOf(path) || path, clash, hasMore,
           answer: (answer, isForAll) => { resolve({ answer, isForAll }) },
         },
       })

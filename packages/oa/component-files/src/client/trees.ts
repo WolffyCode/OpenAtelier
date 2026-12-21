@@ -36,6 +36,9 @@ const OPENS_UNASKED = 10
 /** Thousands of folders nobody means when they ask for everything. */
 const INSTALLED_FOLDER = 'node_modules'
 
+/** Opening a folder whole is told of once it takes longer. */
+const EXPANDING_SHOWN_AFTER_MS = 500
+
 /** How a file is opened from the tree. */
 export type FileOpening = 'open' | 'keep' | 'beside'
 
@@ -147,7 +150,7 @@ export class FileTrees {
 
   /**
    * Open everything in a folder, but for what is hidden or installed; a large folder is not opened to its end, and the tab
-   * says so.
+   * says so. One folder at a time: asked for again, it goes on with the new one alone.
    * @param tabId - the tab.
    * @param path - the folder's absolute path.
    */
@@ -155,9 +158,21 @@ export class FileTrees {
     const lifetime = this.ports.trees.get(tabId)
     const controls = lifetime?.controls
     if (lifetime === undefined || controls === undefined) return
+    const startedAt = performance.now()
     const skips = (_path: string, name: string): boolean => name === INSTALLED_FOLDER || (!controls.isShowingHidden && name.startsWith('.'))
-    void controls.expandAll(path, skips).then((isWhole) => {
-      if (!isWhole && !lifetime.signal.aborted) lifetime.editing.say('expand.cut')
+    lifetime.stopExpanding?.()
+    const stopping = new AbortController()
+    const stop = (): void => { stopping.abort() }
+    lifetime.stopExpanding = stop
+    const telling = setTimeout(() => { lifetime.editing.say('expand.running') }, EXPANDING_SHOWN_AFTER_MS)
+    void controls.expandAll(path, skips, stopping.signal).then((outcome) => {
+      clearTimeout(telling)
+      // Another one has taken over, or the tab is gone.
+      if (lifetime.stopExpanding !== stop || lifetime.signal.aborted) return
+      lifetime.stopExpanding = undefined
+      if (outcome === 'cut') lifetime.editing.say('expand.cut')
+      else if (outcome === 'stopped') lifetime.editing.say('expand.stopped')
+      else if (performance.now() - startedAt >= EXPANDING_SHOWN_AFTER_MS) lifetime.editing.hush()
     })
   }
 

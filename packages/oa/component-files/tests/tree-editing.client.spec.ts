@@ -54,7 +54,7 @@ function tab(directory = work, order: WorkspaceDirectoryOrder = DEFAULT_DIRECTOR
   const onChanged = vi.fn<EditingPorts['onChanged']>()
   const controls = {
     isSearchOpen: false, isShowingHidden: true, toggleSearch: vi.fn(), showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
-    endSearch: vi.fn(), selected: () => [], select, openDirectory, expandAll: () => Promise.resolve(true),
+    endSearch: vi.fn(), selected: () => [], select, openDirectory, expandAll: () => Promise.resolve('whole'),
     listedIn: (path: string) => existsSync(path) ? listed(path) : undefined,
   } satisfies FileBrowserControls
   const editing = new TreeEditing({
@@ -222,6 +222,25 @@ describe('cutting, copying and pasting', () => {
     expect([read(other, 'a'), read(other, 'b'), names(join(other, 'src'))]).toEqual(['new', 'new', ['theirs']])
   })
 
+  it('asks about a file and a folder of one name each time, whatever was said for the rest', async () => {
+    const it = tab(other)
+    const items = [write(work, 'a', 'new'), write(work, 'build', 'new'), folderIn(work, 'docs'), write(work, 'z', 'new')]
+    for (const each of ['a', 'docs', 'z']) write(other, each, 'old')
+    folderIn(other, 'build')
+    write(join(other, 'build'), 'theirs')
+    clipboard.hold({ mode: 'copy', root: work, items })
+    const pasting = it.editing.paste(other)
+    const clashes: unknown[] = []
+    it.editing.view.subscribe(() => {
+      const { question } = it.editing.view.getSnapshot()
+      if (question !== undefined) clashes.push([question.name, question.clash, question.hasMore])
+    })
+    const asked = await answering(it.editing, pasting, [['replace', true], ['skip', true], ['skip', true]])
+    expect(asked).toEqual(['a', 'build', 'docs'])
+    expect(clashes).toEqual(expect.arrayContaining([['build', 'file-over-folder', false], ['docs', 'folder-over-file', false]]))
+    expect([read(other, 'a'), names(join(other, 'build')), read(other, 'docs'), read(other, 'z')]).toEqual(['new', ['theirs'], 'old', 'new'])
+  })
+
   it('goes on past what fails and names it, and never puts a folder into itself', async () => {
     const it = tab()
     const folder = folderIn(work, 'src')
@@ -273,7 +292,7 @@ describe('two folders of one name', () => {
     const it = tab(other)
     clipboard.hold({ mode: 'cut', root: work, items: [both()] })
     const pasting = it.editing.paste(other)
-    await vi.waitFor(() => { expect(it.editing.view.getSnapshot().question?.canMerge).toBe(true) })
+    await vi.waitFor(() => { expect(it.editing.view.getSnapshot().question?.clash).toBe('folders') })
     const asked = await answering(it.editing, pasting, [['merge', true], ['replace', false], ['keep-both', false]])
     // `sub` is a folder in both, and the answer for the rest does for it.
     expect(asked).toEqual(['src', 'a', 'deep'])
@@ -285,6 +304,30 @@ describe('two folders of one name', () => {
     expect([names(join(other, 'src')), names(join(other, 'src/sub')), read(other, 'src/a')]).toEqual([['a', 'sub', 'theirs'], ['deep'], 'old'])
     await it.editing.travel('redo')
     expect([names(work), names(join(other, 'src/sub')), read(other, 'src/a')]).toEqual([[], ['deep', 'deep 副本'], 'new'])
+  })
+
+  it('are offered to come together when what was pasted did not say that it is one', async () => {
+    const it = tab(other)
+    const pasting = it.editing.pasteIncoming({
+      items: [{ ...both(), isFolder: false }], picture: undefined, hasUnplaced: false, isTold: true,
+    }, other)
+    await answering(it.editing, pasting, [['merge', false], ['skip', true], ['merge', true]])
+    expect(names(join(other, 'src'))).toEqual(['a', 'mine', 'sub', 'theirs'])
+  })
+
+  it('leaves the first where it is when something came into it at the last moment', async () => {
+    const it = tab(other)
+    const mine = folderIn(work, 'src')
+    write(mine.path, 'a')
+    folderIn(other, 'src')
+    clipboard.hold({ mode: 'cut', root: work, items: [mine] })
+    const { trash } = remote
+    vi.mocked(trash).mockImplementationOnce((places) => {
+      write(mine.path, 'late')
+      return trash(places)
+    })
+    await answering(it.editing, it.editing.paste(other), [['merge', false]])
+    expect([names(mine.path), names(join(other, 'src'))]).toEqual([['late'], ['a']])
   })
 
   it('leave in the first what was skipped, and all of it when copying', async () => {
@@ -304,13 +347,22 @@ describe('two folders of one name', () => {
     write(other, 'src')
     clipboard.hold({ mode: 'copy', root: work, items: [folderIn(work, 'src')] })
     const pasting = it.editing.paste(other)
-    await vi.waitFor(() => { expect(it.editing.view.getSnapshot().question?.canMerge).toBe(false) })
+    await vi.waitFor(() => { expect(it.editing.view.getSnapshot().question?.clash).toBe('folder-over-file') })
     await answering(it.editing, pasting, [['skip', false]])
   })
 })
 
 describe('what other programs bring', () => {
   const NOTHING: IncomingFiles = { items: [], picture: undefined, hasUnplaced: false, isTold: true }
+
+  it('makes no file of a picture that is too large', async () => {
+    const it = tab()
+    const picture = new File([''], 'image.png', { type: 'image/png' })
+    Object.defineProperty(picture, 'size', { value: 50 * 1024 * 1024 + 1 })
+    await it.editing.pasteIncoming({ ...NOTHING, picture }, work)
+    expect(it.said()).toMatchObject({ text: zh['picture.tooLarge'], isBad: true })
+    expect(remote.writePicture).not.toHaveBeenCalled()
+  })
 
   it('offers what is cut or copied to them, and knows its own files when they come back', async () => {
     const it = tab()

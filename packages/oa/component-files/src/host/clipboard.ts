@@ -9,10 +9,15 @@ import { runMacScript, type RunScript } from './mac-script.ts'
 /** Puts files on the clipboard. @param paths - their absolute paths. */
 export type PutOnClipboard = (paths: readonly string[]) => Promise<void>
 
-/** Its first argument names a clipboard of its own; empty is everybody's. The paths go along as text, for a terminal. */
+/**
+ * Its argument names a clipboard of its own; empty is everybody's. The paths come as JSON on the standard input, as
+ * thousands of them are more than a command line holds, and go along as text, for a terminal.
+ */
 const CLIPBOARD_SCRIPT = `
 ObjC.import('AppKit');
-function run([name, ...paths]) {
+function run([name]) {
+  const read = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+  const paths = JSON.parse($.NSString.alloc.initWithDataEncoding(read, $.NSUTF8StringEncoding).js);
   const board = name === '' ? $.NSPasteboard.generalPasteboard : $.NSPasteboard.pasteboardWithName(name);
   board.clearContents;
   const isDone = board.writeObjects($(paths.map(path => $.NSURL.fileURLWithPath(path))));
@@ -30,7 +35,7 @@ function run([name, ...paths]) {
 export function systemClipboard(platform: NodeJS.Platform, name = '', run: RunScript = runMacScript): PutOnClipboard {
   if (platform !== 'darwin') return noClipboard
   return async (paths) => {
-    const { printed, failure: cause } = await run(CLIPBOARD_SCRIPT, [name, ...paths])
+    const { printed, failure: cause } = await run(CLIPBOARD_SCRIPT, [name], JSON.stringify(paths))
     if (printed.trim() !== 'done') throw failure('file-change/clipboard-unavailable', paths[0] ?? '', cause)
   }
 }

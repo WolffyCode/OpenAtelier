@@ -24,6 +24,8 @@ export class TreeLifetime implements TabSession {
   anchor: (() => DOMRect) | undefined
   /** Opens the folder picker while the tab is drawn. */
   chooseFolder: (() => void) | undefined
+  /** Stops opening everything in a folder, while that is going on. */
+  stopExpanding: (() => void) | undefined
   /** The tab's changes of files; a copy goes on while the tab is out of sight. */
   readonly editing: TreeEditing
 
@@ -35,6 +37,7 @@ export class TreeLifetime implements TabSession {
   /** The tab is gone. */
   dispose(): void {
     this.controller.abort()
+    this.stopExpanding?.()
     this.editing.dispose()
   }
 }

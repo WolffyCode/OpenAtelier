@@ -10,8 +10,8 @@ import type { Stats } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { COPYING_FOLDER } from '../copying-folder.ts'
 import type {
-  CreatedEntry, CreateRequest, FolderItem, ItemMark, MarkedPlace, OnTaken, PictureRequest, RestoreResult, TransferFrame, TransferRequest,
-  TrashReceipt, TrashResult, TreePlace, WrittenFile,
+  CreatedEntry, CreateRequest, FolderContents, ItemKind, ItemMark, MarkedPlace, OnTaken, PictureRequest, RestoreResult,
+  TransferFrame, TransferRequest, TrashReceipt, TrashResult, TreePlace, WrittenFile,
 } from '../types.ts'
 import type { PutOnClipboard } from './clipboard.ts'
 import { copyItem } from './copy.ts'
@@ -72,6 +72,15 @@ const OF_NOBODY: ReadonlySet<string> = new Set(['.DS_Store', 'Thumbs.db', COPYIN
 /** What every PNG begins with. */
 const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
+async function namesIn(folder: string): Promise<readonly string[]> {
+  const names = await readdir(folder)
+  return names.filter(name => !OF_NOBODY.has(name)).toSorted()
+}
+
+function kindOf(info: Stats): ItemKind {
+  return info.isDirectory() ? 'folder' : 'other'
+}
+
 function isTaken(error: unknown): boolean {
   return TAKEN_CODES.has(systemCodeOf(error))
 }
@@ -127,15 +136,17 @@ export class FileChanges {
   /**
    * What is in a folder, to bring it together with another one by one.
    * @param place - the folder.
-   * @returns its items by name, without what the system writes into every folder.
+   * @returns the names in it, without what the system writes into every folder.
    */
-  async contents(place: TreePlace): Promise<readonly FolderItem[]> {
+  async contents(place: TreePlace): Promise<FolderContents> {
     const folder = await folderToChange(place)
     try {
-      const entries = await readdir(folder, { withFileTypes: true })
-      return entries.filter(entry => !OF_NOBODY.has(entry.name))
-        .map(entry => ({ name: entry.name, isFolder: entry.isDirectory() }))
-        .toSorted((first, second) => first.name < second.name ? -1 : 1)
+      const names = await namesIn(folder)
+      if (names.length > 0) return { names }
+      const emptyMark = await markOf(folder, 'content')
+      // What came before the mark was taken is part of it, so it is looked for again.
+      const later = await namesIn(folder)
+      return later.length > 0 ? { names: later } : { names, emptyMark }
     } catch (error) {
       throw failureOf(error, place.path)
     }
@@ -259,7 +270,20 @@ export class FileChanges {
     await assertMarked(source.path, sourcePlace.expected)
     if (mode !== 'copy' && await isAmong(source.path, await this.protectedPlaces())) throw failure('file-change/protected', source.path)
     if (await isAmong(source.path, await placeAndHolders(folder))) throw failure('file-change/into-itself', source.path)
-    return { mode, source, info, folder, name, onTaken }
+    const planned: PlannedTransfer = { mode, source, info, folder, name, onTaken }
+    if (onTaken.type === 'fail') await this.assertFree(planned)
+    return planned
+  }
+
+  /** Say that a name is taken before anything is copied for it; it is asked again when the item is put there. */
+  private async assertFree({ mode, info, folder, name }: PlannedTransfer): Promise<void> {
+    const target = join(folder, name)
+    const occupant = await lstat(target).catch(absentWhenMissing)
+    if (occupant === undefined) return
+    // An item in its own way is where it goes, or gets a name that differs in case alone.
+    const isItself = occupant.ino === info.ino && occupant.dev === info.dev
+    if (mode === 'move' && isItself) return
+    throw failure('file-change/name-taken', target, undefined, { occupant: kindOf(occupant), source: kindOf(info) })
   }
 
   private async* move(planned: PlannedTransfer, signal: AbortSignal): AsyncGenerator<TransferFrame> {
@@ -300,7 +324,7 @@ export class FileChanges {
     if (onTaken.type === 'replace') return this.replace(planned, ready)
     if (onTaken.type === 'fail') {
       const target = join(folder, name)
-      await putInPlace(ready, target).catch((error: unknown) => this.sayWhatIsThere(error, target))
+      await putInPlace(ready, target).catch((error: unknown) => this.sayWhatIsThere(error, target, planned.info))
       return { name }
     }
     const beside = namesBeside(name, planned.info.isDirectory(), onTaken.word)
@@ -316,10 +340,10 @@ export class FileChanges {
   }
 
   /** For `catch` on putting something in a place that may be taken. */
-  private async sayWhatIsThere(error: unknown, target: string): Promise<never> {
+  private async sayWhatIsThere(error: unknown, target: string, info: Stats): Promise<never> {
     const occupant = isTaken(error) ? await lstat(target).catch(absentWhenMissing) : undefined
     if (occupant === undefined) throw error
-    throw failure('file-change/name-taken', target, error, { occupant: occupant.isDirectory() ? 'folder' : 'other' })
+    throw failure('file-change/name-taken', target, error, { occupant: kindOf(occupant), source: kindOf(info) })
   }
 
   private async replace({ source, folder, name }: PlannedTransfer, ready: string): Promise<Omit<Settled, 'mark'>> {

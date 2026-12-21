@@ -8,6 +8,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { KEYCAPS } from '../editing-keys.ts'
+import type { FilesLocaleKey } from '../locales.ts'
 import type { FilesTranslate } from '../menu.ts'
 import { partsOf, stemLength } from '../names.ts'
 import type { TakenAnswer } from '../carrying.ts'
@@ -84,6 +85,12 @@ const ANSWERS = [
   ['keep-both', 'taken.keepBoth'], ['replace', 'taken.replace'], ['skip', 'taken.skip'], ['stop', 'taken.stop'],
 ] as const satisfies readonly (readonly [TakenAnswer, string])[]
 
+/** What the answers do, by what meets. */
+const BODIES = {
+  'alike': 'taken.body', 'folders': 'taken.bodyFolders',
+  'file-over-folder': 'taken.bodyFileOverFolder', 'folder-over-file': 'taken.bodyFolderOverFile',
+} as const satisfies Record<TakenQuestion['clash'], FilesLocaleKey>
+
 /**
  * The question asked when a name is taken, over the tree it is about; other cards go on.
  * @param props - the question and the dictionary.
@@ -94,7 +101,7 @@ export function TakenCard({ question, t }: { readonly question: TakenQuestion; r
   const [isForAll, setForAll] = useState(false)
   useEffect(() => { first.current?.focus({ preventScroll: true }) }, [question])
   // The first answer loses nothing.
-  const answers = ANSWERS.filter(([answer]) => answer !== 'merge' || question.canMerge)
+  const answers = ANSWERS.filter(([answer]) => answer !== 'merge' || question.clash === 'folders')
   const title = t('taken.title', { folder: question.folder, name: question.name })
   return (
     <div className={css.veil}>
@@ -104,11 +111,11 @@ export function TakenCard({ question, t }: { readonly question: TakenQuestion; r
           if (event.key === 'Escape') question.answer('stop', false)
         }}>
         <h3>{title}</h3>
-        <p>{t(question.canMerge ? 'taken.bodyFolders' : 'taken.body')}</p>
+        <p>{t(BODIES[question.clash], { name: question.name })}</p>
         {question.hasMore && (
           <label>
             <input type="checkbox" checked={isForAll} onChange={(event) => { setForAll(event.currentTarget.checked) }} />
-            {t(question.canMerge ? 'taken.forAllFolders' : 'taken.forAll')}
+            {t(question.clash === 'folders' ? 'taken.forAllFolders' : 'taken.forAll')}
           </label>
         )}
         <div className={css.answers}>

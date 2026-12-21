@@ -189,6 +189,13 @@ export function FilesTab({
   const onRename = useCallback(({ path, name, type, isReadOnly }: FileBrowserEntry): void => {
     if (!isReadOnly) editing?.startRenaming({ path, name, isFolder: type === 'directory' })
   }, [editing])
+  // Before the tree, which has uses of its own for the key.
+  const onStopKey = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'Escape' || lifetime?.stopExpanding === undefined) return
+    event.preventDefault()
+    event.stopPropagation()
+    lifetime.stopExpanding()
+  }
   const onEditingKey = (event: KeyboardEvent<HTMLElement>): void => {
     const isInField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
     const key = event.defaultPrevented || isInField ? undefined : editingKey(event)
@@ -245,7 +252,8 @@ export function FilesTab({
   // A closed tab may be drawn once more before the canvas takes its body away.
   if (lifetime === undefined) return null
   const drawTree = (shown: string): ReactNode => (
-    <div className={css.tree} {...directoryMenu} tabIndex={undefined} onKeyDown={onEditingKey} onPaste={onPaste} {...dropping.handlers}
+    <div className={css.tree} {...directoryMenu} tabIndex={undefined} onKeyDownCapture={onStopKey} onKeyDown={onEditingKey}
+      onPaste={onPaste} {...dropping.handlers}
       data-drop={dropping.into === shown ? 'all' : undefined} data-docked={job !== undefined || editingNotice !== undefined || undefined}>
       {renderFactorySlot('files.browser', {
         id: tabId, signal: lifetime.signal, directory: shown, current, header, order, isCompact: view.isCompact, leftOut: LEFT_OUT,

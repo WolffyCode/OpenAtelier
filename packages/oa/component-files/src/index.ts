@@ -18,7 +18,7 @@ import { createRequest, offerRequest, pictureRequest, placeRequest, requestIn, r
 import { isTestRun } from './host/test-run.ts'
 import { folderTrash, noTrash, systemTrash, type MoveToTrash } from './host/trash.ts'
 import type {
-  CreatedEntry, CreateRequest, FolderItem, MarkedPlace, PictureRequest, RestoreResult, TransferFrame, TransferRequest, TrashReceipt,
+  CreatedEntry, CreateRequest, FolderContents, MarkedPlace, PictureRequest, RestoreResult, TransferFrame, TransferRequest, TrashReceipt,
   TrashResult, TreePlace, WrittenFile,
 } from './types.ts'
 
@@ -103,10 +103,10 @@ export default class FileChangesService extends TypertRemoteService {
   /**
    * What is in a folder, for bringing two folders together.
    * @param place - the folder.
-   * @returns its items by name.
+   * @returns the names in it.
    */
   @Remote
-  async contents(place: TreePlace): Promise<readonly FolderItem[]> {
+  async contents(place: TreePlace): Promise<FolderContents> {
     return this.changes.contents(requestIn(placeRequest, place))
   }
 

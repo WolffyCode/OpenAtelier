@@ -7,7 +7,7 @@ import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-ty
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@openatelier/component-files/remote'
 import type {
-  CreateRequest, FileChangeErrorCode, FileChangeErrorDetails, FolderItem, MarkedPlace, PictureRequest, TransferRequest, TreePlace,
+  CreateRequest, FileChangeErrorCode, FileChangeErrorDetails, FolderContents, MarkedPlace, PictureRequest, TransferRequest, TreePlace,
 } from '../types.ts'
 import type { Change } from './history.ts'
 
@@ -26,6 +26,8 @@ export interface NotDone {
   readonly code: ChangeFailure
   /** What has the name that was taken. */
   readonly occupant?: FileChangeErrorDetails['occupant']
+  /** What came for it. */
+  readonly source?: FileChangeErrorDetails['source']
   /** What happened all the same, and can be turned around. */
   readonly changes?: readonly Change[]
 }
@@ -106,10 +108,10 @@ export class Disk {
         return { ok: true, value: { at, changes: [...replaced, placed] } }
       }
     } catch (error) {
-      const { replaced, occupant } = (remoteErrorOf(error)?.details ?? {}) as Partial<FileChangeErrorDetails>
+      const { replaced, occupant, source } = (remoteErrorOf(error)?.details ?? {}) as Partial<FileChangeErrorDetails>
       const at = { root: request.folder.root, path: `${folder}${request.name}` }
       return {
-        ...failed(error), ...occupant === undefined ? {} : { occupant },
+        ...failed(error), ...occupant === undefined ? {} : { occupant }, ...source === undefined ? {} : { source },
         ...replaced === undefined ? {} : { changes: [{ type: 'trashed', at, receipt: replaced }] },
       }
     }
@@ -119,9 +121,9 @@ export class Disk {
   /**
    * What is in a folder.
    * @param place - the folder.
-   * @returns its items by name.
+   * @returns the names in it.
    */
-  contents(place: TreePlace): Promise<Outcome<readonly FolderItem[]>> {
+  contents(place: TreePlace): Promise<Outcome<FolderContents>> {
     return this.ask(remote => remote.contents(place))
   }
 

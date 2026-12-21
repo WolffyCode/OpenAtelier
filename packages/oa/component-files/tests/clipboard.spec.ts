@@ -17,12 +17,31 @@ function run([name]) {
   return JSON.stringify({ files, text });
 }`
 
+/** How many files are there, and the last of them; all of them are more than a script's output is read of. */
+const COUNT_SCRIPT = `
+ObjC.import('AppKit');
+function run([name]) {
+  const board = $.NSPasteboard.pasteboardWithName(name);
+  const urls = board.readObjectsForClassesOptions($([$.NSURL.class]), $());
+  const last = urls.objectAtIndex(urls.count - 1).path.js;
+  board.releaseGlobally;
+  return urls.count + ' ' + last;
+}`
+
 it.runIf(process.platform === 'darwin')('puts the files there as the Finder reads them, and their paths as text', async () => {
   const name = `openatelier-test-${randomUUID()}`
   const paths = ['/tmp/工作 目录', '/etc/hosts']
   await systemClipboard('darwin', name)(paths)
   const { printed } = await runMacScript(READ_SCRIPT, [name])
   expect(JSON.parse(printed)).toEqual({ files: paths, text: paths.join('\n') })
+})
+
+it.runIf(process.platform === 'darwin')('takes more paths than a command line holds', { timeout: 30_000 }, async () => {
+  const name = `openatelier-test-${randomUUID()}`
+  const paths = Array.from({ length: 1200 }, (_, index) => `/tmp/${'a long folder name '.repeat(55)}/${String(index)}`)
+  await systemClipboard('darwin', name)(paths)
+  const { printed } = await runMacScript(COUNT_SCRIPT, [name])
+  expect(printed.trim()).toBe(`1200 ${paths.at(-1) ?? ''}`)
 })
 
 it('says so when there is no such clipboard, or it does not take them', async () => {

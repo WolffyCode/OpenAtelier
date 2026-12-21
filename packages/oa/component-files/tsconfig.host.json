@@ -21,6 +21,7 @@
     "src/host/staging.ts",
     "src/host/test-run.ts",
     "src/host/trash.ts",
+    "src/picture-size.ts",
     "src/same-name.ts",
     "src/index.ts"
   ],

@@ -75,11 +75,12 @@ export interface CreatedEntry {
   readonly mark: ItemMark
 }
 
-/** One thing in a folder, for bringing two folders together. */
-export interface FolderItem {
-  readonly name: string
-  /** A link to a folder is none. */
-  readonly isFolder: boolean
+/** What a folder holds, for bringing it together with another. */
+export interface FolderContents {
+  /** In their order, without what the system writes into every folder. */
+  readonly names: readonly string[]
+  /** Of a folder with nothing in it: which one it is, so that it goes to the trash only while it stays empty. */
+  readonly emptyMark?: ItemMark
 }
 
 /** Write a picture into a new file. */
@@ -144,11 +145,16 @@ export type FileChangeErrorCode =
   /** Anything else; the Host's log has it. */
   | 'file-change/failed'
 
+/** A folder, or anything else; a link to a folder is no folder. */
+export type ItemKind = 'folder' | 'other'
+
 /** What a failure is about. */
 export interface FileChangeErrorDetails {
   readonly path: string
   /** What has the name, for `file-change/name-taken` of a transfer: two folders can be brought together. */
-  readonly occupant?: 'folder' | 'other'
+  readonly occupant?: ItemKind
+  /** What came for the name, for the same failure; the browser is not always told of what it pastes. */
+  readonly source?: ItemKind
   /** What a transfer moved to the trash to replace, when it could neither do that nor put it back. */
   readonly replaced?: TrashReceipt
 }
