@@ -18,6 +18,7 @@
   padding: 0 3px;
   border-radius: 7px;
   background: var(--oa-badge-bg);
+  box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
   color: var(--oa-badge-fg);
   font-size: 9px;
   font-weight: 700;

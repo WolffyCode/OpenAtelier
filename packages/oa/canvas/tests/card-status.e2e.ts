@@ -391,7 +391,9 @@ it('keeps pinned and counted actions in sight away from the unfocused card', asy
     expect(await card.getAttribute('data-focused')).toBeNull()
     expect(await card.locator('[data-oa-sync-badge]').textContent()).toBe('2')
   }
-  expect(await linked.locator('[data-oa-link-count]').textContent()).toBe('1')
+  const count = linked.locator('[data-oa-link-count]')
+  expect(await count.textContent()).toBe('1')
+  expect(await count.evaluate(el => getComputedStyle(el).boxShadow)).toBe('rgb(36, 37, 42) 0px 0px 0px 1.5px')
   expect(await linked.locator('[data-oa-link-button]').evaluate(el => getComputedStyle(el).color)).toBe('rgb(140, 143, 149)')
   await expect.poll(() => actions(pinned)).toEqual(['1', '0', '0', '1'])
   await expect.poll(() => actions(linked)).toEqual(['0', '1', '0', '1'])
