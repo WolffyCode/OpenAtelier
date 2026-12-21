@@ -12,7 +12,6 @@ import { changesIn } from './file-changes.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoOptions } from './options.ts'
-import { approvalPrefix, callOf, withCalls } from './request-calls.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
@@ -165,7 +164,7 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
  */
 export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes): Pending {
   const requestId = brandString<RequestId>(request.id)
-  const toolUseId = callOf(agent, request)
+  const toolUseId = agent.callIn(request)
   const questions = request.kind === 'question' ? agent.questionsIn(request) : undefined
   if (questions) {
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
@@ -206,7 +205,7 @@ interface Approval {
  * and never into one that acts without asking.
  */
 function approvalsOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes): Approval[] {
-  const id = approvalPrefix(request)
+  const { id } = request
   const offered = modes.filter(({ isUnattended }) => isUnattended !== true).map(mode => mode.id)
   const inMode = agent.modesAfter(request).filter(modeId => offered.includes(modeId)).map((modeId): Approval => (
     { option: { optionId: `${id}:mode:${modeId}`, name: `Allow and continue in ${modeId}`, kind: 'allow_once', modeId } }
@@ -283,9 +282,7 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, mo
   }
   const option = answer.kind === 'permission' ? pending.options.find(candidate => candidate.optionId === answer.optionId) : undefined
   if (!option || answer.kind !== 'permission') {
-    // What was found for the request may have changed since the user saw it. Approving something else is never sent.
-    const isFromHistory = request.mcp !== undefined && agent.takesInputFromHistory !== undefined
-    throw new ProviderFailure(isFromHistory ? 'stale' : 'invalid', 'The answer is not one of the request options')
+    throw new ProviderFailure('invalid', 'The answer is not one of the request options')
   }
   if (option.kind === 'reject_once') {
     const note = textOf(answer.note)
@@ -321,8 +318,6 @@ function applied(client: Client, agentId: string, change: Mutation): Promise<unk
 export interface InteractionParts {
   /** Milliseconds to wait for the daemon to confirm an answer. */
   readonly answerTimeoutMs: number
-  /** Rows of history read to find the call of a request. */
-  readonly windowRows: number
   /** What is remembered of answered calls. */
   readonly notes: CallNotes
   /** Told when an approval changed the mode. */
@@ -445,39 +440,21 @@ export class PaseoInteractions {
     }
   }
 
-  /** Read anew for each answer, so an approval is only sent for the call that still is the one asked about.
-   * @param guard The answering request.
-   * @param agentId Agent asking.
-   * @returns The agent and its open requests, or undefined when the daemon has no such agent.
-   */
-  private async asking(guard: Guard<Client>, agentId: string) {
-    if (!this.agent.takesInputFromHistory) {
-      const found = (await guard.run(client => client.fetchAgent(agentId))).take()
-      return found && { agent: found.agent, requests: found.agent.pendingPermissions }
-    }
-    const query = { direction: 'tail', limit: this.parts.windowRows, wholeTurns: true } as const
-    const { agent, entries } = (await guard.run(client => client.fetchAgentTimeline(agentId, query))).take()
-    return agent && { agent, requests: withCalls(this.agent, {
-      agentId, sessionId: agent.persistence?.sessionId, turnId: agent.activeTurn?.turnId, requests: agent.pendingPermissions, rows: entries,
-    }, this.parts.notes) }
-  }
-
   /** @param guard The answering request.
    * @param native Agent asking.
    * @param requestId Its request.
    * @param answer The user's answer.
    */
   private async answer(guard: Guard<Client>, native: NativeRef, requestId: RequestId, answer: Answer): Promise<void> {
-    const found = await this.asking(guard, native.id)
+    const found = (await guard.run(client => client.fetchAgent(native.id))).take()
     if (!found) {
       throw new ProviderFailure('not-found', 'The daemon has no such agent')
     }
-    const request = found.requests.find(candidate => candidate.id === requestId)
+    const request = found.agent.pendingPermissions.find(candidate => candidate.id === requestId)
     if (!request) {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
     const { response, modeId } = nativeResponse(this.agent, request, found.agent.availableModes, answer)
-    this.parts.notes.answer(native.id, request)
     const notedCall = this.parts.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.parts.answerTimeoutMs))
