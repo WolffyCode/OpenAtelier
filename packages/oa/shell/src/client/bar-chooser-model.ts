@@ -60,8 +60,38 @@ export type ChooserGesture =
 
 const IDLE = { kind: 'idle' } as const
 
+export type FocusCell =
+  | { readonly type: 'tray' | 'placed'; readonly id: string }
+  | { readonly type: 'zone'; readonly edge: BarEdge; readonly segment?: BarSpot['segment'] | undefined }
+
+export interface FocusBox {
+  readonly cell: FocusCell
+  readonly x: number
+  readonly y: number
+}
+
+export type Direction = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'
+
+function sameCell(a: FocusCell, b: FocusCell): boolean {
+  if (a.type === 'zone') return b.type === 'zone' && a.edge === b.edge && a.segment === b.segment
+  return b.type === a.type && b.id === a.id
+}
+
+function distance(origin: FocusBox, candidate: FocusBox, direction: Direction) {
+  const horizontal = direction === 'ArrowLeft' || direction === 'ArrowRight'
+  const sign = direction === 'ArrowLeft' || direction === 'ArrowUp' ? -1 : 1
+  const dx = candidate.x - origin.x
+  const dy = candidate.y - origin.y
+  const along = sign * (horizontal ? dx : dy)
+  const across = horizontal ? dy : dx
+  if (along <= 0) return Infinity
+  return Math.hypot(along, across) + Math.abs(across)
+}
+
 /** Editing a placement never runs a button's command. */
 export class BarChooserModel {
+  private readonly focused = createSnapshotStore<FocusCell | undefined>(undefined)
+  readonly focus: HostObservable<FocusCell | undefined> = this.focused
   private readonly visible = createSnapshotStore(false)
   readonly isOpen: HostObservable<boolean> = this.visible
   private readonly gesture = createSnapshotStore<ChooserGesture>(IDLE)
@@ -70,16 +100,52 @@ export class BarChooserModel {
 
   constructor(private readonly bars: BarArrangementStore, private readonly registered: HostObservable<RegisteredBarButtons>) {
     this.stops = [
-      bars.currentCanvas.subscribe(this.cancel),
+      bars.currentCanvas.subscribe(this.clearContext),
       bars.layout.subscribe(this.cancel),
-      registered.subscribe(this.cancel),
+      registered.subscribe(this.clearContext),
     ]
   }
 
   open = (): void => { this.visible.set(true) }
 
-  close = (): void => {
+  private clearContext = (): void => {
+    this.focused.set(undefined)
     this.cancel()
+  }
+
+  setFocus(cell: FocusCell): void {
+    if (this.visible.getSnapshot()) this.focused.set(cell)
+  }
+
+  moveFocus(direction: Direction, boxes: readonly FocusBox[]): void {
+    const focus = this.focused.getSnapshot()
+    if (!focus) return
+    const origin = boxes.find(box => sameCell(box.cell, focus))
+    if (!origin) return
+    let best = Infinity
+    for (const box of boxes) {
+      const score = distance(origin, box, direction)
+      if (score >= best) continue
+      best = score
+      this.setFocus(box.cell)
+    }
+  }
+
+  activateFocus(): void {
+    const focus = this.focused.getSnapshot()
+    if (!focus) return
+    if (focus.type === 'zone') this.placePicked(lastSpot(focus.edge, focus.segment))
+    else this.pick(focus.id)
+  }
+
+  removeFocused(): void {
+    const focus = this.focused.getSnapshot()
+    if (focus?.type !== 'placed' || this.state.getSnapshot().kind === 'dragging') return
+    this.commit(focus.id, undefined)
+  }
+
+  close = (): void => {
+    this.clearContext()
     this.visible.set(false)
   }
 
@@ -103,6 +169,7 @@ export class BarChooserModel {
     else this.gesture.set({ kind: 'picked', id })
   }
 
+  /** The index counts registered buttons only, excluding the picked button. */
   placePicked(spot: BarSpot): void {
     const active = this.state.getSnapshot()
     if (active.kind === 'picked') this.commit(active.id, spot)
@@ -119,6 +186,7 @@ export class BarChooserModel {
     this.gesture.set({ kind: 'dragging', id, pointer, target: undefined })
   }
 
+  /** The index counts registered buttons only, excluding the lifted button. */
   over(pointer: number, target: BarSpot | undefined): void {
     const active = this.state.getSnapshot()
     if (active.kind !== 'dragging' || active.pointer !== pointer) return

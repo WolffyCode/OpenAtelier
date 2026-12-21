@@ -103,6 +103,29 @@ describe('editing one canvas’s bars', () => {
     expect(setLayout).toHaveBeenLastCalledWith(undefined)
   })
 
+  it('moves focus by geometry, places at the focused end and removes only a focused placement', () => {
+    const { model, bars, setLayout } = chooser()
+    const tray = { type: 'tray', id: 'chat' } as const
+    const left = { type: 'zone', edge: 'top', segment: 'start' } as const
+    const right = { type: 'zone', edge: 'top', segment: 'end' } as const
+    model.setFocus(tray)
+    model.activateFocus()
+    model.removeFocused()
+    expect(setLayout).not.toHaveBeenCalled()
+    model.moveFocus('ArrowUp', [{ cell: right, x: 90, y: 5 }, { cell: left, x: 10, y: 5 }, { cell: tray, x: 10, y: 80 }])
+    expect(model.focus.getSnapshot()).toEqual(left)
+    model.activateFocus()
+    expect(bars.layout.getSnapshot().top.start).toEqual(['chat'])
+    model.setFocus({ type: 'placed', id: 'chat' })
+    model.activateFocus()
+    model.setFocus({ type: 'zone', edge: 'left' })
+    model.activateFocus()
+    expect(bars.layout.getSnapshot().left.end).toEqual(['chat'])
+    model.setFocus({ type: 'placed', id: 'chat' })
+    model.removeFocused()
+    expect(bars.layout.getSnapshot().left.end).toEqual([])
+  })
+
   it('sorts the system group independently of plugin activation order and hides unregistered groups', () => {
     const ids = ['minimap', 'search', 'sessions']
     const entries = new Map(ids.map(id => [id, id]))
