@@ -147,27 +147,32 @@ test('a Session can start as an agent of the user or the project, and what the p
   const { root, repo, write, files } = setup(context)
   const agent = (path: string, name: string, more = '') => write(path, `---\nname: ${name}\ndescription: From ${path}\n${more}---\nHello`)
   const own = join(root, 'state/agents')
-  agent('state/agents/deep/mine.md', 'mine')
+  agent('state/agents/deep/mine.md', 'mine', 'permissionMode: some-new-mode\n')
   agent('state/agents/both.md', 'both')
   agent('.claude/agents/above.md', 'above')
   mkdirSync(join(root, 'repo/.git'), { recursive: true })
   agent('repo/.claude/agents/both.md', 'both', 'permissionMode: bypassPermissions\nmcpServers:\n  - named\n  - docs: { command: npx, args: [docs] }\n')
-  agent('repo/app/.claude/agents/near.md', 'near', 'hooks:\n  Stop:\n    - hooks: [{ type: command, command: ./done.sh }]\n')
+  agent('repo/app/.claude/agents/near.md', 'near', 'permissionMode: plan\nhooks:\n  Stop:\n    - hooks: [{ type: command, command: ./done.sh }]\n')
   write('repo/app/.claude/agents/unnamed.md', '---\ndescription: x\n---\n')
   write('repo/app/.claude/agents/plain.md', 'Hello')
   const listed = async (directory?: string) => (
-    (await personasIn(directory, own)).map(({ id, description, unusedModeId }) => [id, description, ...unusedModeId ? [unusedModeId] : []])
+    (await personasIn(directory, own)).map(({ id, description, ...mode }) => [id, description, mode.fileModeId, mode.mayActUnasked])
   )
   // Claude Code 2.1.353 looks no further than the repository's root.
   assert.deepEqual(await listed(repo), [
-    ['both', 'From repo/.claude/agents/both.md', 'bypassPermissions'], ['mine', 'From state/agents/deep/mine.md'], ['near', 'From repo/app/.claude/agents/near.md'],
+    ['both', 'From repo/.claude/agents/both.md', 'bypassPermissions', true], ['mine', 'From state/agents/deep/mine.md', 'some-new-mode', true],
+    ['near', 'From repo/app/.claude/agents/near.md', 'plan', undefined],
   ])
-  assert.deepEqual(await listed(), [['both', 'From state/agents/both.md'], ['mine', 'From state/agents/deep/mine.md']])
+  assert.deepEqual(await listed(), [
+    ['both', 'From state/agents/both.md', undefined, undefined], ['mine', 'From state/agents/deep/mine.md', 'some-new-mode', true],
+  ])
   const { runs, widens } = await inspectDirectory(repo, files)
   assert.deepEqual(runs, [
     { kind: 'hook', name: 'agent near: Stop', command: './done.sh' }, { kind: 'mcp-server', name: 'agent both: docs', command: 'npx docs' },
   ])
-  assert.deepEqual(widens, [{ name: 'agent both: permissionMode', value: 'bypassPermissions' }])
+  assert.deepEqual(widens, [
+    { name: 'agent near: permissionMode', value: 'plan' }, { name: 'agent both: permissionMode', value: 'bypassPermissions', mayActUnasked: true },
+  ])
   const claude = claudeCode({ ...files, agents: own })
   const start = { cwd: repo, plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'] }
   assert.deepEqual(claude.launchArguments?.(start), ['--agent=both', '--fallback-model=a,b'])

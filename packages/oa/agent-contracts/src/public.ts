@@ -104,10 +104,15 @@ export interface AgentInputs {
 /** A definition a new Session can start as. */
 export interface PersonaEntry extends Choice {
   /**
-   * The mode its own file asks for, as the file has it, so it may be none of `modes`. It never applies: the Session starts
-   * in the mode chosen for it, and shows that one.
+   * The mode its own file asks for, as the file has it, so it may be none of `modes`. A Session started as this agent does
+   * not take it: it starts in the mode chosen for it, and shows that one.
    */
-  readonly unusedModeId?: string
+  readonly fileModeId?: string
+  /**
+   * Any Session can hand work to this agent as a subagent, which may then do without asking what the Session itself would
+   * ask for. To be shown wherever it is offered.
+   */
+  readonly mayActUnasked?: true
 }
 /** Options and capabilities currently available for creation. */
 export interface AgentEntry {
@@ -330,9 +335,10 @@ export interface DirectoryTrust {
   /**
    * Settings of the directory that let an agent do more without asking, or change what its commands run in, such as
    * network access, a further writable folder or an environment variable. `name` is the setting's full name, `value` what
-   * it is set to, as text. What may be a key in it is masked.
+   * it is set to, as text. What may be a key in it is masked. With `mayActUnasked` it is the mode of one of the directory's
+   * agents, which may do without asking what the Session it works for would ask for. To be shown so that it stands out.
    */
-  readonly widens: readonly { readonly name: string; readonly value: string }[]
+  readonly widens: readonly { readonly name: string; readonly value: string; readonly mayActUnasked?: true }[]
   /** Settings files of the directory that could not be read, so neither what they run nor what they widen is listed. */
   readonly unreadable: readonly string[]
 }

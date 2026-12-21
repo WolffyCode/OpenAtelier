@@ -16,6 +16,19 @@ export interface EarlierStore extends EarlierConversations {
   clean(isWanted: (id: OaSessionId) => boolean): Promise<void>
 }
 
+/** What a write that broke off left behind has the name of its file at the start.
+ * @param name Name of a file in the directory.
+ * @returns The Session it is for, or undefined when this Host did not name it.
+ */
+function idIn(name: string): OaSessionId | undefined {
+  try {
+    return brandString<OaSessionId>(decodeURIComponent(name.split(extension)[0] ?? ''))
+  } catch {
+    // Not ours to remove, and no reason to keep the others.
+    return undefined
+  }
+}
+
 /** Owns one private directory. The names are ids this Host made itself. */
 export class EarlierTexts implements EarlierStore {
   /** @param root The private directory, which need not exist. */
@@ -44,9 +57,11 @@ export class EarlierTexts implements EarlierStore {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
       throw error
     })
-    // What a write that broke off left behind has the name of its file at the start.
-    const idIn = (name: string) => brandString<OaSessionId>(decodeURIComponent(name.split(extension)[0] ?? ''))
-    await Promise.all(names.filter(name => !isWanted(idIn(name))).map(name => rm(join(this.root, name), { force: true })))
+    const isUnwanted = (name: string) => {
+      const id = idIn(name)
+      return id !== undefined && !isWanted(id)
+    }
+    await Promise.all(names.filter(isUnwanted).map(name => rm(join(this.root, name), { force: true })))
   }
 
   private fileOf(id: OaSessionId): string { return join(this.root, encodeURIComponent(id) + extension) }

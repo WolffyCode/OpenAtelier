@@ -3,10 +3,10 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
 import {
-  type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, textOf, variablesOf, withoutKeys,
+  type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys,
 } from '@openatelier/agent-directory/parsing'
 import { inspectPlugins } from './directory-plugins.ts'
-import { projectPersonas } from './personas.ts'
+import { modeOf, projectPersonas } from './personas.ts'
 import { mcpSettings, projectSettings, upward } from './settings-files.ts'
 
 /** Settings that hold a command Claude Code runs without asking once the directory is trusted (2.1.353). */
@@ -109,12 +109,13 @@ export async function inspectDirectory(directory: string, files: ClaudeFiles): P
   for (const path of upward(directory)) {
     runs.push(...serversOf((await readable(join(path, mcpSettings))).mcpServers))
   }
-  for (const { name, head } of await projectPersonas(directory)) {
+  for (const persona of await projectPersonas(directory)) {
+    const { name, head } = persona
     const own = (run: Run): Run => ({ ...run, name: `agent ${name}: ${run.name}` })
     runs.push(...[...hooksOf(head.hooks), ...inlineServers(head.mcpServers).flatMap(serversOf)].map(own))
-    const mode = textOf(head.permissionMode)
-    if (mode !== undefined) {
-      widens.push({ name: `agent ${name}: permissionMode`, value: mode })
+    const { fileModeId, mayActUnasked } = modeOf(persona)
+    if (fileModeId !== undefined) {
+      widens.push({ name: `agent ${name}: permissionMode`, value: fileModeId, ...mayActUnasked ? { mayActUnasked } : {} })
     }
   }
   const found = await inspectPlugins(directory, settings, files.plugins)

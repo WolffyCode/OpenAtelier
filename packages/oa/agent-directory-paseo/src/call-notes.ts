@@ -2,6 +2,7 @@
 import type { PaseoAgent, PermissionRequest, SearchScope } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
 import { marked } from './marks.ts'
+import { callOf } from './request-calls.ts'
 
 /** Agent metadata that keeps the note of one call across restarts. */
 const notePrefix = 'oa.call.'
@@ -26,9 +27,38 @@ function noteOf(value: unknown): CallNote {
 /** The notes of one provider's agents. */
 export class CallNotes {
   private readonly notes = new Map<string, Map<string, CallNote>>()
+  /** The call each answered request was about, by agent, where only the history says it. */
+  private readonly answered = new Map<string, Map<string, string>>()
 
   /** @param agent The agent served. */
   constructor(private readonly agent: PaseoAgent) {}
+
+  /** Known before an answer is sent, since another request may come before it is confirmed.
+   * @param agentId Agent asking.
+   * @param request Its request, which is about to be answered.
+   */
+  answer(agentId: string, { id, call }: PermissionRequest): void {
+    if (call) {
+      this.answered.set(agentId, new Map([...this.answered.get(agentId) ?? [], [id, call.id]]))
+    }
+  }
+
+  /** @param agentId Agent asking.
+   * @param callId A call of its history.
+   * @param requestId A request that may be about it.
+   * @returns Whether the call was already answered for with another request.
+   */
+  isAnswered(agentId: string, callId: string, requestId: string): boolean {
+    return [...this.answered.get(agentId) ?? []].some(([request, call]) => call === callId && request !== requestId)
+  }
+
+  /** @param agentId Agent asking.
+   * @param requestId An answered request.
+   * @returns The call it was about, where only the history said it.
+   */
+  answeredCall(agentId: string, requestId: string): string | undefined {
+    return this.answered.get(agentId)?.get(requestId)
+  }
 
   /** Known before an answer is sent, since the daemon announces the outcome first.
    * @param agentId Agent the call belongs to.
@@ -37,7 +67,7 @@ export class CallNotes {
    * @returns The call, when anything is known of it that the history leaves out.
    */
   add(agentId: string, request: PermissionRequest, refused = false): string | undefined {
-    const callId = this.agent.callIn(request)
+    const callId = callOf(this.agent, request)
     const scope = this.agent.searchScopeIn(request)
     const isEmpty = !refused && scope === undefined
     if (callId === undefined || isEmpty) {

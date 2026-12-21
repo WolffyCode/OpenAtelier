@@ -199,7 +199,7 @@ function setup() {
   const notes = new CallNotes(scripted)
   const announced: string[] = []
   const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, {
-    answerTimeoutMs: 1234, notes,
+    answerTimeoutMs: 1234, windowRows: 9, notes,
     options: { announce: (agentId) => { announced.push(agentId) } },
     report: (error) => { reported.push(error) },
   })

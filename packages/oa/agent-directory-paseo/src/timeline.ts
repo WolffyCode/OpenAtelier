@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  Command, ConversationFrame, Cursor, EarlierPage, ItemId, MessageId, QueuedMessage, SearchInput, SearchPage, SessionState, Task,
+  Command, ConversationFrame, Cursor, EarlierPage, ItemId, MessageId, Pending, QueuedMessage, SearchInput, SearchPage, SessionState, Task,
   TaskId, TurnId, Usage,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
@@ -14,6 +14,7 @@ import { ProviderFailure } from './failure.ts'
 import { pendingOf } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
+import { callOf, withCalls } from './request-calls.ts'
 import type { PaseoCommands } from './commands.ts'
 import { type Brought, launchOf, type PaseoLaunches } from './launches.ts'
 import { queuedPrompt } from './message.ts'
@@ -115,6 +116,10 @@ interface OpenView {
   readonly agentId: string
   readonly rows: TimelineRows
   readonly pending: Map<string, PermissionRequest>
+  /** The turn that runs. */
+  readonly turnId: string | undefined
+  /** The agent's own id of the conversation. */
+  readonly sessionId: string | undefined
   /** The agent's modes when it was read. */
   readonly modes: AgentSnapshot['availableModes']
   readonly queue: ReturnType<Client['agentQueue']>
@@ -127,6 +132,9 @@ interface OpenView {
   /** What the agent has started, as the reader has it, and whether a read of it is on its way. */
   readonly started: { tasks: readonly Task[]; isDue: boolean }
 }
+
+/** What the calls of open requests are found by. */
+type Asking = Pick<OpenView, 'agentId' | 'rows' | 'pending' | 'turnId' | 'sessionId'>
 
 /** Live conversations of one agent. */
 export class PaseoTimeline {
@@ -321,7 +329,9 @@ export class PaseoTimeline {
           page: {
             state: { turn: activeTurn(agent), ...waiting, ...settings, tasks },
             rows: publicRows(this.agent, rows),
-            pending: [...pending.values()].map(request => pendingOf(this.agent, request, agent.availableModes)),
+            pending: this.asked(
+              { agentId, rows, pending, turnId: agent.activeTurn?.turnId, sessionId: agent.persistence?.sessionId }, agent.availableModes,
+            ),
             hasEarlier: page.hasOlder,
           },
         }))
@@ -336,7 +346,9 @@ export class PaseoTimeline {
             }
           })
         }
-        const view = { agentId, rows, pending, modes: agent.availableModes, queue, settings, reading, hint, started }
+        const { activeTurn: running, persistence } = agent
+        const known = { agentId, rows, pending, turnId: running?.turnId, sessionId: persistence?.sessionId }
+        const view = { ...known, modes: agent.availableModes, queue, settings, reading, hint, started }
         yield* this.apply(changes, view, guard, scope)
       }
     } catch (error) {
@@ -365,6 +377,21 @@ export class PaseoTimeline {
     return { config: await options.read(guard, agent), ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}) }
   }
 
+  /** @param view What is known of the agent.
+   * @returns Its open requests, with the calls only the history names.
+   */
+  private open({ agentId, rows, pending, turnId, sessionId }: Asking): PermissionRequest[] {
+    return withCalls(this.agent, { agentId, sessionId, turnId, requests: [...pending.values()], rows: rows.held() }, this.parts.notes)
+  }
+
+  /** @param view What is known of the agent.
+   * @param modes The agent's modes now.
+   * @returns Its open requests as the reader is shown them.
+   */
+  private asked(view: Asking, modes: AgentSnapshot['availableModes']): Pending[] {
+    return this.open(view).map(request => pendingOf(this.agent, request, modes))
+  }
+
   /** @param agentId Followed agent.
    * @param rows What the reader holds.
    * @param request A request just made or answered.
@@ -374,8 +401,9 @@ export class PaseoTimeline {
   private *annotated(
     agentId: string, rows: TimelineRows, request: PermissionRequest, guard: Guard<Client>,
   ): Generator<Offer<ConversationFrame>> {
-    const callId = this.parts.notes.add(agentId, request) ?? this.agent.callIn(request) ?? ''
-    const note = this.parts.notes.of(agentId, null).get(callId)
+    const { notes } = this.parts
+    const callId = notes.add(agentId, request) ?? callOf(this.agent, request) ?? notes.answeredCall(agentId, request.id) ?? ''
+    const note = notes.of(agentId, null).get(callId)
     const held = note && rows.annotate(callId, note)
     const row = held && publicRow(this.agent, rows, held)
     if (row) {
@@ -404,12 +432,16 @@ export class PaseoTimeline {
   ): AsyncGenerator<Offer<ConversationFrame>> {
     const { agentId, rows, pending, queue, reading, hint, started } = view
     let shown = JSON.stringify(view.settings)
-    let { modes } = view
+    let { modes, turnId, sessionId } = view
+    const asked = () => this.asked({ agentId, rows, pending, turnId, sessionId }, modes)
+    let shownRequests = JSON.stringify(asked())
     const state = (value: SessionState) => offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: value }))
     const cursor = () => cursorOf(guard.lease.generation, rows)
-    const requests = (): ConversationFrame => ({
-      cursor: cursor(), kind: 'pending', requests: [...pending.values()].map(request => pendingOf(this.agent, request, modes)),
-    })
+    const requests = (): ConversationFrame => {
+      const now = asked()
+      shownRequests = JSON.stringify(now)
+      return { cursor: cursor(), kind: 'pending', requests: now }
+    }
     for await (const change of changes.drain(scope)) {
       // A slow reader gets the current window instead of every change it missed.
       if (changes.size > this.parts.limits.backlogLimit) {
@@ -451,6 +483,7 @@ export class PaseoTimeline {
         const offered = found?.agent.availableModes ?? modes
         const hasOtherModes = !isDeepStrictEqual(offered, modes)
         modes = offered
+        sessionId = found?.agent.persistence?.sessionId ?? sessionId
         // A request may outlast its turn, such as one to carry out the plan the turn ended with, and another end with it.
         const open = found?.agent.pendingPermissions ?? []
         const hasOtherRequests = !isDeepStrictEqual([...pending.keys()], open.map(({ id }) => id))
@@ -501,6 +534,10 @@ export class PaseoTimeline {
         for (const upserted of [row, rows.end(event.turnId)].filter(candidate => candidate !== undefined)) {
           yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: upserted }))
         }
+        // The call may be the one asked about, or make it unclear which one that is.
+        if (event.item.type === 'tool_call' && JSON.stringify(asked()) !== shownRequests) {
+          yield offerFrom(guard, requests)
+        }
         continue
       }
       // An approved plan changes the mode, and a turn that ended has used more of the context.
@@ -521,10 +558,12 @@ export class PaseoTimeline {
         continue
       }
       if (event.type === 'turn_started' && event.turnId !== undefined) {
+        ;({ turnId } = event)
         const turn = { id: brandString<TurnId>(event.turnId), startedAt: Date.parse(change.payload.timestamp) }
         yield state({ turn })
       }
       if (turnEnds.has(event.type)) {
+        turnId = undefined
         const stop = event.type === 'turn_canceled' ? rows.stop(event.turnId) : undefined
         if (stop) {
           void this.keepEnd(guard, agentId, stop.turn)
