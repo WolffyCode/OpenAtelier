@@ -1700,10 +1700,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'how much of the way was there.',
       },
       {
-        signature: '@Remote async contents(place: TreePlace): Promise<readonly FolderItem[]>',
+        signature: '@Remote async contents(place: TreePlace): Promise<FolderContents>',
         description: 'What is in a folder, for bringing two folders together.',
         parameters: [{ name: 'place', description: 'the folder.' }],
-        returns: 'its items by name.',
+        returns: 'the names in it.',
       },
       {
         signature: '@Remote async writePicture(request: PictureRequest): Promise<WrittenFile>',
@@ -9395,8 +9395,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface FinishReasonMap {\n    \'stop\': {\n        kind: \'stop\';\n    };\n    \'tool-calls\': {\n        kind: \'tool-calls\';\n    };\n    \'max-tokens\': {\n        kind: \'max-tokens\';\n    };\n    \'aborted\': {\n        kind: \'aborted\';\n        failure: LlmFailure;\n    };\n    \'error\': {\n        kind: \'error\';\n        failure: LlmFailure;\n    };\n}',
   },
   {
-    name: 'FolderItem',
-    declaration: 'export interface FolderItem {\n    readonly name: string;\n    readonly isFolder: boolean;\n}',
+    name: 'FolderContents',
+    declaration: 'export interface FolderContents {\n    readonly names: readonly string[];\n    readonly emptyMark?: ItemMark;\n}',
   },
   {
     name: 'ForgeActionFailure',

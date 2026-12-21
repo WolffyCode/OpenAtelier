@@ -2249,6 +2249,7 @@
 | 0321-D1225 | `docs/config-catalog.zh.md` | 目录树组件的新配置项 |
 | 0321-D1225 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 写文件服务的新接口 |
 | 0321-D1225 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的新接口 |
+| 0321-D1228 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的接口变了 |
 
 ## 迁走
 
