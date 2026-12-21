@@ -53,6 +53,12 @@ export interface MarkdownDelegate {
     resourceAddress?: ((path: string) => string) | undefined
     labels: ImageLightboxLabels & { open: string; loading: string; failed: string }
   } | undefined
+  /**
+   * Names the button that stands for an image from another server until the user presses it, so the author of the text
+   * does not learn that it was read. Absent, such images load by themselves.
+   * @param host - the server's name and port.
+   */
+  readonly askRemoteImage?: ((host: string) => string) | undefined
   /** Ordinary HTTP(S) activation; absent handlers retain native anchor behavior. */
   readonly openExternalLink?: MarkdownExternalLinkHandler | undefined
   /**
@@ -96,11 +102,12 @@ export function MarkdownDelegateProvider({
   openFile,
   pointFile,
   fileImages,
+  askRemoteImage,
   getTriggerProps,
   renderCode,
 }: MarkdownDelegateProviderProps): ReactNode {
-  const delegate = useMemo(() => ({ openExternalLink, openFile, pointFile, fileImages, getTriggerProps, renderCode }),
-    [openExternalLink, openFile, pointFile, fileImages, getTriggerProps, renderCode])
+  const delegate = useMemo(() => ({ openExternalLink, openFile, pointFile, fileImages, askRemoteImage, getTriggerProps, renderCode }),
+    [openExternalLink, openFile, pointFile, fileImages, askRemoteImage, getTriggerProps, renderCode])
   return (
     <MarkdownDelegateContext.Provider value={delegate}>
       {children}

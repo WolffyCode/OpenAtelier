@@ -1540,6 +1540,14 @@
 | 0311-D112 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 醒目色；下面还有内容时底边渐隐 |
 | 0311-D112 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求多一项醒目的话 |
 | 0311-D112 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对醒目的话单独一行 |
+| 0311-D113 | `packages/client/ui-primitives/src/client/markdown/MarkdownDelegate.tsx` | 调用方可以要求别处服务器的图片点了才加载 |
+| 0311-D113 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 没点之前画一个写明域名的按钮 |
+| 0311-D113 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 这个按钮的样子 |
+| 0311-D113 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 核对点之前不加载 |
+| 0311-D113 | `packages/client/ui-chat/src/client/contract/slots.ts` | 对话视图多一项：这个会话的远程图片要不要先问 |
+| 0311-D113 | `packages/client/ui-chat/src/client/apply.ts` | 别处保管的会话都先问，自己的照旧 |
+| 0311-D113 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 把要求交给正文 |
+| 0311-D113 | `packages/client/ui-chat/src/client/locale.ts` | 按钮上的话，八种语言 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -2270,6 +2278,7 @@
 | 0321-D1220 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的说明重新生成 |
 | 0311-D112 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 | 0311-P108 | `pnpm-lock.yaml` | chat-agent-sessions 加界面框架的开发依赖 |
+| 0311-D113 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 
 ## 迁走
 

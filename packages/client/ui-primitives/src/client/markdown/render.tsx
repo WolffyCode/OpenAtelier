@@ -724,12 +724,21 @@ function MarkdownImage({ destination, alt, pathImages, streaming, inLink }: {
   streaming: boolean
   inLink: boolean
 }): ReactNode {
-  const { fileImages } = useMarkdownDelegate()
+  const { fileImages, askRemoteImage } = useMarkdownDelegate()
+  const [isWanted, setWanted] = useState(false)
+  const want = useCallback(() => { setWanted(true) }, [])
   const [load] = useState(nextImageLoad)
   const file = streaming ? undefined : parseFileLink(destination)
   const resolved = file === undefined ? undefined : fileImages?.resolve(file.path)
   const src = resolved === undefined ? imageSource(destination, pathImages, load) : freshImageUrl(resolved, load)
   if (src === undefined) return <span className={css.imageAlt}>{alt}</span>
+  const remote = resolved === undefined ? remoteImageUrl(sanitizeUrl(normalizeUri(destination))) : undefined
+  if (askRemoteImage !== undefined && remote !== undefined && !isWanted) {
+    const label = [askRemoteImage(new URL(remote).host), alt].filter(Boolean).join(' · ')
+    // Inside a link the press belongs to the link.
+    if (inLink) return <span className={css.imageAlt}>{label}</span>
+    return <button type="button" className={css.remoteImage} data-remote-image="" title={destination} onClick={want}>{label}</button>
+  }
   return <LoadedMarkdownImage key={src} src={src} alt={alt} destination={destination} preview={inLink ? undefined : fileImages} />
 }
 

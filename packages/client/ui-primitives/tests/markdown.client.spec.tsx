@@ -8,6 +8,16 @@ import { cjkFriendlyStrong } from '../src/client/markdown/cjkFriendlyStrong.ts'
 afterEach(cleanup)
 
 describe('MarkdownText', () => {
+  it('waits for the user before it loads an image from another server, where the owner asks for that', () => {
+    const { container } = render(<MarkdownDelegateProvider askRemoteImage={host => `Load from ${host}`}>
+      <MarkdownText text={'![chart](https://far.example/a.png)\n\n[![badge](https://far.example/b.png)](https://far.example)'} />
+    </MarkdownDelegateProvider>)
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByRole('link').textContent).toBe('Load from far.example · badge')
+    fireEvent.click(screen.getByRole('button', { name: 'Load from far.example · chart' }))
+    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://far.example/a.png')
+  })
+
   it('renders CommonMark and GFM elements as semantic DOM', () => {
     const markdown = [
       '# Heading',

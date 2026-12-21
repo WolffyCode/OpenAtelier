@@ -316,6 +316,7 @@ export function apply(ctx: Context): void {
             (attachment: ImageAttachmentRef) => ctx.uiConversation.imageUrl(sessionId, attachment),
             { peek: (attachment: ImageAttachmentRef) => ctx.uiConversation.peekImageUrl(sessionId, attachment) },
           ),
+          asksForRemoteImages: ctx.get('sessionSources')?.isKeptElsewhere(sessionId) === true,
           chatScroll: {
             save: (position) => {
               if (position === null) chatScrollPositions.delete(sessionId)
