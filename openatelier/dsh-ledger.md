@@ -1260,6 +1260,8 @@
 | 0311-D89 | `packages/client/ui-approval/README.md` | 说明批准卡的目录行 |
 | 0311-D89 | `packages/client/ui-approval/README.zh.md` | 说明批准卡的目录行 |
 | 0311-D89 | `packages/client/ui-approval/README.i18n.yaml` | 说明批准卡的目录行 |
+| 0311-D90 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 标出只介绍命令的标题 |
+| 0311-D90 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮卡按标记收起标题，过样式选择器规则 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

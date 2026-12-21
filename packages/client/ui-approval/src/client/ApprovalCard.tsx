@@ -77,7 +77,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             {subject.icon !== undefined && <img src={subject.icon} alt="" width={40} height={40} draggable={false} />}
             <strong>{subject.name}</strong>
           </div>}
-          <div className={css.heading}>
+          <div className={css.heading} data-introduces-command={command === undefined ? undefined : ''}>
             <div className={css.headline}>{title}</div>
             {warning !== undefined && <ApprovalWarning warning={warning} Portal={Portal} />}
           </div>

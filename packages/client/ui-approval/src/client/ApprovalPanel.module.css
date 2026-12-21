@@ -291,7 +291,7 @@
     padding: 4px 12px 0;
   }
 
-  .body:has(.commandLine) .heading { display: none; }
+  .heading[data-introduces-command] { display: none; }
 
   .command,
   .directory,
