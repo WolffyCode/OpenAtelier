@@ -1512,8 +1512,12 @@
 .card[data-oa-status='running'],
 .card[data-oa-status='creating'] { --oa-st: var(--oa-status-running); }
 
-/* :where() so the rule says only when it applies and weighs what .card[data-…] does: a link mark after it wins. */
-.card[data-oa-status-light]:where(:not([data-focused], [data-maximized], [data-oa-status-light='quiet'], [data-oa-face='summary'], [data-oa-face='block'])) {
+/* :where() so the rule says only when it applies and weighs what .card[data-…] does: a link mark after it wins, and the
+   outline of a card something is dropped into stays. */
+.card[data-oa-status-light]:where(:not(
+  [data-focused], [data-maximized], [data-oa-status-light='quiet'], [data-oa-face='summary'], [data-oa-face='block'],
+  [data-merge-target], [data-file-drop-target]
+)) {
   box-shadow: 0 0 0 1px var(--oa-card-ring-status), var(--oa-card-shadow);
 }
 
@@ -1605,6 +1609,11 @@
 
 .statusFlow[data-oa-flow-paused]::before {
   animation-play-state: paused;
+}
+
+/* Something is dropped into the card: its edge is the merge line alone. Hidden, not taken away, so it goes on round. */
+.card:is([data-merge-target], [data-file-drop-target]) > .statusFlow {
+  visibility: hidden;
 }
 
 @keyframes statusRing {
@@ -1747,23 +1756,33 @@
   .tab:hover > .tabMark + .tabClose { display: grid; }
 }
 
-/* A tab shown as its icon alone carries its mark as a dot at the icon's corner; running is a dot too. */
-.tab[data-icon-only] > .tabMark {
-    position: absolute;
-    top: 3px;
-    right: 2px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    corner-shape: round;
-    background: var(--oa-st);
-    box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
-  }
+/* A tab shown as its icon alone carries its mark as a dot at the icon's corner, and so does a summary face, whose name
+   keeps its room (SummaryFace.tsx); running is a dot too. */
+.tab[data-icon-only] > .tabMark,
+.tabMark[data-oa-at-icon] {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--oa-st);
+  box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
+}
 
-  .tab[data-icon-only] > .tabMark > .statusRing,
-  .tab[data-icon-only] > .tabMark > .statusDot {
-    display: none;
-  }
+/* From the icon itself rather than its tab: as far out, for an icon of 14, and clear of the name 6 after it. */
+.tabMark[data-oa-at-icon] {
+  top: -3px;
+  right: -4px;
+}
+
+.tab[data-icon-only] > .tabMark > .statusRing,
+.tab[data-icon-only] > .tabMark > .statusDot,
+.tabMark[data-oa-at-icon] > .statusRing,
+.tabMark[data-oa-at-icon] > .statusDot {
+  display: none;
+}
 
   /* An icon tab has no ×, so its dot stays under the pointer. */
   @media (hover: hover) {

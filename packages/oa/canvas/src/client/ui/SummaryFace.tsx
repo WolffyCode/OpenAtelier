@@ -1,10 +1,10 @@
 /**
  * A card drawn from far away (画布交互规格 2, S6 6, C1): below 30% its summary face, the kind's color as a strip on top,
  * its icon, the card's name and a line under it; below 15% only a block of the kind's color. Either carries the mark of
- * the card's state, which the card's own edge does not show from there. The face is drawn in screen
- * pixels whatever the zoom, so its words stay readable, and it stands for the card's head: it is pressed to move the
- * card, clicked to focus it, right-clicked for the card menu; a double click flies back to 100% with the card in the
- * middle.
+ * the card's state, which the card's own edge does not show from there: the summary at its icon's corner, so the name
+ * keeps its room, the block at its own. The face is drawn in screen pixels whatever the zoom, so its words stay
+ * readable, and it stands for the card's head: it is pressed to move the card, clicked to focus it, right-clicked for
+ * the card menu; a double click flies back to 100% with the card in the middle.
  * @module
  */
 import { useLayoutEffect, useMemo, useRef, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
@@ -88,11 +88,11 @@ export function SummaryFace({ card, tier, isFocused, context, gestures }: {
   >
     {tier === 'summary' && <>
       <div className={css.title}>
-        {type === undefined
-          ? <Icon name='status/warning' size={TITLE_ICON_SIZE} />
-          : <span className={css.icon} style={{ color: kindColor }}><Icon name={type.glyph} size={TITLE_ICON_SIZE} /></span>}
+        <span className={css.icon} style={{ color: kindColor }}>
+          <Icon name={type?.glyph ?? 'status/warning'} size={TITLE_ICON_SIZE} />
+          <StatusMark status={status} t={context.t} isAtIcon />
+        </span>
         <span className={css.name} data-oa-summary-name=''>{name}</span>
-        <StatusMark status={status} t={context.t} />
       </div>
       <div className={css.line} data-oa-summary-line=''>{type?.label() ?? kind}</div>
     </>}
