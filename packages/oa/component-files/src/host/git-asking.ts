@@ -39,6 +39,8 @@ const PROGRAM_KEYS = String.raw`^(core\.fsmonitor|filter\..*\.(clean|process))$`
 /** Whose word counts: the repository's own files are not the user's. */
 const REPOSITORY_SCOPES: ReadonlySet<string> = new Set(['local', 'worktree'])
 const OWN_SCOPE = 'command'
+/** What Git says when an object a partial clone lacks would have to be fetched. */
+const LACKS_OBJECT = /promisor|lazy fetch|missing/iu
 
 /** The first line `rev-parse` prints for a directory whose files Git looks after. */
 const INSIDE = 'true\n'
@@ -89,7 +91,7 @@ function withoutLineEnd(printed: string): string {
 
 /** Asks for the states of what is in one repository. */
 export class StatusAsker {
-  /** A partial clone may lack what tells a renamed item from a new one. */
+  /** A partial clone may lack what tells a renamed item from a new one, which is not fetched. */
   private canTellRenames = true
 
   constructor(private readonly git: GitRunner, private readonly repository: Repository) {}
@@ -111,7 +113,8 @@ export class StatusAsker {
       '--ignore-submodules=dirty', ...isTellingRenames ? [] : ['--no-renames'], '--', ...paths,
     ], { cwd, signal, settings })
     let ran = await run(this.canTellRenames)
-    if (ran.exitCode !== 0 && this.canTellRenames) {
+    const lacksObject = ran.exitCode !== 0 && this.canTellRenames && LACKS_OBJECT.test(ran.stderr)
+    if (lacksObject) {
       ran = await run(false)
       this.canTellRenames = ran.exitCode !== 0
     }

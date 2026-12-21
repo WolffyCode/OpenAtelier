@@ -52,8 +52,13 @@ describe('a repository nobody vouches for', () => {
     const it = files.follow()
     expect(await it.next()).toBe('all')
     expect(it.known.get('a.txt')).toBeUndefined()
+    // What was written into the repository before is told again once the watches begin, and has Git look at everything.
+    const waiting = it.next()
+    await files.untilQuiet()
     files.write('a.txt', 'changed')
-    expect(await it.next()).toBe('some')
+    await waiting
+    const FRAMES_AT_MOST = 3
+    for (let frame = 0; frame < FRAMES_AT_MOST && it.known.get('a.txt') === undefined; frame += 1) await it.next()
     expect(it.known.get('a.txt')).toBe('modified')
     expect(ran()).toBe('')
     // The same repository, asked as anybody would.
