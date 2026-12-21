@@ -21,7 +21,7 @@ export type {
   ApprovalComposerProps,
   ApprovalDecision,
   ApprovalDetailOwnerProps,
-  ApprovalDirectory,
+  ApprovalLocation,
   ApprovalPresentationRequest,
   ApprovalRequests,
   PendingApproval,

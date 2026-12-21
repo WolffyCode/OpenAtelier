@@ -410,7 +410,7 @@ describe('ApprovalPanel', () => {
     const command = 'printf \'%s\\n\' one\nprintf two'
     const pending = new PendingApproval(id('s1'), {
       toolName: 'exec', reason: 'Run this?', command, rejectOnly: true,
-      directory: { label: 'Started in', path: '/deep/down/repo' }, description: 'May have moved',
+      location: { label: 'Started in', path: '/deep/down/repo' }, description: 'May have moved',
     })
     render(<ApprovalPanel {...panelProps(pending)} />)
     expect(screen.getByLabelText('Started in /deep/down/repo').textContent).toBe('Started in/deep/down/repo')
@@ -427,6 +427,18 @@ describe('ApprovalPanel', () => {
     expect(settled).not.toHaveBeenCalled()
     fireEvent.keyDown(region, { key: 'Escape' })
     await expect(pending.result).resolves.toBe('rejected')
+  })
+
+  it('shows the lines a change to a file takes away and adds', () => {
+    const pending = new PendingApproval(id('s1'), {
+      toolName: 'edit', reason: 'Change this?', location: { label: 'File', path: '/repo/note.txt' },
+      changes: [{ path: 'note.txt', oldText: 'canvas', newText: 'card' }],
+    })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    const changes = document.querySelector('[data-approval-changes]')
+    expect(changes?.textContent).toContain('canvas')
+    expect(changes?.textContent).toContain('card')
+    expect(screen.getByLabelText('File /repo/note.txt')).toBeTruthy()
   })
 
   it('calls allowing what the asker calls it', async () => {

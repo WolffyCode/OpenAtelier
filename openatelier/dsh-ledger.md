@@ -1273,6 +1273,15 @@
 | 0311-D92 | `packages/client/ui-primitives/README.md` | 说明 compact |
 | 0311-D92 | `packages/client/ui-primitives/README.zh.md` | 说明 compact |
 | 0311-D92 | `packages/client/ui-primitives/README.i18n.yaml` | 同步 compact 说明的翻译记录 |
+| 0311-D93 | `packages/client/ui-approval/src/client/contract/slots.ts` | 目录改叫 location（文件或目录），批准请求可带文件改动 changes |
+| 0311-D93 | `packages/client/ui-approval/src/client/index.ts` | 导出改名后的类型 |
+| 0311-D93 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画要写的内容，自己滚动 |
+| 0311-D93 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 改动内容让位滚动，矮卡里也看得到 |
+| 0311-D93 | `packages/client/ui-approval/src/client/locales.ts` | 展开和收起改动的八种语言文案 |
+| 0311-D93 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对改动内容和文件名都在卡里 |
+| 0311-D93 | `packages/client/ui-approval/README.md` | 说明 location 和 changes |
+| 0311-D93 | `packages/client/ui-approval/README.zh.md` | 说明 location 和 changes |
+| 0311-D93 | `packages/client/ui-approval/README.i18n.yaml` | 同步 location 和 changes 说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

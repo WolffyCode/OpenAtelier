@@ -1,5 +1,6 @@
 /** Approval composer and optional correlated-detail contracts. */
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { DiffHunk } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   PropsLocale, PropsRenderFactories, PropsRuntime,
@@ -58,8 +59,8 @@ export interface ApprovalDetailOwnerProps {
   callId: ToolCallId
 }
 
-/** A directory named on the approval card. */
-export interface ApprovalDirectory {
+/** A file or directory named on the approval card. */
+export interface ApprovalLocation {
   /** What it is to the request, such as where the command runs. */
   readonly label: string
   readonly path: string
@@ -79,8 +80,10 @@ export interface ApprovalPresentationRequest {
   readonly description?: string
   /** Command line asked about, for a request whose Tool call is not in the conversation. */
   readonly command?: string
-  /** Directory the decision is about, on a line of its own that keeps its last segment in sight. */
-  readonly directory?: ApprovalDirectory
+  /** File or directory the decision is about, on a line of its own that keeps its last segment in sight. */
+  readonly location?: ApprovalLocation
+  /** Changes to files asked about, shown as the lines that go and come. */
+  readonly changes?: DiffHunk[]
   /** Offer refusal alone, as the requester cannot show everything an approval would cover. */
   readonly rejectOnly?: boolean
   /** What allowing is called when it is not a single run. */
@@ -123,7 +126,8 @@ export class PendingApproval {
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
   /** What the asker says about the request besides its reason. */
-  readonly presentation: Pick<ApprovalPresentationRequest, 'description' | 'command' | 'directory' | 'rejectOnly' | 'allowLabel'>
+  readonly presentation: Pick<ApprovalPresentationRequest,
+    'description' | 'command' | 'location' | 'changes' | 'rejectOnly' | 'allowLabel'>
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -146,10 +150,10 @@ export class PendingApproval {
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
-    const { description, command, directory, rejectOnly, allowLabel } = request
+    const { description, command, location, changes, rejectOnly, allowLabel } = request
     this.presentation = {
       ...description === undefined ? {} : { description }, ...command === undefined ? {} : { command },
-      ...directory === undefined ? {} : { directory },
+      ...location === undefined ? {} : { location }, ...changes === undefined ? {} : { changes },
       ...rejectOnly === undefined ? {} : { rejectOnly }, ...allowLabel === undefined ? {} : { allowLabel },
     }
     const completion = Promise.withResolvers<ApprovalDecision>()
@@ -253,8 +257,10 @@ export interface ApprovalCardInput {
   subject?: { name: string; icon?: string }
   /** Command line shown where the correlated Tool call's own would be. */
   command?: string
-  /** Directory the decision is about. */
-  directory?: ApprovalDirectory
+  /** File or directory the decision is about. */
+  location?: ApprovalLocation
+  /** Changes to files the decision is about. */
+  changes?: DiffHunk[]
   /** Leave out the allow action and the Enter key that takes it. */
   rejectOnly?: boolean
   /** Optional tool-owned detail rendered through the existing child slot. */
