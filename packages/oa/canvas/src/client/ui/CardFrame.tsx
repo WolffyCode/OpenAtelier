@@ -560,7 +560,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const firstTab = stripTabs[0]
   const lastTab = stripTabs.at(-1)
   const firstSelected = firstTab !== undefined && tabIdOf(firstTab) === headerSelection
-  const canFloatAdd = firstSelected && fit.compact && !isMaximized && pinned === undefined && unseen === 0
+  const canFloatAdd = firstSelected && fit.compact && !isMaximized && keptActions === 1 && unseen === 0
   const unseenTabIds = tabs.map(tabIdOf).filter(tabId => fit.isCrowdedOut || tabId !== selected)
   // A vertical wheel over the strip scrolls it sideways (卡片实现规格 4.3); not passive, to keep it from the content.
   useEffect(() => {

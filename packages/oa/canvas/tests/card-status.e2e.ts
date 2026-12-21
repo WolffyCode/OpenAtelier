@@ -233,7 +233,7 @@ it('holds all six draft coordinates at 300, moving only add on hover and focus',
     }
   })
   const expected = [6, 134.890625, 178.390625]
-  expect(await geometry()).toMatchObject({ positions: expected, width: 126.890625, add: 216, close: 268 })
+  await expect.poll(geometry).toMatchObject({ positions: expected, width: 126.890625, add: 216, close: 268 })
   const body = await card.boundingBox()
   if (!body) throw new Error('Missing card')
   await page.mouse.move(body.x + 90, body.y + 80)
@@ -444,4 +444,53 @@ it.each([
   await card.hover()
   await pin.click()
   await check([null, close - 28, null, close], name + '-link')
+})
+
+it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s header', async (kind) => {
+  const several = kind === 'multi'
+  if (several) {
+    await fixture((canvas) => { canvas.pan(0, 1160) })
+    await (await cardOf('multi')).getByRole('tab').first().click()
+  } else {
+    await fixture(canvas => canvas.arrangeHeader(300, false, false))
+    await fixture((canvas) => { canvas.setActivity('running', { kind: 'running', since: Date.now() }) })
+  }
+  const note = several ? 'multi' : 'running'
+  if (several) await dragWidth(note, 300)
+  const card = await cardOf(note)
+  const head = card.locator('[data-oa-card-head]')
+  const read = () => head.evaluate((el) => {
+    const origin = el.getBoundingClientRect().left
+    const add = el.querySelector('[data-oa-add-tab]')?.getBoundingClientRect()
+    if (!add) throw new Error('Add button missing')
+    const controls = [...el.querySelectorAll('[data-oa-head-actions] button')].filter(button =>
+      Number(getComputedStyle(button).opacity) > 0 && button.getClientRects().length > 0)
+    return {
+      x: add.left - origin, clear: controls.every(button => button.getBoundingClientRect().left >= add.right),
+      width: el.querySelector('[data-oa-title-tab]')?.getBoundingClientRect().width,
+    }
+  })
+  await page.mouse.click(1200, 740)
+  const idle = several ? 216 : 208
+  await expect.poll(async () => (await read()).x).toBe(idle)
+  if (!several) expect((await read()).width).toBe(196)
+  await card.hover()
+  await expect.poll(() => head.locator('button[aria-pressed]').evaluate(el => getComputedStyle(el).opacity)).toBe('1')
+  const over = await read()
+  expect(over.clear).toBe(true)
+  expect(over.x).toBeLessThan(idle)
+  await page.mouse.move(1200, 740)
+  const motions = await head.evaluateHandle(el => el.getAnimations({ subtree: true }).filter((motion) => {
+    if (!(motion instanceof CSSTransition)) return false
+    motion.pause()
+    return true
+  }))
+  for (const ms of [0, 30, 60, 90, 120]) {
+    await motions.evaluate((all, elapsed) => { for (const animation of all) animation.currentTime = elapsed }, ms)
+    const frame = await read()
+    expect(frame.clear).toBe(true)
+    expect(frame.x).toBe(ms < 120 ? over.x : idle)
+    if (SHOTS) await head.screenshot({ path: join(SHOTS, `fade-${kind}-${ms}.png`) })
+  }
+  await motions.dispose()
 })

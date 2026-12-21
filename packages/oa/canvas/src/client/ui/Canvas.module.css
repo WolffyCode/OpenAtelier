@@ -1092,6 +1092,7 @@
   }
   .head > .tabs[data-float] + [data-oa-add-tab] {
     z-index: 2;
+    transition: translate 0s var(--v-head-reveal);
   }
   .tabs[data-float] .tab[aria-selected='true'] {
     max-width: min(60cqi, calc(100cqi - var(--actions-width) - var(--v-head-button) - var(--v-head-add-gap)));
@@ -1118,7 +1119,9 @@
   }
   .tabs[data-float] .tab[aria-selected='false'] > .tabMark + .tabClose { display: none; }
   @media (hover: hover) {
-    .card:is(:hover, :focus-within, [data-focused]) .tabs[data-float] + [data-oa-add-tab] {
+    .card:is(:hover, :focus-within, [data-focused]) .tabs[data-float] + [data-oa-add-tab],
+    .head[data-menu-open] .tabs[data-float] + [data-oa-add-tab] {
+      transition: none;
       translate: var(--add-offset) 0;
       background: var(--v-head-strip);
     }
@@ -1132,16 +1135,22 @@
   .head > .tabs[data-float] ~ .grow {
     min-width: calc(var(--v-head-blank) + var(--kept-actions) * (var(--v-head-button) + var(--v-head-gap)));
   }
+  .head[data-title-line] > .grow {
+    transition: min-width 0s var(--v-head-reveal);
+  }
   .card:is([data-focused], :focus-within) .head[data-title-line] > .grow,
   .head[data-title-line][data-menu-open] > .grow {
+    transition: none;
     min-width: var(--actions-width);
   }
   @media (hover: hover) {
-    .card:hover .head[data-title-line] > .grow { min-width: var(--actions-width); }
+    .card:hover .head[data-title-line] > .grow { transition: none; min-width: var(--actions-width); }
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .head > .tabs[data-float] + [data-oa-add-tab],
+  .head[data-title-line] > .grow,
   .headActions::before,
   .headActions > .headButton { transition: none; }
 }
