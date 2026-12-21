@@ -42,7 +42,10 @@ function textOf(value: unknown): string | undefined {
 function choiceOf(option: unknown, index: number): Choice | undefined {
   const { label, description } = fieldsOf(option)
   const text = textOf(label)
-  return text === undefined ? undefined : { id: String(index), label: text, description: typeof description === 'string' ? description : '' }
+  if (text === undefined) {
+    return undefined
+  }
+  return { id: String(index), label: text, description: typeof description === 'string' ? description : '' }
 }
 
 /** AskUserQuestion's input. Each question is keyed by its full text, which is how Claude Code reads the answers

@@ -5,12 +5,13 @@ import type { PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { apply, inject, name } from '../src/index.ts'
 
 test('Claude Code is registered for as long as the module lives', async () => {
-  assert.deepEqual([name, inject], ['oaAgentClaude', ['oaPaseoAgents']])
+  assert.deepEqual([name, inject], ['oaAgentClaude', ['oaPaseoAgents', 'credentials']])
   const registered: PaseoAgent[] = []
   const unregister = vi.fn()
   const effects: (() => () => void)[] = []
   const host = {
     oaPaseoAgents: { register: (agent: PaseoAgent) => { registered.push(agent); return unregister } },
+    credentials: { resolve: () => Promise.resolve(undefined) },
     effect: (register: () => () => void) => { effects.push(register) },
   }
   apply(host, { configDirectory: '/none' })

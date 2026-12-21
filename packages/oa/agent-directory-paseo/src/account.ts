@@ -7,6 +7,17 @@ import { readLogin } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, type Moment } from './leases.ts'
 
+/** @param guard The writing request.
+ * @param call Starts the write on the client.
+ * @returns The write, for its writer to await.
+ */
+function handedOver<T>(guard: Guard<Client>, call: (client: Client) => Promise<T>): { readonly sent: Promise<T> } {
+  const sent = guard.write(call)
+  // Awaited by the writer. Marking it handled keeps an early rejection from being reported before that.
+  sent.catch(() => {})
+  return { sent }
+}
+
 /** One read on one connection. */
 interface Reading {
   readonly generation: number
@@ -73,11 +84,17 @@ export class PaseoAccount {
   permit<T>(guard: Guard<Client>, call: (client: Client) => Promise<T>): Promise<{ readonly sent: Promise<T> }> {
     return this.interpret(guard, (login, reading) => {
       this.allow(login, reading)
-      const sent = guard.write(call)
-      // Awaited by the writer. Marking it handled keeps an early rejection from being reported before that.
-      sent.catch(() => {})
-      return { sent }
+      return handedOver(guard, call)
     })
+  }
+
+  /** For a write of a Session that runs on another connection, whatever this account's state is.
+   * @param guard The writing request.
+   * @param call Starts the write on the client.
+   * @returns The write, already sent.
+   */
+  bypass<T>(guard: Guard<Client>, call: (client: Client) => Promise<T>): { readonly sent: Promise<T> } {
+    return handedOver(guard, call)
   }
 
   /** @param moment Where something is handed out.

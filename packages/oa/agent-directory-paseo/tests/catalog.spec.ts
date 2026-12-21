@@ -674,7 +674,7 @@ test('a lease already lost when it is handed out is released at once and reporte
 
 test('a reader that leaves while parked on a frame leaves the live views at once', async () => {
   const { stream, controller, catalog } = await follow()
-  const views = (catalog as unknown as { views: Set<unknown> }).views
+  const views = catalog['views']
   assert.equal(views.size, 1)
   controller.abort()
   assert.equal(views.size, 0)
@@ -713,7 +713,7 @@ test('an account read for one directory updates every live view on the connectio
   await until(stream, entry => entry.login === 'required')
   // The other directory was not refreshed and runs no check of its own, yet it shows the same account.
   assert.equal((await until(other, entry => entry.login === 'required')).availability, 'ready')
-  const listeners = (account as unknown as { listeners: Set<unknown> }).listeners
+  const listeners = account['listeners']
   assert.equal(listeners.size, 2)
   controller.abort()
   assert.equal(listeners.size, 1)

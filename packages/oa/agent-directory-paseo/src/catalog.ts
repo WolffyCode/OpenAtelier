@@ -1,23 +1,27 @@
 /** An agent's catalog entry for one Host and working directory, kept current from the daemon's snapshots. */
 import { randomUUID } from 'node:crypto'
-import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
 import type {
-  Availability, CatalogQuery, Capability, Choice, Login, SupplierId,
+  Availability, CatalogQuery, Capability, Login, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { PaseoAccount } from './account.ts'
-import type { PaseoAgent } from './agent.ts'
+import type { AccountLogin, PaseoAgent } from './agent.ts'
 import { inspectInstallation, type Installation } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
+import { choice, keylessSuppliers, supplierEntries } from './suppliers.ts'
+
+type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
 
 /** What one check of the command found: its installation, then the account it reports. */
 export interface Check {
   readonly installation: Installation
-  readonly login: Login
+  readonly login: CheckedLogin
+  /** Connections without a stored key. */
+  readonly keyless: ReadonlySet<SupplierId>
 }
 
 /** A live view that an explicit refresh of the same Host, directory and connection asks to check again. */
@@ -27,19 +31,10 @@ interface View {
   readonly watch: SnapshotWatch
 }
 
-/** The connection that uses the command's own sign-in and settings. */
-export const officialSupplier = brandString<SupplierId>('official')
 const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'earlier', 'search']
 const usable: readonly Capability[] = ['create', ...sendOnly]
 const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
-}
-
-/** @param snapshot The agent's daemon entry.
- * @returns Models a user may select, with the daemon's default among them.
- */
-export function selectableModels(snapshot: ProviderSnapshot) {
-  return (snapshot.models ?? []).filter(model => model.isSelectable !== false)
 }
 
 /** @param agent The agent described.
@@ -48,10 +43,6 @@ export function selectableModels(snapshot: ProviderSnapshot) {
  */
 export function offeredModes(agent: PaseoAgent, snapshot: ProviderSnapshot) {
   return (snapshot.modes ?? []).filter(mode => !agent.hiddenModeIds.includes(mode.id))
-}
-
-function choice(id: string, name: string, description: string | undefined): Choice {
-  return { id, label: name, description: description ?? '' }
 }
 
 /** Build the public entry from the daemon's view. Unknown or missing information never reads as ready.
@@ -79,32 +70,25 @@ export function agentEntry(
     return { ...entry, availability: installation.availability }
   }
   const availability = states[snapshot.status]
-  const models = selectableModels(snapshot)
   const modes = offeredModes(agent, snapshot)
-  const defaultModel = models.find(model => model.isDefault)
   const defaultMode = modes.find(mode => mode.id === agent.defaultModeId)
-  // Unknown is a wrapper or an older command that does not report the account; only a confirmed sign-out blocks.
+  const suppliers = supplierEntries(agent, snapshot, login, check.keyless)
+  // Unknown is a wrapper or an older command that does not report the account; only a confirmed sign-out blocks. A
+  // connection with its own key does not need the account at all.
   const isAccountSettled = login === 'authenticated' || login === 'unknown'
-  const isUsable = availability === 'ready' && isAccountSettled
+  const isSupplied = suppliers.some(({ official, status }) => !official && status === 'ready')
+  const isUsable = availability === 'ready' && (isAccountSettled || isSupplied)
   // Creation needs a model to offer. Sending to an existing Session does not.
-  const offered = models.length > 0 ? usable : sendOnly
+  const offered = suppliers.length > 0 ? usable : sendOnly
   return {
     ...entry,
     availability,
     ...(installation.version === undefined ? {} : { version: installation.version }),
     login,
-    suppliers: models.length === 0 ? [] : [{
-      id: officialSupplier, label: agent.label, official: true, status: 'ready',
-      models: models.map(({ id, label, description, thinkingOptions, defaultThinkingOptionId }) => ({
-        ...choice(id, label, description),
-        strengths: (thinkingOptions ?? []).map(option => choice(option.id, option.label, option.description)),
-        ...(defaultThinkingOptionId === undefined ? {} : { defaultStrengthId: defaultThinkingOptionId }),
-      })),
-      ...(defaultModel ? { defaultModelId: defaultModel.id } : {}),
-    }],
+    suppliers,
     modes: modes.map(mode => ({ ...choice(mode.id, mode.label, mode.description), unattended: mode.isUnattended === true })),
     defaults: {
-      ...(models.length === 0 ? {} : { supplierId: officialSupplier }),
+      ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
     capabilities: isUsable ? offered : [],
@@ -314,13 +298,14 @@ export class PaseoCatalog {
       installation = { availability: 'error' }
     }
     if (installation.availability !== 'installed') {
-      yield { installation, login: 'not-applicable' }
+      yield { installation, login: 'not-applicable', keyless: new Set() }
       return
     }
-    yield { installation, login: 'checking' }
+    const keyless = this.agent.suppliers.length === 0 ? new Set<SupplierId>() : await keylessSuppliers(this.agent)
+    yield { installation, login: 'checking', keyless }
     if (!isCurrent()) {
       return
     }
-    yield { installation, login: await this.account.login(guard) }
+    yield { installation, login: await this.account.login(guard), keyless }
   }
 }

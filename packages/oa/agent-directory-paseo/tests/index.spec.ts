@@ -5,7 +5,6 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { AgentProvider, NativeId, NativeRef, ProviderRegistry } from '@openatelier/agent-contracts/host'
 import type { MessageId, OperationId, RequestId } from '@openatelier/agent-contracts/public'
-import { ProviderFailure } from '../src/failure.ts'
 import { agentProvider, apply, inject, name, type PaseoAgents } from '../src/index.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -58,8 +57,8 @@ test('the provider is one agent of this installation, with every Session action 
   assert.equal(calls.respondToPermissionAndWait.mock.calls[0]?.[3], 11)
   await channel.cancel(native, signal)
   assert.deepEqual(calls.cancelAgent.mock.calls, [[native.id]])
-  await assert.rejects(provider.mutate(native, { kind: 'archive' }, signal),
-    (error: unknown) => error instanceof ProviderFailure && error.code === 'unsupported')
+  await provider.mutate(native, { kind: 'archive' }, signal)
+  assert.deepEqual(calls.archiveAgent.mock.calls, [[native.id]])
 })
 
 test('an agent is registered until its module ends the registration, with the default sizes and waits', async () => {

@@ -53,7 +53,10 @@ test('shared launch survives one cancelled waiter and publishes managed local se
     enableTerminalAgentHooks: false, cors: { allowedOrigins: [] },
   })
   assert.deepEqual(config.features, { webUi: disabled, dictation: disabled, voiceMode: disabled })
-  assert.equal(config.pluginsEnabled, false)
+  assert.equal(config.pluginsEnabled, true)
+  // Only the runtime's own plugin, and the daemon refuses to run without it.
+  const path = join(import.meta.dirname, '../plugin')
+  assert.deepEqual(config.plugins, { 'openatelier-suppliers': { source: 'directory', path, enabled: true, required: true } })
   assert.deepEqual(config.agents.skills.selection, { mode: 'custom', skills: [] })
   assert.equal(config.agents.resumeOnStartup, false)
   assert.deepEqual(Object.entries(config.agents.providers).filter(([, provider]) => provider.enabled).map(([id]) => id), ['claude'])
@@ -240,15 +243,15 @@ test('provider settings other than environment, models and disallowed tools are 
   rmSync(join(env.OA_DATA_ROOT, 'oa'), { recursive: true })
   const before = tree(env.OA_DATA_ROOT)
   for (const [index, claude] of refused.entries()) {
-    const settings = { ...config, providers: { claude } } as unknown as typeof config
     const isRefusedQuietly = (error: unknown) => error instanceof TypeError && !error.message.includes(secret)
-    assert.throws(() => new PaseoRuntime(settings), isRefusedQuietly, `refused setting ${String(index)}`)
+    assert.throws(() => Reflect.construct(PaseoRuntime, [{ ...config, providers: { claude } }]), isRefusedQuietly, `refused setting ${String(index)}`)
   }
   // Refused before the private home was prepared: nothing under the desktop root was made or changed.
   assert.deepEqual(tree(env.OA_DATA_ROOT), before)
   assert.throws(() => new PaseoRuntime({ ...config, providers: { unheard: {} } }), /Unknown provider: unheard/)
-  const malformed = { ...config, providers: { claude: { env: { ANTHROPIC_AUTH_TOKEN: secret, BAD: 1 } } } } as unknown as typeof config
-  assert.throws(() => new PaseoRuntime(malformed), (error: unknown) => error instanceof Error && !error.message.includes(secret))
+  const malformed = { ...config, providers: { claude: { env: { ANTHROPIC_AUTH_TOKEN: secret, BAD: 1 } } } }
+  const isQuiet = (error: unknown) => error instanceof Error && !error.message.includes(secret)
+  assert.throws(() => Reflect.construct(PaseoRuntime, [malformed]), isQuiet)
 })
 
 test('the daemon is told the settings as they were checked, whatever the caller does with its object afterwards', async (context) => {
@@ -261,7 +264,7 @@ test('the daemon is told the settings as they were checked, whatever the caller 
   let listings = 0
   const shifting = new Proxy(structuredClone(changed), {
     ownKeys: (target) => { listings++; return listings === 1 ? ['env'] : Reflect.ownKeys(target) },
-    get: (target, key) => key === 'env' ? checked.env : Reflect.get(target, key) as unknown,
+    get: (target, key): unknown => key === 'env' ? checked.env : Reflect.get(target, key),
   })
   for (const claude of [later, turning, shifting]) {
     const runtime = new PaseoRuntime({ ...config, providers: { claude: claude as typeof checked } })

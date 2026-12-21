@@ -79,7 +79,8 @@ export interface SupplierEntry {
   /** Uses the agent's own sign-in and settings, with nothing configured in OpenAtelier. */
   readonly official: boolean
   readonly status: 'ready' | 'unavailable'
-  readonly problem?: string
+  /** Why it cannot be used. */
+  readonly problem?: 'signed-out' | 'key-missing'
   readonly models: readonly ModelEntry[]
   readonly defaultModelId?: string
 }

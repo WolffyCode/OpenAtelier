@@ -1,5 +1,5 @@
-/** An agent's open requests as the directory shows them, and the answers and stops this provider sends for them. */
-import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
+/** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
+import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
 import type { Answer, DecisionOption, Detail, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -228,7 +228,25 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, an
   return request.kind === 'plan' ? { behavior: 'deny', message: planRejection } : { behavior: 'deny' }
 }
 
-/** Answers and stops for one installation's agents. */
+/** @param client Connected daemon.
+ * @param agentId Agent to change.
+ * @param change What to change.
+ * @returns The daemon's call for it, already sent.
+ */
+function applied(client: Client, agentId: string, change: Mutation): Promise<unknown> {
+  switch (change.kind) {
+    case 'rename':
+      return client.updateAgent(agentId, { name: change.title })
+    case 'archive':
+      return client.archiveAgent(agentId)
+    case 'unarchive':
+      return client.unarchiveAgent(agentId)
+    case 'mark-read':
+      return client.clearAgentAttention(agentId)
+  }
+}
+
+/** Answers, stops and other changes for one installation's agents. */
 export class PaseoInteractions {
   /** The latest answer per request; the next one for the same request waits for it. */
   private readonly answering = new Map<string, Promise<void>>()
@@ -307,6 +325,26 @@ export class PaseoInteractions {
       } catch (error) {
         // The turn is stopped all the same. Only a later reader would take it for a finished one.
         this.report(error)
+      }
+    }, ({ outcome }) => { valueOf(outcome) })
+  }
+
+  /** Renames, archives, restores or marks a Session as read. The Session view shows the change once the daemon has it.
+   * @param native Agent to change.
+   * @param change What to change.
+   * @param signal Caller cancellation before the request is sent.
+   */
+  async mutate(native: NativeRef, change: Mutation, signal: AbortSignal): Promise<void> {
+    const foreign = foreignAgent(native, this.agent, this.instance)
+    if (foreign) {
+      throw foreign
+    }
+    await withLease(this.runtime, signal, async (guard) => {
+      const changing = guard.write(client => applied(client, native.id, change))
+      try {
+        await changing
+      } catch (error) {
+        throw delivered(error)
       }
     }, ({ outcome }) => { valueOf(outcome) })
   }

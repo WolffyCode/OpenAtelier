@@ -49,7 +49,8 @@ function setup() {
   for (const [name, call] of Object.entries(paseo.calls)) {
     const original = call.getMockImplementation() as (...args: unknown[]) => unknown
     raw.set(name, original)
-    ;(call as unknown as { mockImplementation(impl: (...args: unknown[]) => unknown): void }).mockImplementation((...args) => {
+    const replace = call.mockImplementation.bind(call) as (impl: (...args: unknown[]) => unknown) => void
+    replace((...args) => {
       if (flags.isStale) staleCalls.push(name)
       return original(...args)
     })
@@ -67,10 +68,11 @@ function setup() {
  */
 function hold(doubles: Doubles, held: Held): () => void {
   const gate = Promise.withResolvers<undefined>()
-  const call = doubles.calls[held] as unknown as { mockImplementationOnce(impl: (...args: unknown[]) => unknown): void }
+  const call = doubles.calls[held]
+  const replaceOnce = call.mockImplementationOnce.bind(call) as (impl: (...args: unknown[]) => unknown) => void
   // The held call went out before the loss, so its answer is not a stale call.
   const original = doubles.raw.get(held)!
-  call.mockImplementationOnce(async (...args) => {
+  replaceOnce(async (...args) => {
     await gate.promise
     return original(...args)
   })
@@ -221,7 +223,7 @@ test('an agent created while the account was found signed out, or after the conn
     created.resolve(undefined)
     const session = await creating
     // The agent and its claim on the reserved id are kept; only today's permissions are withheld.
-    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search']], turn)
+    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search', 'rename', 'archive']], turn)
   }
 })
 

@@ -2,6 +2,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
+import { pluginDirectory, supplierPlugin } from './suppliers.ts'
 
 const maxSocketBytes = 103
 const localhost = '127.0.0.1'
@@ -172,7 +173,10 @@ export function privateConfig(listen: string, providers: Readonly<Record<string,
       enableTerminalAgentHooks: false,
     },
     features: { webUi: off, dictation: off, voiceMode: off },
-    pluginsEnabled: false,
+    // Only the runtime's own. Required, so the daemon never runs without it and an agent never falls back to the
+    // user's account because the plugin is missing.
+    pluginsEnabled: true,
+    plugins: { [supplierPlugin]: { source: 'directory', path: pluginDirectory, enabled: true, required: true } },
     agents: {
       providers: Object.fromEntries([...builtin.map(id => [id, off] as const), ...enabled]),
       resumeOnStartup: false,

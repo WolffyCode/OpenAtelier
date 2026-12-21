@@ -267,7 +267,7 @@ async function execute(options: Options, prefix: readonly number[]): Promise<Out
     assert.equal(accepted, run.answered.get(message) ?? 0, `every delivery the daemon answered is reported accepted: ${message} ${trace}`)
   }
   // A claim outlives the sends only for a message with an unknown outcome that no later acceptance settled.
-  const claims = (run.sessions as unknown as { claims: Map<string, { messageId: string }> }).claims
+  const claims = run.sessions['claims']
   for (const claim of claims.values()) {
     const outcomes = finished.filter(index => options.messages[index] === claim.messageId).map(index => results[index])
     const isStillUnknown = outcomes.lastIndexOf('unknown-result') > outcomes.lastIndexOf('accepted')

@@ -282,3 +282,17 @@ test('a stop marks the running turn, and stands when the mark cannot be kept', a
   await interactions.cancel(native, signal)
   assert.deepEqual(reported, [lost])
 })
+
+test('a Session is renamed, put away, brought back and marked read by the daemon, and a lost answer is an unknown outcome', async () => {
+  const { interactions, calls } = setup()
+  const { signal } = new AbortController()
+  for (const change of [{ kind: 'rename', title: 'New' }, { kind: 'archive' }, { kind: 'unarchive' }, { kind: 'mark-read' }] as const) {
+    await interactions.mutate(native, change, signal)
+  }
+  const sent = [calls.updateAgent, calls.archiveAgent, calls.unarchiveAgent, calls.clearAgentAttention].map(call => call.mock.calls)
+  assert.deepEqual(sent, [[['agent-1', { name: 'New' }]], [['agent-1']], [['agent-1']], [['agent-1']]])
+  calls.archiveAgent.mockRejectedValueOnce(new Error('socket closed'))
+  await assert.rejects(interactions.mutate(native, { kind: 'archive' }, signal), failsWith('unknown-result'))
+  const other = { ...native, instance: brandString<InstanceId>('installation-2') }
+  await assert.rejects(interactions.mutate(other, { kind: 'archive' }, signal), failsWith('not-found'))
+})

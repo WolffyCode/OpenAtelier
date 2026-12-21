@@ -10,12 +10,11 @@ import { PaseoAccount } from './account.ts'
 import { type PaseoAgent, providerKey } from './agent.ts'
 import { PaseoCatalog } from './catalog.ts'
 import type { PaseoClient } from './client.ts'
-import { ProviderFailure } from './failure.ts'
 import { PaseoInteractions } from './interactions.ts'
 import { PaseoSessions } from './sessions.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 
-export type { AccountLogin, PaseoAgent, PermissionRequest, QuestionAnswer } from './agent.ts'
+export type { AccountLogin, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer } from './agent.ts'
 
 /** Cordis plugin name, and the service agent modules register with. */
 export const name = 'oaPaseoAgents'
@@ -88,8 +87,7 @@ export function agentProvider(
     sessions: signal => sessions.follow(signal),
     ...(agent.inspectDirectory ? { inspectDirectory: agent.inspectDirectory.bind(agent) } : {}),
     create: (request, signal) => sessions.create(request, signal),
-    // Renaming, archiving and marking read are not wired yet, so no Session offers them.
-    mutate: () => Promise.reject(new ProviderFailure('unsupported', 'Sessions of this agent cannot be changed here yet')),
+    mutate: (native, change, signal) => interactions.mutate(native, change, signal),
   }
 }
 

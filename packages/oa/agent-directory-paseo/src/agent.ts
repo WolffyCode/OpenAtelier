@@ -1,7 +1,7 @@
 /** What the daemon does not know about one command-line agent. Everything else here works for all of them alike. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
-import type { AgentId, Login, Question } from '@openatelier/agent-contracts/public'
+import type { AgentId, Login, ModelEntry, Question, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AgentSnapshot } from './client.ts'
 
 /** What reading the account can find. */
@@ -12,6 +12,16 @@ export type PermissionRequest = AgentSnapshot['pendingPermissions'][number]
 
 /** A question and the user's answer to it: the labels chosen, then any text of the user's own. */
 export interface QuestionAnswer { readonly question: Question; readonly values: readonly string[] }
+
+/** Another connection of an agent, such as a relay with its own address, key and models. */
+export interface PaseoSupplier {
+  readonly id: SupplierId
+  readonly label: string
+  readonly models: readonly ModelEntry[]
+  readonly defaultModelId?: string
+  /** @returns What the agent's process needs to use it, read anew each time, or undefined while no key is stored. */
+  environment(): Promise<Readonly<Record<string, string>> | undefined>
+}
 
 /** One agent that runs in the private daemon. */
 export interface PaseoAgent {
@@ -25,6 +35,8 @@ export interface PaseoAgent {
   readonly defaultModeId: string
   /** Modes the daemon reports that are not offered here. */
   readonly hiddenModeIds: readonly string[]
+  /** Connections besides the agent's own account. */
+  readonly suppliers: readonly PaseoSupplier[]
   /** @returns The account state, from the daemon's diagnostic text. Anything unexpected is unknown, not signed out. */
   loginOf(diagnostic: string): AccountLogin
   /** @returns Why a call can only be refused although its detail is complete, such as input the detail leaves out. */

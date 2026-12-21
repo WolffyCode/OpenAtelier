@@ -5,13 +5,14 @@ import type {
   InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type { Capability, CreateInput, MessageId, PromptBlock, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
-import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import { type Lease, type Runtime, supplierMetadataKey } from '@openatelier/paseo-runtime'
 import type { PaseoAccount } from './account.ts'
-import { type PaseoAgent, providerKey } from './agent.ts'
-import { offeredModes, officialSupplier, selectableModels } from './catalog.ts'
+import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
+import { offeredModes } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, withLease } from './leases.ts'
+import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata that ties a daemon agent to the Session id reserved by the directory. */
@@ -70,11 +71,11 @@ type Attempt = 'not-sent' | 'answered' | 'unsettled'
 /** @param definition The agent this provider serves.
  * @param agent Daemon agent.
  * @param instance Installation that owns it.
- * @param canWrite False once the account is confirmed signed out, so the directory withdraws sending.
+ * @param isSignedIn False once the agent's own account is confirmed signed out, so the directory withdraws sending.
  * @returns The directory's native view, or undefined for agents this provider does not offer.
  */
 export function nativeSession(
-  definition: PaseoAgent, agent: AgentSnapshot, instance: InstanceId, canWrite: boolean,
+  definition: PaseoAgent, agent: AgentSnapshot, instance: InstanceId, isSignedIn: boolean,
 ): NativeSession | undefined {
   if (agent.provider !== definition.provider || agent.internal || agent.background) {
     return undefined
@@ -83,10 +84,19 @@ export function nativeSession(
   const isClosed = agent.status === 'closed'
   const needsInput = agent.pendingPermissions.length > 0
   const reachable = agent.providerUnavailable !== true
+  const supplierId = supplierIdOf(agent)
+  const isOfficial = supplierId === officialSupplier
+  const isRemoved = !isOfficial && !definition.suppliers.some(({ id }) => id === supplierId)
+  const canWrite = isOfficial ? isSignedIn : !isRemoved
   let recovery: SessionEntry['recovery'] = 'ready'
   if (isClosed) {
     recovery = agent.persistence ? 'requires-resume' : 'history-only'
   }
+  const archived = Boolean(agent.archivedAt)
+  const unread = agent.requiresAttention === true
+  // Writing needs an account, a reachable provider and a Session that can continue and was not put away.
+  const isWritable = canWrite && reachable && !archived && recovery !== 'history-only'
+  const managing: Capability[] = ['rename', archived ? 'unarchive' : 'archive', ...unread ? ['mark-read' as const] : []]
   return {
     native: { provider: providerKey(definition), instance, id: brandString<NativeId>(agent.id) },
     ...(typeof claimed === 'string' ? { claimedId: brandString<OaSessionId>(claimed) } : {}),
@@ -94,16 +104,16 @@ export function nativeSession(
     title: agent.title ?? '',
     cwd: agent.cwd,
     updatedAt: Date.parse(agent.updatedAt),
-    archived: Boolean(agent.archivedAt),
-    unread: agent.requiresAttention === true,
+    archived,
+    unread,
     reachable,
     status: needsInput ? 'needs-input' : statuses[agent.status],
-    supplierId: officialSupplier,
+    supplierId,
+    ...(isRemoved ? { problem: 'supplier-removed' } : {}),
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
     recovery,
-    // History stays readable. Writing needs an account, a reachable provider and a Session that can continue.
-    actions: canWrite && reachable && recovery !== 'history-only' ? [...reads, ...writes] : reads,
+    actions: [...reads, ...isWritable ? writes : [], ...managing],
   }
 }
 
@@ -196,20 +206,21 @@ export class PaseoSessions {
     return withLease(this.runtime, signal, async (guard) => {
       const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: input.cwd }))).take()
       const snapshot = entries.find(entry => entry.provider === provider)
-      const options = creationOptions(this.agent, snapshot, input)
-      await this.account.confirm(guard)
+      const { supplier, options } = creationOptions(this.agent, snapshot, input)
+      await this.admit(guard, supplier)
       const opened = (await guard.run(client => client.openProject(input.cwd))).take()
       if (!opened.workspace) {
         const code = opened.errorCode === 'directory_not_found' ? 'invalid' : 'offline'
         throw new ProviderFailure(code, opened.error ?? 'The daemon did not open the directory')
       }
       const workspaceId = opened.workspace.id
-      const { sent } = await this.account.permit(guard, client => client.createAgent({
+      const write = (client: Client) => client.createAgent({
         provider, cwd: input.cwd, workspaceId, ...options,
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`,
-        metadata: { [sessionMetadataKey]: proposedId },
-      }))
+        metadata: { [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}) },
+      })
+      const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
       try {
         return await sent
       } catch (error) {
@@ -274,7 +285,8 @@ export class PaseoSessions {
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
-      await this.account.confirm(guard)
+      const supplier = this.supplierOf(found.agent)
+      await this.admit(guard, supplier)
       const { status, pendingPermissions } = found.agent
       const isBusy = status === 'running' || status === 'initializing' || pendingPermissions.length > 0
       // Paseo would interrupt or queue a busy agent, and neither is a plain send. A retry of the message that
@@ -283,10 +295,11 @@ export class PaseoSessions {
         throw new ProviderFailure('busy', 'The agent is working on another turn')
       }
       const text = promptText(input.prompt)
-      const { sent } = await this.account.permit(guard, (client) => {
+      const write = (client: Client) => {
         progress.attempt = 'unsettled'
         return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: 'interrupt' })
-      })
+      }
+      const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
       // Once handed over, its outcome is recorded whatever happened meanwhile.
       try {
         await sent
@@ -314,6 +327,27 @@ export class PaseoSessions {
       }
       return outcome.value
     })
+  }
+
+  /** @param agent Daemon agent.
+   * @returns The connection its Session runs on, or undefined for the agent's own account.
+   * @throws When the connection is no longer configured.
+   */
+  private supplierOf(agent: AgentSnapshot): PaseoSupplier | undefined {
+    const id = supplierIdOf(agent)
+    const supplier = this.agent.suppliers.find(candidate => candidate.id === id)
+    if (!supplier && id !== officialSupplier) {
+      throw new ProviderFailure('unsupported', 'The connection of this Session was removed')
+    }
+    return supplier
+  }
+
+  /** The step before a write: the agent's own account is not signed out, or the other connection's key is in place.
+   * @param guard The writing request.
+   * @param supplier Connection of the Session, or undefined for the agent's own account.
+   */
+  private admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined): Promise<void> {
+    return supplier ? supply(guard, supplier) : this.account.confirm(guard)
   }
 
   /** The held message counts as delivered only once the agent's newest turn shows it. Only then is the agent claimed
@@ -473,7 +507,7 @@ export class PaseoSessions {
  * @param agent The agent asked for.
  * @param snapshot Its daemon entry for the directory.
  * @param input Requested options.
- * @returns Model and mode for the daemon.
+ * @returns Model and mode for the daemon, and the connection when it is not the agent's own account.
  */
 function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefined, input: CreateInput) {
   if (!snapshot?.enabled) {
@@ -482,20 +516,15 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
   if (snapshot.status !== 'ready') {
     throw new ProviderFailure('offline', 'The agent is not ready for this directory')
   }
-  const models = selectableModels(snapshot)
-  const modes = offeredModes(agent, snapshot)
-  const model = input.modelId ?? models.find(candidate => candidate.isDefault)?.id
+  const { supplier, modelId: model } = chosenModel(agent, snapshot, input)
   const modeId = input.modeId ?? agent.defaultModeId
-  const chosen = models.find(candidate => candidate.id === model)
-  const { strengthId } = input
-  const isOfferedStrength = strengthId === undefined || chosen?.thinkingOptions?.some(option => option.id === strengthId) === true
-  const isOfferedMode = modes.some(mode => mode.id === modeId)
-  if (!model || !chosen || !isOfferedMode || !isOfferedStrength) {
-    throw new ProviderFailure('invalid', 'No selected or default model and mode is offered for this directory')
+  if (!offeredModes(agent, snapshot).some(mode => mode.id === modeId)) {
+    throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
   }
   // Neither is offered in the catalog, so a request for one comes from a caller that did not read it.
   if (input.config?.length || input.directories?.length) {
     throw new ProviderFailure('unsupported', 'The agent takes no further options or directories')
   }
-  return { model, modeId, ...(strengthId === undefined ? {} : { thinkingOptionId: strengthId }) }
+  const { strengthId } = input
+  return { supplier, options: { model, modeId, ...(strengthId === undefined ? {} : { thinkingOptionId: strengthId }) } }
 }

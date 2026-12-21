@@ -9,6 +9,8 @@ import { Instance, type Connection, type Deployment } from './instance.ts'
 import { serverResources } from './resources.ts'
 import { IdentityConflict, type PaseoInstallation, type Owner } from './storage.ts'
 
+export { supplierMetadataKey, supplierPlugin, supplyMethod } from './suppliers.ts'
+
 const stopBudgetMs = 6_000
 const healthEvent = 'health'
 const shutdownReserveMs = 2000

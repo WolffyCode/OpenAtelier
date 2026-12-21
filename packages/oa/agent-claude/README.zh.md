@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `claude-code`，并在 Paseo 运行时里启用 `claude` 提供方。运行时给 Claude Code 单独设了 `CLAUDE_CONFIG_DIR` 时，把同一个目录写进 `configDirectory`。去掉模块后，已有的 Claude Code 会话仍列在那里，并写明为什么用不了。
+在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `claude-code`，并在 Paseo 运行时里启用 `claude` 提供方。运行时给 Claude Code 单独设了 `CLAUDE_CONFIG_DIR` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Anthropic 接口的端点：标识、名称、地址、模型，以及密钥在凭据库里的名字。配置里从不写密钥本身。去掉模块后，已有的 Claude Code 会话仍列在那里，并写明为什么用不了。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

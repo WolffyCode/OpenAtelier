@@ -18,7 +18,7 @@ type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation'
  * questions and answers have the public shape already.
  */
 export const scripted: PaseoAgent = {
-  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', hiddenModeIds: ['plan'],
+  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', hiddenModeIds: ['plan'], suppliers: [],
   loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'required' ? diagnostic : 'unknown'),
   unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
@@ -192,6 +192,11 @@ export function fakePaseo() {
       return {}
     }),
     cancelAgent: vi.fn(async (_agentId: string) => {}),
+    invokePluginRpc: vi.fn(async (_pluginId: string, _method: string, _input: unknown): Promise<unknown> => ({})),
+    updateAgent: vi.fn(async (_agentId: string, _updates: { name: string }) => {}),
+    archiveAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
+    unarchiveAgent: vi.fn(async (_agentId: string) => {}),
+    clearAgentAttention: vi.fn(async (_agentId: string) => {}),
     setAgentMetadata: vi.fn(async (agentId: string, patch: Record<string, true>) => {
       const agent = state.agents.find(candidate => candidate.id === agentId)
       if (agent) agent.metadata = { ...agent.metadata, ...patch }

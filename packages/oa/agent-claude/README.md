@@ -21,7 +21,7 @@ This module adds Claude Code to the Host's agents. It describes Claude Code to `
 
 ## Use this package
 
-Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` among the directory's agents, and enable the `claude` provider in the Paseo runtime. Set `configDirectory` when the runtime gives Claude Code its own `CLAUDE_CONFIG_DIR`. Without the module, existing Claude Code Sessions stay listed with the reason they cannot be used.
+Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` among the directory's agents, and enable the `claude` provider in the Paseo runtime. Set `configDirectory` when the runtime gives Claude Code its own `CLAUDE_CONFIG_DIR`. List other endpoints that speak Anthropic's API under `suppliers`: an id, a name, the address, the models and the name of the key in the credential store. The key itself is never in the configuration. Without the module, existing Claude Code Sessions stay listed with the reason they cannot be used.
 
 ## Understand the implementation
 

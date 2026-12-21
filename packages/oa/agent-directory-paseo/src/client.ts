@@ -106,5 +106,10 @@ export interface PaseoClient {
   sendAgentMessage(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: 'interrupt' }): Promise<unknown>
   respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
   cancelAgent(agentId: string): Promise<void>
+  invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>
+  updateAgent(agentId: string, updates: { name: string }): Promise<void>
+  archiveAgent(agentId: string): Promise<unknown>
+  unarchiveAgent(agentId: string): Promise<void>
+  clearAgentAttention(agentId: string): Promise<void>
   setAgentMetadata(agentId: string, patch: Record<string, true>): Promise<unknown>
 }

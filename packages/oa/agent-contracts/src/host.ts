@@ -29,6 +29,8 @@ export interface NativeRef {
 
 /** A provider may claim an existing OpenAtelier id for a known Session. */
 export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origin' | 'problem'> & {
+  /** The one problem only the provider can see. */
+  readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>
   readonly native: NativeRef
   readonly claimedId?: OaSessionId
 }

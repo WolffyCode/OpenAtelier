@@ -51,20 +51,24 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   assert.deepEqual(nativeSession(scripted, agent, instance, true), {
     native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
-    status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'earlier', 'search', 'send', 'cancel', 'respond'],
+    status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'earlier', 'search', 'rename', 'unarchive', 'mark-read'],
   })
   const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
 })
 
+const reads = ['follow', 'earlier', 'search']
+const writes = ['send', 'cancel', 'respond']
+const manages = ['rename', 'archive']
+
 const states = [
-  [{ status: 'initializing' }, 'running', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
-  [{ status: 'running' }, 'running', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
-  [{ status: 'error' }, 'error', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
-  [{ pendingPermissions: [{ id: 'p', provider: scripted.provider, name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
-  [{ status: 'closed', persistence: { provider: scripted.provider, sessionId: 's' } }, 'closed', 'requires-resume', ['follow', 'earlier', 'search', 'send', 'cancel', 'respond']],
-  [{ status: 'closed' }, 'closed', 'history-only', ['follow', 'earlier', 'search']],
-  [{ providerUnavailable: true }, 'idle', 'ready', ['follow', 'earlier', 'search']],
+  [{ status: 'initializing' }, 'running', 'ready', [...reads, ...writes, ...manages]],
+  [{ status: 'running' }, 'running', 'ready', [...reads, ...writes, ...manages]],
+  [{ status: 'error' }, 'error', 'ready', [...reads, ...writes, ...manages]],
+  [{ pendingPermissions: [{ id: 'p', provider: scripted.provider, name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', [...reads, ...writes, ...manages]],
+  [{ status: 'closed', persistence: { provider: scripted.provider, sessionId: 's' } }, 'closed', 'requires-resume', [...reads, ...writes, ...manages]],
+  [{ status: 'closed' }, 'closed', 'history-only', [...reads, ...manages]],
+  [{ providerUnavailable: true }, 'idle', 'ready', [...reads, ...manages]],
 ] as const
 for (const [patch, status, recovery, actions] of states) {
   test(`${JSON.stringify(patch)} maps to ${status}, ${recovery}`, () => {
@@ -458,16 +462,16 @@ test('the view withdraws sending when the account is found signed out, and resto
   state.diagnostic = signedOut
   const stream = sessions.follow(signal)
   const baseline = await next(stream)
-  assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, ['follow', 'earlier', 'search', 'send', 'cancel', 'respond'])
+  assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, [...reads, ...writes, ...manages])
   const lease = await acquire(signal)
   await account.login(new Guard(lease, signal))
   const withdrawn = await next(stream)
-  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, ['follow', 'earlier', 'search'])
+  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, [...reads, ...manages])
   state.diagnostic = 'authenticated'
   forgetAccount(account)
   await account.login(new Guard(lease, signal))
   const restored = await next(stream)
-  assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, ['follow', 'earlier', 'search', 'send', 'cancel', 'respond'])
+  assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, [...reads, ...writes, ...manages])
   lease.release()
 })
 
@@ -587,7 +591,7 @@ test('a lookup answered after its connection was lost reports offline, not what 
 })
 
 test('a delivery the daemon answered stays accepted and frees the agent even when the connection drops right after; a lost answer keeps it held', async () => {
-  const claimsOf = (sessions: PaseoSessions) => (sessions as unknown as { claims: Map<string, unknown> }).claims
+  const claimsOf = (sessions: PaseoSessions) => sessions['claims']
   for (const answer of ['answered', 'dropped'] as const) {
     const { sessions, state, calls, leases } = setup()
     state.agents = [agentSnapshot()]
@@ -632,7 +636,7 @@ test('a send refused before delivery has sent nothing: every refusal code comes 
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const third = brandString<MessageId>('message-3')
-const listenersOf = (account: PaseoAccount) => (account as unknown as { listeners: Set<unknown> }).listeners
+const listenersOf = (account: PaseoAccount) => account['listeners']
 
 test('while a new message checks the history for the held one, even its own retry is refused', async () => {
   const { sessions, state, calls } = setup()
