@@ -30,7 +30,7 @@ import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { scopesOf } from './directory/history.ts'
 import { canGoOnFrom, Continuations } from './directory/origins.ts'
-import { askTrust, inConversation } from './directory/trust.ts'
+import { UNTRUSTED } from './directory/trust.ts'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
 import type { NoticeInjected } from './notice/NoticeRow.tsx'
@@ -169,9 +169,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       const picked = named === '' && canPick.getSnapshot() ? await scope.uiWorkspace.pickDirectory() : named
       if (picked === null) return
       if (picked === '') throw said('directory.needsPath')
-      const subject = { query: { hostId, agentId: entry.agentId, cwd: picked }, agent: nameOf(entry.agentId) }
-      if (!await askTrust(scope, subject, inConversation(scope, session, translate), translate)) throw said('directory.refused')
-      const result = await sessions.trust.retry(session, () => scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked))
+      const adding = () => scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
+      const result = await sessions.trust.retry(session, adding, picked)
+      const failure: string | undefined = result.ok ? undefined : result.error.code
+      if (failure === UNTRUSTED) throw said('directory.refused')
       if (!result.ok) throw explained(result.error, translate)
       const binding = scope.sessions.binding(session)
       if (binding !== undefined) scope.conversation.input.for(binding.ctx).notify('info', translate('directory.added', { path: picked }))

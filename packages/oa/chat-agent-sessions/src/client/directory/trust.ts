@@ -122,16 +122,34 @@ export class SessionTrust {
   }
 
   /**
-   * Make a call that may start the agent, once more after the user agreed to what its directory brings.
+   * Make a call that may start the agent, once more after the user agreed to what its directories bring.
    * @param session - the conversation it is for.
    * @param call - the call, which changes nothing where it is refused for that.
+   * @param added - a directory the call adds to the conversation. It is asked about first, since it is the one the user
+   * just named; the conversation's own is asked about too, where it brings more than was trusted.
    * @returns what it gave; the refusal when the user did not agree.
    */
-  async retry<T>(session: SessionId, call: () => Promise<RemoteResult<T>>): Promise<RemoteResult<T>> {
+  async retry<T>(session: SessionId, call: () => Promise<RemoteResult<T>>, added?: string): Promise<RemoteResult<T>> {
     const first = await call()
     const code: string | undefined = first.ok ? undefined : first.error.code
-    if (code !== UNTRUSTED || !await this.ask(session)) return first
+    if (code !== UNTRUSTED) return first
+    const isAddedTrusted = added === undefined || await this.askAbout(session, added)
+    if (!isAddedTrusted || !await this.ask(session)) return first
     return call()
+  }
+
+  /**
+   * Have the user decide in the conversation on another directory it is to work in.
+   * @param session - the conversation.
+   * @param directory - the directory.
+   * @returns whether it is trusted now; rejects with a failure in the user's words.
+   */
+  private askAbout(session: SessionId, directory: string): Promise<boolean> {
+    const entry = this.entryOf(session)
+    if (entry === undefined) return Promise.resolve(false)
+    const { ref: { hostId }, agentId } = entry
+    const subject = { query: { hostId, agentId, cwd: directory }, agent: this.nameOf(agentId) }
+    return askTrust(this.ctx, subject, inConversation(this.ctx, session, this.translate), this.translate)
   }
 }
 
