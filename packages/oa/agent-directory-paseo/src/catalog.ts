@@ -31,7 +31,7 @@ interface View {
   readonly watch: SnapshotWatch
 }
 
-const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'earlier', 'search']
+const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search']
 const usable: readonly Capability[] = ['create', ...sendOnly]
 const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',

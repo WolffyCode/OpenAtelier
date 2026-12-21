@@ -111,6 +111,23 @@ function checkDesktopHost(problems: Problems, actual: Importer, original: Import
   expectEqual(problems, { ...actual, dependencies }, original, 'Importer drift in ' + desktopHost)
 }
 
+const localHost = 'packages/oa/hosts'
+
+/** The local Host's identity names its host to the 0311 plugins, so it takes their types and moves `dsh-brand` to run time. */
+function checkLocalHost(problems: Problems, actual: Importer, original: Importer): void {
+  const brand = '@deepseek-ai/dsh-brand'
+  const { [brand]: movedBrand, ...developed } = original['devDependencies'] ?? {}
+  const added = Object.fromEntries(['agent-contracts', 'agent-directory'].map(name => [
+    '@openatelier/' + name, { specifier: 'workspace:*', version: 'link:../' + name },
+  ]))
+  const expected = {
+    ...original,
+    dependencies: { ...original['dependencies'], [brand]: movedBrand },
+    devDependencies: { ...developed, ...added },
+  }
+  expectEqual(problems, actual, expected, 'Importer drift in ' + localHost)
+}
+
 function checkImporters(problems: Problems, base: Lock, candidate: Lock): void {
   for (const [path, original] of Object.entries(base.importers)) {
     const actual = candidate.importers[path]
@@ -124,6 +141,10 @@ function checkImporters(problems: Problems, base: Lock, candidate: Lock): void {
     }
     if (path === desktopHost) {
       checkDesktopHost(problems, actual, original)
+      continue
+    }
+    if (path === localHost) {
+      checkLocalHost(problems, actual, original)
       continue
     }
     if (path !== contracts) {

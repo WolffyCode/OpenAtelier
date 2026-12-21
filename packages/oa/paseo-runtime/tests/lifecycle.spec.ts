@@ -95,7 +95,7 @@ test('retry launch once after a bind race', async (context) => {
 })
 
 test('disconnect aborts old leases and reconnects without a second supervisor', async (context) => {
-  const { runtime, listeners, starts, targets, unsubscribe } = fixture(context)
+  const { runtime, listeners, starts, stopLater, targets, unsubscribe } = fixture(context)
   const first = await runtime.acquire(signal)
   listeners[0]!({ status: 'disconnected' })
   assert.ok(first.lost.aborted)
@@ -108,12 +108,14 @@ test('disconnect aborts old leases and reconnects without a second supervisor', 
   assert.equal(next.lost.aborted, false)
   assert.equal(await runtime.inspect(signal), 'active')
   assert.deepEqual(await runtime.stop('quit', deadline(), signal), pending('refresh'))
+  // Nothing was seen to finish, so the whole protection still lies ahead.
+  assert.equal(stopLater.mock.calls[0]?.[2], 65_000)
 })
 
 for (const elapsed of [60_000, 64_000, 65_000]) {
   test(`overlaps protect the last completion until ${elapsed}`, async (context) => {
     vi.useFakeTimers()
-    const { runtime, stops, record } = fixture(context)
+    const { runtime, stops, record, stopLater, env } = fixture(context)
     const lease = await runtime.acquire(signal)
     runtime.recordProbe('A', lease.generation, 'start')
     runtime.recordProbe('B', lease.generation, 'start')
@@ -128,7 +130,9 @@ for (const elapsed of [60_000, 64_000, 65_000]) {
       assert.deepEqual(result, pending('refresh'))
       assert.deepEqual(stops, [])
       assert.equal((readJson(record) as Journal).owner.stage, 'pending')
+      assert.deepEqual(stopLater.mock.calls, [[env.PASEO_HOME, record, 65_000 - elapsed]])
     } else {
+      assert.equal(stopLater.mock.calls.length, 0)
       assert.deepEqual(result, stopped)
       assert.deepEqual(stops, [6000])
     }
@@ -291,4 +295,13 @@ test('the private configuration, with and without provider settings, is what the
     assert.equal(parsed.success, true)
     assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, enabled: true })
   }
+})
+
+test('a turn that would be lost counts as active work, watched or not', async (context) => {
+  const { runtime, state } = fixture(context)
+  assert.equal(await runtime.inspect(signal), 'idle')
+  ;(await runtime.acquire(signal)).release()
+  assert.equal(await runtime.inspect(signal), 'idle')
+  state.working = [{}]
+  assert.equal(await runtime.inspect(signal), 'active')
 })

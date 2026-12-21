@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostId } from '@openatelier/agent-contracts/public'
 import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace'
 import { apply, type Runtime } from '../src/index.ts'
 import { fixture } from './fixture.ts'
 
 vi.mock('../src/resources.ts', () => ({ serverResources: () => ({ supervisor: 'fixture', version: '0.22.2' }) }))
+
+const oaHostSource = { local: () => ({ id: brandString<HostId>('host-1'), name: 'local', isLocal: true, online: true }) }
 
 test('the runtime registers before publication and unregisters after disposal', async (context) => {
   const { config, stops, starts, close } = fixture(context)
@@ -15,6 +19,7 @@ test('the runtime registers before publication and unregisters after disposal', 
   const register = vi.fn((..._args: unknown[]) => dispose)
   const services: Runtime<unknown>[] = []
   const host: Parameters<typeof apply>[0] = {
+    oaHostSource,
     workspaceRegistry: { activities: { register } },
     provide(key, runtime) {
       assert.equal(key, 'oaPaseoRuntime')
@@ -73,6 +78,7 @@ test('a runtime removed while its thaw failed keeps updates blocked until its di
   const effects: Array<() => void | Promise<void>> = []
   const services: Runtime<unknown>[] = []
   const host: Parameters<typeof apply>[0] = {
+    oaHostSource,
     workspaceRegistry: { activities: registry },
     provide(_key, runtime) { services.push(runtime) },
     effect(setup) { effects.push(setup()) },

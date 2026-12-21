@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
-import type { CreateInput, MessageId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
+import type { CreateInput, MessageId, OperationId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import { nativeKey, type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import { failure, providerFailure, uncertain, type Report } from './failures.ts'
@@ -246,6 +246,19 @@ export class Operations implements ActivitySource {
         throw providerFailure(error, binding.native.provider, 'send', this.report, signal)
       }
     }))
+  }
+
+  /** @returns The record of a message, whatever became of it. */
+  sent(id: OaSessionId, operationId: OperationId): Snapshot['sends'][number] | undefined {
+    return this.store.state.sends.find(send => send.id === id && send.operationId === operationId)
+  }
+
+  /** The message is known not to have arrived, so other messages may go out. One confirmed meanwhile stays. */
+  async forget(id: OaSessionId, message: MessageId): Promise<void> {
+    await this.store.update((state) => {
+      const index = state.sends.findIndex(send => send.id === id && send.messageId === message && send.status === 'unknown')
+      if (index >= 0) state.sends.splice(index, 1)
+    })
   }
 
   async confirm(id: OaSessionId, message: MessageId, status: SendReceipt['status']): Promise<SendReceipt['status']> {

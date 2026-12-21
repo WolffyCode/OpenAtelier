@@ -100,6 +100,32 @@
 - insert:
     - id: oa-hosts
       name: '@openatelier/hosts'
+    # 命令行 agent：公共后端按这份清单列出各家，顺序就是显示顺序。没有兼容层登记的显示“还没接”。
+    - id: oa-agent-directory
+      name: '@openatelier/agent-directory'
+      config:
+        agents:
+          - id: builtin:deepseek
+            label: DeepSeek
+            icon: bot
+          - id: claude-code
+            label: Claude
+            icon: claude
+          - id: codex
+            label: Codex
+            icon: codex
+    - id: oa-agent-directory-builtin
+      name: '@openatelier/agent-directory-builtin'
+    # 私有守护进程，第一次有人要用时才启动。
+    - id: oa-paseo-runtime
+      name: '@openatelier/paseo-runtime'
+      config:
+        providers:
+          claude: {}
+    - id: oa-agent-directory-paseo
+      name: '@openatelier/agent-directory-paseo'
+    - id: oa-agent-claude
+      name: '@openatelier/agent-claude'
     - id: oa-shell
       name: '@openatelier/shell'
     - id: oa-canvas

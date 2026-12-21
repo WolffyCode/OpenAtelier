@@ -23,6 +23,8 @@ interface RuntimeFixture {
     release: boolean
     connected: Promise<void>
     existing: boolean
+    /** Agents in the middle of a turn. */
+    working: object[]
   }
   env: ReturnType<typeof isolation>['env']
   listeners: Parameters<Connection['subscribeConnectionStatus']>[0][]
@@ -30,6 +32,7 @@ interface RuntimeFixture {
   /** Sockets the clients were opened on, in order. */
   targets: string[]
   report: Mock
+  stopLater: Mock
   unsubscribe: Mock
   configFile: string
   record: string
@@ -68,7 +71,7 @@ export function fixture(context: TestContext): RuntimeFixture {
   }
   const state = {
     lock: null as DaemonInstance | null, serverId: 'fixture',
-    fail: 0, release: true, connected: Promise.resolve(), existing: false,
+    fail: 0, release: true, connected: Promise.resolve(), existing: false, working: [],
   }
   const lockFile = join(env.PASEO_HOME, 'paseo.pid')
   const socket = join(env.PASEO_HOME, 'daemon.sock')
@@ -106,8 +109,9 @@ export function fixture(context: TestContext): RuntimeFixture {
   const report = vi.fn()
   const close = vi.fn(async () => {})
   const unsubscribe = vi.fn()
+  const stopLater = vi.fn()
   const config: Deployment<Connection> = {
-    providers: { claude: {} },
+    providers: { claude: {} }, stopLater,
     root: env.OA_DATA_ROOT, channel, installationId, environment: env, command: process.execPath,
     executable: 'node', server: { version, supervisor: join(root, 'fixture.mjs') },
     report, retries: 1, retryDelayMs: 1, timeoutMs: 5000,
@@ -164,6 +168,7 @@ export function fixture(context: TestContext): RuntimeFixture {
           await state.connected
         },
         close,
+        fetchAgents: async () => ({ entries: state.working }),
         getLastServerInfoMessage: () => ({ serverId: state.serverId, version }),
         subscribeConnectionStatus(listener) {
           listeners.push(listener)
@@ -173,7 +178,7 @@ export function fixture(context: TestContext): RuntimeFixture {
     },
   }
   const runtime = new PaseoRuntime(config)
-  return { runtime, config, starts, stops, state, env, listeners, close, targets, report, unsubscribe, configFile, record, lock,
+  return { runtime, config, starts, stops, state, env, listeners, close, targets, report, stopLater, unsubscribe, configFile, record, lock,
     lockFile, socket, channel: ownerChannel, terminal, cleanups, leftovers, retire }
 }
 

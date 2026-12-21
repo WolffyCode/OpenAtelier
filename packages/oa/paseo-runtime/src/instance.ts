@@ -14,6 +14,7 @@ type Lock = Official.DaemonInstance
 /** A structural client lets lifecycle tests disconnect without running a server. */
 export interface Connection extends Pick<Client, 'connect' | 'close' | 'subscribeConnectionStatus'> {
   getLastServerInfoMessage(): { serverId: string; version?: string | null } | null
+  fetchAgents(query: { filter: { statuses: ('initializing' | 'running')[] }; page: { limit: number } }): Promise<{ readonly entries: readonly unknown[] }>
 }
 
 /** Deployment inputs. The shell supplies its verified executable and installation identity. */
@@ -25,6 +26,8 @@ export interface Deployment<C extends Connection> extends PaseoInstallation {
   command: string
   executable: 'node' | 'electron'
   environment: NodeJS.ProcessEnv
+  /** Starts a process that stops the daemon after the wait, unless a Host takes it over first. */
+  stopLater(home: string, journal: string, waitMs: number): void
   timeoutMs: number
   retries: number
   retryDelayMs: number

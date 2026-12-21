@@ -105,7 +105,7 @@ function world(options: Options) {
       fetchAgentTimeline: () => gate('turn', () => turnPage(
         daemon.turn === undefined ? [] : [{ item: { type: 'user_message', text: daemon.turn, messageId: daemon.turn } }],
       )),
-      getProviderDiagnostic: () => gate('diagnostic', () => ({ diagnostic: options.logins[owner - 1] })),
+      getProviderDiagnostic: () => gate('diagnostic', () => ({ diagnostic: options.logins[owner - 1] ?? '' })),
       sendAgentMessage: (_agentId, _text, { messageId }) => gate('send', () => ({}), () => { deliver(messageId) }, () => {
         answered.set(messageId, (answered.get(messageId) ?? 0) + 1)
       }),

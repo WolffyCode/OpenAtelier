@@ -1,18 +1,23 @@
 /** Host-side lease ownership and desktop shutdown participation. */
+import { spawn } from 'node:child_process'
 import { EventEmitter, on } from 'node:events'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { createHostClient } from '@getpaseo/client/node'
 import type { ActivityRegistry, ActivitySource, Activity, ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace'
-import type { Health } from '@openatelier/agent-contracts/host'
+import type { Health, HostSource } from '@openatelier/agent-contracts/host'
 import { ProbeWindow, protectionMs } from './activity.ts'
+import { supervisorEnvironment } from './environment.ts'
 import { Instance, type Connection, type Deployment } from './instance.ts'
-import { serverResources } from './resources.ts'
+import { ownDeployment, serverResources } from './resources.ts'
 import { IdentityConflict, type PaseoInstallation, type Owner } from './storage.ts'
 
 export { supplierMetadataKey, supplierPlugin, supplyMethod } from './suppliers.ts'
 
 const stopBudgetMs = 6_000
 const healthEvent = 'health'
+/** An agent in one of these states would lose its turn, including one that waits for the user's answer. */
+const workingStatuses: ('initializing' | 'running')[] = ['initializing', 'running']
 const shutdownReserveMs = 2000
 /** Lifecycle owner named to the activity registry, which must confirm the runtime's destruction. */
 const owner = 'oa-paseo-runtime'
@@ -22,18 +27,18 @@ const defaultDelayMs = 250
 
 /** Desktop Host runtime service. */
 export const name = 'oaPaseoRuntime'
-/** The workspace owns shutdown order. */
-export const inject = ['workspaceRegistry']
+/** The workspace owns shutdown order; the local Host's identity names the installation. */
+export const inject = ['workspaceRegistry', 'oaHostSource']
 
 type OfficialClient = ReturnType<typeof createHostClient>
 
-/** The desktop identity and deployment root are supplied by the installation. */
-export interface Config extends PaseoInstallation {
+/** Everything about the installation comes from the running Host unless it is given here. */
+export interface Config extends Partial<PaseoInstallation> {
   /**
    * Absolute directory of the running installation. The pinned `@getpaseo/server` package must resolve inside it,
-   * so a workspace or machine-wide Paseo is never launched.
+   * so a workspace or machine-wide Paseo is never launched. Defaults to the installation this package belongs to.
    */
-  deploymentRoot: string
+  deploymentRoot?: string
   /** Milliseconds allowed for each launch, credential read and handshake attempt. Defaults to 15000. */
   timeoutMs?: number
   /** Further connection attempts after a failure. Identity conflicts are never retried. Defaults to 2. */
@@ -43,6 +48,7 @@ export interface Config extends PaseoInstallation {
 }
 
 interface Host {
+  oaHostSource: HostSource
   workspaceRegistry: { activities: ActivityRegistry }
   provide(key: typeof name, service: Runtime<OfficialClient>): void
   effect(register: () => () => void | Promise<void>): void
@@ -53,12 +59,14 @@ interface Host {
  * @param config Private deployment settings.
  */
 export async function apply(ctx: Host, config: Config): Promise<void> {
-  const server = serverResources(config.deploymentRoot)
+  const server = serverResources(config.deploymentRoot ?? ownDeployment())
+  const { OA_DATA_ROOT: root = '', OA_CHANNEL: channel = '' } = process.env
   const control = await import('@getpaseo/server/daemon-control')
   const { createHostClient } = await import('@getpaseo/client/node')
+  const executable = process.versions.electron ? 'electron' : 'node'
   const runtime = new PaseoRuntime({
-    ...config, control, client: createHostClient, server,
-    command: process.execPath, executable: process.versions.electron ? 'electron' : 'node',
+    root, channel, installationId: ctx.oaHostSource.local().id, ...config, control, client: createHostClient, server,
+    command: process.execPath, executable, stopLater: stopLater(executable),
     environment: process.env, timeoutMs: config.timeoutMs ?? defaultTimeoutMs,
     retries: config.retries ?? defaultRetries, retryDelayMs: config.retryDelayMs ?? defaultDelayMs,
     // Background cleanup has no caller to reject. The journal preserves work for the next launch.
@@ -84,6 +92,18 @@ export async function apply(ctx: Host, config: Config): Promise<void> {
     }
   })
   ctx.provide(name, runtime)
+}
+
+/** @param executable Kind of executable the Host runs on.
+ * @returns Starts `scripts/stop-later.mjs` so that it outlives the Host.
+ */
+function stopLater(executable: 'node' | 'electron'): Deployment<Connection>['stopLater'] {
+  return (home, journal, waitMs) => {
+    const script = join(import.meta.dirname, '..', 'scripts', 'stop-later.mjs')
+    spawn(process.execPath, [script, home, journal, String(Math.ceil(waitMs))], {
+      detached: true, stdio: 'ignore', env: supervisorEnvironment(process.env, home, executable),
+    }).unref()
+  }
 }
 
 /** A client is valid only until release or generation loss. */
@@ -308,18 +328,20 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     }
   }
 
-  inspect(signal: AbortSignal): Promise<Activity> {
-    // The executor turns an abort or an unreadable journal into a rejection.
-    return new Promise((resolve) => {
-      signal.throwIfAborted()
-      if (this.current) {
-        resolve(this.current.probes.remaining ? 'active' : 'idle')
-        return
-      }
+  async inspect(signal: AbortSignal): Promise<Activity> {
+    signal.throwIfAborted()
+    const { current } = this
+    if (!current) {
       const stage = this.instance.storage.owner()?.stage
       const idle = this.health.state === 'idle' && (!stage || stage === 'stopped')
-      resolve(idle ? 'idle' : 'unknown')
-    })
+      return idle ? 'idle' : 'unknown'
+    }
+    if (current.probes.remaining) {
+      return 'active'
+    }
+    // An agent keeps working whether or not anyone watches its Session, so the daemon itself is asked.
+    const working = await until(current.client.fetchAgents({ filter: { statuses: workingStatuses }, page: { limit: 1 } }), signal)
+    return working.entries.length > 0 ? 'active' : 'idle'
   }
 
   async freeze(signal: AbortSignal) {
@@ -362,6 +384,8 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       this.publish({ state: 'stopping' })
       this.detach(session)
       if (session.probes.remaining) {
+        // Without a known end the discovery started now at the latest.
+        this.config.stopLater(storage.home, storage.record, Math.min(session.probes.remaining, protectionMs))
         return this.pending('refresh')
       }
     }

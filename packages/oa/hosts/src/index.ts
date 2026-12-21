@@ -6,6 +6,9 @@ import { isAbsolute, join } from 'node:path'
 import { Service, type Context } from '@deepseek-ai/cordis'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { HarnessError } from '@deepseek-ai/dsh-error'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostId } from '@openatelier/agent-contracts/public'
+import type {} from '@openatelier/agent-directory'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { OA_HOST_ROOT_INVALID } from './error-codes.ts'
 
@@ -73,7 +76,9 @@ export default class LocalHostIdentity extends TypertRemoteService {
   }
 
   protected async [Service.init](): Promise<void> {
-    await this.identity
+    const { id, name } = await this.identity
+    const entry = { id: brandString<HostId>(id), name, isLocal: true, online: true }
+    this.ctx.provide('oaHostSource', { local: () => entry })
   }
 
   /**

@@ -89,7 +89,7 @@ test('a ready, signed-in agent offers selectable models and modes but never plan
     }],
     modes: [{ id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
     defaults: { supplierId: 'official', modeId: 'default' }, inputs: nothing,
-    capabilities: ['create', 'send', 'follow', 'cancel', 'respond', 'earlier', 'search'],
+    capabilities: ['create', 'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search'],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])
   assert.deepEqual(calls.inspectProviderInstallation.mock.calls, [['scripted', { refresh: true }]])
@@ -144,7 +144,7 @@ for (const login of ['authenticated', 'required', 'unknown'] as const) {
     await next(stream)
     const entry = entryOf(await next(stream))
     assert.equal(entry.login, login)
-    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', 'send', 'follow', 'cancel', 'respond', 'earlier', 'search'])
+    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', 'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search'])
   })
 }
 
@@ -500,7 +500,7 @@ test('a snapshot without models, modes or a default offers none', async () => {
     state.entries = [providerSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
   })
   const entry = await until(stream, candidate => candidate.login === 'authenticated')
-  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send', 'follow', 'cancel', 'respond', 'earlier', 'search']])
+  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search']])
 })
 
 test('a listener that cannot be added releases the lease and leaves nothing behind', async () => {

@@ -1,6 +1,6 @@
 /** Files required by the managed server, relative to its published package. */
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
-import { isAbsolute, join, sep } from 'node:path'
+import { isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseObject } from './json.ts'
 
@@ -22,6 +22,19 @@ function checkFile(path: string): void {
   if (realpathSync(path) !== path || !lstatSync(path).isFile()) {
     throw /* plain-error: A broken deployment fails loud at load. */ new Error('Expected a regular file inside the server package')
   }
+}
+
+/** The installation this package was loaded from, so a Paseo found anywhere above it is never launched.
+ * @param directory Real directory of this package.
+ * @returns The directory that holds the `node_modules` with this package, or the repository when it runs from source.
+ */
+export function ownDeployment(directory: string = realpathSync(import.meta.dirname)): string {
+  const packages = directory.lastIndexOf(`${sep}node_modules${sep}`)
+  if (packages >= 0) {
+    return directory.slice(0, packages)
+  }
+  // packages/oa/paseo-runtime/<src or lib>
+  return resolve(directory, '../../../..')
 }
 
 /** Locate the supervisor from the public daemon-control module before loading it.

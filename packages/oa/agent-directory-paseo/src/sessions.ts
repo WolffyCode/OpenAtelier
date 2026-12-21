@@ -4,14 +4,14 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
-import type { Capability, CreateInput, MessageId, PromptBlock, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { Capability, CreateInput, MessageId, PromptBlock, Reconciled, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
 import { type Lease, type Runtime, supplierMetadataKey } from '@openatelier/paseo-runtime'
 import type { PaseoAccount } from './account.ts'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { offeredModes } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
-import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, withLease } from './leases.ts'
+import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -39,7 +39,7 @@ const pageSize = 200
 const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
 /** History stays readable in every state of a Session. */
 const reads: readonly Capability[] = ['follow', 'earlier', 'search']
-const writes: readonly Capability[] = ['send', 'cancel', 'respond']
+const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile']
 const statuses: Record<AgentSnapshot['status'], SessionEntry['status']> = {
   initializing: 'running', idle: 'idle', running: 'running', error: 'error', closed: 'closed',
 }
@@ -327,6 +327,27 @@ export class PaseoSessions {
       }
       return outcome.value
     })
+  }
+
+  /** The history shows a message that arrived. That it is missing only proves the opposite when this provider holds no
+   * delivery of it: then the Host was started anew, and with it the daemon the message was on its way to.
+   * @param native Agent the message went to.
+   * @param messageId Its delivery key.
+   * @param signal Caller cancellation.
+   * @returns What became of it.
+   */
+  async reconcile(native: NativeRef, messageId: MessageId, signal: AbortSignal): Promise<Reconciled> {
+    const foreign = foreignAgent(native, this.agent, this.instance)
+    if (foreign) {
+      throw foreign
+    }
+    return withLease(this.runtime, signal, async (guard) => {
+      const isStarted = (await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()
+      if (isStarted) {
+        return 'accepted'
+      }
+      return this.claims.get(native.id)?.messageId === messageId ? 'unknown' : 'not-delivered'
+    }, ({ outcome }) => valueOf(outcome))
   }
 
   /** @param agent Daemon agent.

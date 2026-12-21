@@ -1,5 +1,6 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentId, MessageId, OperationId, RequestId, TaskId } from '@openatelier/agent-contracts/public'
+import type { SessionChannel } from '@openatelier/agent-contracts/host'
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
@@ -103,6 +104,35 @@ it('names the message whose delivery is unknown until it is settled', async () =
   await chat.send(ref, prompt, live)
   expect(await index.list(query, live)).toMatchObject([{ undelivered: prompt.operationId }])
   await chat.send(ref, prompt, live)
+  expect((await index.list(query, live))[0]).not.toHaveProperty('undelivered')
+})
+
+it('asks the provider what became of a message, and frees the Session once it is known not to have arrived', async () => {
+  await start([agent('remote')])
+  const fake = provider()
+  const reconcile = vi.fn<NonNullable<SessionChannel['reconcile']>>()
+  const open = (value: string) => ({ ...fake.session(value), actions: [...fake.session(value).actions, 'reconcile' as const] })
+  fake.adapter.create.mockImplementation(({ proposedId }) => Promise.resolve(open(proposedId)))
+  host.register({ ...fake.adapter, channel: { ...fake.channel, reconcile } })
+  const ref = await chat.create(fake.input, live)
+  fake.adapter.sessions.mockImplementation(signal => fake.sessions.read(signal, { kind: 'baseline', entries: [open(ref.id)] }))
+  await expect(chat.reconcile(ref, prompt.operationId, live)).rejects.toMatchObject({ code: 'oa/not-found' })
+  fake.channel.send.mockRejectedValueOnce({ code: 'timeout' })
+  await chat.send(ref, prompt, live)
+  const next = { ...prompt, operationId: brandString<OperationId>('next') }
+  for (const outcome of ['unknown', 'not-delivered'] as const) {
+    await expect(chat.send(ref, next, live)).rejects.toMatchObject({ code: 'oa/busy' })
+    reconcile.mockResolvedValueOnce(outcome)
+    expect(await chat.reconcile(ref, prompt.operationId, live)).toBe(outcome)
+  }
+  fake.channel.send.mockRejectedValueOnce({ code: 'timeout' })
+  await chat.send(ref, next, live)
+  expect(reconcile.mock.calls.map(([, id]) => id)).toHaveLength(2)
+  reconcile.mockResolvedValueOnce('accepted')
+  expect(await chat.reconcile(ref, next.operationId, live)).toBe('accepted')
+  // Known by now, so the provider is not asked again.
+  expect(await chat.reconcile(ref, next.operationId, live)).toBe('accepted')
+  expect(reconcile).toHaveBeenCalledTimes(3)
   expect((await index.list(query, live))[0]).not.toHaveProperty('undelivered')
 })
 

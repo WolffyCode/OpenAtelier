@@ -60,6 +60,13 @@ test('the Desktop Host may only add the 0311 packages as workspace links', () =>
   ])
 })
 
+test('the local Host may only add the 0311 types and move dsh-brand to run time', () => {
+  const { problems } = checkResolutions(alpha, reviewed, edited((lock) => {
+    lock.importers['packages/oa/hosts']!['dependencies']!['lodash'] = { specifier: '^4.17.21', version: '4.17.21' }
+  }))
+  assert.deepEqual(problems, ['Importer drift in packages/oa/hosts'])
+})
+
 test('the reference must be reviewed before the integration and differ from the checked commit', () => {
   assert.throws(() => checkResolutions(alpha, 'HEAD', lockText), /checked commit itself/)
   assert.throws(() => checkResolutions(alpha, alpha, lockText), /already contains/)

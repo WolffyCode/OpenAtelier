@@ -122,6 +122,7 @@ export interface NativeRef {
     readonly id: NativeId;
 }
 export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origin' | 'problem'> & {
+    readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>;
     readonly native: NativeRef;
     readonly claimedId?: OaSessionId;
 };
@@ -268,7 +269,7 @@ export interface SupplierEntry {
     readonly label: string;
     readonly official: boolean;
     readonly status: 'ready' | 'unavailable';
-    readonly problem?: string;
+    readonly problem?: 'signed-out' | 'key-missing';
     readonly models: readonly ModelEntry[];
     readonly defaultModelId?: string;
 }
@@ -308,7 +309,7 @@ export interface AgentEntry {
     }[];
     readonly capabilities: readonly Capability[];
 }
-export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'finish-setup' | 'abandon' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
+export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
 export interface Origin {
     readonly ref: SessionRef;
     readonly until?: MessageId;
@@ -790,8 +791,6 @@ export interface Conversation {
     withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>;
     promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>;
     reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>;
-    finishSetup(ref: SessionRef, signal: AbortSignal): Promise<void>;
-    abandon(ref: SessionRef, signal: AbortSignal): Promise<void>;
     rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>;
     addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>;
     earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>;
