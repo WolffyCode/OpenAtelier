@@ -249,7 +249,8 @@ it('says how full the context is, what the conversation has cost and what is lef
   const steps = [{ tokens: 130_000, level: 'normal' }, { tokens: 150_000, level: 'filling' }, { tokens: 190_000, level: 'full' }]
   for (const [index, { tokens, level }] of steps.entries()) {
     await say(`fill ${String(tokens)}`)
-    await expect.poll(() => ring.getAttribute('data-context-ring')).toBe(level)
+    await expect.poll(() => ring.getAttribute('aria-label')).toContain(`${String(tokens / 2000)}%`)
+    expect(await ring.getAttribute('data-context-ring')).toBe(level)
     await settled()
     const size = CARD_SIZES[index - 1]
     if (size !== undefined) await resizeCard(page, card, size)
