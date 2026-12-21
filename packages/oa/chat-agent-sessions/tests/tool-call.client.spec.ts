@@ -6,7 +6,7 @@ import { translateTool, type ToolRow } from '../src/client/transcript/tool-call.
 function call(detail: Detail, more: Partial<ToolRow> = {}) {
   return translateTool({
     sessionUpdate: 'tool_call', toolCallId: 'call', name: 'Tool', kind: 'other', status: 'completed', detail, ...more,
-  })
+  }, { truncated: 'cut', denied: 'refused', stopped: 'stopped' })
 }
 
 it('writes the exit code of a command that ran and failed where the terminal view reads it', () => {
@@ -39,6 +39,37 @@ it('keeps the server, the tool and the whole input of a tool without a view', ()
   expect(call({ kind: 'call', tool: 'other', input: 'plain' })).toMatchObject({ name: 'other', args: { input: 'plain' } })
 })
 
-it('marks a call the user stopped or refused as interrupted', () => {
-  expect(call({ kind: 'other', description: 'x' }, { status: 'failed', outcome: 'denied' }).result?.error).toEqual({ name: 'Interrupted', code: 'interrupted' })
+it('says a refused call was refused, and a stopped one keeps what it printed', () => {
+  const detail: Detail = { kind: 'exec', command: 'ls' }
+  const denied = call(detail, { status: 'failed', outcome: 'denied', error: 'The user does not want to proceed' }).result
+  expect(denied).toMatchObject({ text: 'refused', isError: true })
+  expect(denied?.error).toBeUndefined()
+  expect(call(detail, { status: 'failed', outcome: 'cancelled' }).result)
+    .toMatchObject({ text: 'stopped', error: { name: 'Interrupted', code: 'interrupted' } })
+  const output = { text: 'half', truncated: false, links: [] }
+  expect(call(detail, { status: 'failed', outcome: 'cancelled', output }).result?.text).toBe('half')
+})
+
+it('says that only the end of long output is left', () => {
+  const output = { text: '9000', truncated: true, exitCode: 0, links: [] }
+  expect(call({ kind: 'exec', command: 'seq 9000' }, { output }).result?.text).toBe('cut\n9000')
+})
+
+it('numbers the lines of a file as the agent did, from its first line when it did not, and not at all when that is unknown', () => {
+  const read = (text: string, truncated = false) => call({ kind: 'read', path: '/a', fromLine: 3 }, { name: 'Read', output: { text, truncated, links: [] } })
+  expect(read('one\ntwo')).toMatchObject({ name: 'read', result: { meta: {
+    path: '/a', offset: 3, totalLines: 4, lines: [{ number: 3, text: 'one' }, { number: 4, text: 'two' }],
+  } } })
+  expect(read('lf of 11\n    12→twelve\n    13→', true)).toMatchObject({ name: 'read', result: { meta: {
+    offset: 12, lines: [{ number: 12, text: 'twelve' }, { number: 13, text: '' }],
+  } } })
+  expect(read('half a line\nnext', true)).toEqual({
+    name: 'Read', args: { path: '/a' }, result: { text: 'cut\nhalf a line\nnext', isError: false, meta: {} },
+  })
+})
+
+it('lists the pages a web search found', () => {
+  const links = [{ type: 'resource_link' as const, uri: 'https://example.com', name: 'Example' }]
+  expect(call({ kind: 'search', where: 'web', query: 'x' }, { output: { text: '', truncated: false, links } }).result?.meta)
+    .toEqual({ sources: [{ url: 'https://example.com', title: 'Example' }], truncated: false })
 })

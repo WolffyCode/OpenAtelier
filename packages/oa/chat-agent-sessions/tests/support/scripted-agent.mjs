@@ -135,6 +135,33 @@ class Conversation {
         : { status: 'failed', outcome: 'denied', error: 'The user refused' })
       await this.write(`${id}-after`, 'agent_message_chunk', isAllowed ? 'The note is written: **canvas**.' : 'I left the note unwritten.')
     },
+    // One row of every way a tool can end, and the rows between them that are not tools.
+    tools: async (id) => {
+      const output = (text, more = {}) => ({ text, truncated: false, links: [], ...more })
+      const call = (name, kind, detail, outcome) => {
+        this.calls = (this.calls ?? 0) + 1
+        const toolCallId = `${id}-call-${String(this.calls)}`
+        this.settle(toolCallId, { sessionUpdate: 'tool_call', toolCallId, name, kind, detail }, outcome)
+      }
+      const exec = command => ({ kind: 'exec', command, cwd: this.cwd })
+      call('Bash', 'execute', exec('seq 9000'), { status: 'completed', output: output('8999\n9000', { truncated: true, exitCode: 0 }) })
+      call('Bash', 'execute', exec('make check'), { status: 'failed', output: output('two checks failed', { exitCode: 2 }), error: 'Exit code 2' })
+      call('Read', 'read', { kind: 'read', path: `${this.cwd}/note.txt` }, { status: 'completed', output: output('canvas\ncard') })
+      call('Grep', 'search', { kind: 'search', where: 'contents', query: 'canvas' }, { status: 'completed', output: output('note.txt:1:canvas') })
+      call('Glob', 'search', { kind: 'search', where: 'files', query: '*.txt' }, { status: 'completed', output: output('note.txt') })
+      call('WebFetch', 'fetch', { kind: 'fetch', url: 'https://example.com', prompt: 'Say what it is' }, { status: 'completed', output: output('An example page') })
+      call('lookup', 'other', { kind: 'call', tool: 'lookup', server: 'notes', input: '{"id":7}' }, { status: 'completed', output: output('Seventh note') })
+      call('Read', 'read', { kind: 'read', path: '/missing.txt' }, { status: 'failed', error: 'File does not exist' })
+      call('Bash', 'execute', exec('rm -r notes'), { status: 'failed', outcome: 'denied' })
+      call('Bash', 'execute', exec('sleep 60'), { status: 'failed', outcome: 'cancelled' })
+      this.put(`${id}-notice`, { kind: 'update', update: { sessionUpdate: 'notice', severity: 'warning', title: 'The usage limit is close' } })
+      await this.write(`${id}-after`, 'agent_message_chunk', 'Every tool was tried.')
+    },
+    // A command that answers without the model.
+    '/context': async (id) => {
+      this.put(`${id}-command`, { kind: 'update', update: { sessionUpdate: 'command_run', name: 'context', input: '', status: 'completed', output: '12% of the context is used' } })
+      await delay(20)
+    },
     // A command whose directory the agent cannot tell, longer than the card.
     move: async (id) => {
       const lines = Array.from({ length: 30 }, (_, index) => `printf '%s\\n' 'line ${String(index + 1)}' >> moved.txt`)

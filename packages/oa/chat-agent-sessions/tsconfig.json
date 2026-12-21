@@ -39,6 +39,15 @@
       "path": "../../client/ui-renderer"
     },
     {
+      "path": "../../client/ui-chat/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-primitives"
+    },
+    {
+      "path": "../../interaction/commands"
+    },
+    {
       "path": "../../client/ui-user-questions/tsconfig.client.json"
     },
     {

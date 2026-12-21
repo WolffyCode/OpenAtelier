@@ -1,5 +1,5 @@
 /** How a tool row of the public protocol reads as a DSH tool call, so the installed tool views draw it. */
-import type { Detail, FileChange, PublicUpdate } from '@openatelier/agent-contracts/public'
+import type { Detail, FileChange, PublicUpdate, ToolOutput } from '@openatelier/agent-contracts/public'
 
 /** A tool row of a conversation. */
 export type ToolRow = Extract<PublicUpdate, { toolCallId: string }>
@@ -18,6 +18,14 @@ export interface TranslatedCall {
     readonly meta: Readonly<Record<string, unknown>>
     readonly error?: { readonly name: string; readonly code: string }
   }
+}
+
+/** What is said in place of output the agent does not give. */
+export interface ToolWords {
+  /** Above output whose start was cut off. */
+  readonly truncated: string
+  readonly denied: string
+  readonly stopped: string
 }
 
 const SETTLED: ReadonlySet<ToolRow['status']> = new Set(['completed', 'failed'])
@@ -111,29 +119,80 @@ function headOf(tool: string, detail: Detail): CallHead {
   }
 }
 
+/** One line of a file as the agent numbered it, such as `  12→text`. */
+const NUMBERED_LINE = /^\s*(\d+)[\u2192\t](.*)$/u
+
+interface FileLine { readonly number: number; readonly text: string }
+
+/** The lines of a file a tool read, or undefined when their numbers are not known. */
+function linesOf({ text, truncated }: ToolOutput, firstLine: number): readonly FileLine[] | undefined {
+  // The first line of output whose start was cut off may be half a line.
+  const lines = truncated ? text.split('\n').slice(1) : text.split('\n')
+  const numbered = lines.flatMap((line) => {
+    const [, number, content] = NUMBERED_LINE.exec(line) ?? []
+    return number === undefined || content === undefined ? [] : [{ number: Number(number), text: content }]
+  })
+  const isNumbered = numbered.length > 0 && numbered.every((line, index) => index === 0 || line.number > (numbered[index - 1]?.number ?? 0))
+  if (isNumbered) return numbered
+  return truncated ? undefined : lines.map((line, index) => ({ number: firstLine + index, text: line }))
+}
+
+type ReadDetail = Extract<Detail, { kind: 'read' }>
+type SettledCall = Omit<TranslatedCall, 'result'> & Pick<NonNullable<TranslatedCall['result']>, 'text' | 'meta'>
+
+/** What DSH's file view draws of a file that was read, or undefined when its lines cannot be numbered. */
+function fileContent({ path, fromLine }: ReadDetail, output: ToolOutput): Pick<SettledCall, 'text' | 'meta'> | undefined {
+  const lines = linesOf(output, fromLine ?? 1)
+  if (lines === undefined) return undefined
+  const content = lines.map(line => line.text).join('\n')
+  return {
+    text: `<path>${path}</path>\n<type>file</type>\n<content>\n${content}\n</content>`,
+    meta: { path, offset: lines[0]?.number ?? 1, lines, totalLines: lines.at(-1)?.number ?? 0 },
+  }
+}
+
 /** The result as DSH's own tools write it: a command's exit code is the last line of its output. */
-function resultText({ detail, output, error }: ToolRow): string {
-  const text = output?.text ?? ''
-  const hasExitCode = detail.kind === 'exec' && output?.exitCode !== undefined && output.exitCode !== 0
-  if (hasExitCode) return `${text}\n[exit code: ${String(output.exitCode)}]`
-  return text === '' ? error ?? '' : text
+function resultText({ detail, output, outcome, error }: ToolRow, words: ToolWords): string {
+  if (outcome === 'denied') return words.denied
+  if (outcome === 'cancelled' && (output === undefined || output.text === '')) return words.stopped
+  const text = output === undefined || output.text === '' ? error ?? '' : output.text
+  const lines = output?.truncated === true ? [words.truncated, text] : [text]
+  const isFailedExit = detail.kind === 'exec' && output?.exitCode !== undefined && output.exitCode !== 0
+  if (isFailedExit) lines.push(`[exit code: ${String(output.exitCode)}]`)
+  return lines.join('\n')
+}
+
+/** What a tool that succeeded gave back, for the view of its kind. */
+function settledCall(update: ToolRow, head: CallHead, words: ToolWords): SettledCall {
+  const { detail, output, name } = update
+  const text = resultText(update, words)
+  if (output === undefined) return { ...head, text }
+  if (detail.kind === 'read') {
+    const file = fileContent(detail, output)
+    // A name DSH has no view for shows the output as it is.
+    return file === undefined ? { name, args: { path: detail.path }, text, meta: {} } : { ...head, ...file }
+  }
+  const isWebSearch = detail.kind === 'search' && detail.where === 'web' && output.links.length > 0
+  if (!isWebSearch) return { ...head, text }
+  const sources = output.links.map(link => ({ url: link.uri, title: link.name }))
+  return { ...head, text, meta: { sources, truncated: false, ...text === '' ? {} : { answer: text } } }
 }
 
 /**
  * Read a tool row as a DSH call.
  * @param update - the row as it stands now.
+ * @param words - what is said in place of output there is not.
  * @returns the call, with a result once the row settled.
  */
-export function translateTool(update: ToolRow): TranslatedCall {
-  const { name, args, meta } = headOf(update.name, update.detail)
-  if (!SETTLED.has(update.status)) return { name, args }
+export function translateTool(update: ToolRow, words: ToolWords): TranslatedCall {
+  const head = headOf(update.name, update.detail)
+  if (!SETTLED.has(update.status)) return { name: head.name, args: head.args }
   // A command that ran and failed is a result, not a failure to run it; its exit code says so.
   const hasRun = update.detail.kind === 'exec' && update.output?.exitCode !== undefined
+  const isError = update.status === 'failed' && !hasRun
+  const { name, args, text, meta } = isError ? { ...head, text: resultText(update, words) } : settledCall(update, head, words)
   return {
     name, args,
-    result: {
-      text: resultText(update), isError: update.status === 'failed' && !hasRun, meta,
-      ...update.outcome === undefined ? {} : { error: { name: 'Interrupted', code: 'interrupted' } },
-    },
+    result: { text, isError, meta, ...update.outcome === 'cancelled' ? { error: { name: 'Interrupted', code: 'interrupted' } } : {} },
   }
 }

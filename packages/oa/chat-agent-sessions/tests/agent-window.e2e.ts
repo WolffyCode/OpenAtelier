@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
-import { directoryPlugins } from './support/agent-directory.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
-const hostPlugins = directoryPlugins([{ id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture' }])
+/** The product's directory listing the scripted agent in place of the installed ones. */
+const directory = { id: 'oa-agent-directory', config: { agents: [
+  { id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture' },
+] } }
 
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 type Locator = ReturnType<Page['locator']>
@@ -33,7 +35,7 @@ function shownWhole(part: Locator): Promise<boolean> {
 /** A window with a new conversation left to the scripted agent. */
 async function agentDraft(agent: object = {}) {
   const window = await openCanvas('script', 'dark', [
-    ...hostPlugins, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
+    directory, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
   ])
   const { page } = window
   await newChat(page)
@@ -129,6 +131,38 @@ it('lets a command run whose directory the agent cannot tell, with everything th
   await allow.click()
   await card.getByText('The lines are written.').waitFor()
   await settled()
+})
+
+it('shows what every tool gave back, how it ended, and what the agent said beside its reply', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('tools')
+  await card.getByText('Every tool was tried.').waitFor()
+  await settled()
+  await page.keyboard.press('Meta+Shift+Enter')
+  await card.getByText(/^Completed in/u).click()
+  await card.getByText(/^Ran commands/u).click()
+  await shoot(page, '18-tools')
+  // How each one ended shows on its own line.
+  for (const ending of ['exit code 2', 'File does not exist', 'You refused this, so it did not run', 'Stopped', 'The usage limit is close']) {
+    await card.getByText(ending, { exact: true }).first().waitFor()
+  }
+  // Each one opens to what it gave back, and closes again.
+  const opened: [row: string, output: string | RegExp][] = [
+    ['seq 9000', /Earlier output was not kept[^]*9000/u], ['make check', 'two checks failed'], ['note.txt', /canvas[^]*card/u],
+    ['canvas', 'note.txt:1:canvas'], ['*.txt', 'note.txt'], ['https://example.com', 'An example page'], ['notes · lookup', 'Seventh note'],
+  ]
+  for (const [row, output] of opened) {
+    const line = card.locator('[data-disclosure-header]', { hasText: row }).last()
+    await line.scrollIntoViewIfNeeded()
+    await line.locator('button, [role=button], [data-disclosure-row]').first().click({ position: { x: 4, y: 8 } })
+    await expect.poll(() => card.innerText()).toMatch(output instanceof RegExp ? output : new RegExp(output.replaceAll('.', '\\.'), 'u'))
+    if (row === 'seq 9000' || row === 'make check' || row === 'note.txt') await shoot(page, `19-open-${row.replaceAll(/\W/gu, '-')}`)
+  }
+  // A line after `/` reaches the agent as it was typed, and its answer shows.
+  await say('/context')
+  await card.getByText('12% of the context is used').waitFor()
+  await settled()
+  await shoot(page, '20-command')
 })
 
 it('takes the answer to a question, shows an edit with its to-dos, stops a turn and says why one failed', async () => {

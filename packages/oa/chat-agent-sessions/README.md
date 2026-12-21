@@ -33,6 +33,8 @@ The directory refuses to start an agent where the user has not agreed to what th
 
 `RowTranscript` (`transcript/transcript.ts`) reads rows as DSH Session events. DSH appends to a log while a row can change in place, so a change that further events cannot tell opens the window again, numbered on from the one it replaces. A window with rows starts at a high number, which leaves room below it for the turns loaded later.
 
+What a tool gave back is told in the form its DSH view draws: a command with its exit code, a file with the agent's line numbers, a web search with its pages. Output whose start was cut off says so, and a refused call and a stopped one say which of the two happened. A command that answers without the model is told as DSH tells its own, and a remark of the agent has a row of this package (`notice/`).
+
 Failures are said in the user's words (`errors.ts`); the Host's own messages are for logs. Copy exists in the eight languages of the interface.
 
 ## Model Experience
@@ -45,10 +47,11 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
+- A line that starts with `/` reaches the agent as it was typed; there is no list of commands to choose from.
 - Messages carry text only; attachments are refused.
 - A message sent while a turn runs waits for the agent to take it; queued messages are not listed.
 - Model, mode and effort are fixed once a conversation started.
-- Compactions, command output and notices are not drawn.
+- Compactions are not drawn.
 
 ### Dev Note
 

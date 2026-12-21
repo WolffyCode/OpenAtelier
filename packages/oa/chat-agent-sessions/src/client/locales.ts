@@ -2,6 +2,9 @@
 export const NS = 'oaAgentSessions'
 
 const zh = {
+  'tool.truncated': '前面的输出没有保留，下面只是最后一段',
+  'tool.denied': '你拒绝了，没有执行',
+  'tool.stopped': '已停止',
   'supplier.signedOut': '没有登录，请在终端里登录',
   'supplier.keyMissing': '还没填密钥',
   'trust.title': '信任这个目录吗？',
@@ -50,6 +53,9 @@ const zh = {
 export type AgentSessionsKey = keyof typeof zh
 
 const en: Record<AgentSessionsKey, string> = {
+  'tool.truncated': 'Earlier output was not kept; this is only its end',
+  'tool.denied': 'You refused this, so it did not run',
+  'tool.stopped': 'Stopped',
   'supplier.signedOut': 'Not signed in. Sign in from a terminal',
   'supplier.keyMissing': 'No key set yet',
   'trust.title': 'Trust this directory?',
@@ -95,6 +101,9 @@ const en: Record<AgentSessionsKey, string> = {
 }
 
 const ja: Record<AgentSessionsKey, string> = {
+  'tool.truncated': 'これより前の出力は残っていません。以下は末尾だけです',
+  'tool.denied': '拒否されたため実行されませんでした',
+  'tool.stopped': '停止しました',
   'supplier.signedOut': 'ログインしていません。ターミナルでログインしてください',
   'supplier.keyMissing': 'キーが未設定です',
   'trust.title': 'このディレクトリを信頼しますか？',
@@ -140,6 +149,9 @@ const ja: Record<AgentSessionsKey, string> = {
 }
 
 const es: Record<AgentSessionsKey, string> = {
+  'tool.truncated': 'No se conservó la salida anterior; esto es solo el final',
+  'tool.denied': 'La rechazaste, así que no se ejecutó',
+  'tool.stopped': 'Detenido',
   'supplier.signedOut': 'Sin iniciar sesión. Hazlo desde un terminal',
   'supplier.keyMissing': 'Falta la clave',
   'trust.title': '¿Confiar en este directorio?',
@@ -185,6 +197,9 @@ const es: Record<AgentSessionsKey, string> = {
 }
 
 const fr: Record<AgentSessionsKey, string> = {
+  'tool.truncated': 'La sortie précédente n’a pas été conservée ; voici seulement la fin',
+  'tool.denied': 'Vous avez refusé, rien n’a été exécuté',
+  'tool.stopped': 'Arrêté',
   'supplier.signedOut': 'Non connecté. Connectez-vous depuis un terminal',
   'supplier.keyMissing': 'Clé manquante',
   'trust.title': 'Approuver ce répertoire ?',
@@ -230,6 +245,9 @@ const fr: Record<AgentSessionsKey, string> = {
 }
 
 const de: Record<AgentSessionsKey, string> = {
+  'tool.truncated': 'Frühere Ausgaben wurden nicht aufbewahrt; dies ist nur das Ende',
+  'tool.denied': 'Du hast abgelehnt, es wurde nicht ausgeführt',
+  'tool.stopped': 'Gestoppt',
   'supplier.signedOut': 'Nicht angemeldet. Melde dich in einem Terminal an',
   'supplier.keyMissing': 'Kein Schlüssel hinterlegt',
   'trust.title': 'Diesem Verzeichnis vertrauen?',
@@ -275,6 +293,9 @@ const de: Record<AgentSessionsKey, string> = {
 }
 
 const ru: Record<AgentSessionsKey, string> = {
+  'tool.truncated': 'Начало вывода не сохранено, здесь только его конец',
+  'tool.denied': 'Вы отказали, поэтому это не выполнялось',
+  'tool.stopped': 'Остановлено',
   'supplier.signedOut': 'Вход не выполнен. Войдите через терминал',
   'supplier.keyMissing': 'Ключ не указан',
   'trust.title': 'Доверять этому каталогу?',
@@ -320,6 +341,9 @@ const ru: Record<AgentSessionsKey, string> = {
 }
 
 const pt: Record<AgentSessionsKey, string> = {
+  'tool.truncated': 'A saída anterior não foi guardada; isto é só o final',
+  'tool.denied': 'Você recusou, então não foi executado',
+  'tool.stopped': 'Interrompido',
   'supplier.signedOut': 'Sessão não iniciada. Entre por um terminal',
   'supplier.keyMissing': 'Falta a chave',
   'trust.title': 'Confiar neste diretório?',

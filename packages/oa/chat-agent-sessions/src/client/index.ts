@@ -14,6 +14,8 @@ import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
 import { problemOf, supplierProblemOf } from './errors.ts'
 import { dictionaries, NS } from './locales.ts'
+import { NoticeRow } from './notice/NoticeRow.tsx'
+import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import type { AgentSessionsService } from './service.ts'
 import { AgentSessions } from './source.ts'
@@ -22,7 +24,7 @@ export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.t
 
 /** Services of the conversation interface and the Host the directory belongs to. */
 export const inject = [
-  'remote', 'sessions', 'sessionSources', 'conversation', 'approvalRequests', 'questionRequests',
+  'remote', 'sessions', 'sessionSources', 'conversation', 'uiConversation', 'slots', 'approvalRequests', 'questionRequests',
   'locale', 'hosts', 'remoteAccess',
 ]
 
@@ -34,6 +36,8 @@ export const inject = [
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(remote)
   ctx.effect(() => ctx.locale.register(NS, dictionaries), 'agent-sessions: dictionaries')
+  ctx.uiConversation.events.register(noticeDefinition)
+  ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({ name: 'conversation.chat.node', key: 'agent-notice' }, NoticeRow))
   ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])

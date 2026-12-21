@@ -15,8 +15,8 @@ import { additions, disabled, required } from '../../../shell/tests/composition/
 /** A scene supplied only by the test plugin. */
 export const NOTE_SCENE = 'fixture/note'
 
-/** One more plugin row the window's Host loads. */
-interface PluginRow { readonly id: string; readonly name: string; readonly config?: object }
+/** One more plugin row the window's Host loads; one without a name changes the config of a row the product has. */
+interface PluginRow { readonly id: string; readonly name?: string; readonly config?: object }
 
 function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] = []) {
   const root = join(home, 'probe')
@@ -148,9 +148,10 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
     }
   })})`)
   const patch = join(root, 'probe.yml')
-  const insert: PluginRow[] = [{ id: 'oa-probe', name: join(root, 'index.js') }, ...plugins]
+  const insert: PluginRow[] = [{ id: 'oa-probe', name: join(root, 'index.js') }, ...plugins.filter(row => row.name !== undefined)]
+  const changed = plugins.filter(row => row.name === undefined)
   if (scripted) insert.push({ id: 'canvas-script', name: join(import.meta.dirname, 'scripted-model.mjs') })
-  writeFileSync(patch, JSON.stringify([{ insert }]))
+  writeFileSync(patch, JSON.stringify([...changed, { insert }]))
   return patch
 }
 

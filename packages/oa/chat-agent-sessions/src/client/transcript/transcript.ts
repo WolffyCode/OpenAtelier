@@ -6,11 +6,13 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   SessionAssistantStreamBaseline, SessionAssistantStreamFrame, SessionFollowFrame, SessionRequestId,
 } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { SessionSeq, type SessionEvent, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
-import { translateTool, type ToolRow } from './tool-call.ts'
+import type { AgentNotice } from '../notice/notice.ts'
+import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
 
 /** What a live change adds to the window; undefined asks for the whole window again. */
 export type TranscriptChange = readonly Exclude<SessionFollowFrame, { type: 'snapshot' }>[] | undefined
@@ -30,6 +32,7 @@ export interface TranscriptContext {
   /** The prompt request a message was sent with, so the composer's own echo of it goes when the row arrives. */
   requestOf(message: MessageId): SessionRequestId | undefined
   now(): number
+  readonly words: ToolWords
 }
 
 /** First seq and first turn number of a window. */
@@ -39,6 +42,7 @@ export interface TranscriptStart { readonly seq: number; readonly turn: number }
 export const FIRST_WINDOW: TranscriptStart = { seq: 1_000_000_000, turn: 1_000_000 }
 
 type TextUpdate = Extract<PublicUpdate, { sessionUpdate: 'agent_message_chunk' | 'agent_thought_chunk' }>
+type CommandRun = Extract<PublicUpdate, { sessionUpdate: 'command_run' }>
 type SurfacePlacement = { readonly surfaceOp: 'append' }
 
 interface ReplyAttempt {
@@ -62,6 +66,8 @@ interface OpenTurn {
   hasReply: boolean
 }
 
+/** Stands for a command whose answer has not come yet. */
+const RUNNING = 'running'
 const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 
@@ -199,8 +205,15 @@ export class RowTranscript {
       case 'tool_call':
       case 'tool_call_update':
         return this.applyTool(row, update)
-      default:
-        // The plan and compactions reach the interface as Session state, not as rows of the flow.
+      case 'command_run':
+        return this.applyCommand(row, update)
+      case 'notice':
+        return this.applyNotice(row, { severity: update.severity, title: update.title, description: update.description ?? '' })
+      case 'model_retry':
+        return this.applyNotice(row, { severity: 'warning', title: update.reason, description: '' })
+      case 'plan':
+      case 'compaction_update':
+        // The plan reaches the interface as Session state; compactions are not told yet.
         return true
     }
   }
@@ -240,8 +253,36 @@ export class RowTranscript {
     return true
   }
 
+  /** A command that starts no turn is told as DSH tells its own: what was run, then what came of it. */
+  private applyCommand(row: Row, { name, input, status, output }: CommandRun): boolean {
+    const known = this.settled.get(row.id)
+    if (known !== undefined && known !== RUNNING) return known === `${status} ${output ?? ''}`
+    // The command starts no turn, so its answer is not folded away with the work of the one its line seemed to open.
+    if (this.turn?.hasReply === false) this.endTurn(COMPLETED)
+    const commandId = brandString<CommandId>(row.id)
+    if (known === undefined) this.append('command/run', { commandId, name, source: { kind: 'user' }, ...input === '' ? {} : { args: input } })
+    if (status === 'in_progress') {
+      this.settled.set(row.id, RUNNING)
+      return true
+    }
+    this.settled.set(row.id, `${status} ${output ?? ''}`)
+    this.append('command/done', {
+      commandId, kind: status === 'completed' ? 'success' : 'error', ...output === undefined ? {} : { text: output },
+    })
+    return true
+  }
+
+  private applyNotice(row: Row, notice: Omit<AgentNotice, 'id'>): boolean {
+    const material = JSON.stringify(notice)
+    const known = this.settled.get(row.id)
+    if (known !== undefined) return known === material
+    this.settled.set(row.id, material)
+    this.append('oa-agent/notice', { id: row.id, ...notice })
+    return true
+  }
+
   private applyTool(row: Row, update: ToolRow): boolean {
-    const call = translateTool(update)
+    const call = translateTool(update, this.context.words)
     const material = JSON.stringify(call)
     const known = this.settled.get(row.id)
     if (known === material) return true

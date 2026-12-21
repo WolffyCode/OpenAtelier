@@ -219,6 +219,9 @@ export class AgentSessions implements SessionSource {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
       requestOf: message => this.requests.get(message),
       now: () => Date.now(),
+      words: {
+        truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
+      },
     }
   }
 

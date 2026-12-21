@@ -9,6 +9,7 @@ const request = brandString<SessionRequestId>('request')
 
 const context: TranscriptContext = {
   model: { provider: 'supplier', model: 'model' }, now: () => 1000,
+  words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
   requestOf: message => message === 'sent-here' ? request : undefined,
 }
 const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
@@ -160,4 +161,21 @@ describe('a live change', () => {
     expect(stopped.upsert(row('end', { kind: 'turn-end', reason: 'cancelled' }))?.at(-1))
       .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'aborted', reason: { kind: 'user' } } } } })
   })
+})
+
+it('tells a command and its answer once each, and a remark of the agent where it was made', () => {
+  const conversation = transcript()
+  conversation.open(page([user('go')], 'turn'))
+  const run = (status: 'in_progress' | 'completed', output?: string) => update('command', {
+    sessionUpdate: 'command_run', name: 'context', input: '', status, ...output === undefined ? {} : { output },
+  })
+  // The line itself opened a turn, which the answer does not belong to.
+  const started = conversation.upsert(run('in_progress'))
+  expect(told(started)).toEqual(['3 step/end', '4 turn/end', '5 command/run'])
+  expect(started?.at(-1)).toMatchObject({ event: { data: { commandId: 'command', name: 'context' } } })
+  expect(conversation.upsert(run('completed', '12%'))).toMatchObject([{ event: { type: 'command/done', data: { kind: 'success', text: '12%' } } }])
+  expect(conversation.upsert(run('completed', '12%'))).toEqual([])
+  const notice = update('notice', { sessionUpdate: 'notice', severity: 'error', title: 'No quota' })
+  expect(conversation.upsert(notice)).toMatchObject([{ event: { type: 'oa-agent/notice', data: { severity: 'error', title: 'No quota' } } }])
+  expect(conversation.upsert(notice)).toEqual([])
 })
