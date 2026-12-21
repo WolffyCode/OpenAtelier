@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/runtime.ts'
@@ -92,8 +92,16 @@ test('a daemon is not used once its copy of the plugin is another one, nor start
   const plugin = join(env.PASEO_HOME, 'oa-plugins/openatelier-suppliers/index.server.ts')
   const shipped = readFileSync(plugin)
   writeFileSync(plugin, 'send(keys)')
-  await assert.rejects(new PaseoRuntime(config).acquire(signal), /plugin changed/)
+  const refused = () => assert.rejects(new PaseoRuntime(config).acquire(signal), { code: 'conflict', message: 'Private daemon plugin changed' })
+  await refused()
   writeFileSync(plugin, shipped)
+  const more = join(plugin, '../more')
+  mkdirSync(more)
+  await refused()
+  rmdirSync(more)
+  renameSync(join(plugin, '..'), join(env.PASEO_HOME, 'away'))
+  await refused()
+  renameSync(join(env.PASEO_HOME, 'away'), join(plugin, '..'))
   await new PaseoRuntime(config).acquire(signal)
   assert.equal(starts.length, 1)
   await runtime.stop('quit', performance.now() + 5_000, signal)
@@ -196,11 +204,13 @@ test('a normal status change is ignored and a frozen disconnect does not reconne
   assert.equal(targets.length, 1)
 })
 
-test('stop during launch cannot authorize replacement', async (context) => {
-  const { runtime } = fixture(context)
+test('stop during launch gives the launch up before there is a daemon', async (context) => {
+  const { runtime, starts } = fixture(context)
   const waiting = runtime.acquire(signal)
-  assert.deepEqual(await runtime.stop('replace', deadline(), signal), { kind: 'pending', reason: 'unconfirmed' })
-  await waiting
+  const refused = assert.rejects(waiting, /Host is stopping/)
+  assert.deepEqual(await runtime.stop('replace', deadline(), signal), { kind: 'stopped' })
+  await refused
+  assert.equal(starts.length, 0)
 })
 
 test('failed journal write during scheduled cleanup reaches the Host reporter', async (context) => {

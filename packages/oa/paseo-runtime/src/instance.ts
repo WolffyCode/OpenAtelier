@@ -124,6 +124,10 @@ export class Instance<C extends Connection> {
       onReady: (lock) => {
         const owner = storage.owner()
         checkLock(owner, lock, server.version)
+        if (owner.stage === 'pending') {
+          // The Host stops, and what it wrote last is what the later stop goes by.
+          return
+        }
         // Known before the first connection, so a crash from here on leaves no socket behind.
         storage.save({ ...owner, ownerEndpoint: lock.ownerEndpoint ? storage.ownerChannel(lock.ownerEndpoint) : null })
       },

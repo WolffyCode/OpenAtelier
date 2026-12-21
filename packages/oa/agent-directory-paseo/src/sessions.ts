@@ -2,10 +2,11 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
-  InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
+  Carried, InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type {
   Capability, CreateInput, FailureCode, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
+  SupplierId,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
@@ -13,19 +14,22 @@ import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAccount } from './account.ts'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
-import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
+import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
-import { earlierConversation, earlierOf, importedAs } from './history.ts'
+import { importedAs, textOfSession } from './history.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
-import { launchMetadata, type PaseoLaunches } from './launches.ts'
+import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
 import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
-/** Agent metadata that names the earlier conversation of a Session until its first message takes it along. */
+/** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
 const originKey = 'oa.origin'
+
+/** Agent metadata that marks each history the agent left behind when it went back, by the agent's own id. */
+const leftPrefix = 'oa.left.'
 
 /** Agent metadata that marks each turn the user stopped, which the daemon's history does not tell from a finished one. */
 const stoppedTurnPrefix = 'oa.stoppedTurn.'
@@ -90,10 +94,17 @@ const rewindRefusals: readonly (readonly [RegExp, FailureCode])[] = [
   [/^Provider does not support rewinding\b/u, 'unsupported'],
 ]
 
+/** Going back once leaves Claude Code with new ids for the messages it keeps, which the daemon's history does not learn. */
+const lostTarget = /^Claude rewind target \S+ is not in the tracked conversation$/u
+
 /** @param words Why the daemon did not go back.
+ * @param scope What was to go back.
  * @returns What that means. Of any failure not known the daemon does not say whether part of it was done.
  */
-function rewindFailure(words: string): FailureCode {
+function rewindFailure(words: string, scope: RewindInput['scope']): FailureCode {
+  if (scope === 'conversation' && lostTarget.test(words)) {
+    return 'unsupported'
+  }
   return rewindRefusals.find(([pattern]) => pattern.test(words))?.[1] ?? 'unknown-result'
 }
 
@@ -157,6 +168,41 @@ export function nativeSession(
     recovery,
     actions: [...reads, ...isWritable ? [...writes, ...now] : [], ...tidying, ...managing],
   }
+}
+
+/** @param input Choices of a new Session.
+ * @param supplierId Connection it is created on.
+ * @returns Those its agent only takes as it starts.
+ */
+function ownChoices(
+  { directories = [], personaId, fallbackModelIds = [] }: CreateInput, supplierId: SupplierId,
+): Omit<Launch, keyof Carried> {
+  return {
+    directories, ...(personaId === undefined ? {} : { personaId }),
+    ...(fallbackModelIds.length === 0 ? {} : { fallback: { supplierId, modelIds: fallbackModelIds } }),
+  }
+}
+
+/** @param text An earlier conversation.
+ * @returns It as an attachment the agent reads before the message.
+ */
+function earlierConversation(text: string): ConversationText {
+  return { type: 'text', mimeType: 'text/plain', contextKind: 'chat_history', title: 'Chat history', text }
+}
+
+/** @param agent Daemon agent.
+ * @returns The Session it is claimed for.
+ */
+function sessionIdOf({ metadata }: AgentSnapshot): OaSessionId | undefined {
+  const id = metadata?.[sessionMetadataKey]
+  return typeof id === 'string' ? brandString<OaSessionId>(id) : undefined
+}
+
+/** @param metadata An agent's metadata.
+ * @returns The histories it left behind, by the agent's own ids. The agent still lists them as Sessions.
+ */
+export function leftBehind(metadata: AgentSnapshot['metadata']): string[] {
+  return Object.keys(metadata ?? {}).filter(key => key.startsWith(leftPrefix)).map(key => key.slice(leftPrefix.length))
 }
 
 /** @param client Connected daemon.
@@ -250,6 +296,7 @@ export class PaseoSessions {
     const { input, proposedId, resources } = request
     const { provider } = this.agent
     const { origin } = resources
+    const { earlier } = this.parts.launches
     return withLease(this.runtime, signal, async (guard) => {
       if (origin?.kind === 'import') {
         if (this.taking.has(origin.key)) {
@@ -272,14 +319,17 @@ export class PaseoSessions {
         config.forEach((change) => { checkChange(switches, change) })
       }
       const providerOptions = Object.fromEntries(config.map(({ configId, value }) => [configId, value]))
-      const earlier = origin && await earlierOf(guard, origin, this.instance)
+      const text = origin && await textOfSession(guard, origin, this.instance)
       const workspaceId = await this.workspaceOf(guard, input.cwd)
       const metadata = {
         [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
-        ...launchMetadata({ ...resources.carried, directories: input.directories ?? [] }),
-        ...(earlier === undefined ? {} : { [originKey]: { ...earlier } }),
+        ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
+        ...(origin ? { [originKey]: true } : {}),
       }
       await this.parts.launches.prepare(guard, { cwd: input.cwd, metadata })
+      if (text !== undefined) {
+        await earlier.keep(proposedId, text)
+      }
       const write = (client: Client) => client.createAgent({
         provider, cwd: input.cwd, workspaceId, ...options, ...(config.length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
@@ -360,8 +410,9 @@ export class PaseoSessions {
         throw new ProviderFailure('busy', 'The agent is working on another turn')
       }
       const { text, images, attachments: references } = outgoing(input.prompt, this.agent)
-      const origin = found.agent.metadata?.[originKey]
-      const attachments = [...(origin === undefined ? [] : [await earlierConversation(guard, origin)]), ...references]
+      const sessionId = found.agent.metadata?.[originKey] === true ? sessionIdOf(found.agent) : undefined
+      const earlier = sessionId && await this.parts.launches.earlier.read(sessionId)
+      const attachments = [...(earlier === undefined ? [] : [earlierConversation(earlier)]), ...references]
       const write = (client: Client) => {
         progress.attempt = 'unsettled'
         return client.sendAgentMessage(native.id, text, {
@@ -382,12 +433,16 @@ export class PaseoSessions {
         throw failure
       }
       progress.attempt = 'answered'
-      if (origin !== undefined) {
+      if (sessionId) {
         // Left in place it would only go along once more.
         const { sent: clearing } = this.account.bypass(guard, client => client.setAgentMetadata(native.id, { [originKey]: null }))
-        await clearing.catch(this.parts.report)
+        // Kept as long as the mark is, or the next message would seem to go without it.
+        await clearing.then(() => this.parts.launches.earlier.drop(sessionId)).catch(this.parts.report)
       }
-      const receipt: SendReceipt = { operationId: input.operationId, messageId, status: 'accepted' }
+      const isWithout = sessionId !== undefined && earlier === undefined
+      const receipt: SendReceipt = {
+        operationId: input.operationId, messageId, status: 'accepted', ...(isWithout ? { withoutOrigin: true } : {}),
+      }
       return receipt
     }, ({ outcome }) => {
       // Settled before the result goes out, so the next message sees the agent free at once.
@@ -546,6 +601,14 @@ export class PaseoSessions {
       }
       await this.admit(guard, this.supplierOf(found.agent), found.agent.cwd)
       await this.parts.launches.prepare(guard, found.agent)
+      const left = found.agent.persistence?.sessionId
+      if (scope !== 'files' && left !== undefined) {
+        // Agents go back by going on in a copy. Marked first, since what is left behind would look like one made elsewhere.
+        const { sent: marking } = this.account.bypass(guard, client => (
+          client.setAgentMetadata(native.id, marked(found.agent.metadata, leftPrefix, left, true))
+        ))
+        await marking
+      }
       try {
         if (found.agent.status === 'closed') {
           const { sent: starting } = this.account.bypass(guard, client => client.refreshAgent(native.id))
@@ -555,7 +618,7 @@ export class PaseoSessions {
         await rewinding
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
-        throw new ProviderFailure(rewindFailure(reason), 'The daemon did not go back', { cause: error, reason })
+        throw new ProviderFailure(rewindFailure(reason, scope), 'The daemon did not go back', { cause: error, reason })
       }
     }, ({ outcome }) => { valueOf(outcome) })
   }

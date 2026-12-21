@@ -15,7 +15,7 @@ import { pendingOf } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoCommands } from './commands.ts'
-import { launchOf, type PaseoLaunches } from './launches.ts'
+import { type Brought, launchOf, type PaseoLaunches } from './launches.ts'
 import { queuedPrompt } from './message.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
@@ -359,7 +359,7 @@ export class PaseoTimeline {
    */
   private async settings(
     guard: Guard<Client>, agent: AgentSnapshot,
-  ): Promise<Pick<SessionState, 'config' | 'usage' | 'plugins' | 'mcpServers' | 'directories'>> {
+  ): Promise<Pick<SessionState, 'config' | 'usage'> & Brought> {
     const usage = usageOf(agent.lastUsage)
     const { options, launches } = this.parts
     return { config: await options.read(guard, agent), ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}) }

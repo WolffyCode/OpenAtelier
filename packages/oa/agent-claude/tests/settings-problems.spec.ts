@@ -14,7 +14,7 @@ function setup(context: TestContext) {
     writeFileSync(file, text)
     return file
   }
-  const files = { state: join(root, 'state.json'), settings: join(root, 'user/settings.json'), plugins: join(root, 'plugins'), sessions: '/none' }
+  const files = { state: join(root, 'state.json'), settings: join(root, 'user/settings.json'), plugins: join(root, 'plugins'), sessions: '/none', agents: '/none/agents' }
   return { write, files, directory: join(root, 'repo') }
 }
 
