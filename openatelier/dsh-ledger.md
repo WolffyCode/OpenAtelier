@@ -1007,6 +1007,8 @@
 | 0321-D1148 | `packages/client/ui-sidebar-files/README.md` | 概述压到 100 词以内 |
 | 0321-D1148 | `packages/client/ui-sidebar-files/README.zh.md` | 概述压到 100 词以内 |
 | 0321-D1148 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 概述压到 100 词以内 |
+| 0321-D1149 | `packages/api/terminal-controller/package.json` | 运行时要用会话包的目录归属函数，从开发依赖改成正式依赖 |
+| 0321-D1149 | `packages/api/workspace-files/package.json` | 运行时要用会话包的目录归属函数，从开发依赖改成正式依赖 |
 
 ## 定制
 
@@ -1765,6 +1767,7 @@
 | 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
 | 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
 | 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
+| 0321-D1149 | `pnpm-lock.yaml` | 终端控制器、文件服务正式依赖会话包 |
 
 ## 迁走
 
