@@ -14,7 +14,8 @@ import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh
 import { CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type TabActivity } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
-import { CHAT_KIND, CHAT_SCENES } from '../contract.ts'
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import { CHAT_KIND, CHAT_SCENES, NEW_SESSION_COMMAND } from '../contract.ts'
 import type { ChatComponentService, ChatContentProvider } from './service.ts'
 import type { Config } from '../index.ts'
 import { ChatBody, contentHook } from './content.tsx'
@@ -109,6 +110,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   const t = ctx.locale.bind(locale)
   ctx.effect(() => targets.register(sessionTarget), 'component-chat: sessions')
   const type: CanvasComponentType = {
+    newCardCommand: NEW_SESSION_COMMAND as ShortcutCommandId,
     kind: CHAT_KIND, implementation, label: () => t('chat'), glyph: CHAT_GLYPH, color: CHAT_COLOR, order: 10,
     defaultSize: { w: 440, h: 360 }, minSize: { w: 260, h: 180 },
     host: 'per-host', multiple: true,

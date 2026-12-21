@@ -1,6 +1,9 @@
 /** Chat scenes, targets and state shared with callers outside the browser. @module @openatelier/component-chat/contract */
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 
+/** Registered by ui-workspace in its client shortcuts. */
+export const NEW_SESSION_COMMAND = 'session.new'
+
 /** The chat component kind. */
 export const CHAT_KIND = 'openatelier.chat'
 /** The literal type of {@link CHAT_KIND}. */

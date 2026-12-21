@@ -1,7 +1,5 @@
 /** The grid and bars offer the same card kinds in the same order. @module */
 import type { Context } from '@deepseek-ai/cordis'
-import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { CHAT_KIND } from '@openatelier/component-chat/contract'
 import { BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import type { CanvasModel } from './canvas-model.ts'
 import { derived } from './observable.ts'
@@ -39,7 +37,7 @@ export function followKindBarButtons(ctx: Context, registry: TypeRegistry, model
       const kind = derived([ctx.locale], () => ({ label: type.label(), glyph: type.glyph, color: type.color }))
       const releaseInfo = ctx.barButtons.describe({
         id, group: 'cards', order, icon: type.glyph, color: type.color, press: open,
-        ...type.kind === CHAT_KIND ? { command: 'session.new' as ShortcutCommandId } : {},
+        ...type.newCardCommand ? { command: type.newCardCommand } : {},
       })
       const releaseSlot = ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
         name: BAR_BUTTON_SLOT, id, label: type.label, order,
