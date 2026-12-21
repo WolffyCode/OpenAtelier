@@ -3,7 +3,7 @@
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { AgentInputs, ConversationItem, ItemId, MessageId, Row, TurnId } from '@openatelier/agent-contracts/public'
+import type { AgentInputs, ConversationItem, ItemId, MessageId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentSessions } from '../src/client/source.ts'
 import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -154,4 +154,35 @@ it('sends images the agent takes, says why it does not take others, and reads on
     ok: true, value: { data: 'AQID', attachment: { ...attachment, mediaType: 'image/webp', bytes: 3 } },
   })
   expect(conversation.image).toHaveBeenCalledWith(ref, 'file:///up/a.png')
+})
+
+it('lists a subagent looked at under its conversation, reads it by its task and forgets it once put away', async () => {
+  const { sessions, conversation } = setup()
+  sessions.update([entryOf(['send', 'follow'])])
+  const task: Task = {
+    id: brandString<TaskId>('finder'), kind: 'subagent', title: 'Find it', agentName: 'Explore', status: 'running', actions: ['follow-task'],
+  }
+  const child = sessions.openTask(sessionId, task)
+  expect(sessions.rows.getSnapshot().at(-1)).toMatchObject({ sessionId: child, origin: 'subagent', parentSessionId: sessionId })
+  // Nobody writes to it.
+  expect([...sessions.grants.getSnapshot().get(child) ?? []]).toEqual([])
+  const stream = feed()
+  conversation.followTask.mockImplementation((_ref: unknown, _task: unknown, _from: unknown, signal: AbortSignal) => stream.read(signal))
+  const leaving = new AbortController()
+  const follow = sessions.session.follow({ address: { kind: 'session', sessionId: child } } as never, leaving.signal)[Symbol.asyncIterator]()
+  stream.push({ cursor: brandString('1'), kind: 'baseline', page: {
+    state: { turn: { id: brandString<TurnId>('finder') } }, rows: [said('found', 1, 'finder')], pending: [], hasEarlier: false,
+  } })
+  expect((await windowOf(follow)).records).not.toHaveLength(0)
+  expect(conversation.followTask.mock.lastCall?.slice(0, 2)).toEqual([ref, 'finder'])
+  expect(sessions.rows.getSnapshot().at(-1)?.running).toBe(true)
+  leaving.abort()
+  // Another window lists it again, as the tab on it is still there.
+  const again = setup().sessions
+  again.update([entryOf(['send'])])
+  expect(again.owns(child)).toBe(true)
+  conversation.archiveTask.mockReturnValueOnce(succeeded(undefined))
+  await sessions.tasks.putAway(sessionId, task.id)
+  sessions.update([entryOf(['send'])])
+  expect(sessions.owns(child)).toBe(false)
 })

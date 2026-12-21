@@ -84,6 +84,8 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
       if (!summary || summary.blank) continue
       const cwd = summary.cwd ?? ''
       const agentSession = agentSessions.get(id)
+      // A subagent looked at is found where its conversation is.
+      if (agentSession !== undefined && summary.origin === 'subagent') continue
       // DSH files its own Sessions under their workspace; one of another agent belongs to the workspace of its directory.
       const owner = agentSession === undefined ? owners.get(id) : byPath.get(cwd)
       const state = states.get(id)

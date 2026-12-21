@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -26,7 +26,9 @@ import { dictionaries, NS } from './locales.ts'
 import { NoticeRow } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
-import type { AgentSessionsService } from './service.ts'
+import type { AgentSessionsService, ShowTask } from './service.ts'
+import { TaskBar, TaskDock, type TaskActions, type TaskBarInjected, type TaskDockInjected } from './tasks/TaskDock.tsx'
+import { isTaskSession } from './tasks/tasks.ts'
 import { AgentSessions } from './source.ts'
 
 export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.ts'
@@ -36,6 +38,9 @@ export const inject = [
   'remote', 'sessions', 'sessionSources', 'conversation', 'uiConversation', 'slots', 'approvalRequests', 'questionRequests',
   'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus',
 ]
+
+/** Above an approval, below the card's own takeover of a tab that is read-only as a whole. */
+const TASK_BAR_PRIORITY = 5
 
 /** Id of the settings page. */
 const EXTENSIONS_SECTION = 'agent-extensions'
@@ -87,6 +92,30 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         putBack: () => { sessions.deliveries.putBack(sessionId) },
       }),
     }, AgentDock))
+    let showTask: ShowTask | undefined
+    const taskActions: TaskActions = {
+      view: async (session, task) => { await showTask?.(sessions.openTask(session, task)) },
+      stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, id) => sessions.tasks.putAway(session, id),
+    }
+    scope.slots.inject('conversation.input.dock', () => scope.slots.register({
+      name: 'conversation.input.dock', id: 'agent-tasks', order: 4, locale: NS,
+      inject: (sessionId: SessionId): TaskDockInjected => ({
+        hooks: { states: sessions.states.current, unfolded: sessions.tasks.unfolded }, sessionId, actions: taskActions,
+        fold: (session, isUnfolded) => { sessions.tasks.fold(session, isUnfolded) },
+      }),
+    }, TaskDock))
+    scope.slots.inject('conversation.composer', () => scope.slots.register({
+      name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: NS,
+      select: ({ sessionId }: ComposerChainProps) => sessionId !== undefined && isTaskSession(sessionId) ? {} : null,
+      inject: (): TaskBarInjected => ({
+        hooks: { opened: sessions.tasks.opened, states: sessions.states.current }, stop: taskActions.stop,
+      }),
+    }, TaskBar))
+    scope.effect(() => sessions.commands.register('tasks', (session) => {
+      const tasks = sessions.states.current.getSnapshot().get(session)?.tasks ?? []
+      if (tasks.length === 0) throw /* plain-error: Shown to the user as it is. */ new Error(translate('tasks.none'))
+      sessions.tasks.fold(session, true)
+    }), 'agent-sessions: tasks command')
     scope.effect(() => scope.sessionSources.register(sessions), 'agent-sessions: Session source')
     scope.effect(() => scope.uiSession.sessionStatus.addReading(sessions.reading), 'agent-sessions: unread replies')
     scope.remoteAccess.grant('session', sessions.grants)
@@ -133,6 +162,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
       choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
+      showTasks: (show) => {
+        showTask = show
+        return () => { if (showTask === show) showTask = undefined }
+      },
       onCommand: (action, run) => sessions.commands.register(action, run),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {

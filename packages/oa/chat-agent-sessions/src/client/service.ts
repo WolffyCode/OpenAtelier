@@ -19,6 +19,9 @@ export interface AgentChoice {
 /** Shows, in place of a draft, the Session made for it. */
 export type ShowStarted = (draft: SessionId, session: SessionId) => Promise<void>
 
+/** Brings the conversation of a subagent to the user. */
+export type ShowTask = (task: SessionId) => Promise<void>
+
 /** Carries out an action of the interface for a conversation; `input` is what followed the command. */
 export type RunAction = (session: SessionId, input: string) => Promise<void> | void
 
@@ -63,6 +66,12 @@ export interface AgentSessionsService {
    * @returns the disposer.
    */
   showStarted(show: ShowStarted): () => void
+  /**
+   * Say how the interface shows a subagent's conversation.
+   * @param show - brings it to the user; its Session is in {@link sessions} already.
+   * @returns the disposer.
+   */
+  showTasks(show: ShowTask): () => void
   /**
    * Put one of these Sessions away, or bring it back.
    * @param session - one of {@link sessions}.

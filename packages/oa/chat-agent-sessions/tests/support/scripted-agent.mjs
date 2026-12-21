@@ -65,6 +65,8 @@ class Conversation {
   unread = false
   queue = []
   strengthId = 'low'
+  /** Subagents and commands beside the turn. */
+  tasks = []
   title = ''
   /** Whether the agent has a second connection. */
   isConnected = false
@@ -90,7 +92,7 @@ class Conversation {
   entry() {
     return {
       native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), archived: this.archived, unread: this.unread,
-      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile', 'configure', 'queue',
+      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
         ...this.status === 'idle' ? [] : ['steer'], ...this.unread ? ['mark-read'] : []],
     }
   }
@@ -102,6 +104,7 @@ class Conversation {
       ({ id, name: id, description: '', category: id, type: 'select', currentValue, options: values.map(value => ({ value, name: value, description: '' })) })
     return {
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
+      ...this.tasks.length === 0 ? {} : { tasks: this.tasks },
       turn: this.running(), commands, queue: this.queue, usage: { used: 24_000, size: 200_000 },
       config: [
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
@@ -119,6 +122,26 @@ class Conversation {
     this.setStatus(this.status)
     this.emit({ kind: 'state', state: { config: this.state().config } })
     return this.state().config
+  }
+
+  setTasks(tasks) {
+    this.tasks = tasks
+    this.emit({ kind: 'state', state: { tasks } })
+  }
+
+  /** What a subagent says, as a conversation of its own. */
+  async* followTask(taskId, signal) {
+    const turn = { id: taskId }
+    const row = (id, order, update) => ({ id, turn: taskId, order, startedAt: Date.now(), item: { kind: 'update', update } })
+    const text = value => ({ type: 'text', text: value })
+    const isRunning = () => this.tasks.find(({ id }) => id === taskId)?.status === 'running'
+    yield { cursor: '1', kind: 'baseline', page: { state: { turn: isRunning() ? turn : null }, pending: [], hasEarlier: false, rows: [
+      row('asked', 0, { sessionUpdate: 'user_message_chunk', messageId: 'asked', content: text('Find the notes') }),
+      row('found', 1, { sessionUpdate: 'agent_message_chunk', messageId: 'found', content: text('There are two notes.') }),
+    ] } }
+    while (!signal.aborted && isRunning()) await delay(50)
+    if (!signal.aborted) yield { cursor: '2', kind: 'state', state: { turn: null } }
+    await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
   }
 
   setQueue(queue) {
@@ -314,6 +337,18 @@ class Conversation {
     look: async (id, attachments) => {
       await this.write(`${id}-after`, 'agent_message_chunk', `It came with ${attachments.map(({ name }) => name).join(' and ') || 'nothing'}.`)
     },
+    delegate: async (id) => {
+      const call = {
+        sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Task', kind: 'other', taskId: 'finder',
+        detail: { kind: 'task', agentName: 'Explore', description: 'Find the notes' },
+      }
+      this.settle(`${id}-tool`, call, { status: 'completed', output: { text: 'Started', truncated: false, links: [] } })
+      this.setTasks([
+        { id: 'finder', kind: 'subagent', title: 'Find the notes', agentName: 'Explore', status: 'running', actions: ['follow-task', 'stop-task'] },
+        { id: 'server', kind: 'command', title: 'npm run dev', agentName: '', status: 'running', actions: ['stop-task'] },
+      ])
+      await this.write(`${id}-after`, 'agent_message_chunk', 'Two things go on beside this.')
+    },
     fail: async (id) => {
       this.put(`${id}-error`, { kind: 'error', code: 'turn-failed', message: 'The model has no quota left' })
       await delay(20)
@@ -360,6 +395,7 @@ const commands = [
   { name: 'plugins', aliases: [], description: 'Manage plugins', kind: 'command', runner: 'app', action: 'plugins' },
   { name: 'plan', aliases: [], description: 'Plan first', input: { hint: '[what]' }, kind: 'command', runner: 'app', action: 'plan' },
   { name: 'rename', aliases: [], description: 'Rename this conversation', input: { hint: '[name]' }, kind: 'command', runner: 'app', action: 'rename' },
+  { name: 'tasks', aliases: [], description: 'Show what runs beside the conversation', kind: 'command', runner: 'app', action: 'tasks' },
   { name: 'review', aliases: [], description: 'Review the changes', input: { hint: '[what]' }, kind: 'skill', runner: 'agent' },
 ]
 
@@ -451,6 +487,16 @@ export function apply(ctx, config) {
         const message = conversation.queue.find(candidate => candidate.messageId === messageId)
         conversation.setQueue(conversation.queue.filter(candidate => candidate !== message))
         conversation.take(message, conversation.status !== 'idle')
+        return Promise.resolve()
+      },
+      followTask: (_native, taskId, _from, signal) => conversation.followTask(taskId, signal),
+      stopTask: (_native, taskId) => {
+        conversation.setTasks(conversation.tasks.map(task => task.id === taskId ? { ...task, status: 'stopped', actions: task.kind === 'command' ? [] : ['follow-task', 'archive-task'] } : task)
+          .filter(task => task.actions.length > 0))
+        return Promise.resolve()
+      },
+      archiveTask: (_native, taskId) => {
+        conversation.setTasks(conversation.tasks.filter(task => task.id !== taskId))
         return Promise.resolve()
       },
       cancel: () => { conversation.stop?.(); return Promise.resolve() },

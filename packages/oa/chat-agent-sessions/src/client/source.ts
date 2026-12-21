@@ -15,7 +15,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef, Task } from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
@@ -24,6 +24,7 @@ import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
 import { explained, type Translate } from './errors.ts'
+import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
 import {
   earlierTurns, FIRST_WINDOW, RowTranscript, type TranscriptChange, type TranscriptContext, type TranscriptStart,
@@ -107,6 +108,8 @@ export class AgentSessions implements SessionSource {
   /** What holds now for each followed conversation. */
   readonly states: AgentStates
   readonly reading: AgentReading
+  /** Subagents and background commands, and the subagents looked at. */
+  readonly tasks: AgentTasks
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -123,6 +126,7 @@ export class AgentSessions implements SessionSource {
     this.deliveries = new AgentDeliveries(ctx, refOf, translate)
     this.states = new AgentStates(ctx, refOf, translate)
     this.reading = new AgentReading(ctx, refOf)
+    this.tasks = new AgentTasks(ctx, refOf, translate)
     this.commands = new AgentCommands(ctx, {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
       say: (id, line) => this.say(id, line),
@@ -140,7 +144,8 @@ export class AgentSessions implements SessionSource {
       if (entries.has(id)) this.adopted.delete(id)
       else entries.set(id, entry)
     }
-    this.publish(entries)
+    this.listed = entries
+    this.publish()
     for (const [id, { undelivered }] of entries) this.deliveries.listedAs(id, undelivered)
   }
 
@@ -153,20 +158,36 @@ export class AgentSessions implements SessionSource {
    */
   adopt(ref: SessionRef, choice: AgentChoice, cwd: string): SessionId {
     const id = toDshSessionId(ref.id)
-    const known = this.entries.getSnapshot()
-    if (known.has(id)) return id
+    if (this.listed.has(id)) return id
     const entry: SessionEntry = {
       ...choice, ref, cwd, title: '', updatedAt: Date.now(), archived: false, unread: false, reachable: true, status: 'idle',
       recovery: 'ready', actions: ['follow', 'send'],
     }
     this.adopted.set(id, entry)
-    this.publish(new Map(known).set(id, entry))
+    this.listed = new Map(this.listed).set(id, entry)
+    this.publish()
     return id
   }
 
-  private publish(entries: ReadonlyMap<SessionId, SessionEntry>): void {
+  /**
+   * List a subagent's conversation so it can be shown.
+   * @param owner - the conversation it belongs to.
+   * @param task - the subagent.
+   * @returns its id in `ctx.sessions`.
+   */
+  openTask(owner: SessionId, task: Task): SessionId {
+    const id = this.tasks.open(owner, task)
+    this.publish()
+    return id
+  }
+
+  /** The directory's Sessions as last told, without the subagents looked at. */
+  private listed: ReadonlyMap<SessionId, SessionEntry> = new Map()
+
+  private publish(): void {
+    const entries = new Map([...this.listed, ...this.tasks.entriesOf(this.listed, this.states.current.getSnapshot())])
     this.entries.set(entries)
-    this.reading.update(entries)
+    this.reading.update(this.listed)
     this.grants.set(new Map([...entries].map(([id, { actions }]) =>
       [id, new Set(actions.flatMap(action => ENDPOINTS[action] ?? []))])))
     this.rows.set([...entries].map(([id, entry]) => this.rowOf(id, entry)))
@@ -181,7 +202,9 @@ export class AgentSessions implements SessionSource {
     if (known?.entry === entry && known.todos === todos && known.queue === queue && known.inputs === inputs) return known.row
     // The composer checks images against these while they are added.
     const imageLimits = inputs === undefined ? undefined : imageLimitsOf(inputs)
+    const owner = this.tasks.opened.getSnapshot().get(sessionId)?.owner
     const row: SessionSummary = {
+      ...owner === undefined ? {} : { origin: 'subagent', parentSessionId: owner },
       sessionId, agentAvailable: entry.reachable, updatedAt: entry.updatedAt, running: BUSY.has(entry.status), blank: false, cwd: entry.cwd,
       projections: {
         kind: 'sequenced', asOfSeq: this.nextMark(),
@@ -201,12 +224,13 @@ export class AgentSessions implements SessionSource {
     return this.mark
   }
 
-  /** The queue is part of the row and the commands are asked for, so a change of either is passed on. */
+  /** The queue and what runs are part of the rows and the commands are asked for, so a change of these is passed on. */
   private takeState(sessionId: SessionId, take: () => void): void {
     const now = () => this.states.current.getSnapshot().get(sessionId)
     const before = now()
     take()
-    if (now()?.queue !== before?.queue) this.publish(this.entries.getSnapshot())
+    const isRowChanged = now()?.queue !== before?.queue || now()?.tasks !== before?.tasks || isTaskSession(sessionId)
+    if (isRowChanged) this.publish()
     if (now()?.commands !== before?.commands) this.commands.changed(sessionId)
   }
 
@@ -215,7 +239,7 @@ export class AgentSessions implements SessionSource {
     const plan = rows.findLast(row => row.item.kind === 'update' && row.item.update.sessionUpdate === 'plan')
     if (plan?.item.kind !== 'update' || plan.item.update.sessionUpdate !== 'plan') return
     this.plans.set(sessionId, plan.item.update.entries.map(({ content, status }) => ({ content, status })))
-    this.publish(this.entries.getSnapshot())
+    this.publish()
   }
 
   owns(sessionId: SessionId): boolean {
@@ -322,7 +346,8 @@ export class AgentSessions implements SessionSource {
   }
 
   private refOf(sessionId: SessionId): SessionRef {
-    return { hostId: this.hostId, id: toOaSessionId(sessionId) }
+    // What a subagent shows belongs to its conversation.
+    return { hostId: this.hostId, id: toOaSessionId(this.tasks.opened.getSnapshot().get(sessionId)?.owner ?? sessionId) }
   }
 
   private contextOf(sessionId: SessionId): TranscriptContext {
@@ -360,10 +385,13 @@ export class AgentSessions implements SessionSource {
 
   private async *follow(sessionId: SessionId, signal: AbortSignal | undefined): AsyncGenerator<SessionFollowFrame> {
     const ref = this.refOf(sessionId)
+    const task = this.tasks.opened.getSnapshot().get(sessionId)
+    const { oaConversation } = this.ctx.remote
     let transcript: RowTranscript | undefined
     this.deliveries.opened(sessionId)
     try {
-      for await (const frame of this.ctx.remote.oaConversation.follow(ref, {}, signal)) {
+      const frames = task === undefined ? oaConversation.follow(ref, {}, signal) : oaConversation.followTask(ref, task.taskId, {}, signal)
+      for await (const frame of frames) {
         // Rows are told only once every message sent from here is known by its request.
         await this.sending.get(sessionId)?.catch(() => undefined)
         switch (frame.kind) {
