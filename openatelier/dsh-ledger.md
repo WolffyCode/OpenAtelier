@@ -1609,6 +1609,8 @@
 | 0316-D904 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 按嵌入面板登记生成插槽目录 |
 | 0316-D858 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成，记录旧会话菜单槽的共享工厂声明 |
 | 0316-D960 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新画布归档状态扩展后的两处插槽来源行号 |
+| 0321-D1030 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 删除窄卡更多菜单后重新生成画布两处插槽来源行号 |
+| 0321-D1031 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 按合并后的栏种类和卡头契约重新生成画布两处插槽来源 |
 | 0316-D812 | `docs/subsystems/workspace.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `docs/subsystems/workspace.zh.md` | 生成全局置顶移动的宿主契约和工作区双语文档 |
 | 0316-D812 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成全局置顶移动的宿主契约和工作区双语文档 |

@@ -285,9 +285,9 @@ describe('stage controller', () => {
       expect(stage.landingCard.getSnapshot()?.keptIds).toEqual([kept])
       expect(stage.arrivalOf(kept)).toBeUndefined()
       expect(stage.arrivalOf(incoming)).toBeUndefined()
-      expect(stage.arrivalOf(first)).toEqual({ delay: DRAG_MS.tabInDelay, opens: true })
+      expect(stage.arrivalOf(first)).toBe(DRAG_MS.tabInDelay)
       expect(stage.arrivalOf(first)).toBeUndefined()
-      expect(stage.arrivalOf(second)).toEqual({ delay: DRAG_MS.tabInDelay + DRAG_MS.tabStagger, opens: true })
+      expect(stage.arrivalOf(second)).toBe(DRAG_MS.tabInDelay + DRAG_MS.tabStagger)
     } finally {
       vi.useRealTimers()
     }

@@ -496,11 +496,11 @@ export async function bringHeadDown(page: Page): Promise<Locator> {
   return head
 }
 
-/** A point on a card's header left of its buttons: on its title, or on its tabs when it has several. */
+/** Start a card drag on its blank, clear of both tab and card controls. */
 export async function headerPoint(card: Locator) {
-  const box = await card.locator('[data-oa-card-head]').boundingBox()
+  const box = await card.locator('[data-oa-head-blank]').boundingBox()
   if (!box) throw new Error('No card header')
-  return { x: box.x + box.width * 0.4, y: box.y + box.height / 2 }
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
 /** The fields of a stored card or component these tests read. */

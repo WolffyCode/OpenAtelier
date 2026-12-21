@@ -8,19 +8,17 @@ import type { InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { ErasedComponentType, TypeRegistry } from '../registry.ts'
+import { TAB_ICON_SIZE } from './tab-strip.ts'
 import css from './Canvas.module.css'
 
 /** The menu icon key for a kind's glyph in the color of the heading it stands before; `value` names the kind. */
 export const KIND_HEADING_ICON = 'openatelier.canvas.kind-heading'
 
-/** A glyph drawn 16 square, as tabs and menu rows draw their icons (卡片实现规格 4.2, 9.1). */
-const GLYPH_SIZE = 16
-
 /**
  * @param props - the kind, none for one whose plugin is gone, and its size: a tab's 16 unless the place says less.
  * @returns the glyph.
  */
-export function KindGlyph({ type, size = GLYPH_SIZE }: { readonly type: ErasedComponentType | undefined; readonly size?: number }) {
+export function KindGlyph({ type, size = TAB_ICON_SIZE.kind }: { readonly type: ErasedComponentType | undefined; readonly size?: number }) {
   if (type === undefined) return <span className={css.icon}><Icon name='status/warning' size={size} /></span>
   return <span className={css.icon} style={{ color: paletteVar(type.color) }}><Icon name={type.glyph} size={size} /></span>
 }
@@ -44,5 +42,5 @@ export function KindMenuIcon({ icon, registry }: Pick<PropsRuntime<'contextMenu.
  */
 export function KindHeadingIcon({ icon, registry }: Pick<PropsRuntime<'contextMenu.icon'>, 'icon'> & InjectFace<KindMenuIconInjected>) {
   const type = icon.value === undefined ? undefined : registry.effective(icon.value)
-  return <Icon name={type?.glyph ?? 'status/warning'} size={GLYPH_SIZE} />
+  return <Icon name={type?.glyph ?? 'status/warning'} size={TAB_ICON_SIZE.kind} />
 }
