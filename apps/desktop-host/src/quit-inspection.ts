@@ -41,7 +41,9 @@ export function installDesktopQuitInspection(ctx: Context): () => Promise<Deskto
         return { activeTasks, scheduledTasks: false }
       })
     } catch (error) {
-      throw new Error(`desktop quit: ${String(error)}`, { cause: error })
+      throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+        `desktop quit: ${String(error)}`, { cause: error },
+      )
     }
   }
 }

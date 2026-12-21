@@ -89,7 +89,9 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
    * @returns a disposer scoped to this generation. Pass stopped only after destruction.
    */
   register(source: ActivitySource, owner: string = source.constructor.name): (result?: StopResult) => void {
-    if (this.stopping) throw new Error('interruptible activity: Host is stopping')
+    if (this.stopping) throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+      'interruptible activity: Host is stopping',
+    )
     const registration: Registration = { source, owner, generation: this.revision, confirmed: false, handedOff: false }
     this.registrations.add(registration)
     this.revision++
@@ -135,7 +137,9 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
    * @throws Error naming how many sources failed or did not answer; the registry stays frozen.
    */
   async freeze(signal: AbortSignal): Promise<void> {
-    if (this.unrestored.size > 0) throw new Error('interruptible activity: retry thaw first')
+    if (this.unrestored.size > 0) throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+      'interruptible activity: retry thaw first',
+    )
     this.frozen = true
     const revision = this.revision
     for (const registration of this.registrations) {
@@ -143,8 +147,12 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
     }
     const outcomes = await Promise.all([...this.freezes.values()].map(freeze => this.isFrozen(freeze, signal)))
     const failures = outcomes.filter(frozen => !frozen).length
-    if (failures > 0) throw new Error(`interruptible activity: ${String(failures)} source(s) did not freeze`)
-    if (revision !== this.revision) throw new Error('interruptible activity: freeze superseded')
+    if (failures > 0) throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+      `interruptible activity: ${String(failures)} source(s) did not freeze`,
+    )
+    if (revision !== this.revision) throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+      'interruptible activity: freeze superseded',
+    )
   }
 
   /** Release every touched source. A failed release stays outstanding for the next thaw. */
@@ -157,7 +165,9 @@ export class InterruptibleActivityRegistry implements ActivityRegistry {
     }
     this.freezes.clear()
     for (const registration of this.unrestored) this.release(registration)
-    if (this.unrestored.size > 0) throw new Error(`interruptible activity: ${String(this.unrestored.size)} source(s) did not thaw`)
+    if (this.unrestored.size > 0) throw /* plain-error: The desktop shell only learns that the check failed. */ new Error(
+      `interruptible activity: ${String(this.unrestored.size)} source(s) did not thaw`,
+    )
   }
 
   private release(registration: Registration): void {
