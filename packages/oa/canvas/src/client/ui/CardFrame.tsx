@@ -36,7 +36,7 @@ import { useObserved } from './use-observed.ts'
 import { showMergeTab, useMergeReveal, useTabStrip, type TabStripFit } from './use-tab-strip.ts'
 import { KindGlyph } from './KindGlyph.tsx'
 import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
-import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
+import { V1_METRICS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { AddTab, CardActions, CloseTab } from './CardHeader.tsx'
 import { holdsCanvasChord } from './canvas-chord.ts'
 import { LinkArrival } from './LinkArrival.tsx'
@@ -937,7 +937,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     {faceTier !== undefined && <SummaryFace card={card} tier={faceTier} isFocused={isFocused} context={context} gestures={farGestures} />}
     <div
       ref={head}
-      className={`${css.head} ${V1_TOKENS_CLASS}`}
+      className={`${css.head} ${V1_METRICS_CLASS}`}
       data-oa-card-head={faceTier === undefined ? '' : undefined}
       data-title-line={hasTabStrip ? undefined : ''}
       data-menu-open={menuOpener ? '' : undefined}

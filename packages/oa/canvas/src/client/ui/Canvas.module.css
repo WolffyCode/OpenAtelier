@@ -268,7 +268,8 @@
   border-radius: var(--oa-radius-island) var(--oa-radius-island) 0 0;
   overflow: hidden;
   background: var(--v-head-strip);
-  font: var(--oa-shell-font-size)/1.5 var(--dsh-font-family-text-default);
+  font-size: var(--oa-shell-font-size);
+  line-height: 1.5;
   cursor: default;
   user-select: none;
   touch-action: none;

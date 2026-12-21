@@ -400,6 +400,43 @@ it('draws the top row 40 high: the canvas button from 84 alone in it; settings a
   // No fill and no line: the buttons sit on the canvas (S11 1.3).
   expect(layout.fill).toEqual(['rgba(0, 0, 0, 0)', 'none'])
   expect(layout.badgeLeft).toBe(88)
+  const capsule = top.locator('[data-oa-canvas-button]')
+  expect(await capsule.innerText()).toBe('Canvas 1')
+  const shellFont = await top.evaluate(row => getComputedStyle(row.parentElement ?? row).fontFamily)
+  expect(shellFont).toContain('Inter Var')
+  const canvasName = capsule.locator('[data-oa-canvas-square] + span')
+  const zoom = page.locator('[data-oa-zoom-chip]')
+  for (const text of [canvasName, zoom]) {
+    expect.soft(await text.evaluate(node => getComputedStyle(node).fontFamily)).toBe(shellFont)
+  }
+  const badge = capsule.locator('[data-oa-canvas-square]')
+  expect(await badge.evaluate(node => [getComputedStyle(node).borderRadius, getComputedStyle(node).getPropertyValue('corner-shape')]))
+    .toEqual(['5px', 'round'])
+  const appearance = await capsule.evaluate((button) => {
+    const style = getComputedStyle(button)
+    const square = button.querySelector('[data-oa-canvas-square]')?.getBoundingClientRect()
+    const arrow = button.querySelector(':scope > svg')?.getBoundingClientRect()
+    return {
+      height: button.getBoundingClientRect().height, radius: style.borderRadius,
+      corner: style.getPropertyValue('corner-shape'),
+      fill: style.backgroundColor, line: style.boxShadow,
+      square: [square?.width, square?.height], arrow: [arrow?.width, arrow?.height],
+    }
+  })
+  expect(appearance).toMatchObject({ height: 28, radius: '8px', corner: 'round', square: [20, 20], arrow: [14, 14] })
+  expect(appearance.fill).not.toBe('rgba(0, 0, 0, 0)')
+  expect(appearance.line).toContain('inset')
+  const icons = await page.locator('[data-oa-bar="right"] [data-oa-bar-icon-button]').evaluateAll(buttons => buttons.map((button) => {
+    const glyph = button.querySelector('svg')
+    if (glyph === null) throw new Error('missing bar icon')
+    const style = getComputedStyle(button)
+    return { opacity: style.opacity, color: getComputedStyle(glyph).color }
+  }))
+  expect(icons).toHaveLength(2)
+  for (const icon of icons) {
+    expect(icon.opacity).toBe('1')
+    expect(icon.color).toMatch(/\/ 0\.78\)$/u)
+  }
   expect(layout.parts.map(part => part.name)).toEqual(['Canvas: Canvas 1'])
   // Every part sits on the row's centre line, y = 20.
   for (const part of layout.parts) expect(Math.abs(part.middle - 20)).toBeLessThanOrEqual(0.5)
@@ -1377,6 +1414,31 @@ it('pans and zooms only with ⇧⌘ (owner 2026-12-18): ⌘ alone drags and whee
     const panned = await card.boundingBox()
     return panned && { dx: Math.round(panned.x - beforePan.x), dy: Math.round(panned.y - beforePan.y) }
   }).toEqual({ dx: -200, dy: -100 })
+})
+
+it('opens the canvas menu with Enter and Space and renames a canvas from a right click', async () => {
+  const { page } = await openCanvas()
+  const button = page.locator('[data-oa-canvas-button]')
+  const menu = page.locator('[data-oa-canvas-menu]')
+  for (const key of ['Enter', 'Space']) {
+    await button.press(key)
+    await expect.poll(() => button.getAttribute('aria-expanded')).toBe('true')
+    await expect.poll(() => menu.isVisible()).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect.poll(() => menu.count()).toBe(0)
+    expect(await button.getAttribute('aria-expanded')).toBe('false')
+  }
+  await button.click({ button: 'right' })
+  const row = menu.locator('[data-oa-canvas-row]').first()
+  await row.hover()
+  await row.getByRole('button', { name: /^More for/u }).click()
+  await page.getByRole('menuitem', { name: /^Rename and recolor/u }).click()
+  const field = page.locator('[data-oa-canvas-naming]').getByRole('textbox')
+  expect(await field.inputValue()).toBe('Canvas 1')
+  await field.fill('Release Notes')
+  await field.press('Enter')
+  await expect.poll(() => button.innerText()).toBe('Release Notes')
+  expect(await button.getAttribute('aria-label')).toBe('Canvas: Release Notes')
 })
 
 it('opens the canvas menu from the canvas button: 40-high rows, the shown one checked, the default tagged; a row switches, its 「⋯」 deletes (C7, S13 一、二)', async () => {

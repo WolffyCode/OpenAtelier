@@ -95,6 +95,7 @@ function renderSlot(name: string): ReactNode {
 
 async function start(): Promise<void> {
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
+  document.body.style.fontFamily = 'var(--dsh-font-family-text-default)'
   writeAccent(document.body, DEFAULT_PROJECT_COLOR)
   const links = new Map<HostId, ValueSource<HostLinkStatus>>([
     [LOCAL_HOST, new ValueSource<HostLinkStatus>({ state: 'connected', since: 0 })],
