@@ -72,6 +72,13 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     pluginParts,
     // Codex reaches an MCP server by its command or by streamable HTTP; it has no SSE transport.
     mcpTransports: { stdio: true, http: true },
+    // Paseo 0.22.2 forks Codex 0.177.4 before the turn gone back to, as Codex has no rollback since 0.156.0: the
+    // conversation goes back, the files stay.
+    rewinds: ['conversation'],
+    // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
+    importsSessions: true,
+    // Codex reports the allowances of a ChatGPT login; with any other there are none to show.
+    reportsLimits: true,
     launchArguments,
     suppliers,
     // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.

@@ -159,8 +159,12 @@ export function follow(host: DirectoryHost, ref: SessionRef) {
     return list.slice(list.findLastIndex(row => isUpdate(row, 'user_message_chunk')) + 1)
   }
   const tools = () => turn().flatMap(row => (row.item.kind === 'update' && row.item.update.sessionUpdate === 'tool_call' ? [row.item.update] : []))
+  const messageIds = () => [...new Set(ordered().flatMap(({ item }) => (
+    item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' && item.update.messageId ? [item.update.messageId] : []
+  )))]
   return {
-    rows, state, users, turn, tools,
+    rows, state, users, turn, tools, messageIds,
+    text: (kind: string) => textOf(ordered(), kind),
     reply: () => textOf(turn(), 'agent_message_chunk'),
     thought: () => textOf(turn(), 'agent_thought_chunk'),
     close: async () => { controller.abort(); await done },

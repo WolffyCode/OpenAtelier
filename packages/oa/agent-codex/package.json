@@ -29,7 +29,8 @@
     "@openatelier/agent-directory": "workspace:*",
     "@openatelier/agent-directory-paseo": "workspace:*",
     "@deepseek-ai/dsh-credentials": "workspace:*",
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@deepseek-ai/schemastery": "workspace:~",
+    "node-pty": "1.2.0-beta.15"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

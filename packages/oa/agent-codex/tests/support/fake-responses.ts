@@ -20,6 +20,8 @@ export interface SeenRequest {
   /** Images in the newest user message. */
   readonly images: number
   readonly prompt: string
+  /** Every user message it carried, the oldest first. */
+  readonly users: readonly string[]
 }
 
 type Item = Readonly<Record<string, unknown>>
@@ -100,7 +102,8 @@ function patchOf(patch: string): string {
 function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: number } {
   const reply = new Reply(id)
   const users = input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
-  const prompt = users.at(-1) ?? ''
+  // A Session going on from another gets the conversation so far ahead of its first message.
+  const prompt = (users.at(-1) ?? '').replace(/^<chat-history-summary>[\s\S]*<\/chat-history-summary>/u, '')
   // Codex may put more after a tool's output, such as what a terminal left running printed since.
   const asked = input.findLastIndex(item => item.type === 'message' && item.role === 'user')
   const output = input.slice(asked + 1).findLast(item => item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
@@ -173,7 +176,7 @@ export async function fakeResponses(keys: readonly string[]) {
       const newest = data.input.findLast(item => item.type === 'message' && item.role === 'user')
       const parts = Array.isArray(newest?.content) ? newest.content as Item[] : []
       const images = parts.filter(part => part.type === 'input_image').length
-      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '' })
+      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users })
       const { reply, delayMs } = replyTo(data.input, String(++serial))
       void reply.send(response, delayMs)
     })

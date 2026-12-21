@@ -37,6 +37,8 @@ A connection's Codex home names its endpoint and the variable its key comes in; 
 
 An agent plugin brings Codex only its MCP servers, which go with the Session's own. Codex reaches them by a command or by streamable HTTP.
 
+Going back to an earlier message takes back the conversation only: Codex 0.177.4 has no rollback, so the daemon goes on in a fork of the thread from before that message, and the files stay as they are. Sessions made in Codex's terminal or an editor can be taken over; the list is that of the user's own Codex home, so a connection's Sessions, kept in its private home, are not on it, and neither are runs of `codex exec`, which Codex does not list. The account's allowances are shown for a ChatGPT login only; with an API key there are none.
+
 Questions are keyed by their id and keep their header and secrecy. The daemon reads the answers by header, so a question can only be refused when two share one. Every question needs an answer, since the daemon would otherwise answer with each one's first option.
 
 ## Model Experience
