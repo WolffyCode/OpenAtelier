@@ -154,6 +154,28 @@ it('clears a composer that still holds a message sent again, and leaves a change
   expect(told()).toBeUndefined()
 })
 
+it('sends what went with a message again with it, and only looks it up once the page has lost that', async () => {
+  const { deliveries, conversation, sentAs, told } = setup()
+  const image = { type: 'image' as const, data: 'AQ==', mimeType: 'image/png' }
+  const message = { text: 'look', attachments: [image] }
+  conversation.send.mockReturnValueOnce(receipt('unknown')).mockReturnValueOnce(receipt('unknown'))
+  conversation.reconcile.mockReturnValue(succeeded('unknown'))
+  await deliveries.send(sessionId, 'r1', message, undefined)
+  expect(conversation.send.mock.lastCall?.[1]).toMatchObject({ prompt: [{ type: 'text', text: 'look' }, image] })
+  expect(localStorage.getItem(`oa.agent-delivery.${sessionId}`)).not.toContain('AQ==')
+  // The same words with another image are another message.
+  expect(await deliveries.send(sessionId, 'r2', { ...message, attachments: [{ ...image, data: 'Ag==' }] }, undefined)).toMatchObject({ ok: false })
+  await deliveries.resend(sessionId)
+  expect(sentAs()).toEqual(['r1', 'r1'])
+  expect(conversation.send.mock.lastCall?.[1]).toMatchObject({ prompt: [{ type: 'text', text: 'look' }, image] })
+  const after = setup()
+  after.conversation.reconcile.mockReturnValueOnce(succeeded('accepted'))
+  expect(told()?.unsettled).toMatchObject({ hasAttachments: true })
+  await after.deliveries.resend(sessionId)
+  expect(after.conversation.send).not.toHaveBeenCalled()
+  expect(after.told()).toEqual({ arrived: 'look' })
+})
+
 it('asks again about a message sent from another window, whose text is not known here', async () => {
   const { deliveries, conversation, told } = setup()
   conversation.reconcile.mockReturnValueOnce(succeeded('unknown')).mockReturnValueOnce(succeeded('not-delivered'))

@@ -10,9 +10,10 @@ import type {
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { SessionSeq, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
-import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
+import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
+import { jsonOf, messageContent } from './message.ts'
 import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
 
 /** What a live change adds to the window; undefined asks for the whole window again. */
@@ -84,23 +85,6 @@ interface OpenTurn {
 const RUNNING = 'running'
 const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
-
-/** Text a prompt block puts into the user's message. */
-/** @returns the text a block of a message reads as. */
-export function promptText(block: PromptBlock): string {
-  switch (block.type) {
-    case 'text': return block.text
-    case 'resource_link': return `@${block.name}`
-    case 'resource': return block.resource.text
-    case 'image': return ''
-    default: return assertNever(block, 'prompt block')
-  }
-}
-
-/** The value as the wire carries it, without the fields that are undefined. */
-function jsonOf(value: object): JsonValue {
-  return JSON.parse(JSON.stringify(value)) as JsonValue
-}
 
 /** The text a reply row shows; a file the agent made reads as a link to it. */
 function replyText({ content }: TextUpdate): string {
@@ -213,7 +197,7 @@ export class RowTranscript {
   private applyUpdate(row: Row, update: PublicUpdate): boolean {
     switch (update.sessionUpdate) {
       case 'user_message_chunk':
-        return this.applyUserMessage(row, update.content, update.messageId)
+        return this.applyUserMessage(row, [update.content, ...update.attachments ?? []], update.messageId)
       case 'agent_message_chunk':
       case 'agent_thought_chunk':
         return this.applyReply(row, update)
@@ -234,11 +218,12 @@ export class RowTranscript {
     }
   }
 
-  private applyUserMessage(row: Row, content: PromptBlock, messageId: MessageId): boolean {
-    const text = promptText(content)
+  private applyUserMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId): boolean {
+    const content = messageContent(prompt)
+    const material = JSON.stringify(content)
     const known = this.settled.get(row.id)
-    if (known !== undefined) return known === text
-    this.settled.set(row.id, text)
+    if (known !== undefined) return known === material
+    this.settled.set(row.id, material)
     const isSteer = this.turn?.id === row.turn
     if (!isSteer && this.turn !== undefined) this.endTurn(COMPLETED)
     this.enterTurn(row)
@@ -246,7 +231,7 @@ export class RowTranscript {
     const step = this.openStep()
     const rpcId = this.context.requestOf(messageId)
     this.append('user/message', {
-      id: brandString<DshMessageId>(messageId), role: 'user', content: [{ type: 'text', text }],
+      id: brandString<DshMessageId>(messageId), role: 'user', content,
       source: rpcId === undefined ? { kind: 'user' } : { kind: 'user', rpcId },
     }, { surfaceOp: 'append' })
     if (this.turn !== undefined) this.turn.unusedStep = step

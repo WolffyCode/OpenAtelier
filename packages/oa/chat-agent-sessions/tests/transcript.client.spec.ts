@@ -194,3 +194,19 @@ it('tells a command and its answer once each, and a remark of the agent where it
   expect(conversation.upsert(notice)).toMatchObject([{ event: { type: 'oa-agent/notice', data: { severity: 'error', title: 'No quota' } } }])
   expect(conversation.upsert(notice)).toEqual([])
 })
+
+it('shows what came with a message: images as images, files as the composer names them, an excerpt below its source', () => {
+  const link = (uri: string, name: string, mimeType?: string) => ({ type: 'resource_link' as const, uri, name, ...mimeType === undefined ? {} : { mimeType } })
+  const sent = update('sent', {
+    sessionUpdate: 'user_message_chunk', messageId: brandString<MessageId>('sent'), content: { type: 'text', text: '' },
+    attachments: [
+      link('file:///up/a%20b.png', 'a b.png', 'image/png'), link('file:///work/my%20notes.md', 'my notes.md'), link('file:///C:/work/a.ts', 'a.ts'),
+      { type: 'resource', resource: { uri: 'file:///work/a.ts#L1-L2', text: 'one\ntwo' } },
+    ],
+  })
+  const { events } = transcript().open(page([sent]))
+  expect(events.find(event => event.type === 'user/message')?.data).toMatchObject({ content: [
+    { type: 'image', attachment: { attachmentId: 'file:///up/a%20b.png', name: 'a b.png', mediaType: 'image/png' } },
+    { type: 'text', text: '@"/work/my notes.md"\n\n@C:/work/a.ts\n\n> /work/a.ts\n> one\n> two' },
+  ] })
+})

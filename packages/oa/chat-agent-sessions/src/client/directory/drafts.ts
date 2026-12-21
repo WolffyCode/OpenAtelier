@@ -14,6 +14,7 @@ import type { AgentId, CommandsQuery, CreateInput, HostId, OperationId, SessionR
 import type { AgentChoice, ShowStarted } from '../service.ts'
 import type { AgentSessions, DraftSpeaker } from '../source.ts'
 import { explain, type Translate } from '../errors.ts'
+import { refusalOf } from './images.ts'
 import { askTrust } from './trust.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -100,7 +101,7 @@ export class AgentDrafts implements DraftSpeaker {
 
   /** A command sent before the Session is there starts it, as the first message does. */
   async say(draft: SessionId, line: string): Promise<RemoteResult<unknown>> {
-    const outcome = await this.deliver(draft, { text: line, attachmentIds: [], mode: 'queue', signal: new AbortController().signal })
+    const outcome = await this.deliver(draft, { text: line, attachments: [], mode: 'queue', signal: new AbortController().signal })
     if (outcome.kind === 'success') return { ok: true, value: undefined }
     return { ok: false, error: new RemoteError('session/source-refused', outcome.text ?? '', {}) }
   }
@@ -129,7 +130,10 @@ export class AgentDrafts implements DraftSpeaker {
     const choice = this.choices.getSnapshot().get(draft)
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
     if (choice === undefined || cwd === undefined) return { kind: 'error', text: this.translate('start.noDirectory') }
-    if (message.attachmentIds.length > 0) return { kind: 'error', text: this.translate('start.noAttachments') }
+    if (message.attachments.some(attachment => attachment.kind === 'file')) return { kind: 'error', text: this.translate('start.filesByPath') }
+    const images = message.attachments.map(({ file }) => ({ mediaType: file.type, bytes: file.size }))
+    const refusal = refusalOf(images, this.sessions.inputsOf(choice.agentId), this.translate)
+    if (refusal !== undefined) return { kind: 'error', text: refusal }
     const created = await this.create(draft, { ...choice, hostId: this.hostId, cwd }, message.signal)
     if ('text' in created) return created
     // Taken back meanwhile; the Session waits for the message the user sends instead.
@@ -168,10 +172,11 @@ export class AgentDrafts implements DraftSpeaker {
   }
 
   /** The message leaves from the Session's own composer, which keeps it as its draft should the agent refuse it. */
-  private async send(session: SessionId, { text }: ComposerMessage): Promise<void> {
+  private async send(session: SessionId, { text, attachments }: ComposerMessage): Promise<void> {
     await this.ctx.sessions.using(session, { source: 'oaAgentDraft', facets: { conversation: true } }, ({ binding }) => {
       const input = this.ctx.conversation.input.for(binding.ctx)
       input.setDraft(text)
+      if (attachments.length > 0) this.ctx.conversation.takeAttachments(binding, attachments)
       input.submit('queue')
     })
   }

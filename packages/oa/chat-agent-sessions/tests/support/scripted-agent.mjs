@@ -2,8 +2,11 @@
  * Test-only agent of the directory, loaded as a Host plugin by the window suites. It makes one conversation and
  * answers each message with the script its first word names.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
 
 export const name = 'fixtureScriptedAgent'
 export const inject = ['oaProviderRegistry', 'oaHostSource']
@@ -12,6 +15,20 @@ const key = 'fixture'
 const instance = 'fixture'
 const agentId = 'fixture-agent'
 const native = { provider: key, instance, id: 'one' }
+
+const uploads = mkdtempSync(join(tmpdir(), 'scripted-agent-'))
+let uploaded = 0
+
+/** A message as the history keeps it: its images are files the reader gets a link to. */
+function kept(prompt) {
+  return prompt.map((block) => {
+    if (block.type !== 'image') return block
+    uploaded += 1
+    const name = `image-${String(uploaded)}.png`
+    writeFileSync(join(uploads, name), Buffer.from(block.data, 'base64'))
+    return { type: 'resource_link', uri: pathToFileURL(join(uploads, name)).href, name, mimeType: block.mimeType }
+  })
+}
 
 /** One value pushed to every open reader. */
 class Feed {
@@ -113,11 +130,13 @@ class Conversation {
     this.stopped = false
     this.emit({ kind: 'state', state: { queueHeld: false } })
     if (!steered) this.turn += 1
+    const typed = prompt.find(block => block.type === 'text') ?? { type: 'text', text: '' }
+    const attachments = prompt.filter(block => block !== typed)
     this.put(`${messageId}-user`, {
-      kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId, content: prompt[0], ...steered ? { steered: true } : {} },
+      kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId, content: typed, attachments, ...steered ? { steered: true } : {} },
     })
-    if (steered) void this.write(`${messageId}-answer`, 'agent_message_chunk', `Taken along: ${prompt[0].text}.`)
-    else void this.run(prompt[0].text)
+    if (steered) void this.write(`${messageId}-answer`, 'agent_message_chunk', `Taken along: ${typed.text}.`)
+    else void this.run(typed.text, attachments)
   }
 
   setStatus(status) {
@@ -291,6 +310,9 @@ class Conversation {
       this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note now says card.')
     },
+    look: async (id, attachments) => {
+      await this.write(`${id}-after`, 'agent_message_chunk', `It came with ${attachments.map(({ name }) => name).join(' and ') || 'nothing'}.`)
+    },
     fail: async (id) => {
       this.put(`${id}-error`, { kind: 'error', code: 'turn-failed', message: 'The model has no quota left' })
       await delay(20)
@@ -303,11 +325,11 @@ class Conversation {
     },
   }
 
-  async run(text) {
+  async run(text, attachments) {
     this.setStatus('running')
     this.emit({ kind: 'state', state: { turn: this.running() } })
     const script = Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
-    await this.scripts[script](`t${String(this.turn)}`)
+    await this.scripts[script](`t${String(this.turn)}`, attachments)
     this.unread = true
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
@@ -353,7 +375,7 @@ export function apply(ctx, config) {
     }, ...conversation.isConnected ? [{
       id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
-    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
+    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: {}, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
     key, instance, agentIds: [agentId], presentation: 'public',
@@ -400,13 +422,13 @@ export function apply(ctx, config) {
         return Promise.resolve(lost.has(messageId) ? 'unknown' : 'not-delivered')
       },
       send: (_native, input, messageId) => {
-        if (input.prompt[0].text.startsWith('vanish') && !lost.has(messageId)) {
+        if (input.prompt[0].text?.startsWith('vanish') && !lost.has(messageId)) {
           lost.add(messageId)
           return Promise.resolve({ operationId: input.operationId, messageId, status: 'unknown' })
         }
         if (conversation.title === '') conversation.title = 'Scripted agent'
         conversation.unread = false
-        const message = { messageId, prompt: input.prompt, queuedAt: Date.now() }
+        const message = { messageId, prompt: kept(input.prompt), queuedAt: Date.now() }
         if (conversation.status !== 'idle' && input.whenBusy === 'queue') conversation.setQueue([...conversation.queue, message])
         else conversation.take(message, conversation.status !== 'idle')
         return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted' })

@@ -6,6 +6,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
+import type { ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
 import type {
   SessionFollowFrame, SessionHistoryRecord, SessionPage, SessionRequestId, SessionSummary, SessionWireEvent,
 } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -14,10 +15,11 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
+import { imageLimitsOf, refusalOf } from './directory/images.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
@@ -33,8 +35,13 @@ export type DraftSpeaker = Pick<Speaker, 'queryOf' | 'say'>
 /** Open requests of one conversation, as the last frame of its stream listed them. */
 export type PendingSink = (session: SessionId, ref: SessionRef, requests: readonly Pending[]) => void
 
-/** The DSH endpoints an agent's Session answers here, by the action it has to report for each. Any other one is refused. */
-const ENDPOINTS: Partial<Record<Capability, string>> = { send: 'session/prompt', cancel: 'session/cancel', rename: 'session/rename' }
+/**
+ * The DSH endpoints an agent's Session answers here, by the action it has to report for each. Any other one is refused.
+ * Nothing is uploaded for it, but the composer takes images and files only where uploads are allowed.
+ */
+const ENDPOINTS: Partial<Record<Capability, readonly string[]>> = {
+  send: ['session/prompt', 'fileUploads/upload'], cancel: ['session/cancel'], rename: ['session/rename'],
+}
 
 const BUSY: ReadonlySet<SessionEntry['status']> = new Set(['running', 'needs-input'])
 
@@ -43,6 +50,7 @@ interface ToldRow {
   readonly entry: SessionEntry
   readonly queue: readonly QueuedMessage[] | undefined
   readonly todos: readonly TodoItem[] | undefined
+  readonly inputs: AgentInputs | undefined
   readonly row: SessionSummary
 }
 
@@ -63,6 +71,14 @@ function oldestOf(rows: readonly Row[]): ItemId | undefined {
 
 function recordOf(event: SessionWireEvent): SessionHistoryRecord {
   return { type: 'event', event }
+}
+
+const BASE64_CHARACTERS = 4
+const BASE64_BYTES = 3
+
+/** Decoded length of base64 content. */
+function bytesOf(data: string): number {
+  return Math.floor(data.length / BASE64_CHARACTERS * BASE64_BYTES) - (/=*$/u.exec(data)?.[0].length ?? 0)
 }
 
 function unsupported(): RemoteResult<never> {
@@ -97,10 +113,11 @@ export class AgentSessions implements SessionSource {
    * @param hostId - Host the directory belongs to.
    * @param publishPending - receives the open requests of each followed conversation.
    * @param translate - copy of this package.
+   * @param inputsOf - what an agent takes beyond text, undefined for one the catalog does not list.
    */
   constructor(
     private readonly ctx: Context, private readonly hostId: HostId, private readonly publishPending: PendingSink,
-    private readonly translate: Translate,
+    private readonly translate: Translate, readonly inputsOf: (agent: AgentId) => AgentInputs | undefined,
   ) {
     const refOf = (id: SessionId): SessionRef => this.refOf(id)
     this.deliveries = new AgentDeliveries(ctx, refOf, translate)
@@ -160,17 +177,21 @@ export class AgentSessions implements SessionSource {
     const todos = this.plans.get(sessionId)
     const { queue } = this.states.current.getSnapshot().get(sessionId) ?? {}
     const known = this.told.get(sessionId)
-    if (known?.entry === entry && known.todos === todos && known.queue === queue) return known.row
+    const inputs = this.inputsOf(entry.agentId)
+    if (known?.entry === entry && known.todos === todos && known.queue === queue && known.inputs === inputs) return known.row
+    // The composer checks images against these while they are added.
+    const imageLimits = inputs === undefined ? undefined : imageLimitsOf(inputs)
     const row: SessionSummary = {
       sessionId, agentAvailable: entry.reachable, updatedAt: entry.updatedAt, running: BUSY.has(entry.status), blank: false, cwd: entry.cwd,
       projections: {
         kind: 'sequenced', asOfSeq: this.nextMark(),
         values: { ...entry.title === '' ? {} : { title: entry.title }, ...todos === undefined ? {} : { todos },
+          ...imageLimits === undefined ? {} : { imageLimits },
           ...queue === undefined ? {} : { inbox: inboxOf(queue, message => this.requests.get(message)) },
         },
       },
     }
-    this.told.set(sessionId, { entry, todos, queue, row })
+    this.told.set(sessionId, { entry, todos, queue, inputs, row })
     return row
   }
 
@@ -233,8 +254,14 @@ export class AgentSessions implements SessionSource {
     projections: () => Promise.resolve({ ok: true, value: null }),
     prompt: async ({ sessionId, requestId, content, mode }, signal) => {
       const text = content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
-      const whenBusy = whenBusyOf(this.entries.getSnapshot().get(sessionId), mode)
-      const sent = this.deliveries.send(sessionId, requestId, { text, whenBusy }, signal).then((result) => {
+      const attachments = content.flatMap(part => part.type === 'image' ? [{ type: part.type, data: part.data, mimeType: part.mediaType }] : [])
+      const entry = this.entries.getSnapshot().get(sessionId)
+      const inputs = entry === undefined ? undefined : this.inputsOf(entry.agentId)
+      const images = attachments.map(({ data, mimeType }) => ({ mediaType: mimeType, bytes: bytesOf(data) }))
+      const refusal = refusalOf(images, inputs, this.translate)
+      if (refusal !== undefined) return { ok: false, error: new RemoteError('session/source-refused', refusal, {}) }
+      const whenBusy = whenBusyOf(entry, mode)
+      const sent = this.deliveries.send(sessionId, requestId, { text, attachments, whenBusy }, signal).then((result) => {
         if (result.ok) this.requests.set(result.value, requestId)
         return result
       })
@@ -266,7 +293,13 @@ export class AgentSessions implements SessionSource {
       }
       return { ok: true, value: { accepted: true } }
     },
-    attachment: () => Promise.resolve(unsupported()),
+    // An image is named by its address; the directory hands out only those the conversation showed.
+    attachment: async ({ sessionId, attachment }) => {
+      const result = await this.ctx.remote.oaConversation.image(this.refOf(sessionId), attachment.attachmentId)
+      if (!result.ok) return this.refused(result.error)
+      const { data, mimeType } = result.value
+      return { ok: true, value: { data, attachment: { ...attachment, mediaType: mimeType as ImageMediaType, bytes: bytesOf(data) } } }
+    },
   }
 
   /** Have the first waiting message go out now, after the turn it waited for was stopped. */

@@ -51,7 +51,7 @@ const remoteCall = () => vi.fn<(...args: unknown[]) => unknown>()
 export function scopeWith(services: Readonly<Record<string, unknown>>) {
   const conversation = {
     follow: vi.fn<(ref: unknown, from: unknown, signal: AbortSignal) => unknown>(),
-    earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(), configure: remoteCall(),
+    earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(), configure: remoteCall(), image: remoteCall(),
     withdraw: vi.fn(() => succeeded(undefined)), promote: vi.fn(() => succeeded(undefined)),
     respond: vi.fn(() => succeeded(undefined)), cancel: vi.fn(() => succeeded(undefined)),
   }

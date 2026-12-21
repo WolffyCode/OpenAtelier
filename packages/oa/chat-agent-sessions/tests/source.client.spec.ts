@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 /** The directory's Sessions as DSH reads them: catalog rows, what each of them takes, and the calls about one. */
+import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { ConversationItem, ItemId, MessageId, Row, TurnId } from '@openatelier/agent-contracts/public'
+import type { AgentInputs, ConversationItem, ItemId, MessageId, Row, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentSessions } from '../src/client/source.ts'
 import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -23,10 +24,12 @@ async function windowOf(follow: AsyncIterator<SessionFollowFrame>) {
   return next.value
 }
 
+const inputs: AgentInputs = { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 3 }, mcp: {}, plugins: [] }
+
 function setup() {
   const scope = scopeWith({})
   const pending = vi.fn()
-  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate)
+  const sessions = new AgentSessions(scope.ctx, hostId, pending, translate, () => inputs)
   return { ...scope, pending, sessions }
 }
 
@@ -36,14 +39,14 @@ it('lists each Session with what it takes, and tells a row again only when somet
   sessions.update([idle])
   const [first] = sessions.rows.getSnapshot()
   expect(first).toMatchObject({ sessionId, cwd: '/work', running: false, projections: { values: { title: 'Title' } } })
-  expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt'])
+  expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload'])
   sessions.update([idle])
   expect(sessions.rows.getSnapshot()[0]).toBe(first)
   sessions.update([entryOf(['send', 'cancel', 'rename'], { status: 'needs-input' })])
   const [second] = sessions.rows.getSnapshot()
   expect(second?.running).toBe(true)
   expect(second?.projections?.asOfSeq).toBeGreaterThan(first?.projections?.asOfSeq ?? Infinity)
-  expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'session/cancel', 'session/rename'])
+  expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload', 'session/cancel', 'session/rename'])
   sessions.update([])
   expect(sessions.owns(sessionId)).toBe(false)
 })
@@ -131,4 +134,24 @@ it('sends under the request of the composer and says a refusal in the user\'s wo
   await expect(sessions.setArchived(sessionId, true)).rejects.toThrow('Check the disk space')
   await sessions.setArchived(sessionId, false)
   expect(index.unarchive).toHaveBeenCalledWith(ref)
+})
+
+it('sends images the agent takes, says why it does not take others, and reads one back by its address', async () => {
+  const { sessions, conversation } = setup()
+  sessions.update([entryOf(['send', 'queue'])])
+  const requestId = brandString<SessionRequestId>('r1')
+  const image = (data: string) => ({ type: 'image' as const, mediaType: 'image/png' as const, data })
+  const send = (...images: ReturnType<typeof image>[]) => sessions.session.prompt({ sessionId, requestId, mode: 'queue', content: images })
+  expect(await send(image('AQIDBA=='))).toMatchObject({ ok: false, error: { message: 'An image can be 0 MB at most' } })
+  expect(await send(image('AQID'), image('AQID'))).toMatchObject({ ok: false, error: { message: 'A message can bring 1 images at most' } })
+  expect(conversation.send).not.toHaveBeenCalled()
+  conversation.send.mockReturnValueOnce(succeeded({ messageId: 'm1', status: 'accepted' }))
+  expect(await send(image('AQID'))).toMatchObject({ ok: true })
+  expect(conversation.send.mock.lastCall?.[1]).toMatchObject({ prompt: [{ type: 'image', data: 'AQID', mimeType: 'image/png' }] })
+  conversation.image.mockReturnValueOnce(succeeded({ type: 'image', data: 'AQID', mimeType: 'image/webp' }))
+  const attachment = { attachmentId: brandString<AttachmentId>('file:///up/a.png'), mediaType: 'image/png' as const, bytes: 0, width: 0, height: 0 }
+  expect(await sessions.session.attachment({ sessionId, attachment })).toEqual({
+    ok: true, value: { data: 'AQID', attachment: { ...attachment, mediaType: 'image/webp', bytes: 3 } },
+  })
+  expect(conversation.image).toHaveBeenCalledWith(ref, 'file:///up/a.png')
 })

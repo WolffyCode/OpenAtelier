@@ -7,7 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { MessageId, QueuedMessage, SessionEntry, SessionRef, WhenBusy } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
-import { promptText } from '../transcript/transcript.ts'
+import { jsonOf, messageContent } from '../transcript/message.ts'
 import type { AgentDeliveries } from './deliveries.ts'
 
 /**
@@ -34,7 +34,7 @@ export function inboxOf(queue: readonly QueuedMessage[], requestOf: (message: Me
     'next-turn': queue.map(({ messageId, prompt }) => {
       const rpcId = requestOf(messageId)
       return {
-        id: messageId, role: 'user', content: prompt.map(block => ({ type: 'text', text: promptText(block) })),
+        id: messageId, role: 'user', content: jsonOf(messageContent(prompt)),
         source: rpcId === undefined ? { kind: 'user' } : { kind: 'user', rpcId },
       }
     }),
@@ -56,7 +56,7 @@ export class AgentQueue {
 
   /**
    * Take a waiting message back, send it now or change its text. An agent cannot change one that waits, so the changed
-   * one waits behind the others.
+   * one waits behind the others. The strip offers no change of a message with images.
    * @param entry - its Session.
    * @param session - the Session's id in `ctx.sessions`.
    * @param message - the message.

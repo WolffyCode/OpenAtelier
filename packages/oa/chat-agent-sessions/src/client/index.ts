@@ -54,7 +54,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes }
     }
     const requests = new AgentRequests(scope, translate, askerOf)
-    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate)
+    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, id => agentOf(id)?.inputs)
     const drafts = new AgentDrafts(scope, hostId, sessions, translate, nameOf)
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
     const update = (): void => {
