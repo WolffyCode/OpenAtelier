@@ -511,6 +511,7 @@ export interface DirectoryTrust {
 export interface ShownTrust {
     readonly agentId: AgentId;
     readonly layers: readonly string[];
+    readonly id: string;
 }
 export interface TrustQuery {
     readonly hostId: HostId;

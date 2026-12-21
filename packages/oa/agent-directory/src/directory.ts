@@ -1,11 +1,12 @@
 /** One local Host maps public Session references to registered provider generations. */
+import { randomUUID } from 'node:crypto'
 import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor,
   DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, RewindInput, SendInput,
-  ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId, TrustInput,
-  TrustQuery,
+  ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, ShownTrust, TaskId,
+  TrustInput, TrustQuery,
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -21,6 +22,9 @@ import { Operations } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
 import { holdsHome, Trust } from './trust.ts'
+
+/** Answers about directories kept for the user to decide on. */
+const keptAnswers = 100
 
 function validText(value: string): boolean { return !!value.trim() && !value.includes('\0') }
 function valid(value: string): boolean { return validText(value) && value.trim() === value }
@@ -135,6 +139,8 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private readonly lifetime = new AbortController()
   private readonly images = new ShownImages()
   private readonly trusts: Trust
+  /** The answers about directories the user may still decide on, by their id. */
+  private readonly answers = new Map<string, { readonly directory: string; readonly shown: ShownTrust }>()
   readonly operations: Operations
 
   constructor(private readonly store: IndexStore, private readonly roster: Roster, private readonly timeoutMs: number,
@@ -299,12 +305,16 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     this.checkQuery(query)
     const { agentId } = query
     if (!this.needsTrust(agentId)) {
-      return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [], shown: { agentId, layers: [] } }
+      return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [], shown: { agentId, layers: [], id: '' } }
     }
     const directory = await realDirectory(query.cwd)
     const report = await this.inspect(query, directory, signal)
     const { runs, plugins, widens, unreadable, layers } = report
-    return { trusted: this.trusts.covers(agentId, directory, report), runs, plugins, widens, unreadable, shown: { agentId, layers } }
+    const shown = { agentId, layers, id: randomUUID() }
+    this.answers.set(shown.id, { directory, shown })
+    // Only the newest are kept: an answer is mostly used at once, and an older one can be asked again.
+    for (const id of [...this.answers.keys()].slice(0, -keptAnswers)) this.answers.delete(id)
+    return { trusted: this.trusts.covers(agentId, directory, report), runs, plugins, widens, unreadable, shown }
   }
 
   /** One that is not registered is refused when it is asked. */
@@ -343,15 +353,22 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   async trustDirectory({ hostId, cwd, shown }: TrustInput, signal: AbortSignal): Promise<void> {
-    const { agentId, layers } = shown
+    const { agentId } = shown
     const query = { hostId, cwd, agentId }
     this.checkQuery(query)
     await this.operations.admit(signal, async () => {
       const directory = await realDirectory(cwd)
-      const now = this.needsTrust(agentId) ? (await this.inspect(query, directory, this.lifetime.signal)).layers : []
-      // The user decided without knowing of what came up since.
-      if (now.some(layer => !layers.includes(layer))) throw failure('stale')
-      await this.trusts.add(directory, shown)
+      // Such an agent was never asked about, so there is no decision of the user's to keep.
+      if (!this.needsTrust(agentId)) {
+        return
+      }
+      const answer = this.answers.get(shown.id)
+      this.answers.delete(shown.id)
+      const isAnswer = answer?.directory === directory && answer.shown.agentId === agentId
+      const now = (await this.inspect(query, directory, this.lifetime.signal)).layers
+      // The user decided on that answer, without knowing of what came up since.
+      if (!isAnswer || now.some(layer => !answer.shown.layers.includes(layer))) throw failure('stale')
+      await this.trusts.add(directory, { agentId, layers: now })
     })
   }
 

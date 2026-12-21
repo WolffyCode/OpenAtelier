@@ -24,6 +24,7 @@ const launch = z.object({
   mcpServers: z.record(z.string(), z.custom<McpServers[string]>()),
 })
 const prepare = defineRpc({ name: 'prepare', input: launch, output: z.object({}) })
+const release = defineRpc({ name: 'release', input: z.object({ sessionId: z.string() }), output: z.object({}) })
 
 /** A launcher that starts the agent's command with more arguments, which the daemon's saved options cannot take back.
  * @param added Arguments that go after those of the daemon.
@@ -42,6 +43,12 @@ export default function contribute(server: PluginServerContext): () => void {
     launches.set(given.sessionId, given)
     return Promise.resolve({})
   })
+  // The Host checks each request that may start an agent, and forgets what it handed over once the request is over, so a
+  // start the daemon makes by itself later is refused. Within the request the daemon may open the Session more than once.
+  server.handle(release, ({ sessionId }) => {
+    launches.delete(sessionId)
+    return Promise.resolve({})
+  })
   server.handle(supply, ({ supplierId, environment }) => {
     environments.set(supplierId, environment)
     return Promise.resolve({})
@@ -55,7 +62,8 @@ export default function contribute(server: PluginServerContext): () => void {
     if (!environment) return Promise.reject(new Error('This connection has no key'))
     const env = { ...request.env, ...environment }
     if (request.metadata?.[launchMetadataKey] === undefined) return Promise.resolve({ ...request, env })
-    const brought = launches.get(String(request.metadata[sessionMetadataKey]))
+    const sessionId = String(request.metadata[sessionMetadataKey])
+    const brought = launches.get(sessionId)
     // The Session would otherwise go on without what the user gave it, and nobody would know.
     if (!brought) return Promise.reject(new Error('What this Session brings is not known'))
     return Promise.resolve({

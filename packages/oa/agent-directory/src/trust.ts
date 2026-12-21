@@ -52,7 +52,7 @@ export class Trust implements TrustedDirectories {
   /** @param directory Real path of the directory the user trusts, for every agent.
    * @param shown The agent the user was asked for, and the directories shown for it.
    */
-  async add(directory: string, { agentId, layers }: ShownTrust): Promise<void> {
+  async add(directory: string, { agentId, layers }: Pick<ShownTrust, 'agentId' | 'layers'>): Promise<void> {
     await this.store.update((state) => {
       if (!state.trusted.includes(directory)) state.trusted.push(directory)
       const row = state.trustedLayers.find(kept => kept.agentId === agentId && kept.directory === directory)

@@ -8,7 +8,7 @@ import { test, type TestContext } from 'vitest'
 import { createHostClient } from '@getpaseo/client/node'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { PaseoRuntime } from '../src/runtime.ts'
-import { launchMetadataKey, prepareMethod, sessionMetadataKey, supplierMetadataKey, supplierPlugin, supplyMethod } from '../src/supplier-names.ts'
+import { launchMetadataKey, prepareMethod, releaseMethod, sessionMetadataKey, supplierMetadataKey, supplierPlugin, supplyMethod } from '../src/supplier-names.ts'
 import { serverResources } from '../src/resources.ts'
 
 type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
@@ -121,6 +121,9 @@ test('what a Session brings reaches its agent only, a server\'s key stays out of
       mcpServers: { docs: { type: 'http', url: address, headers: { Authorization: key } } },
     })
     await run('one', brought('one'))
+    await run('again', brought('one'))
+    await client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId: 'one' })
+    await assert.rejects(run('after', brought('one')), /What this Session brings is not known/)
     const given = readFileSync(`${started}.arguments`, 'utf8').trim().split('\n')
     assert.deepEqual(given.slice(-2), ["--plugin-dir=/it's $HOME/kit", '--add-dir=/more'])
     assert.ok(!given.some(argument => argument.includes(key)))

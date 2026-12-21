@@ -5,7 +5,7 @@ import type { Carried, CarriedPlugin, CarriedServer, EarlierConversations, Resou
 import type { Command, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 import { fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 import { plainName, reachOf, readPluginServers, type PluginServer } from '@openatelier/agent-directory/plugin-package'
-import { launchMetadataKey, prepareMethod, sessionMetadataKey, supplierPlugin } from '@openatelier/paseo-runtime/supplier-names'
+import { launchMetadataKey, prepareMethod, releaseMethod, sessionMetadataKey, supplierPlugin } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
@@ -135,6 +135,8 @@ export class PaseoLaunches {
         ...Object.fromEntries(mcpServers.flatMap(({ name, server }) => (server ? [[name, daemonServer(server)] as const] : []))),
       },
     }
+    // Left over when the request ends early: the next request that may start the agent hands over anew.
+    guard.atEnd(`release:${sessionId}`, client => client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId }))
     ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, prepareMethod, input))).take()
   }
 
