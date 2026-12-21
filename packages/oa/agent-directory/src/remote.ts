@@ -54,7 +54,7 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
 
   @Remote
   async commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]> {
-    return this.host.ask(query, 'commands', signal, (provider, scope) => provider.commands?.(query, scope))
+    return this.host.commands(query, signal)
   }
 
   @Remote

@@ -2,8 +2,8 @@
 import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import type {
-  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust,
-  IndexFrame, IndexQuery, PromptBlock, RequestId, RewindInput, SendInput, SessionEntry, SessionRef, Capability, OperationId,
+  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor, DirectoryQuery,
+  DirectoryTrust, IndexFrame, IndexQuery, PromptBlock, RequestId, RewindInput, SendInput, SessionEntry, SessionRef, Capability, OperationId,
   Reconciled, TaskId, TrustQuery,
 } from '@openatelier/agent-contracts/public'
 import type {
@@ -267,11 +267,20 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
     this.checkQuery(query)
     const registration = this.agents.get(query.agentId)
-    if (registration && !registration.provider.inspectDirectory) return { trusted: true, runs: [], plugins: [], unreadable: [] }
+    if (registration && !registration.provider.inspectDirectory) return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [] }
     const directory = await realDirectory(query.cwd)
-    const { trusted, runs, plugins, unreadable } = await this.ask(query, 'trust', signal, (provider, scope) =>
+    const { trusted, runs, plugins, widens, unreadable } = await this.ask(query, 'trust', signal, (provider, scope) =>
       provider.inspectDirectory?.(directory, scope))
-    return { trusted: isTrusted(directory, [...this.store.state.trusted, ...trusted]), runs, plugins, unreadable }
+    return { trusted: isTrusted(directory, [...this.store.state.trusted, ...trusted]), runs, plugins, widens, unreadable }
+  }
+
+  /** Listing commands starts the agent, which then runs what the directory brings. */
+  async commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]> {
+    const { cwd } = query
+    if (cwd === undefined) throw failure('invalid')
+    const { trusted } = await this.trust({ ...query, cwd }, signal)
+    if (!trusted) throw failure('untrusted')
+    return this.ask(query, 'commands', signal, (provider, scope) => provider.commands?.(query, scope))
   }
 
   async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {
