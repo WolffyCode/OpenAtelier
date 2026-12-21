@@ -1694,7 +1694,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'The changes as the browser calls them.',
     methods: [
       {
-        signature: '@Remote create(request: CreateRequest): Promise<CreatedEntry>',
+        signature: '@Remote async create(request: CreateRequest): Promise<CreatedEntry>',
         description: 'Make an empty file or a folder, and the folders on the way to it. An item that is there stays as it is.',
         parameters: [{ name: 'request', description: 'what, and where.' }],
         returns: 'how much of the way was there.',
@@ -1706,13 +1706,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'how far a copy is, and at last what the item is called there.',
       },
       {
-        signature: '@Remote trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]>',
+        signature: '@Remote async trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]>',
         description: 'Move items to the trash.',
         parameters: [{ name: 'places', description: 'the items; one with a mark goes only while it is what the mark says.' }],
         returns: 'a receipt or a reason for each, in their order.',
       },
       {
-        signature: '@Remote restore(receipts: readonly TrashReceipt[]): Promise<readonly RestoreResult[]>',
+        signature: '@Remote async restore(receipts: readonly TrashReceipt[]): Promise<readonly RestoreResult[]>',
         description: 'Put items back from the trash to where they were.',
         parameters: [{ name: 'receipts', description: 'what {@link trash} or {@link transfer} gave for them since the application started.' }],
         returns: 'what became of each, in their order.',
