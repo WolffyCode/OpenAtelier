@@ -50,8 +50,9 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
   const openDocument = useCallback(() => { setDocumentOpen(true) }, [])
   const closeDocument = useCallback(() => { setDocumentOpen(false) }, [])
   const { ref: documentRef, isCut: isDocumentCut } = useCutOff()
-  const isNarrowest = choiceId === choices?.[0]?.id
-  const lets = choices?.find(choice => choice.id === choiceId)?.detail
+  const isMostCautious = choiceId === choices?.[0]?.id
+  const chosen = choices?.find(choice => choice.id === choiceId)
+  const [isConfirming, setConfirming] = useState(false)
   const hasChoice = choices !== undefined && choices.length > 1 && !rejectOnly
   const waiting = useRef(false)
   const active = useRef(true)
@@ -75,6 +76,16 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
       setAnswered(false)
     })
   }, [canAnswer])
+  const needsConfirmation = chosen?.confirmation !== undefined
+  const answerAllow = useCallback(() => {
+    if (needsConfirmation) setConfirming(true)
+    else answer(currentAllow)
+  }, [answer, currentAllow, needsConfirmation])
+  const closeConfirmation = useCallback(() => { setConfirming(false) }, [])
+  const confirm = useCallback(() => {
+    setConfirming(false)
+    answer(currentAllow)
+  }, [answer, currentAllow])
   const keydown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const element = event.target as Element
     if (event.defaultPrevented || !event.currentTarget.contains(document.activeElement)
@@ -87,10 +98,10 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
     event.stopPropagation()
     // oxlint-disable-next-line typescript/no-deprecated -- IME 229 covers engines without isComposing.
     if (event.repeat || composing.current || compositionEnded.current || event.nativeEvent.isComposing || event.keyCode === 229) return
-    answer(event.key === 'Enter' ? currentAllow : currentReject)
+    if (event.key === 'Enter') answerAllow()
+    else answer(currentReject)
   }
   const answerReject = useCallback(() => { answer(currentReject) }, [answer, currentReject])
-  const answerAllow = useCallback(() => { answer(currentAllow) }, [answer, currentAllow])
   return (
     <div className={css.root} data-approval-key={requestKey} aria-busy={answered}
       onKeyDown={keydown}
@@ -127,7 +138,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           </div>}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
-          {lets !== undefined && <div className={css.lets} data-approval-lets="">{lets}</div>}
+          {chosen?.detail !== undefined && <div className={css.lets} data-approval-lets="">{chosen.detail}</div>}
           {noteLabel !== undefined && !isNoting && <button type="button" className={css.noteHint} disabled={answered}
             onClick={startNote}>{noteLabel}</button>}
           {noteLabel !== undefined && isNoting && <textarea ref={focusNote} className={css.note} rows={1} value={note} disabled={answered}
@@ -152,11 +163,19 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
               {t('reject')}
             </Button>
             {!rejectOnly && <Button variant="primary" disabled={answered} onClick={answerAllow}>
-              {allowLabel ?? t(remember === undefined && isNarrowest ? 'allowOnce' : 'allow')}
+              {allowLabel ?? t(remember === undefined && isMostCautious ? 'allowOnce' : 'allow')}
             </Button>}
           </div>
         </div>
       </div>
+      {chosen?.confirmation !== undefined && <Modal open={isConfirming} onClose={closeConfirmation} tone="warning"
+        title={chosen.confirmation.title} closeLabel={t('document.close')}
+        footer={<>
+          <Button variant="outline" data-modal-autofocus="" onClick={closeConfirmation}>{t('cancel')}</Button>
+          <Button variant="primary" onClick={confirm}>{allowLabel ?? t('allow')}</Button>
+        </>}>
+        <p className={css.description}>{chosen.confirmation.detail}</p>
+      </Modal>}
       {markdown !== undefined && <Modal open={isDocumentOpen} onClose={closeDocument} title={title} closeLabel={t('document.close')}
         className={css.documentDialog as string}>
         <div className={css.wholeDocument} data-approval-whole-document="" tabIndex={0}>

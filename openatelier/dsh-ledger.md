@@ -1476,6 +1476,13 @@
 | 0311-D104 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 两位数的列表序号不被切掉 |
 | 0311-D105 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 有没有文档改由卡片标明，不用 :has |
 | 0311-D105 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 标明卡里有文档、能不能放大 |
+| 0311-D106 | `packages/client/ui-approval/src/client/contract/slots.ts` | 允许方式可带再确认一次的问话，第一项是最谨慎的 |
+| 0311-D106 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 按钮和 Enter 都先过再确认，焦点落在取消上 |
+| 0311-D106 | `packages/client/ui-approval/src/client/locales.ts` | 取消的八种语言文案 |
+| 0311-D106 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对默认取第一项、要再确认的不会一次放行 |
+| 0311-D106 | `packages/client/ui-approval/README.md` | 说明默认取第一项和再确认 |
+| 0311-D106 | `packages/client/ui-approval/README.zh.md` | 说明默认取第一项和再确认 |
+| 0311-D106 | `packages/client/ui-approval/README.i18n.yaml` | 同步默认取第一项和再确认说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
