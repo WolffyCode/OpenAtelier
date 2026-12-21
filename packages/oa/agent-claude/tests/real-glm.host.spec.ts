@@ -211,7 +211,8 @@ test.skipIf(!isEnabled)('quitting while an approval waits counts as interrupting
     run.record('reopened', { session: await session(), pending: resumed.state.pending, rows: kept })
     // The turn is over, and its history says how: the command was asked for and never ran.
     assert.deepEqual(resumed.state.pending, [])
-    assert.deepEqual(kept.map(({ item }) => item.kind === 'update' && 'outcome' in item.update && item.update.outcome), [false, 'cancelled'])
+    const calls = kept.flatMap(({ item }) => (item.kind === 'update' && item.update.sessionUpdate === 'tool_call' ? [item.update.outcome] : []))
+    assert.deepEqual(calls, ['cancelled'])
     assert.ok(!existsSync(join(run.paths.work, 'waiting.txt')), 'the waiting command never ran')
     const before = resumed.users()
     await host.send(ref, prompt('Reply with the single word: back'), signal)

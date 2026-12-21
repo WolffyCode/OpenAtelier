@@ -275,8 +275,9 @@ export interface AccountLimit {
 }
 
 /**
- * The connection whose allowances are asked about, the agent's own account unless named. They are read through a Session
- * of the agent that runs on it, so there are none while no such Session runs, and none for a connection by key.
+ * The connection whose allowances are asked about, the agent's own account unless named. No agent offers `limits` yet:
+ * reading them means taking the account's token from the keychain or its file to ask the vendor, which needs the user's
+ * word first.
  */
 export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; readonly supplierId?: SupplierId }
 
@@ -351,6 +352,11 @@ export interface ImportableSession {
   readonly title: string
   readonly cwd: string
   readonly updatedAt: number
+  /**
+   * A terminal has it open now, as far as the agent tells. Going on here as well would mix both into one history, so the
+   * user should close it there first.
+   */
+  readonly isOpen?: true
 }
 
 /** Sessions of the agents' own that this Host could take over, for one directory or all of them. */

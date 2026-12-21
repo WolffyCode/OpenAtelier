@@ -71,6 +71,8 @@ export interface PaseoAgent {
   readonly rewinds?: readonly ('conversation' | 'files')[]
   /** Set when Sessions it made elsewhere can be taken over. */
   readonly importsSessions?: true
+  /** @returns The Sessions a terminal has open now, by the agent's own id. Absent when it does not tell. */
+  openSessions?(): Promise<ReadonlySet<string>>
   /** Set when the daemon knows how much of the allowances of its account is used. */
   readonly reportsLimits?: true
   /** Set when it can work in further directories, through `launchArguments`. */

@@ -6,6 +6,7 @@ import type { PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-pas
 import { appCommands, hiddenCommands } from './commands.ts'
 import { type ClaudeFiles, inspectDirectory } from './directory-report.ts'
 import { loginOf } from './login.ts'
+import { openSessions } from './open-sessions.ts'
 import { answerInput, callIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn } from './requests.ts'
 import { settingsProblems } from './settings-problems.ts'
 
@@ -37,6 +38,7 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
     importsSessions: true,
+    openSessions: () => openSessions(files.sessions),
     takesDirectories: true,
     launchArguments: ({ plugins, directories }) => [
       ...plugins.map(path => `--plugin-dir=${path}`), ...directories.map(path => `--add-dir=${path}`),

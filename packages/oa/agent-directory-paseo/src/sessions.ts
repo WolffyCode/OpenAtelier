@@ -5,7 +5,7 @@ import type {
   InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type {
-  Capability, CreateInput, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
+  Capability, CreateInput, FailureCode, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
@@ -13,9 +13,9 @@ import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAccount } from './account.ts'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
-import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot } from './client.ts'
+import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
-import { carriedText, importedAs } from './history.ts'
+import { earlierConversation, earlierOf, importedAs } from './history.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
 import { launchMetadata, type PaseoLaunches } from './launches.ts'
 import { marked } from './marks.ts'
@@ -24,8 +24,8 @@ import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
-/** Agent metadata that holds the earlier conversation of a Session until its first message takes it along. */
-const carriedKey = 'oa.carried'
+/** Agent metadata that names the earlier conversation of a Session until its first message takes it along. */
+const originKey = 'oa.origin'
 
 /** Agent metadata that marks each turn the user stopped, which the daemon's history does not tell from a finished one. */
 const stoppedTurnPrefix = 'oa.stoppedTurn.'
@@ -77,6 +77,24 @@ interface DeliveryClaim {
   isConfirmed: boolean
   /** Another message is checking the agent's history for it, so every other message waits its turn. */
   isVerifying: boolean
+}
+
+/** Refusals to go back that the daemon gives before anything is done, by its own words. */
+const rewindRefusals: readonly (readonly [RegExp, FailureCode])[] = [
+  [/^The message to rewind to is no longer in the conversation$/u, 'not-found'],
+  [/^Cannot rewind to a message from a previous provider segment$/u, 'invalid'],
+  // The files go back first, also when both do.
+  [/^No file checkpoint found\b/u, 'invalid'],
+  [/^Another (?:rewind|provider switch) of this conversation has not settled$/u, 'busy'],
+  [/^Cannot rewind before the provider acknowledges the submitted prompt$/u, 'busy'],
+  [/^Provider does not support rewinding\b/u, 'unsupported'],
+]
+
+/** @param words Why the daemon did not go back.
+ * @returns What that means. Of any failure not known the daemon does not say whether part of it was done.
+ */
+function rewindFailure(words: string): FailureCode {
+  return rewindRefusals.find(([pattern]) => pattern.test(words))?.[1] ?? 'unknown-result'
 }
 
 /** What one delivery attempt established about its message. */
@@ -141,13 +159,6 @@ export function nativeSession(
   }
 }
 
-/** @param text An earlier conversation.
- * @returns It as an attachment the agent reads before the message.
- */
-function earlierConversation(text: string): ConversationText {
-  return { type: 'text', mimeType: 'text/plain', contextKind: 'chat_history', title: 'Chat history', text }
-}
-
 /** @param client Connected daemon.
  * @param agentId Busy agent.
  * @param messageId Message being delivered.
@@ -193,6 +204,8 @@ export function foreignAgent(native: NativeRef, agent: PaseoAgent, instance: Ins
 /** Creation, delivery and the Session view for one installation's daemon. */
 export class PaseoSessions {
   private readonly claims = new Map<string, DeliveryClaim>()
+  /** Sessions made elsewhere that are being taken over. The daemon would take one over once for each request. */
+  private readonly taking = new Set<string>()
 
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
@@ -239,7 +252,15 @@ export class PaseoSessions {
     const { origin } = resources
     return withLease(this.runtime, signal, async (guard) => {
       if (origin?.kind === 'import') {
-        return this.takeOver(guard, request, origin.key)
+        if (this.taking.has(origin.key)) {
+          throw new ProviderFailure('busy', 'The Session is being taken over')
+        }
+        this.taking.add(origin.key)
+        try {
+          return await this.takeOver(guard, request, origin.key)
+        } finally {
+          this.taking.delete(origin.key)
+        }
       }
       const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: input.cwd }))).take()
       const snapshot = entries.find(entry => entry.provider === provider)
@@ -251,12 +272,12 @@ export class PaseoSessions {
         config.forEach((change) => { checkChange(switches, change) })
       }
       const providerOptions = Object.fromEntries(config.map(({ configId, value }) => [configId, value]))
-      const carried = origin && await carriedText(guard, origin, this.instance)
+      const earlier = origin && await earlierOf(guard, origin, this.instance)
       const workspaceId = await this.workspaceOf(guard, input.cwd)
       const metadata = {
         [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
         ...launchMetadata({ ...resources.carried, directories: input.directories ?? [] }),
-        ...(carried === undefined ? {} : { [carriedKey]: carried }),
+        ...(earlier === undefined ? {} : { [originKey]: { ...earlier } }),
       }
       await this.parts.launches.prepare(guard, { cwd: input.cwd, metadata })
       const write = (client: Client) => client.createAgent({
@@ -339,8 +360,8 @@ export class PaseoSessions {
         throw new ProviderFailure('busy', 'The agent is working on another turn')
       }
       const { text, images, attachments: references } = outgoing(input.prompt, this.agent)
-      const carried = found.agent.metadata?.[carriedKey]
-      const attachments = [...(typeof carried === 'string' ? [earlierConversation(carried)] : []), ...references]
+      const origin = found.agent.metadata?.[originKey]
+      const attachments = [...(origin === undefined ? [] : [await earlierConversation(guard, origin)]), ...references]
       const write = (client: Client) => {
         progress.attempt = 'unsettled'
         return client.sendAgentMessage(native.id, text, {
@@ -361,9 +382,9 @@ export class PaseoSessions {
         throw failure
       }
       progress.attempt = 'answered'
-      if (carried !== undefined) {
+      if (origin !== undefined) {
         // Left in place it would only go along once more.
-        const { sent: clearing } = this.account.bypass(guard, client => client.setAgentMetadata(native.id, { [carriedKey]: null }))
+        const { sent: clearing } = this.account.bypass(guard, client => client.setAgentMetadata(native.id, { [originKey]: null }))
         await clearing.catch(this.parts.report)
       }
       const receipt: SendReceipt = { operationId: input.operationId, messageId, status: 'accepted' }
@@ -533,9 +554,8 @@ export class PaseoSessions {
         const { sent: rewinding } = this.account.bypass(guard, client => client.rewindAgent(native.id, to, scope))
         await rewinding
       } catch (error) {
-        // The daemon says in words why, and not whether part of it was done.
         const reason = error instanceof Error ? error.message : String(error)
-        throw new ProviderFailure('unknown-result', 'The daemon did not go back', { cause: error, reason })
+        throw new ProviderFailure(rewindFailure(reason), 'The daemon did not go back', { cause: error, reason })
       }
     }, ({ outcome }) => { valueOf(outcome) })
   }

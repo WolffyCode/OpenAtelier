@@ -18,6 +18,7 @@ import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
 
 type Listener = Parameters<PaseoClient['subscribe']>[0]
+type SendOptions = Parameters<PaseoClient['sendAgentMessage']>[2]
 type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation']>>['installation']
 
 /** A made-up command-line agent: the adapter knows no other. Its diagnostic is the account state itself, and its
@@ -230,7 +231,8 @@ export function fakePaseo() {
     clearAgentAttention: vi.fn(async (_agentId: string) => {}),
     setAgentMetadata: vi.fn(async (agentId: string, patch: Parameters<PaseoClient['setAgentMetadata']>[1]) => {
       const agent = state.agents.find(candidate => candidate.id === agentId)
-      if (agent) agent.metadata = { ...agent.metadata, ...patch }
+      const merged = Object.entries({ ...agent?.metadata, ...patch }).filter(([, value]) => value !== null)
+      if (agent) agent.metadata = Object.fromEntries(merged)
     }),
     createAgent: vi.fn(async (request: CreateRequest) => {
       const { idempotencyKey, ...rest } = request
@@ -248,7 +250,7 @@ export function fakePaseo() {
       state.agents.push(agent)
       return agent
     }),
-    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: { messageId: string }) => {
+    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: Pick<SendOptions, 'messageId' | 'attachments'>) => {
       if (state.deliveryFailure) throw state.deliveryFailure
       const key = `${agentId}:${options.messageId}`
       const prior = state.deliveries.get(key)
