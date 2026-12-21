@@ -912,6 +912,9 @@
 | 0321-D1100 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记浏览器页签组件包：只做浏览器导航，访问的内容不进模型请求 |
 | 0321-D1087 | `packages/api/terminal-controller/tests/controller.spec.ts` | 会话与目录归属互不可达的用例挪到这里，复用现成的假 Agent |
 | 0321-D1087 | `packages/api/terminal-controller/tests/directory.spec.ts` | 上面那条用例移走，不再新增对 unknown 的硬转 |
+| 0321-D1140 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 归档时间查询改成 owner-only：查看者的角色里从来没有它，分类表对不上使策略一加载就抛错 |
+| 0321-D1140 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | 查看者查归档时间被拒的用例；整份用例从加载就抛错恢复成能跑 |
+| 0321-D1140 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 归档时间被拒时客户端照常列出、不报错的用例 |
 
 ## 定制
 

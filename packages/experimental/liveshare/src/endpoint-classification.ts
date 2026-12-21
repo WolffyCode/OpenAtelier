@@ -84,7 +84,6 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'toolResults/watch': 'reader-session-read', // the page inspects retained tool results of a visible Session
 
   // ── reader-workspace-read ─────────────────────────────────────────────────────────────
-  'workspace/archiveTimes': 'reader-workspace-read', // dates of Sessions admitted by the follow policy
   'workspace/follow': 'reader-workspace-read', // the page follows a Workspace holding a visible Session (also granted globally)
 
   // ── reader-session-input ─────────────────────────────────────────────────────────────
@@ -155,6 +154,9 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'directoryPicker/list': 'owner-only', // owner filesystem picker
   'directoryPicker/pick': 'owner-only', // owner filesystem picker
   'workspace/archiveSession': 'owner-only', // owner archives a Session
+  // No viewer role ever listed it, and a share does not open one more endpoint just for archive dates: without them
+  // the page lists the archived Sessions undated.
+  'workspace/archiveTimes': 'owner-only',
   'workspace/archiveAllSessions': 'owner-only', // owner archives a Workspace's Sessions
   'workspace/create': 'owner-only', // owner creates a Workspace
   'workspace/delete': 'owner-only', // owner deletes a Workspace

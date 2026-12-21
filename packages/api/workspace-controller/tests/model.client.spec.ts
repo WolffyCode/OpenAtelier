@@ -28,6 +28,7 @@ import type {
   WorkspaceView,
 } from '../src/types.ts'
 import { RemoteError, type RemoteFailure, type RemoteResult, type RemoteStreamHandle } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@deepseek-ai/dsh-api-remote-access/types'
 import { streamHandle } from '@deepseek-ai/dsh-remote-mock'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
@@ -248,6 +249,27 @@ describe('archive times', () => {
     await Promise.resolve()
     expect(model.getSnapshot().archivedAtById).toBeUndefined()
     expect(model.getSnapshot().archivedSessionIds).toEqual(ids)
+  })
+
+  it('lists the archived Sessions undated, without reporting an error, for a share viewer refused the dates', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    const reports = [vi.spyOn(console, 'warn').mockReturnValue(), vi.spyOn(console, 'error').mockReturnValue()]
+    const ids = [sid('second'), sid('first')]
+    const refusal = Promise.resolve(workspaceError(new RemoteError('remote-access/denied', 'read only', {
+      action: 'workspace/archiveTimes', reason: 'liveshare/read-only',
+    })))
+    remote.archiveTimes.mockReturnValueOnce(refusal)
+    baseline(model, [], ids)
+    await refusal
+    await Promise.resolve()
+    expect(remote.archiveTimes).toHaveBeenCalledOnce()
+    expect(model.getSnapshot().archivedSessionIds).toEqual(ids)
+    expect(model.getSnapshot().archivedAtById).toBeUndefined()
+    for (const report of reports) {
+      expect(report).not.toHaveBeenCalled()
+      report.mockRestore()
+    }
   })
 })
 

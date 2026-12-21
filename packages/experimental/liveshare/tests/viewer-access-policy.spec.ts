@@ -246,6 +246,16 @@ describe('share reader access policy', () => {
     }
   })
 
+  it('refuses the archive dates, whatever the call names, and never grants them', async () => {
+    const { decide, grants } = await fixture()
+    const request = { request: { sessionIds: ['source'] } }
+    // The endpoint names no Workspace, so the Gateway decides its calls on the global resource.
+    for (const resource of [GLOBAL, session('source'), session('own-child'), workspace('shared-ws')]) {
+      expect(decide('workspace/archiveTimes', resource, request)).toEqual(deny('liveshare/read-only'))
+    }
+    expect(grants().flatMap(grant => grant.actions)).not.toContain('workspace/archiveTimes')
+  })
+
   it('refuses the preset write endpoint on every Session the reader can see', async () => {
     const { decide, grants } = await fixture()
     // The `/permission` line and this endpoint are the two routes to the same knob write; the policy
