@@ -129,7 +129,11 @@ function registerBrowser(ctx: ClientContext, bindFace: ReturnType<typeof filesFa
     name: 'files.browser', scope: 'root', locale: NS, store,
     inject: (actions): FilesInjected => {
       const face = faces.get(actions)
-      if (face === undefined) throw new Error('ui-sidebar-files: the browser has no files store instance')
+      if (face === undefined) {
+        throw /* plain-error: the slot renderer mints the store before it injects, so this is an assembly fault */ new Error(
+          'ui-sidebar-files: the browser has no files store instance',
+        )
+      }
       return face
     },
   }, FileBrowser), 'ui-sidebar-files: browser factory')

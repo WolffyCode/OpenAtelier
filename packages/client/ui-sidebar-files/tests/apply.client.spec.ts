@@ -37,7 +37,8 @@ interface Recorded {
   scope: string
   locale: string
   store: ReturnType<typeof createFilesStore> | undefined
-  inject: ((sessionId: SessionId, actions: object) => object) | undefined
+  /** A Session-scoped registration is handed the Session and the store's actions, a root-scoped one the actions alone. */
+  inject: ((...given: readonly unknown[]) => object) | undefined
   component: unknown
 }
 
@@ -225,7 +226,7 @@ describe('ui-sidebar-files apply', () => {
       const one = factory.store!.create(SESSION)
       const two = factory.store!.create('other')
       expect(factory.inject!(SESSION, one.actions)).toBe(page.inject!(SESSION, one.actions))
-      expect(factory.inject!('other' as SessionId, two.actions)).not.toBe(factory.inject!(SESSION, one.actions))
+      expect(factory.inject!('other', two.actions)).not.toBe(factory.inject!(SESSION, one.actions))
       expect(factory.store!.create(undefined).getSnapshot()).toEqual({ byPane: {} })
       expect(() => factory.inject!(SESSION, {})).toThrow('Session "files-session" has no files store instance')
     } finally { await h.fiber.dispose() }
@@ -309,8 +310,8 @@ describe('ui-sidebar-files apply', () => {
     onTestFinished(() => h.fiber.dispose())
     const browser = h.registered.find(entry => entry.name === 'files.browser')!
     const instance = browser.store!.create()
-    const injectBrowser = browser.inject as unknown as (actions: object) => FilesInjected
-    const face = injectBrowser(instance.actions)
+    const injectBrowser = browser.inject!
+    const face = injectBrowser(instance.actions) as FilesInjected
     // Every occurrence shares the one face: what it keeps outlives each drawing.
     expect(injectBrowser(instance.actions)).toBe(face)
     expect(() => injectBrowser({})).toThrow('the browser has no files store instance')

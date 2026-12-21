@@ -1000,6 +1000,9 @@
 | 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/source-fallback.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
 | 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
 | 0321-D1120 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 从主题变量推出来的颜色（`oklch(from var(…) …)`）不算写死的颜色，三个通道全是数字的除外，那样变量不起作用；卡片边框流动线的五个色标都从一个令牌推 |
+| 0321-D1147 | `packages/client/ui-sidebar-files/src/client/index.ts` | files.browser 缺存储实例属于装配错误，按规则标明 |
+| 0321-D1147 | `packages/client/ui-sidebar-files/tests/apply.client.spec.ts` | 登记项的 inject 按两种作用范围写类型，不再强转 |
+| 0321-D1147 | `packages/client/ui-sidebar-documentpreview/tests/fixtures.client.ts` | 插槽替身的嵌套三元拆成分支 |
 
 ## 定制
 

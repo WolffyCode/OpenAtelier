@@ -163,16 +163,16 @@ export function harness(
   const browser = { registered: true, directory: ROOT as string | undefined }
   const definitions = [textBodyDefinition(() => t('viewer.text'))]
   // The document slot renders the plain body; other positions mark their input.
-  const renderSlot: TextPreviewProps['renderSlot'] = (key: string, owner: unknown, opts?: { hookContext?: unknown }) =>
-    key === 'sidebar.right.tab.document'
-      ? createElement(TextBody, {
+  const renderSlot: TextPreviewProps['renderSlot'] = (key: string, owner: unknown, opts?: { hookContext?: unknown }) => {
+    if (key === 'sidebar.right.tab.document.action') return null
+    if (key === 'sidebar.right.tab.document') {
+      return createElement(TextBody, {
         ...owner as DocumentPreviewProps, useTabInfo: opts?.hookContext as DocumentPreviewProps['useTabInfo'],
         useResource: useResource as DocumentPreviewProps['useResource'],
       })
-      : key === 'sidebar.right.tab.document.action' ? null : createElement('div', {
-        'data-slot': key,
-        'data-slot-path': (owner as { absolutePath: string }).absolutePath,
-      })
+    }
+    return createElement('div', { 'data-slot': key, 'data-slot-path': (owner as { absolutePath: string }).absolutePath })
+  }
   const tabInfoAt = (navigation: { params?: unknown; revision: number }) => () => ({
     sidebar: { expanded: true, fullscreen: false },
     panel: { id: 'pane-1', isFloating: false },
