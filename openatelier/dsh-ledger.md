@@ -2169,6 +2169,7 @@
 | 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
 | 0311-D140 | `pnpm-lock.yaml` | Codex 模块的导入项；smol-toml 仓库里已有，第三方依赖不变 |
 | 0311-D141 | `pnpm-lock.yaml` | Codex 模块依赖凭据库，第三方依赖不变 |
+| 0311-D143 | `pnpm-lock.yaml` | Codex 模块依赖 agent-directory 的解析件，第三方依赖不变 |
 | 0311-D28 | `pnpm-lock.yaml` | 守护进程插件的类型包、主机包引协议和目录改成 `workspace:~` |
 | 0311-D35 | `pnpm-lock.yaml` | agent 目录读技能说明用 yaml、存 MCP 密钥用凭据库，Claude 模块和 Paseo 适配引目录包 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
