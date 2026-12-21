@@ -19302,6 +19302,9 @@ importers:
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
       '@openatelier/agent-contracts':
         specifier: workspace:*
         version: link:../agent-contracts
@@ -19309,6 +19312,9 @@ importers:
       '@deepseek-ai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@openatelier/agent-directory-paseo':
         specifier: workspace:*
         version: link:../agent-directory-paseo

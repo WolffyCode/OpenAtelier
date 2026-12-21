@@ -6680,14 +6680,50 @@ export interface Config {
 
 ## `@openatelier/agent-claude`
 
-- `inject`: `oaPaseoAgents`
+- `inject`: `oaPaseoAgents` · `credentials`
 - `source`: [`packages/oa/agent-claude/src/index.ts`](../packages/oa/agent-claude/src/index.ts)
 
 ```ts config-catalog
-/** Where Claude Code keeps its own files. */
+/** Where Claude Code keeps its own files, and the connections offered besides the user's own account. */
 export interface Config {
   /** Claude Code's configuration directory, when the runtime sets `CLAUDE_CONFIG_DIR` for it. Defaults to the home directory. */
   configDirectory?: string
+  /** Other endpoints, such as a relay. */
+  suppliers?: SupplierConfig[]
+}
+
+/** One connection besides the user's own account. */
+export interface SupplierConfig {
+  /** Stays the same for as long as Sessions use the connection. */
+  id: string
+  /** Name shown to the user. */
+  label: string
+  /** Address of the endpoint. */
+  baseUrl: string
+  /** Name of the key in the credential store. The key itself is never written here. */
+  credential: string
+  /** Models offered, the default one first. */
+  models: SupplierModel[]
+}
+
+/** A model a connection offers. */
+export interface SupplierModel {
+  /** Identifier the endpoint takes. */
+  id: string
+  /** Name shown for the model. */
+  label: string
+  /** One line about the model. */
+  description?: string
+  /** Thinking levels the endpoint takes for it, from the least to the most. */
+  strengths?: SupplierStrength[]
+}
+
+/** A thinking level of a model. */
+export interface SupplierStrength {
+  /** Identifier Claude Code takes for the level, such as `low`. */
+  id: string
+  /** Name shown for the level. */
+  label: string
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-claude -->
