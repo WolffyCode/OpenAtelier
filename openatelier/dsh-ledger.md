@@ -930,6 +930,42 @@
 | 0321-D1141 | `packages/api/workspace-files/README.zh.md` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
 | 0321-D1141 | `packages/api/workspace-files/README.i18n.yaml` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
 | 0321-D1141 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | 查看者拿目录归属读文件、列目录、转 Office 全被拒的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/TextPreview.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/PreviewFrame.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/SidebarPreview.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/index.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/face.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/store.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/document/contract.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/office/OfficeBody.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/office/face.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/office/index.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/pdf/index.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/image/index.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/image/ImageBody.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/source/index.ts` | 加 sidebar 配置：关掉就不登记侧栏页签类型和通用设置里的开关，只留渲染器 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/index.ts` | 加 sidebar 配置：关掉就不登记侧栏页签类型和通用设置里的开关，只留渲染器 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/types.ts` | 加 sidebar 配置：关掉就不登记侧栏页签类型和通用设置里的开关，只留渲染器 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/README.md` | 说明 document.preview 工厂和 sidebar 配置 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/README.zh.md` | 说明 document.preview 工厂和 sidebar 配置 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/README.i18n.yaml` | 说明 document.preview 工厂和 sidebar 配置 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/code-registration.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/face.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/fixtures.client.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/html-body.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/image-registration.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/markdown-registration.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/office-registration.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/pdf-registration.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/renderer-loading.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/source-fallback.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/source-registration.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/sidebar-preview.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/experimental/client-ui-office-frame-forwarding/tests/multi-view.client.spec.tsx` | 跟着 Office 读取接口去掉对话参数 |
+| 0321-D1142 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 跟着预览的操作插槽改范围 |
+| 0321-D1143 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 归档时间用例过静态检查，断言不变 |
 
 ## 定制
 

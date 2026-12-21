@@ -7,7 +7,6 @@
  * read, behind one documented cast, so the specs exercise the components and
  * not the slot runtime.
  */
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { ResourceRegistry } from '../../resources/src/client/resources.ts'
@@ -20,9 +19,8 @@ import type { RemoteFailure, RemoteResult } from '@deepseek-ai/dsh-api-remotes/c
 import type { ResourceSnapshot } from '@deepseek-ai/dsh-client-resources/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceFileStat, WorkspaceFileText } from '@deepseek-ai/dsh-api-workspace-files/types'
-import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store/client'
 import type { TextPreviewProps } from '../src/client/TextPreview.tsx'
+import { revealableDirectory } from '../src/client/directory-handoff.ts'
 import { textFace } from '../src/client/face.ts'
 import type { TextInjected } from '../src/client/face.ts'
 import type { DocumentFileBytes, ReadDocumentBytes, ReadWorkspaceFilePage, SessionFile } from '../src/client/rpc.ts'
@@ -155,7 +153,7 @@ export function harness(
   const read = vi.fn<ReadWorkspaceFilePage>((_session, _path, offset) =>
     Promise.resolve(pages[offset] ?? failure('workspace-file/not-found', { path: PATH })))
   const bytes = vi.fn<ReadDocumentBytes>()
-  const face = textFace(read, bytes, createResources())(SESSION, instance.actions)
+  const face = textFace(read, bytes, createResources())(instance.actions)
   const current = { version: 'v1' as string | undefined, failure: undefined as RemoteFailure | undefined, snapshot: meta('v1', undefined) }
   const refresh = (): void => { current.snapshot = meta(current.version, current.failure) }
   const useResource = vi.fn<() => ResourceSnapshot<WorkspaceFileStat>>(() => current.snapshot)
@@ -163,17 +161,6 @@ export function harness(
   onTestFinished(() => { controller.abort() })
   const tabActions = { bindCommands: vi.fn(() => vi.fn()), openResource: vi.fn(), openTab: vi.fn(), close: vi.fn(), replace: vi.fn() }
   const browser = { registered: true, directory: ROOT as string | undefined }
-  /** A session list holding this one session at the scripted directory. */
-  const sessionsAt = (): SessionListState => ({
-    ids: browser.directory === undefined ? [] : [SESSION],
-    byId: browser.directory === undefined
-      ? {}
-      : { [SESSION]: { id: SESSION, displayTitle: 'notes.md', running: false, retainedBy: {}, blank: false, updatedAt: 0, cwd: browser.directory } },
-    phase: 'ready',
-    projectionsBySession: {},
-  })
-  // Annotated as the framework seat: an inferred generic hook would not overlap the props type.
-  const useSessions: SnapshotSelectorHook<SessionListState> = select => select(sessionsAt())
   const definitions = [textBodyDefinition(() => t('viewer.text'))]
   // The document slot renders the plain body; other positions mark their input.
   const renderSlot: TextPreviewProps['renderSlot'] = (key: string, owner: unknown, opts?: { hookContext?: unknown }) =>
@@ -185,20 +172,25 @@ export function harness(
         'data-slot': key,
         'data-slot-path': (owner as { absolutePath: string }).absolutePath,
       })
+  const tabInfoAt = (navigation: { params?: unknown; revision: number }) => () => ({
+    sidebar: { expanded: true, fullscreen: false },
+    panel: { id: 'pane-1', isFloating: false },
+    tab: {
+      id: tabId, kind: 'text', contentId: address, title: 'notes.md', visible: true,
+      navigation: { address, params: navigation.params, revision: navigation.revision },
+      signal: controller.signal,
+      actions: tabActions,
+    },
+  })
   const props = (navigation: { params?: unknown; revision: number } = { revision: 1 }) => ({
-    useTabInfo: () => ({
-      sidebar: { expanded: true, fullscreen: false },
-      panel: { id: 'pane-1', isFloating: false },
-      tab: {
-        id: tabId, kind: 'text', contentId: address, title: 'notes.md', visible: true,
-        navigation: { address, params: navigation.params, revision: navigation.revision },
-        signal: controller.signal,
-        actions: tabActions,
-      },
-    }),
-    sessionId: SESSION,
+    useTabInfo: tabInfoAt(navigation),
+    // Drawn as the right Sidebar draws it; a spec of a document standing by itself leaves this out.
+    sidebar: {
+      useTabInfo: tabInfoAt(navigation),
+      pathTrigger: () => ({}),
+      canReveal: (file: SessionFile) => browser.registered && revealableDirectory(file, SESSION, browser.directory),
+    },
     useResource,
-    useContextMenu: contextMenuHook(),
     useStore: hookOf(instance),
     actions: instance.actions,
     loadPage: face.loadPage,
@@ -206,8 +198,6 @@ export function harness(
     prepareRenderer: face.prepareRenderer, loadAll: face.loadAll,
     reloadAll: face.reloadAll,
     addResource: face.addResource, setResources: face.setResources,
-    useDirectoryPreviews: (select: (registered: boolean) => unknown) => select(browser.registered),
-    useSessions,
     useDocumentPreviews: () => definitions,
     renderSlot,
     renderFactorySlot: (key: string) => createElement('div', { 'data-navigator-factory': key }),

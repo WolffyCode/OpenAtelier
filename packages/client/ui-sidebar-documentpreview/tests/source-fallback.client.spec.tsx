@@ -48,7 +48,7 @@ it('renders the default Code body when the editor fails', async () => {
   await rt.mount({ inject: ['slots', 'locale', 'documentPreviews'], apply: applyCode })
   await rt.mount({
     inject: ['slots', 'locale', 'documentPreviews', 'configForms'],
-    apply: (ctx: Parameters<typeof apply>[0]) => { apply(ctx, newFilePreview) },
+    apply: (ctx: Parameters<typeof apply>[0]) => { apply(ctx, newFilePreview, true) },
   })
   const text = 'const answer = 42'
   await rt.root.declare({

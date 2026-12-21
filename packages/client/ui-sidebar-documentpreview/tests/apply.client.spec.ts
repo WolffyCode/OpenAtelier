@@ -34,12 +34,11 @@ import { PDF_BODY_ID } from '../src/client/pdf/index.ts'
 import { CodeBody } from '../src/client/code/CodeBody.tsx'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
 import type { textFace } from '../src/client/face.ts'
-import type { TextPreviewInjected } from '../src/client/TextPreview.tsx'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { SidebarPreview, type SidebarPreviewInjected } from '../src/client/SidebarPreview.tsx'
 import type { TextStore } from '../src/client/store.ts'
 import { EXCEL_DEFAULTS, OFFICE_DEFAULTS } from '../src/defaults.ts'
 import type { DocumentPreviewConfig } from '../src/types.ts'
-import { FILE, SESSION, TAB_ID, byteResult, createResources, page, unservedConfigForms } from './fixtures.client.ts'
+import { FILE, TAB_ID, byteResult, createResources, page, unservedConfigForms } from './fixtures.client.ts'
 
 interface Recorded {
   name: string
@@ -51,16 +50,25 @@ interface Recorded {
   children?: Record<string, unknown>
 }
 
-async function boot(values: SyncedConfigValues = { office: OFFICE_DEFAULTS, excel: EXCEL_DEFAULTS }) {
+async function boot(
+  values: SyncedConfigValues = { office: OFFICE_DEFAULTS, excel: EXCEL_DEFAULTS },
+  whileServed: () => () => void = () => () => {},
+) {
   const ctx = new Context()
   ctx.provide('fileDrag', { actions: { prepare: async () => ({ start: () => true, release: () => {} }), reportFailure: () => {} }, read: () => undefined } satisfies import('@deepseek-ai/cordis').Context['fileDrag'])
   ctx.provide('contextMenus', { open: vi.fn() } as never)
   ctx.provide('resources', createResources())
-  ctx.provide('configForms', unservedConfigForms())
+  ctx.provide('configForms', { ...unservedConfigForms() as object, whileServed } as never)
   const tabs = new SidebarRightTabRegistry(ctx)
   const registered: Recorded[] = []
+  const factories: Recorded[] = []
   const slots = {
     inject: vi.fn((_name: string, register: () => () => void) => register()),
+    registerFactory: vi.fn((options: Omit<Recorded, 'component'>, component: unknown) => {
+      const entry: Recorded = { ...options, component }
+      factories.push(entry)
+      return () => { factories.splice(factories.indexOf(entry), 1) }
+    }),
     register: vi.fn((options: Omit<Recorded, 'component'>, component: unknown) => {
       const entry: Recorded = { ...options, component }
       registered.push(entry)
@@ -85,12 +93,12 @@ async function boot(values: SyncedConfigValues = { office: OFFICE_DEFAULTS, exce
   const fiber = ctx.plugin({ inject: [...inject], apply }, syncedConfig<DocumentPreviewConfig>(values))
   onTestFinished(async () => { await fiber.dispose() })
   await fiber.await()
-  return { ctx, tabs, registered, dictionaries, fiber, read, readBytes }
+  return { ctx, tabs, registered, factories, dictionaries, fiber, read, readBytes }
 }
 
 describe('ui-sidebar-documentpreview apply', () => {
-  it('registers the type, its dictionaries, and the body and title seats under the type\'s id, the body with a store and a face', async () => {
-    const { tabs, registered, dictionaries } = await boot()
+  it('registers the type, its dictionaries, and the body and title seats under the type\'s id, the preview Factory with a store and a face', async () => {
+    const { tabs, registered, factories, dictionaries } = await boot()
     expect(tabs.get(TEXTPREVIEW_KIND)?.priority).toBe('fallback')
     expect(tabs.get(TEXTPREVIEW_KIND)?.id).toBe(TEXTPREVIEW_ID)
     expect(tabs.get('compaction-summary')?.title('')).toBe('summary.title')
@@ -98,8 +106,6 @@ describe('ui-sidebar-documentpreview apply', () => {
     // The seat key is the implementation's id, not the kind: an extension may
     // take the kind over, and the seat must still find this body.
     expect(registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
-      ['sidebar.right.pane.tab', TEXTPREVIEW_ID, 'sidebarDocumentPreview', TextPreview],
-      ['sidebar.right.pane.tab.title', TEXTPREVIEW_ID, undefined, TextTitle],
       ['sidebar.right.tab.document', PLAIN_BODY_ID, undefined, TextBody],
       ['sidebar.right.tab.document', MARKDOWN_BODY_ID, 'documentMarkdown', MarkdownBody],
       ['sidebar.right.tab.document', HTML_BODY_ID, 'documentHtml', HtmlBody],
@@ -111,15 +117,31 @@ describe('ui-sidebar-documentpreview apply', () => {
       ['sidebar.right.tab.document', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/excel', 'sidebarExcel', LazyExcelBody],
       ['sidebar.right.tab.document.office.spreadsheet', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/office', 'sidebarExcel', LazyExcelBody],
       ['sidebar.right.tab.document', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/code', 'sidebarCodePreview', CodeBody],
+      ['sidebar.right.pane.tab', TEXTPREVIEW_ID, undefined, SidebarPreview],
+      ['sidebar.right.pane.tab.title', TEXTPREVIEW_ID, undefined, TextTitle],
       ['sidebar.right.pane.tab', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/compaction', 'documentMarkdown', SummaryPreview],
       ['sidebar.right.pane.tab.title', '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/compaction', 'documentMarkdown', SummaryTitle],
     ])
-    expect(Object.keys(registered[0]!.children!)).toEqual([
+    expect(factories.map(entry => [entry.name, entry.locale, entry.component])).toEqual([
+      ['document.preview', 'sidebarDocumentPreview', TextPreview],
+    ])
+    expect(Object.keys(factories[0]!.children!)).toEqual([
       'sidebar.right.tab.document', 'sidebar.right.tab.document.actions',
       'sidebar.right.tab.document.unpreviewable', 'sidebar.right.tab.document.action',
     ])
-    expect(registered[0]?.store).toBeDefined()
-    expect(typeof registered[0]?.inject).toBe('function')
+    expect(factories[0]?.store).toBeDefined()
+    expect(typeof factories[0]?.inject).toBe('function')
+  })
+
+  it('offers the preview and its renderers without a trace in the Sidebar or the settings when the Sidebar is not to draw them', async () => {
+    const whileServed = vi.fn(() => () => {})
+    const { ctx, tabs, registered, factories } = await boot({ sidebar: false }, whileServed)
+    expect(factories.map(entry => entry.name)).toEqual(['document.preview'])
+    expect(tabs.entries()).toEqual([])
+    expect(registered.filter(entry => entry.name.startsWith('sidebar.right.pane'))).toEqual([])
+    expect(registered.filter(entry => entry.name === 'sidebar.right.tab.document').length).toBeGreaterThan(0)
+    expect(ctx.documentPreviews.candidates('notes.md').length).toBeGreaterThan(0)
+    expect(whileServed).not.toHaveBeenCalled()
   })
 
   it('hands the synced Excel limits to the spreadsheet body, and the schema defaults while none arrived', async () => {
@@ -136,13 +158,9 @@ describe('ui-sidebar-documentpreview apply', () => {
 
   it('publishes whether the file browser is registered to take a directory', async () => {
     const { tabs, registered } = await boot()
-    const registration = registered.find(entry => entry.component === TextPreview)
-    if (registration === undefined) throw new Error('missing preview registration')
-    const instance = (registration.store as TextStore).create()
-    const inject = registration.inject as (sessionId: SessionId, actions: typeof instance.actions) => TextPreviewInjected
-    const { directoryPreviews } = inject(SESSION, instance.actions).hooks
-    // Every panel reads one source, so the renderer binds one hook for all of them.
-    expect(inject('s-other' as SessionId, instance.actions).hooks.directoryPreviews).toBe(directoryPreviews)
+    const registration = registered.find(entry => entry.component === SidebarPreview)
+    if (registration === undefined) throw new Error('missing Sidebar registration')
+    const { directoryPreviews } = (registration.inject as () => SidebarPreviewInjected)().hooks
     const changes = vi.fn()
     const unsubscribe = directoryPreviews.subscribe(changes)
     // Nothing registers the page yet, so the preview keeps the folder and its failure line.
@@ -190,12 +208,15 @@ describe('ui-sidebar-documentpreview apply', () => {
     expect(previews.candidates('table.tsv')[0]?.id).toBe(excel)
   })
 
-  it('injects paged and byte Remote reads independently of resource metadata', async () => {
-    const { registered, read, readBytes } = await boot()
-    const registration = registered.find(entry => entry.component === TextPreview)
+  it('injects one face of paged and byte Remote reads, however often the preview mounts', async () => {
+    const { factories, read, readBytes } = await boot()
+    const registration = factories.find(entry => entry.component === TextPreview)
     if (registration === undefined) throw new Error('missing preview registration')
     const instance = (registration.store as TextStore).create()
-    const face = (registration.inject as ReturnType<typeof textFace>)(SESSION, instance.actions)
+    const inject = registration.inject as ReturnType<typeof textFace>
+    const face = inject(instance.actions)
+    // A tab's reads and its generation outlive a mount, so a remount must not get another face.
+    expect(inject(instance.actions).loadPage).toBe(face.loadPage)
     const controller = new AbortController()
     onTestFinished(() => { controller.abort() })
     face.loadPage(TAB_ID, FILE, 1, controller.signal, 'v1')

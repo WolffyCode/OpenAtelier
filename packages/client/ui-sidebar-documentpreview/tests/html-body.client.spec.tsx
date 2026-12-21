@@ -16,7 +16,7 @@ import { HtmlBody } from '../src/client/html/HtmlBody.tsx'
 import type { HtmlBodyProps } from '../src/client/html/HtmlBody.tsx'
 import { htmlBodyDefinition } from '../src/client/html/index.ts'
 import { en } from '../src/client/html/locales.ts'
-import { ADDRESS, ABSOLUTE_PATH, SESSION, TAB_ID, documentSlots, harness } from './fixtures.client.ts'
+import { ADDRESS, ABSOLUTE_PATH, TAB_ID, documentSlots, harness } from './fixtures.client.ts'
 
 const translations: ReadonlyMap<string, string> = new Map(Object.entries(en))
 let createDescriptor: PropertyDescriptor | undefined
@@ -83,7 +83,7 @@ describe('HtmlBody', () => {
       source: address => address === ADDRESS ? root : dependencySource,
       register: () => () => {}, pin: () => {},
     }
-    const face = textFace(h.read, h.bytes, resources)(SESSION, h.instance.actions)
+    const face = textFace(h.read, h.bytes, resources)(h.instance.actions)
     const data = utf8(extension === 'css'
       ? '<link rel="stylesheet" href="./asset.css"><p>HTML content</p>'
       : '<p>HTML content</p><script src="./asset.js"></script>')

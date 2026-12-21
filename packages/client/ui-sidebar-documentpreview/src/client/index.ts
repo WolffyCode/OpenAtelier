@@ -1,7 +1,9 @@
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 /**
- * Browser half: register `text` as a right-Sidebar tab type.
+ * Browser half: the `document.preview` Factory with its renderers, and `text` as a right-Sidebar tab type drawing it.
  *
+ * The Factory belongs to a file address, so another package may draw documents
+ * on a surface of its own; the `sidebar` setting then leaves the tab types out.
  * The type reaches the Sidebar through its public path only: the definition into
  * `ctx.sidebarRightTabs`, the body into the keyed `sidebar.right.pane.tab`
  * seat, and the chip title into `sidebar.right.pane.tab.title`, both under the
@@ -22,12 +24,13 @@ import type {} from '@deepseek-ai/dsh-api-gateway/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
 import type { WorkspaceFileParams } from '@deepseek-ai/dsh-api-workspace-files/client'
 import { SummaryPreview, SummaryTitle } from './SummaryPreview.tsx'
+import { SidebarPreview, type SidebarPreviewInjected } from './SidebarPreview.tsx'
 import { TextPreview } from './TextPreview.tsx'
 import type { TextPreviewInjected } from './TextPreview.tsx'
 import { TextTitle } from './TextTitle.tsx'
 import { TEXTPREVIEW_ID, textDefinition } from './definition.ts'
 import { FILES_PAGE_KIND } from './directory-handoff.ts'
-import { textFace } from './face.ts'
+import { textFace, type TextInjected } from './face.ts'
 import { createReadPage } from './rpc.ts'
 import { createTextStore } from './store.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
@@ -50,7 +53,7 @@ import { EXCEL_DEFAULTS, OFFICE_DEFAULTS } from '../defaults.ts'
 // surface is `apply`, `inject`, and the store factory another registration may
 // share, plus the types a consumer of the seat or the store names.
 export type { SidebarDocumentPreviewKey } from './locales.ts'
-export type { TextPreviewProps } from './TextPreview.tsx'
+export type { DocumentPreviewInput, SidebarSurroundings, TextPreviewProps } from './TextPreview.tsx'
 export type { TextInjected } from './face.ts'
 export type { ReadDocumentBytes, DocumentFileBytes, ReadWorkspaceFilePage, SessionFile, WorkspaceFilesReadRemote } from './rpc.ts'
 export type { TextPage, TextState, TextStore, TextTabState } from './store.ts'
@@ -93,49 +96,40 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const inject = ['slots', 'locale', 'sidebarRightTabs', 'remote', 'remote.workspaceFiles', 'configForms', 'resources', 'fileDrag']
 
 /**
- * Client plugin body: register the type, its dictionaries, its body, and its chip title.
+ * Client plugin body: register the preview Factory, its dictionaries and renderers, and the Sidebar's tab types.
  * @param ctx - client root context carrying the registry, slots, copy, and file readers.
- * @param config - Host-synced Office and Excel limits, read once here; an absent value uses the schema defaults.
+ * @param config - Host-synced limits and whether the Sidebar draws documents, read once here; an absent value uses the
+ *   schema defaults.
  */
 export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewConfig>): void {
+  const isInSidebar = config.sidebar.get() ?? true
   const previews = new DocumentPreviewRegistry()
   const disposePreviews = ctx.reflect.provide('documentPreviews', previews)
   ctx.effect(() => disposePreviews)
-  ctx.effect(() => ctx.sidebarRightTabs.register(textDefinition()), 'ui-sidebar-documentpreview: text type')
+  if (isInSidebar) ctx.effect(() => ctx.sidebarRightTabs.register(textDefinition()), 'ui-sidebar-documentpreview: text type')
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar-documentpreview: dictionaries')
 
-  const store = createTextStore()
-  const face = textFace(
+  const bindFace = textFace(
     createReadPage(ctx.remote),
     (file, signal) => ctx.remote.workspaceFiles.readBytes(file.sessionId, file.path, {}, signal),
     ctx.resources,
   )
-  const source = { getSnapshot: previews.getSnapshot, subscribe: previews.subscribe }
-  const directorySource = {
-    getSnapshot: () => ctx.sidebarRightTabs.get(FILES_PAGE_KIND) !== undefined,
-    subscribe: (listener: () => void) => ctx.sidebarRightTabs.subscribe(listener),
-  }
-  const hooks = { documentPreviews: source, directoryPreviews: directorySource }
-  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
-    {
-      name: 'sidebar.right.pane.tab', key: TEXTPREVIEW_ID, locale: NS, store,
-      children: {
-        'sidebar.right.tab.document': { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
-        'sidebar.right.tab.document.actions': { kind: 'list', scope: 'session' },
-        'sidebar.right.tab.document.unpreviewable': { kind: 'list', scope: 'session' },
-        'sidebar.right.tab.document.action': { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
-      },
-      inject: (sessionId, actions): TextPreviewInjected => ({
-        ...face(sessionId, actions),
-        hooks,
-      }),
+  // The face keeps each tab's reads across unmounts, while a Factory injects at every mount: one face for the one store.
+  let face: TextInjected | undefined
+  const hooks = { documentPreviews: { getSnapshot: previews.getSnapshot, subscribe: previews.subscribe } }
+  ctx.effect(() => ctx.slots.registerFactory({
+    name: 'document.preview', scope: 'root', locale: NS, store: createTextStore(),
+    children: {
+      'sidebar.right.tab.document': { kind: 'keyed', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
+      'sidebar.right.tab.document.actions': { kind: 'list', scope: 'root' },
+      'sidebar.right.tab.document.unpreviewable': { kind: 'list', scope: 'root' },
+      'sidebar.right.tab.document.action': { kind: 'keyed', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
     },
-    TextPreview,
-  )), 'ui-sidebar-documentpreview: text body')
-  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
-    { name: 'sidebar.right.pane.tab.title', key: TEXTPREVIEW_ID },
-    TextTitle,
-  )), 'ui-sidebar-documentpreview: text title')
+    inject: (actions): TextPreviewInjected => {
+      face ??= bindFace(actions)
+      return { ...face, hooks }
+    },
+  }, TextPreview), 'ui-sidebar-documentpreview: preview factory')
   registerText(ctx)
   registerMarkdown(ctx)
   registerHtml(ctx)
@@ -144,7 +138,24 @@ export function apply(ctx: ClientContext, config: SyncedConfig<DocumentPreviewCo
   registerOffice(ctx, config.office.get() ?? OFFICE_DEFAULTS)
   registerExcel(ctx, config.excel.get() ?? EXCEL_DEFAULTS)
   registerCode(ctx)
-  registerSource(ctx, config.newFilePreview)
+  registerSource(ctx, config.newFilePreview, isInSidebar)
+  if (isInSidebar) registerSidebarTabs(ctx)
+}
+
+/** Register the bodies and titles of the Sidebar's file tabs, and the compaction summary's tab type. */
+function registerSidebarTabs(ctx: ClientContext): void {
+  const directoryPreviews = {
+    getSnapshot: () => ctx.sidebarRightTabs.get(FILES_PAGE_KIND) !== undefined,
+    subscribe: (listener: () => void) => ctx.sidebarRightTabs.subscribe(listener),
+  }
+  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab', () => ctx.slots.register(
+    { name: 'sidebar.right.pane.tab', key: TEXTPREVIEW_ID, inject: (): SidebarPreviewInjected => ({ hooks: { directoryPreviews } }) },
+    SidebarPreview,
+  )), 'ui-sidebar-documentpreview: text body')
+  ctx.effect(() => ctx.slots.inject('sidebar.right.pane.tab.title', () => ctx.slots.register(
+    { name: 'sidebar.right.pane.tab.title', key: TEXTPREVIEW_ID },
+    TextTitle,
+  )), 'ui-sidebar-documentpreview: text title')
   const summaryId = '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/compaction'
   const t = ctx.locale.bind('documentMarkdown')
   ctx.effect(() => ctx.sidebarRightTabs.register({

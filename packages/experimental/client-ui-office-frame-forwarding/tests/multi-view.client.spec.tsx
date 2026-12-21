@@ -9,7 +9,6 @@ import { OfficeBody, type OfficeBodyProps, type OfficeNativeOwner } from '@deeps
 import { createOfficeStore, type OfficeState } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/office/store.ts'
 import { officeFace } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/office/face.ts'
 import type { DocumentBodyOwner } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/src/client/document/contract.ts'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OfficeDocumentId } from '../src/types.ts'
 import { act, cleanup, render, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -100,7 +99,7 @@ function fixture() {
     absolutePath: file.path, version: 'v1', offset: 0, eof: true,
     data: new TextEncoder().encode(file.path.endsWith('.xlsx') ? 'Browser spreadsheet' : 'PDF preview'),
   } }))
-  const fallback = officeFace(fallbackRead, error => error.message)(brandString<SessionId>('fixture'), fallbackStore.actions)
+  const fallback = officeFace(fallbackRead, error => error.message)(fallbackStore.actions)
   function useFallback<T>(selector: (state: OfficeState) => T): T {
     return selector(useSyncExternalStore(fallbackStore.subscribe.bind(fallbackStore), fallbackStore.getSnapshot.bind(fallbackStore)))
   }

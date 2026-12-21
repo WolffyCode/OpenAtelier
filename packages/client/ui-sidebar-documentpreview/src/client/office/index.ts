@@ -49,7 +49,7 @@ export function apply(ctx: Context, config: OfficeLimits): void {
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document.action', () => ctx.slots.register({
     name: 'sidebar.right.tab.document.action', key: id, locale: 'sidebarOffice', store,
     children: { 'sidebar.right.tab.document.office.native.action': {
-      kind: 'single', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } },
+      kind: 'single', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } },
     } },
   }, OfficeFontAction)))
   const retainTab = retainDocumentTabs(ctx)
@@ -64,14 +64,14 @@ export function apply(ctx: Context, config: OfficeLimits): void {
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.document', () => ctx.slots.register({
     name: 'sidebar.right.tab.document', key: id, locale: 'sidebarOffice', store,
     children: { 'sidebar.right.tab.document.office.native': {
-      kind: 'single', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } },
+      kind: 'single', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } },
     }, 'sidebar.right.tab.document.office.spreadsheet': {
-      kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } },
+      kind: 'keyed', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } },
     }, 'sidebar.right.tab.document.office.pdf': {
-      kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } },
+      kind: 'keyed', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } },
     } },
-    inject: (sessionId, actions): OfficeBodyInjected => ({
-      ...face(sessionId, actions),
+    inject: (actions): OfficeBodyInjected => ({
+      ...face(actions),
       retainTab: (tabId, signal) => { retainTab(tabId, signal, actions.forget) },
     }),
   }, OfficeBody)))

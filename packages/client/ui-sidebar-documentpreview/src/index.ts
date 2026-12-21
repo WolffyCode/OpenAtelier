@@ -8,7 +8,12 @@ import type { DocumentPreviewConfig, ExcelLimits, OfficeLimits } from './types.t
 export type Config = DocumentPreviewConfig
 
 /** Deployment limits synced to the browser, which applies them when the plugin activates. */
-export const Config: z<{ office?: Partial<OfficeLimits>; excel?: Partial<ExcelLimits>; newFilePreview?: boolean }, Config> = z.object({
+export const Config: z<{
+  office?: Partial<OfficeLimits>
+  excel?: Partial<ExcelLimits>
+  newFilePreview?: boolean
+  sidebar?: boolean
+}, Config> = z.object({
   office: z.object({
     maxCachedEntries: z.natural().min(1).max(Number.MAX_SAFE_INTEGER).default(OFFICE_DEFAULTS.maxCachedEntries),
     maxCachedBytes: z.natural().min(1).max(Number.MAX_SAFE_INTEGER).default(OFFICE_DEFAULTS.maxCachedBytes),
@@ -21,6 +26,7 @@ export const Config: z<{ office?: Partial<OfficeLimits>; excel?: Partial<ExcelLi
     timeoutMs: z.natural().min(1).max(2_147_483_647).default(EXCEL_DEFAULTS.timeoutMs),
   }).default({}).volatile(),
   newFilePreview: z.boolean().default(false).volatile(),
+  sidebar: z.boolean().default(true).volatile(),
 })
 
 /**

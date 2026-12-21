@@ -11,14 +11,15 @@
  */
 import { memo, useCallback } from 'react'
 import type { ReactNode } from 'react'
-import type { PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { PathLabel } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './TextPreview.module.css'
 
 /** The inputs both navigator Factory positions render from. */
-type NavigatorSeatProps = Pick<PropsRuntime<'sidebar.right.pane.tab'>, 'useTabInfo'> & PropsRenderFactories
+type NavigatorSeatProps = { readonly useTabInfo: UseSidebarRightTabInfo } & PropsRenderFactories
 
 /** The workspace navigator after the preview's content. */
 const NavigatorSeat = memo(function NavigatorSeat({ useTabInfo, renderFactorySlot }: NavigatorSeatProps): ReactNode {
@@ -39,11 +40,13 @@ const NavigatorToggleSeat = memo(function NavigatorToggleSeat({ useTabInfo, rend
  * ReactNode values passed between Components of this package; no slot owner
  * data or injected member carries them.
  */
-export type PreviewFrameProps = NavigatorSeatProps & {
+export type PreviewFrameProps = PropsRenderFactories & {
   /** The path the header shows. */
   readonly path: string
-  /** Context menu handlers bound to the header path. */
-  readonly pathTrigger: ContextMenuTriggerProps
+  /** Context menu handlers bound to the header path; absent where the preview is drawn without a path menu. */
+  readonly pathTrigger: ContextMenuTriggerProps | undefined
+  /** The Sidebar's reader of the tab whose pane's workspace navigator stands beside the document; absent without one. */
+  readonly useNavigatorTab: UseSidebarRightTabInfo | undefined
   /** A notice above the header. */
   readonly banner?: ReactNode
   /** Controls between the path and the file handoff. */
@@ -62,7 +65,7 @@ export type PreviewFrameProps = NavigatorSeatProps & {
  * @returns the preview root.
  */
 export function PreviewFrame({
-  path, pathTrigger, banner, tools, handoff, children, useTabInfo, renderFactorySlot, ...data
+  path, pathTrigger, useNavigatorTab, banner, tools, handoff, children, renderFactorySlot, ...data
 }: PreviewFrameProps): ReactNode {
   return (
     <div className={css.preview} {...data}>
@@ -71,11 +74,11 @@ export function PreviewFrame({
         <PathLabel path={path} className={css.path} data-textpreview-path {...pathTrigger} />
         {tools}
         <div className={css.externalActions}>{handoff}</div>
-        <NavigatorToggleSeat useTabInfo={useTabInfo} renderFactorySlot={renderFactorySlot} />
+        {useNavigatorTab !== undefined && <NavigatorToggleSeat useTabInfo={useNavigatorTab} renderFactorySlot={renderFactorySlot} />}
       </div>
       <div className={css.content} data-textpreview-content>
         {children}
-        <NavigatorSeat useTabInfo={useTabInfo} renderFactorySlot={renderFactorySlot} />
+        {useNavigatorTab !== undefined && <NavigatorSeat useTabInfo={useNavigatorTab} renderFactorySlot={renderFactorySlot} />}
       </div>
     </div>
   )
