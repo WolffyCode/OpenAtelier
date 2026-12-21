@@ -1520,8 +1520,7 @@ export class CanvasModel implements CanvasService {
     const insertAt = rightOfIndex < 0 ? siblings.length : rightOfIndex + 1
     // Only the Host can renumber existing tabs. Create at the end, then move in the same write.
     const before = siblings[insertAt]
-    const append = placeAmong(siblings, siblings.length)
-    const order = replaced?.order ?? append.order
+    const order = replaced?.order ?? placeAmong(siblings, siblings.length).order
     const component = newComponentRecord({
       id: this.newComponentId(), cardId: card.id, order, kind: type.kind, state: jsonOf(state),
       ...hostId === undefined ? {} : { hostId },
@@ -1530,9 +1529,8 @@ export class CanvasModel implements CanvasService {
     const opened: CardRecord = { ...card, status: 'open', selected: component.id }
     const changes: CanvasChange[] = isNewCard ? [{ type: 'card', value: card }] : []
     changes.push({ type: 'component', value: component })
-    const needsPlacement = before !== undefined || append.renumbered.length > 0
-    if (replaced === undefined && needsPlacement) {
-      changes.push({ type: 'move-tab', id: component.id, sourceId: card.id, cardId: card.id, before: before?.id ?? null })
+    if (replaced === undefined && before !== undefined) {
+      changes.push({ type: 'move-tab', id: component.id, sourceId: card.id, cardId: card.id, before: before.id })
     }
     // The card keeps its size and place; the new tab fills it where the grid was (卡片实现规格 10.3).
     if (replaced !== undefined) changes.push({ type: 'close-tab', id: replaced.id, keepsCard: true })
