@@ -4,14 +4,15 @@ import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { ConversationFrame, ItemId } from '@openatelier/agent-contracts/public'
+import { CallNotes } from '../src/call-notes.ts'
 import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { Refusals } from '../src/refusals.ts'
 import { stoppedTurn } from '../src/sessions.ts'
-import { PaseoTimeline, conversationItem, TimelineRows } from '../src/timeline.ts'
+import { PaseoTimeline, conversationItem as itemOf, TimelineRows } from '../src/timeline.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, next, scripted, scriptedKey } from './fake-paseo.ts'
 
 type Item = TimelineEntry['item']
+const conversationItem = (item: Item, id: string) => itemOf(item, id, { namesCommandDirectory: true, notes: new Map() })
 
 const recorded = '2026-12-15T00:00:00.000Z'
 const recordedAt = Date.parse(recorded)
@@ -171,9 +172,9 @@ function setup(windowRows = 50, backlogLimit = 100) {
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot()]
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
-  const refusals = new Refusals()
-  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, { windowRows, backlogLimit }, refusals)
-  return { ...paseo, ...doubles, timeline, refusals }
+  const notes = new CallNotes(scripted)
+  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, { windowRows, backlogLimit }, notes)
+  return { ...paseo, ...doubles, timeline, notes }
 }
 
 type StreamEvent = Extract<Parameters<ReturnType<typeof setup>['stream']>[0], { type: 'agent_stream' }>['payload']['event']
@@ -380,11 +381,18 @@ test('history before the window comes as finished rows, and a row of replaced or
   await assert.rejects(timeline.earlier({ ...native, instance: brandString<InstanceId>('other') }, row('e:9'), reader.signal), { code: 'not-found' })
 })
 
-test('a search gives the matching messages and where to go on', async () => {
+test('a search gives each matching message by the place of its row, however many chunks the reply came in, and where to go on', async () => {
   const { timeline, calls, state } = setup()
   const { signal } = new AbortController()
-  state.matches = { locations: [{ seq: 1, role: 'user' }, { seq: 2, role: 'assistant' }], nextCursor: 2 }
-  assert.deepEqual(await timeline.search(native, { query: 'h' }, signal), { matches: [{ order: 1, role: 'user' }, { order: 2, role: 'agent' }], next: 2 })
+  // The second reply was put together from the events 5 to 9, with a notice among them.
+  const entries = [entry(1, said('h', 'm1')), entry(2, reply('h', 'a1'), 'turn-1', 4), entry(5, reply('h', 'a2'), 'turn-1', 9), entry(6, notice)]
+  state.pages.set('agent-1', { epoch: 'e', entries, endSeq: 9, hasOlder: false })
+  state.matches = { locations: [{ seq: 1, role: 'user' }, { seq: 4, role: 'assistant' }, { seq: 9, role: 'assistant' }, { seq: 12, role: 'user' }], nextCursor: 12 }
+  assert.deepEqual(await timeline.search(native, { query: 'h' }, signal), {
+    matches: [{ order: 1, role: 'user' }, { order: 2, role: 'agent' }, { order: 5, role: 'agent' }], next: 12,
+  })
+  const reads = calls.fetchAgentTimeline.mock.calls.map(([, options]) => ('cursor' in options ? options.cursor.seq : options.direction))
+  assert.deepEqual(reads, ['tail', 13], 'one read places every message in it')
   state.matches = { locations: [], nextCursor: null }
   assert.deepEqual(await timeline.search(native, { query: 'h', from: 2 }, signal), { matches: [] })
   assert.deepEqual(calls.searchAgentTimeline.mock.calls.map(([options]) => options), [{ agentId: 'agent-1', query: 'h' }, { agentId: 'agent-1', query: 'h', cursor: 2 }])
@@ -427,14 +435,14 @@ test('a stopped turn ends with a row before the turn is over, and later readers 
 })
 
 test('a call the user refused says so, for the reader watching and for later ones, unlike one that failed or was refused for the user', async () => {
-  const { timeline, stream, state, refusals } = setup()
+  const { timeline, stream, state, notes } = setup()
   const failed: Item = { ...tool('running', { type: 'shell', command: 'ls' }), status: 'failed', error: { message: 'Permission request denied' } }
   const outcomeOf = (frame: ConversationFrame) => (frame.kind === 'upsert' && frame.row.item.kind === 'update' && 'outcome' in frame.row.item.update
     ? frame.row.item.update.outcome : undefined)
   const request = { id: 'p1', provider: scripted.provider, name: 'Bash', kind: 'tool' as const, metadata: { toolUseId: 'call-1' } }
   const denied = turnEvent({ type: 'permission_resolved', provider: scripted.provider, requestId: 'p1', resolution: { behavior: 'deny' } })
   for (const isUsers of [false, true]) {
-    if (isUsers) refusals.add('agent-1', 'call-1')
+    if (isUsers) notes.add('agent-1', request, true)
     state.agents[0]!.pendingPermissions = [request]
     const reader = new AbortController()
     const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
@@ -450,11 +458,41 @@ test('a call the user refused says so, for the reader watching and for later one
     reader.abort()
   }
   const restarted = setup()
-  restarted.state.agents[0]!.metadata = { 'oa.refusedCall.call-1': true }
+  restarted.state.agents[0]!.metadata = { 'oa.call.call-1': { refused: true } }
   restarted.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, failed)], endSeq: 2, hasOlder: false })
   const later = new AbortController()
   const baseline = await next(restarted.timeline.follow(native, undefined, later.signal)[Symbol.asyncIterator]())
   const row = baseline.kind === 'baseline' ? baseline.page.rows[1]?.item : undefined
   assert.deepEqual(row?.kind === 'update' && 'outcome' in row.update && row.update.outcome, 'denied')
   later.abort()
+})
+
+test('a search that asked says where it looks, for the reader watching and for later ones, and a doubtful directory is left out', async () => {
+  const { timeline, stream } = setup()
+  const search: Item = { type: 'tool_call', callId: 'call-1', name: 'Grep', status: 'running', error: null, detail: { type: 'search', query: 'token', toolName: 'grep' } }
+  const scope = { path: '/etc' }
+  const request = { id: 'p1', provider: scripted.provider, name: 'Grep', kind: 'tool' as const, input: { scope }, metadata: { toolUseId: 'call-1' } }
+  const shown = { kind: 'search', where: 'contents', query: 'token', ...scope }
+  const detailOf = (row: { item: unknown } | undefined) => (row?.item as { update: { detail: unknown } } | undefined)?.update.detail
+  const reader = new AbortController()
+  const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
+  await next(frames)
+  stream(timelineEvent(3, search))
+  await next(frames)
+  stream(turnEvent({ type: 'permission_requested', provider: scripted.provider, request }))
+  const upsert = await next(frames)
+  assert.deepEqual(upsert.kind === 'upsert' && detailOf(upsert.row), shown)
+  assert.equal((await next(frames)).kind, 'pending')
+  reader.abort()
+  for (const kept of [{ pendingPermissions: [request] }, { metadata: { 'oa.call.call-1': { scope } } }]) {
+    const later = setup()
+    Object.assign(later.state.agents[0]!, kept)
+    later.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, search)], endSeq: 1, hasOlder: false })
+    const leaving = new AbortController()
+    const baseline = await next(later.timeline.follow(native, undefined, leaving.signal)[Symbol.asyncIterator]())
+    assert.deepEqual(baseline.kind === 'baseline' && detailOf(baseline.page.rows[0]), shown)
+    leaving.abort()
+  }
+  const command: Item = { type: 'tool_call', callId: 'c', name: 'Bash', status: 'running', error: null, detail: { type: 'shell', command: 'ls', cwd: '/made/up' } }
+  assert.deepEqual(detailOf({ item: itemOf(command, 'r', { namesCommandDirectory: false, notes: new Map() }) }), { kind: 'exec', command: 'ls' })
 })

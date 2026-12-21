@@ -37,7 +37,7 @@ The Host serializes sends per Session through receipt persistence. If delivery i
 
 Each provider has its own first-frame deadline. A slow agent stays loading. Its cached Sessions remain listed as unreachable until the provider recovers. Creation waits for discovery and login checks to settle. Session observations without a claimed id cannot introduce a binding. Removing a provider interrupts its conversation readers with `oa/offline`.
 
-Some agents run the hooks and MCP servers a directory brings without asking when a program drives them. A provider of such an agent reports what would run. Creation there fails as `oa/untrusted`, before the provider starts anything, until the user trusts the directory. The decision is stored with the index under the directory's real path. It covers the directories below it, except below the home directory and the root. A directory the user already trusted in the agent itself counts too.
+Some agents run the hooks and MCP servers a directory brings without asking when a program drives them. A provider of such an agent reports what would run. Creation there fails as `oa/untrusted`, before the provider starts anything, until the user trusts the directory. The decision is stored with the index under the directory's real path. It covers the directories below it, except below the home directory and the root. A directory the user already trusted in the agent itself counts too. The Session then starts in that real path.
 
 Before retrying an unconfirmed creation, the Host requests a fresh Session baseline from the original installation. A later matching Session claim supersedes an earlier creation rejection. Cancellation leaves the result unconfirmed. After fixing the cause of a rejection, retry with the same operation id and input first. Use a new id only if a terminal rejection is replayed. Prompt and title text keep their whitespace. Blank text and NUL characters are invalid.
 
@@ -57,7 +57,7 @@ Prompt content and cache keys stay unchanged.
 
 - The protocol is ahead of the implementation. Methods and fields without a capability behind them reject with `oa/unsupported`: importing, carrying plugins, MCP servers or an earlier conversation into a Session, for example.
 - A provider with embedded presentation owns its conversation. Public conversation calls return `oa/unsupported` for these Sessions.
-- The Host waits up to `writerWaitMs` for the previous writer to release the lock (8 seconds by default). A damaged index blocks startup and remains intact. A read-only recovery workflow is pending.
+- The Host waits up to `writerWaitMs` for the previous writer to release the lock (8 seconds by default). A lock left by a crash is taken over, also when another process has its PID by then. A damaged index blocks startup and remains intact. A read-only recovery workflow is pending.
 - Operation records have no expiry. The index stores SHA-256 digests rather than prompt bodies. A reader of the private file can still guess short prompts by comparing digests.
 
 ### Dev Note

@@ -69,6 +69,11 @@
 | 0307-D2 | `packages/session/session-telemetry-otel/tsconfig.json` | 内置发送路径读取启动快照 |
 | 0307-D2 | `packages/util/launch-environment/src/index.ts` | 内置发送路径读取启动快照 |
 | 0307-D2 | `packages/util/launch-environment/tests/launch-environment.spec.ts` | 内置发送路径读取启动快照 |
+| 0311-D27 | `packages/util/atomic-write/src/index.ts` | 锁可以选记持有者的启动时间，PID 被别的进程占用时也能接管；不选的调用方不变 |
+| 0311-D27 | `packages/util/atomic-write/tests/atomic-write.spec.ts` | 上一条的用例 |
+| 0311-D27 | `packages/util/atomic-write/README.md` | 写明上一条的用法 |
+| 0311-D27 | `packages/util/atomic-write/README.zh.md` | 写明上一条的用法 |
+| 0311-D27 | `packages/util/atomic-write/README.i18n.yaml` | 中英说明的配对记录 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 产品文案、欢迎页及账号能力开关 |

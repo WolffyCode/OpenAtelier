@@ -1,4 +1,5 @@
-import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { chmodSync, existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -66,7 +67,7 @@ it('persists a single empty creation before publishing and reuses only the same 
   const second = await chat.create({ ...input, operationId: brandString<OperationId>('other') }, live)
   expect(first.id).not.toEqual(second.id)
   expect(await index.list(query, live)).toHaveLength(2)
-  expect(await index.list({ ...query, query: 'PROJECT' }, live)).toHaveLength(2)
+  expect(await index.list({ ...query, query: 'AGENT-DIRECTORY' }, live)).toHaveLength(2)
   expect(await index.list({ ...query, query: 'missing' }, live)).toEqual([])
   expect(await index.list({ ...query, archived: true }, live)).toEqual([])
   expect(await index.list({ ...query, agentId: brandString<AgentId>('other') }, live)).toEqual([])
@@ -979,6 +980,26 @@ it('limits waiting for the selected agent while login is still being checked', a
     fake.catalog.read(signal, { kind: 'baseline', entries: [{ ...fake.entry, login: 'checking' }] }))
   await expect(chat.create(fake.input, live)).rejects.toMatchObject({ code: 'oa/timeout' })
   expect(fake.adapter.create).not.toHaveBeenCalled()
+})
+
+it('opens after a crash although another process has the PID now, and never while that Host still runs', async () => {
+  const ref = await chat.create(fake.input, live)
+  await host.close()
+  const lock = join(root, 'oa/contract/index.json.lock')
+  const other = spawn('/bin/sleep', ['60'])
+  try {
+    const { pid } = other
+    writeFileSync(lock, `${String(pid)}\nThu Jan  1 00:00:00 1970\n`, { mode: 0o600 })
+    const taken = await IndexStore.open(root, hostId, 1_000)
+    expect(taken.state.bindings[0]?.id).toEqual(ref.id)
+    await taken.close()
+    const started = execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { encoding: 'utf8', env: { LC_ALL: 'C', TZ: 'UTC' } }).trim()
+    writeFileSync(lock, `${String(pid)}\n${started}\n`, { mode: 0o600 })
+    await expect(IndexStore.open(root, hostId, 200)).rejects.toMatchObject({ code: 'FILE_LOCK_TIMEOUT' })
+  } finally {
+    other.kill()
+    rmSync(lock, { force: true })
+  }
 })
 
 it('waits for the previous Host to release its exclusive writer lock', async () => {

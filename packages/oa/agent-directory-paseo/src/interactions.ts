@@ -4,11 +4,11 @@ import type { Answer, DecisionOption, Detail, Pending, Question, RequestId } fro
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
-import type { PaseoAgent, PermissionRequest, QuestionAnswer } from './agent.ts'
+import type { PaseoAgent, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 import type { PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
-import { callOf, type Refusals } from './refusals.ts'
+import { callOf, type CallNotes } from './call-notes.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
@@ -39,15 +39,24 @@ function plainCall(call: NamedCall, input: unknown): Detail {
     : { kind: 'call', tool: call.name, input: text }
 }
 
+/** What a tool detail alone leaves open. */
+export interface DetailContext extends Pick<PaseoAgent, 'namesCommandDirectory'> {
+  readonly scope?: SearchScope | undefined
+}
+
 /** What a call does, with everything the daemon reports about it.
  * @param call The tool's name and, for an MCP tool, its server.
  * @param detail Daemon tool detail.
+ * @param known What the detail does not settle: where a search looks, and whether a command's directory can be believed.
  * @returns The user-visible detail.
  */
-export function toolDetail(call: NamedCall, detail: ToolDetail): Detail {
+export function toolDetail(call: NamedCall, detail: ToolDetail, known: DetailContext): Detail {
   switch (detail.type) {
     case 'shell':
-      return { kind: 'exec', command: detail.command, ...(detail.cwd === undefined ? {} : { cwd: detail.cwd }) }
+      return {
+        kind: 'exec', command: detail.command,
+        ...(detail.cwd === undefined || !known.namesCommandDirectory ? {} : { cwd: detail.cwd }),
+      }
     case 'write':
       return { kind: 'files', changes: [{ path: detail.filePath, before: null, after: detail.content ?? '' }] }
     case 'edit': {
@@ -64,7 +73,7 @@ export function toolDetail(call: NamedCall, detail: ToolDetail): Detail {
         ...(detail.limit === undefined ? {} : { lineCount: detail.limit }),
       }
     case 'search':
-      return { kind: 'search', where: searchPlaces[detail.toolName ?? 'search'], query: detail.query }
+      return { kind: 'search', where: searchPlaces[detail.toolName ?? 'search'], query: detail.query, ...known.scope }
     case 'fetch':
       return { kind: 'fetch', url: detail.url, ...(detail.prompt === undefined ? {} : { prompt: detail.prompt }) }
     case 'plain_text':
@@ -136,7 +145,10 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
   }
   const { input } = request
   const toolDetails: ToolDetail = request.detail ?? { type: 'unknown', input, output: null }
-  return { detail: toolDetail(request, toolDetails), unclear: agent.unshownIn(request) ?? missingIn(toolDetails) }
+  const { namesCommandDirectory } = agent
+  const scope = agent.searchScopeIn(request)
+  const detail = toolDetail(request, toolDetails, { namesCommandDirectory, scope })
+  return { detail, unclear: agent.unshownIn(request) ?? missingIn(toolDetails) }
 }
 
 /** Option ids are made for one request, so an id from another request never matches.
@@ -256,15 +268,15 @@ export class PaseoInteractions {
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
    * @param answerTimeoutMs How long to wait for the daemon to confirm an answer.
-   * @param refusals Where refused calls are remembered.
-   * @param report Host warning for a stop or a refusal that could not be remembered.
+   * @param notes What is remembered of answered calls.
+   * @param report Host warning for a stop or a note that could not be kept.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
     private readonly answerTimeoutMs: number,
-    private readonly refusals: Refusals,
+    private readonly notes: CallNotes,
     private readonly report: (error: unknown) => void,
   ) {}
 
@@ -367,10 +379,7 @@ export class PaseoInteractions {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
     const response = nativeResponse(this.agent, request, answer)
-    const refusedCall = response.behavior === 'deny' ? callOf(request) : undefined
-    if (refusedCall !== undefined) {
-      this.refusals.add(native.id, refusedCall)
-    }
+    const notedCall = this.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.answerTimeoutMs))
     try {
@@ -379,14 +388,14 @@ export class PaseoInteractions {
       // The answer may have landed. It is never sent again on its own; the user decides after checking the request.
       throw new ProviderFailure('unknown-result', 'The daemon did not confirm the answer', { cause: error })
     }
-    if (refusedCall === undefined) {
+    if (notedCall === undefined) {
       return
     }
     try {
-      const keeping = guard.write(client => this.refusals.keep(client, native.id, refusedCall))
+      const keeping = guard.write(client => this.notes.keep(client, native.id, notedCall))
       await keeping
     } catch (error) {
-      // The call is refused all the same. Only after a restart would it read as one that failed.
+      // The answer stands all the same. Only after a restart would the call read as one that failed, or say no place.
       this.report(error)
     }
   }

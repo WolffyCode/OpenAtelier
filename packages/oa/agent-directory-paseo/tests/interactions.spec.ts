@@ -4,10 +4,10 @@ import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { Answer, Question, RequestId } from '@openatelier/agent-contracts/public'
+import { CallNotes } from '../src/call-notes.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoInteractions, missingIn, nativeResponse, pendingOf, planRejection, questionDismissal, toolDetail } from '../src/interactions.ts'
-import { Refusals } from '../src/refusals.ts'
 import { stoppedTurns } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -116,7 +116,7 @@ test('tool details carry what the user approves, and say what is not known', () 
     [{ type: 'unknown', input: undefined, output: null }, { kind: 'call', tool: 'Tool', input: '' }, true],
   ] as const
   for (const [detail, expected, isUnclear] of cases) {
-    assert.deepEqual(toolDetail(call, detail as Parameters<typeof toolDetail>[1]), expected)
+    assert.deepEqual(toolDetail(call, detail as Parameters<typeof toolDetail>[1], { namesCommandDirectory: true }), expected)
     assert.equal(missingIn(detail as Parameters<typeof toolDetail>[1]) !== undefined, isUnclear, JSON.stringify(detail))
   }
 })
@@ -165,9 +165,9 @@ function setup() {
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot({ pendingPermissions: [shell('/work')] })]
   const reported: unknown[] = []
-  const refusals = new Refusals()
-  const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, 1234, refusals, (error) => { reported.push(error) })
-  return { ...paseo, ...doubles, reported, interactions, refusals }
+  const notes = new CallNotes(scripted)
+  const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, 1234, notes, (error) => { reported.push(error) })
+  return { ...paseo, ...doubles, reported, interactions, notes }
 }
 
 test('an answer waits for the daemon to confirm it, and an answer to a request no longer open is stale', async () => {
@@ -272,23 +272,41 @@ test('a caller who leaves before a stop or an answer goes out gets the cancellat
 })
 
 test('a refused call is remembered at once and across restarts, an approved one is not, and a lost mark changes no answer', async () => {
-  const { interactions, calls, state, reported, refusals } = setup()
+  const { interactions, calls, state, reported, notes } = setup()
   const { signal } = new AbortController()
   calls.respondToPermissionAndWait.mockImplementationOnce(async () => {
     // The daemon announces the refusal before it answers.
-    assert.deepEqual(refusals.of('agent-1', null), ['call-1'])
+    assert.deepEqual([...notes.of('agent-1', null)], [['call-1', { refused: true }]])
     return {}
   })
   await interactions.respond(native, requestId, reject, signal)
-  assert.deepEqual(new Refusals().of('agent-1', state.agents[0]!), ['call-1'])
+  assert.deepEqual([...new CallNotes(scripted).of('agent-1', state.agents[0]!)], [['call-1', { refused: true }]])
   const approved = setup()
   await approved.interactions.respond(native, requestId, allow, signal)
-  assert.deepEqual([approved.refusals.of('agent-1', approved.state.agents[0]!), approved.calls.setAgentMetadata.mock.calls.length], [[], 0])
+  assert.deepEqual([approved.notes.of('agent-1', approved.state.agents[0]!).size, approved.calls.setAgentMetadata.mock.calls.length], [0, 0])
   const lost = new Error('socket closed')
   state.agents = [agentSnapshot({ pendingPermissions: [shell()] })]
   calls.setAgentMetadata.mockRejectedValueOnce(lost)
   await interactions.respond(native, requestId, reject, signal)
   assert.deepEqual(reported, [lost])
+})
+
+test('where a search looks is shown for approval and kept with the call, and a directory that is not the agent\'s word is not shown', async () => {
+  const scope = { path: '/etc', glob: '*.conf' }
+  const search = request({ name: 'Grep', input: { scope }, detail: { type: 'search', query: 'token', toolName: 'grep' }, metadata: { toolUseId: 'call-2' } })
+  const pending = pendingOf(scripted, search)
+  assert.deepEqual(pending.kind === 'permission' && [pending.detail, options(pending)], [
+    { kind: 'search', where: 'contents', query: 'token', ...scope }, ['allow_once', 'reject_once'],
+  ])
+  const { interactions, state } = setup()
+  state.agents = [agentSnapshot({ pendingPermissions: [search] })]
+  await interactions.respond(native, requestId, allow, new AbortController().signal)
+  assert.deepEqual([...new CallNotes(scripted).of('agent-1', state.agents[0]!)], [['call-2', { scope }]])
+  // A note is read back by its shape: another writer of the metadata cannot put anything else in a row.
+  state.agents[0]!.metadata = { 'oa.call.a': 'x', 'oa.call.b': { refused: 1, scope: { path: 5 } }, 'oa.sessionId': 's' }
+  assert.deepEqual([...new CallNotes(scripted).of('agent-1', state.agents[0]!)], [['a', {}], ['b', {}]])
+  const doubted = pendingOf({ ...scripted, namesCommandDirectory: false }, shell('/work'))
+  assert.deepEqual(doubted.kind === 'permission' && [doubted.detail, doubted.directoryUnknown], [{ kind: 'exec', command: 'rm -rf build' }, true])
 })
 
 test('a stop marks the running turn, and stands when the mark cannot be kept', async () => {

@@ -543,6 +543,9 @@ export type Detail = {
     kind: 'search';
     where: 'files' | 'contents' | 'web';
     query: string;
+    path?: string;
+    glob?: string;
+    fileType?: string;
 } | {
     kind: 'fetch';
     url: string;

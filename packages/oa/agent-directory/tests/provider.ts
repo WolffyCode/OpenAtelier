@@ -8,7 +8,8 @@ import { Roster } from '../src/roster.ts'
 
 export const hostId = brandString<HostId>('local')
 export const operationId = brandString<OperationId>('create')
-export const query = { hostId, cwd: '/project' }
+/** A directory that is there: a Session starts in its real path. */
+export const query = { hostId, cwd: import.meta.dirname }
 export const prompt = { operationId: brandString<OperationId>('send'), prompt: [{ type: 'text', text: 'secret-prompt' }] } as const
 
 /** Every agent the tests register, in the order they are listed. */
