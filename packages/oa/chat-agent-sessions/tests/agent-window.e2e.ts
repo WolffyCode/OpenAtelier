@@ -259,7 +259,10 @@ it('asks before starting in a directory that runs things of its own', async () =
   await say('edit the note')
   await card.getByText('Trust this directory?').waitFor()
   const body = card.locator('[data-approval-scroll]')
-  expect(await body.innerText()).toContain('hook PreToolUse: ./check.sh')
+  for (const named of [
+    'hook PreToolUse: ./check.sh', 'settings command apiKeyHelper: ./key.sh', 'Plugin helper', 'MCP notes: npx notes', 'Plugin far',
+    'These plugins cannot be read', '.fixture/broken.json',
+  ]) expect(await body.innerText()).toContain(named)
   await expect.poll(() => shownWhole(card.locator('[data-approval-command]'))).toBe(true)
   await shoot(page, '12-trust')
   await card.getByRole('button', { name: 'Reject' }).click()

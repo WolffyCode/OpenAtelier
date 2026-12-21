@@ -125,7 +125,8 @@ export class AgentDrafts {
     if (failure !== UNTRUSTED) return { kind: 'error', text: explain(first.error, this.translate) }
     const { hostId, agentId, cwd } = input
     try {
-      const isTrusted = await askTrust(this.ctx, draft, { hostId, agentId, cwd }, this.nameOf(agentId), this.translate, signal)
+      const question = { draft, query: { hostId, agentId, cwd }, agent: this.nameOf(agentId) }
+      const isTrusted = await askTrust(this.ctx, question, this.translate, signal)
       if (!isTrusted) return { kind: 'error', text: this.translate('trust.refused') }
     } catch (error) {
       return { kind: 'error', text: errorMessage(error) }

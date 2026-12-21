@@ -238,7 +238,13 @@ export function apply(ctx, config) {
     key, instance, agentIds: [agentId], presentation: 'public',
     refresh: () => Promise.resolve(),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
-      trusted: [], runs: [{ kind: 'hook', name: 'PreToolUse', command: './check.sh' }], unreadable: ['.fixture/broken.json'],
+      trusted: [], unreadable: ['.fixture/broken.json'],
+      runs: [
+        { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
+        { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper' },
+        { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
+      ],
+      plugins: [{ name: 'helper', readable: true }, { name: 'far', readable: false }],
     }) } : {},
     catalog: (_query, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [agent] }]),
     sessions: signal => conversation.sessions.read(signal, [{ kind: 'baseline', entries: conversation.announced ? [conversation.entry()] : [] }]),

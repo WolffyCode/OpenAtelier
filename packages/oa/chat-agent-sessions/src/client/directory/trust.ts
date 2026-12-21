@@ -8,37 +8,60 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { DirectoryTrust, TrustQuery } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 
-const KINDS: Readonly<Record<DirectoryTrust['runs'][number]['kind'], string>> = { hook: 'hook', 'mcp-server': 'MCP' }
+type Run = DirectoryTrust['runs'][number]
+
+/** Everything the agent would run there on its own, one a line, what a plugin brings below that plugin. */
+function listOf({ runs, plugins }: DirectoryTrust, translate: Translate): string {
+  const kinds: Readonly<Record<Run['kind'], string>> = { hook: 'hook', 'mcp-server': 'MCP', command: translate('trust.command') }
+  const lineOf = ({ kind, name, command }: Run): string => `${kinds[kind]} ${name}: ${command}`
+  const pluginLines = plugins.flatMap(({ name, readable }) => [
+    translate(readable ? 'trust.plugin' : 'trust.pluginUnread', { name }),
+    ...runs.filter(run => run.plugin === name).map(run => `  ${lineOf(run)}`),
+  ])
+  return [...runs.filter(run => run.plugin === undefined).map(lineOf), ...pluginLines].join('\n')
+}
 
 /** What trusting means for this directory, one fact a line, what is unknown first. */
-function consequences({ runs, unreadable }: DirectoryTrust, agent: string, translate: Translate): string {
-  const lines = [translate(runs.length > 0 ? 'trust.runsListed' : 'trust.runsOwn', { agent }), translate('trust.scope')]
-  if (unreadable.length > 0) lines.unshift(translate('trust.unreadable', { files: unreadable.join(', ') }))
+function consequences({ runs, unreadable, plugins }: DirectoryTrust, translate: Translate): string {
+  const lines: string[] = []
+  const unread = plugins.filter(plugin => !plugin.readable).map(plugin => plugin.name)
+  if (unread.length > 0) lines.push(translate('trust.pluginsUnread', { names: unread.join(', ') }))
+  if (unreadable.length > 0) lines.push(translate('trust.unreadable', { files: unreadable.join(', ') }))
+  const hasList = runs.length > 0 || plugins.length > 0
+  lines.push(translate(hasList ? 'trust.runsListed' : 'trust.runsOwn'), translate('trust.scope'))
   return lines.join('\n')
 }
 
+/** A directory an agent is about to start in, and where the user is asked about it. */
+export interface TrustQuestion {
+  /** Conversation whose composer place shows the question. */
+  readonly draft: SessionId
+  readonly query: TrustQuery
+  /** The agent's name in the interface. */
+  readonly agent: string
+}
+
 /**
- * Have the user decide about a directory, in the place of the composer the message was written in.
+ * Have the user decide about a directory before anything starts there.
  * @param ctx - scope with the directory's Remote namespaces mounted.
- * @param draft - conversation the question is shown in.
- * @param query - the directory and the agent about to start there.
- * @param agent - the agent's name in the interface.
+ * @param question - what is asked, and where.
  * @param translate - copy of this package.
  * @param signal - withdraws the question.
  * @returns whether the directory is trusted now; rejects with a failure in the user's words.
  */
 export async function askTrust(
-  ctx: Context, draft: SessionId, query: TrustQuery, agent: string, translate: Translate, signal: AbortSignal,
+  ctx: Context, { draft, query, agent }: TrustQuestion, translate: Translate, signal: AbortSignal,
 ): Promise<boolean> {
   const { oaAgentCatalog } = ctx.remote
   const found = await oaAgentCatalog.trust(query, signal)
   if (!found.ok) throw explained(found.error, translate)
-  const { trusted, runs } = found.value
-  if (trusted) return true
+  if (found.value.trusted) return true
+  const translateFor: Translate = (key, params) => translate(key, { agent, ...params })
+  const command = listOf(found.value, translate)
   const decision = await ctx.approvalRequests.ask(draft, {
     toolName: 'directory', reason: translate('trust.title'), allowLabel: translate('trust.allow'), signal,
-    directory: { label: translate('trust.directory'), path: query.cwd }, description: consequences(found.value, agent, translate),
-    ...runs.length === 0 ? {} : { command: runs.map(({ kind, name, command }) => `${KINDS[kind]} ${name}: ${command}`).join('\n') },
+    directory: { label: translate('trust.directory'), path: query.cwd }, description: consequences(found.value, translateFor),
+    ...command === '' ? {} : { command },
   })
   if (decision !== 'allowed-once') return false
   const stored = await oaAgentCatalog.trustDirectory({ hostId: query.hostId, cwd: query.cwd }, signal)

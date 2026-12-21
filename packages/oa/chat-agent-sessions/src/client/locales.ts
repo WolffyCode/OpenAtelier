@@ -2,6 +2,10 @@
 export const NS = 'oaAgentSessions'
 
 const zh = {
+  'trust.command': '设置里的命令',
+  'trust.plugin': '插件 {name}：可能带 hooks、MCP',
+  'trust.pluginUnread': '插件 {name}：可能带 hooks、MCP，内容读不到，没有列出来',
+  'trust.pluginsUnread': '这些插件的内容读不到，会运行什么没有列出来：{names}',
   'tool.truncated': '前面的输出没有保留，下面只是最后一段',
   'tool.denied': '你拒绝了，没有执行',
   'tool.stopped': '已停止',
@@ -53,6 +57,10 @@ const zh = {
 export type AgentSessionsKey = keyof typeof zh
 
 const en: Record<AgentSessionsKey, string> = {
+  'trust.command': 'settings command',
+  'trust.plugin': 'Plugin {name}: may bring hooks and MCP servers',
+  'trust.pluginUnread': 'Plugin {name}: may bring hooks and MCP servers; it cannot be read, so they are not listed',
+  'trust.pluginsUnread': 'These plugins cannot be read, so what they run is not listed: {names}',
   'tool.truncated': 'Earlier output was not kept; this is only its end',
   'tool.denied': 'You refused this, so it did not run',
   'tool.stopped': 'Stopped',
@@ -101,6 +109,10 @@ const en: Record<AgentSessionsKey, string> = {
 }
 
 const ja: Record<AgentSessionsKey, string> = {
+  'trust.command': '設定のコマンド',
+  'trust.plugin': 'プラグイン {name}：hooks や MCP を含む可能性があります',
+  'trust.pluginUnread': 'プラグイン {name}：hooks や MCP を含む可能性がありますが、内容を読み取れないため一覧にありません',
+  'trust.pluginsUnread': '次のプラグインは内容を読み取れないため、実行内容は一覧にありません：{names}',
   'tool.truncated': 'これより前の出力は残っていません。以下は末尾だけです',
   'tool.denied': '拒否されたため実行されませんでした',
   'tool.stopped': '停止しました',
@@ -149,6 +161,10 @@ const ja: Record<AgentSessionsKey, string> = {
 }
 
 const es: Record<AgentSessionsKey, string> = {
+  'trust.command': 'comando de la configuración',
+  'trust.plugin': 'Plugin {name}: puede incluir hooks y servidores MCP',
+  'trust.pluginUnread': 'Plugin {name}: puede incluir hooks y servidores MCP; no se puede leer, así que no aparecen',
+  'trust.pluginsUnread': 'No se pueden leer estos plugins, así que lo que ejecutan no aparece: {names}',
   'tool.truncated': 'No se conservó la salida anterior; esto es solo el final',
   'tool.denied': 'La rechazaste, así que no se ejecutó',
   'tool.stopped': 'Detenido',
@@ -197,6 +213,10 @@ const es: Record<AgentSessionsKey, string> = {
 }
 
 const fr: Record<AgentSessionsKey, string> = {
+  'trust.command': 'commande des réglages',
+  'trust.plugin': 'Plugin {name} : peut contenir des hooks et serveurs MCP',
+  'trust.pluginUnread': 'Plugin {name} : peut contenir des hooks et serveurs MCP ; illisible, ils ne sont pas listés',
+  'trust.pluginsUnread': 'Ces plugins sont illisibles, ce qu’ils exécutent n’est pas listé : {names}',
   'tool.truncated': 'La sortie précédente n’a pas été conservée ; voici seulement la fin',
   'tool.denied': 'Vous avez refusé, rien n’a été exécuté',
   'tool.stopped': 'Arrêté',
@@ -245,6 +265,10 @@ const fr: Record<AgentSessionsKey, string> = {
 }
 
 const de: Record<AgentSessionsKey, string> = {
+  'trust.command': 'Befehl aus den Einstellungen',
+  'trust.plugin': 'Plugin {name}: kann Hooks und MCP-Server mitbringen',
+  'trust.pluginUnread': 'Plugin {name}: kann Hooks und MCP-Server mitbringen; nicht lesbar, daher nicht aufgeführt',
+  'trust.pluginsUnread': 'Diese Plugins sind nicht lesbar; was sie ausführen, ist nicht aufgeführt: {names}',
   'tool.truncated': 'Frühere Ausgaben wurden nicht aufbewahrt; dies ist nur das Ende',
   'tool.denied': 'Du hast abgelehnt, es wurde nicht ausgeführt',
   'tool.stopped': 'Gestoppt',
@@ -293,6 +317,10 @@ const de: Record<AgentSessionsKey, string> = {
 }
 
 const ru: Record<AgentSessionsKey, string> = {
+  'trust.command': 'команда из настроек',
+  'trust.plugin': 'Плагин {name}: может содержать хуки и серверы MCP',
+  'trust.pluginUnread': 'Плагин {name}: может содержать хуки и серверы MCP; прочитать его не удалось, они не перечислены',
+  'trust.pluginsUnread': 'Эти плагины не удалось прочитать, что они запускают, не перечислено: {names}',
   'tool.truncated': 'Начало вывода не сохранено, здесь только его конец',
   'tool.denied': 'Вы отказали, поэтому это не выполнялось',
   'tool.stopped': 'Остановлено',
@@ -341,6 +369,10 @@ const ru: Record<AgentSessionsKey, string> = {
 }
 
 const pt: Record<AgentSessionsKey, string> = {
+  'trust.command': 'comando das configurações',
+  'trust.plugin': 'Plugin {name}: pode trazer hooks e servidores MCP',
+  'trust.pluginUnread': 'Plugin {name}: pode trazer hooks e servidores MCP; não pode ser lido, então não estão listados',
+  'trust.pluginsUnread': 'Não foi possível ler estes plugins, então o que executam não está listado: {names}',
   'tool.truncated': 'A saída anterior não foi guardada; isto é só o final',
   'tool.denied': 'Você recusou, então não foi executado',
   'tool.stopped': 'Interrompido',

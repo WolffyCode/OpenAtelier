@@ -85,13 +85,25 @@ it('asks before an agent starts in a directory the user has not trusted, naming 
   drafts.choose(draft, choice)
   conversation.create.mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(succeeded(ref))
   catalog.trust.mockReturnValueOnce(succeeded({
-    trusted: false, runs: [{ kind: 'hook', name: 'PreToolUse', command: './check.sh' }], unreadable: ['.claude/settings.json'],
+    trusted: false, unreadable: ['.claude/settings.json'],
+    runs: [
+      { kind: 'hook', name: 'PreToolUse', command: './check.sh' }, { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper' },
+      { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
+    ],
+    plugins: [{ name: 'helper', readable: true }, { name: 'far', readable: false }],
   }))
   expect(await send()).toEqual({ kind: 'success' })
   expect(catalog.trust.mock.lastCall?.[0]).toEqual({ hostId, agentId: 'agent', cwd: '/work' })
   const [asked, question] = approve.mock.lastCall ?? []
   expect(asked).toBe(draft)
-  expect(question).toMatchObject({ reason: 'Trust this directory?', allowLabel: 'Trust', command: 'hook PreToolUse: ./check.sh' })
+  expect(question).toMatchObject({ reason: 'Trust this directory?', allowLabel: 'Trust' })
+  // Nothing that would run is left out, and what cannot be told is said.
+  expect(question?.command?.split('\n')).toEqual([
+    'hook PreToolUse: ./check.sh', 'settings command apiKeyHelper: ./key.sh',
+    'Plugin helper: may bring hooks and MCP servers', '  MCP notes: npx notes',
+    'Plugin far: may bring hooks and MCP servers; it cannot be read, so they are not listed',
+  ])
+  expect(question?.description?.split('\n')[0]).toBe('These plugins cannot be read, so what they run is not listed: far')
   expect(question?.directory).toEqual({ label: 'Directory:', path: '/work' })
   expect(question?.description).toContain('.claude/settings.json')
   expect(catalog.trustDirectory.mock.lastCall?.[0]).toEqual({ hostId, cwd: '/work' })
@@ -103,7 +115,7 @@ it('starts nothing and keeps the message when the user does not trust the direct
   const { drafts, conversation, catalog, approve, input, send } = setup()
   drafts.choose(draft, choice)
   conversation.create.mockReturnValueOnce(refused('oa/untrusted'))
-  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], unreadable: [] }))
+  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], plugins: [], unreadable: [] }))
   approve.mockResolvedValueOnce('rejected')
   expect(await send()).toEqual({ kind: 'error', text: 'The directory was not trusted, so the conversation did not start' })
   expect(approve.mock.lastCall?.[1].command).toBeUndefined()
