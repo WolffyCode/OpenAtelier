@@ -9,8 +9,7 @@ import type {} from '@openatelier/component-files/remote'
 import { vi } from 'vitest'
 import type { FileChangesRemote } from '../../src/client/disk.ts'
 import type { TransferRequest } from '../../src/types.ts'
-import { FileChanges } from '../../src/host/file-changes.ts'
-import { folderTrash } from '../../src/host/trash.ts'
+import { hostChanges } from './host-changes.mjs'
 
 async function answered<Value>(done: Promise<Value>): Promise<RemoteResult<Value>> {
   try {
@@ -22,7 +21,7 @@ async function answered<Value>(done: Promise<Value>): Promise<RemoteResult<Value
 
 /** The changes over a trash of the test's own. @param trash - its folder. @returns the Host half as the browser has it. */
 export function realChanges(trash: string) {
-  const changes = new FileChanges({ moveToTrash: folderTrash(trash), protectedFolders: [], report: () => {} })
+  const changes = hostChanges(trash)
   return {
     create: vi.fn<FileChangesRemote['create']>(request => answered(changes.create(request))),
     transfer: vi.fn((request: TransferRequest, signal: AbortSignal) => changes.transfer(request, signal) as never) as FileChangesRemote['transfer'],
