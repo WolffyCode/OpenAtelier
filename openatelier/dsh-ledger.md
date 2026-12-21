@@ -1599,6 +1599,11 @@
 | 0311-D115 | `packages/client/ui-chat/src/client/locale.ts` | 按钮上的话挪到 ui-conversation |
 | 0311-D115 | `packages/client/ui-sidebar-documentpreview/tests/markdown-body.client.spec.tsx` | 预览里别处的图片点了才加载 |
 | 0311-D115 | `packages/experimental/client-ui-forge/tests/review-detail.client.spec.tsx` | 说明里别处的图片点了才加载 |
+| 0311-D116 | `packages/client/ui-primitives/src/client/settings-page/SettingsPage.tsx` | 设置页的标题和带框一节做成共用件 |
+| 0311-D116 | `packages/client/ui-primitives/src/client/settings-page/SettingsPage.module.css` | 样子从通用设置那页挪来 |
+| 0311-D116 | `packages/client/ui-primitives/src/client/index.ts` | 导出共用件 |
+| 0311-D116 | `packages/client/ui-settings-general/src/client/GeneralSection.tsx` | 通用设置改用共用件 |
+| 0311-D116 | `packages/client/ui-settings-general/src/client/GeneralSection.module.css` | 只留它自己的分隔线规则 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
