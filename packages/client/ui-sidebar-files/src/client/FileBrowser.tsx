@@ -189,8 +189,9 @@ export function FileBrowser({
   const treeNaming = useMemo((): NavigatorLook['naming'] => {
     if (naming === undefined) return undefined
     const { type, path, field } = naming
+    if (type === 'rename') return { type, key: path, field }
     // The tree knows its root without the separator a file system's own root ends with.
-    return type === 'rename' ? { type, key: path, field } : { type, level: path === directory ? treeRootOf(path) : path, field }
+    return { type, level: path === directory ? treeRootOf(path) : path, field }
   }, [naming, directory])
   const look = useMemo((): NavigatorLook => ({
     order, isCompact, leftOut, dimmed, naming: treeNaming, expanded: place?.expanded, scrollTop: place?.scrollTop,
