@@ -30,7 +30,7 @@ kind: "package-reference"
 
 画布通过 `accentColor.provide(source)` 提供可订阅的当前颜色，包括正在预览的颜色。外壳据此计算按钮底色、悬停底色、按钮字色和焦点色，写到页面的 body 上，不触发 `theme/change`。新来源替换旧来源。来源尚未给出颜色或当前来源已释放时，外壳使用默认画布色。
 
-每张画布各有自己的栏：画布用 `barArrangement.provide(source)` 交给外壳，`BarArrangementSource` 给出当前画布的 `{ layout, isHidden }`（`layout` 为 undefined 时是系统默认），收 `setLayout(layout | undefined)`、`setHidden(isHidden)`。外壳自己不另存一份；来源还没到时照启动快照记下的摆法画。
+每张画布各有自己的栏：画布用 `barArrangement.provide(source)` 交给外壳，`BarArrangementSource` 给出当前画布的 `{ layout, isHidden }`（`layout` 为 undefined 时是系统默认），另用 `currentCanvas` 单独订阅画布标识，收 `setLayout(layout | undefined)`、`setHidden(isHidden)`。外壳自己不另存一份；来源还没到时照启动快照记下的摆法画。
 
 注入 `toasts` 显示底部正中唯一的一条提示：`show({ kind: 'undo', text, ms, onUndo })` 是带倒计时圈的撤销条，`show({ kind: 'hint', icon, text, detail, ms })` 是一行提示。新的一条顶替正在显示的；指针停在条上时倒计时暂停；返回的句柄只撤掉它自己那条。不给 `ms` 的一条一直在、没有倒计时圈，直到 `dismiss()`，用于用户在挑东西时一直要看见的提示；`nudge()` 让它晃一下引起注意，减少动态效果时改成边框闪一下。
 

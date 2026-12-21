@@ -5,7 +5,6 @@
  */
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { MINIMAP_LINGER_MS, MINIMAP_FADE_MS } from '../src/client/minimap.ts'
 import { cards, newChat, openAnotherWindow, openCanvas, placeBarButtons } from './support/composition-window.ts'
 
 /** The registration ids of each drawn bar's buttons, by part; hidden bars marked. */
@@ -568,7 +567,7 @@ it('opens a new chat from the left bar and toggles the persistent minimap from t
   await expect.poll(() => button.getAttribute('aria-pressed')).toBe('true')
   const map = page.locator('[data-oa-minimap]')
   await map.waitFor()
-  await page.waitForTimeout(MINIMAP_LINGER_MS + MINIMAP_FADE_MS)
+  await page.waitForTimeout(MINIMAP_GONE_MS)
   expect(await map.getAttribute('data-oa-minimap')).toBe('shown')
   await button.click()
   await expect.poll(() => button.getAttribute('aria-pressed')).toBe('false')

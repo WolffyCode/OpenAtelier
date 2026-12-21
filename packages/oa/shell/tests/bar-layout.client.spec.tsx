@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ContextMenus, MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -28,6 +29,7 @@ function canvasBars(initial: BarArrangement = { layout: undefined, isHidden: fal
   let arrangement = initial
   const listeners = new Set<() => void>()
   const source = {
+    currentCanvas: createSnapshotStore('first'),
     getSnapshot: () => arrangement,
     subscribe: (listener) => {
       listeners.add(listener)

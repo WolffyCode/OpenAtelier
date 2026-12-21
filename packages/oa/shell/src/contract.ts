@@ -49,6 +49,8 @@ export interface BarArrangement {
  * sends what the user changes. It changes when the window shows another canvas.
  */
 export interface BarArrangementSource extends HostObservable<BarArrangement> {
+  /** Identity changes even when two canvases share the same placement and visibility. */
+  readonly currentCanvas: HostObservable<string>
   /**
    * Keep where the shown canvas's buttons are.
    * @param layout - the new layout; undefined puts the canvas back on the system default.

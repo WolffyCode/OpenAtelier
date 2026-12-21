@@ -74,6 +74,7 @@ async function mountShell(link: HostLinkStatus) {
   await runtime.mount({ inject, apply })
   const bars = runtime.ctx.get('barArrangement') as BarArrangementService
   bars.provide({
+    currentCanvas: createSnapshotStore('first'),
     getSnapshot: () => ({ layout: TOP_ONLY, isHidden: false }), subscribe: () => () => {}, setLayout: () => {}, setHidden: () => {},
   })
   const button = (name: string) => () => <button onClick={() => { pressed.push(name) }}><svg viewBox='0 0 16 16'><path d={`M0 0h${String(name.length)}`} /></svg>{name}</button>
