@@ -1377,6 +1377,7 @@
 | 0313-D328 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：DraftInitializationOptions 多了 releaseAttachments |
 | 0313-D331 | `packages/client/ui-theme/tests/app-region-styles.client.spec.ts` | 放大就是完全全屏（卡片实现规格 7）：OA 放大的单页签卡顶上那一行（canvas Canvas.module.css `.windowRow`，CardFrame.tsx 标 data-window-drag）登记进拖窗口行清单，高 40 |
 | 0313-D331 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的浏览器服务 barsAside（放大期间把栏拿掉）写进不投影的服务表，文档归外壳 README |
+| 0321-D1083 | `.jscpd.json` | 忽略已拷入终端页签组件的 4 个 DSH 终端原文件；删 DSH 的 ui-sidebar-terminal 包时连同这些豁免一起去掉 |
 
 ## 删除
 
@@ -1634,6 +1635,7 @@
 | 来源路径 | 迁法 | 去向 | 基线 | 拷了哪些文件 | 变更号 |
 |---|---|---|---|---|---|
 | `packages/client/ui-layout/src/client/theme-presenter.ts` | 重写接手 | `@openatelier/shell` | `05d72686` | `packages/client/ui-layout/src/client/theme-presenter.ts` | 0310-D6 |
+| `packages/client/ui-sidebar-terminal/src` | 局部迁出 | `@openatelier/component-terminal` | `5cbf6b8d` | packages/client/ui-sidebar-terminal/src/client/terminal.tsx, packages/client/ui-sidebar-terminal/src/client/terminal-theme.ts, packages/client/ui-sidebar-terminal/src/client/terminal-cursor.ts, packages/client/ui-sidebar-terminal/src/client/terminal-ime.ts | 0321-D1083 |
 
 ## 暂缓（没改）
 
