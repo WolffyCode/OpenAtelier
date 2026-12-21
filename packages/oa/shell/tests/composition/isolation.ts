@@ -169,6 +169,8 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   /** Reuse the first ephemeral port across restarts to preserve the browser storage origin. */
   port?: string
   probe?: string
+  /** Further patches, applied before the probe. */
+  overlays?: readonly string[]
   scripted?: boolean
   model?: Awaited<ReturnType<typeof startKeyedModel>>
 }) {
@@ -182,6 +184,7 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
   }
   const fixture = options.scripted ? 'scripted-model.patch.yml' : 'fixed-model.patch.yml'
   const patches = [
+    ...(options.overlays ?? []),
     ...(probe ? [probe] : []),
     join(fixtureRoot, model ? 'keyed-model.patch.yml' : fixture),
   ]
