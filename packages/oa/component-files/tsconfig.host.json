@@ -1,0 +1,31 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "lib/types",
+    "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
+  },
+  "files": [
+    "src/types.ts",
+    "src/copying-folder.ts",
+    "src/host/copy.ts",
+    "src/host/failures.ts",
+    "src/host/file-changes.ts",
+    "src/host/names.ts",
+    "src/host/places.ts",
+    "src/host/put-in-place.ts",
+    "src/host/trash.ts",
+    "src/index.ts"
+  ],
+  "references": [
+    {
+      "path": "../../../vendor/cordis"
+    },
+    {
+      "path": "../../../vendor/schemastery"
+    },
+    {
+      "path": "../../typert/protocol"
+    }
+  ]
+}
