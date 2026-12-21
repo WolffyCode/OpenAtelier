@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const hostPlugins = ['agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'agent-claude', 'paseo-runtime']
+const hostPlugins = ['agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'agent-claude', 'agent-codex', 'paseo-runtime']
 const shipped = [...hostPlugins, 'agent-contracts', 'identity'].map(name => '@openatelier/' + name)
 const startMs = 90_000
 const stopMs = 30_000

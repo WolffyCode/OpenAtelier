@@ -9,7 +9,7 @@ import { load } from 'js-yaml'
 import { isAcceptedRuntimeLicense } from '../../scripts/gen-third-party-notices.ts'
 
 /** The packages this line ships. Their production closure in the source lock is what the check may fail on. */
-const lineImporters = new Set(['agent-claude', 'agent-contracts', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo',
+const lineImporters = new Set(['agent-claude', 'agent-codex', 'agent-contracts', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo',
   'identity', 'paseo-runtime'].map(name => 'packages/oa/' + name))
 const productionGroups = ['dependencies', 'optionalDependencies'] as const
 const licenseFile = /^(?:licen[cs]e|copying|notice)(?:[.-].*)?$/iu

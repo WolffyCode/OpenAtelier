@@ -6729,6 +6729,61 @@ export interface SupplierStrength {
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-claude -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-codex -->
+<a id="openatelieragent-codex"></a>
+
+## `@openatelier/agent-codex`
+
+- `inject`: `oaPaseoAgents` · `credentials`
+- `source`: [`packages/oa/agent-codex/src/index.ts`](../packages/oa/agent-codex/src/index.ts)
+
+```ts config-catalog
+/** Where Codex keeps its own files, and the connections offered besides the user's own account. */
+export interface Config {
+  /** Codex's home, when the runtime sets `CODEX_HOME` for it. Defaults to `~/.codex`. */
+  configDirectory?: string
+  /** Other endpoints that speak the Responses API, such as a relay, over HTTPS unless on this machine. */
+  suppliers?: SupplierConfig[]
+  /** Absolute directory for the Codex home of each connection. Defaults to `oa/codex-homes` in `OA_DATA_ROOT`. */
+  homesDirectory?: string
+}
+
+/** One connection besides the user's own account. */
+export interface SupplierConfig {
+  /** Stays the same for as long as Sessions use the connection, since it names the connection's Codex home. */
+  id: string
+  /** Name shown to the user. */
+  label: string
+  /** Address of the endpoint, up to `/v1`. */
+  baseUrl: string
+  /** Name of the key in the credential store. The key itself is never written here. */
+  credential: string
+  /** Models offered, the default one first. */
+  models: SupplierModel[]
+}
+
+/** A model a connection offers. */
+export interface SupplierModel {
+  /** Identifier the endpoint takes. */
+  id: string
+  /** Name shown for the model. */
+  label: string
+  /** One line about the model. */
+  description?: string
+  /** Reasoning efforts the endpoint takes for it, from the least to the most. */
+  strengths?: SupplierStrength[]
+}
+
+/** A reasoning effort of a model. */
+export interface SupplierStrength {
+  /** Identifier Codex takes for the effort, such as `low`. */
+  id: string
+  /** Name shown for the effort. */
+  label: string
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-codex -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory -->
 <a id="openatelieragent-directory"></a>
 
@@ -6799,6 +6854,25 @@ export interface Config {
 }
 ```
 <!-- END GENERATED config-catalog:@openatelier/component-chat -->
+
+<!-- BEGIN GENERATED config-catalog:@openatelier/component-files -->
+<a id="openateliercomponent-files"></a>
+
+## `@openatelier/component-files`
+
+- `source`: [`packages/oa/component-files/src/index.ts`](../packages/oa/component-files/src/index.ts)
+
+```ts config-catalog
+/** Settings of the file tree's Host half. */
+export interface Config {
+  /**
+   * A folder that stands for the computer's trash, on the same disk as the files; the real trash without it. Every
+   * suite that starts the application gives one, so that no test puts anything in the user's trash.
+   */
+  trashFolder?: string
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/component-files -->
 
 <!-- BEGIN GENERATED config-catalog:@openatelier/paseo-runtime -->
 <a id="openatelierpaseo-runtime"></a>
@@ -7040,7 +7114,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@openatelier/component-browser` | — | [`packages/oa/component-browser/src/index.ts`](../packages/oa/component-browser/src/index.ts) |
 | `@openatelier/component-chat-tree` | — | [`packages/oa/component-chat-tree/src/index.ts`](../packages/oa/component-chat-tree/src/index.ts) |
 | `@openatelier/component-editor` | — | [`packages/oa/component-editor/src/index.ts`](../packages/oa/component-editor/src/index.ts) |
-| `@openatelier/component-files` | — | [`packages/oa/component-files/src/index.ts`](../packages/oa/component-files/src/index.ts) |
 | `@openatelier/component-terminal` | — | [`packages/oa/component-terminal/src/index.ts`](../packages/oa/component-terminal/src/index.ts) |
 | `@openatelier/dsh-open-bridge` | — | [`packages/oa/dsh-open-bridge/src/index.ts`](../packages/oa/dsh-open-bridge/src/index.ts) |
 | `@openatelier/hosts` | — | [`packages/oa/hosts/src/index.ts`](../packages/oa/hosts/src/index.ts) |

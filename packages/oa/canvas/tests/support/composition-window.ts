@@ -151,7 +151,9 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
   const insert: PluginRow[] = [{ id: 'oa-probe', name: join(root, 'index.js') }, ...plugins.filter(row => row.name !== undefined)]
   const changed = plugins.filter(row => row.name === undefined)
   if (scripted) insert.push({ id: 'canvas-script', name: join(import.meta.dirname, 'scripted-model.mjs') })
-  writeFileSync(patch, JSON.stringify([...changed, { insert }]))
+  // What a suite throws away goes to a folder of its own, never to the trash of whoever runs it.
+  const files: PluginRow = { id: 'oa-component-files', config: { trashFolder: join(home, 'trash') } }
+  writeFileSync(patch, JSON.stringify([{ insert }, files, ...changed]))
   return patch
 }
 

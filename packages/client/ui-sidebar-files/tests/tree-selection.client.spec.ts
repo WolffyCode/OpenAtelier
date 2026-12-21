@@ -24,7 +24,8 @@ const NO_MODIFIERS = { metaKey: false, ctrlKey: false, altKey: false, shiftKey: 
 
 /** What a key does while the keyboard is on a row. */
 function press(key: string, selection: TreeSelection, modifiers: Partial<TreeKeyEvent> = {}, over: Partial<TreeKeyContext> = {}) {
-  return treeKeyAction({ ...NO_MODIFIERS, ...modifiers, key }, { rows: ROWS, selection, pageRows: 3, isApple: true, ...over })
+  const context: TreeKeyContext = { rows: ROWS, selection, pageRows: 3, isApple: true, canRename: false, ...over }
+  return treeKeyAction({ ...NO_MODIFIERS, ...modifiers, key }, context)
 }
 
 /** Where a key takes the keyboard, and what is selected then. */
@@ -105,6 +106,8 @@ describe('the keys', () => {
     expect(press('Enter', pickOnly('zoo.ts'), { shiftKey: true })).toMatchObject({ type: 'open', how: 'beside' })
     // Enter alone presses the row as a click does.
     expect(press('Enter', pickOnly('zoo.ts'))).toBeUndefined()
+    // Where entries can get another name, it asks for one.
+    expect(press('Enter', pickOnly('src'), {}, { canRename: true })).toMatchObject({ type: 'rename', row: { key: 'src' } })
     expect(press('ArrowDown', pickOnly('src'), { metaKey: true })).toBeUndefined()
   })
 

@@ -35,8 +35,8 @@ import type { CanvasId, CardId, ComponentId, PinnedPlace, ScreenRect } from '../
 import type { LinkEdge } from './link-model.ts'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { CanvasModel, DrawnCard, DrawnTab, IntoCardPlan } from './canvas-model.ts'
-import type { ErasedComponentType, TypeRegistry } from './registry.ts'
-import { KindGlyph } from './ui/KindGlyph.tsx'
+import type { TypeRegistry } from './registry.ts'
+import { KindGlyph, type TabIcon } from './ui/KindGlyph.tsx'
 import { CARD_CLOSE_MS, CLOSE_UNDO_MS, type CloseOrigin } from './card-closing.ts'
 import type { StageShellServices } from './stage-services.ts'
 import type { PageCommandTarget } from './page-commands.ts'
@@ -269,6 +269,8 @@ export interface TabListEntry {
   readonly tabId: ComponentId
   readonly name: string
   readonly kind: string
+  /** The path of the file it shows, for a kind whose tabs are files. */
+  readonly file: string | undefined
   readonly isShown: boolean
 }
 
@@ -523,13 +525,16 @@ export class StageController {
   /**
    * A card's stored tabs as 「⌄ n」 lists them, in strip order (卡片实现规格 4.3).
    * @param cardId - the card.
-   * @returns each tab's name and kind, and whether it is the one shown; none for a card not drawn.
+   * @returns each tab's name, kind and file, and whether it is the one shown; none for a card not drawn.
    */
   tabListOf(cardId: CardId): readonly TabListEntry[] {
     const card = this.drawnCard(cardId)
     if (card === undefined) return []
     return card.tabs.flatMap(tab => tab.kind === 'component'
-      ? [{ tabId: tab.record.id, name: this.tabNameOf(tab.record.id), kind: tab.record.kind, isShown: tab.record.id === card.selected }]
+      ? [{
+        tabId: tab.record.id, name: this.tabNameOf(tab.record.id), kind: tab.record.kind, file: this.tabIconOf(tab.record.id).file,
+        isShown: tab.record.id === card.selected,
+      }]
       : [])
   }
 
@@ -868,7 +873,7 @@ export class StageController {
       ...hasLinks ? { body: copy.linkedBody(links.cardCount), lines: links.lines } : {},
       ...hasUnfinished ? { itemsTitle: copy.goingWith() } : {},
       items: question.unfinished.map(tab => ({
-        icon: createElement(KindGlyph, { type: this.tabTypeOf(tab.componentId), size: CONFIRM_ROW_GLYPH_SIZE }),
+        icon: createElement(KindGlyph, { ...this.tabIconOf(tab.componentId), size: CONFIRM_ROW_GLYPH_SIZE }),
         label: this.tabNameOf(tab.componentId),
         state: tab.work.kind === 'unsaved' ? copy.unsaved() : copy.running(),
         tone: tab.work.kind === 'unsaved' ? 'attention' : 'muted',
@@ -950,13 +955,15 @@ export class StageController {
   }
 
   /**
-   * The kind of a tab, for its glyph where a question lists it (卡片实现规格 8.1 第 3 条).
+   * What stands for a tab where a question lists it (卡片实现规格 8.1 第 3 条).
    * @param tabId - the tab.
-   * @returns its kind; undefined when it is gone or its kind is not installed.
+   * @returns its icon, without a kind when it is gone or its kind is not installed.
    */
-  tabTypeOf(tabId: ComponentId): ErasedComponentType | undefined {
+  tabIconOf(tabId: ComponentId): TabIcon {
     const tab = this.model.component(tabId)
-    return tab === undefined ? undefined : this.registry.effective(tab.kind)
+    if (tab === undefined) return { type: undefined }
+    const type = this.registry.effective(tab.kind)
+    return { type, file: type?.iconFileOf(tab.state) }
   }
 
   /** Cards sliding to a new place, drawn with their place eased: into the range a change of mode gives (S14 三). */

@@ -234,16 +234,18 @@ function CardNameField({ cardId, shown, given, context }: {
 }
 
 /**
- * A tab's kind glyph in its kind's color; the warning in its place for a kind whose plugin is gone or a tab that could
- * not be made (卡片实现规格 3.4).
+ * What stands for a tab in the strip: its kind's glyph or its file's icon; the warning in its place for a kind whose
+ * plugin is gone or a tab that could not be made (卡片实现规格 3.4).
  * @param props - the tab, the mark at the glyph's corner, if any, and the card context.
  * @returns the glyph.
  */
 function TabGlyph({ tab, context, mark }: { readonly tab: DrawnTab; readonly context: CardContext; readonly mark?: ReactNode }) {
   const { stage } = context
   useObserved(stage.registry.revision)
-  const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
-  return <KindGlyph type={stage.registry.effective(kind)} mark={mark} />
+  if (tab.kind !== 'component') return <KindGlyph type={stage.registry.effective(tab.placeholder.type.kind)} mark={mark} />
+  const { kind, state } = tab.record
+  const type = stage.registry.effective(kind)
+  return <KindGlyph type={type} file={type?.iconFileOf(state)} mark={mark} />
 }
 
 /**

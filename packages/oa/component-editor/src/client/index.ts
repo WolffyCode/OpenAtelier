@@ -69,6 +69,7 @@ export function apply(ctx: Context): void {
     // Two cards merged into one keep one tab per file.
     identity: state => state.path,
     mergeSame: present => present,
+    iconFile: state => state.path,
     title: ({ state }) => {
       const title = workspaceTitleOf(state.path)
       return { getSnapshot: () => title, subscribe: () => () => {} }

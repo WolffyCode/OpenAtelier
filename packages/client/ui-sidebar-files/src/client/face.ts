@@ -28,7 +28,7 @@ import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder, WorkspaceDirecto
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { DirectoryNode } from './directory-node.ts'
 import type { TreeEntry } from './FileTree.tsx'
-import { selectedIn } from './workspace-tree.ts'
+import { parentOf, selectedIn } from './workspace-tree.ts'
 import { FILL_BELOW, FULLSCREEN_QUERY } from './navigator-layout.ts'
 import type { WorkspaceSearchPreferenceBook } from './search-preferences.ts'
 import { enabledPaths, type WorkspaceSearchPreferences } from './search-rules.ts'
@@ -170,6 +170,26 @@ export interface FilesInjected {
    * @returns the selected entries, without those in a selected directory.
    */
   readonly selectedEntries: (paneId: PaneId) => readonly TreeEntry[]
+  /**
+   * Select entries, which may only be listed later, and bring the last into sight once it is.
+   * @param paneId - the pane.
+   * @param paths - their absolute paths.
+   * @param takesKeyboard - whether the keyboard goes to the last.
+   */
+  readonly selectEntries: (paneId: PaneId, paths: readonly string[], takesKeyboard: boolean) => void
+  /**
+   * Open a directory whose own row is there; one that is open stays so.
+   * @param paneId - the pane.
+   * @param path - its absolute path.
+   */
+  readonly openDirectory: (paneId: PaneId, path: string) => void
+  /**
+   * What a directory holds, as it was last listed.
+   * @param paneId - the pane.
+   * @param path - its absolute path.
+   * @returns the entries; undefined while it is not listed.
+   */
+  readonly listedIn: (paneId: PaneId, path: string) => readonly WorkspaceDirectoryEntry[] | undefined
   /**
    * Refresh the open directory tree, and run the pane's search again when it
    * has a query, since its results are a snapshot of one search.
@@ -912,6 +932,21 @@ export function filesFace(
         const result = pane?.search?.result
         const trees = [...result?.kind === 'found' ? [result.tree] : [], ...pane?.tree === undefined ? [] : [pane.tree]]
         return selectedIn(trees, pane?.selection.picked ?? [])
+      },
+      selectEntries: (paneId, paths, takesKeyboard) => {
+        const last = paths.at(-1)
+        if (last === undefined) return
+        actions.selected(paneId, { picked: paths, focus: last, anchor: paths[0] })
+        actions.revealAsked(paneId, { key: last, takesKeyboard })
+      },
+      openDirectory: (paneId, path) => {
+        const tree = store.getSnapshot().byPane[paneId]?.tree
+        if (tree === undefined || path === tree.root || tree.expanded.includes(path)) return
+        expand(paneId, parentOf(tree, path), path, tree.expanded, false)
+      },
+      listedIn: (paneId, path) => {
+        const level = store.getSnapshot().byPane[paneId]?.tree?.levels[path]
+        return level?.kind === 'ready' ? level.level.entries : undefined
       },
       settleScroll(paneId) {
         const pane = panes.get(paneId)

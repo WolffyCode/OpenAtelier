@@ -413,6 +413,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | Package | Config | Description |
 |---|---|---|
 | `@openatelier/agent-claude` | yes | Claude Code for the OpenAtelier agent directory |
+| `@openatelier/agent-codex` | yes | Codex for the OpenAtelier agent directory |
 | `@openatelier/agent-directory` | yes | OpenAtelier agent catalog, Session index and conversation routing |
 | `@openatelier/agent-directory-builtin` | no | OpenAtelier built-in DeepSeek Session provider |
 | `@openatelier/agent-directory-paseo` | yes | OpenAtelier Session provider for Paseo agents |
@@ -423,7 +424,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/component-chat` | yes | OpenAtelier conversation component for canvas cards |
 | `@openatelier/component-chat-tree` | no | Project and conversation tree for OpenAtelier canvas tabs |
 | `@openatelier/component-editor` | no | File tabs for OpenAtelier canvas cards, with the ctx.editor service |
-| `@openatelier/component-files` | no | A tree of any local directory for OpenAtelier canvas cards, with the ctx.files service |
+| `@openatelier/component-files` | yes | A tree of any local directory for OpenAtelier canvas cards, with the ctx.files service |
 | `@openatelier/component-terminal` | no | Interactive shell terminals for OpenAtelier canvas tabs, and the terminal service other plugins call |
 | `@openatelier/dsh-open-bridge` | no | OpenAtelier handler of DSH right-sidebar open requests |
 | `@openatelier/hosts` | no | OpenAtelier host list and host identity |
