@@ -121,6 +121,7 @@ test('what a Session brings reaches its agent only, a server\'s key stays out of
       mcpServers: { docs: { type: 'http', url: address, headers: { Authorization: key } } },
     })
     await run('one', brought('one'))
+    await assert.rejects(run('again', brought('one')), /What this Session brings is not known/)
     const given = readFileSync(`${started}.arguments`, 'utf8').trim().split('\n')
     assert.deepEqual(given.slice(-2), ["--plugin-dir=/it's $HOME/kit", '--add-dir=/more'])
     assert.ok(!given.some(argument => argument.includes(key)))

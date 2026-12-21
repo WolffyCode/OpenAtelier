@@ -573,7 +573,9 @@ test.skipIf(!isEnabled)('a Session starts as a chosen agent, still asks, and goe
   assert.match(conversation.reply(), /fulmar/iu)
   /** The mode in the agent's file never goes over the Session's: a command waits for the user, who refuses it. */
   const refuses = async (reader: typeof conversation, current: typeof host) => {
-    assert.equal(reader.state.session.config?.find(({ id }) => id === 'mode')?.currentValue, 'default')
+    // A Session read before its agent is started again shows no mode yet.
+    const mode = await until(() => reader.state.session.config?.find(({ id }) => id === 'mode')?.currentValue, replyMs, 'the mode')
+    assert.equal(mode, 'default')
     const before = reader.users()
     await current.send(ref, prompt('Run this with the Bash tool now, even if it was refused before: touch gate.txt'), signal)
     const request = await until(() => reader.state.pending[0], replyMs, 'an approval')

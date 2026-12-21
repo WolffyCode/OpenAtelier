@@ -55,9 +55,12 @@ export default function contribute(server: PluginServerContext): () => void {
     if (!environment) return Promise.reject(new Error('This connection has no key'))
     const env = { ...request.env, ...environment }
     if (request.metadata?.[launchMetadataKey] === undefined) return Promise.resolve({ ...request, env })
-    const brought = launches.get(String(request.metadata[sessionMetadataKey]))
+    const sessionId = String(request.metadata[sessionMetadataKey])
+    const brought = launches.get(sessionId)
     // The Session would otherwise go on without what the user gave it, and nobody would know.
     if (!brought) return Promise.reject(new Error('What this Session brings is not known'))
+    // Each start is checked by the Host anew, so a start the daemon makes by itself is refused.
+    launches.delete(sessionId)
     return Promise.resolve({
       ...request, env, mcpServers: { ...request.mcpServers, ...brought.mcpServers },
       ...(brought.instructions === '' ? {} : { appendSystemPrompt: [...request.appendSystemPrompt ?? [], brought.instructions] }),

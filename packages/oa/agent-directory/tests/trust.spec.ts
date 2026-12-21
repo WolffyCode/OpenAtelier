@@ -63,7 +63,8 @@ afterEach(stop)
 it('refuses to start in an untrusted directory without asking the provider, and starts once it is trusted', async () => {
   const cwd = directory('repo')
   expect(await catalog.trust(asked(cwd), live)).toEqual({
-    trusted: false, runs, plugins, widens: [], unreadable: [], shown: { agentId: fake.input.agentId, layers: [] },
+    trusted: false, runs, plugins, widens: [], unreadable: [],
+    shown: { agentId: fake.input.agentId, layers: [], id: expect.any(String) as string },
   })
   await expect(create(cwd, 'first')).rejects.toMatchObject({ code: 'oa/untrusted' })
   expect(fake.adapter.create).not.toHaveBeenCalled()
@@ -135,13 +136,16 @@ it('trusts what the card the user decided on showed, whichever was opened last a
   const { shown } = await catalog.trust(asked(cwd), live)
   layers = [above, cwd]
   await catalog.trust(asked(cwd), live)
-  await stop()
-  await start()
   await expect(catalog.trustDirectory({ hostId, cwd, shown }, live)).rejects.toMatchObject({ code: 'oa/stale' })
   expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
-  // It is gone when the user decides, and comes back later.
+  // A Host started anew knows no answer of before.
   layers = [cwd]
-  await catalog.trustDirectory({ hostId, cwd, shown }, live)
+  const kept = (await catalog.trust(asked(cwd), live)).shown
+  await stop()
+  await start()
+  await expect(catalog.trustDirectory({ hostId, cwd, shown: kept }, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  // It is gone when the user decides, and comes back later.
+  await trust(cwd)
   expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: true })
   layers = [above, cwd]
   expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
@@ -162,8 +166,22 @@ it('trusts the directory for every agent, and the ones above it only for the age
   expect(await catalog.trust(ofOther, live)).toMatchObject({ trusted: false, shown: { agentId: ofOther.agentId, layers: [above, cwd] } })
   await trustAsShown(catalog, ofOther, live)
   expect(await catalog.trust(ofOther, live)).toMatchObject({ trusted: true })
-  await expect(catalog.trustDirectory({ hostId, cwd, shown: { agentId: provider('changed').input.agentId, layers: [] } }, live))
+  await expect(catalog.trustDirectory({ hostId, cwd, shown: { agentId: provider('changed').input.agentId, layers: [], id: '' } }, live))
     .rejects.toMatchObject({ code: 'oa/not-found' })
+  // Only an answer of the Host is taken, for the agent and the directory it was about, once, and nothing more than it found.
+  otherLayers = [above, cwd]
+  const answer = (await catalog.trust(ofOther, live)).shown
+  const forged = [
+    { ...answer, agentId: fake.input.agentId }, { ...answer, id: 'made-up' }, { ...answer, layers: [...answer.layers, work] },
+  ]
+  for (const shown of forged.slice(0, 2)) {
+    await expect(catalog.trustDirectory({ hostId, cwd, shown }, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  }
+  const next = (await catalog.trust(ofOther, live)).shown
+  layers = [work, cwd]
+  await catalog.trustDirectory({ hostId, cwd, shown: { ...next, layers: [...next.layers, work] } }, live)
+  await expect(catalog.trustDirectory({ hostId, cwd, shown: next }, live)).rejects.toMatchObject({ code: 'oa/stale' })
+  expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
 })
 
 it('asks again for a directory trusted before the ones above it were kept, once there is something in them', async () => {
@@ -203,7 +221,7 @@ it('refuses what is no directory of this Host, and agents it does not offer', as
   writeFileSync(file, '')
   for (const cwd of [file, join(work, 'missing'), 'relative']) {
     await expect(catalog.trust(asked(cwd), live)).rejects.toMatchObject({ code: 'oa/invalid' })
-    await expect(catalog.trustDirectory({ hostId, cwd, shown: { agentId: fake.input.agentId, layers: [] } }, live)).rejects.toMatchObject({ code: 'oa/invalid' })
+    await expect(catalog.trustDirectory({ hostId, cwd, shown: { agentId: fake.input.agentId, layers: [], id: 'x' } }, live)).rejects.toMatchObject({ code: 'oa/invalid' })
   }
   const unknown = provider('changed')
   await expect(catalog.trust({ ...asked(work), agentId: unknown.input.agentId }, live)).rejects.toMatchObject({ code: 'oa/not-found' })
