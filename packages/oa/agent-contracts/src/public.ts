@@ -264,7 +264,19 @@ export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; r
 export interface DirectoryTrust {
   readonly trusted: boolean
   /** What an agent would run on its own there, where it can be told. */
-  readonly runs: readonly { readonly kind: 'hook' | 'mcp-server'; readonly name: string; readonly command: string }[]
+  readonly runs: readonly {
+    /** `command`: a command the settings have run on their own, named by its setting, such as one that fetches a key. */
+    readonly kind: 'hook' | 'mcp-server' | 'command'
+    readonly name: string
+    readonly command: string
+    /** The one of `plugins` that brings it. */
+    readonly plugin?: string
+  }[]
+  /**
+   * Plugins the directory's settings turn on, each of which can bring hooks and MCP servers of its own. What one of them
+   * runs is in `runs` only when it is `readable`: otherwise it is not on this machine yet or part of it cannot be read.
+   */
+  readonly plugins: readonly { readonly name: string; readonly readable: boolean }[]
   /** Settings files of the directory that could not be read, so what they run is not listed. */
   readonly unreadable: readonly string[]
 }

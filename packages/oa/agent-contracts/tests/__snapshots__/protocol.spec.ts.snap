@@ -171,7 +171,7 @@ export type Mutation = {
 } | {
     kind: 'archive' | 'unarchive' | 'mark-read';
 };
-export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'unreadable'> {
+export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'unreadable'> {
     readonly trusted: readonly string[];
 }
 export interface AgentProvider {
@@ -415,9 +415,14 @@ export interface LimitsQuery extends CatalogQuery {
 export interface DirectoryTrust {
     readonly trusted: boolean;
     readonly runs: readonly {
-        readonly kind: 'hook' | 'mcp-server';
+        readonly kind: 'hook' | 'mcp-server' | 'command';
         readonly name: string;
         readonly command: string;
+        readonly plugin?: string;
+    }[];
+    readonly plugins: readonly {
+        readonly name: string;
+        readonly readable: boolean;
     }[];
     readonly unreadable: readonly string[];
 }

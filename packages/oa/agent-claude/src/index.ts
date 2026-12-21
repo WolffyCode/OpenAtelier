@@ -2,11 +2,10 @@
  * Claude Code as one agent of the Host. Removing this module takes away Claude Code and nothing else.
  * @module @openatelier/agent-claude
  */
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import type { PaseoAgents } from '@openatelier/agent-directory-paseo'
 import { claudeCode } from './agent.ts'
+import { claudeFiles } from './directory-report.ts'
 import { type KeyStore, type SupplierConfig, suppliersOf } from './suppliers.ts'
 
 export type { KeyStore, SupplierConfig, SupplierModel, SupplierStrength } from './suppliers.ts'
@@ -50,7 +49,6 @@ interface Host {
  * @param config Where Claude Code keeps its own files, and the other connections.
  */
 export function apply(ctx: Host, config: Config): void {
-  const stateFile = join(config.configDirectory ?? homedir(), '.claude.json')
   const suppliers = suppliersOf(config.suppliers ?? [], ctx.credentials)
-  ctx.effect(() => ctx.oaPaseoAgents.register(claudeCode(stateFile, suppliers)))
+  ctx.effect(() => ctx.oaPaseoAgents.register(claudeCode(claudeFiles(config.configDirectory), suppliers)))
 }

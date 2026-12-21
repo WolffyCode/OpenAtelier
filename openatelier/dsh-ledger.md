@@ -1170,6 +1170,7 @@
 | 0309-C1 | `apps/desktop/scripts/package-target.ts` | 用身份包的产品版本生成构建号、产物名和完成记录，仍检查 DSH 清单一致性 |
 | 0309-C1 | `apps/desktop/scripts/desktop-build-version.mjs` | 说明产品版本和运行时版本的来源 |
 | 0309-C1 | `apps/desktop/scripts/electron-builder-config.mjs` | ASAR 和 macOS 应用使用产品构建号，运行时校验仍用 DSH 版本 |
+| 0311-D26 | `apps/desktop/scripts/electron-builder-config.mjs` | 打包后把私有守护进程要用的 esbuild 放到归档外、它会去找的位置 |
 | 0309-C1 | `apps/desktop/electron-builder.config.d.mts` | 声明 ASAR 和 macOS 版本字段 |
 | 0309-C1 | `apps/desktop/scripts/local-client-branding.ts` | 从产品身份和构建号生成本地客户端展示版本 |
 | 0309-C1 | `apps/desktop/scripts/development-app.ts` | 开发包两处版本使用产品版本，升版后重建开发壳 |
@@ -1184,6 +1185,8 @@
 | 0309-C1 | `apps/desktop/tests/oa-identity.spec.ts` | 验证成品和开发启动对应用版本的选择 |
 | 0309-C1 | `apps/desktop/tests/pack-local-packages.spec.ts` | 本地构建记录夹具包含产品版本 |
 | 0309-C1 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 对照验证产品号、测试构建号和内核运行时版本 |
+| 0311-D26 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 打包钩子的用例避开放 esbuild 这一步 |
+| 0311-D26 | `apps/desktop/tests/windows-asar-unpack.spec.ts` | 打包钩子的用例避开放 esbuild 这一步 |
 | 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
 | 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
 | 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
@@ -1356,6 +1359,9 @@
 | 0310-D7 | `apps/desktop/scripts/package-target.ts` | 按同一清单逐个准备品牌和七个画布插件 |
 | 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
 | 0311-D23 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加 Claude 模块 |
+| 0311-D26 | `apps/desktop/scripts/daemon-compiler.mjs` | 新增：给私有守护进程放 esbuild，它在归档里起不来 |
+| 0311-D26 | `apps/desktop/scripts/daemon-compiler.d.mts` | 新增：上面这个脚本的类型 |
+| 0311-D26 | `apps/desktop/tests/daemon-compiler.spec.ts` | 新增：放的是守护进程自己那一版，位置对、能执行，缺了就打包失败 |
 | 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
 | 0313-D57 | `packages/client/ui-action-cards/src/client/SettingsRow.tsx` | 去掉 `delayMs={300}`：悬停改统一 0.5 秒；它是点开钉住的说明，点击照样马上出 |
 | 0313-D57 | `packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx` | 去掉 `delayMs={400}`（截断描述的全文）：悬停改统一 0.5 秒 |

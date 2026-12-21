@@ -15,6 +15,7 @@ import { hostId, provider, roster } from './provider.ts'
 
 const live = new AbortController().signal
 const runs: DirectoryReport['runs'] = [{ kind: 'hook', name: 'SessionStart', command: './setup.sh' }]
+const plugins: DirectoryReport['plugins'] = [{ name: 'lint@team', readable: false }]
 let root: string
 let work: string
 let host: DirectoryHost
@@ -27,7 +28,7 @@ async function start() {
   host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn())
   ctx = new Context()
   catalog = new Catalog(ctx, host)
-  host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve({ trusted: own, runs, unreadable: [] }) })
+  host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve({ trusted: own, runs, plugins, unreadable: [] }) })
 }
 async function stop() {
   await host.close()
@@ -53,7 +54,7 @@ afterEach(stop)
 
 it('refuses to start in an untrusted directory without asking the provider, and starts once it is trusted', async () => {
   const cwd = directory('repo')
-  expect(await catalog.trust(asked(cwd), live)).toEqual({ trusted: false, runs, unreadable: [] })
+  expect(await catalog.trust(asked(cwd), live)).toEqual({ trusted: false, runs, plugins, unreadable: [] })
   await expect(create(cwd, 'first')).rejects.toMatchObject({ code: 'oa/untrusted' })
   expect(fake.adapter.create).not.toHaveBeenCalled()
   await catalog.trustDirectory({ hostId, cwd }, live)
@@ -87,7 +88,7 @@ it('needs no trust for an agent that runs nothing a directory brings', async () 
   const other = provider('other')
   host.register(other.adapter)
   const query = { ...asked(directory('repo')), agentId: other.input.agentId }
-  expect(await catalog.trust(query, live)).toEqual({ trusted: true, runs: [], unreadable: [] })
+  expect(await catalog.trust(query, live)).toEqual({ trusted: true, runs: [], plugins: [], unreadable: [] })
 })
 
 it('refuses what is no directory of this Host, and agents it does not offer', async () => {

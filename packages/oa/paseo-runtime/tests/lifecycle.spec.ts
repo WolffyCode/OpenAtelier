@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -55,7 +55,11 @@ test('shared launch survives one cancelled waiter and publishes managed local se
   assert.deepEqual(config.features, { webUi: disabled, dictation: disabled, voiceMode: disabled })
   assert.equal(config.pluginsEnabled, true)
   // Only the runtime's own plugin, and the daemon refuses to run without it.
-  const path = join(import.meta.dirname, '../plugin')
+  // The daemon's compiler cannot read an application archive, so it gets a copy in the daemon's own directory.
+  const path = join(env.PASEO_HOME, 'oa-plugins/openatelier-suppliers')
+  const shipped = join(import.meta.dirname, '../plugin')
+  assert.deepEqual(readdirSync(path), readdirSync(shipped))
+  for (const name of readdirSync(shipped)) assert.deepEqual(readFileSync(join(path, name)), readFileSync(join(shipped, name)))
   assert.deepEqual(config.plugins, { 'openatelier-suppliers': { source: 'directory', path, enabled: true, required: true } })
   assert.deepEqual(config.agents.skills.selection, { mode: 'custom', skills: [] })
   assert.equal(config.agents.resumeOnStartup, false)
@@ -291,7 +295,7 @@ test('the private configuration, with and without provider settings, is what the
     disallowedTools: ['WebSearch'],
   }
   for (const settings of [{}, claude]) {
-    const parsed = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', { claude: settings }))
+    const parsed = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', { claude: settings }))
     assert.equal(parsed.success, true)
     assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, enabled: true })
   }

@@ -19,7 +19,7 @@ test('Claude Code is registered for as long as the module lives', async () => {
   const dispose = effects[0]!()
   const [claude] = registered
   assert.deepEqual([claude?.id, claude?.provider, claude?.defaultModeId, claude?.hiddenModeIds], ['claude-code', 'claude', 'default', ['plan']])
-  assert.deepEqual(await claude?.inspectDirectory?.('/none/repo'), { trusted: [], runs: [], unreadable: [] })
+  assert.deepEqual(await claude?.inspectDirectory?.('/none/repo'), { trusted: [], runs: [], plugins: [], unreadable: [] })
   dispose()
   assert.equal(unregister.mock.calls.length, 1)
 })

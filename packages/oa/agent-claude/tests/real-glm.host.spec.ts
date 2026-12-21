@@ -27,6 +27,7 @@ import type { Connection } from '../../paseo-runtime/src/instance.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
 import { agentProvider } from '../../agent-directory-paseo/src/index.ts'
 import { claudeCode } from '../src/agent.ts'
+import { claudeFiles } from '../src/directory-report.ts'
 import { suppliersOf } from '../src/suppliers.ts'
 import { claudeEnvironment, redactor, type RelayEntry, relayEntry, relayModels } from './support/glm-relay.ts'
 
@@ -138,7 +139,7 @@ async function start(run: Run, entry: RelayEntry) {
   const { ANTHROPIC_BASE_URL: baseUrl = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
   const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models: relayModels(entry) }
   const suppliers = suppliersOf([relay], { resolve: () => Promise.resolve({ value: key }) })
-  const provider = agentProvider(claudeCode(join(paths.claude, '.claude.json'), suppliers), runtime, options, report)
+  const provider = agentProvider(claudeCode(claudeFiles(paths.claude), suppliers), runtime, options, report)
   const store = await IndexStore.open(paths.index, hostId)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report)
   const unregister = host.register(provider)
