@@ -196,6 +196,34 @@ describe('moving a tab (merging cards, spec 4-09)', () => {
     { type: 'component', value: { ...component, cardId, order } }
   )
 
+  it('keeps distinct orders through 120 moves between the same two positions', () => {
+    const tabs: [ComponentRecord, ComponentRecord, ComponentRecord, ComponentRecord] = [x, y, z, tab('last', 3)]
+    for (let step = 0; step < 120; step += 1) {
+      const [first, anchor, before, last] = tabs
+      const changes = settle([move(last, id, before)], stored([card], tabs))
+      const updated = new Map(tabs.map(item => [item.id, item]))
+      for (const change of changes) {
+        if (change.type !== 'component') throw new Error('unexpected change')
+        updated.set(change.value.id, change.value)
+      }
+      const next = [...updated.values()].sort((a, b) => a.order - b.order)
+      expect(new Set(next.map(item => item.order)).size).toBe(4)
+      expect(next.map(item => item.id)).toEqual([first.id, anchor.id, last.id, before.id])
+      tabs.splice(0, tabs.length, ...next)
+    }
+  })
+
+  it('renumbers the target strip in the same move that hands over the last tab and its links', () => {
+    const near = { ...q, order: 2 ** -21 }
+    const source = { ...card, linkGroups: ['origin'] }
+    const changes = settle([move(x, otherId, near)], stored([source, other], [x, p, near]))
+    expect(changes).toEqual([
+      moved(near, otherId, 2), moved(x, otherId, 1),
+      { type: 'card', value: { ...other, linkGroups: ['origin'] } },
+      { type: 'delete', table: 'cards', id },
+    ])
+  })
+
   it('refuses a tab that is gone, a card that is gone or not open, and a before that is not another tab of the card', () => {
     const records = stored([card, other], [x, y, p, q])
     expect(() => settle([move(z, otherId)], records)).toThrow('component z is gone')
@@ -247,6 +275,13 @@ describe('canvases: create, rename, move, delete into recently deleted, restore'
   const home = canvasOf('home', 0, { isDefault: true })
   const [a, b] = [canvasOf('a', 1), canvasOf('b', 2)]
   const canvasesOf = (...canvases: CanvasRecord[]) => stored([], [], canvases)
+  it('renumbers open canvases together on a move or restore into a full gap', () => {
+    const near = { ...a, order: Number.EPSILON }
+    const expected = [{ type: 'canvas', value: { ...near, order: 2 } }, { type: 'canvas', value: { ...b, order: 1 } }]
+    expect(settle([{ type: 'move-canvas', id: b.id, before: near.id }], canvasesOf(home, near, b))).toEqual(expected)
+    const removed = { ...b, status: 'deleted' as const, deletedAt: 1, deletedIndex: 1 }
+    expect(settle([{ type: 'restore-canvas', id: b.id }], canvasesOf(home, near, removed))).toEqual(expected)
+  })
   const only = (changes: readonly CanvasChange[], records: StoredRecords): CanvasRecord => {
     const [change] = settle(changes, records)
     if (change?.type !== 'canvas') throw new Error('expected one canvas')
