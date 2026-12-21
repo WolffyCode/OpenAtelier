@@ -1422,6 +1422,12 @@
 | 0311-D94 | `packages/api/session-controller/README.md` | 说明 session/source-refused |
 | 0311-D94 | `packages/api/session-controller/README.zh.md` | 说明 session/source-refused |
 | 0311-D94 | `packages/api/session-controller/README.i18n.yaml` | 同步 session/source-refused 说明的翻译记录 |
+| 0311-D96 | `packages/interaction/commands/src/types.ts` | 命令可带别名，输入可标为可省 |
+| 0311-D96 | `packages/interaction/commands/src/builtin.ts` | 输入的命令先认准确名称，再认别名 |
+| 0311-D96 | `packages/interaction/commands/tests/builtin.spec.ts` | 核对别名排在准确名称之后 |
+| 0311-D96 | `packages/interaction/commands/README.md` | 说明别名和可省的输入 |
+| 0311-D96 | `packages/interaction/commands/README.zh.md` | 说明别名和可省的输入 |
+| 0311-D96 | `packages/interaction/commands/README.i18n.yaml` | 同步别名和可省的输入说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

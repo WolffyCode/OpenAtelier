@@ -37,3 +37,10 @@ describe('builtin command resolution', () => {
     expect(resolveCommand('plan', [])).toBeUndefined()
   })
 })
+
+it('resolves the other names of a command after every exact one', () => {
+  const clear = { name: 'clear', aliases: ['new', 'plan'], description: '' }
+  const plan = { name: 'plan', description: '' }
+  expect(resolveCommand('new', [clear, plan])).toBe(clear)
+  expect(resolveCommand('plan', [clear, plan])).toBe(plan)
+})
