@@ -12,6 +12,10 @@ const untrusted = (cwd: string) => succeeded({
   trusted: false, runs: [], plugins: [], widens: [], unreadable: [], shown: { agentId: entry.agentId, layers: [cwd], id: cwd },
 })
 
+/** The directories the Host was asked about, in turn. */
+const asked = (trust: { readonly mock: { readonly calls: readonly (readonly unknown[])[] } }) =>
+  trust.mock.calls.map(([query]) => (query as { readonly cwd: string }).cwd)
+
 function setup() {
   const approve = vi.fn<(session: SessionId, request: ApprovalPresentationRequest) => Promise<ApprovalAnswer>>(
     () => Promise.resolve({ decision: 'allowed-once' }),
@@ -23,9 +27,10 @@ function setup() {
 
 it('asks about the directory being added, not the conversation\'s own, and tries once more', async () => {
   const { trust, catalog, approve } = setup()
-  catalog.trust.mockImplementation((query: { cwd: string }) => (query.cwd === '/more' ? untrusted('/more') : succeeded({ trusted: true })))
+  catalog.trust.mockReturnValueOnce(untrusted('/more')).mockReturnValueOnce(succeeded({ trusted: true }))
   const call = vi.fn().mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(succeeded(undefined))
   expect(await trust.retry(sessionId, call, '/more')).toEqual({ ok: true, value: undefined })
+  expect(asked(catalog.trust)).toEqual(['/more', '/work'])
   expect(approve).toHaveBeenCalledOnce()
   expect(approve.mock.lastCall?.[1].location).toEqual({ label: 'Directory:', path: '/more' })
   expect(catalog.trustDirectory.mock.calls.map(([input]) => input)).toEqual([
@@ -36,7 +41,7 @@ it('asks about the directory being added, not the conversation\'s own, and tries
 
 it('asks about the conversation\'s own directory too where that is what is not trusted', async () => {
   const { trust, catalog, approve } = setup()
-  catalog.trust.mockImplementation((query: { cwd: string }) => (query.cwd === '/work' ? untrusted('/work') : succeeded({ trusted: true })))
+  catalog.trust.mockReturnValueOnce(succeeded({ trusted: true })).mockReturnValueOnce(untrusted('/work'))
   const call = vi.fn().mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(succeeded(undefined))
   expect(await trust.retry(sessionId, call, '/more')).toEqual({ ok: true, value: undefined })
   expect(approve.mock.calls.map(([, request]) => request.location?.path)).toEqual(['/work'])
@@ -44,11 +49,12 @@ it('asks about the conversation\'s own directory too where that is what is not t
 
 it('leaves it at the refusal when the user does not trust the directory being added', async () => {
   const { trust, catalog, approve } = setup()
-  catalog.trust.mockImplementation((query: { cwd: string }) => untrusted(query.cwd))
+  catalog.trust.mockReturnValueOnce(untrusted('/more'))
   approve.mockResolvedValueOnce({ decision: 'rejected' })
   const call = vi.fn().mockReturnValue(refused('oa/untrusted'))
   expect(await trust.retry(sessionId, call, '/more')).toMatchObject({ ok: false, error: { code: 'oa/untrusted' } })
   expect(approve.mock.calls.map(([, request]) => request.location?.path)).toEqual(['/more'])
+  expect(asked(catalog.trust)).toEqual(['/more'])
   expect(catalog.trustDirectory).not.toHaveBeenCalled()
   expect(call).toHaveBeenCalledOnce()
 })
