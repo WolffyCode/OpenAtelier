@@ -1210,6 +1210,11 @@
 | 0321-D1221 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | macOS 每次开关监听都会丢掉路上的事件，开关后把其余目录核一遍 |
 | 0321-D1221 | `packages/client/ui-sidebar-files/src/client/directory-node.ts` | 读名单期间新打开的文件夹，不按这份旧名单关掉 |
 | 0321-D1221 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 读名单期间新打开的文件夹，不按这份旧名单关掉 |
+| 0321-D1222 | `apps/desktop/src/host-files.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1222 | `apps/desktop/src/ipc.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1222 | `apps/desktop/src/main.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1222 | `apps/desktop/src/preload-app.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1222 | `apps/desktop/tests/host-files.spec.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
 
 ## 定制
 
