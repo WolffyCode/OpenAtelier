@@ -116,7 +116,7 @@ describe('naming', () => {
     // What the user wrote in it since does not go with it.
     writeFileSync(join(work, 'src/lib/a.ts'), 'written since')
     await it.editing.travel('undo')
-    expect(it.said()).toMatchObject({ isBad: true, failures: [{ name: 'src', reason: zh['reason.changedSince'] }] })
+    expect(it.said()).toMatchObject({ text: '「src」新建之后改过了，没有撤销', isBad: true, failures: [{ name: 'src', reason: zh['reason.changedSince'] }] })
     expect(read(work, 'src/lib/a.ts')).toBe('written since')
   })
 

@@ -9,9 +9,9 @@ import type { ItemMark, TreePlace } from '../types.ts'
 /** One thing that happened to one item, with which item it left. */
 export type Change =
   | { readonly type: 'moved'; readonly from: TreePlace; readonly to: TreePlace; readonly mark: ItemMark }
-  /** Made, copied, or put back from the trash. */
-  | { readonly type: 'added'; readonly at: TreePlace; readonly mark: ItemMark }
-  | { readonly type: 'trashed'; readonly at: TreePlace; readonly receipt: string }
+  /** Made, copied, or put back from the trash; `isNew` when it was made. */
+  | { readonly type: 'added'; readonly at: TreePlace; readonly mark: ItemMark; readonly isNew?: boolean }
+  | { readonly type: 'trashed'; readonly at: TreePlace; readonly receipt: string; readonly isNew?: boolean }
 
 /** What one command did. */
 export interface Step {

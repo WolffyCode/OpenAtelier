@@ -74,7 +74,7 @@ export class Disk {
     if (!result.ok) return result
     const { root, path } = request.folder
     const made = request.path.split('/').slice(0, result.value.existing + 1)
-    return { ok: true, value: { type: 'added', at: { root, path: [path, ...made].filter(part => part !== '').join('/') }, mark: result.value.mark } }
+    return { ok: true, value: { type: 'added', at: { root, path: [path, ...made].filter(part => part !== '').join('/') }, mark: result.value.mark, isNew: true } }
   }
 
   /**
@@ -132,12 +132,17 @@ export class Disk {
    */
   async turnAround(change: Change): Promise<Outcome<Change>> {
     switch (change.type) {
-      case 'added': return (await this.trash([{ ...change.at, expected: change.mark }]))[0] ?? { ok: false, code: 'unreachable' }
+      case 'added': {
+        const [trashed] = await this.trash([{ ...change.at, expected: change.mark }])
+        if (trashed?.ok !== true) return trashed ?? { ok: false, code: 'unreachable' }
+        const { value } = trashed
+        return value.type === 'trashed' ? { ok: true, value: { ...value, isNew: change.isNew === true } } : trashed
+      }
       case 'trashed': {
         const result = await this.ask(remote => remote.restore([change.receipt]))
         if (!result.ok) return result
         const [restored] = result.value
-        if (restored?.status === 'restored') return { ok: true, value: { type: 'added', at: change.at, mark: restored.mark } }
+        if (restored?.status === 'restored') return { ok: true, value: { type: 'added', at: change.at, mark: restored.mark, isNew: change.isNew === true } }
         return { ok: false, code: restored?.code ?? 'unreachable' }
       }
       case 'moved': {

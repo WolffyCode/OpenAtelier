@@ -15,7 +15,9 @@
     "src/host/names.ts",
     "src/host/places.ts",
     "src/host/put-in-place.ts",
+    "src/host/requests.ts",
     "src/host/staging.ts",
+    "src/host/test-run.ts",
     "src/host/trash.ts",
     "src/same-name.ts",
     "src/index.ts"

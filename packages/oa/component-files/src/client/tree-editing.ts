@@ -254,9 +254,11 @@ export class TreeEditing {
       }
       const turned: Change[] = []
       let failure: FailedItem | undefined
+      let isChangedSinceMade = false
       for (const change of step.changes.toReversed()) {
         const outcome = await this.ports.disk.turnAround(change)
         if (!outcome.ok) {
+          isChangedSinceMade = change.type === 'added' && change.isNew === true && outcome.code === 'file-change/changed-since'
           failure = { name: workspaceTitleOf(this.pathOf(placeAfter(change))), reason: this.reasonOf(outcome.code) }
           break
         }
@@ -266,6 +268,7 @@ export class TreeEditing {
       const left = turned.filter(change => change.type !== 'trashed').map(change => this.pathOf(placeAfter(change)))
       this.ports.controls()?.select(left, true)
       if (failure === undefined) this.tell(t(way === 'undo' ? 'did.undo' : 'did.redo', { label: step.label }))
+      else if (isChangedSinceMade) this.tell(t('undo.changedSinceMade', { name: failure.name }), { isBad: true, failures: [failure] })
       else this.tell(t(way === 'undo' ? 'undo.failed' : 'redo.failed', { label: step.label }), { isBad: true, failures: [failure] })
     })
   }

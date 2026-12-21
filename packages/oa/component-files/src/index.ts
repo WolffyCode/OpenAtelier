@@ -13,6 +13,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { FileChanges } from './host/file-changes.ts'
+import { createRequest, requestIn, restoreRequest, transferRequest, trashRequest } from './host/requests.ts'
+import { isTestRun } from './host/test-run.ts'
 import { folderTrash, noTrash, systemTrash, type MoveToTrash } from './host/trash.ts'
 import type {
   CreatedEntry, CreateRequest, MarkedPlace, RestoreResult, TransferFrame, TransferRequest, TrashReceipt, TrashResult,
@@ -51,10 +53,10 @@ function protectedFolders(): readonly string[] {
   ]
 }
 
-/** The user's trash is never a test's to use: under the test runner a suite that gave no folder for it gets none. */
+/** The user's trash is never a test's to use: a suite that gave no folder for it gets none. */
 function trashFor({ trashFolder }: Config, report: (error: unknown) => void): MoveToTrash {
   if (trashFolder !== undefined) return folderTrash(trashFolder)
-  return process.env.VITEST === undefined ? systemTrash(process.platform, report) : noTrash
+  return isTestRun(process.env) ? noTrash : systemTrash(process.platform, report)
 }
 
 /** The changes as the browser calls them. */
@@ -79,8 +81,8 @@ export default class FileChangesService extends TypertRemoteService {
    * @returns how much of the way was there.
    */
   @Remote
-  create(request: CreateRequest): Promise<CreatedEntry> {
-    return this.changes.create(request)
+  async create(request: CreateRequest): Promise<CreatedEntry> {
+    return this.changes.create(requestIn(createRequest, request))
   }
 
   /**
@@ -91,7 +93,7 @@ export default class FileChangesService extends TypertRemoteService {
    */
   @Remote({ mode: 'stream' })
   transfer(request: TransferRequest, signal: AbortSignal): AsyncIterable<TransferFrame> {
-    return this.changes.transfer(request, signal)
+    return this.changes.transfer(requestIn(transferRequest, request), signal)
   }
 
   /**
@@ -100,8 +102,8 @@ export default class FileChangesService extends TypertRemoteService {
    * @returns a receipt or a reason for each, in their order.
    */
   @Remote
-  trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]> {
-    return this.changes.trash(places)
+  async trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]> {
+    return this.changes.trash(requestIn(trashRequest, places))
   }
 
   /**
@@ -110,7 +112,7 @@ export default class FileChangesService extends TypertRemoteService {
    * @returns what became of each, in their order.
    */
   @Remote
-  restore(receipts: readonly TrashReceipt[]): Promise<readonly RestoreResult[]> {
-    return this.changes.restore(receipts)
+  async restore(receipts: readonly TrashReceipt[]): Promise<readonly RestoreResult[]> {
+    return this.changes.restore(requestIn(restoreRequest, receipts))
   }
 }
