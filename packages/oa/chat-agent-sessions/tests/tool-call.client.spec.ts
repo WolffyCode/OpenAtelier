@@ -68,6 +68,12 @@ it('numbers the lines of a file as the agent did, from its first line when it di
   })
 })
 
+it('says in the line of a search where it looked', () => {
+  expect(call({ kind: 'search', where: 'contents', query: 'token', path: '/home', glob: '*.json' })).toMatchObject({
+    name: 'grep', args: { pattern: 'token', path: '/home', glob: '*.json', description: 'token · /home · *.json' },
+  })
+})
+
 it('lists the pages a web search found', () => {
   const links = [{ type: 'resource_link' as const, uri: 'https://example.com', name: 'Example' }]
   expect(call({ kind: 'search', where: 'web', query: 'x' }, { output: { text: '', truncated: false, links } }).result?.meta)

@@ -2,6 +2,9 @@
 export const NS = 'oaAgentSessions'
 
 const zh = {
+  'permission.searchIn': '搜索位置：',
+  'permission.searchGlob': '只搜文件名符合 {glob} 的',
+  'permission.searchType': '只搜 {type} 类型的文件',
   'permission.file': '文件：',
   'delivery.first': '上一条消息还不确定有没有发出去，先处理它再发这一条',
   'delivery.notSent': '没有发出去，再发一次',
@@ -68,6 +71,9 @@ const zh = {
 export type AgentSessionsKey = keyof typeof zh
 
 const en: Record<AgentSessionsKey, string> = {
+  'permission.searchIn': 'Searches in:',
+  'permission.searchGlob': 'Only files matching {glob}',
+  'permission.searchType': 'Only {type} files',
   'permission.file': 'File:',
   'delivery.first': 'It is not clear yet whether the message before this one was sent. Settle that one first',
   'delivery.notSent': 'The message was not sent. Send it again',
@@ -131,6 +137,9 @@ const en: Record<AgentSessionsKey, string> = {
 }
 
 const ja: Record<AgentSessionsKey, string> = {
+  'permission.searchIn': '検索場所：',
+  'permission.searchGlob': '{glob} に一致するファイルのみ',
+  'permission.searchType': '{type} ファイルのみ',
   'permission.file': 'ファイル：',
   'delivery.first': '前のメッセージが送信されたか確認できていません。先にそちらを処理してください',
   'delivery.notSent': '送信されませんでした。もう一度送信してください',
@@ -194,6 +203,9 @@ const ja: Record<AgentSessionsKey, string> = {
 }
 
 const es: Record<AgentSessionsKey, string> = {
+  'permission.searchIn': 'Busca en:',
+  'permission.searchGlob': 'Solo archivos que coinciden con {glob}',
+  'permission.searchType': 'Solo archivos {type}',
   'permission.file': 'Archivo:',
   'delivery.first': 'Aún no está claro si se envió el mensaje anterior. Resuélvelo primero',
   'delivery.notSent': 'El mensaje no se envió. Envíalo de nuevo',
@@ -257,6 +269,9 @@ const es: Record<AgentSessionsKey, string> = {
 }
 
 const fr: Record<AgentSessionsKey, string> = {
+  'permission.searchIn': 'Recherche dans :',
+  'permission.searchGlob': 'Seulement les fichiers correspondant à {glob}',
+  'permission.searchType': 'Seulement les fichiers {type}',
   'permission.file': 'Fichier :',
   'delivery.first': 'On ne sait pas encore si le message précédent est parti. Réglez-le d\'abord',
   'delivery.notSent': 'Le message n\'est pas parti. Renvoyez-le',
@@ -320,6 +335,9 @@ const fr: Record<AgentSessionsKey, string> = {
 }
 
 const de: Record<AgentSessionsKey, string> = {
+  'permission.searchIn': 'Sucht in:',
+  'permission.searchGlob': 'Nur Dateien, die zu {glob} passen',
+  'permission.searchType': 'Nur {type}-Dateien',
   'permission.file': 'Datei:',
   'delivery.first': 'Ob die vorige Nachricht gesendet wurde, ist noch unklar. Kläre zuerst diese',
   'delivery.notSent': 'Die Nachricht wurde nicht gesendet. Sende sie erneut',
@@ -383,6 +401,9 @@ const de: Record<AgentSessionsKey, string> = {
 }
 
 const ru: Record<AgentSessionsKey, string> = {
+  'permission.searchIn': 'Ищет в:',
+  'permission.searchGlob': 'Только файлы по шаблону {glob}',
+  'permission.searchType': 'Только файлы {type}',
   'permission.file': 'Файл:',
   'delivery.first': 'Пока неясно, отправлено ли предыдущее сообщение. Сначала разберитесь с ним',
   'delivery.notSent': 'Сообщение не отправлено. Отправьте его ещё раз',
@@ -446,6 +467,9 @@ const ru: Record<AgentSessionsKey, string> = {
 }
 
 const pt: Record<AgentSessionsKey, string> = {
+  'permission.searchIn': 'Pesquisa em:',
+  'permission.searchGlob': 'Somente arquivos que correspondem a {glob}',
+  'permission.searchType': 'Somente arquivos {type}',
   'permission.file': 'Arquivo:',
   'delivery.first': 'Ainda não está claro se a mensagem anterior foi enviada. Resolva essa primeiro',
   'delivery.notSent': 'A mensagem não foi enviada. Envie de novo',

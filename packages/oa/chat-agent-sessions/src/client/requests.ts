@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
-import type { Answer, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { Answer, Detail, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
 import type { PendingSink } from './source.ts'
 import { diffsOf } from './transcript/tool-call.ts'
@@ -39,6 +39,18 @@ function describeDirectory(
   }
 }
 
+/** What is looked for and everything the agent says of where. */
+function describeSearch({ query, path, glob, fileType }: Extract<Detail, { kind: 'search' }>, translate: Translate): Subject {
+  const limits = [
+    ...glob === undefined ? [] : [translate('permission.searchGlob', { glob })],
+    ...fileType === undefined ? [] : [translate('permission.searchType', { type: fileType })],
+  ]
+  return {
+    command: query, ...path === undefined ? {} : { location: { label: translate('permission.searchIn'), path } },
+    ...limits.length === 0 ? {} : { description: limits.join('\n') },
+  }
+}
+
 /** The files a request changes and how; one file is named on a line of its own, several above their changes. */
 function describeChanges(changes: readonly FileChange[], translate: Translate): Subject {
   const nameOf = ({ path, movedTo }: FileChange) => movedTo === undefined ? path : `${path} → ${movedTo}`
@@ -62,7 +74,7 @@ function subjectOf(
   switch (detail.kind) {
     case 'exec': return { command: detail.command, ...describeDirectory(detail.cwd, directoryUnknown === true, asker, translate) }
     case 'read': return { description: detail.path }
-    case 'search': return { description: detail.query }
+    case 'search': return describeSearch(detail, translate)
     case 'fetch': return { description: detail.url }
     case 'task': return { description: detail.description }
     case 'files': return describeChanges(detail.changes, translate)

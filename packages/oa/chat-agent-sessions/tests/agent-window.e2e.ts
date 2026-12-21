@@ -225,6 +225,7 @@ it('shows what every tool gave back, how it ended, and what the agent said besid
   for (const ending of ['exit code 2', 'File does not exist', 'You refused this, so it did not run', 'Stopped', 'The usage limit is close']) {
     await card.getByText(ending, { exact: true }).first().waitFor()
   }
+  await card.getByText('canvas · /elsewhere', { exact: true }).waitFor()
   // Each one opens to what it gave back, and closes again.
   const opened: [row: string, output: string | RegExp][] = [
     ['seq 9000', /Earlier output was not kept[^]*9000/u], ['make check', 'two checks failed'], ['note.txt', /canvas[^]*card/u],

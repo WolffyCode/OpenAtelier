@@ -64,6 +64,18 @@ it('shows what would be written, and names a file it can show nothing of', () =>
   expect(approve.mock.lastCall?.[1]).not.toHaveProperty('location')
 })
 
+it('says where a search looks and which files it leaves out', () => {
+  const { approve, show } = setup()
+  show(permission({ kind: 'search', where: 'contents', query: 'token', path: '/home/.config', glob: '*.json', fileType: 'json' }))
+  expect(approve.mock.lastCall?.[1]).toMatchObject({
+    command: 'token', location: { label: 'Searches in:', path: '/home/.config' }, description: 'Only files matching *.json\nOnly json files',
+  })
+  show()
+  show(permission({ kind: 'search', where: 'web', query: 'token' }))
+  expect(approve.mock.lastCall?.[1]).toMatchObject({ command: 'token' })
+  expect(approve.mock.lastCall?.[1]).not.toHaveProperty('location')
+})
+
 it('offers refusal alone for a request that cannot be shown whole', async () => {
   const { approve, conversation, show } = setup()
   approve.mockResolvedValueOnce('rejected')

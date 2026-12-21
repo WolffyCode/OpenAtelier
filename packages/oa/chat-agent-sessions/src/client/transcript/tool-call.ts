@@ -104,11 +104,13 @@ function headOf(tool: string, detail: Detail): CallHead {
     }
     case 'read':
       return { name: 'read', args: { file_path: detail.path, offset: detail.fromLine, limit: detail.lineCount }, meta: {} }
-    case 'search':
-      return {
-        name: SEARCH_TOOLS[detail.where], meta: {},
-        args: detail.where === 'web' ? { queries: [detail.query] } : { pattern: detail.query },
-      }
+    case 'search': {
+      const { where, query, path, glob, fileType } = detail
+      if (where === 'web') return { name: SEARCH_TOOLS.web, args: { queries: [query] }, meta: {} }
+      // The row's line is the description; it says where the search looked as well.
+      const description = [query, path, glob, fileType].filter(part => part !== undefined).join(' · ')
+      return { name: SEARCH_TOOLS[where], args: { pattern: query, path, glob, type: fileType, description }, meta: {} }
+    }
     case 'fetch':
       return { name: 'web_fetch', args: { url: detail.url, prompt: detail.prompt }, meta: {} }
     case 'task':

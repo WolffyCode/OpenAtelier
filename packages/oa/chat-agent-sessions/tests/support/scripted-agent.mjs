@@ -147,7 +147,7 @@ class Conversation {
       call('Bash', 'execute', exec('seq 9000'), { status: 'completed', output: output('8999\n9000', { truncated: true, exitCode: 0 }) })
       call('Bash', 'execute', exec('make check'), { status: 'failed', output: output('two checks failed', { exitCode: 2 }), error: 'Exit code 2' })
       call('Read', 'read', { kind: 'read', path: `${this.cwd}/note.txt` }, { status: 'completed', output: output('canvas\ncard') })
-      call('Grep', 'search', { kind: 'search', where: 'contents', query: 'canvas' }, { status: 'completed', output: output('note.txt:1:canvas') })
+      call('Grep', 'search', { kind: 'search', where: 'contents', query: 'canvas', path: '/elsewhere' }, { status: 'completed', output: output('note.txt:1:canvas') })
       call('Glob', 'search', { kind: 'search', where: 'files', query: '*.txt' }, { status: 'completed', output: output('note.txt') })
       call('WebFetch', 'fetch', { kind: 'fetch', url: 'https://example.com', prompt: 'Say what it is' }, { status: 'completed', output: output('An example page') })
       call('lookup', 'other', { kind: 'call', tool: 'lookup', server: 'notes', input: '{"id":7}' }, { status: 'completed', output: output('Seventh note') })
