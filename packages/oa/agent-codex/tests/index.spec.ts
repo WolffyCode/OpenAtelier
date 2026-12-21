@@ -20,6 +20,7 @@ test('Codex is registered for as long as the module lives', async () => {
   const [agent] = registered
   assert.deepEqual([agent?.id, agent?.provider, agent?.defaultModeId, agent?.switchCategories], ['codex', 'codex', 'auto', { plan_mode: 'planning' }])
   assert.ok(agent?.commands.some(command => command.action === 'plan' && command.name === 'plan'))
+  assert.deepEqual([agent?.keepsSupplier, agent?.opensMentionsInLastTextOnly], [true, false])
   assert.equal(agent?.loginOf('Codex\n  Version: 0.177.4'), 'unknown')
   assert.deepEqual(await agent?.inspectDirectory?.('/none/repo'), { trusted: [], runs: [], plugins: [], widens: [], unreadable: [] })
   dispose()

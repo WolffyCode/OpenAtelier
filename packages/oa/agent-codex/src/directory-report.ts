@@ -6,8 +6,9 @@
  * root down to the Session's directory, the project root being the nearest one above that holds a root marker (`.git`
  * by default), or only the Session's directory without one. In a project it does not trust, it still starts the MCP
  * servers of those folders, gives every command the variables of `shell_environment_policy.set` (a `ZDOTDIR` there
- * made each command run the directory's `.zshenv`), lets `shell_environment_policy.exclude` replace the user's own
- * exclusions, and takes `sandbox_workspace_write.writable_roots` and `network_access` into the Session's sandbox.
+ * made each command run the directory's `.zshenv`), lets its `exclude` replace the user's own exclusions (and so its
+ * other rules of which variables reach a command), and takes `sandbox_workspace_write.writable_roots` and
+ * `network_access` into the Session's sandbox.
  * Hooks run only in a project trusted in Codex's own configuration, and then only those the user trusted one by one;
  * they are listed all the same. `notify`, `model_provider` and `model_providers` are ignored in a project, and the
  * daemon sets the sandbox and the approval policy itself, so these are not listed.
@@ -30,6 +31,10 @@ const hooksFile = 'hooks.json'
 const defaultRootMarkers = ['.git']
 const trustedLevel = 'trusted'
 const listSeparator = ', '
+/** Settings of `shell_environment_policy` besides `set` that decide which variables reach the commands Codex runs.
+ * A project's value replaces the user's (observed with `exclude`), which may hand a connection's key to the commands.
+ */
+const environmentRules = ['exclude', 'ignore_default_excludes', 'inherit', 'include_only']
 
 /** @param configDirectory `CODEX_HOME`, when it is set for Codex.
  * @returns Codex's own configuration file. Without one it is in `~/.codex`.
@@ -77,8 +82,10 @@ function widensOf(settings: Fields): Widening[] {
     widens.push({ name: 'sandbox_workspace_write.network_access', value: 'true' })
   }
   widens.push(...variablesOf(environment.set, 'shell_environment_policy.set'))
-  if ('exclude' in environment) {
-    widens.push({ name: 'shell_environment_policy.exclude', value: listOf(environment.exclude).map(String).join(listSeparator) })
+  for (const rule of environmentRules.filter(name => name in environment)) {
+    const value = environment[rule]
+    const text = Array.isArray(value) ? value.map(String).join(listSeparator) : String(value)
+    widens.push({ name: `shell_environment_policy.${rule}`, value: withoutKeys(text) })
   }
   return widens
 }

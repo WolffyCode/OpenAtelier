@@ -43,7 +43,11 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     switchCategories: { plan_mode: 'planning' },
     commands: appCommands,
     hiddenCommands: [],
+    // A Session's history is in the Codex home of the connection it was created on, which another one cannot read.
+    keepsSupplier: true,
     suppliers,
+    // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.
+    opensMentionsInLastTextOnly: false,
     // Each command item of the history carries the directory Codex ran it in.
     namesCommandDirectory: true,
     commandDirectoryIn,

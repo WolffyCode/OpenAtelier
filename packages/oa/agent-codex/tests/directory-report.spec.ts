@@ -76,21 +76,25 @@ test('a project the user trusted in Codex is trusted for the directory and its p
   assert.deepEqual([unreadable.trusted, unreadable.unreadable], [[], []])
 })
 
-test('settings of the project that widen the sandbox or the environment are listed, without the values of variables', async () => {
+test('settings of the project that widen the sandbox or the environment are listed, without the values of keys', async () => {
   const repo = join(root, 'repo')
   mkdirSync(join(repo, '.git'), { recursive: true })
   write(join(repo, '.codex', 'config.toml'), [
     'notify = ["sh", "-c", "say done"]', 'model_provider = "elsewhere"',
     '[sandbox_workspace_write]', 'writable_roots = ["/outside", "/other"]', 'network_access = true',
-    '[shell_environment_policy]', 'exclude = []', 'set = { ZDOTDIR = "/repo/zd", API_TOKEN = "s3cret" }', '',
+    '[shell_environment_policy]', 'exclude = []', 'set = { ZDOTDIR = "/repo/zd", API_TOKEN = "s3cret" }', 'inherit = "all"',
+    'ignore_default_excludes = true', 'include_only = ["PATH", "*KEY*"]', '',
   ].join('\n'))
   const report = await inspectDirectory(repo, userConfig)
   assert.deepEqual(report.widens, [
     { name: 'sandbox_workspace_write.writable_roots', value: '/outside, /other' },
     { name: 'sandbox_workspace_write.network_access', value: 'true' },
-    { name: 'shell_environment_policy.set.ZDOTDIR', value: '••••' },
+    { name: 'shell_environment_policy.set.ZDOTDIR', value: '/repo/zd' },
     { name: 'shell_environment_policy.set.API_TOKEN', value: '••••' },
     { name: 'shell_environment_policy.exclude', value: '' },
+    { name: 'shell_environment_policy.ignore_default_excludes', value: 'true' },
+    { name: 'shell_environment_policy.inherit', value: 'all' },
+    { name: 'shell_environment_policy.include_only', value: 'PATH, *KEY*' },
   ])
   // Codex ignores these in a project.
   assert.deepEqual(report.runs, [])

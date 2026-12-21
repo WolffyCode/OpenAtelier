@@ -134,6 +134,10 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const answered = async () => resumed.users() > before && resumed.turn().length > 0 && (await resumedStatus()) === 'idle'
     await until(answered, replyMs, 'the reply after the restart')
     assert.equal(resumed.reply(), marker, 'the resumed Session remembers its first turn')
+    // Its history is in this connection's Codex home, so it is not offered another connection, and cannot be moved.
+    const settings = await until(() => resumed.state.session.config, replyMs, 'the settings')
+    assert.ok(settings.some(option => option.id === 'model') && !settings.some(option => option.id === 'supplier'), JSON.stringify(settings.map(({ id }) => id)))
+    await assert.rejects(again.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId: 'supplier', value: 'relay' }, scope)))
     await resumed.close()
     // Every request of the user's own account went to the scripted endpoint with its key.
     // The model and the effort chosen at creation are the ones Codex asks for.
