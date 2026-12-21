@@ -72,8 +72,9 @@ type Found = Result<'searchAgentTimeline'>
 /** Messages that contain a text, by the last source event of each. */
 export type TimelineMatches = Pick<Found, 'nextCursor'> & { readonly locations: readonly Pick<Found['locations'][number], 'seq' | 'role'>[] }
 
-/** Changes of the kind asked for, such as those of one agent's timeline, delivered after the subscription is ready. */
-export interface TimelineObservation {
+/** Changes of the kind asked for, such as those of one agent's timeline or of a plugin's subscription, delivered after the
+ * subscription is ready. */
+export interface Observation {
   readonly ready: Promise<unknown>
   subscribe(observer: { snapshot(): void; update(message: SessionOutboundMessage): void; error(error: unknown): void }): () => void
   release(): Promise<void>
@@ -141,7 +142,7 @@ export interface PaseoClient {
     Pick<Result<'inspectProviderInstallation'>, 'provider' | 'installation' | 'error'>
   >
   getProviderDiagnostic(provider: string): Promise<{ readonly diagnostic: string }>
-  observeEvents(events: ObservedEvent[], options: { signal: AbortSignal }): TimelineObservation
+  observeEvents(events: ObservedEvent[], options: { signal: AbortSignal }): Observation
   subscribe(listener: Listener): () => void
   observeAgents(query: AgentsQuery & { signal: AbortSignal }): {
     readonly ready: Promise<AgentsPage>
@@ -153,7 +154,7 @@ export interface PaseoClient {
   openProject(cwd: string): Promise<OpenedProject>
   fetchAgentTimeline(agentId: string, options: TimelineQuery): Promise<TimelinePage>
   searchAgentTimeline(options: { agentId: string; query: string; cursor?: number }): Promise<TimelineMatches>
-  observeTimeline(agentIds: [string], options: { signal: AbortSignal }): TimelineObservation
+  observeTimeline(agentIds: [string], options: { signal: AbortSignal }): Observation
   createAgent(request: CreateRequest): Promise<AgentSnapshot>
   sendAgentMessage(agentId: string, text: string, options: {
     messageId: string
@@ -179,7 +180,8 @@ export interface PaseoClient {
   respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
   cancelAgent(agentId: string): Promise<void>
   invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>
-  observePluginRpc(pluginId: string, method: string, input: unknown, options: { signal: AbortSignal }): { readonly ready: Promise<unknown> }
+  /** `plugin.rpc.closed` comes as an update when the daemon ends the subscription itself. */
+  observePluginRpc(pluginId: string, method: string, input: unknown, options: { signal: AbortSignal }): Observation
   updateAgent(agentId: string, updates: { name: string }): Promise<void>
   archiveAgent(agentId: string): Promise<unknown>
   unarchiveAgent(agentId: string): Promise<void>

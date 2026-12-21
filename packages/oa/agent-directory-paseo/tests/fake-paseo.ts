@@ -10,7 +10,7 @@ import { type LastingApproval, type PaseoAgent, providerKey, type SearchScope } 
 import type {
   RecentSession, UsageReport,
   AgentSnapshot, AgentsPage, AgentsQuery, BackgroundItem, Controls, CreateRequest, Draft, ObservedEvent, PaseoClient, ProviderSnapshot,
-  QueuedItem, SlashCommand, Subagent, SubagentPage, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery,
+  QueuedItem, SlashCommand, Subagent, SubagentPage, TimelineMatches, Observation, TimelinePage, TimelineQuery,
 } from '../src/client.ts'
 import { PaseoLaunches } from '../src/launches.ts'
 import { Guard } from '../src/leases.ts'
@@ -97,7 +97,7 @@ export function turnPage(rows: readonly TurnRow[]): TimelinePage {
 }
 
 type AgentObserver = Parameters<ReturnType<PaseoClient['observeAgents']>['subscribe']>[0]
-type TimelineObserver = Parameters<TimelineObservation['subscribe']>[0]
+type TimelineObserver = Parameters<Observation['subscribe']>[0]
 
 /** A daemon whose answers each test can change, with a record of every call. */
 export function fakePaseo() {
@@ -225,9 +225,11 @@ export function fakePaseo() {
     }),
     cancelAgent: vi.fn(async (_agentId: string) => {}),
     invokePluginRpc: vi.fn(async (_pluginId: string, _method: string, _input: unknown): Promise<unknown> => ({})),
-    observePluginRpc: vi.fn((_plugin: string, _method: string, _input: unknown, _options: { signal: AbortSignal }) => (
-      { ready: Promise.resolve() }
-    )),
+    observePluginRpc: vi.fn((_plugin: string, _method: string, _input: unknown, _options: { signal: AbortSignal }) => ({
+      ready: Promise.resolve(),
+      subscribe: vi.fn((_observer: TimelineObserver) => () => {}),
+      release: vi.fn(() => Promise.resolve()),
+    })),
     updateAgent: vi.fn(async (_agentId: string, _updates: { name: string }) => {}),
     archiveAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     unarchiveAgent: vi.fn(async (_agentId: string) => {}),

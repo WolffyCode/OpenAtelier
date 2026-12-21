@@ -21,6 +21,8 @@ type Metadata = Readonly<Record<string, unknown>>
  * so this is what bounds a handover that was not released. */
 const handedMs = 30_000
 const renewMs = 10_000
+/** What the daemon sends when it ends a plugin's subscription itself. */
+const closedMessage = 'plugin.rpc.closed'
 type AcpServer = NonNullable<CarriedServer['server']>
 
 /** What a Session brings to its agent, kept in the agent's metadata. */
@@ -104,6 +106,8 @@ function problemOf<T>(enabled: boolean, otherwise: T): T | 'disabled' {
 export class PaseoLaunches {
   /** The hold of each connection, by its generation. */
   private readonly holds = new Map<number, Promise<string>>()
+  /** What renews a request's handover of a Session, by the request and the Session. */
+  private readonly renewals = new Map<string, ReturnType<typeof setInterval>>()
 
   /** @param agent The agent served.
    * @param resources What the ids of a Session stand for.
@@ -152,23 +156,35 @@ export class PaseoLaunches {
     const requestId = guard.id
     const given = { ...input, sessionId, requestId, holdId, forMs: handedMs }
     // Kept for as long as the request runs; one that is left over is forgotten with its connection, or after its time.
-    const renewing = setInterval(() => {
-      // What is not renewed only holds for less long.
-      if (guard.isLive()) {
-        const renewal = { sessionId, requestId, forMs: handedMs }
-        // A connection that was lost took what it handed over with it, so only a failure on a live one is news.
-        guard.use(client => client.invokePluginRpc(supplierPlugin, renewMethod, renewal)).catch((error: unknown) => {
-          if (guard.isLive()) {
-            this.report(error)
-          }
-        })
-      }
-    }, renewMs)
+    // A request may hand the same Session over again, as when a restart failed and the Session is put back: one timer
+    // renews it, since the end of the request replaces what was left for it under the same key.
+    const renewalKey = `${requestId}\n${sessionId}`
+    if (!this.renewals.has(renewalKey)) {
+      this.renewals.set(renewalKey, setInterval(() => { this.renew(guard, sessionId) }, renewMs))
+    }
     guard.atEnd(`release:${sessionId}`, (client, isLive) => {
-      clearInterval(renewing)
+      clearInterval(this.renewals.get(renewalKey))
+      this.renewals.delete(renewalKey)
       return isLive ? client.invokePluginRpc(supplierPlugin, releaseMethod, { sessionId, requestId }) : Promise.resolve()
     })
     ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, prepareMethod, given))).take()
+  }
+
+  /** Says that a request still runs, so what it handed over for a Session holds on.
+   * @param guard The request.
+   * @param sessionId The Session.
+   */
+  private renew(guard: Guard<Client>, sessionId: string): void {
+    if (!guard.isLive()) {
+      return
+    }
+    const renewal = { sessionId, requestId: guard.id, forMs: handedMs }
+    // A connection that was lost took what it handed over with it, so only a failure on a live one is news.
+    guard.use(client => client.invokePluginRpc(supplierPlugin, renewMethod, renewal)).catch((error: unknown) => {
+      if (guard.isLive()) {
+        this.report(error)
+      }
+    })
   }
 
   /** @param guard A request on a connection.
@@ -183,9 +199,28 @@ export class PaseoLaunches {
     const holdId = randomUUID()
     const opened = guard.use(client => client.observePluginRpc(supplierPlugin, holdMethod, { holdId }, { signal: lost }))
     const ready = opened.ready.then(() => holdId)
-    // A hold that could not be opened is tried again with the next request.
-    ready.catch(() => { this.holds.delete(generation) })
-    lost.addEventListener('abort', () => { this.holds.delete(generation) }, { once: true })
+    const forget = () => {
+      if (this.holds.get(generation) === ready) {
+        this.holds.delete(generation)
+      }
+    }
+    // A hold that could not be opened, or that the daemon ended by itself, as when its plugin was loaded anew, took
+    // what was handed over on it along: the next request opens another one.
+    ready.catch(forget)
+    const ended = () => {
+      forget()
+      opened.release().catch(this.report)
+    }
+    opened.subscribe({
+      snapshot: () => {},
+      update: (message) => {
+        if (message.type === closedMessage) {
+          ended()
+        }
+      },
+      error: ended,
+    })
+    lost.addEventListener('abort', forget, { once: true })
     this.holds.set(generation, ready)
     return ready
   }
