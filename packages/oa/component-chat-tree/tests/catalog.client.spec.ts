@@ -3,6 +3,7 @@ import { expect, it } from 'vitest'
 import { catalogSource } from '../src/client/adapter/catalog.ts'
 
 const source = <T>(value: T) => ({ getSnapshot: () => value })
+const noAgents = { sessions: source(new Map()), agents: source([]) }
 
 it.each(['blank', 'side'])('does not treat children of a filtered %s parent as orphans', (reason) => {
   const parent = { id: 'root', blank: reason === 'blank', origin: reason === 'side' ? 'side' : undefined }
@@ -15,6 +16,7 @@ it.each(['blank', 'side'])('does not treat children of a filtered %s parent as o
     workspaces: { list: source({ phase: 'ready', items: [], archivedSessionIds: [], pinnedSessionIds: [] }) },
     remoteAccess: { source: () => source(true) },
     uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
+    agentSessions: noAgents,
     canvas: { components: source([]), focused: source(null) },
     slots: { entries: () => [] },
     hostStatus: { local: { status: source({ state: 'ready' }) } },
@@ -37,6 +39,7 @@ it('cuts both old parent links on release, preserving membership and children ev
     }) },
     remoteAccess: { source: () => source(true) },
     uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
+    agentSessions: noAgents,
     canvas: { components: source([]), focused: source(null) },
     slots: { entries: () => [] },
     hostStatus: { local: { status: source({ state: 'ready' }) } },
@@ -63,6 +66,7 @@ it('offers release only for a permitted continuable child with a working directo
     workspaces: { list: source({ phase: 'ready', items: [], archivedSessionIds: ['root'], pinnedSessionIds: [] }) },
     remoteAccess: { source: (_kind: string, _id: string, action: string) => source(action !== 'workspace/detachSubagent' || permitted) },
     uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
+    agentSessions: noAgents,
     canvas: { components: source([]), focused: source(null) },
     slots: { entries: () => [] },
     hostStatus: { local: { status: source({ state: 'ready' }) } },
@@ -92,6 +96,7 @@ it('offers reveal for a child whose project membership comes from its parent', (
     }) },
     remoteAccess: { source: () => source(true) },
     uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
+    agentSessions: noAgents,
     canvas: { components: source([]), focused: source(null) },
     slots: { entries: () => [] },
     hostStatus: { local: { status: source({ state: 'ready' }) } },

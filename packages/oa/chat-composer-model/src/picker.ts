@@ -16,6 +16,8 @@ export interface Browse {
   recall: Recall
   draft: boolean
   canCarry: boolean
+  /** Whether another CLI can take over a conversation that already started. */
+  canSwitch: boolean
 }
 
 function row(item: Item, selected?: string, used?: string): Row {
@@ -36,7 +38,8 @@ function row(item: Item, selected?: string, used?: string): Row {
  */
 export function roster(facts: Browse, path: Choice | null) {
   return facts.clis.map(cli => ({
-    ...row(cli, path?.cliId, facts.current?.cliId), isDisabled: !usable(cli),
+    ...row(cli, path?.cliId, facts.current?.cliId),
+    isDisabled: !usable(cli) || (!facts.draft && !facts.canSwitch && cli.id !== facts.current?.cliId),
     isWarning: cli.login === 'unknown', ...cli.detail ? { problem: cli.detail } : {},
   }))
 }

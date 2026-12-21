@@ -1,0 +1,85 @@
+/** An agent's open requests on the approval card and the question panel, and the answers it gets back. */
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
+import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { AgentEntry, Detail, Pending, RequestId } from '@openatelier/agent-contracts/public'
+import { expect, it, vi } from 'vitest'
+import { problemOf } from '../src/client/errors.ts'
+import { AgentRequests } from '../src/client/requests.ts'
+import { ref, scopeWith, sessionId, translate } from './support/directory.ts'
+
+const requestId = brandString<RequestId>('request')
+const permission = (detail: Detail, changes: Partial<Extract<Pending, { kind: 'permission' }>> = {}): Pending => ({
+  kind: 'permission', requestId, detail,
+  options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }], ...changes,
+})
+const question: Pending = {
+  kind: 'question', requestId, questions: [{
+    id: 'color', text: 'Which?', choices: [{ id: 'b', label: 'Blue', description: '' }], multiple: false, allowText: true, secret: false, required: true,
+  }],
+}
+
+function setup() {
+  const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<'allowed-once' | 'rejected'>('allowed-once'))
+  const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
+    Promise.resolve<QuestionAnswer>({ answers: [{ id: 'color', selected: ['Blue'] }] }))
+  const { ctx, conversation } = scopeWith({ approvalRequests: { ask: approve }, questionRequests: { ask: answer } })
+  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture' }))
+  return { approve, answer, conversation, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
+}
+
+it('shows where a command runs only when the agent says so', async () => {
+  const { approve, conversation, show } = setup()
+  show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }))
+  expect(approve.mock.lastCall?.[1]).toMatchObject({ command: 'ls', description: 'Runs in: /there' })
+  await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'yes' }) })
+  show()
+  show(permission({ kind: 'exec', command: 'ls' }, { directoryUnknown: true }))
+  expect(approve.mock.lastCall?.[1]).toMatchObject({
+    command: 'ls', description: 'Conversation started in: /started\nFixture may have changed directory',
+  })
+  expect(approve.mock.lastCall?.[1].rejectOnly).toBeUndefined()
+  show()
+  show(permission({ kind: 'exec', command: 'ls' }))
+  expect(approve.mock.lastCall?.[1].description).toBeUndefined()
+})
+
+it('offers refusal alone for a request that cannot be shown whole', async () => {
+  const { approve, conversation, show } = setup()
+  approve.mockResolvedValueOnce('rejected')
+  show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }, { unclear: 'Runs outside the sandbox' }))
+  expect(approve.mock.lastCall?.[1]).toMatchObject({ rejectOnly: true, description: 'Runs outside the sandbox\nRuns in: /there' })
+  await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no' }) })
+})
+
+it('answers a question in the agent\'s ids, and tells it when the user leaves one unanswered', async () => {
+  const { answer, conversation, show } = setup()
+  show(question)
+  await vi.waitFor(() => {
+    expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'question', answers: [{ questionId: 'color', choiceIds: ['b'] }] })
+  })
+  show()
+  answer.mockRejectedValueOnce(Object.assign(new Error('closed'), { code: 'ASK_CANCELLED' }))
+  show(question)
+  await vi.waitFor(() => { expect(conversation.respond).toHaveBeenLastCalledWith(ref, requestId, { kind: 'dismiss' }) })
+})
+
+it('says why an agent cannot start, and nothing for one that can', () => {
+  const ready = { availability: 'ready', login: 'authenticated' } as AgentEntry
+  expect(problemOf(ready, translate)).toBeUndefined()
+  expect(problemOf({ ...ready, availability: 'not-connected' }, translate)).toBe('Not connected yet')
+  expect(problemOf({ ...ready, availability: 'error', detail: 'broken' }, translate)).toBe('broken')
+  expect(problemOf({ ...ready, login: 'required' }, translate)).toBe('This CLI is not signed in. Sign in from a terminal')
+})
+
+it('shows a request once while it is open, and withdraws the card when it is gone', () => {
+  const { answer, conversation, show } = setup()
+  answer.mockReturnValue(new Promise(() => {}))
+  show(question)
+  show(question)
+  expect(answer).toHaveBeenCalledOnce()
+  show()
+  expect(answer.mock.lastCall?.[1].signal.aborted).toBe(true)
+  expect(conversation.respond).not.toHaveBeenCalled()
+})

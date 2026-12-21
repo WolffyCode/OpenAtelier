@@ -1,0 +1,163 @@
+/** Rows of the public protocol told as the Session events the conversation interface is built from. */
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ConversationItem, ItemId, MessageId, Page, PublicUpdate, Row, TurnId } from '@openatelier/agent-contracts/public'
+import { describe, expect, it } from 'vitest'
+import { earlierTurns, RowTranscript, type TranscriptChange, type TranscriptContext } from '../src/client/transcript/transcript.ts'
+
+const request = brandString<SessionRequestId>('request')
+
+const context: TranscriptContext = {
+  model: { provider: 'supplier', model: 'model' }, now: () => 1000,
+  requestOf: message => message === 'sent-here' ? request : undefined,
+}
+const transcript = (firstSeq = 0) => new RowTranscript(context, { seq: firstSeq, turn: 1 })
+
+let order = 0
+function row(id: string, item: ConversationItem, turn = 'turn'): Row {
+  order += 1
+  return { id: brandString<ItemId>(id), turn: brandString<TurnId>(turn), order, item }
+}
+
+const update = (id: string, value: PublicUpdate, turn?: string) => row(id, { kind: 'update', update: value }, turn)
+const user = (text: string, id = 'user', turn?: string) =>
+  update(id, { sessionUpdate: 'user_message_chunk', messageId: brandString<MessageId>(id), content: { type: 'text', text } }, turn)
+const text = (value: string, id = 'text', turn?: string) =>
+  update(id, { sessionUpdate: 'agent_message_chunk', messageId: brandString<MessageId>(id), content: { type: 'text', text: value } }, turn)
+const thought = (value: string, id = 'thought') =>
+  update(id, { sessionUpdate: 'agent_thought_chunk', messageId: brandString<MessageId>(id), content: { type: 'text', text: value } })
+const command = (status: 'in_progress' | 'completed' | 'failed', id = 'call', exitCode = 0) => update(id, {
+  sessionUpdate: 'tool_call', toolCallId: id, name: 'Bash', kind: 'execute', status, detail: { kind: 'exec', command: 'ls', cwd: '/work' },
+  ...status === 'in_progress' ? {} : { output: { text: 'a', truncated: false, exitCode, links: [] } },
+})
+const page = (rows: Row[], turn: string | null = null): Page => ({
+  state: { turn: turn === null ? null : { id: brandString<TurnId>(turn) } }, rows, pending: [], hasEarlier: false,
+})
+
+/** What each frame says, without the ids and times around it. */
+function told(change: TranscriptChange): string[] | undefined {
+  return change?.map((frame) => {
+    if (frame.type === 'event') return `${String(frame.event.seq)} ${frame.event.type}`
+    return frame.frame.type
+  })
+}
+
+describe('a window', () => {
+  it('closes a finished turn, gives every reply a step and keeps the tools of one run together', () => {
+    const window = transcript().open(page([user('go'), thought('hm'), text('first'), command('completed'), command('completed', 'second'), text('last', 'end')]))
+    expect(window.events.map(event => event.type)).toEqual([
+      'turn/start', 'step/start', 'user/message', 'assistant/message', 'step/end',
+      'step/start', 'assistant/message', 'step/end',
+      'step/start', 'tool/call', 'tool/result', 'tool/call', 'tool/result', 'step/end',
+      'step/start', 'assistant/message', 'step/end', 'turn/end',
+    ])
+    expect(window.events.map(event => event.seq)).toEqual(window.events.map((_event, index) => index))
+    expect(window.cursor).toBe(window.events.length - 1)
+    expect(window.assistantStream.activeAttempt).toBeUndefined()
+  })
+
+  it('hands over the reply still being written, and continues it', () => {
+    const conversation = transcript(40)
+    const window = conversation.open(page([user('go'), text('half')], 'turn'))
+    expect(window.events.at(-1)).toMatchObject({ type: 'user/message', seq: 42 })
+    expect(window.assistantStream.activeAttempt).toMatchObject({ nextIndex: 1, stream: [{ chunk: { type: 'block-end', block: { type: 'text', text: 'half' } } }] })
+    expect(conversation.upsert(text('half more'))).toMatchObject([{ frame: { type: 'chunk', index: 1, chunk: { type: 'text-delta', text: ' more' } } }])
+  })
+
+  it('is empty for a conversation without rows', () => {
+    expect(transcript().open(page([]))).toMatchObject({ events: [], cursor: -1 })
+  })
+})
+
+it('puts earlier turns right before the window, numbered on from their own start', () => {
+  const window = transcript(100).open(page([user('now'), text('later')]))
+  const { events, start } = earlierTurns(
+    context, [user('one', 'u1', 't1'), text('first', 'a1', 't1'), user('two', 'u2', 't2'), text('second', 'a2', 't2')], { seq: 100, turn: 1 },
+  )
+  expect(start).toEqual({ seq: events[0]?.seq, turn: -1 })
+  expect([...events, ...window.events].map(event => event.seq))
+    .toEqual(Array.from({ length: events.length + window.events.length }, (_, index) => start.seq + index))
+  const turns = [...events, ...window.events].flatMap(event => event.type === 'turn/start' ? [event.data.turn] : [])
+  expect(turns).toEqual([-1, 0, 1])
+  // A turn stopped by the user stays told as stopped.
+  const stopped = earlierTurns(context, [user('go', 'u3', 't3'), row('end', { kind: 'turn-end', reason: 'cancelled' }, 't3')], start)
+  expect(stopped.events.at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'aborted' } } })
+})
+
+describe('a live change', () => {
+  const live = () => {
+    const conversation = transcript()
+    conversation.open(page([]))
+    return conversation
+  }
+
+  it('streams a reply, then tells it as a message when a tool starts', () => {
+    const conversation = live()
+    expect(told(conversation.upsert(user('go')))).toEqual(['0 turn/start', '1 step/start', '2 user/message'])
+    expect(told(conversation.upsert(text('He')))).toEqual(['start', 'chunk'])
+    expect(told(conversation.upsert(text('Hello')))).toEqual(['chunk'])
+    expect(told(conversation.upsert(command('in_progress')))).toEqual(['3 assistant/message', 'end', '4 step/end', '5 step/start', '6 tool/call'])
+    expect(told(conversation.upsert(command('completed')))).toEqual(['7 tool/call', '8 tool/result'])
+    expect(told(conversation.upsert(row('end', { kind: 'turn-end', reason: 'end_turn' })))).toEqual(['9 step/end', '10 turn/end'])
+  })
+
+  it('leaves the step of a tool that still runs open while the reply goes on', () => {
+    const conversation = live()
+    conversation.upsert(user('go'))
+    conversation.upsert(command('in_progress'))
+    expect(told(conversation.upsert(text('meanwhile')))).toEqual(['4 step/start', 'start', 'chunk'])
+    expect(told(conversation.upsert(command('completed')))).toEqual(['5 tool/call', '6 tool/result'])
+  })
+
+  it('names the request a message was sent with, so its echo goes', () => {
+    const [, , message] = live().upsert(user('go', 'sent-here')) ?? []
+    expect(message).toMatchObject({ event: { data: { id: 'sent-here', source: { kind: 'user', rpcId: request } } } })
+  })
+
+  it('joins the turn that answers a message which came under a turn of its own', () => {
+    const conversation = live()
+    conversation.upsert(user('go', 'user', 'message-turn'))
+    expect(told(conversation.upsert(text('hi', 'text', 'reply-turn')))).toEqual(['start', 'chunk'])
+  })
+
+  it('says nothing for a row told before, and asks for a new window when a settled one changed', () => {
+    const conversation = live()
+    conversation.upsert(user('go'))
+    conversation.upsert(text('first'))
+    conversation.upsert(command('completed'))
+    expect(conversation.upsert(text('first'))).toEqual([])
+    expect(conversation.upsert(command('completed'))).toEqual([])
+    expect(conversation.upsert(text('changed'))).toBeUndefined()
+    expect(conversation.upsert(command('failed', 'call', 2))).toBeUndefined()
+  })
+
+  it('replaces the whole text when a reply is rewritten while it is written', () => {
+    const conversation = live()
+    conversation.upsert(user('go'))
+    conversation.upsert(text('draft'))
+    expect(conversation.upsert(text('other'))).toMatchObject([{ frame: { chunk: { type: 'block-end', block: { type: 'text', text: 'other' } } } }])
+  })
+
+  it('ends a turn when the state says it is over, and only then', () => {
+    const conversation = live()
+    const turn = { id: brandString<TurnId>('turn') }
+    conversation.upsert(user('go'))
+    expect(conversation.state({ turn: null })).toEqual([])
+    expect(conversation.state({ turn })).toEqual([])
+    conversation.upsert(text('done'))
+    expect(conversation.state({ queue: [] })).toEqual([])
+    expect(told(conversation.state({ turn: null }))).toEqual(['3 assistant/message', 'end', '4 step/end', '5 turn/end'])
+    expect(conversation.state({ turn: null })).toEqual([])
+  })
+
+  it('ends a failed turn with its message, and a stopped one as stopped by the user', () => {
+    const failed = live()
+    failed.upsert(user('go'))
+    expect(failed.upsert(row('error', { kind: 'error', code: 'turn-failed', message: 'No quota' }))?.at(-1))
+      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'No quota' } } } } })
+    const stopped = live()
+    stopped.upsert(user('go'))
+    expect(stopped.upsert(row('end', { kind: 'turn-end', reason: 'cancelled' }))?.at(-1))
+      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'aborted', reason: { kind: 'user' } } } } })
+  })
+})

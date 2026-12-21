@@ -15,7 +15,10 @@ import { additions, disabled, required } from '../../../shell/tests/composition/
 /** A scene supplied only by the test plugin. */
 export const NOTE_SCENE = 'fixture/note'
 
-function overlay(home: string, scripted: boolean) {
+/** One more plugin row the window's Host loads. */
+interface PluginRow { readonly id: string; readonly name: string; readonly config?: object }
+
+function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] = []) {
   const root = join(home, 'probe')
   mkdirSync(root)
   const name = '@fixture/oa-probe'
@@ -145,7 +148,7 @@ function overlay(home: string, scripted: boolean) {
     }
   })})`)
   const patch = join(root, 'probe.yml')
-  const insert = [{ id: 'oa-probe', name: join(root, 'index.js') }]
+  const insert: PluginRow[] = [{ id: 'oa-probe', name: join(root, 'index.js') }, ...plugins]
   if (scripted) insert.push({ id: 'canvas-script', name: join(import.meta.dirname, 'scripted-model.mjs') })
   writeFileSync(patch, JSON.stringify([{ insert }]))
   return patch
@@ -389,9 +392,11 @@ export async function openAnotherWindow(
   return other
 }
 
-export async function openCanvas(mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorScheme: 'dark' | 'light' = 'dark') {
+export async function openCanvas(
+  mode: 'fixed' | 'keyed' | 'script' = 'fixed', colorScheme: 'dark' | 'light' = 'dark', plugins: readonly PluginRow[] = [],
+) {
   const sandbox = isolatedEnvironment()
-  const probe = overlay(sandbox.home, mode === 'script')
+  const probe = overlay(sandbox.home, mode === 'script', plugins)
   const model = mode === 'keyed' ? await startKeyedModel(sandbox) : undefined
   if (model) onTestFinished(model.stop)
   const options = model ? { probe, model } : { probe, scripted: mode === 'script' }

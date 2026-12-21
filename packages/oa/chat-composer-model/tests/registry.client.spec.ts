@@ -1,5 +1,10 @@
+import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { createComposerRegistry } from '../src/index.ts'
+
+/** The directory's own words, short. */
+const problemOf = ({ availability, login }: AgentEntry) =>
+  availability === 'ready' && login !== 'required' ? undefined : 'cannot start'
 
 function store<T>(initial: T) {
   const listeners = new Set<() => void>()
@@ -18,7 +23,7 @@ function store<T>(initial: T) {
   }
 }
 
-function setup() {
+function setup(blank = false) {
   const groups = [{ id: 'p', name: 'Primary', models: [{ id: 'm', name: 'Model' }, { id: 'n', name: 'Next' }] }]
   const initial = { groups, failures: [], current: { provider: 'p', model: 'm' }, status: 'ready', error: null }
   const directory = store(initial)
@@ -34,11 +39,20 @@ function setup() {
     block.set(next)
   })
   const on = () => () => {}
-  const session = Object.assign(store({ blank: false, running: false }), {
+  const agents = store<readonly unknown[]>([])
+  const choices = store(new Map<string, unknown>())
+  const choose = vi.fn((id: string, choice: unknown) => {
+    const next = new Map(choices.getSnapshot())
+    if (choice === undefined) next.delete(id)
+    else next.set(id, choice)
+    choices.set(next)
+  })
+  const session = Object.assign(store({ blank, running: false }), {
     projections: { faceOf: () => store(undefined) },
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
+    agentSessions: { agents, sessions: store(new Map()), choices, choose, problemOf, refresh: async () => {} },
     permissionOptions: { subscribe: on, read: () => [] },
     modelDirectories: { directoryFor },
     conversation: {
@@ -57,7 +71,7 @@ function setup() {
   const registry = createComposerRegistry(ctx as never)
   const left = registry.open(binding as never, 'left')
   const right = registry.open(binding as never, 'right')
-  return { registry, left, right, select, directory, directoryFor, catalog, block, set, initial }
+  return { registry, left, right, agents, choose, select, directory, directoryFor, catalog, block, set, initial }
 }
 
 it('shares the current selection and ignores obsolete detection replies', async () => {
@@ -116,5 +130,38 @@ it('does not remove a block that another feature put in place during selection',
   block.set({ reason: 'other' })
   await vi.waitFor(() => { expect(left.getSnapshot().isSaving).toBe(false) })
   expect(block.getSnapshot()?.reason).toBe('other')
+  registry.dispose()
+})
+
+const strengths = [{ id: 'high', label: 'High', description: '' }]
+const agent = (id: string, more: object = {}) => ({
+  hostId: 'h', id, label: id, order: 0, availability: 'ready', login: 'unknown', modes: [], defaults: {}, capabilities: ['create'],
+  inputs: { prompt: {}, mcp: {}, plugins: [] },
+  suppliers: [{ id: 'own', label: 'Own', official: true, status: 'ready', models: [{ id: 'big', label: 'Big', description: '', strengths }] }],
+  ...more,
+})
+
+it('offers the agents of the directory in a draft and leaves the draft to the one that is picked', async () => {
+  const { left, agents, choose, select, registry } = setup(true)
+  agents.set([agent('dsh', { embedded: true, suppliers: [] }), agent('one'), agent('two', { login: 'required' }), agent('three', { availability: 'not-connected' })])
+  expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['dsh', false], ['one', false], ['two', true], ['three', true]])
+  expect(left.getSnapshot().current).toMatchObject({ cliId: 'dsh', modelId: 'm' })
+  left.toggle('cli')
+  left.pick('cli', 'one', false)
+  left.pick('model', 'big', false)
+  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
+  expect(select).not.toHaveBeenCalled()
+  expect(left.getSnapshot().chosen?.cli.id).toBe('one')
+  await vi.waitFor(() => { expect(left.getSnapshot().isSaving).toBe(false) })
+  left.pick('cli', 'dsh', false)
+  left.pick('model', 'n', false)
+  expect(choose).toHaveBeenLastCalledWith('s', undefined)
+  registry.dispose()
+})
+
+it('keeps the other agents out of a conversation that already started', () => {
+  const { left, agents, registry } = setup()
+  agents.set([agent('dsh', { embedded: true }), agent('one')])
+  expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['dsh', false], ['one', true]])
   registry.dispose()
 })

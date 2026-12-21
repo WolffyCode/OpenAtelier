@@ -1,0 +1,86 @@
+/** Conversations of the agent directory in the conversation interface every Session uses. */
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-api-remote-access/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import remote from '@openatelier/agent-directory/remote'
+import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
+import type {} from '@openatelier/hosts/client/contract'
+import { AgentDrafts } from './directory/drafts.ts'
+import { follow } from './directory/follow.ts'
+import { problemOf } from './errors.ts'
+import { dictionaries, NS } from './locales.ts'
+import { AgentRequests, type Asker } from './requests.ts'
+import type { AgentSessionsService } from './service.ts'
+import { AgentSessions } from './source.ts'
+
+export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.ts'
+
+/** Services of the conversation interface and the Host the directory belongs to. */
+export const inject = [
+  'remote', 'sessions', 'sessionSources', 'conversation', 'approvalRequests', 'questionRequests',
+  'locale', 'hosts', 'remoteAccess',
+]
+
+/**
+ * Mount the directory's Remote services and offer its Sessions to the conversation interface.
+ * @param ctx - browser plugin scope.
+ * @returns release of the Remote services.
+ */
+export async function apply(ctx: Context): Promise<() => Promise<void>> {
+  const unmount = await ctx.remote.$mount(remote)
+  ctx.effect(() => ctx.locale.register(NS, dictionaries), 'agent-sessions: dictionaries')
+  ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation'], (scope) => {
+    const hostId = scope.hosts.local
+    const agents = createSnapshotStore<readonly AgentEntry[]>([])
+    let listed: readonly SessionEntry[] = []
+    const translate = scope.locale.bind(NS)
+    const askerOf = (id: SessionId): Asker => {
+      const entry = sessions.entries.getSnapshot().get(id)
+      const agent = agents.getSnapshot().find(candidate => candidate.id === entry?.agentId)
+      return { directory: entry?.cwd ?? '', agent: agent?.label ?? '' }
+    }
+    const requests = new AgentRequests(scope, translate, askerOf)
+    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate)
+    const drafts = new AgentDrafts(scope, hostId, sessions, translate)
+    // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
+    const update = (): void => {
+      const embedded = new Set(agents.getSnapshot().filter(agent => agent.embedded === true).map(agent => agent.id))
+      if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
+    }
+    scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
+    scope.effect(() => scope.sessionSources.register(sessions), 'agent-sessions: Session source')
+    scope.remoteAccess.grant('session', sessions.grants)
+    scope.effect(() => follow(scope, {
+      name: 'agent catalog', open: signal => scope.remote.oaAgentCatalog.follow({ hostId }, signal),
+      keyOf: entry => entry.id, removedKey: id => id,
+      changed: (entries) => {
+        agents.set(entries.toSorted((left, right) => left.order - right.order))
+        update()
+      },
+    }), 'agent-sessions: catalog')
+    scope.effect(() => follow(scope, {
+      name: 'agent Session index', open: signal => scope.remote.oaSessionIndex.follow({ hostId }, signal),
+      keyOf: entry => entry.ref.id, removedKey: ref => ref.id,
+      changed: (entries) => {
+        listed = entries
+        update()
+      },
+    }), 'agent-sessions: index')
+    scope.provide('agentSessions', {
+      agents, problemOf: agent => problemOf(agent, translate), sessions: sessions.entries, choices: drafts.choices,
+      choose: (draft, choice) => { drafts.choose(draft, choice) },
+      showStarted: show => drafts.showStarted(show),
+      setArchived: (session, archived) => sessions.setArchived(session, archived),
+      refresh: async () => {
+        const result = await scope.remote.oaAgentCatalog.refresh({ hostId })
+        if (!result.ok) throw result.error
+      },
+    } satisfies AgentSessionsService)
+  })
+  return unmount
+}

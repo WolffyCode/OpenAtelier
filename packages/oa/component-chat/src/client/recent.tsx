@@ -53,6 +53,9 @@ const FILTER_TESTS: Record<SessionFilter, (row: SessionRow) => boolean> = {
   archived: row => row.archived,
 }
 
+/** The workspace a listed Session is grouped under. */
+interface WorkspaceOwner { readonly id: string; readonly title: string; readonly path: string }
+
 /**
  * The Session catalog every list and the Sessions button read, with the actions a row offers.
  * @param ctx - plugin scope with the Session, workspace and status services.
@@ -61,13 +64,16 @@ const FILTER_TESTS: Record<SessionFilter, (row: SessionRow) => boolean> = {
  */
 export function recentSessions(ctx: Context, sessions: CanvasSessions) {
   const status = ctx.uiSession.sessionStatus
-  const rows = observe([ctx.sessions.list, ctx.workspaces.list, sessions.sessionsOnCanvas, status], () => {
+  const rows = observe([ctx.sessions.list, ctx.agentSessions.sessions, ctx.workspaces.list, sessions.sessionsOnCanvas, status], () => {
     const list = ctx.sessions.list.getSnapshot()
     const workspaces = ctx.workspaces.list.getSnapshot()
     const states = status.getSnapshot()
-    const owners = new Map<SessionId, { id: string; title: string; path: string }>()
+    const agentSessions = ctx.agentSessions.sessions.getSnapshot()
+    const owners = new Map<SessionId, WorkspaceOwner>()
+    const byPath = new Map<string, WorkspaceOwner>()
     for (const item of workspaces.items) {
       const owner = { id: item.workspaceId, title: item.title || item.path, path: item.path }
+      byPath.set(item.path, owner)
       for (const id of item.sessionIds) owners.set(id, owner)
     }
     const archived = new Set(workspaces.archivedSessionIds)
@@ -76,13 +82,16 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
     for (const id of list.ids) {
       const summary = list.byId[id]
       if (!summary || summary.blank) continue
-      const owner = owners.get(id)
       const cwd = summary.cwd ?? ''
+      const agentSession = agentSessions.get(id)
+      // DSH files its own Sessions under their workspace; one of another agent belongs to the workspace of its directory.
+      const owner = agentSession === undefined ? owners.get(id) : byPath.get(cwd)
       const state = states.get(id)
       result.push({
         id, updatedAt: summary.updatedAt, title: summary.displayTitle,
         group: owner?.id ?? cwd, workspace: owner?.title ?? cwd, path: abbreviateHomePath(owner?.path ?? cwd, home),
-        archived: archived.has(id), running: state?.running ?? summary.running, unread: state?.completionUnread ?? false,
+        archived: agentSession?.archived ?? archived.has(id), running: state?.running ?? summary.running,
+        unread: state?.completionUnread ?? false,
         present: sessions.sessionsOnCanvas.getSnapshot().has(toOaSessionId(id)),
       })
     }
@@ -101,7 +110,8 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
     anyRunning,
     /** The Session the user is working in, marked in the list (演示页 .row.sel). */
     current: ctx.uiSession.surfaces.commandTarget,
-    restore: (id: SessionId) => ctx.uiWorkspace.unarchiveSession(id),
+    restore: (id: SessionId) => ctx.agentSessions.sessions.getSnapshot().has(id)
+      ? ctx.agentSessions.setArchived(id, false) : ctx.uiWorkspace.unarchiveSession(id),
     open: sessions.openRecent.bind(sessions),
   }
 }

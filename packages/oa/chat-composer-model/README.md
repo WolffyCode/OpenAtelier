@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The embedded conversation plugin owns a registry of composer models. The default configuration lists DeepSeek, Claude and Codex in display order. Only the DSH backend can send messages. The two local CLI entries remain unavailable.
+The embedded conversation plugin owns a registry of composer models. The agents to choose from come from `ctx.agentSessions`, in the order the directory gives them; the one that brings its own conversations is served by DSH, any other one through the directory.
 
 ## Table of Contents
 
@@ -21,11 +21,11 @@ The embedded conversation plugin owns a registry of composer models. The default
 
 ## Use this package
 
-Call `createComposerRegistry(ctx, config)` once per plugin and `open(binding, instance)` for each retained Session surface. Read the snapshot through `getSnapshot`, subscribe to changes and dispose the surface on unmount. The plugin disposes its registry on unload.
+Call `createComposerRegistry(ctx)` once per plugin and `open(binding, instance)` for each retained Session surface. Read the snapshot through `getSnapshot`, subscribe to changes and dispose the surface on unmount. The plugin disposes its registry on unload.
 
 ## Understand the implementation
 
-Each surface browses its own model list. Selecting a model or effort updates the shared Session through its model directory. The registry remembers successful choices in memory by host, runtime and connection until the plugin unloads. The editor owns submission and keyboard events. The model supplies hints and handles picker navigation.
+Each surface browses its own model list. Selecting a model or effort updates the shared Session through its model directory; for an agent of the directory the choice is kept with the draft until its first message. A started conversation keeps its agent. The registry remembers successful choices in memory by host, runtime and connection until the plugin unloads. The editor owns submission and keyboard events. The model supplies hints and handles picker navigation.
 
 ## Model Experience
 
