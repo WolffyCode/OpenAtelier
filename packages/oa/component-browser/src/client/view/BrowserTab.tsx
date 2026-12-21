@@ -21,7 +21,8 @@ export interface BrowserInjected {
   readonly sessions: BrowserSessions
 }
 
-type Props = PropsRuntime<'canvas.component.body'> & PropsLocale<'oaBrowser'> & BrowserInjected
+/** What the body reads of what the canvas hands it: the tab's info. It uses none of the hooks every component gets. */
+type Props = Pick<PropsRuntime<'canvas.component.body'>, 'useComponentInfo'> & PropsLocale<'oaBrowser'> & BrowserInjected
 type Translate = TranslateNS<'oaBrowser'>
 
 /** Where an address opens outside of the tab: a window of the system browser that knows nothing of this page. */

@@ -3,7 +3,7 @@
  * constants only, so any package can `import type` it; a browser plugin reaches the service through `inject: ['browser']`.
  * Whatever a browser tab can do is a method here (the owner's rule of 2026-12-21: a component owns its ability and offers
  * it as a standard API); the tab's own view sends the same commands.
- * @module @openatelier/component-browser/contract
+ * @module @openatelier/component-browser/client/contract
  */
 import type { CardId, ComponentId, OpenResult } from '@openatelier/canvas/client/contract'
 import type { BrowserFrameState, BrowserLoadError } from './client/kernel/BrowserFrame.ts'

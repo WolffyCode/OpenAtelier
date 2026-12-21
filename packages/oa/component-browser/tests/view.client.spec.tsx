@@ -2,6 +2,7 @@
 import type { CanvasComponentInfo, ComponentId, FocusRequest } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import { act, cleanup, fireEvent, render, type RenderResult } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { BrowserKind, BrowserTabState } from '../src/contract.ts'
@@ -65,8 +66,16 @@ function mountTab(harness: Harness, tabId: ComponentId, record: BrowserTabState)
       focusTaken,
     },
   }
-  const view = render(<BrowserTab useComponentInfo={() => info} t={t} sessions={harness.sessions} />)
+  const view = render(<BrowserTab useComponentInfo={useInfoOf(info)} t={t} sessions={harness.sessions} />)
   return { view, container: view.container, focusRequest, claimFocus, focusTaken }
+}
+
+/**
+ * The canvas's hook for the body, answering the one tab the test mounted. The hook is generic only so that a body can
+ * name its kind, and the body mounted here is a browser tab.
+ */
+function useInfoOf(info: CanvasComponentInfo<BrowserKind>): ComponentProps<typeof BrowserTab>['useComponentInfo'] {
+  return (() => info) as ComponentProps<typeof BrowserTab>['useComponentInfo']
 }
 
 function addressBar(mounted: Mounted): HTMLInputElement {

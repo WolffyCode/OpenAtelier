@@ -16,7 +16,7 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
-    "./contract": {
+    "./client/contract": {
       "types": "./lib/types/contract.d.ts",
       "default": "./lib/types/contract.js"
     },

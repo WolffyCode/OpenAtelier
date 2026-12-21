@@ -27,7 +27,7 @@ kind: "package-reference"
 别的插件通过服务使用浏览器。用 `inject: ['browser']` 声明，并从契约取类型：
 
 ```ts
-import type {} from '@openatelier/component-browser/contract'
+import type {} from '@openatelier/component-browser/client/contract'
 
 ctx.browser.open({ url: 'https://example.com', near: cardId })
 ```
@@ -48,7 +48,7 @@ ctx.browser.open({ url: 'https://example.com', near: cardId })
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`src/contract.ts` 是对外契约：种类、调用方会遇到的数据类型，以及 `ctx.browser` 和它的 `Context` 声明。`src/client/sessions.ts` 是模型。每个页签有一个会话，比页签的界面活得久：它把页签的导航记录保存在画布状态里，响应命令，发布页签的快照。`src/client/service.ts` 在会话之上实现 `ctx.browser`。`src/client/kernel/` 是从 DSH 的 `ui-sidebar-browser` 搬来的浏览器内核：地址规则、历史、网页和桌面两种载体。`src/client/view/` 是页签正文，它订阅会话，发出的也是同一批命令。
+`src/contract.ts` 是对外契约，发布成 `./client/contract`，因为 `ctx.browser` 只存在于浏览器里：种类、调用方会遇到的数据类型，以及 `ctx.browser` 和它的 `Context` 声明。`src/client/sessions.ts` 是模型。每个页签有一个会话，比页签的界面活得久：它把页签的导航记录保存在画布状态里，响应命令，发布页签的快照。`src/client/service.ts` 在会话之上实现 `ctx.browser`。`src/client/kernel/` 是从 DSH 的 `ui-sidebar-browser` 搬来的浏览器内核：地址规则、历史、网页和桌面两种载体。`src/client/view/` 是页签正文，它订阅会话，发出的也是同一批命令。
 
 页面只在有界面显示它的时候存在。页面挂上来时，会把这期间对页签提出的要求执行掉：一是还没有被加载回答的请求，带网址 `open` 出来的页签靠它立刻加载；二是这个窗口在这次运行里给页签显示过的网址。从磁盘读回的记录则只提供「恢复页面」，不会自己加载，和 DSH 的浏览器一样。
 

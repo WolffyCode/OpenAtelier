@@ -26,7 +26,7 @@ Choose **Browser** in a new card or tab for a blank browser, then type an addres
 Another plugin uses the browser through its service. Declare it with `inject: ['browser']` and take the types from the contract:
 
 ```ts
-import type {} from '@openatelier/component-browser/contract'
+import type {} from '@openatelier/component-browser/client/contract'
 
 ctx.browser.open({ url: 'https://example.com', near: cardId })
 ```
@@ -46,7 +46,7 @@ A command sent to a tab whose page is not shown at the time is not lost: the tab
 
 ## Understand the implementation
 
-`src/contract.ts` is the public contract: the kind, the value types a caller meets, and `ctx.browser` with its `Context` declaration. `src/client/sessions.ts` is the model. One session belongs to each tab and lives longer than the tab's body: it keeps the tab's navigation record in the canvas state, answers the commands and publishes the tab's snapshot. `src/client/service.ts` makes `ctx.browser` on top of the sessions. `src/client/kernel/` is the browser kernel carried over from DSH's `ui-sidebar-browser`: the address rule, the history, and the iframe and desktop carriers. `src/client/view/` is the tab body, which subscribes to the session and sends it the same commands.
+`src/contract.ts` is the public contract, published as `./client/contract` because `ctx.browser` lives in the browser only: the kind, the value types a caller meets, and `ctx.browser` with its `Context` declaration. `src/client/sessions.ts` is the model. One session belongs to each tab and lives longer than the tab's body: it keeps the tab's navigation record in the canvas state, answers the commands and publishes the tab's snapshot. `src/client/service.ts` makes `ctx.browser` on top of the sessions. `src/client/kernel/` is the browser kernel carried over from DSH's `ui-sidebar-browser`: the address rule, the history, and the iframe and desktop carriers. `src/client/view/` is the tab body, which subscribes to the session and sends it the same commands.
 
 A page lives only while a body shows it. When a page attaches it carries out what was asked of the tab meanwhile: a request no load answered yet, which is how a tab opened at an address loads it at once, or the address this window showed earlier in the run. A record read back from disk offers **Restore page** instead and loads nothing by itself, as DSH's browser did.
 

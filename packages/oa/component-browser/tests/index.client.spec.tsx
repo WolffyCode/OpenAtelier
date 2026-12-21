@@ -160,6 +160,13 @@ function registeredType(plugin: Plugged): CanvasComponentType<BrowserKind> {
   return type
 }
 
+/** How a grid tab turns into a browser tab: the kind is offered in a grid only through it. */
+function startOf(type: CanvasComponentType<BrowserKind>): NonNullable<CanvasComponentType<BrowserKind>['start']> {
+  const start = type.start
+  if (start === undefined) throw new Error('the kind does not start a tab, so a grid cannot offer it')
+  return start
+}
+
 /** Whether what the body registration injects carries the sessions. */
 function hasSessions(value: unknown): value is { sessions: BrowserSessions } {
   return typeof value === 'object' && value !== null && 'sessions' in value
@@ -251,7 +258,7 @@ describe('the browser plugin', () => {
       minSize: { w: 320, h: 220 },
     })
     expect(type.label()).toBe(zh.kind)
-    const started = type.start(createContext(CARD_ONE))
+    const started = startOf(type)(createContext(CARD_ONE))
     expect(started).toEqual({ entries: [], index: -1, request: undefined, navigation: { status: 'empty' } })
     expect(type.state.safeParse(started).success).toBe(true)
     expect(type.state.safeParse({ entries: 'not a record' }).success).toBe(false)
@@ -259,7 +266,7 @@ describe('the browser plugin', () => {
 
   it('has the grid open the same blank tab as open() with no address', async () => {
     const plugin = applyPlugin()
-    const fromGrid = registeredType(plugin).start(createContext(CARD_ONE))
+    const fromGrid = startOf(registeredType(plugin))(createContext(CARD_ONE))
 
     const tabId = await openedTab(plugin.service)
     expect(plugin.canvas.createCard).toHaveBeenCalledExactlyOnceWith({
@@ -274,14 +281,17 @@ describe('the browser plugin', () => {
     const plugin = applyPlugin()
     const titleOf = registeredType(plugin).title
     if (titleOf === undefined) throw new Error('the kind names no tab')
-    const blankTab = plugin.canvas.put(new BrowserNavigation().snapshot)
-    const kept = plugin.canvas.put(browserAddressCheckpoint({ kind: 'https', url: ADDRESS_ONE, title: 'Saved page' }, 1))
-    const ref = (tabId: ComponentId): ComponentRef<BrowserKind> => ({ id: tabId, cardId: plugin.canvas.cardOf(tabId), hostId: undefined })
+    const blankRecord = new BrowserNavigation().snapshot
+    const keptRecord = browserAddressCheckpoint({ kind: 'https', url: ADDRESS_ONE, title: 'Saved page' }, 1)
+    const blankTab = plugin.canvas.put(blankRecord)
+    const keptTab = plugin.canvas.put(keptRecord)
+    const ref = (tabId: ComponentId, state: BrowserTabState): ComponentRef<BrowserKind> =>
+      ({ id: tabId, cardId: plugin.canvas.cardOf(tabId), hostId: undefined, state })
 
-    expect(titleOf(ref(blankTab)).getSnapshot()).toBe('')
-    expect(titleOf(ref(kept)).getSnapshot()).toBe('Saved page')
+    expect(titleOf(ref(blankTab, blankRecord)).getSnapshot()).toBe('')
+    expect(titleOf(ref(keptTab, keptRecord)).getSnapshot()).toBe('Saved page')
 
-    const live = titleOf(ref(blankTab))
+    const live = titleOf(ref(blankTab, blankRecord))
     const listener = vi.fn()
     const stop = live.subscribe(listener)
     expect(plugin.service.navigate(blankTab, ADDRESS_ONE)).toEqual({ status: 'done' })
