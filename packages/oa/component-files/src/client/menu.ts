@@ -3,14 +3,17 @@
  * the first row and the empty part below the rows stand for. The tab's own menu takes the directory's items too.
  * @module
  */
+import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { FileBrowserEntry } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
+import { FIND_IN_TAB_COMMAND } from '@openatelier/search/client/contract'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import type { FileIconThemeName } from '@openatelier/ui-brand/client/file-icons'
 import type { FilesView } from '../contract.ts'
+import { FILES_COMMANDS } from './commands.ts'
 import type { FilesLocaleKey } from './locales.ts'
 
 /** The target family of the tree's menus. */
@@ -56,10 +59,16 @@ export interface MenuTree {
   copied(words: string): void
 }
 
+/** The command that does what a copying row does. */
+const COPY_COMMANDS: Readonly<Partial<Record<string, ShortcutCommandId>>> = {
+  'copy-path': FILES_COMMANDS.copyPath, 'copy-relative-path': FILES_COMMANDS.copyRelativePath,
+}
+
 /** A row that puts text on the clipboard and says so. */
 function copyRow(id: string, label: string, text: string, words: string, tree: MenuTree, t: FilesTranslate): MenuAction {
+  const commandId = COPY_COMMANDS[id]
   return {
-    id, label, icon: namedMenuIcon('general/copy'), failureLabel: t('menu.copyFailed'),
+    id, label, ...commandId === undefined ? {} : { commandId }, icon: namedMenuIcon('general/copy'), failureLabel: t('menu.copyFailed'),
     run: async () => {
       if (!await writeClipboard(text)) throw /* plain-error: The menu shows its row's own failure text for whatever is thrown. */ new Error(t('menu.copyFailed'))
       tree.copied(words)
@@ -94,7 +103,10 @@ function placeRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: File
 }
 
 function revealRow(path: string, tree: MenuTree, t: FilesTranslate): MenuAction {
-  return { id: 'reveal', label: t('menu.reveal'), icon: namedMenuIcon('nodes/folder'), failureLabel: t('menu.revealFailed'), run: () => tree.reveal(path) }
+  return {
+    id: 'reveal', label: t('menu.reveal'), icon: namedMenuIcon('nodes/folder'), commandId: FILES_COMMANDS.reveal,
+    failureLabel: t('menu.revealFailed'), run: () => tree.reveal(path),
+  }
 }
 
 /** The rows that open what is selected, when it is files alone. */
@@ -137,28 +149,27 @@ function sortRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
 function iconRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
   if (tree.iconThemes.length < 2) return []
   return [{
-    id: 'icons', label: t('menu.icons'), separatorBefore: true,
+    id: 'icons', label: t('menu.icons'),
     children: tree.iconThemes.map(({ id, label, isInForce }): MenuAction => ({
       id: `icons-${id}`, label, checked: isInForce, run: () => { tree.chooseIcons(id) },
     })),
   }]
 }
 
-/** 「显示选项 ▸」, for the directory's menu and the tab's. */
-function viewRow(tree: MenuTree, t: FilesTranslate): MenuAction {
+/** How the directory is shown, for its menu and the tab's: side by side, as the menus open one level deep. */
+function viewRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
   const { view, isShowingHidden } = tree
-  return {
-    id: 'view', label: t('menu.view'), icon: namedMenuIcon('general/show'),
-    children: [
-      { id: 'sort', label: t('menu.sort'), children: sortRows(tree, t) },
-      {
-        id: 'hidden', label: t('menu.showHidden'), checked: isShowingHidden, separatorBefore: true,
-        run: () => { tree.showHidden(!isShowingHidden) },
-      },
-      { id: 'compact', label: t('menu.compact'), checked: view.isCompact, run: () => { tree.setView({ isCompact: !view.isCompact }) } },
-      ...iconRows(tree, t),
-    ],
-  }
+  return [
+    { id: 'sort', label: t('menu.sort'), children: sortRows(tree, t), separatorBefore: true },
+    ...iconRows(tree, t),
+    {
+      id: 'view', label: t('menu.view'), icon: namedMenuIcon('general/show'),
+      children: [
+        { id: 'hidden', label: t('menu.showHidden'), checked: isShowingHidden, run: () => { tree.showHidden(!isShowingHidden) } },
+        { id: 'compact', label: t('menu.compact'), checked: view.isCompact, run: () => { tree.setView({ isCompact: !view.isCompact }) } },
+      ],
+    },
+  ]
 }
 
 /**
@@ -169,10 +180,10 @@ function viewRow(tree: MenuTree, t: FilesTranslate): MenuAction {
  */
 export function treeRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
   return [
-    { id: 'find', label: t('menu.find'), icon: namedMenuIcon('general/search'), run: () => { tree.find() } },
+    { id: 'find', label: t('menu.find'), icon: namedMenuIcon('general/search'), commandId: FIND_IN_TAB_COMMAND, run: () => { tree.find() } },
     { id: 'collapse-all', label: t('menu.collapseAll'), icon: namedMenuIcon('general/collapseAll'), run: () => { tree.collapseAll() } },
     { id: 'refresh', label: t('menu.refresh'), icon: namedMenuIcon('general/refresh'), run: () => { tree.refresh() } },
-    viewRow(tree, t),
+    ...viewRows(tree, t),
   ]
 }
 
@@ -190,6 +201,18 @@ export function filesMenu(entries: readonly FileBrowserEntry[], tree: MenuTree, 
     ...treeRows(tree, t),
     { ...copyRow('copy-path', t('menu.copyPath'), directory, t('said.copied', { what: directory }), tree, t), separatorBefore: true },
     revealRow(directory, tree, t),
-    { id: 'change', label: t('menu.change'), separatorBefore: true, run: () => { tree.chooseFolder() } },
+    { id: 'change', label: t('menu.change'), separatorBefore: true, commandId: FILES_COMMANDS.chooseFolder, run: () => { tree.chooseFolder() } },
   ]
+}
+
+/**
+ * The rows a tab's keys run: those for what is selected, and for the directory what no selection has a row of its own for.
+ * @param entries - the selected entries.
+ * @param tree - the tab.
+ * @param t - the dictionary.
+ * @returns the rows, the selection's first.
+ */
+export function commandRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: FilesTranslate): readonly MenuAction[] {
+  const ofDirectory = filesMenu([], tree, t)
+  return entries.length === 0 ? ofDirectory : [...filesMenu(entries, tree, t), ...ofDirectory]
 }

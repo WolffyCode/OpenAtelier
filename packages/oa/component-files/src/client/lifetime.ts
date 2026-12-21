@@ -13,6 +13,8 @@ export class TreeLifetime implements TabSession {
   readonly signal: AbortSignal = this.controller.signal
   /** The tree's controls while it is drawn. */
   controls: FileBrowserControls | undefined
+  /** Where a question about the tree grows from, in window pixels, while the tab is drawn. */
+  anchor: (() => DOMRect) | undefined
   /** Opens the folder picker while the tab is drawn. */
   chooseFolder: (() => void) | undefined
 

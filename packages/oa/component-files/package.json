@@ -30,10 +30,12 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-shortcuts",
         "@deepseek-ai/dsh-client-ui-context-menu",
         "@deepseek-ai/dsh-client-ui-sidebar-files",
         "@deepseek-ai/dsh-host-directory-picker-auto",
-        "@openatelier/canvas"
+        "@openatelier/canvas",
+        "@openatelier/shell"
       ]
     }
   },
@@ -49,6 +51,8 @@
     "@deepseek-ai/dsh-brand": "workspace:*",
     "@deepseek-ai/dsh-client-locale": "workspace:*",
     "@deepseek-ai/dsh-api-remotes": "workspace:*",
+    "@deepseek-ai/dsh-api-workspace-files": "workspace:*",
+    "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
     "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",
     "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
     "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
@@ -58,6 +62,7 @@
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
     "@openatelier/canvas": "workspace:~",
     "@openatelier/component-editor": "workspace:~",
+    "@openatelier/shell": "workspace:~",
     "@openatelier/search": "workspace:~",
     "@openatelier/ui-brand": "workspace:~",
     "@testing-library/react": "^16.3.3",

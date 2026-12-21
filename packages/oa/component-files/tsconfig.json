@@ -21,6 +21,15 @@
       "path": "../../api/remotes/tsconfig.client.json"
     },
     {
+      "path": "../../client/shortcuts/tsconfig.client.json"
+    },
+    {
+      "path": "../../api/workspace-files/tsconfig.client.json"
+    },
+    {
+      "path": "../shell"
+    },
+    {
       "path": "../../client/ui-context-menu"
     },
     {

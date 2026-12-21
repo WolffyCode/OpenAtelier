@@ -3,6 +3,7 @@
  * through its controls, and writes what the user chose back to the record.
  * @module
  */
+import type { FileBrowserEntry } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
 import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
@@ -21,7 +22,12 @@ export interface TreePorts {
   readonly icons: () => FileIconsService | undefined
   readonly reveal: (path: string) => Promise<void>
   readonly say: (words: string) => void
+  /** Ask whether so many files should open. */
+  readonly mayOpenMany: (count: number, tabId: ComponentId) => Promise<boolean>
 }
+
+/** Opening more files than this at once asks first (目录树规格 3.3). */
+const OPENS_UNASKED = 10
 
 /** How a file is opened from the tree. */
 export type FileOpening = 'open' | 'keep' | 'beside'
@@ -65,13 +71,16 @@ export class FileTrees {
   }
 
   /**
-   * Open files, one after another so that they come in the order they are listed.
+   * Open files, one after another so that they come in the order they are listed. Many of them open once the user has
+   * said so, and none when not.
+   * @param tabId - the tab they are opened from.
    * @param paths - the files.
    * @param how - where the keyboard goes, and whether the files get a card of their own.
    */
-  async open(paths: readonly string[], how: FileOpening): Promise<void> {
+  async open(tabId: ComponentId, paths: readonly string[], how: FileOpening): Promise<void> {
     const editor = this.ports.editor()
     if (editor === undefined) return
+    if (paths.length > OPENS_UNASKED && !await this.ports.mayOpenMany(paths.length, tabId)) return
     const [first, ...others] = paths
     if (first === undefined) return
     const opened = await editor.open({ path: first, ...how === 'beside' ? { inNewCard: true } : {} })
@@ -108,10 +117,19 @@ export class FileTrees {
       chooseFolder: () => { lifetime?.chooseFolder?.() },
       open: this.ports.editor() === undefined
         ? undefined
-        : (paths, isInNewCard) => { this.open(paths, isInNewCard ? 'beside' : 'open').catch(reportFailedOpening) },
+        : (paths, isInNewCard) => { this.open(tabId, paths, isInNewCard ? 'beside' : 'open').catch(reportFailedOpening) },
       reveal: this.ports.reveal,
       copied: this.ports.say,
     }
+  }
+
+  /**
+   * What the commands of a tab are for.
+   * @param tabId - the tab.
+   * @returns the selected entries; none stands for the directory.
+   */
+  selectedIn(tabId: ComponentId): readonly FileBrowserEntry[] {
+    return this.ports.trees.get(tabId)?.controls?.selected() ?? []
   }
 
   /**

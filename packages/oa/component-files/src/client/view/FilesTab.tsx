@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type {
   FileBrowserControls, FileBrowserEntry, FileBrowserPlace,
 } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
+import { VERSION_CONTROL_NAMES } from '@deepseek-ai/dsh-api-workspace-files/never-listed'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { HostObservable, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-host-directory-picker-auto/client'
@@ -58,6 +59,16 @@ function useOrder({ sortBy, isReversed, foldersFirst, letterCase }: FilesView) {
   )
 }
 
+/** What is no file of anybody's: version control's own directories, and what the operating system writes into every one. */
+const LEFT_OUT: ReadonlySet<string> = new Set([...VERSION_CONTROL_NAMES, '.DS_Store', 'Thumbs.db'])
+
+/** The row the keyboard is on; the tab's first row while it is elsewhere. */
+function questionAnchor(root: HTMLElement | null): DOMRect {
+  const active = document.activeElement
+  const row = root?.contains(active) === true ? active : root?.firstElementChild
+  return row?.getBoundingClientRect() ?? new DOMRect()
+}
+
 /** Record where the tree is once it rests, and at the latest when it is no longer drawn. */
 function useKeptPlace(keep: (place: FileBrowserPlace) => void): (place: FileBrowserPlace) => void {
   const waiting = useRef<{ readonly place: FileBrowserPlace; readonly timer: number } | undefined>(undefined)
@@ -98,11 +109,11 @@ export function FilesTab({
 
   const openFile = useCallback((path: string, how: FileOpening = 'open'): void => {
     const button = document.activeElement
-    tabs.open([path], how).then(() => {
+    tabs.open(tabId, [path], how).then(() => {
       // The canvas took the keyboard to the file; the tree takes it back.
       if (how === 'keep' && button instanceof HTMLElement && button.isConnected) button.focus({ preventScroll: true })
     }).catch(reportFailedOpening)
-  }, [tabs])
+  }, [tabs, tabId])
   const pick = useCallback(() => {
     setNotice(undefined)
     setPicking(true)
@@ -128,7 +139,11 @@ export function FilesTab({
   useEffect(() => {
     if (lifetime === undefined) return undefined
     lifetime.chooseFolder = pick
-    return () => { lifetime.chooseFolder = undefined }
+    lifetime.anchor = () => questionAnchor(root.current)
+    return () => {
+      lifetime.chooseFolder = undefined
+      lifetime.anchor = undefined
+    }
   }, [lifetime, pick])
   useEffect(() => search?.registerFind(tabId, () => { tabs.find(tabId) }), [search, tabs, tabId])
   useEffect(() => root.current === null ? undefined : followScrolling(root.current), [])
@@ -158,7 +173,7 @@ export function FilesTab({
   const drawTree = (shown: string): ReactNode => (
     <div className={css.tree} {...directoryMenu} tabIndex={undefined}>
       {renderFactorySlot('files.browser', {
-        id: tabId, signal: lifetime.signal, directory: shown, current, header, order, isCompact: view.isCompact,
+        id: tabId, signal: lifetime.signal, directory: shown, current, header, order, isCompact: view.isCompact, leftOut: LEFT_OUT,
         startAt: { expanded: state.expanded ?? [], scrollTop: state.scrollTop ?? 0 }, onPlace, menuTarget,
         onOpen: editor === undefined ? undefined : openFile,
       }, { fallback: <>{header()}<p className={css.hint} role="alert">{t('unavailable')}</p></> })}

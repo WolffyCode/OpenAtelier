@@ -6,6 +6,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/canvas/client/canvases-contract'
@@ -13,14 +14,16 @@ import type { CanvasComponentType, CanvasTabMenuItem } from '@openatelier/canvas
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
+import type {} from '@openatelier/shell/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../contract.ts'
+import { filesCommands } from './commands.ts'
 import { dictionaries } from './locales.ts'
 import { TreeLifetime } from './lifetime.ts'
-import { FILES_MENU_TARGET, filesMenu, treeRows } from './menu.ts'
+import { commandRows, FILES_MENU_TARGET, filesMenu, treeRows } from './menu.ts'
 import { createFilesService, stateBeside } from './service.ts'
 import { filesStateSchema } from './state.ts'
 import { FileTrees } from './trees.ts'
@@ -40,7 +43,7 @@ declare module '@openatelier/canvas/client/contract' {
 }
 
 /** Services required to show directories and to offer them as `ctx.files`. */
-export const inject = ['canvas', 'canvases', 'slots', 'locale', 'contextMenus', 'remote', 'remote.desktopFiles']
+export const inject = ['canvas', 'canvases', 'slots', 'locale', 'contextMenus', 'shortcuts', 'confirm', 'remote', 'remote.desktopFiles']
 
 /** The tree's rows as the canvas takes them for the tab's menu. */
 function tabMenuItems(rows: readonly MenuAction[]): readonly CanvasTabMenuItem[] {
@@ -49,6 +52,7 @@ function tabMenuItems(rows: readonly MenuAction[]): readonly CanvasTabMenuItem[]
     label: row.label,
     ...row.icon?.value === undefined ? {} : { icon: row.icon.value as IconName },
     ...row.separatorBefore === true ? { separatorBefore: true } : {},
+    ...row.commandId === undefined ? {} : { commandId: row.commandId },
     ...row.checked === undefined ? {} : { checked: row.checked },
     ...row.children === undefined ? {} : { children: tabMenuItems(row.children) },
     run: () => row.run?.(),
@@ -99,6 +103,14 @@ export function apply(ctx: Context): void {
       if (!result.ok) throw result.error
     },
     say: (words) => { ctx.contextMenus.notify(words, true) },
+    mayOpenMany: (count, tabId) => ctx.confirm.ask({
+      title: t('many.title', { count: String(count) }),
+      body: t('many.body'),
+      confirmLabel: t('many.confirm'),
+      danger: false,
+      anchor: trees.get(tabId)?.anchor?.() ?? new DOMRect(),
+      align: 'start',
+    }),
   })
   const files = createFilesService(ctx.canvas)
   ctx.effect(() => ctx.reflect.provide(FILES_SERVICE, files), 'component-files: service')
@@ -109,6 +121,16 @@ export function apply(ctx: Context): void {
       return tree === undefined ? [] : filesMenu(entries, tree, t)
     },
   }), 'component-files: menus')
+  const commands = filesCommands({
+    t,
+    rows: () => {
+      const tabId = ctx.canvas.focused.getSnapshot()?.componentId
+      const tree = tabId === undefined ? undefined : tabs.menuTree(tabId)
+      return tree === undefined || tabId === undefined ? undefined : commandRows(tabs.selectedIn(tabId), tree, t)
+    },
+    failed: (words) => { ctx.contextMenus.notify(words, false) },
+  })
+  for (const command of commands) ctx.effect(() => ctx.shortcuts.register(command), `component-files: ${command.id}`)
   const type: CanvasComponentType<FilesKind> = {
     kind: FILES_KIND, implementation: FILES_IMPLEMENTATION, label: () => t('kind'), glyph: 'g-folder', color: 'apricot-light',
     order: GRID_ORDER, defaultSize: DEFAULT_SIZE, minSize: MIN_SIZE,

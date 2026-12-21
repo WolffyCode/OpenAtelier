@@ -67,6 +67,13 @@ async function installClock(page: Page): Promise<void> {
         gaps.sort((a, b) => a - b)
         return { p50: gaps[Math.floor(gaps.length / 2)], p95: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), height: body.scrollHeight }
       },
+      async scrollToRow(index) {
+        const body = document.querySelector('[data-files-body]')
+        const row = body.querySelector('[data-files-path]')
+        body.scrollTop = Math.max(0, index - 2) * row.offsetHeight
+        await this.frame()
+        await this.frame()
+      },
       heap: () => Math.round(performance.memory.usedJSHeapSize / 1048576),
       drawn: () => document.querySelectorAll('[data-files-path]').length,
     }`)
@@ -124,7 +131,11 @@ it.skipIf(REPORT === undefined)('measures the tree over real folders', { timeout
   await rowOf(card, blocks[0] ?? '').waitFor({ timeout: ANSWER_TIMEOUT })
   // From the last to the first, so that each folder pressed is still on the screen.
   const opened: Step[] = []
-  for (const folder of blocks.toReversed()) opened.push(await press(folder, join(folder, 'file-00000.ts'), true))
+  for (const [index, folder] of [...blocks.entries()].toReversed()) {
+    // Only the rows in sight are in the document, so the folder and what comes below it are brought there first.
+    await page.evaluate(`window.__speed.scrollToRow(${String(index)})`)
+    opened.push(await press(folder, join(folder, 'file-00000.ts'), true))
+  }
   lines.push(told('the 50th of 50 folders of 1,000', opened.at(-1) as Step))
   await page.evaluate('document.querySelector("[data-files-body]").scrollTop = 0')
   const scrolled = await page.evaluate<Record<string, number>>(`window.__speed.scroll(${SCROLL_FRAMES}, ${SCROLL_STEP})`)

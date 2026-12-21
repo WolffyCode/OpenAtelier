@@ -1,0 +1,67 @@
+/**
+ * The keys of a file tree tab (目录树规格 3.2), taken while it is the focused tab: what they do is what the rows of its
+ * menus do, for the selected entries, or for the directory while none is. ⌘F is the search plugin's, which asks the
+ * tab. The keys that move in the tree and open from it are the tree's own.
+ * @module
+ */
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ShortcutCommand, ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import { altPrimaryKey, primaryKey } from '@openatelier/shell/client/command-keys'
+import type { FilesTranslate } from './menu.ts'
+
+/** The commands of a file tree tab. */
+export const FILES_COMMANDS = {
+  copyPath: brandString<ShortcutCommandId>('openatelier.files.copyPath'),
+  copyRelativePath: brandString<ShortcutCommandId>('openatelier.files.copyRelativePath'),
+  reveal: brandString<ShortcutCommandId>('openatelier.files.reveal'),
+  chooseFolder: brandString<ShortcutCommandId>('openatelier.files.chooseFolder'),
+}
+
+/** What the commands ask of the application. */
+export interface CommandPorts {
+  /** The rows of the menu that stands for what is selected in the focused tree; undefined while no tree is focused. */
+  readonly rows: () => readonly MenuAction[] | undefined
+  /** Say why a row that was run did nothing. */
+  readonly failed: (words: string) => void
+  readonly t: FilesTranslate
+}
+
+/** A command that runs the row of the same command. */
+function rowCommand(
+  id: ShortcutCommandId, label: () => string, aliases: readonly string[], defaults: ShortcutCommand['defaults'], ports: CommandPorts,
+): ShortcutCommand {
+  return {
+    id, label, aliases, defaults, regions: ['page', 'editable', 'terminal'], modals: [],
+    resolve: () => {
+      const rows = ports.rows()
+      if (rows === undefined) return { status: 'pass' }
+      const row = rows.find(each => each.commandId === id)
+      if (row === undefined) return { status: 'blocked', reason: ports.t('menu.nothingPicked') }
+      return {
+        status: 'handled',
+        run: () => {
+          Promise.resolve(row.run?.()).catch((error: unknown) => {
+            console.warn('files: a command failed', id, error)
+            ports.failed(row.failureLabel ?? row.label)
+          })
+        },
+      }
+    },
+  }
+}
+
+/**
+ * Make the commands.
+ * @param ports - what they ask of the application.
+ * @returns the commands, to be registered with the shortcuts.
+ */
+export function filesCommands(ports: CommandPorts): readonly ShortcutCommand[] {
+  const { t } = ports
+  return [
+    rowCommand(FILES_COMMANDS.copyPath, () => t('menu.copyPath'), ['copy path'], altPrimaryKey('KeyC'), ports),
+    rowCommand(FILES_COMMANDS.copyRelativePath, () => t('menu.copyRelativePath'), ['copy relative path'], altPrimaryKey('KeyC', true), ports),
+    rowCommand(FILES_COMMANDS.reveal, () => t('menu.reveal'), ['reveal in finder'], altPrimaryKey('KeyR'), ports),
+    rowCommand(FILES_COMMANDS.chooseFolder, () => t('menu.change'), ['choose folder'], primaryKey('KeyO'), ports),
+  ]
+}
