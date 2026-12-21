@@ -226,6 +226,7 @@ it('asks before starting in a directory that runs things of its own', async () =
   await card.getByText('Trust this directory?').waitFor()
   const body = card.locator('[data-approval-scroll]')
   expect(await body.innerText()).toContain('hook PreToolUse: ./check.sh')
+  await expect.poll(() => shownWhole(card.locator('[data-approval-command]'))).toBe(true)
   await shoot(page, '12-trust')
   await card.getByRole('button', { name: 'Reject' }).click()
   await card.getByText('The directory was not trusted, so the conversation did not start').waitFor()

@@ -10,10 +10,10 @@ import { explained, type Translate } from '../errors.ts'
 
 const KINDS: Readonly<Record<DirectoryTrust['runs'][number]['kind'], string>> = { hook: 'hook', 'mcp-server': 'MCP' }
 
-/** What trusting means for this directory, one fact a line. */
+/** What trusting means for this directory, one fact a line, what is unknown first. */
 function consequences({ runs, unreadable }: DirectoryTrust, agent: string, translate: Translate): string {
   const lines = [translate(runs.length > 0 ? 'trust.runsListed' : 'trust.runsOwn', { agent }), translate('trust.scope')]
-  if (unreadable.length > 0) lines.push(translate('trust.unreadable', { files: unreadable.join(', ') }))
+  if (unreadable.length > 0) lines.unshift(translate('trust.unreadable', { files: unreadable.join(', ') }))
   return lines.join('\n')
 }
 
