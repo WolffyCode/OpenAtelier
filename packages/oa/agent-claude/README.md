@@ -45,7 +45,7 @@ Prompts and cache keys stay unchanged.
 
 - The account status comes from the JSON `loggedIn` field of `claude auth status`, which Paseo appends to its diagnostic. Any other output reads as unknown. The tests use synthetic output and never run a real account command.
 - Through an Anthropic-compatible relay with its token in the provider settings, `claude auth status` reports signed in, so the catalog shows the account as signed in. 〔Inference〕 This follows from Claude Code having its own configuration directory there. Recheck the login probe with a real Claude account.
-- A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, or a shell command that runs in the background, outside the sandbox or with other text than shown. Paseo 0.22.2 drops these fields from the detail, so approving would allow more than the user saw.
+- A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, a shell command that runs in the background, outside the sandbox or with other text than shown, or a search with a setting not shown. A flag counts as set unless it is a plain `false`. Paseo 0.22.2 drops these fields from the detail, so approving would allow more than the user saw.
 - The list of what a directory runs leaves out what a plugin starts besides hooks and MCP servers, such as language servers, and hooks inside skills and agents.
 
 ### Dev Note

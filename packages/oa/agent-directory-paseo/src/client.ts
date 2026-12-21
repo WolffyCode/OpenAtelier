@@ -1,6 +1,6 @@
 /** The part of the official daemon client this provider calls, narrowed so tests can stand in without the SDK. */
 import type { createHostClient } from '@getpaseo/client/node'
-import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
+import type { AgentPermissionResponse, JsonValue } from '@getpaseo/protocol/agent-types'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 
 type Official = ReturnType<typeof createHostClient>
@@ -111,5 +111,5 @@ export interface PaseoClient {
   archiveAgent(agentId: string): Promise<unknown>
   unarchiveAgent(agentId: string): Promise<void>
   clearAgentAttention(agentId: string): Promise<void>
-  setAgentMetadata(agentId: string, patch: Record<string, true>): Promise<unknown>
+  setAgentMetadata(agentId: string, patch: Record<string, JsonValue>): Promise<unknown>
 }

@@ -341,6 +341,7 @@ export interface CreateInput {
   readonly operationId: OperationId
   readonly hostId: HostId
   readonly agentId: AgentId
+  /** The Session starts in its real path, which `SessionEntry.cwd` then says. */
   readonly cwd: string
   readonly supplierId?: SupplierId
   readonly modelId?: string
@@ -421,7 +422,11 @@ export type Detail =
   /** `cwd` is where the command runs, only as the agent itself says it. */
   | { kind: 'exec'; command: string; cwd?: string }
   | { kind: 'read'; path: string; fromLine?: number; lineCount?: number }
-  | { kind: 'search'; where: 'files' | 'contents' | 'web'; query: string }
+  /**
+   * `path` is where a search looks, absent when the agent leaves it to the Session's directory or the history does not
+   * keep it. `glob` and `fileType` limit it to some of the files there.
+   */
+  | { kind: 'search'; where: 'files' | 'contents' | 'web'; query: string; path?: string; glob?: string; fileType?: string }
   | { kind: 'fetch'; url: string; prompt?: string }
   | { kind: 'task'; agentName: string; description: string }
   | { kind: 'files'; changes: readonly FileChange[] }
@@ -628,10 +633,7 @@ export interface EarlierPage { readonly rows: readonly Row[]; readonly hasEarlie
 /** Text to find in the messages of the whole history. `from` is the `next` of the answer before. */
 export interface SearchInput { readonly query: string; readonly from?: number }
 
-/**
- * Messages that contain the text, whether or not they are in the window. Each is the last message of its role whose
- * `Row.order` is not above `order`.
- */
+/** Messages that contain the text, whether or not they are in the window, each by the `Row.order` of its row. */
 export interface SearchPage {
   readonly matches: readonly { readonly order: number; readonly role: 'user' | 'agent' }[]
   /** Absent when the search is complete. */

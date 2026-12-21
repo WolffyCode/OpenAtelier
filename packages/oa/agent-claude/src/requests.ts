@@ -1,7 +1,7 @@
 /** Claude Code's requests, where its own tool input says more than the daemon's detail, and its answers. */
 import type { Choice, Question } from '@openatelier/agent-contracts/public'
-import type { PermissionRequest, QuestionAnswer } from '@openatelier/agent-directory-paseo'
-import { fieldsOf, listOf } from './fields.ts'
+import type { PermissionRequest, QuestionAnswer, SearchScope } from '@openatelier/agent-directory-paseo'
+import { type Fields, fieldsOf, listOf } from './fields.ts'
 
 /** Fields of the tool input that widen what a call does beyond what Paseo's tool detail shows: 0.22.2 keeps none of
  * them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only the
@@ -15,14 +15,47 @@ const wideningFields: readonly (readonly [field: string, reason: string])[] = [
 ]
 const mcpPrefix = 'mcp__'
 
+/** Where each search tool names its scope. The daemon's detail keeps only the text looked for. */
+const scopeFields: Readonly<Record<string, Readonly<Record<string, keyof SearchScope>>>> = {
+  Grep: { path: 'path', glob: 'glob', type: 'fileType' },
+  Glob: { path: 'path' },
+}
+/** Fields that only change how much of what was found comes back, or leave some of it out. */
+const resultFields = new Set([
+  'pattern', 'query', 'output_mode', '-A', '-B', '-C', '-i', '-n', '-o', 'context', 'head_limit', 'offset', 'multiline', 'max_results',
+  'allowed_domains', 'blocked_domains',
+])
+
+/** @param name Tool that searches.
+ * @param fields Its input.
+ * @returns Whether the user sees all that decides where it looks.
+ */
+function isSearchShown(name: string, fields: Fields): boolean {
+  const scope = scopeFields[name] ?? {}
+  return Object.entries(fields).every(([field, value]) => resultFields.has(field) || (field in scope && typeof value === 'string'))
+}
+
+/** @param request Daemon request.
+ * @returns Where a search looks, or undefined when it names no place or is no search.
+ */
+export function searchScopeIn({ name, input }: PermissionRequest): SearchScope | undefined {
+  const fields = fieldsOf(input)
+  const named = Object.entries(scopeFields[name] ?? {}).filter(([field]) => textOf(fields[field]) !== undefined)
+  return named.length === 0 ? undefined : Object.fromEntries(named.map(([field, part]) => [part, fields[field]]))
+}
+
 /** @param request Daemon request.
  * @returns Why the user does not see all of the call.
  */
 export function unshownIn({ name, mcp, input, detail }: PermissionRequest): string | undefined {
   const fields = fieldsOf(input)
-  const widening = wideningFields.find(([field]) => fields[field] === true)
+  // Only a plain false is taken as off: Claude Code may read another value, such as the text `true`, as on.
+  const widening = wideningFields.find(([field]) => field in fields && fields[field] !== false)
   if (widening) {
     return widening[1]
+  }
+  if (detail?.type === 'search' && !isSearchShown(name, fields)) {
+    return 'The search has settings that are not shown'
   }
   if (detail?.type === 'shell' && typeof fields.command === 'string' && fields.command.trim() !== detail.command.trim()) {
     return 'The command shown is not the one that would run'

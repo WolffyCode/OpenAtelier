@@ -79,8 +79,10 @@ export class Operations implements ActivitySource {
     }
   }
 
-  async create(input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal }>): Promise<SessionRef> {
-    const { operationId, agentId, cwd } = input
+  async create(
+    input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal; cwd: string }>,
+  ): Promise<SessionRef> {
+    const { operationId, agentId } = input
     const { operationId: _operationId, hostId: _hostId, ...choices } = input
     const hash = digest([choices])
     return this.creates.once(operationId, hash, async () => {
@@ -93,9 +95,9 @@ export class Operations implements ActivitySource {
         }
         return this.complete(input)
       }
-      const { provider, signal } = await select()
+      const { provider, signal, cwd } = await select()
       const proposedId = brandString<OaSessionId>(randomUUID())
-      const reservation: Reservation = { input, proposedId, resources: { plugins: [], mcpServers: [], instructions: '' } }
+      const reservation: Reservation = { input: { ...input, cwd }, proposedId, resources: { plugins: [], mcpServers: [], instructions: '' } }
       await this.persist(provider.key, 'create', (state) => {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',

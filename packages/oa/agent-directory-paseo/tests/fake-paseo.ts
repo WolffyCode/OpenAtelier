@@ -6,7 +6,7 @@ import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentId, Question } from '@openatelier/agent-contracts/public'
 import type { PaseoAccount } from '../src/account.ts'
-import { type PaseoAgent, providerKey } from '../src/agent.ts'
+import { type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
 import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, ProviderSnapshot, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery } from '../src/client.ts'
 import { Guard } from '../src/leases.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
@@ -19,6 +19,8 @@ type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation'
  */
 export const scripted: PaseoAgent = {
   id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', hiddenModeIds: ['plan'], suppliers: [],
+  namesCommandDirectory: true,
+  searchScopeIn: ({ input }) => input?.scope as SearchScope | undefined,
   loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'required' ? diagnostic : 'unknown'),
   unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
@@ -197,7 +199,7 @@ export function fakePaseo() {
     archiveAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
     unarchiveAgent: vi.fn(async (_agentId: string) => {}),
     clearAgentAttention: vi.fn(async (_agentId: string) => {}),
-    setAgentMetadata: vi.fn(async (agentId: string, patch: Record<string, true>) => {
+    setAgentMetadata: vi.fn(async (agentId: string, patch: Parameters<PaseoClient['setAgentMetadata']>[1]) => {
       const agent = state.agents.find(candidate => candidate.id === agentId)
       if (agent) agent.metadata = { ...agent.metadata, ...patch }
     }),

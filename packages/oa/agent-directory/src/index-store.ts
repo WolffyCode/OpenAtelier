@@ -147,7 +147,7 @@ export class IndexStore {
     store.writer = withFileLock(path, async () => {
       acquired.resolve(undefined)
       await store.release.promise
-    }, { waitMs })
+    }, { waitMs, recordsStart: true })
     await Promise.race([store.writer, acquired.promise])
     try {
       const stat = lstatSync(path, { throwIfNoEntry: false })

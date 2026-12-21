@@ -13,7 +13,7 @@ import { fakePaseo, fakeRuntime, hostId, providerSnapshot, scripted } from './fa
 
 const { signal } = new AbortController()
 const second: PaseoAgent = { ...scripted, id: brandString<AgentId>('second'), provider: 'second', label: 'Second' }
-const cwd = '/work/project'
+const cwd = import.meta.dirname
 
 test('an agent that is removed keeps its Sessions with the reason, the other goes on, and it serves them again when added', async (context) => {
   const { state, client } = fakePaseo()

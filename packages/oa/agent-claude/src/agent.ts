@@ -4,7 +4,7 @@ import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { type ClaudeFiles, inspectDirectory } from './directory-report.ts'
 import { loginOf } from './login.ts'
-import { answerInput, questionsIn, unshownIn } from './requests.ts'
+import { answerInput, questionsIn, searchScopeIn, unshownIn } from './requests.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
 export const claudeCodeId = brandString<AgentId>('claude-code')
@@ -23,10 +23,13 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     // Approving a plan is not offered yet, so neither is the mode that makes one.
     hiddenModeIds: ['plan'],
     suppliers,
+    // Its shell tool takes no directory. One the model adds is shown by the daemon, and ignored by Claude Code.
+    namesCommandDirectory: false,
     loginOf,
     unshownIn,
     questionsIn,
     answerInput,
+    searchScopeIn,
     inspectDirectory: directory => inspectDirectory(directory, files),
   }
 }

@@ -400,6 +400,57 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
   }
 })
 
+test.skipIf(!isEnabled)('quitting while an approval waits counts as interrupting work, and the Session goes on after the restart', { timeout: 10 * 60_000 }, async () => {
+  const entry = relayEntry()
+  if (!entry) return
+  const run = workspace(entry)
+  const signal = AbortSignal.timeout(10 * 60_000)
+  let current: Awaited<ReturnType<typeof start>> | undefined
+  try {
+    current = await start(run, entry)
+    await current.host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+    const ref = await current.host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
+    const asking = follow(current.host, ref, run)
+    await current.host.send(ref, prompt('Use the Bash tool to run: touch waiting.txt'), signal)
+    await until(() => asking.state.pending.length > 0, replyMs, 'the approval')
+    // Past the protection of the discovery, only the waiting turn can keep the runtime active.
+    await new Promise(resolve => setTimeout(resolve, 70_000))
+    const activity = await current.runtime.inspect(signal)
+    run.record('waiting', { activity, pending: asking.state.pending })
+    assert.equal(activity, 'active', 'the user is asked before a quit that ends the turn')
+    await asking.close()
+    // The user quits all the same.
+    await current.host.close()
+    await current.runtime.freeze(signal)
+    run.record('quit', await current.runtime.stop('quit', performance.now() + 15_000, signal))
+    current = undefined
+    current = await start(run, entry)
+    const { host } = current
+    const resumed = follow(host, ref, run)
+    await until(() => resumed.state.frames > 0, restartMs, 'the history after the restart')
+    const session = async () => (await host.listSessions({ hostId }, signal)).find(row => row.ref.id === ref.id)
+    const kept = [...resumed.rows.values()]
+    run.record('reopened', { session: await session(), pending: resumed.state.pending, rows: kept })
+    // The turn is over, and its history says how: the command was asked for and never ran.
+    assert.deepEqual(resumed.state.pending, [])
+    assert.deepEqual(kept.map(({ item }) => item.kind === 'update' && 'outcome' in item.update && item.update.outcome), [false, 'cancelled'])
+    assert.ok(!existsSync(join(run.paths.work, 'waiting.txt')), 'the waiting command never ran')
+    const before = resumed.users()
+    await host.send(ref, prompt('Reply with the single word: back'), signal)
+    await until(async () => resumed.users() > before && resumed.turn().length > 0 && (await session())?.status === 'idle', replyMs, 'the reply after the restart')
+    run.record('continued', { reply: resumed.reply() })
+    assert.ok(resumed.reply().includes('back'), 'the Session goes on')
+    await resumed.close()
+  } catch (error) {
+    throw scrubbed(run.redact, error)
+  } finally {
+    if (current) run.record('stop-final', await current.stop().catch((error: unknown) => run.redact(String(error))))
+    run.keepLogs()
+    console.warn(`real GLM evidence: ${run.evidence}`)
+    rmSync(run.root, { recursive: true, force: true })
+  }
+})
+
 test('a failure of the run never carries the relay credentials or address', () => {
   const token = 'sk-relay-token-0123456789'
   const entry: RelayEntry = { env: { ANTHROPIC_AUTH_TOKEN: token, ANTHROPIC_BASE_URL: 'https://relay.example.invalid/api', SHORT: 'ab' }, models: [] }

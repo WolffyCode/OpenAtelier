@@ -8,11 +8,11 @@ import type {
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { PaseoAgent, PermissionRequest } from './agent.ts'
-import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
+import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelineMatches, TimelinePage } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { pendingOf, toolDetail } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
-import { callOf, type Refusals } from './refusals.ts'
+import { callOf, type CallNote, type CallNotes } from './call-notes.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurns } from './sessions.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -44,11 +44,17 @@ const toolStatuses: Record<ToolCall['status'], ToolUpdate['status']> = {
 }
 const turnEnds = new Set(['turn_completed', 'turn_failed', 'turn_canceled'])
 
+/** What a row alone does not say. */
+export interface RowContext extends Pick<PaseoAgent, 'namesCommandDirectory'> {
+  readonly notes: ReadonlyMap<string, CallNote>
+}
+
 /** @param call Daemon tool call.
- * @param isRefused Whether the user refused it.
+ * @param context What the daemon's detail leaves open.
  * @returns The tool row's update, with the output tail and the outcome where the daemon reports one.
  */
-function toolUpdate(call: ToolCall, isRefused: boolean): ToolUpdate {
+function toolUpdate(call: ToolCall, { notes, namesCommandDirectory }: RowContext): ToolUpdate {
+  const note = notes.get(call.callId)
   const output = toolOutput(call.detail)
   const error = call.status === 'failed' ? errorText(call.error) : undefined
   return {
@@ -57,11 +63,11 @@ function toolUpdate(call: ToolCall, isRefused: boolean): ToolUpdate {
     name: call.name,
     kind: toolKinds[call.detail.type],
     status: toolStatuses[call.status],
-    detail: toolDetail(call, call.detail),
+    detail: toolDetail(call, call.detail, { namesCommandDirectory, scope: note?.scope }),
     ...(output === undefined ? {} : { output }),
     ...(error === undefined ? {} : { error }),
     ...(call.status === 'canceled' ? { outcome: 'cancelled' } : {}),
-    ...(call.status === 'failed' && isRefused ? { outcome: 'denied' } : {}),
+    ...(call.status === 'failed' && note?.refused ? { outcome: 'denied' } : {}),
   }
 }
 
@@ -131,10 +137,10 @@ const TURN_FAILED_CODE: FailureCode = 'turn-failed'
 
 /** @param item Merged daemon row.
  * @param rowId Fallback id for rows without a daemon message id.
- * @param refused Calls the user refused.
+ * @param context What the row alone does not say.
  * @returns What the user sees, or undefined for rows that are not part of the conversation shown here.
  */
-export function conversationItem(item: Item, rowId: string, refused: ReadonlySet<string> = new Set()): ConversationItem | undefined {
+export function conversationItem(item: Item, rowId: string, context: RowContext): ConversationItem | undefined {
   const text = (sessionUpdate: 'user_message_chunk' | 'agent_message_chunk' | 'agent_thought_chunk', body: string, id: string | undefined): ConversationItem => ({
     kind: 'update', update: { sessionUpdate, content: { type: 'text', text: body }, messageId: brandString<MessageId>(id ?? rowId) },
   })
@@ -147,7 +153,7 @@ export function conversationItem(item: Item, rowId: string, refused: ReadonlySet
     case 'reasoning':
       return text('agent_thought_chunk', item.text, undefined)
     case 'tool_call':
-      return { kind: 'update', update: toolUpdate(item, refused.has(item.callId)) }
+      return { kind: 'update', update: toolUpdate(item, context) }
     case 'todo':
       return { kind: 'update', update: { sessionUpdate: 'plan', entries: item.items.map(planEntry) } }
     case 'error':
@@ -216,20 +222,20 @@ export class TimelineRows {
   private rows: HeldRow[]
   private readonly calls = new Map<string, HeldRow>()
   private readonly stopped: Set<string>
-  /** Calls the user refused. */
-  readonly refused: Set<string>
+  /** What is known of calls besides their rows. */
+  readonly notes: Map<string, CallNote>
 
   /** @param epoch Timeline the rows belong to.
    * @param entries Merged rows of the newest page.
    * @param endSeq Last source event the page covers.
    * @param runningTurn The turn whose text rows may still grow.
    * @param stopped Turns the user stopped.
-   * @param refused Calls the user refused.
+   * @param notes What is known of calls besides their rows.
    */
   constructor(readonly epoch: string, entries: readonly TimelineEntry[], public endSeq: number, runningTurn?: string,
-    stopped: readonly string[] = [], refused: readonly string[] = []) {
+    stopped: readonly string[] = [], notes: ReadonlyMap<string, CallNote> = new Map()) {
     this.stopped = new Set(stopped)
-    this.refused = new Set(refused)
+    this.notes = new Map(notes)
     this.rows = entries.map(({ seqStart, seqEnd, turnId, timestamp, item }) => {
       const recordedAt = Date.parse(timestamp)
       // The daemon keeps the time of the last event it merged into a row.
@@ -264,11 +270,12 @@ export class TimelineRows {
     return this.stops().find(row => row.turn === id)
   }
 
-  /** @param callId Call the user refused.
+  /** @param callId Call something became known of.
+   * @param note What is known of it now.
    * @returns Its row, when it is held.
    */
-  refuse(callId: string): HeldRow | undefined {
-    this.refused.add(callId)
+  annotate(callId: string, note: CallNote): HeldRow | undefined {
+    this.notes.set(callId, note)
     return this.calls.get(callId)
   }
 
@@ -361,13 +368,14 @@ export class TimelineRows {
   }
 }
 
-/** @param rows What the reader holds.
+/** @param agent The agent served.
+ * @param rows What the reader holds.
  * @param row One of its rows.
  * @returns The public row, or undefined when it is not shown.
  */
-function publicRow({ epoch, refused }: TimelineRows, row: HeldRow): Row | undefined {
+function publicRow({ namesCommandDirectory }: PaseoAgent, { epoch, notes }: TimelineRows, row: HeldRow): Row | undefined {
   const id = `${epoch}:${String(row.anchor)}`
-  const item = conversationItem(row.item, id, refused)
+  const item = conversationItem(row.item, id, { namesCommandDirectory, notes })
   return item && {
     id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), order: row.anchor,
     ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
@@ -375,11 +383,12 @@ function publicRow({ epoch, refused }: TimelineRows, row: HeldRow): Row | undefi
   }
 }
 
-/** @param rows Held rows.
+/** @param agent The agent served.
+ * @param rows Held rows.
  * @returns Those that are shown.
  */
-function publicRows(rows: TimelineRows): Row[] {
-  const shown = rows.held().map(row => publicRow(rows, row)).filter(row => row !== undefined)
+function publicRows(agent: PaseoAgent, rows: TimelineRows): Row[] {
+  const shown = rows.held().map(row => publicRow(agent, rows, row)).filter(row => row !== undefined)
   return [...shown, ...rows.stops()].sort((a, b) => a.order - b.order)
 }
 
@@ -421,14 +430,14 @@ export class PaseoTimeline {
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
    * @param limits Window and backlog sizes.
-   * @param refusals Where refused calls are remembered.
+   * @param notes What is known of calls besides the history.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
     private readonly limits: TimelineLimits,
-    private readonly refusals: Refusals,
+    private readonly notes: CallNotes,
   ) {}
 
   /** This provider keeps nothing per reader between calls, so every follow starts with a baseline; `from` only tells
@@ -455,9 +464,9 @@ export class PaseoTimeline {
     if (page.epoch !== epoch || page.staleCursor) {
       throw new ProviderFailure('stale', 'The conversation was replaced since the row was read')
     }
-    const refused = this.refusals.of(native.id, page.agent)
-    const rows = new TimelineRows(page.epoch, page.entries, anchor - 1, undefined, stoppedTurns(page.agent), refused)
-    return { rows: publicRows(rows), hasEarlier: page.hasOlder }
+    const notes = this.notes.of(native.id, page.agent)
+    const rows = new TimelineRows(page.epoch, page.entries, anchor - 1, undefined, stoppedTurns(page.agent), notes)
+    return { rows: publicRows(this.agent, rows), hasEarlier: page.hasOlder }
   }
 
   /** @param native Read agent.
@@ -467,13 +476,44 @@ export class PaseoTimeline {
    */
   async search(native: NativeRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage> {
     const { query, from } = input
-    const page = await this.read(native, signal, client => client.searchAgentTimeline({
-      agentId: native.id, query, ...(from === undefined ? {} : { cursor: from }),
-    }))
-    return {
-      matches: page.locations.map(({ seq, role }) => ({ order: seq, role: role === 'user' ? 'user' : 'agent' })),
-      ...(page.nextCursor === null ? {} : { next: page.nextCursor }),
+    const page = await this.read(native, signal, async (client) => {
+      const found = await client.searchAgentTimeline({ agentId: native.id, query, ...(from === undefined ? {} : { cursor: from }) })
+      return { next: found.nextCursor, matches: await this.placed(client, native.id, found.locations) }
+    })
+    return { matches: page.matches, ...(page.next === null ? {} : { next: page.next }) }
+  }
+
+  /** The daemon names a message by its last source event, and a row stands at its first.
+   * @param client Connected daemon.
+   * @param agentId Read agent.
+   * @param locations Messages found, oldest first.
+   * @returns The same messages by the place of their rows. One taken out of the history since is left out.
+   */
+  private async placed(client: Client, agentId: string, locations: TimelineMatches['locations']): Promise<SearchPage['matches']> {
+    const messages = { user: 'user_message', assistant: 'assistant_message' } as const
+    const anchors = new Map<number, number>()
+    let window: TimelinePage | undefined
+    for (const { seq, role } of locations.toReversed()) {
+      const holds = ({ seqStart, seqEnd, item }: TimelineEntry) => item.type === messages[role] && seqStart <= seq && seq <= seqEnd
+      if (!window?.entries.some(holds)) {
+        window ??= await client.fetchAgentTimeline(agentId, { direction: 'tail', limit: 1, wholeTurns: true })
+        const { epoch }: TimelinePage = window
+        window = await client.fetchAgentTimeline(agentId, {
+          direction: 'before', cursor: { epoch, seq: seq + 1 }, limit: this.limits.windowRows, wholeTurns: true,
+        })
+      }
+      const row = window.entries.find(holds)
+      if (row) {
+        anchors.set(seq, row.seqStart)
+      }
     }
+    return locations.flatMap(({ seq, role }) => {
+      const order = anchors.get(seq)
+      if (order === undefined) {
+        return []
+      }
+      return [{ order, role: role === 'user' ? 'user' as const : 'agent' as const }]
+    })
   }
 
   /** One read of the history. What it answers stays true whatever happens to the connection afterwards. */
@@ -522,16 +562,19 @@ export class PaseoTimeline {
           throw new ProviderFailure('not-found', 'The daemon has no such agent')
         }
         const { agent } = page
-        const refused = this.refusals.of(agentId, agent)
+        for (const request of agent.pendingPermissions) {
+          this.notes.add(agentId, request)
+        }
+        const notes = this.notes.of(agentId, agent)
         const endSeq = page.endCursor?.seq ?? -1
-        const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId, stoppedTurns(agent), refused)
+        const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId, stoppedTurns(agent), notes)
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
         yield offerFrom<ConversationFrame>(guard, () => ({
           cursor: cursorOf(lease.generation, rows),
           kind: 'baseline',
           page: {
             state: { turn: activeTurn(agent) },
-            rows: publicRows(rows),
+            rows: publicRows(this.agent, rows),
             pending: [...pending.values()].map(request => pendingOf(this.agent, request)),
             hasEarlier: page.hasOlder,
           },
@@ -545,6 +588,24 @@ export class PaseoTimeline {
     } finally {
       stop()
       await observation.release()
+    }
+  }
+
+  /** @param agentId Followed agent.
+   * @param rows What the reader holds.
+   * @param request A request just made or answered.
+   * @param guard The reader's connection.
+   * @yields The row of its call, when something is known of it that the history leaves out.
+   */
+  private *annotated(
+    agentId: string, rows: TimelineRows, request: PermissionRequest, guard: Guard<Client>,
+  ): Generator<Offer<ConversationFrame>> {
+    const callId = this.notes.add(agentId, request) ?? callOf(request) ?? ''
+    const note = this.notes.of(agentId, null).get(callId)
+    const held = note && rows.annotate(callId, note)
+    const row = held && publicRow(this.agent, rows, held)
+    if (row) {
+      yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursorOf(guard.lease.generation, rows), kind: 'upsert', row }))
     }
   }
 
@@ -590,7 +651,7 @@ export class PaseoTimeline {
         if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
           return
         }
-        const row = publicRow(rows, rows.fold(seq, event.item, event.turnId, Date.parse(change.payload.timestamp)))
+        const row = publicRow(this.agent, rows, rows.fold(seq, event.item, event.turnId, Date.parse(change.payload.timestamp)))
         if (row) {
           yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
         }
@@ -598,20 +659,14 @@ export class PaseoTimeline {
       }
       if (event.type === 'permission_requested') {
         pending.set(event.request.id, event.request)
+        yield* this.annotated(agentId, rows, event.request, guard)
         yield offerFrom(guard, requests)
         continue
       }
       const resolved = event.type === 'permission_resolved' ? pending.get(event.requestId) : undefined
-      const callId = resolved && callOf(resolved)
-      // The failed call came before this event. A refusal of the daemon's own, such as for a steered turn, is not the user's.
-      if (callId !== undefined && this.refusals.of(agentId, null).includes(callId)) {
-        const held = rows.refuse(callId)
-        const row = held && publicRow(rows, held)
-        if (row) {
-          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
-        }
-      }
-      if (event.type === 'permission_resolved' && pending.delete(event.requestId)) {
+      if (resolved && pending.delete(resolved.id)) {
+        // The failed call came before this event. A refusal of the daemon's own, such as for a steered turn, is not the user's.
+        yield* this.annotated(agentId, rows, resolved, guard)
         yield offerFrom(guard, requests)
         continue
       }

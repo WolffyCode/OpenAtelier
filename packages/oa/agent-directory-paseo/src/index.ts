@@ -9,14 +9,14 @@ import type { AgentProvider, InstanceId, ProviderRegistry } from '@openatelier/a
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { PaseoAccount } from './account.ts'
 import { type PaseoAgent, providerKey } from './agent.ts'
+import { CallNotes } from './call-notes.ts'
 import { PaseoCatalog } from './catalog.ts'
 import type { PaseoClient } from './client.ts'
 import { PaseoInteractions } from './interactions.ts'
-import { Refusals } from './refusals.ts'
 import { PaseoSessions } from './sessions.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 
-export type { AccountLogin, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer } from './agent.ts'
+export type { AccountLogin, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer, SearchScope } from './agent.ts'
 
 /** Cordis plugin name, and the service agent modules register with. */
 export const name = 'oaPaseoAgents'
@@ -72,9 +72,9 @@ export function agentProvider(
   const account = new PaseoAccount(runtime, agent, report)
   const catalog = new PaseoCatalog(runtime, agent, account, report)
   const sessions = new PaseoSessions(runtime, instance, agent, account)
-  const refusals = new Refusals()
-  const timeline = new PaseoTimeline(runtime, instance, agent, options, refusals)
-  const interactions = new PaseoInteractions(runtime, instance, agent, options.answerTimeoutMs, refusals, report)
+  const notes = new CallNotes(agent)
+  const timeline = new PaseoTimeline(runtime, instance, agent, options, notes)
+  const interactions = new PaseoInteractions(runtime, instance, agent, options.answerTimeoutMs, notes, report)
   return {
     key: providerKey(agent),
     instance,

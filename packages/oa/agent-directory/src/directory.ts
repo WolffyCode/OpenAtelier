@@ -388,9 +388,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (!isOffered(agent, input)) throw failure('invalid')
       // Resolved by the directory once it manages plugins, servers and earlier conversations.
       if (input.pluginIds?.length || input.mcpServerIds?.length || input.origin) throw failure('unsupported')
-      const { trusted } = await this.trust({ ...query, agentId: input.agentId }, registration.lifetime.signal)
+      // The Session starts in the very directory the trust was checked for, wherever a link points by then.
+      const cwd = await realDirectory(input.cwd)
+      const { trusted } = await this.trust({ ...query, cwd, agentId: input.agentId }, registration.lifetime.signal)
       if (!trusted) throw failure('untrusted')
-      return { provider: registration.provider, signal: registration.lifetime.signal }
+      return { provider: registration.provider, signal: registration.lifetime.signal, cwd }
     }))
   }
 

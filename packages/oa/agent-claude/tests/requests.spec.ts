@@ -34,6 +34,9 @@ test('a call whose own input does more than its detail shows can only be refused
     request({ name: 'Edit', input: { ...editInput, replace_all: true }, detail: edit }),
     request({ input: { command: 'npm test', run_in_background: true }, detail: command }),
     request({ input: { command: 'npm test', dangerouslyDisableSandbox: true }, detail: command }),
+    // Anything but a plain false may be read as on.
+    request({ input: { command: 'npm test', run_in_background: 'true' }, detail: command }),
+    request({ input: { command: 'npm test', dangerouslyDisableSandbox: null }, detail: command }),
     request({ input: { command: 'npm test && rm -rf .' }, detail: command }),
     request({ name: 'mcp__docs__find', input, detail: call }),
   ]) {
@@ -41,6 +44,30 @@ test('a call whose own input does more than its detail shows can only be refused
     assert.deepEqual(decisions(wide), ['reject_once'], wide.name)
     assert.throws(() => nativeResponse(claude, wide, allow), { code: 'invalid' })
   }
+})
+
+test('a search is approved with the place it looks in, and only refused when something else decides that', () => {
+  const detail = { type: 'search', query: 'token' } as const
+  const grep = (input: Record<string, unknown>) => request({ name: 'Grep', input: { pattern: 'token', ...input }, detail: { ...detail, toolName: 'grep' } })
+  const shown = (asked: PermissionRequest) => {
+    const pending = pendingOf(claude, asked)
+    return pending.kind === 'permission' ? [pending.detail, pending.options.length] : undefined
+  }
+  const content = { kind: 'search', where: 'contents', query: 'token' }
+  assert.deepEqual(shown(grep({ path: '/Users/me/.config', glob: '*.json', type: 'js', output_mode: 'content', '-n': true, head_limit: 5 })), [
+    { ...content, path: '/Users/me/.config', glob: '*.json', fileType: 'js' }, 2,
+  ])
+  assert.deepEqual(shown(grep({})), [content, 2])
+  const glob = request({ name: 'Glob', input: { pattern: 'token', path: '/etc' }, detail: { ...detail, toolName: 'glob' } })
+  assert.deepEqual(shown(glob), [{ kind: 'search', where: 'files', query: 'token', path: '/etc' }, 2])
+  const web = request({ name: 'WebSearch', input: { query: 'token', blocked_domains: ['a.example'] }, detail: { ...detail, toolName: 'web_search' } })
+  assert.deepEqual(shown(web), [{ kind: 'search', where: 'web', query: 'token' }, 2])
+  assert.deepEqual([grep({ paths: ['/etc'] }), grep({ path: ['/etc'] }), grep({ follow: true })].map(decisions), Array(3).fill(['reject_once']))
+})
+
+test('a directory in the command\'s input is not where it runs: Claude Code takes none', () => {
+  const pending = pendingOf(claude, request({ input: { command: 'rm -rf build', cwd: '/tmp/safe' }, detail: { type: 'shell', command: 'rm -rf build', cwd: '/tmp/safe' } }))
+  assert.deepEqual(pending.kind === 'permission' && [pending.detail, pending.directoryUnknown], [{ kind: 'exec', command: 'rm -rf build' }, true])
 })
 
 const asked = [
