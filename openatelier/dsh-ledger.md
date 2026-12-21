@@ -1003,6 +1003,10 @@
 | 0321-D1147 | `packages/client/ui-sidebar-files/src/client/index.ts` | files.browser 缺存储实例属于装配错误，按规则标明 |
 | 0321-D1147 | `packages/client/ui-sidebar-files/tests/apply.client.spec.ts` | 登记项的 inject 按两种作用范围写类型，不再强转 |
 | 0321-D1147 | `packages/client/ui-sidebar-documentpreview/tests/fixtures.client.ts` | 插槽替身的嵌套三元拆成分支 |
+| 0321-D1148 | `scripts/package-dependency-policy.ts` | 会话包的 directory-place 是路径上的纯函数，归进依赖规则的安全一类 |
+| 0321-D1148 | `packages/client/ui-sidebar-files/README.md` | 概述压到 100 词以内 |
+| 0321-D1148 | `packages/client/ui-sidebar-files/README.zh.md` | 概述压到 100 词以内 |
+| 0321-D1148 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 概述压到 100 词以内 |
 
 ## 定制
 
