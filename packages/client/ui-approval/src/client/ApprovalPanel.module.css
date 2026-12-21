@@ -182,7 +182,7 @@
 }
 
 /* The document is what the decision is about, so it takes the room above the answers that the host has. */
-.body:has(> .document) { max-height: min(560px, 100cqh - 128px); }
+.withDocument { max-height: min(560px, 100cqh - 128px); }
 
 .openDocument { margin-left: auto; }
 
@@ -386,14 +386,14 @@
   .strip { display: none; }
 
   .body,
-  .body:has(> .document) {
+  .withDocument {
     gap: 1px;
     max-height: calc(100cqh - 52px);
     padding: 4px 12px 0;
   }
 
-  .heading[data-introduces-subject]:not(:has(> .openDocument)),
-  .heading:has(> .openDocument) .headline { display: none; }
+  .heading[data-introduces-subject]:not([data-opens-document]),
+  .heading[data-opens-document] .headline { display: none; }
 
   .openDocument { height: 20px; }
   .document { min-height: 36px; }

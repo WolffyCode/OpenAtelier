@@ -100,7 +100,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
       <div className={[css.card, subject !== undefined && css.withSubject, remember !== undefined && css.withRemember].filter(Boolean).join(' ')}>
         <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'warning'} />{t('waiting')}</div>
         <div
-          className={css.body}
+          className={markdown === undefined ? css.body : `${css.body} ${css.withDocument}`}
           data-approval-scroll=""
           tabIndex={0}
           role="group"
@@ -110,7 +110,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             {subject.icon !== undefined && <img src={subject.icon} alt="" width={40} height={40} draggable={false} />}
             <strong>{subject.name}</strong>
           </div>}
-          <div className={css.heading} data-introduces-subject={command === undefined && changes === undefined && markdown === undefined ? undefined : ''}>
+          <div className={css.heading} data-opens-document={isDocumentCut ? '' : undefined}
+            data-introduces-subject={command === undefined && changes === undefined && markdown === undefined ? undefined : ''}>
             <div className={css.headline}>{title}</div>
             {isDocumentCut && <Button size="sm" className={css.openDocument} onClick={openDocument}>{t('document.open')}</Button>}
             {warning !== undefined && <ApprovalWarning warning={warning} Portal={Portal} />}
