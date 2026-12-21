@@ -1370,6 +1370,7 @@
 | 0313-D331 | `packages/client/ui-theme/tests/app-region-styles.client.spec.ts` | 放大就是完全全屏（卡片实现规格 7）：OA 放大的单页签卡顶上那一行（canvas Canvas.module.css `.windowRow`，CardFrame.tsx 标 data-window-drag）登记进拖窗口行清单，高 40 |
 | 0313-D331 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的浏览器服务 barsAside（放大期间把栏拿掉）写进不投影的服务表，文档归外壳 README |
 | 0321-D1101 | `.jscpd.json` | 忽略已拷入浏览器页签组件的 14 个 DSH 浏览器原文件；删 DSH 的 ui-sidebar-browser 包时连同这些豁免一起去掉 |
+| 0321-D1103 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.browser 写进不投影的服务表，文档归浏览器包 README |
 
 ## 删除
 
