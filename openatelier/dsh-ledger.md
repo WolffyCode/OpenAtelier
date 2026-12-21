@@ -1616,6 +1616,7 @@
 | 0316-D832 | `pnpm-lock.yaml` | 树模型从工作区服务改用会话纯函数的运行时依赖锁 |
 | 0313-D420 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 外壳契约加入栏按钮分组、顺序和种类色，重新生成插槽出处 |
 | 0313-D1000 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新栏布局来源提供画布标识后的三个插槽行号 |
+| 0313-D1001 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新种类登记新卡命令后的画布插槽来源行号 |
 
 ## 迁走
 
