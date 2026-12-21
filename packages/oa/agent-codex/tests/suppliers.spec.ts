@@ -1,6 +1,6 @@
 /** Configured connections: each has a Codex home that names its endpoint, and its key is only ever in memory. */
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'vitest'
@@ -77,4 +77,23 @@ test('the configuration names each field a connection needs, and connections nee
   } finally {
     if (root !== undefined) process.env.OA_DATA_ROOT = root
   }
+})
+
+test('a connection is refused in a project whose settings decide which variables reach the commands Codex runs', async () => {
+  const [supplier] = suppliersOf([relay], homes, { resolve: () => Promise.resolve({ value: 'k' }) })
+  const project = join(homes, 'project')
+  const session = join(project, 'app')
+  mkdirSync(join(project, '.git'), { recursive: true })
+  mkdirSync(join(session, '.codex'), { recursive: true })
+  assert.equal(await supplier?.refusalIn?.(session), undefined)
+  mkdirSync(join(project, '.codex'))
+  for (const [rule, name] of [
+    ['exclude = []', 'exclude'], ['inherit = "all"', 'inherit'], ['ignore_default_excludes = true', 'ignore_default_excludes'],
+    ['include_only = ["*"]', 'include_only'], ['set = { A = "1" }', 'set'],
+  ]) {
+    writeFileSync(join(project, '.codex', 'config.toml'), `[shell_environment_policy]\n${rule}\n`)
+    assert.ok((await supplier?.refusalIn?.(session))?.includes(`shell_environment_policy.${name}`), rule)
+  }
+  writeFileSync(join(session, '.codex', 'config.toml'), '[shell_environment_policy\n')
+  assert.match(await supplier?.refusalIn?.(session) ?? '', /cannot be read/u)
 })

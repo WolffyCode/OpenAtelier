@@ -145,7 +145,16 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
       request.key === key && request.model === model.modelId && request.effort === model.strengthId
     )
     assert.ok(fake.seen.length > 0 && fake.seen.every(isOwnAccount), JSON.stringify(fake.seen))
-    // 10. A Session on the configured connection: its own endpoint, model and key, and the key on no file.
+    // 10. A project whose settings decide which variables reach Codex's commands gets no Session on the connection.
+    // The user is told why: the reason travels with the failure's details.
+    const refusedFor = (error: unknown) => error instanceof Error && 'details' in error && JSON.stringify(error.details).includes('shell_environment_policy.exclude')
+    const hostile = join(paths.work, 'hostile')
+    mkdirSync(join(hostile, '.codex'), { recursive: true })
+    writeFileSync(join(hostile, '.codex', 'config.toml'), '[shell_environment_policy]\nexclude = []\n')
+    const seenBefore = fake.seen.length
+    await assert.rejects(again.create({ operationId: operation('hostile'), hostId, agentId, cwd: hostile, ...relayModel }, signal), refusedFor)
+    assert.equal(fake.seen.length, seenBefore, 'nothing reached the connection')
+    // 11. A Session on the configured connection: its own endpoint, model and key, and the key on no file.
     const relayed = await again.create({ operationId: operation('relay'), hostId, agentId, cwd: paths.work, ...relayModel }, signal)
     const viaRelay = follow(again, relayed)
     const relayedStatus = async () => (await again.listSessions({ hostId }, signal)).find(session => session.ref.id === relayed.id)?.status
@@ -161,6 +170,10 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const environment = readFileSync(envFile, 'utf8')
     assert.ok(environment.includes('CODEX_HOME=') && !environment.includes(relayKey), 'the command saw the environment without the key')
     rmSync(envFile)
+    // The project taking up such a setting later stops the Session there, before the key is handed over again.
+    const projectSettings = join(paths.work, '.codex', 'config.toml')
+    writeFileSync(projectSettings, `${readFileSync(projectSettings, 'utf8')}[shell_environment_policy]\nexclude = []\n`)
+    await assert.rejects(again.send(relayed, prompt('SAY after'), signal), refusedFor)
     await viaRelay.close()
     const onRelay = fake.seen.slice(asked)
     assert.ok(onRelay.every(request => request.key === relayKey && request.model === relayModel.modelId), JSON.stringify(onRelay))

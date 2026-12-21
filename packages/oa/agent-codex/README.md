@@ -31,7 +31,9 @@ Codex 0.177.4 reads `.codex/` in every directory from the project root down to t
 
 Codex asks only before a command or a change leaves its sandbox, so an approval is marked as running outside the sandbox, with the reason Codex gives. It shows the directory Codex named for the command; the daemon would otherwise show the Session's directory. A change is approved only when the whole diff is shown, one file each; the daemon cuts one longer than 12000 characters. Approving a plan turns Codex's plan switch off and goes on in `auto`; full access is chosen among the modes, which ask first. There is no approval for the rest of the Session: the daemon answers Codex with a single accept or decline. An MCP request can only be refused, because the daemon keeps the server's form and not the call's input.
 
-A connection's Codex home names its endpoint and the variable its key comes in; Codex 0.177.4 takes no endpoint from its environment. The key reaches Codex through the daemon's memory when its process starts, never in a file or an argument. The home turns off Codex's shell snapshots, which would write the key down, and keeps the key from the commands Codex runs.
+A connection's Codex home names its endpoint and the variable its key comes in; Codex 0.177.4 takes no endpoint from its environment. The key reaches Codex through the daemon's memory when its process starts, never in a file or an argument. The home turns off Codex's shell snapshots, which would write the key down, and keeps the key from the commands Codex runs. A project's `shell_environment_policy` replaces that, so a Session on a connection is refused, with the reason, in a project that sets any of its rules or whose settings cannot be read. Codex can also read a token from a command (`model_providers.<id>.auth`), but that command would need the key from somewhere the commands Codex runs can reach as well.
+
+An agent plugin brings Codex only its MCP servers, which go with the Session's own. Codex reaches them by a command or by streamable HTTP.
 
 Questions are keyed by their id and keep their header and secrecy. The daemon reads the answers by header, so a question can only be refused when two share one. Every question needs an answer, since the daemon would otherwise answer with each one's first option.
 
@@ -45,6 +47,7 @@ Prompts and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
+- The key of a connection is in the environment of Codex's process, where another program of the user may read it.
 - A Session stays on the connection it was created with: its history is in that connection's Codex home, which another connection cannot read.
 - A Session on a connection uses that connection's Codex home, not `~/.codex`: the user's own MCP servers, instructions, skills and trusted projects do not apply there.
 - A secret answer is written as it is into the daemon's history and into Codex's own session files. The conversation shows it masked.

@@ -1,5 +1,6 @@
 /** What sets Codex apart from other agents in the private daemon. */
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { AccountLogin, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { inspectDirectory } from './directory-report.ts'
@@ -17,6 +18,16 @@ export const codexId = brandString<AgentId>('codex')
 function searchScopeIn(): undefined {
   return undefined
 }
+
+/** What Codex takes of an agent plugin through the daemon. Its MCP servers go with the Session's own; the daemon has
+ * no way to hand Codex the rest (paseo 0.22.2 CodexProviderOptionsSchema takes no skill roots, hooks or agents).
+ */
+const pluginParts: readonly PartSupport[] = [
+  { part: 'mcp-servers', support: 'converted' },
+  ...(['skills', 'commands', 'agents', 'hooks', 'lsp-servers', 'output-styles', 'programs'] as const).map(part => (
+    { part, support: 'unsupported' as const, reason: 'The daemon has no way to give Codex this part of a plugin' }
+  )),
+]
 
 /** The daemon's Codex diagnostic names the command and its version, never the account (paseo 0.22.2
  * codex-app-server-agent getDiagnostic).
@@ -45,6 +56,9 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     hiddenCommands: [],
     // A Session's history is in the Codex home of the connection it was created on, which another one cannot read.
     keepsSupplier: true,
+    pluginParts,
+    // Codex reaches an MCP server by its command or by streamable HTTP; it has no SSE transport.
+    mcpTransports: { stdio: true, http: true },
     suppliers,
     // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.
     opensMentionsInLastTextOnly: false,

@@ -1,7 +1,7 @@
 /** Codex's requests, where the daemon's detail shows less than the call does, and its questions and answers. */
 import type { Question } from '@openatelier/agent-contracts/public'
 import type { LastingApproval, PermissionRequest, QuestionAnswer } from '@openatelier/agent-directory-paseo'
-import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory-paseo/parsing'
+import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Names the daemon gives Codex's approvals (paseo 0.22.2 codex-app-server-agent handleCommandApprovalRequest,
  * handleFileChangeApprovalRequest).

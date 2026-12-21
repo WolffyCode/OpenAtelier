@@ -19,7 +19,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
 import {
   type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys,
-} from '@openatelier/agent-directory-paseo/parsing'
+} from '@openatelier/agent-directory/parsing'
 import { parse } from 'smol-toml'
 
 type Plugin = DirectoryReport['plugins'][number]
@@ -88,6 +88,26 @@ function widensOf(settings: Fields): Widening[] {
     widens.push({ name: `shell_environment_policy.${rule}`, value: withoutKeys(text) })
   }
   return widens
+}
+
+/** What a project's settings change about the environment of the commands Codex runs, in a Session whose Codex home
+ * keeps to the default root marker, as a connection's does.
+ * @param directory Real path of the Session's directory.
+ * @returns The `shell_environment_policy` rules the project sets, and its settings files that cannot be read.
+ */
+export async function environmentRulesIn(directory: string): Promise<{ rules: string[]; unreadable: string[] }> {
+  const rules = new Set<string>()
+  const unreadable: string[] = []
+  for (const layer of await projectLayers(directory, defaultRootMarkers)) {
+    const file = join(layer, settingsFolder, configFile)
+    const project = await readFields(file, parse).catch(() => {
+      unreadable.push(file)
+      return undefined
+    })
+    const environment = fieldsOf(project?.shell_environment_policy)
+    for (const rule of [...environmentRules, 'set'].filter(name => name in environment)) rules.add(rule)
+  }
+  return { rules: [...rules], unreadable }
 }
 
 /** @param config Codex's own configuration.
