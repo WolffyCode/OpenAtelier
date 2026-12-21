@@ -6,7 +6,8 @@
  *
  * A write that comes after the later ones went in without it is stale: applying it then would put older changes over
  * newer ones, so it is refused and its window reverts it to what is stored. A copy gets its original outcome until
- * the window confirms it has its answers through that number. After confirmation a copy only needs the current revision.
+ * the window confirms it has its answers through that number. Only a definite success or refusal counts toward this
+ * continuous prefix. A window retries an unanswered write under its original ticket, never a confirmed one.
  * @module
  */
 import { HarnessError } from '@deepseek-ai/dsh-error'
