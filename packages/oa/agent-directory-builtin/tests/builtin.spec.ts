@@ -13,7 +13,7 @@ const proposedId = brandString<OaSessionId>('proposed')
 const sessionId = brandString<SessionId>('actual')
 const supplierId = brandString<SupplierId>('route')
 const modelId = 'selected'
-const resources = { plugins: [], mcpServers: [], instructions: '' }
+const resources = { carried: { pluginIds: [], mcpServerIds: [], instructions: false } }
 const cwd = '/project'
 const live = new AbortController().signal
 

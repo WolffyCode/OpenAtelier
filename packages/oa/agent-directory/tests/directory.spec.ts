@@ -15,6 +15,7 @@ import { DirectoryHost } from '../src/directory.ts'
 import { IndexStore } from '../src/index-store.ts'
 import { Catalog, Index, Conversations } from '../src/remote.ts'
 import { hostId, provider, query, prompt, roster } from './provider.ts'
+import { carriesNothing, memoryExtensions } from './support/extensions.ts'
 
 let root: string
 let path: string
@@ -38,7 +39,7 @@ beforeEach(async (context) => {
   root = isolation(context).env.OA_DATA_ROOT
   path = join(root, 'oa/contract/index.json')
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, roster, 500, report)
+  host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
   ctx = new Context()
   catalog = new Catalog(ctx, host)
   index = new Index(ctx, host)
@@ -176,7 +177,7 @@ it('retains an unconfirmed delivery across restart without storing text or repla
   expect(readFileSync(path + '.previous', 'utf8')).not.toContain('secret-prompt')
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, roster, 500, report)
+  host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
   host.register(fake.adapter)
   const other = { ...prompt, operationId: brandString<OperationId>('other') }
   await expect(host.send(ref, other, live)).rejects.toMatchObject({ code: 'oa/busy' })
@@ -473,7 +474,7 @@ it.each(['the same', 'a new'])('retries a first-attempt busy after restart with 
   await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/busy', details: { retryable: true } })
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, roster, 500, report)
+  host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
   host.register(fake.adapter)
   expect(store.state.sends).toEqual([])
   const input = kind === 'the same' ? prompt : { ...prompt, operationId: brandString<OperationId>('fresh') }
@@ -579,7 +580,7 @@ it('rejects unowned observations, duplicate claims and identity changes atomical
   await expect(store.update(state => bind(state, adapter, { ...observed, cwd: '/other' })))
     .rejects.toMatchObject({ code: 'oa/conflict' })
   await store.update((state) => { state.bindings = state.bindings.filter(row => row.id === ref.id) })
-  const reserved = { input, proposedId: ref.id, resources: { plugins: [], mcpServers: [], instructions: '' } }
+  const reserved = { input, proposedId: ref.id, resources: carriesNothing }
   await expect(store.update(state => bind(state, adapter, session('new'), reserved)))
     .rejects.toMatchObject({ code: 'oa/conflict' })
   await expect(store.update(state => bind(state, adapter, { ...actual, cwd: '/different' }, reserved)))
@@ -664,8 +665,8 @@ it('retains another provider when replacing a baseline and rejects late Session 
   fake.sessions.push({ kind: 'upsert', entry: fake.session('stale') })
   await vi.waitFor(() => { expect(change).toHaveBeenCalledOnce() })
   await read.return?.()
-  // Only disposal may publish. A revoked generation cannot announce readiness after its write.
-  expect(publish).toHaveBeenCalledOnce()
+  // Only disposal may publish: the Sessions and the extensions. A revoked generation cannot announce readiness after its write.
+  expect(publish).toHaveBeenCalledTimes(2)
   publish.mockRestore()
   expect(store.state.bindings.some(row => row.id === 'stale')).toBe(false)
 })
@@ -826,7 +827,7 @@ it('a create retry after restart re-queries the provider instead of failing', as
   const id = fake.adapter.create.mock.calls[0]![0].proposedId
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, roster, 500, report)
+  host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
   const actual = { ...fake.session('actual'), claimedId: id }
   fake.adapter.sessions.mockImplementation(signal => fake.sessions.read(signal, { kind: 'baseline', entries: [actual] }))
   host.register(fake.adapter)
@@ -899,7 +900,7 @@ it('retains definite errors across restart and requires a new operation for anot
   await expect(host.send(ref, prompt, live)).rejects.toMatchObject(denied)
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, roster, 500, report)
+  host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
   host.register(fake.adapter)
   await expect(host.create(failed, live)).rejects.toMatchObject(denied)
   await expect(host.send(ref, prompt, live)).rejects.toMatchObject(denied)
@@ -1211,7 +1212,7 @@ it('configures a binding recovered after restart and reuses its native identity'
   const proposed = adapter.create.mock.calls[0]![0].proposedId
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, roster, 500, report)
+  host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
   const actual = { ...fake.session('actual'), claimedId: proposed }
   adapter.sessions.mockImplementationOnce(signal => fake.sessions.read(signal, { kind: 'baseline', entries: [actual] }))
   configure.mockResolvedValueOnce({ ...actual, modeId: 'selected' })

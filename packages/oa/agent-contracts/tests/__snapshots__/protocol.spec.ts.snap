@@ -2,7 +2,7 @@
 
 exports[`preserves the extensions declaration snapshot 1`] = `
 "import type { Branded } from '@deepseek-ai/dsh-brand';
-import type { AgentId, HostId } from './public.ts';
+import type { AgentId, DirectoryTrust, HostId } from './public.ts';
 export type PluginId = Branded<'openatelier.pluginId'>;
 export type McpServerId = Branded<'openatelier.mcpServerId'>;
 export type PluginPart = 'skills' | 'commands' | 'agents' | 'hooks' | 'mcp-servers' | 'lsp-servers' | 'output-styles' | 'programs';
@@ -41,6 +41,17 @@ export interface PluginReach {
     readonly agentId: AgentId;
     readonly parts: readonly PartSupport[];
 }
+export type PluginRun = Omit<DirectoryTrust['runs'][number], 'plugin'>;
+export interface PluginPreview {
+    readonly name: string;
+    readonly version?: string;
+    readonly description: string;
+    readonly path: string;
+    readonly contents: PluginContents;
+    readonly reach: readonly PluginReach[];
+    readonly runs: readonly PluginRun[];
+    readonly fingerprint: string;
+}
 export interface PluginEntry {
     readonly id: PluginId;
     readonly name: string;
@@ -48,10 +59,11 @@ export interface PluginEntry {
     readonly description: string;
     readonly path: string;
     readonly enabled: boolean;
-    readonly status: 'ready' | 'invalid' | 'missing';
+    readonly status: 'ready' | 'invalid' | 'missing' | 'changed';
     readonly problem?: string;
     readonly contents: PluginContents;
     readonly reach: readonly PluginReach[];
+    readonly runs: readonly PluginRun[];
 }
 export type McpVariable = {
     readonly name: string;
@@ -94,7 +106,8 @@ export interface ExtensionState {
 }
 export interface AgentExtensions {
     follow(hostId: HostId, signal: AbortSignal): AsyncIterable<ExtensionState>;
-    addPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginEntry>;
+    inspectPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginPreview>;
+    addPlugin(hostId: HostId, path: string, fingerprint: string, signal: AbortSignal): Promise<PluginEntry>;
     setPluginEnabled(hostId: HostId, id: PluginId, enabled: boolean, signal: AbortSignal): Promise<void>;
     removePlugin(hostId: HostId, id: PluginId, signal: AbortSignal): Promise<void>;
     saveMcpServer(hostId: HostId, input: McpServerInput, signal: AbortSignal): Promise<McpServerEntry>;
@@ -107,7 +120,7 @@ export interface AgentExtensions {
 exports[`preserves the host declaration snapshot 1`] = `
 "import type { Branded } from '@deepseek-ai/dsh-brand';
 import type * as ACP from '@agentclientprotocol/sdk';
-import type { PluginEntry } from './extensions.ts';
+import type { AgentExtensions, McpServerId, PartSupport, PluginEntry, PluginId } from './extensions.ts';
 import type * as OA from './public.ts';
 import type { OaSessionId } from './ids.ts';
 export type ProviderKey = Branded<'openatelier.providerKey'>;
@@ -135,10 +148,26 @@ export type NativeOrigin = {
     readonly kind: 'transcript';
     readonly text: string;
 };
-export interface SessionResources {
+export interface Carried {
+    readonly pluginIds: readonly PluginId[];
+    readonly mcpServerIds: readonly McpServerId[];
+    readonly instructions: boolean;
+}
+export interface CarriedServer {
+    readonly id: McpServerId;
+    readonly name: string;
+    readonly server?: ACP.McpServer;
+}
+export interface Resources {
     readonly plugins: readonly PluginEntry[];
-    readonly mcpServers: readonly ACP.McpServer[];
+    readonly mcpServers: readonly CarriedServer[];
     readonly instructions: string;
+}
+export interface ResourceSource {
+    resolve(carried: Carried): Promise<Resources>;
+}
+export interface SessionResources {
+    readonly carried: Carried;
     readonly origin?: NativeOrigin;
 }
 export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order' | 'embedded'>;
@@ -180,6 +209,7 @@ export interface AgentProvider {
     readonly agentIds: readonly OA.AgentId[];
     readonly presentation: 'embedded' | 'public';
     readonly channel?: SessionChannel;
+    readonly pluginParts?: readonly PartSupport[];
     catalog(query: OA.CatalogQuery, signal: AbortSignal): AsyncIterable<ReportFrame>;
     refresh(query: OA.CatalogQuery, signal: AbortSignal): Promise<void>;
     sessions(signal: AbortSignal): AsyncIterable<NativeFrame>;
@@ -203,6 +233,7 @@ export interface Directory {
     readonly catalog: OA.AgentCatalog;
     readonly index: OA.SessionIndex;
     readonly conversation: OA.Conversation;
+    readonly extensions: AgentExtensions;
     readonly registry: ProviderRegistry;
     readonly claim: EmbeddedClaim;
 }
@@ -408,6 +439,7 @@ export type Command = {
 });
 export interface CommandsQuery extends CatalogQuery {
     readonly agentId: AgentId;
+    readonly pluginIds?: readonly PluginId[];
 }
 export interface AccountLimit {
     readonly name: string;
@@ -748,6 +780,11 @@ export interface SessionPlugin {
     readonly name: string;
     readonly parts: readonly PartSupport[];
 }
+export interface SessionMcpServer {
+    readonly id: McpServerId;
+    readonly name: string;
+    readonly problem?: 'secret-missing';
+}
 export interface SessionState {
     readonly turn?: {
         readonly id: TurnId;
@@ -760,6 +797,7 @@ export interface SessionState {
     readonly usage?: Usage;
     readonly tasks?: readonly Task[];
     readonly plugins?: readonly SessionPlugin[];
+    readonly mcpServers?: readonly SessionMcpServer[];
     readonly directories?: readonly string[];
 }
 export interface Page {
@@ -829,6 +867,7 @@ export interface Failure {
     readonly code: FailureCode;
     readonly message: string;
     readonly retryable: boolean;
+    readonly reason?: string;
 }
 "
 `;

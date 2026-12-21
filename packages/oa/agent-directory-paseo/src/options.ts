@@ -6,6 +6,7 @@ import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
+import type { PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
 import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
@@ -120,11 +121,13 @@ export class PaseoOptions {
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
+   * @param launches What the agent's process starts with.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
+    private readonly launches: PaseoLaunches,
   ) {}
 
   /** The daemon announces no change of a switch, so readers of the same Session are told here.
@@ -187,8 +190,9 @@ export class PaseoOptions {
         // The daemon starts a closed agent to change it.
         const supplier = this.supplierWith(supplierIdOf(found.agent))
         if (supplier) {
-          await supply(guard, supplier)
+          await supply(guard, supplier, found.agent.cwd)
         }
+        await this.launches.prepare(guard, found.agent.metadata)
         const changing = guard.write(client => applied(client, native.id, change))
         try {
           await changing
@@ -222,24 +226,29 @@ export class PaseoOptions {
     }
     const earlier = { supplierId: supplierIdOf(agent), model: agent.model }
     try {
-      await this.move(guard, agent.id, target.id, model)
+      await this.move(guard, agent, target.id, model)
     } catch (error) {
       // Its process may run on the new connection with the earlier model, which that connection does not know.
-      await this.move(guard, agent.id, earlier.supplierId, earlier.model)
+      await this.move(guard, agent, earlier.supplierId, earlier.model)
+      if (error instanceof ProviderFailure && error.reason !== undefined) {
+        throw error
+      }
       throw new ProviderFailure('offline', 'The agent did not start on the other connection', { cause: error })
     }
   }
 
   /** @param guard The changing request.
-   * @param agentId Agent to start anew.
+   * @param agent Agent to start anew.
    * @param supplierId Connection it starts on.
    * @param model Model it goes on with, or null for the one it has.
    */
-  private async move(guard: Guard<Client>, agentId: string, supplierId: string, model: string | null): Promise<void> {
+  private async move(guard: Guard<Client>, agent: AgentSnapshot, supplierId: string, model: string | null): Promise<void> {
     const supplier = this.supplierWith(supplierId)
     if (supplier) {
-      await supply(guard, supplier)
+      await supply(guard, supplier, agent.cwd)
     }
+    const { id: agentId } = agent
+    await this.launches.prepare(guard, agent.metadata)
     try {
       const marking = guard.write(client => client.setAgentMetadata(agentId, { [supplierMetadataKey]: supplier?.id ?? null }))
       await marking

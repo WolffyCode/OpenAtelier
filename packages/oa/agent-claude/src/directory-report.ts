@@ -2,7 +2,7 @@
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
-import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys } from '@openatelier/agent-directory-paseo/parsing'
+import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys } from '@openatelier/agent-directory/parsing'
 import { inspectPlugins } from './directory-plugins.ts'
 import { mcpSettings, projectSettings } from './settings-files.ts'
 

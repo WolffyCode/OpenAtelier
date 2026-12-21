@@ -4,12 +4,13 @@
  * local only, like `real-glm.host.spec.ts`.
  */
 import assert from 'node:assert/strict'
-import { existsSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test, type TestContext } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
+import { memorySecrets } from '../../agent-directory/tests/support/extensions.ts'
 import { relayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
@@ -20,13 +21,17 @@ const caseMs = 10 * 60_000
 const redSquare = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsItw/dMZxQi+hcEKLNO+FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBywLQTQDx3uY1cQAAAABJRU5ErkJggg=='
 const countSlowly = 'Count from 1 to 300, one number per line, with no other text.'
 
+/** Sets up the Host before the Session is created. */
+type Prepare = (host: Awaited<ReturnType<typeof start>>, run: ReturnType<typeof workspace>) => Promise<void>
+
 /** One Session in a trusted directory, and what the cases below do with it. */
-async function open(context: TestContext) {
+async function open(context: TestContext, prepare?: Prepare) {
   const entry = relayEntry()
   assert.ok(entry, 'the relay entry exists')
   const run = workspace(entry)
   const signal = AbortSignal.timeout(caseMs)
-  let current = await start(run, entry)
+  const secrets = memorySecrets()
+  let current = await start(run, entry, secrets)
   context.onTestFinished(async () => {
     run.record('stop', await current.stop().catch((error: unknown) => run.redact(String(error))))
     run.keepLogs()
@@ -35,6 +40,7 @@ async function open(context: TestContext) {
   }, caseMs)
   const { host } = current
   await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+  await prepare?.(current, run)
   const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
   const conversation = follow(host, ref, run)
   await until(() => conversation.state.frames > 0, replyMs, 'the conversation')
@@ -64,7 +70,7 @@ async function open(context: TestContext) {
     await current.host.close()
     await current.runtime.freeze(signal)
     run.record('quit', await current.runtime.stop('quit', performance.now() + 15_000, signal))
-    current = await start(run, entry)
+    current = await start(run, entry, secrets)
     const again = follow(current.host, session, run)
     await until(() => again.state.frames > 0, replyMs, 'the conversation after the restart')
     return { host: current.host, conversation: again }
@@ -76,11 +82,12 @@ async function open(context: TestContext) {
 }
 
 /** @param body One case.
+ * @param prepare What the Host is given first.
  * @returns It with every credential kept out of its failure.
  */
-function real(body: (setup: Awaited<ReturnType<typeof open>>) => Promise<void>) {
+function real(body: (setup: Awaited<ReturnType<typeof open>>) => Promise<void>, prepare?: Prepare) {
   return async (context: TestContext) => {
-    const setup = await open(context)
+    const setup = await open(context, prepare)
     try {
       await body(setup)
     } catch (error) {
@@ -276,4 +283,66 @@ test.skipIf(!isEnabled)('images, files and excerpts reach the agent and stay in 
   await settled(before)
   run.record('image-alone', { last: sent().at(-1), reply: conversation.reply() })
   assert.equal(sent().at(-1)?.attachments?.length, 1)
+}))
+
+const kit = join(import.meta.dirname, 'fixtures/kit')
+const keeperWord = 'Saltgrass'
+
+test.skipIf(!isEnabled)('a plugin\'s five parts, a server with a key and the instructions reach the agent, also after a restart', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, settled, asked, status, restart } = setup
+  const plugin = join(run.root, 'kit')
+  run.record('brought', { plugins: session().plugins, mcpServers: session().mcpServers })
+  assert.deepEqual(session().plugins?.map(({ name, parts }) => [name, parts.map(({ part }) => part)]), [['kit', ['skills', 'commands', 'agents', 'hooks', 'mcp-servers']]])
+  const commands = await until(() => session().commands, replyMs, 'the commands')
+  const drafted = await host.commands({ hostId, agentId, cwd: run.paths.work }, signal)
+  const own = (list: typeof commands) => list.filter(({ name }) => name.startsWith('kit:')).map(({ name, kind }) => [name, kind])
+  run.record('commands', { session: own(commands), draft: own(drafted) })
+  assert.deepEqual(own(commands), [['kit:harbour', 'skill'], ['kit:lantern', 'command']])
+  assert.deepEqual(own(drafted), own(commands))
+  let before = conversation.users()
+  await send('/kit:lantern')
+  await settled(before)
+  run.record('command', { reply: conversation.reply() })
+  assert.match(conversation.reply(), /marigold/iu)
+  before = conversation.users()
+  await send('Which code word do your instructions give? Reply with that word only and use no tools.')
+  await settled(before)
+  run.record('instructions', { reply: conversation.reply() })
+  assert.match(conversation.reply(), /thistle/iu)
+  for (const [server, word] of [['tides', 'Neap'], ['keeper', keeperWord]] as const) {
+    before = conversation.users()
+    await send(`Call the read_word tool of the ${server} MCP server and reply with exactly the word it returns.`)
+    const request = await asked()
+    run.record('mcp-request', request)
+    assert.ok(request.detail.kind === 'call' && request.detail.server?.includes(server), 'the server is named')
+    await host.respond(ref, request.requestId, { kind: 'permission', optionId: request.options.find(option => option.kind === 'allow_once')!.optionId }, signal)
+    await settled(before)
+    run.record('mcp', { reply: conversation.reply() })
+    assert.ok(conversation.reply().includes(word))
+  }
+  assert.ok(readFileSync(join(plugin, 'hook.log'), 'utf8').includes('UserPromptSubmit'), 'the hook ran')
+  before = conversation.users()
+  await send('Use the Task tool with the subagent kit:pilot and the prompt "report", then reply with exactly what it said.')
+  // Claude Code runs it in the background and goes on by itself once it is done.
+  await until(async () => conversation.users() > before && /Quillfeather/iu.test(conversation.reply()) && (await status()) === 'idle', replyMs, 'the report')
+  run.record('agent', { reply: conversation.reply(), rows: conversation.turn() })
+  await conversation.close()
+  await new Promise(resolve => setTimeout(resolve, 66_000))
+  const again = await restart(ref)
+  const { conversation: reopened, host: next } = again
+  before = reopened.users()
+  await next.send(ref, prompt('/kit:harbour'), signal)
+  await until(async () => reopened.users() > before && /calm/iu.test(reopened.reply()) && (await next.listSessions({ hostId }, signal))[0]?.status === 'idle', replyMs, 'the skill after the restart')
+  run.record('after-restart', { reply: reopened.reply(), plugins: reopened.state.session.plugins })
+  await reopened.close()
+}, async ({ extensions }, run) => {
+  const plugin = join(run.root, 'kit')
+  cpSync(kit, plugin, { recursive: true })
+  const { fingerprint, runs } = await extensions.inspectPlugin(plugin)
+  run.record('preview', runs)
+  await extensions.addPlugin(plugin, fingerprint)
+  await extensions.saveMcpServer({ name: 'keeper', enabled: true, transport: {
+    type: 'stdio', command: process.execPath, args: [join(plugin, 'server.mjs')], variables: [{ name: 'WORD', secret: true, value: keeperWord }],
+  } })
+  await extensions.setInstructions('The code word is Thistle.')
 }))

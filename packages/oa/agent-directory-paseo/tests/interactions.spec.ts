@@ -62,7 +62,7 @@ test('a plan is approved only together with the mode it goes on in, and a refusa
   const plan = request({ name: 'ExitPlanMode', kind: 'plan', metadata: { planText: '1. do it' } })
   const pending = pendingOf(scripted, plan)
   assert.deepEqual(pending.kind === 'permission' && [pending.detail, pending.options.map(option => [option.kind, 'modeId' in option && option.modeId])], [
-    { kind: 'plan', markdown: '1. do it' }, [['allow_once', 'fast'], ['allow_once', 'default'], ['reject_once', false]],
+    { kind: 'plan', markdown: '1. do it' }, [['allow_once', 'default'], ['allow_once', 'fast'], ['reject_once', false]],
   ])
   assert.throws(() => nativeResponse(scripted, plan, allow), failsWith('invalid'))
   assert.deepEqual(nativeResponse(scripted, plan, { kind: 'permission', optionId: 'p1:mode:default' }), { response: { behavior: 'allow' }, modeId: 'default' })
@@ -378,6 +378,10 @@ test('the mode the user approved with is set after the approval, and a plan whos
   await interactions.respond(native, requestId, approve, signal)
   assert.deepEqual([calls.setAgentMode.mock.calls, calls.cancelAgent.mock.calls], [[['agent-1', 'default']], []])
   assert.ok(calls.respondToPermissionAndWait.mock.invocationCallOrder[0]! < calls.setAgentMode.mock.invocationCallOrder[0]!)
+  const unattended = { id: 'default', label: 'Default', isUnattended: true }
+  state.agents = [agentSnapshot({ pendingPermissions: [plan], availableModes: [unattended] })]
+  await assert.rejects(interactions.respond(native, requestId, approve, signal), failsWith('invalid'))
+  assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 1)
   state.agents = [agentSnapshot({ pendingPermissions: [plan] })]
   calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
   await assert.rejects(interactions.respond(native, requestId, approve, signal), failsWith('unknown-result'))

@@ -12,6 +12,7 @@ import { IndexStore } from '../src/index-store.ts'
 import { Catalog } from '../src/remote.ts'
 import { isTrusted } from '../src/trust.ts'
 import { hostId, provider, roster } from './provider.ts'
+import { memoryExtensions } from './support/extensions.ts'
 
 const live = new AbortController().signal
 const runs: DirectoryReport['runs'] = [{ kind: 'hook', name: 'SessionStart', command: './setup.sh' }]
@@ -25,7 +26,7 @@ let fake: ReturnType<typeof provider>
 let own: string[]
 
 async function start() {
-  host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn())
+  host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn(), memoryExtensions().extensions)
   ctx = new Context()
   catalog = new Catalog(ctx, host)
   host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve({ trusted: own, runs, plugins, widens: [], unreadable: [] }) })
@@ -123,5 +124,5 @@ it('lists commands only in a trusted directory, and gives the provider its real 
   await expect(host.commands(asked(link), live)).rejects.toMatchObject({ code: 'oa/untrusted' })
   await catalog.trustDirectory({ hostId, cwd }, live)
   await expect(host.commands(asked(link), live)).resolves.toEqual([])
-  expect(commands).toHaveBeenCalledExactlyOnceWith(asked(cwd), expect.anything())
+  expect(commands).toHaveBeenCalledExactlyOnceWith({ ...asked(cwd), pluginIds: [] }, expect.anything())
 })

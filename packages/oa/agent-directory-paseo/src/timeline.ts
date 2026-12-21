@@ -1,4 +1,5 @@
 /** An agent's conversations in the private daemon: the newest history window merged with live rows, and the open requests. */
+import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
@@ -14,6 +15,7 @@ import { pendingOf, toolDetail } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNote, CallNotes } from './call-notes.ts'
 import type { PaseoCommands } from './commands.ts'
+import { launchOf, type PaseoLaunches } from './launches.ts'
 import { messageOf, queuedPrompt } from './message.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
@@ -43,6 +45,8 @@ export interface TimelineParts {
   /** Reads what can be changed about a Session. */
   readonly options: PaseoOptions
   readonly commands: PaseoCommands
+  /** Tells what the Session brings. */
+  readonly launches: PaseoLaunches
   /** What is known of calls besides the history. */
   readonly notes: CallNotes
   /** Host warning for commands that could not be read: the conversation goes on without them. */
@@ -723,9 +727,11 @@ export class PaseoTimeline {
         hint()
       }
     }))
+    // The daemon sends the updates of what it offers only to those who ask for them.
+    const offers = guard.use(client => client.observeEvents(['providers_snapshot_update'], { signal: scope }))
     let hasCommands = false
     try {
-      await observation.ready
+      await Promise.all([observation.ready, offers.ready])
       while (!ended()) {
         const { windowRows } = this.parts.limits
         const page = (await guard.run(client => client.fetchAgentTimeline(agentId, { direction: 'tail', limit: windowRows, wholeTurns: true }))).take()
@@ -755,7 +761,9 @@ export class PaseoTimeline {
         // A stopped agent would be started to answer. The catalog answers for it when the user asks.
         if (!hasCommands && agent.status !== 'closed') {
           hasCommands = true
-          void this.parts.commands.ask(guard, { agentId }).then((commands) => { changes.push({ type: 'commands', commands }) }, (error: unknown) => {
+          void this.parts.commands.ask(guard, { agentId }, launchOf(agent.metadata).pluginIds).then((commands) => {
+            changes.push({ type: 'commands', commands })
+          }, (error: unknown) => {
             if (!scope.aborted) {
               this.parts.report(error)
             }
@@ -772,17 +780,20 @@ export class PaseoTimeline {
       leaveQueue()
       unwatch()
       leaveUpdates()
-      await observation.release()
+      await Promise.all([observation.release(), offers.release()])
     }
   }
 
   /** @param guard The reader's connection.
    * @param agent Daemon agent as just read.
-   * @returns What can be changed about the Session, and how much of its context is used.
+   * @returns What can be changed about the Session, what it brings, and how much of its context is used.
    */
-  private async settings(guard: Guard<Client>, agent: AgentSnapshot): Promise<Pick<SessionState, 'config' | 'usage'>> {
+  private async settings(
+    guard: Guard<Client>, agent: AgentSnapshot,
+  ): Promise<Pick<SessionState, 'config' | 'usage' | 'plugins' | 'mcpServers' | 'directories'>> {
     const usage = usageOf(agent.lastUsage)
-    return { config: await this.parts.options.read(guard, agent), ...(usage ? { usage } : {}) }
+    const { options, launches } = this.parts
+    return { config: await options.read(guard, agent), ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}) }
   }
 
   /** @param agentId Followed agent.
@@ -850,6 +861,16 @@ export class PaseoTimeline {
         reading.isDue = false
         const found = (await guard.run(client => client.fetchAgent(agentId))).take()
         const settings = found ? await this.settings(guard, found.agent) : {}
+        // A request may outlast its turn, such as one to carry out the plan the turn ended with, and another end with it.
+        const open = found?.agent.pendingPermissions ?? []
+        if (found && !isDeepStrictEqual([...pending.keys()], open.map(({ id }) => id))) {
+          pending.clear()
+          for (const request of open) {
+            pending.set(request.id, request)
+            this.parts.notes.add(agentId, request)
+          }
+          yield offerFrom(guard, requests)
+        }
         const text = JSON.stringify(settings)
         // Most hints change nothing the user sees.
         if (found && text !== shown) {
@@ -921,11 +942,6 @@ export class PaseoTimeline {
             yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
           }
           yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: stop }))
-        }
-        // A turn that ended no longer waits for anything it asked.
-        if (pending.size > 0) {
-          pending.clear()
-          yield offerFrom(guard, requests)
         }
         yield state({ turn: null })
       }

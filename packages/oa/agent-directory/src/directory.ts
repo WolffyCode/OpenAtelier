@@ -11,6 +11,7 @@ import type {
 } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
 import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
+import type { Extensions } from './extensions.ts'
 import { callProvider, failure, providerFailure, type Report } from './failures.ts'
 import { readImage, ShownImages } from './images.ts'
 import { Operations } from './operations.ts'
@@ -128,7 +129,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   readonly operations: Operations
 
   constructor(private readonly store: IndexStore, private readonly roster: Roster, private readonly timeoutMs: number,
-    private readonly report: Report) {
+    private readonly report: Report, readonly extensions: Extensions) {
     const unavailable = (registration: Registration, error?: unknown): void => {
       if (error) providerFailure(error, registration.provider.key, 'sessions', this.report, registration.lifetime.signal)
       if (this.registrations.get(registration.provider.key) === registration) {
@@ -179,6 +180,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const registration = { provider, lifetime: new AbortController() }
     this.registrations.set(provider.key, registration)
     for (const id of provider.agentIds) this.agents.set(id, registration)
+    const endService = this.extensions.serve(provider.agentIds, provider.pluginParts ?? [])
     for (const view of this.catalogs.values()) view.feed.attach(registration)
     this.sessions.attach(registration)
     this.sessions.changes.publish()
@@ -188,6 +190,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       this.loaded.delete(registration)
       this.offline.delete(registration)
       for (const id of provider.agentIds) this.agents.delete(id)
+      endService()
       registration.lifetime.abort()
       for (const view of this.catalogs.values()) view.feed.detach(registration)
       this.sessions.detach(registration)
@@ -281,7 +284,8 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const { cwd } = query
     if (cwd === undefined) throw failure('invalid')
     const directory = await this.trusted({ ...query, cwd }, signal)
-    return this.ask(query, 'commands', signal, (provider, scope) => provider.commands?.({ ...query, cwd: directory }, scope))
+    const { pluginIds } = await this.extensions.choose(query, () => false)
+    return this.ask(query, 'commands', signal, (provider, scope) => provider.commands?.({ ...query, cwd: directory, pluginIds }, scope))
   }
 
   /** The only way to a directory an agent is started in. The agent gets the very directory the trust was checked for,
@@ -410,10 +414,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (agent.login === 'required' && usesOwnAccount(agent, input)) throw failure('login-required')
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
-      // Resolved by the directory once it manages plugins, servers and earlier conversations.
-      if (input.pluginIds?.length || input.mcpServerIds?.length || input.origin) throw failure('unsupported')
+      // Resolved by the directory once it carries over earlier conversations.
+      if (input.origin) throw failure('unsupported')
       const cwd = await this.trusted({ ...query, agentId: input.agentId }, registration.lifetime.signal)
-      return { provider: registration.provider, signal: registration.lifetime.signal, cwd }
+      const carried = await this.extensions.choose(input, type => agent.inputs.mcp[type] === true)
+      return { provider: registration.provider, signal: registration.lifetime.signal, cwd, resources: { carried } }
     }))
   }
 

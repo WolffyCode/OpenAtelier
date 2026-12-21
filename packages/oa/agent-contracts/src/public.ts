@@ -259,7 +259,11 @@ export type Command = {
  * Commands known before a Session exists, or while its state has none because its agent is not running. Asking starts
  * the agent in the directory, so it fails as `untrusted` until the user trusts it.
  */
-export interface CommandsQuery extends CatalogQuery { readonly agentId: AgentId }
+export interface CommandsQuery extends CatalogQuery {
+  readonly agentId: AgentId
+  /** Agent plugins the Session will carry, with the defaults of `CreateInput.pluginIds`. */
+  readonly pluginIds?: readonly PluginId[]
+}
 
 /** How much of one allowance of the account is used, such as a five-hour or a weekly window. */
 export interface AccountLimit {
@@ -481,6 +485,9 @@ export interface ToolOutput {
  * settings or the user's own. `rule` shows exactly what is approved from then on, and `wholeTools` names the tools of which
  * it lets every call through, whatever that call does. With `modeId` the Session goes on in that
  * mode: every way to approve a plan has one, and a call may offer one that lets the like of it through.
+ *
+ * The first option of a request is the most cautious way to approve it, so it can be preselected. A plan is never
+ * approved into a mode that acts without asking.
  */
 export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
   | { readonly kind: 'allow_once'; readonly modeId?: string }
@@ -644,6 +651,14 @@ export interface Task {
 /** An agent plugin this Session was created with and what became of each of its parts. */
 export interface SessionPlugin { readonly id: PluginId; readonly name: string; readonly parts: readonly PartSupport[] }
 
+/** An MCP server added in OpenAtelier that this Session was created with. */
+export interface SessionMcpServer {
+  readonly id: McpServerId
+  readonly name: string
+  /** Why the agent does not get it. */
+  readonly problem?: 'secret-missing'
+}
+
 /** What holds for the Session now, beside its history. An absent field is not reported by this agent. */
 export interface SessionState {
   /** The turn running now, null between turns. Rows of any other turn are final. */
@@ -656,6 +671,8 @@ export interface SessionState {
   readonly usage?: Usage
   readonly tasks?: readonly Task[]
   readonly plugins?: readonly SessionPlugin[]
+  /** The agent's own servers are not among them. */
+  readonly mcpServers?: readonly SessionMcpServer[]
   readonly directories?: readonly string[]
 }
 
@@ -731,4 +748,10 @@ export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 
   | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed'
 
 /** Public error details exclude the underlying provider exception. */
-export interface Failure { readonly code: FailureCode; readonly message: string; readonly retryable: boolean }
+export interface Failure {
+  readonly code: FailureCode
+  readonly message: string
+  readonly retryable: boolean
+  /** Why, in words for the user, where the agent's module can tell. */
+  readonly reason?: string
+}

@@ -29,9 +29,12 @@ const messages = {
 const transient = new Set<FailureCode>(['busy', 'offline', 'timeout', 'cancelled'])
 
 /** Only the stable category and safe message travel to the client. */
-export function failure(code: OperationFailureCode, cause?: unknown, stage?: 'configure') {
+export function failure(code: OperationFailureCode, cause?: unknown, stage?: 'configure', reason?: string) {
   const message = messages[code]
-  const details = { code, message, retryable: stage !== undefined || transient.has(code), ...stage ? { stage } : {} }
+  const details = {
+    code, message, retryable: stage !== undefined || transient.has(code),
+    ...stage ? { stage } : {}, ...reason === undefined ? {} : { reason },
+  }
   return new RemoteError(`oa/${code}`, message, details, { cause })
 }
 
@@ -49,7 +52,8 @@ export function providerFailure(error: unknown, provider: ProviderKey, operation
   if (typeof detail === 'object' && detail !== null && 'code' in detail
     && typeof detail.code === 'string' && Object.hasOwn(messages, detail.code)) {
     if (remote && (detail.code === 'conflict' || detail.code === 'storage')) report({ provider, operation, category: detail.code })
-    return failure(detail.code as OperationFailureCode, error)
+    const reason = 'reason' in detail && typeof detail.reason === 'string' ? detail.reason : undefined
+    return failure(detail.code as OperationFailureCode, error, undefined, reason)
   }
   if (signal.aborted && error instanceof Error && error.name === 'AbortError') return failure('cancelled', error)
   const category = error instanceof Error ? error.constructor.name : typeof error

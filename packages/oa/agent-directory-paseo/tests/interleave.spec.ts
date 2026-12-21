@@ -16,7 +16,7 @@ import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
-import { agentSnapshot, fakePaseo, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
+import { agentSnapshot, fakePaseo, noLaunches, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const agent: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
@@ -121,7 +121,9 @@ function world(options: Options) {
     observe: vi.fn(), recordProbe: () => {}, inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }
   const account = new PaseoAccount(runtime, scripted, () => {})
-  const sessions = new PaseoSessions(runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted))
+  const sessions = new PaseoSessions(
+    runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted, noLaunches), noLaunches,
+  )
   return {
     gates, receipts, answered, interrupts, staleCalls, account, sessions, daemon,
     generation: () => generation,
@@ -300,7 +302,7 @@ async function enumerate(options: Options): Promise<{ count: number; results: Se
 
 /** Schedules run per order: every schedule within two deviations. A change in what the enumeration reaches shows here. */
 const oneConnectionCounts = [195, 191, 204]
-const acrossCounts = [623, 726]
+const acrossCounts = [620, 723]
 const deliveryOrders = [['P', 'Q', 'P', 'R'], ['P', 'P', 'Q', 'R'], ['P', 'Q', 'R', 'P']]
 
 test('three messages on one connection: a lost answer, held gates and early starts never let two messages own the agent', async () => {

@@ -9,6 +9,9 @@ import type {
   AgentId, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef, SessionState, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import { DirectoryHost } from '../../../agent-directory/src/directory.ts'
+import { ExtensionStore } from '../../../agent-directory/src/extension-store.ts'
+import { Extensions } from '../../../agent-directory/src/extensions.ts'
+import { memorySecrets } from '../../../agent-directory/tests/support/extensions.ts'
 import { IndexStore } from '../../../agent-directory/src/index-store.ts'
 import { Roster } from '../../../agent-directory/src/roster.ts'
 import { PaseoRuntime } from '../../../paseo-runtime/src/runtime.ts'
@@ -103,7 +106,7 @@ export function workspace(entry: RelayEntry) {
 type Run = ReturnType<typeof workspace>
 
 /** The private daemon, the provider and the Host directory, as one Host start. */
-export async function start(run: Run, entry: RelayEntry) {
+export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets()) {
   const { paths } = run
   const requireServer = createRequire(join(runtimeRoot, 'package.json'))
   const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
@@ -128,13 +131,14 @@ export async function start(run: Run, entry: RelayEntry) {
       },
     },
   })
-  const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
+  const extensions = new Extensions(await ExtensionStore.open(paths.index), secrets)
+  const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, resources: extensions }
   const { ANTHROPIC_BASE_URL: baseUrl = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
   const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models: relayModels(entry) }
   const suppliers = suppliersOf([relay, { ...relay, id: otherSupplier, label: 'Other relay' }], { resolve: () => Promise.resolve({ value: key }) })
   const provider = agentProvider(claudeCode(claudeFiles(paths.claude), suppliers), runtime, options, report)
   const store = await IndexStore.open(paths.index, hostId)
-  const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report)
+  const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report, extensions)
   const unregister = host.register(provider)
   // A stop within the protection of a discovery (65 seconds) leaves the daemon to `stop-later.mjs`, which this run does
   // not start, so the protection is waited out.
@@ -152,7 +156,7 @@ export async function start(run: Run, entry: RelayEntry) {
     await runtime.freeze(signal)
     return { activity, result: await runtime.stop('dispose', performance.now() + 15_000, signal) }
   }
-  return { runtime, host, store, warnings, stop }
+  return { runtime, host, store, warnings, extensions, stop }
 }
 
 /** Follows one Session and keeps its rows and open requests. */
