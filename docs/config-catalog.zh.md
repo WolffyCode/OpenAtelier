@@ -6741,7 +6741,7 @@ export interface SupplierStrength {
 export interface Config {
   /** Codex's home, when the runtime sets `CODEX_HOME` for it. Defaults to `~/.codex`. */
   configDirectory?: string
-  /** Other endpoints that speak the Responses API, such as a relay. */
+  /** Other endpoints that speak the Responses API, such as a relay, over HTTPS unless on this machine. */
   suppliers?: SupplierConfig[]
   /** Absolute directory for the Codex home of each connection. Defaults to `oa/codex-homes` in `OA_DATA_ROOT`. */
   homesDirectory?: string
