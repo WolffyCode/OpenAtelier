@@ -12,13 +12,13 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
-  agentId, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, relayModel, replyMs, restartMs, start, until,
-  workspace,
+  agentId, filesHolding, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, relayModel, replyMs, restartMs,
+  start, until, workspace,
 } from './support/real-codex-run.ts'
 
 test.skipIf(!isEnabled)('the local flow runs end to end on the real codex command against a scripted model', { timeout: 15 * 60_000 }, async () => {
@@ -211,11 +211,13 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     await one.close()
     assert.ok(readFileSync(userConfigFile).equals(userConfig), 'the Codex configuration of the user is as it was')
     await assert.rejects(again.create({ operationId: operation('two'), hostId, agentId, cwd: join(repo, 'two'), ...model }, signal), /trust/iu)
-    const files = readdirSync(run.root, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
-    const leaks = files.filter(file => readFileSync(join(file.parentPath, file.name)).includes(relayKey))
-    assert.deepEqual(leaks.map(file => join(file.parentPath, file.name)), [], 'no file holds the connection\'s key')
+    assert.deepEqual(filesHolding(run.root, relayKey), [], 'no file holds the key of the connection')
     // The connection's home never fetched Codex's public plugin repository.
     assert.ok(!existsSync(join(paths.homes, 'relay', '.tmp', 'plugins.sync.lock')), 'the plugin repository was not synced')
+    // What the daemon writes as it stops holds no key either.
+    await first.stop()
+    first = undefined
+    assert.deepEqual(filesHolding(run.root, relayKey), [], 'no file holds the key once the daemon stopped')
   } finally {
     if (first) await first.stop().catch((error: unknown) => { console.warn(`stop failed: ${String(error)}`) })
     await fake.close()

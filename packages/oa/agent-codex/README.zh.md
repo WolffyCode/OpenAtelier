@@ -35,7 +35,7 @@ Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根�
 
 Codex 只在命令或改动要越出沙箱时才问，所以批准都标明“在沙箱外运行”，并带 Codex 给的理由。命令显示 Codex 为它报的执行目录；不这样，守护进程会显示会话目录。改动只有整份 diff 都显示出来才能批准，一个文件一项；守护进程会把超过 12000 字的截断。批准计划时会关掉 Codex 的计划开关，用 `auto` 接着做；要完全放开，用户到模式里去选，那里会先确认。没有本会话一直允许：守护进程只回 Codex 单次的允许或拒绝。MCP 的请求只能拒绝，因为守护进程只留了服务器的表单，没留调用的入参。
 
-供应商的 Codex 目录写明端点和装密钥的变量名；Codex 0.177.4 不从环境变量取端点。密钥在 Codex 进程启动时经守护进程的内存交给它，不进文件、不进参数。这个目录关掉了 Codex 的 shell 快照（它会把密钥写下来），不把密钥交给 Codex 运行的命令，还关掉了 Codex 的插件（否则第一次启动时它会去拉 OpenAI 公开的插件仓库）。项目的设置照样能把 Codex 的环境变量交出去：`shell_environment_policy` 会盖掉这个目录里的规则，`features.shell_snapshot` 会把快照重新打开，MCP 服务器的 `env_vars`、`bearer_token_env_var`、`env_http_headers` 会把变量交给服务器或发到它的地址。所以项目里有其中任何一项（不管指的是哪个变量）、或设置文件读不出时，走供应商的会话会被拒绝，并告诉用户原因。Codex 也能用命令取令牌（`model_providers.<id>.auth`），但那个命令得从某处拿到密钥，Codex 运行的命令同样拿得到。
+供应商的 Codex 目录写明端点和装密钥的变量名；Codex 0.177.4 不从环境变量取端点。密钥在 Codex 进程启动时经守护进程的内存交给它，不进文件、不进参数。这个目录关掉了 Codex 的 shell 快照（它会把密钥写下来），不把密钥交给 Codex 运行的命令，还关掉了 Codex 的插件（否则第一次启动时它会去拉 OpenAI 公开的插件仓库）。项目的设置照样能把 Codex 的环境变量交出去：`shell_environment_policy` 会盖掉这个目录里的规则，`features.shell_snapshot` 会把快照重新打开，MCP 服务器的 `env_vars`、`bearer_token_env_var`、`env_http_headers` 会把变量交给服务器或发到它的地址；`features.plugins` 或启用的 `[plugins.*]` 会把插件带回来，插件带着 Codex 的环境变量运行。所以项目里有其中任何一项（不管指的是哪个变量）、或设置文件读不出时，走供应商的会话会被拒绝，并告诉用户原因。Codex 也能用命令取令牌（`model_providers.<id>.auth`），但那个命令得从某处拿到密钥，Codex 运行的命令同样拿得到。
 
 agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带上。Codex 经命令或可流式的 HTTP 连它们。
 
@@ -60,6 +60,7 @@ agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带�
 - Codex 每次调 MCP 工具前都要问，守护进程只留服务器名和工具名，没留调用参数，所以 `auto` 下这类调用只能拒绝。
 - Codex 0.177.4 只有打开还在开发中的 `multi_agent_v2` 功能才给模型子 agent，所以不显示子 agent。
 - Codex 的 app server 启动时会连 `chatgpt.com` 的远程控制，跟它的终端里一样；没有 ChatGPT 登录时到这里就停了。
+- Codex 没有「这条线程在终端里还开着」的标记。接手一条终端里还在跑的线程时，两边会往同一份记录里写。
 - 不读账号额度。Paseo 会让 Codex 用它目录里的 ChatGPT 登录去读，Codex 拿着这个登录去问 OpenAI。OpenAtelier 别处都不用这个登录，所以要先得到用户同意。在那之前守护进程的用量报告是关的，Codex 也不设 `reportsLimits`，只有设了它才会提供读取。用 API 密钥时本来也没有额度。
 - 会话一直用建它时的供应商：它的历史在那个供应商的 Codex 目录里，换了供应商读不到。
 - 走供应商的会话用那个供应商的 Codex 目录，不用 `~/.codex`：用户自己的 MCP 服务器、说明、技能和信任过的项目在那里都不生效。

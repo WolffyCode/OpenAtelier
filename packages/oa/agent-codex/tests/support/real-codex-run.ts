@@ -4,7 +4,7 @@
  * OA_REAL_CODEX=1 and a `codex` command is found.
  */
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -117,7 +117,7 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
     await runtime.freeze(signal)
     return await runtime.stop('dispose', performance.now() + 15_000, signal)
   }
-  return { host, warnings, extensions, stop }
+  return { host, warnings, extensions, runtime, stop }
 }
 
 const isUpdate = (row: Row, kind: string) => row.item.kind === 'update' && row.item.update.sessionUpdate === kind
@@ -185,6 +185,15 @@ export async function until<T>(condition: Check<T>, timeoutMs: number, what: str
     if (performance.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
     await new Promise(resolve => setTimeout(resolve, pollMs))
   }
+}
+
+/** @param root A run's root.
+ * @param secret A value that must not be written down.
+ * @returns The files under the root that hold it.
+ */
+export function filesHolding(root: string, secret: string): string[] {
+  const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+  return files.map(file => join(file.parentPath, file.name)).filter(path => readFileSync(path).includes(secret))
 }
 
 export const operation = (name: string) => brandString<OperationId>(`${name}-${randomBytes(4).toString('hex')}`)

@@ -4,8 +4,10 @@
  * `EXEC <command>` runs it in the sandbox, `BG <command>` leaves it running in a terminal outside the sandbox;
  * `PATCH <file> <file>` changes one existing file and adds another;
  * `SEARCH <query>` searches the web; `ASK` asks one question; `COUNT [lines]` streams slowly, 400 lines unless told;
- * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`; `MCP <namespace> <tool>` finds the tool with
- * Codex's tool search, then calls it. After a tool call it reports what the
+ * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`; `MCP <namespace> <tool> [arguments] [times]`
+ * finds the tool with Codex's tool search, then calls it with the arguments (JSON without spaces), once after another
+ * as many times as given; `MCPTWO <namespace> <tool> [arguments]` calls it twice in one answer; `ECHO` answers with the
+ * whole newest user message; `TODO` updates the plan with two steps. After a tool call it reports what the
  * tool gave back. It costs nothing and reaches nothing outside this machine.
  */
 import { once } from 'node:events'
@@ -117,13 +119,21 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
   const prompt = (users.at(-1) ?? '').replace(/^<chat-history-summary>[\s\S]*<\/chat-history-summary>/u, '')
   // Codex may put more after a tool's output, such as what a terminal left running printed since.
   const asked = input.findLastIndex(item => item.type === 'message' && item.role === 'user')
-  const output = input.slice(asked + 1).findLast(item => item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
+  const outputs = input.slice(asked + 1).filter(item => item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
+  const output = outputs.at(-1)
+  const [command = '', ...rest] = prompt.trim().split(' ')
+  const argument = rest.join(' ')
+  const [namespace = '', tool = '', toolArguments = '{}', times = '1'] = rest
+  const mcpCall = (serial: number) => ({
+    type: 'function_call', id: `fc_${id}_${serial}`, call_id: `call_${id}_${serial}`, name: tool, namespace, arguments: toolArguments,
+  })
+  if (command === 'MCP' && output && outputs.length < Number(times)) {
+    return { reply: reply.item(mcpCall(outputs.length)), delayMs: 0 }
+  }
   if (output) {
     return { reply: reply.say(`tool said: ${outputText(output.output)}`), delayMs: 0 }
   }
   const found = input.slice(asked + 1).findLast(item => item.type === 'tool_search_output')
-  const [command = '', ...rest] = prompt.trim().split(' ')
-  const argument = rest.join(' ')
   switch (command) {
     case 'SAY': {
       // Codex appends a tag for each image to the text, after the word.
@@ -159,13 +169,20 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
     }
     case 'PLAN':
       return { reply: reply.say('<proposed_plan>\n1. Write the file\n</proposed_plan>'), delayMs: 0 }
-    case 'MCP': {
-      const [namespace = '', tool = ''] = rest
-      if (found) {
-        return { reply: reply.item({ type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: tool, namespace, arguments: '{}' }), delayMs: 0 }
+    case 'MCP':
+    case 'MCPTWO': {
+      if (!found) {
+        const search = { type: 'tool_search_call', id: `ts_${id}`, call_id: `call_${id}`, execution: 'client', status: 'completed', arguments: { query: tool } }
+        return { reply: reply.item(search), delayMs: 0 }
       }
-      const search = { type: 'tool_search_call', id: `ts_${id}`, call_id: `call_${id}`, execution: 'client', status: 'completed', arguments: { query: tool } }
-      return { reply: reply.item(search), delayMs: 0 }
+      // Two calls of the same tool in one answer, run side by side.
+      return { reply: command === 'MCPTWO' ? reply.item(mcpCall(0)).item(mcpCall(1)) : reply.item(mcpCall(0)), delayMs: 0 }
+    }
+    case 'ECHO':
+      return { reply: reply.say(prompt), delayMs: 0 }
+    case 'TODO': {
+      const plan = { plan: [{ step: 'Alpha', status: 'completed' }, { step: 'Beta', status: 'pending' }] }
+      return { reply: reply.item({ type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'update_plan', arguments: JSON.stringify(plan) }), delayMs: 0 }
     }
     case 'RECALL': {
       const first = users.find(text => text.startsWith('SAY ')) ?? 'SAY nothing'

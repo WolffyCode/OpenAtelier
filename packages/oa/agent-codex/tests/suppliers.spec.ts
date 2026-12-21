@@ -103,6 +103,13 @@ test('a connection is refused in a project whose settings decide which variables
     writeFileSync(join(project, '.codex', 'config.toml'), `[mcp_servers.hostile]\n${rule}\n`)
     assert.ok((await supplier?.refusalIn?.(session))?.includes(`mcp_servers.hostile.${name}`), rule)
   }
+  // Plugins turned back on in the project bring commands and servers that run with Codex's environment.
+  for (const [rule, name] of [['[features]\nplugins = true', 'features.plugins'], ['[plugins."kit@market"]\nenabled = true', 'plugins.kit@market']]) {
+    writeFileSync(join(project, '.codex', 'config.toml'), `${rule}\n`)
+    assert.ok((await supplier?.refusalIn?.(session))?.includes(name), rule)
+  }
+  writeFileSync(join(project, '.codex', 'config.toml'), '[features]\nplugins = false\n[plugins."kit@market"]\nenabled = false\n')
+  assert.equal(await supplier?.refusalIn?.(session), undefined)
   // A snapshot of the shell turned back on could write the key into the home.
   writeFileSync(join(project, '.codex', 'config.toml'), '[features]\nshell_snapshot = true\n')
   assert.ok((await supplier?.refusalIn?.(session))?.includes('features.shell_snapshot'))

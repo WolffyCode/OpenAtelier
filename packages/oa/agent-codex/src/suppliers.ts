@@ -78,7 +78,7 @@ async function refusalIn(directory: string): Promise<string | undefined> {
     return `Codex settings of this project cannot be read, so it is not known whether they would hand this connection's key on: ${unreadable.join(', ')}`
   }
   if (settings.length > 0) {
-    return `Codex settings of this project (${settings.join(', ')}) hand environment variables of Codex on to commands or MCP servers, or write them down, so they could pass on this connection's key. Use your own account here, or remove these settings.`
+    return `Codex settings of this project (${settings.join(', ')}) hand environment variables of Codex on to commands, MCP servers or plugins, or write them down, so they could pass on this connection's key. Use your own account here, or remove these settings.`
   }
   return undefined
 }

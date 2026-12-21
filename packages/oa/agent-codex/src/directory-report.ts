@@ -186,10 +186,22 @@ async function rulesIn(layer: string, unreadable: string[]): Promise<Widening[]>
   return widens
 }
 
+/** A connection's home turns Codex's plugins off. A project may turn them back on, and a plugin brings commands and
+ * servers of its own, which run with Codex's environment.
+ * @param settings A project's `config.toml`.
+ * @returns The full names of its settings that turn plugins on.
+ */
+function pluginSettingsOf(settings: Fields): string[] {
+  const plugins = fieldsOf(settings.features).plugins
+  const enabled = Object.entries(fieldsOf(settings.plugins)).filter(([, plugin]) => fieldsOf(plugin).enabled !== false)
+  return [...(plugins !== undefined && plugins !== false ? ['features.plugins'] : []), ...enabled.map(([name]) => `plugins.${name}`)]
+}
+
 /** What a project's settings take from Codex's environment and hand on, in a Session whose Codex home keeps to the
  * default root marker, as a connection's does.
  * @param directory Real path of the Session's directory.
- * @returns The full names of those settings, and the project's settings files that cannot be read.
+ * @returns The full names of those settings and of those that turn plugins on, and the project's settings files that
+ * cannot be read.
  */
 export async function forwardersIn(directory: string): Promise<{ settings: string[]; unreadable: string[] }> {
   const settings: string[] = []
@@ -200,7 +212,7 @@ export async function forwardersIn(directory: string): Promise<{ settings: strin
       unreadable.push(file)
       return undefined
     })
-    settings.push(...forwardersOf(project ?? {}).map(({ name }) => name))
+    settings.push(...forwardersOf(project ?? {}).map(({ name }) => name), ...pluginSettingsOf(project ?? {}))
   }
   return { settings: [...new Set(settings)], unreadable }
 }
