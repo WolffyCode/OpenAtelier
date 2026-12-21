@@ -54,7 +54,10 @@ test.skipIf(!isEnabled)('a Codex Session goes back, goes on in another, and one 
     assert.ok(!seen.some(text => text.includes('badger') || text.includes('crane')), JSON.stringify(seen))
     // The threads left behind are not offered as Sessions made elsewhere.
     assert.deepEqual(await host.importable({ hostId, agentId }, signal), [])
-    // 2. Another Session goes on from the earlier message, with the conversation so far as text.
+    // 2. Another Session goes on from the earlier message, with the conversation so far as text. One of another agent
+    // takes the same way (textOfSession); the Host only asks the agent taking over to offer `carry-in`.
+    const [codexEntry] = await host.listAgents({ hostId, cwd: paths.work }, signal, agentId)
+    assert.ok(codexEntry?.capabilities.includes('carry-in'), JSON.stringify(codexEntry?.capabilities))
     const fork = await host.create({ operationId: operation('fork'), hostId, agentId, cwd: paths.work, ...model, origin: { ref, until: earlier } }, signal)
     const other = follow(host, fork)
     await until(() => other.state.frames > 0, replyMs, 'the Session going on')
