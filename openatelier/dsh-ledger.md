@@ -1227,6 +1227,9 @@
 | 0311-D84 | `packages/api/remote-access/README.zh.md` | 说明 ctx.remoteAccess.grant |
 | 0311-D84 | `packages/api/remote-access/README.i18n.yaml` | 同步访问回答说明的翻译记录 |
 | 0311-D84 | `packages/test-support/client-runtime/src/access.ts` | 测试用的访问服务补上 grant |
+| 0311-D85 | `packages/client/ui-approval/src/client/index.ts` | 撤回批准卡时用内置错误的理由 |
+| 0311-D85 | `packages/api/session-controller/src/client/sessions/sources.ts` | 补上取全部来源行的说明 |
+| 0311-D85 | `scripts/gen-cordis-catalog.ts` | 登记四个客户端服务的文档归属 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

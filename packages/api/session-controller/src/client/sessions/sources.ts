@@ -71,7 +71,10 @@ export class SessionSources {
     return () => { this.sources.delete(source) }
   }
 
-  /** @returns the rows of every registered source. */
+  /**
+   * Read the Sessions every registered source lists now.
+   * @returns their catalog rows.
+   */
   rows(): readonly SessionSummary[] {
     return [...this.sources].flatMap(source => source.rows.getSnapshot())
   }

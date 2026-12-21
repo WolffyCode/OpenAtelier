@@ -117,6 +117,6 @@ export function apply(ctx: ClientContext): void {
   })
   ctx.provide('approvalRequests', {
     ask: (sessionId, request) => present(sessionId, request, registerPendingInteraction, () =>
-      Promise.reject(new Error('The approval card was withdrawn'))) as Promise<ApprovalDecision>,
+      Promise.reject(/* plain-error: The caller only learns that its card is gone. */ new Error('The approval card was withdrawn'))) as Promise<ApprovalDecision>,
   } satisfies ApprovalRequests)
 }
