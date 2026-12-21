@@ -38,7 +38,32 @@ describe('ripgrep-backed workspace discovery', () => {
     await files('a-match/deep-match/file-match', 'z-match', 'b-match')
     expect(await search('match', { search: { maxResults: 3 } })).toEqual({ matches: [
       { path: 'a-match', type: 'directory' }, { path: 'b-match', type: 'file' }, { path: 'z-match', type: 'file' },
-    ], truncated: true, incomplete: false })
+    ], total: 5, truncated: true, incomplete: false })
+  })
+
+  it('puts the best name first when it finds files by name, and says what of each matched', async () => {
+    await files('src/my-app.ts', 'src/app.ts', 'src/FilePickerMenu.tsx')
+    expect(await search('app', undefined, { matching: 'words' })).toEqual({ matches: [
+      { path: 'src/app.ts', type: 'file', ranges: [[0, 3]] }, { path: 'src/my-app.ts', type: 'file', ranges: [[3, 6]] },
+    ], total: 2, truncated: false, incomplete: false })
+    expect((await search('fpm', undefined, { matching: 'loose' })).matches.map(match => match.path)).toEqual(['src/FilePickerMenu.tsx'])
+  })
+
+  it('puts the letters of a query typed in a row to one listing', async () => {
+    await files('app.ts', 'art.ts')
+    const original = harness.ctx.subprocess.spawn.bind(harness.ctx.subprocess)
+    const replaced = new AbortController()
+    const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn').mockImplementation((spec) => {
+      replaced.abort(new Error('another letter'))
+      return original(spec)
+    })
+    const endpoint = harness.endpoint()
+    const type = (query: string, abort = signal()) => endpoint.search(harness.scope, request(query, { matching: 'loose' }), abort)
+    const first = type('a', replaced.signal)
+    await expect(first).rejects.toThrow('another letter')
+    expect((await type('ap')).matches.map(match => match.path)).toEqual(['app.ts'])
+    expect((await type('ar')).matches.map(match => match.path)).toEqual(['art.ts'])
+    expect(spawn).toHaveBeenCalledTimes(1)
   })
 
   it('sorts full paths independently of rg directory visitation order', async () => {
@@ -66,14 +91,14 @@ describe('ripgrep-backed workspace discovery', () => {
     })
     expect(await search('a', { search: { maxEntries: 2 } })).toEqual({ matches: [
       { path: 'a0', type: 'file' }, { path: 'a1', type: 'file' },
-    ], truncated: false, incomplete: total > 2 })
+    ], total: 2, truncated: false, incomplete: total > 2 })
     expect(spawn.mock.calls.map(([spec]) => spec.argv.includes('--sort=path'))).toEqual(total > 2 ? [false, true] : [false])
     expect(terminate).toHaveBeenCalledTimes(total > 2 ? 2 : 0)
     expect(waitForExit).toHaveBeenCalledTimes(total > 2 ? 2 : 1)
   })
 
   it.each([
-    [0, { matches: [{ path: 'a0', type: 'file' }, { path: 'a1', type: 'file' }], truncated: false, incomplete: false }],
+    [0, { matches: [{ path: 'a0', type: 'file' }, { path: 'a1', type: 'file' }], total: 2, truncated: false, incomplete: false }],
     [3, undefined],
   ] as const)('classifies exit code %i of a path-sorted relisting that ends within the cap', async (exitCode, result) => {
     await files('a0', 'a1', 'z-a/a2')
@@ -146,7 +171,7 @@ describe('ripgrep-backed workspace discovery', () => {
     await symlink(harness.outside, join(harness.outside, 'again'), kind)
     expect(await search('needle')).toEqual({ matches: [
       { path: 'needle.txt', type: 'file' }, { path: 'src/needle.ts', type: 'file' },
-    ], truncated: false, incomplete: false })
+    ], total: 2, truncated: false, incomplete: false })
   })
 
   it('keeps git ignore repository detection and does not interpret core.ignorecase', async () => {
@@ -184,7 +209,7 @@ describe('ripgrep-backed workspace discovery', () => {
     const blocked = join(harness.workspace, 'blocked')
     await chmod(blocked, 0)
     try {
-      expect(await search('a.txt')).toEqual({ matches: [{ path: 'a.txt', type: 'file' }], truncated: false, incomplete: true })
+      expect(await search('a.txt')).toEqual({ matches: [{ path: 'a.txt', type: 'file' }], total: 1, truncated: false, incomplete: true })
     } finally {
       await chmod(blocked, 0o700)
     }
@@ -211,7 +236,7 @@ describe('ripgrep-backed workspace discovery', () => {
       const handle = original(spec)
       return { ...handle, done: handle.done.then(() => outcome) }
     })
-    if (outcome.exitCode === 2) expect(await search('a')).toEqual({ matches: [{ path: 'a.txt', type: 'file' }], truncated: false, incomplete: true })
+    if (outcome.exitCode === 2) expect(await search('a')).toEqual({ matches: [{ path: 'a.txt', type: 'file' }], total: 1, truncated: false, incomplete: true })
     else expect((await failureOf(search('a'))).code).toBe('workspace-file/search-failed')
   })
 

@@ -18,11 +18,20 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./file-names": {
+      "types": "./lib/types/file-names.d.ts",
+      "default": "./lib/types/file-names.js"
+    },
+    "./pinyin": {
+      "types": "./lib/types/pinyin.d.ts",
+      "default": "./lib/types/pinyin.js"
+    },
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
+    "lib/types/**/*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
@@ -31,7 +40,8 @@
   "license": "MIT",
   "dependencies": {
     "@deepseek-ai/dsh-package-manifest": "workspace:*",
-    "fuzzysort": "4.0.2"
+    "fuzzysort": "4.0.2",
+    "pinyin-pro": "3.29.5"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"

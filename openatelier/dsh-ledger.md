@@ -1240,6 +1240,27 @@
 | 0321-D1228 | `docs/subsystems/workspace.md` | 写文件服务的接口变了 |
 | 0321-D1228 | `docs/subsystems/workspace.zh.md` | 写文件服务的接口变了 |
 | 0321-D1228 | `scripts/gen-cordis-catalog.ts` | 写文件服务的新类型归目录树组件说明 |
+| 0321-D1229 | `packages/util/text-search/README.i18n.yaml` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/README.md` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/README.zh.md` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/package.json` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/src/file-names.ts` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/src/pinyin.ts` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/tests/file-names.spec.ts` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/util/text-search/tests/pinyin.spec.ts` | 文件名查找和拼音首字母：打的字怎么对上一条路径、几分、标哪几段；全局搜索和目录树共用 |
+| 0321-D1229 | `packages/api/workspace-files/README.i18n.yaml` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/README.md` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/README.zh.md` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/package.json` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/src/index.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/src/search-listing.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/src/search.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/src/types.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/tests/search-listing.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/tests/search.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `packages/api/workspace-files/tsconfig.host.json` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
+| 0321-D1229 | `tsconfig.base.json` | 新的子路径导出指到源码 |
 
 ## 定制
 

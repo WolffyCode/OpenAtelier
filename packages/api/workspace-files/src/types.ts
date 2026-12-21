@@ -171,6 +171,13 @@ export interface WorkspaceFileSearchRequest {
    * `--no-ignore`.
    */
   readonly respectGitignore: boolean
+  /**
+   * How a file is found by its name: `words` splits the query at its spaces and finds every piece as a run of characters
+   * or as the pinyin first letters of Chinese, and `loose` finds a piece by the humps of a name too, `fpm` for
+   * `FilePickerMenu`. The best matches then come first, each with what of its name matched. Without it the whole query
+   * is one run of characters, and matches come in path order.
+   */
+  readonly matching?: 'words' | 'loose'
 }
 
 /** One entry a workspace search found. */
@@ -179,16 +186,20 @@ export interface WorkspaceFileSearchMatch {
   readonly path: string
   /** What the entry resolves to, as {@link WorkspaceDirectoryEntry.type} reports it. */
   readonly type: WorkspaceDirectoryEntry['type']
+  /** What of its name matched, `[start, end)` in UTF-16 units, from left to right; only for a search by `matching`. */
+  readonly ranges?: readonly (readonly [number, number])[]
 }
 
 /** The outcome of one workspace search. */
 export interface WorkspaceFileSearchResult {
   /**
    * Matching files and inferred ancestor directories from the bounded set of
-   * listed files, sorted by depth then workspace-relative path and cut to the
-   * configured result cap.
+   * listed files, sorted by depth then workspace-relative path, or for a search
+   * by `matching` the best first, and cut to the configured result cap.
    */
   readonly matches: readonly WorkspaceFileSearchMatch[]
+  /** How many matched in the bounded file set, those over the result cap included. */
+  readonly total: number
   /** Whether matches exceeded the result cap after scanning the bounded file set. */
   readonly truncated: boolean
   /**

@@ -39,7 +39,8 @@ import { WorkspaceChangeFeed } from './changes.ts'
 import { listInPages } from './listing.ts'
 import { DesktopFiles } from './desktop-files.ts'
 import { workspaceDescent } from './descent.ts'
-import { searchWorkspace, type SearchLimits } from './search.ts'
+import { searchWorkspace } from './search.ts'
+import { KeptListings, type SearchLimits } from './search-listing.ts'
 import type {
   WorkspaceByteRange,
   WorkspaceByteReadOptions,
@@ -245,6 +246,7 @@ export class WorkspaceFiles extends TypertRemoteService {
   })
 
   private readonly feed: WorkspaceChangeFeed
+  private readonly listings = new KeptListings()
 
   /**
    * @param ctx - Host context carrying the filesystem and the sandbox policy.
@@ -254,6 +256,7 @@ export class WorkspaceFiles extends TypertRemoteService {
     super(ctx, 'workspaceFiles')
     ctx.plugin(DesktopFiles, config)
     this.feed = new WorkspaceChangeFeed(ctx)
+    ctx.effect(() => () => { this.listings.dispose() }, 'workspace-files: listings')
     ctx.inject(['sessions', 'typert'], (scope) => {
       scope.typert.lookups.register('workspaceFileScope', {
         parameter: 'workspaceFileScope',
@@ -393,11 +396,11 @@ export class WorkspaceFiles extends TypertRemoteService {
    * Search files and their inferred ancestor directories with packaged ripgrep.
    * Native ignore rules apply unless disabled; VCS metadata, symlinks and empty
    * directories are absent. Within the bounded set of listed files, matches
-   * sort by depth, then workspace-relative path.
+   * sort by how well they match, then depth, then workspace-relative path.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param request - the query, literal exclusions, and hidden/ignore switches.
    * @param signal - caller cancellation, forwarded to the subprocess; rejection preserves its reason.
-   * @returns matches capped by search.maxResults; incomplete marks excess rg files or exit 2.
+   * @returns matches capped by search.maxResults, and how many there are in all; incomplete marks excess rg files or exit 2.
    * @throws RemoteError `gateway/bad-request`: the query is blank.
    * @throws RemoteError `workspace-file/not-found`: the workspace root does not exist.
    * @throws RemoteError `workspace-file/not-directory`: the workspace root is not a directory.
@@ -431,8 +434,10 @@ export class WorkspaceFiles extends TypertRemoteService {
       excludedPaths: request.excludedPaths,
       includeHidden: request.includeHidden,
       respectGitignore: request.respectGitignore,
+      matching: request.matching,
       ...this.config.search,
-    }, signal)
+      // A query by `matching` is typed letter by letter; any other caller searches once.
+    }, signal, request.matching === undefined ? undefined : this.listings)
   }
 
   /**

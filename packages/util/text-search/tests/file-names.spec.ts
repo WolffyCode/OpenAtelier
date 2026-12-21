@@ -1,0 +1,72 @@
+/** Finding files by name: pieces, folders on the way, Chinese by its first letters, and humps when loose. */
+import { describe, expect, it } from 'vitest'
+import { FileNameQuery, type FileNameMatching } from '../src/file-names.ts'
+
+const marked = (query: string, path: string, matching: FileNameMatching = 'loose'): string | undefined => {
+  const match = new FileNameQuery(query, matching).match(path)
+  if (match === undefined) return undefined
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  return match.ranges.toReversed().reduce((text, [start, end]) => `${text.slice(0, start)}[${text.slice(start, end)}]${text.slice(end)}`, name)
+}
+const best = (query: string, paths: readonly string[], matching: FileNameMatching = 'loose'): readonly string[] => {
+  const names = new FileNameQuery(query, matching)
+  return paths.map(path => ({ path, match: names.match(path) })).filter(each => each.match !== undefined)
+    .sort((first, second) => (second.match?.score ?? 0) - (first.match?.score ?? 0)).map(each => each.path)
+}
+
+describe('one piece', () => {
+  it('is found anywhere in the name, whatever its case', () => {
+    expect(marked('PICK', 'src/file-picker.ts')).toBe('file-[pick]er.ts')
+    expect(marked('nothing', 'src/file-picker.ts')).toBeUndefined()
+  })
+
+  it('is not found in the folders alone', () => {
+    expect(marked('src', 'src/file-picker.ts')).toBeUndefined()
+  })
+
+  it('comes first at the start of the name, then at the start of a word, then inside one', () => {
+    expect(best('app', ['src/wrapper.ts', 'src/my-app.ts', 'src/app.ts'])).toEqual(['src/app.ts', 'src/my-app.ts', 'src/wrapper.ts'])
+  })
+
+  it('is found by the first letters of Chinese, from two letters on', () => {
+    expect(marked('dllc', '文档/登录流程.md')).toBe('[登录流程].md')
+    expect(marked('d', '文档/登录流程.txt')).toBeUndefined()
+  })
+
+  it('that has a slash is found along the way, and marks what of it is in the name', () => {
+    expect(marked('src/app', 'web/src/app.ts')).toBe('[app].ts')
+    expect(marked('web/src', 'web/src/app.ts')).toBeUndefined()
+  })
+})
+
+describe('humps', () => {
+  it('find a name by the beginnings of its words', () => {
+    expect(marked('fpm', 'FilePickerMenu.tsx')).toBe('[F]ile[P]icker[M]enu.tsx')
+    expect(marked('fipi', 'file-picker-menu.ts')).toBe('[fi]le-[pi]cker-menu.ts')
+  })
+
+  it('do not find letters that only come in order', () => {
+    expect(marked('watch', 'raw-chat.ts')).toBeUndefined()
+  })
+
+  it('come after runs, and are left out when only runs are asked for', () => {
+    expect(best('fpm', ['FilePickerMenu.tsx', 'x-fpm.ts'])).toEqual(['x-fpm.ts', 'FilePickerMenu.tsx'])
+    expect(marked('fpm', 'FilePickerMenu.tsx', 'words')).toBeUndefined()
+  })
+
+  it('give up on a name that would take forever', () => {
+    expect(marked(`${'a'.repeat(30)}b`, `${'a-'.repeat(60)}c`)).toBeUndefined()
+  })
+})
+
+describe('several pieces', () => {
+  it('must all be found, one of them in the name', () => {
+    expect(marked('app test', 'src/app.test.ts')).toBe('[app].[test].ts')
+    expect(marked('src app', 'src/app.ts')).toBe('[app].ts')
+    expect(marked('app missing', 'src/app.ts')).toBeUndefined()
+  })
+})
+
+it('keeps every mark in its place where lower case is longer', () => {
+  expect(marked('b', 'İb.ts')).toBe('İ[b].ts')
+})
