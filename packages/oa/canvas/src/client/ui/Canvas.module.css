@@ -484,7 +484,7 @@
 
 @media (hover: hover) {
   .tab[aria-selected='false']:hover {
-    background: var(--v-wash-1);
+    background: var(--v-head-tab-hover);
     color: var(--v-fg);
   }
 }
