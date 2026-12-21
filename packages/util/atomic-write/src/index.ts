@@ -15,6 +15,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { lstat, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 
 const WINDOWS_TRANSIENT_RENAME_ERRORS: ReadonlySet<string> = new Set(['EACCES', 'EBUSY', 'EPERM'])
@@ -109,22 +110,55 @@ async function isLockContention(error: unknown, lockPath: string): Promise<boole
   }
 }
 
-/** Whether the holder a `<pid>\n` record names is proven gone: a signal probe finds no such process. */
-function holderExited(record: string): boolean {
+/**
+ * When a process started, as its system states it: exact text to compare, never a time to calculate with.
+ * @returns The text, or undefined when the process is gone or the system does not say (Windows).
+ */
+async function processStart(pid: number): Promise<string | undefined> {
+  try {
+    if (process.platform === 'linux') {
+      const [boot, stat] = await Promise.all([readFile('/proc/sys/kernel/random/boot_id', 'utf8'), readFile(`/proc/${String(pid)}/stat`, 'utf8')])
+      // The second field is the command in parentheses and may hold spaces. The start is field 22, in ticks since boot.
+      const ticks = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19]
+      return ticks === undefined ? undefined : `${boot.trim()} ${ticks}`
+    }
+    if (process.platform !== 'darwin') return undefined
+    // Loaded only here: this package also runs where there are no child processes.
+    const { execFile } = await import('node:child_process')
+    // The same language and time zone for every caller, so the same process reads the same.
+    const { stdout } = await promisify(execFile)('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], { env: { LC_ALL: 'C', TZ: 'UTC' } })
+    return stdout.trim() || undefined
+  } catch (error) {
+    // Without an answer nothing is proven about the process.
+    void error
+    return undefined
+  }
+}
+
+/**
+ * Whether the holder a record names is proven gone: a signal probe finds no such process, or the record also says when
+ * the holder started and the process of that PID started at another time.
+ */
+async function holderExited(record: string): Promise<boolean> {
   // Any other content is being written or was cut short, which proves nothing about its holder.
-  if (!/^\d+\n$/.test(record)) return false
-  const pid = Number(record.trim())
+  const fields = /^(\d+)\n(?:(.+)\n)?$/.exec(record)
+  if (!fields) return false
+  const [, digits, start] = fields
+  const pid = Number(digits)
   // PID 0 addresses the caller's process group, and the probe accepts only positive int32 PIDs.
   if (pid === 0 || pid > 0x7fffffff) return false
   // This process is running; a runtime whose probe cannot see itself must not take over its own lock.
-  if (pid === process.pid) return false
-  try {
-    process.kill(pid, 0)
-    return false
-  } catch (error) {
-    // EPERM means the process exists under another user.
-    return (error as NodeJS.ErrnoException).code === 'ESRCH'
+  if (pid !== process.pid) {
+    try {
+      process.kill(pid, 0)
+    } catch (error) {
+      // EPERM means the process exists under another user.
+      if ((error as NodeJS.ErrnoException).code === 'ESRCH') return true
+    }
   }
+  if (start === undefined) return false
+  const current = await processStart(pid)
+  return current !== undefined && current !== start
 }
 
 /** The lock file's content, or undefined when it cannot be read. */
@@ -150,7 +184,7 @@ async function readLockRecord(lockPath: string): Promise<string | undefined> {
  */
 async function takeOverExitedLock(lockPath: string): Promise<boolean> {
   const record = await readLockRecord(lockPath)
-  if (record === undefined || !holderExited(record)) return false
+  if (record === undefined || !await holderExited(record)) return false
   const claim = `${lockPath}.takeover-${createHash('sha256').update(record).digest('hex').slice(0, 16)}`
   try {
     await writeFile(claim, `${process.pid}\n`, { mode: 0o600, flag: 'wx' })
@@ -161,7 +195,7 @@ async function takeOverExitedLock(lockPath: string): Promise<boolean> {
     throw error
   }
   try {
-    if (await readLockRecord(lockPath) !== record || !holderExited(record)) return false
+    if (await readLockRecord(lockPath) !== record || !await holderExited(record)) return false
     try {
       await rm(lockPath, { force: true })
     } catch (error) {
@@ -210,6 +244,12 @@ export interface FileLockOptions {
    * contender that acquires the lock afterwards re-reads the committed state.
    */
   waitMs?: number
+  /**
+   * Record when this process started beside its PID. State it when the lock is held for the life of the process: a crash
+   * then always leaves the lock behind, and after a restart its PID is likely to name some other live process, which the
+   * PID alone would take for the holder. Costs one process query per acquisition.
+   */
+  recordsStart?: boolean
 }
 
 /**
@@ -240,11 +280,13 @@ export class FileLockError extends HarnessError {
  * because the holder can release before the probe; a repeated unconfirmed
  * permission error is rethrown. The lock records its holder's PID. A contender
  * removes the lock and retries at once when no process with that PID exists
- * (`ESRCH`); any other lock, including one whose holder exists under another
+ * (`ESRCH`), or when the record says when its holder started
+ * ({@link FileLockOptions.recordsStart}) and the process of that PID started at
+ * another time; any other lock, including one whose holder exists under another
  * user (`EPERM`) or whose record is incomplete, is waited for. Contention backs
- * off exponentially and times out after the deadline. A holder whose PID a
- * live process reused keeps its lock until an operator removes it. Takeover
- * proves only that the recorded process exited: an operation that starts other
+ * off exponentially and times out after the deadline. Without a recorded start,
+ * a holder whose PID a live process reused keeps its lock until an operator
+ * removes it. Takeover proves only that the recorded process exited: an operation that starts other
  * writers must stop them with it or leave its successor a way to find them.
  * PIDs are compared on the contender's host, so writers on other hosts or in
  * other PID namespaces sharing the file are unsupported and could both hold
@@ -264,10 +306,12 @@ export async function withFileLock<T>(
   const deadline = Date.now() + (options?.waitMs ?? DEFAULT_LOCK_WAIT_MS)
   let delay = LOCK_RETRY_INITIAL_MS
   let retriedUnconfirmedPermissionError = false
+  const start = options?.recordsStart ? await processStart(process.pid) : undefined
+  const record = start === undefined ? `${process.pid}\n` : `${process.pid}\n${start}\n`
   for (;;) {
     options?.signal?.throwIfAborted()
     try {
-      await writeFile(lockPath, `${process.pid}\n`, { mode: 0o600, flag: 'wx' })
+      await writeFile(lockPath, record, { mode: 0o600, flag: 'wx' })
       break
     } catch (error) {
       if (!await isLockContention(error, lockPath)) {
