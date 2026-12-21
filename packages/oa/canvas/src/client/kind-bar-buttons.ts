@@ -40,7 +40,7 @@ export function followKindBarButtons(ctx: Context, registry: TypeRegistry, model
         ...type.newCardCommand ? { command: type.newCardCommand } : {},
       })
       const releaseSlot = ctx.slots.inject(BAR_BUTTON_SLOT, () => ctx.slots.register({
-        name: BAR_BUTTON_SLOT, id, label: type.label, order,
+        name: BAR_BUTTON_SLOT, id, label: type.label, order, locale: 'oaCanvas',
         inject: () => ({ open, hooks: { kind } }),
       }, KindBarButton))
       registered.set(type.kind, {

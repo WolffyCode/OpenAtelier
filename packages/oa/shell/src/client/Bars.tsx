@@ -362,8 +362,10 @@ function withOverflow(end: readonly string[], overflow: ReactNode): ReactNode[] 
  * its tip saying why. The button itself is inert, so its own tip and press never fire; the wrapper takes the pointer.
  */
 function OfflineButton({ edge, reason, children }: { readonly edge: BarEdge; readonly reason: string; readonly children: ReactNode }) {
-  return <Tooltip label={reason} side={towardCanvas(edge)}>
-    <span className={css.offline} data-oa-offline='' aria-disabled='true'>
+  const element = useRef<HTMLSpanElement>(null)
+  const name = useCallback(() => element.current?.querySelector('button')?.getAttribute('aria-label') ?? '', [])
+  return <Tooltip label={name} detail={reason} side={towardCanvas(edge)}>
+    <span ref={element} className={css.offline} data-oa-offline='' aria-disabled='true'>
       <span className={css.offlineInside} inert>{children}</span>
     </span>
   </Tooltip>
