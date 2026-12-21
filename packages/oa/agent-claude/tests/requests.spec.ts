@@ -7,7 +7,7 @@ import { nativeResponse, pendingOf } from '../../agent-directory-paseo/src/inter
 import { claudeCode } from '../src/agent.ts'
 import { unshownIn } from '../src/requests.ts'
 
-const claude = claudeCode('/none/.claude.json')
+const claude = claudeCode({ state: '/none/.claude.json', plugins: '/none/plugins' })
 const request = (patch: Partial<PermissionRequest> = {}): PermissionRequest => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
 const question = (questions: unknown) => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
 const decisions = (asked: PermissionRequest) => {

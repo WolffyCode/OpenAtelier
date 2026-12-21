@@ -267,11 +267,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
     this.checkQuery(query)
     const registration = this.agents.get(query.agentId)
-    if (registration && !registration.provider.inspectDirectory) return { trusted: true, runs: [], unreadable: [] }
+    if (registration && !registration.provider.inspectDirectory) return { trusted: true, runs: [], plugins: [], unreadable: [] }
     const directory = await realDirectory(query.cwd)
-    const { trusted, runs, unreadable } = await this.ask(query, 'trust', signal, (provider, scope) =>
+    const { trusted, runs, plugins, unreadable } = await this.ask(query, 'trust', signal, (provider, scope) =>
       provider.inspectDirectory?.(directory, scope))
-    return { trusted: isTrusted(directory, [...this.store.state.trusted, ...trusted]), runs, unreadable }
+    return { trusted: isTrusted(directory, [...this.store.state.trusted, ...trusted]), runs, plugins, unreadable }
   }
 
   async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {

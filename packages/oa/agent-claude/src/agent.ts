@@ -2,18 +2,18 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
-import { inspectDirectory } from './directory-report.ts'
+import { type ClaudeFiles, inspectDirectory } from './directory-report.ts'
 import { loginOf } from './login.ts'
 import { answerInput, questionsIn, unshownIn } from './requests.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
 export const claudeCodeId = brandString<AgentId>('claude-code')
 
-/** @param stateFile Claude Code's own state file, read for the directories the user already trusted.
+/** @param files Claude Code's own files, read for what a directory runs and where the user already trusted it.
  * @param suppliers Connections besides the user's own account.
  * @returns Claude Code for the private daemon.
  */
-export function claudeCode(stateFile: string, suppliers: readonly PaseoSupplier[] = []): PaseoAgent {
+export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier[] = []): PaseoAgent {
   return {
     id: claudeCodeId,
     provider: 'claude',
@@ -27,6 +27,6 @@ export function claudeCode(stateFile: string, suppliers: readonly PaseoSupplier[
     unshownIn,
     questionsIn,
     answerInput,
-    inspectDirectory: directory => inspectDirectory(directory, stateFile),
+    inspectDirectory: directory => inspectDirectory(directory, files),
   }
 }

@@ -29,7 +29,7 @@ New Sessions start in the mode that asks before each tool use. Paseo's own defau
 
 The account comes from the Auth row of the daemon's diagnostic, which runs up to the rows the daemon appends. Only one Auth row whose whole value is JSON with a boolean `loggedIn` counts. Any other output reads as unknown.
 
-When a program drives Claude Code it skips its own trust question and runs the hooks and MCP servers of the directory. The module lists them from the project settings and every `.mcp.json` upward, and reads where the user already trusted a directory from Claude Code's state file. It writes to none of these files.
+When a program drives Claude Code it skips its own trust question and runs the hooks, MCP servers and plugins of the directory, and the commands its settings name, such as `apiKeyHelper`. The module lists them from the project settings and every `.mcp.json` upward, and reads where the user already trusted a directory from Claude Code's state file. It writes to none of these files. Each plugin the project turns on is named, with its hooks and MCP servers when a copy is on this machine: the installed one, or the one in its marketplace. The others are marked as not readable.
 
 A question is keyed by its full text, as Claude Code reads the answers. Several answers to one question are joined into one text.
 
@@ -46,7 +46,7 @@ Prompts and cache keys stay unchanged.
 - The account status comes from the JSON `loggedIn` field of `claude auth status`, which Paseo appends to its diagnostic. Any other output reads as unknown. The tests use synthetic output and never run a real account command.
 - Through an Anthropic-compatible relay with its token in the provider settings, `claude auth status` reports signed in, so the catalog shows the account as signed in. 〔Inference〕 This follows from Claude Code having its own configuration directory there. Recheck the login probe with a real Claude account.
 - A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, or a shell command that runs in the background, outside the sandbox or with other text than shown. Paseo 0.22.2 drops these fields from the detail, so approving would allow more than the user saw.
-- Settings that Claude Code reads from places other than the project's settings files and `.mcp.json`, such as plugins the project enables, are not in the list shown before a directory is trusted.
+- The list of what a directory runs leaves out what a plugin starts besides hooks and MCP servers, such as language servers, and hooks inside skills and agents.
 
 ### Dev Note
 
