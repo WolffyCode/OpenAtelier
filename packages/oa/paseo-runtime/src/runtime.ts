@@ -277,12 +277,15 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     const deadline = Math.min(deadlineMs, performance.now() + stopBudgetMs)
     const { storage } = this.instance
     const { opening } = this
+    let isWaitedOut = false
     if (opening) {
       // A daemon that is starting is told to end at once, so it goes even if the Host does not live to see it.
       this.giveUp.abort(/* plain-error: Everyone waiting for the daemon is refused alike. */ new Error('The Host is stopping'))
       const wait = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, Math.floor(deadline - performance.now())))])
       // How it ended shows in what is left: a session, a journal or neither.
       await until(opening, wait).catch(() => {})
+      // Measured by the wait itself: a timer that fires a little early leaves a remainder that is no time to stop in.
+      isWaitedOut = wait.aborted
     }
     const session = this.current
     const owner = session?.owner ?? storage.owner()
@@ -305,7 +308,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       }
     }
     const remaining = Math.floor(deadline - performance.now())
-    const isLate = remaining <= 0 || signal.aborted
+    const isLate = remaining <= 0 || signal.aborted || isWaitedOut
     const isLeft = opening !== undefined && !session && owner.stage !== 'stopped' && (isLate || !isUnused)
     if (isLeft && !storage.markPending(owner, reason)) {
       return this.pending('identity')

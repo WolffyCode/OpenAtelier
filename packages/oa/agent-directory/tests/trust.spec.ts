@@ -209,10 +209,12 @@ it('takes over what the user trusted in the agent itself', async () => {
   expect(await catalog.trust(asked(cwd), live)).toMatchObject({ trusted: false })
 })
 
-it('needs no trust for an agent that runs nothing a directory brings', async () => {
+it('needs no trust for an agent that runs nothing a directory brings, and trusts nothing on its word', async () => {
   const other = provider('other')
   host.register(other.adapter)
   const query = { ...asked(directory('repo')), agentId: other.input.agentId }
+  await catalog.trustDirectory({ hostId, cwd: query.cwd, shown: { agentId: other.input.agentId, layers: [], id: '' } }, live)
+  expect(await catalog.trust(asked(query.cwd), live)).toMatchObject({ trusted: false })
   expect(await catalog.trust(query, live)).toMatchObject({ trusted: true, runs: [], shown: { layers: [] } })
 })
 

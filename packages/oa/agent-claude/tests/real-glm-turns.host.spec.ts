@@ -684,3 +684,28 @@ test.skipIf(!isEnabled)('a Session is not started again once a directory above b
   run.record('trusted-again', { reply: conversation.reply(), ref })
   assert.match(conversation.reply(), /later/iu)
 }))
+
+test.skipIf(!isEnabled)('a conversation whose agent is not running goes back after the Host is started anew', { timeout: caseMs }, real(async (setup) => {
+  const { run, ref, signal, conversation, send, settled, restart } = setup
+  let before = conversation.users()
+  await send('My lucky animal is the heron. Do not use any tool. Reply with the single word: noted')
+  await settled(before)
+  before = conversation.users()
+  await send('My lucky animal is now the badger. Do not use any tool. Reply with the single word: noted')
+  await settled(before)
+  const [, second] = conversation.ordered().flatMap(({ item }) => (
+    item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' ? [item.update.messageId] : []
+  ))
+  await conversation.close()
+  await new Promise(resolve => setTimeout(resolve, 66_000))
+  const { host, conversation: reopened } = await restart(ref)
+  const status = async () => (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)?.status
+  run.record('closed', { status: await status() })
+  await host.rewind(ref, { to: second!, scope: 'conversation' }, signal)
+  before = reopened.users()
+  await host.send(ref, prompt('What is my lucky animal? Do not use any tool. Reply with one word.'), signal)
+  await until(async () => reopened.users() > before && reopened.reply() !== '' && (await status()) === 'idle', replyMs, 'the reply')
+  run.record('rewound', { reply: reopened.reply() })
+  assert.match(reopened.reply(), /heron/iu)
+  await reopened.close()
+}))

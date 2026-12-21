@@ -193,7 +193,7 @@ test('a directory is given to a Session by starting its agent anew, and taken ba
   await channel.addDirectory!(native, '/more', signal)
   await channel.addDirectory!(native, '/more', signal)
   assert.deepEqual([kept(), calls.refreshAgent.mock.calls.length], [['/more'], 1])
-  const prepared = calls.invokePluginRpc.mock.calls.map(([, , input]) => (input as { arguments: string[] }).arguments)
+  const prepared = calls.invokePluginRpc.mock.calls.filter(([, method]) => method === 'prepare').map(([, , input]) => (input as { arguments: string[] }).arguments)
   assert.deepEqual(prepared, [['--dir=/more']])
   calls.refreshAgent.mockRejectedValueOnce(new Error('no start'))
   await assert.rejects(channel.addDirectory!(native, '/other', signal), failsWith('unknown-result'))

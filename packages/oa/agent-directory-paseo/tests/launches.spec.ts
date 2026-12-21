@@ -62,6 +62,10 @@ test('a Session\'s plugins, servers, instructions and directories are handed ove
     mcpServers: { docs: { type: 'http', url: 'https://h.invalid', headers: { Key: 'secret-1' } } },
   }
   assert.deepEqual(prepared(), [brought])
+  // Forgotten once the request is over, so the daemon cannot start the agent by itself on it.
+  const methods = () => calls.invokePluginRpc.mock.calls.map(([, method, input]) => (method === 'release' ? ['release', input] : method))
+  assert.deepEqual(methods(), ['prepare', ['release', { sessionId: 'oa-1' }]])
+  assert.ok(calls.invokePluginRpc.mock.invocationCallOrder[1]! > calls.createAgent.mock.invocationCallOrder[0]!)
   assert.ok(calls.invokePluginRpc.mock.invocationCallOrder[0]! < calls.createAgent.mock.invocationCallOrder[0]!)
   assert.ok(!JSON.stringify(calls.createAgent.mock.calls).includes('secret-1'))
   state.agents[0]!.status = 'closed'

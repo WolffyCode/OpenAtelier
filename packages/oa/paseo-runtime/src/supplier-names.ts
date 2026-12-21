@@ -6,6 +6,8 @@ export const supplierPlugin = 'openatelier-suppliers'
 export const supplyMethod = 'supply'
 /** Takes what one Session's agent starts with, `{ sessionId, arguments, mcpServers, instructions }`, and keeps it in memory. */
 export const prepareMethod = 'prepare'
+/** Takes `{ sessionId }` and forgets what was handed over for it, once the request that needed it is over. */
+export const releaseMethod = 'release'
 /** Agent metadata that names the connection a Session was created with. Absent for the agent's own account. */
 export const supplierMetadataKey = 'oa.supplierId'
 /** Agent metadata that ties a daemon agent to the Session id reserved by the directory. */

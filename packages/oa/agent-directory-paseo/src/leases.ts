@@ -99,6 +99,7 @@ export interface Resumed<T> {
  */
 export class Guard<C> {
   private readonly stakes = new Set<Stake>()
+  private readonly ends = new Map<string, () => Promise<unknown>>()
   private wrote = false
 
   /** @param lease Connection the request runs on.
@@ -109,6 +110,27 @@ export class Guard<C> {
   /** Whether the daemon has been given a write: from then on the request reports what happened, not what holds now. */
   get hasWritten(): boolean {
     return this.wrote
+  }
+
+  /** @param key Names the step, which is done once however often it is asked for.
+   * @param end Done on the request's connection once the request is over, whatever its outcome.
+   */
+  atEnd(key: string, end: (client: C) => Promise<unknown>): void {
+    this.ends.set(key, () => end(this.lease.client))
+  }
+
+  /** Does what was left for the end of the request, unless the request may not go on: like any other call, nothing goes
+   * out for a caller that left or on a connection that is gone. A step that fails is only reported: the request's outcome
+   * stands.
+   * @param report Where a failed step goes.
+   */
+  async end(report: (error: unknown) => void): Promise<void> {
+    const ends = [...this.ends.values()]
+    this.ends.clear()
+    if (!this.isLive()) {
+      return
+    }
+    await Promise.all(ends.map(end => end().catch(report)))
   }
 
   /** Throws the reason the request may not go on, if there is one. */
@@ -295,6 +317,8 @@ export async function withLease<C, T, R>(
     } catch (error) {
       outcome = { error }
     }
+    // A step left for the end that cannot be done does no harm the next request does not undo.
+    await guard?.end(() => {})
     const reported = gate(guard, signal, outcome)
     if (reported) {
       guard?.lease.release()

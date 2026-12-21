@@ -358,8 +358,8 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     this.checkQuery(query)
     await this.operations.admit(signal, async () => {
       const directory = await realDirectory(cwd)
+      // Such an agent was never asked about, so there is no decision of the user's to keep.
       if (!this.needsTrust(agentId)) {
-        await this.trusts.add(directory, { agentId, layers: [] })
         return
       }
       const answer = this.answers.get(shown.id)
