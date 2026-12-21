@@ -2,7 +2,6 @@
 import { homedir } from 'node:os'
 import { PassThrough } from 'node:stream'
 import { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { SubprocessSpawnSpec, SubprocessTerminalEnvironment, SubprocessTerminalHandle } from '@deepseek-ai/dsh-subprocess'
 import type { PeerId, RemoteInvocation } from '@deepseek-ai/dsh-typert-protocol'
@@ -172,17 +171,6 @@ describe('TerminalController terminals kept under a directory', () => {
     refuseUnavailable(() => { controller.retain(directoryPlace(OTHER_DIRECTORY), terminalId, signal()) })
     refuseUnavailable(() => { controller.renameInDirectory(OTHER_DIRECTORY, terminalId, 'elsewhere') })
     refuseUnavailable(() => { attachDirectory(ctx, OTHER_DIRECTORY, terminalId, signal()) })
-  })
-
-  it('keeps the Session apart: a Session path never reaches a directory’s terminal, nor the other way round', async () => {
-    const { ctx, controller } = fixture()
-    await controller.createInDirectory(PROJECT_DIRECTORY, request, signal())
-    const session = { id: 'session' as SessionId, ctx, session: { id: 'session' as SessionId, header: {} } } as unknown as Agent
-    refuseUnavailable(() => { controller.rename(session, terminalId, 'elsewhere') })
-    refuseUnavailable(() => { void controller.handBack(session, terminalId, false) })
-    await controller.close(session, terminalId)
-    expect(controller.list(session.id)).toEqual([])
-    expect(controller.list(directoryPlace(PROJECT_DIRECTORY))).toHaveLength(1)
   })
 
   it('counts the limit per directory', async () => {
