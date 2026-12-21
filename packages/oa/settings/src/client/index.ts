@@ -90,7 +90,7 @@ export function apply(ctx: Context): void {
     // The shell lists the gear where its own drawing does not go: its 「⋯」 menu and 「栏里放什么…」 (S11 1.9).
     yield ctx.inject(['barButtons'], (scope) => {
       scope.effect(() => scope.barButtons.describe({
-        id: BAR_BUTTON_IDS.settings, icon: GEAR_ICON, command: SETTINGS_OPEN_COMMAND, press: () => { open() },
+        id: BAR_BUTTON_IDS.settings, group: 'system', icon: GEAR_ICON, command: SETTINGS_OPEN_COMMAND, press: () => { open() },
       }), 'settings: gear description')
     }).dispose
     yield ctx.shortcuts.register({

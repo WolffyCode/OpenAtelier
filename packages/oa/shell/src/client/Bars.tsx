@@ -20,6 +20,7 @@ import {
   BAR_EDGES, BOTTOM_BAR_PX, PLAIN_BUTTON_PX, SIDE_BAR_PX, TOP_ROW_PX, hasButtons, type BarSpot,
 } from './bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, OVERFLOW_ATTRIBUTE } from './bar-menus.ts'
+import type { BarButtonDescriptions } from './bar-buttons.ts'
 import { foldedButtons } from './bar-overflow.ts'
 import { offlineReasonOf, type HostReach } from './bar-offline.ts'
 import type { ShellLocaleKey } from './locales.ts'
@@ -281,7 +282,7 @@ function isSameFolding(left: Folded, right: Folded): boolean {
  * measure lays the page out at once (审查 3.1). A folded button is not drawn, so its length is the one it had when it
  * last was.
  */
-function useFolding(layout: BarLayout): Folded {
+function useFolding(layout: BarLayout, descriptions: BarButtonDescriptions): Folded {
   const lengths = useRef(new Map<string, number>())
   const [windowSize, setWindowSize] = useState(() => `${String(window.innerWidth)}×${String(window.innerHeight)}`)
   const [resized, setResized] = useState(0)
@@ -313,13 +314,14 @@ function useFolding(layout: BarLayout): Folded {
       const edgeLengths = new Map([...row.start, ...row.end].map(id => [id, lengths.current.get(`${edge} ${id}`) ?? PLAIN_BUTTON_PX]))
       const isTop = edge === 'top'
       const folding = foldedButtons({
+        descriptions,
         row, lengths: edgeLengths, room: room.length, kept: isTop ? DRAG_ROOM_PX : 0, gap: isCrossBar ? CROSS_GAP_PX : SIDE_GAP_PX,
         startLead: isTop ? DIVIDER_PX : 0,
       })
       if (folding.length > 0) next[edge] = folding
     }
     setFolded(previous => isSameFolding(previous, next) ? previous : next)
-  }, [layout, windowSize, resized])
+  }, [layout, descriptions, windowSize, resized])
   return folded
 }
 
@@ -421,20 +423,21 @@ function Segments({ edge, row, before, overflow, dragged, offlineReason, onUnitP
  *   the copy and the slot renderer.
  * @returns the bars.
  */
-export function Bars({ placed: layout, visibility, isAside, reach, isCanvasButtonDrawn, actions, menus, t, renderSlot }: {
+export function Bars({ placed: layout, visibility, isAside, reach, descriptions, isCanvasButtonDrawn, actions, menus, t, renderSlot }: {
   readonly placed: BarLayout
   readonly visibility: BarVisibility
   /** Whether something fills the window, with every bar set aside (`ctx.barsAside`). */
   readonly isAside: boolean
   /** How the window reaches the backend. */
   readonly reach: HostReach
+  readonly descriptions: BarButtonDescriptions
   /** Whether a plugin draws the canvas button. */
   readonly isCanvasButtonDrawn: boolean
   readonly actions: BarActions
   readonly menus: ContextMenuBindings
   readonly t: Translate<ShellLocaleKey>
 } & PropsRenderSlots<typeof BAR_CANVAS_SLOT | typeof BAR_BUTTON_SLOT>) {
-  const folded = useFolding(layout)
+  const folded = useFolding(layout, descriptions)
   const [drag, setDrag] = useState<Drag>()
   const dragRef = useRef<Drag | undefined>(undefined)
   dragRef.current = drag
@@ -501,7 +504,7 @@ export function Bars({ placed: layout, visibility, isAside, reach, isCanvasButto
     setDrag({ id, pointerId: event.pointerId, from, isMoving: false, at: from, glyph, spot: undefined })
   }, [])
   const dragged = isDragging ? drag.id : undefined
-  const offlineReason = useCallback((id: string) => offlineReasonOf(id, reach, t), [reach, t])
+  const offlineReason = useCallback((id: string) => offlineReasonOf(id, reach, t, descriptions.get(id)?.group), [reach, t, descriptions])
   // The canvas plugin draws its button once the backend is there; until then a placeholder holds its place.
   const isWaitingForCanvas = !isCanvasButtonDrawn && reach !== 'connected'
   const canvasFirst = <>

@@ -5,13 +5,13 @@ import type { ContextMenus, MenuAction, MenuContribution } from '@deepseek-ai/ds
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BAR_BUTTON_IDS, type BarArrangement, type BarArrangementSource, type BarLayout } from '../src/contract.ts'
 import { BarArrangementStore, TOGGLE_BARS_COMMAND } from '../src/client/bar-arrangement.ts'
-import { DEFAULT_BAR_LAYOUT, movedToEdge, spotOf, withButtonAt, withoutButton } from '../src/client/bar-layout.ts'
+import { DEFAULT_BAR_LAYOUT, movedToEdge, placedLayout, spotOf, withButtonAt, withoutButton } from '../src/client/bar-layout.ts'
 import { BAR_BUTTON_MENU_TARGET, BAR_MENU_TARGET, barControls, registerBarMenus } from '../src/client/bar-menus.ts'
 import { edgeAt, spotOnBar } from '../src/client/Bars.tsx'
 import { BarChooser } from '../src/client/BarChooser.tsx'
 import { en, zh, type ShellLocaleKey } from '../src/client/locales.ts'
 
-const { sessions, newSession, search, notifications, settings, zoom } = BAR_BUTTON_IDS
+const { sessions, minimap, search, notifications, settings, zoom } = BAR_BUTTON_IDS
 const WINDOW = { width: 1440, height: 900 }
 
 /** The copy as its keys, so the tests read which text each part shows. */
@@ -19,7 +19,7 @@ const t = ((key: string, vars?: Record<string, string>) => vars === undefined ? 
 
 /** Every built-in button on the top row, the canvas-wide ones left and the window ones right. */
 const TOP_ONLY: BarLayout = {
-  top: { start: [sessions, newSession, search], end: [notifications, settings, zoom] },
+  top: { start: [sessions, minimap, search], end: [notifications, settings, zoom] },
   left: { start: [], end: [] }, right: { start: [], end: [] }, bottom: { start: [], end: [] },
 }
 
@@ -27,7 +27,7 @@ const TOP_ONLY: BarLayout = {
 function canvasBars(initial: BarArrangement = { layout: undefined, isHidden: false }) {
   let arrangement = initial
   const listeners = new Set<() => void>()
-  const source: BarArrangementSource & { set: (next: BarArrangement) => void } = {
+  const source = {
     getSnapshot: () => arrangement,
     subscribe: (listener) => {
       listeners.add(listener)
@@ -39,7 +39,7 @@ function canvasBars(initial: BarArrangement = { layout: undefined, isHidden: fal
       arrangement = next
       for (const listener of listeners) listener()
     },
-  }
+  } satisfies BarArrangementSource & { set: (next: BarArrangement) => void }
   return source
 }
 
@@ -53,6 +53,15 @@ function providedStore(initial?: BarArrangement) {
 
 afterEach(cleanup)
 
+it('keeps a missing kind in the saved row and puts it back between its neighbours on registration', () => {
+  const id = 'kind:fixture:note'
+  const layout = { ...TOP_ONLY, top: { start: [sessions, id, search], end: [] } }
+  const registered = new Map([[sessions, 'Sessions'], [search, 'Search']])
+  expect(placedLayout(layout, registered).top.start).toEqual([sessions, search])
+  registered.set(id, 'Note')
+  expect(placedLayout(layout, registered).top.start).toEqual([sessions, id, search])
+})
+
 describe('the system default (S11 1.1, 主人 12-18、12-19)', () => {
   it('puts settings then notifications on the right bar and the zoom last on the bottom bar, nothing on the top bar', () => {
     expect(DEFAULT_BAR_LAYOUT).toEqual({
@@ -60,7 +69,7 @@ describe('the system default (S11 1.1, 主人 12-18、12-19)', () => {
       right: { start: [settings, notifications], end: [] }, bottom: { start: [], end: [zoom] },
     })
     // Sessions, new session and the search are on no bar.
-    expect([sessions, newSession, search].map(id => spotOf(DEFAULT_BAR_LAYOUT, id))).toEqual([undefined, undefined, undefined])
+    expect([sessions, minimap, search].map(id => spotOf(DEFAULT_BAR_LAYOUT, id))).toEqual([undefined, undefined, undefined])
   })
 
   it('puts the search, like any button, at an end of the bar the menu\'s 移到 names', () => {
@@ -73,11 +82,11 @@ describe('the system default (S11 1.1, 主人 12-18、12-19)', () => {
 describe('moving buttons in the layout', () => {
   it('puts a button at a spot counted once it has left its old one, and past the end last', () => {
     const moved = withButtonAt(TOP_ONLY, sessions, { edge: 'top', segment: 'start', index: 2 })
-    expect(moved.top.start).toEqual([newSession, search, sessions])
+    expect(moved.top.start).toEqual([minimap, search, sessions])
     const last = withButtonAt(TOP_ONLY, zoom, { edge: 'left', segment: 'end', index: 99 })
     expect(last.left).toEqual({ start: [], end: [zoom] })
     expect(last.top.end).toEqual([notifications, settings])
-    expect(withoutButton(TOP_ONLY, search).top.start).toEqual([sessions, newSession])
+    expect(withoutButton(TOP_ONLY, search).top.start).toEqual([sessions, minimap])
   })
 
   it('moves to another bar the way the menu does: same end across, the start of a side bar', () => {
@@ -86,7 +95,7 @@ describe('moving buttons in the layout', () => {
     const toLeft = movedToEdge(toBottom, sessions, 'left')
     expect(toLeft.left).toEqual({ start: [sessions], end: [] })
     // From a side bar there is no left or right end to keep: it goes to the start.
-    expect(movedToEdge(toLeft, sessions, 'top').top.start).toEqual([newSession, search, sessions])
+    expect(movedToEdge(toLeft, sessions, 'top').top.start).toEqual([minimap, search, sessions])
     expect(movedToEdge(TOP_ONLY, sessions, 'top')).toBe(TOP_ONLY)
     expect(spotOf(toLeft, sessions)).toEqual({ edge: 'left', segment: 'start', index: 0 })
     expect(spotOf(withoutButton(toLeft, sessions), sessions)).toBeUndefined()
