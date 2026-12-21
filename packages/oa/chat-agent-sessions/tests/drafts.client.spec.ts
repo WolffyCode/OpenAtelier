@@ -13,7 +13,7 @@ import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from
 const draft = brandString<SessionId>('draft')
 const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
 /** What the Host says its answer about a directory is about. */
-const shown = { agentId: choice.agentId, layers: ['/work'] }
+const shown = { agentId: choice.agentId, layers: ['/work'], id: 'answer-1' }
 
 function setup() {
   const senders = new Map<SessionId, ComposerSender>()

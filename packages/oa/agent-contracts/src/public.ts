@@ -350,6 +350,8 @@ export interface ShownTrust {
   readonly agentId: AgentId
   /** Real paths of the directories whose files the answer lists. */
   readonly layers: readonly string[]
+  /** Names the answer to the Host, which forgets it once it is used, or when it starts anew. */
+  readonly id: string
 }
 
 /** What one agent would do with a directory. */
@@ -371,7 +373,7 @@ export interface AgentCatalog {
    * Remember the user's decision, for every agent and for the directories below, except below the home directory.
    * Until then creation there fails as `untrusted`. What an agent takes from the directories above is only trusted for the
    * agent and the directories shown, so another agent may still ask. `stale` when the agent would by now take files from
-   * more directories than were shown: ask again with a new answer.
+   * more directories than were shown, or the Host does not know the answer (any more): ask again with a new answer.
    */
   trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void>
   /** The agent's own switches for a Session not created yet, with their defaults. */

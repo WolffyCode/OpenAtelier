@@ -229,7 +229,12 @@ test('a daemon taken over but not yet reached is stopped once its discovery is o
   state.connected = reached.promise
   void next.acquire(signal).catch(() => {})
   await vi.waitFor(() => { assert.equal(targets.length, 2) })
-  assert.deepEqual(await next.stop('quit', performance.now() + 20, signal), pending('timeout'))
+  // However the timers fall, the stop spent its time waiting for the connection.
+  const early = vi.spyOn(performance, 'now')
+  const deadline = performance.now() + 20
+  early.mockImplementation(() => deadline - 1)
+  assert.deepEqual(await next.stop('quit', deadline, signal), pending('timeout'))
+  early.mockRestore()
   assert.deepEqual([stopLater.mock.calls, stops], [[[env.PASEO_HOME, record, 65_000]], []])
   reached.resolve(undefined)
 })
