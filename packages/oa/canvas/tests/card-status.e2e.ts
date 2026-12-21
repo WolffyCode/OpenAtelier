@@ -292,7 +292,10 @@ describe('a card\'s state from far away', () => {
     const face = card.querySelector('[data-oa-summary-face]')
     if (face === null) throw new Error('no face')
     const mark = face.querySelector('[data-oa-tab-mark]')
-    const drawn = mark?.firstElementChild
+    // On a summary the mark itself is the dot; on a block it holds a ring or a dot.
+    const drawn = mark?.hasAttribute('data-oa-at-icon') ? mark : mark?.firstElementChild
+    const icon = face.querySelector('svg')?.getBoundingClientRect()
+    const name = face.querySelector('[data-oa-summary-name]')?.getBoundingClientRect()
     const box = face.getBoundingClientRect()
     // Its laid out size around its middle: a turning ring's own box grows and shrinks as it turns.
     const placeOf = (element: HTMLElement) => {
@@ -309,8 +312,8 @@ describe('a card\'s state from far away', () => {
       inset: at === undefined
         ? undefined
         : { top: at.top - box.top, right: box.right - at.right, bottom: box.bottom - at.bottom, left: at.left - box.left },
-      nameEnd: face.querySelector('[data-oa-summary-name]')?.getBoundingClientRect().right,
-      markStart: at?.left,
+      fromIcon: at === undefined || icon === undefined ? undefined : { above: icon.top - at.top, beyond: at.right - icon.right },
+      toName: at === undefined || name === undefined ? undefined : name.left - at.right,
       cardEdge: getComputedStyle(card).boxShadow,
       lines: card.querySelectorAll('[data-oa-status-flow]').length,
     }
@@ -326,17 +329,44 @@ describe('a card\'s state from far away', () => {
       expect(face.cardEdge, note).toBe('none')
       expect(face.lines, note).toBe(0)
       if (kind === undefined) continue
-      // The tab's own mark: a 10px ring while running, a 7px dot in the state's color otherwise.
-      expect(face.size, note).toEqual(kind === 'running' ? [10, 10] : [7, 7])
-      if (kind !== 'running') expect(face.dot, note).toBe(color)
-      // At the end of the title's row on a summary, 4 in from the top right corner on a block.
-      if (tier === 'summary') expect(face.markStart, note).toBeGreaterThanOrEqual(face.nameEnd ?? Infinity)
+      // A 7px dot in the state's color, as an icon tab has it; a block's running mark is the 10px ring of a tab.
+      const isRing = tier === 'block' && kind === 'running'
+      expect(face.size, note).toEqual(isRing ? [10, 10] : [7, 7])
+      if (color !== undefined) expect(face.dot, note).toBe(color)
+      // On the icon's top right corner on a summary, clear of the name; 4 in from the top right corner on a block.
+      if (tier === 'summary') {
+        expect(face.fromIcon, note).toEqual({ above: 3, beyond: 4 })
+        expect(face.toName, note).toBeGreaterThan(0)
+      }
       else expect([Math.round(face.inset?.top ?? 0), Math.round(face.inset?.right ?? 0)], note).toEqual([4, 4])
     }
     await shot(`far-${tier}`)
     if (SHOTS !== undefined) {
       const clip = { x: 0, y: 0, width: VIEWPORT.width * zoom, height: VIEWPORT.height * zoom }
       await page.screenshot({ path: join(SHOTS, `far-${tier}-near.png`), clip })
+    }
+  })
+
+  it.each([320, 480])('leaves a %ipx card\'s name on the summary the room it has without a state', async (width) => {
+    await fixture((canvas, w) => canvas.resize('approval', w, 250), width)
+    await fixture((canvas) => { canvas.zoomTo(0.2) })
+    const face = (await cardOf('approval')).locator('[data-oa-summary-face]')
+    /** The room: from the name's start to the end of its row. The name is made too long for it, so it fills it. */
+    const roomOf = () => face.locator('[data-oa-summary-name]').evaluate((name) => {
+      const words = name.textContent
+      name.textContent = words.repeat(20)
+      const [box, row] = [name.getBoundingClientRect(), name.parentElement?.getBoundingClientRect()]
+      name.textContent = words
+      return { start: box.left, width: box.width, short: (row?.right ?? 0) - box.right }
+    })
+    await face.waitFor()
+    const without = await roomOf()
+    expect(without.width).toBeGreaterThan(0)
+    expect(without.short).toBe(0)
+    for (const kind of ['approval', 'error', 'replied', 'running']) {
+      await fixture((canvas, state) => { canvas.setActivity('approval', { kind: state, since: 0 }) }, kind)
+      await expect.poll(() => face.locator('[data-oa-tab-mark]').getAttribute('data-oa-tab-mark')).toBe(kind)
+      expect(await roomOf(), kind).toEqual(without)
     }
   })
 
@@ -352,6 +382,56 @@ describe('a card\'s state from far away', () => {
       for (const side of ['top', 'right', 'bottom', 'left'] as const) expect(inset?.[side], `${note} ${side}`).toBeGreaterThanOrEqual(DOT_RING_PX)
     }
     if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, 'far-block-smallest.png'), clip: { x: 0, y: 0, width: 160, height: 100 } })
+  })
+})
+
+describe('a card with a state that something is dropped into', () => {
+  const MERGE_LINE = 'rgb(86, 182, 194) 0px 0px 0px 1.5px'
+  const STATED = ['approval', 'error', 'replied', 'running', 'focusRun'] as const
+
+  const isLineShown = async (note: string) => (await cardOf(note)).locator('[data-oa-status-flow]').isVisible()
+
+  /** Its edge is the merge line alone over the card's own two shadows: no grey line of the state's, no line of light. */
+  const expectMergeLine = async (note: string) => {
+    const edge = await (await cardOf(note)).evaluate(element => getComputedStyle(element).boxShadow)
+    expect(edge, note).toContain(MERGE_LINE)
+    expect(edge.split('px, '), note).toHaveLength(3)
+    expect(await isLineShown(note), note).toBe(false)
+  }
+
+  it.each(STATED)('keeps the merge line round %s while a card is held over its head', async (note) => {
+    await stateTheGrid()
+    await expect.poll(() => isLineShown(note)).toBe(true)
+    const [from, onto] = [await (await cardOf('viewing')).boundingBox(), await (await cardOf(note)).boundingBox()]
+    if (from === null || onto === null) throw new Error('no card')
+    const HEAD_MIDDLE = 19
+    await page.mouse.move(from.x + from.width * 0.6, from.y + HEAD_MIDDLE)
+    await page.mouse.down()
+    await page.mouse.move(onto.x + onto.width * 0.6, onto.y + HEAD_MIDDLE, { steps: 8 })
+    const target = await cardOf(note)
+    await expect.poll(() => target.getAttribute('data-merge-target')).toBe('')
+    await expectMergeLine(note)
+    await shot(`merge-target-${note}`)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await expect.poll(() => isLineShown(note)).toBe(true)
+  })
+
+  it('keeps the merge line round each while files are held over it', async () => {
+    await stateTheGrid()
+    const transfer = await page.evaluateHandle(() => {
+      const data = new DataTransfer()
+      data.items.add(new File(['one'], '限流方案.md', { type: 'text/markdown' }))
+      return data
+    })
+    for (const note of STATED) {
+      const target = await cardOf(note)
+      for (const type of ['dragenter', 'dragover']) await target.locator('[data-oa-card-head]').dispatchEvent(type, { dataTransfer: transfer })
+      await expect.poll(() => target.getAttribute('data-file-drop-target')).toBe('')
+      await expectMergeLine(note)
+      await shot(`file-target-${note}`)
+    }
+    await transfer.dispose()
   })
 })
 

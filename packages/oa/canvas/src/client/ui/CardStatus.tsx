@@ -213,14 +213,24 @@ export function StatusChip({ status, t }: { readonly status: TabStatus | undefin
 /**
  * A state without words: a ring for a running one, a dot for one waiting on the user, replied or in error; none for a
  * quiet one. It marks a tab not shown and a card seen from far away.
- * @param props - the state and the canvas's copy.
+ * @param props - the state, the canvas's copy, and whether it lies on an icon's corner as a dot, taking no room.
  * @returns the mark, or nothing.
  */
-export function StatusMark({ status, t }: { readonly status: TabStatus | undefined; readonly t: CardContext['t'] }) {
+export function StatusMark({ status, t, isAtIcon = false }: {
+  readonly status: TabStatus | undefined
+  readonly t: CardContext['t']
+  readonly isAtIcon?: boolean
+}) {
   if (status === undefined || !isMarkedKind(status.kind)) return null
   const look = LOOKS[status.kind]
   if (look.light === 'quiet') return null
-  return <span className={css.tabMark} data-oa-tab-mark={status.kind} data-light={look.light} title={t(look.word)}>
+  return <span
+    className={css.tabMark}
+    data-oa-tab-mark={status.kind}
+    data-oa-at-icon={isAtIcon ? '' : undefined}
+    data-light={look.light}
+    title={t(look.word)}
+  >
     <StatusLead kind={status.kind} />
   </span>
 }

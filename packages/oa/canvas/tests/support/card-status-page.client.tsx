@@ -131,6 +131,7 @@ async function start(): Promise<void> {
     title: ref => ({ getSnapshot: () => TITLES[ref.state.note] ?? ref.state.note, subscribe: () => () => {} }),
     status: ref => activityOf(ref.state.note),
     availability: ref => availabilityOf(ref.state.note),
+    filesDropLabel: () => '放进输入框',
   }))
   model.statuses.follow()
   model.view.follow()
@@ -173,6 +174,7 @@ async function start(): Promise<void> {
   const stage = new StageController(model, registry, cameraControl, foreground, {
     open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null),
   }, recordingShell().services)
+  stage.fileDrops.follow(document)
   window.oaStatusFixture = {
     cards: Object.fromEntries(cards),
     arrangeHeader: async (width: number, several: boolean, linked: boolean, noteName = 'running') => {

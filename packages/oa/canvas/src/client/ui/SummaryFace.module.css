@@ -51,13 +51,13 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  overflow: hidden;
   font-size: 13px;
   font-weight: 700;
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
 }
 .icon {
+  position: relative;
   display: inline-flex;
   flex: none;
 }
