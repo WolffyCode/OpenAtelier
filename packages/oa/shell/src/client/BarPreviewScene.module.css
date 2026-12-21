@@ -54,6 +54,17 @@
 .name, .other { overflow: hidden; text-overflow: ellipsis; }
 .sync { gap: 3px; border-radius: 9px; height: 18px; padding: 0 6px 0 4px; color: var(--v-glow-1); font-size: var(--v-text-xs); background: color-mix(in srgb,var(--v-glow-1) 14%,transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--v-glow-1) 35%,transparent); }
 .actions { margin-left: auto; gap: 9px; }
+.other[data-preview-file] { position: relative; }
+.other [data-oa-icon="general/close"] { visibility: hidden; }
+.other[data-preview-file]::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  top: 9px;
+  width: 1px;
+  height: 14px;
+  background: var(--v-bar-line);
+}
 .content { flex: 1; min-height: 0; overflow: hidden; padding: 0 16px; line-height: 1.6; font-size: var(--v-text-base); }
 .bubble, .compose { border-radius: 9px; padding: 10px 14px; background: var(--v-island); }
 .bubble { margin: 10px 0 6px 54px; }

@@ -1,11 +1,36 @@
 /** Exercise the chooser in a real dark window with the isolated host. @module */
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
+import type { Locator } from 'playwright'
 import { expect, it } from 'vitest'
 import { openCanvas, openAnotherWindow } from './support/composition-window.ts'
 
 const OUTPUT = process.env.OA_BAR_SHOTS?.trim()
 const VIEWPORT = { width: 1440, height: 900 }
+
+async function editorTabs(preview: Locator) {
+  return preview.locator('[data-preview-file]').evaluate((file) => {
+    const head = file.parentElement
+    if (!head) throw new Error('No sample card header')
+    const box = head.getBoundingClientRect()
+    const at = (selector: string) => {
+      const item = head.querySelector(selector)
+      if (!item) throw new Error('Missing preview element ' + selector)
+      const rect = item.getBoundingClientRect()
+      const style = getComputedStyle(item)
+      return { x: rect.x - box.x, y: rect.y - box.y, width: rect.width, color: style.color, visibility: style.visibility }
+    }
+    const divider = getComputedStyle(file, '::after')
+    return {
+      x: box.x, y: box.y, width: box.width,
+      file: at('[data-preview-file] [data-oa-icon="g-code"]'),
+      close: at('[data-preview-file] [data-oa-icon="general/close"]'),
+      divider: { width: divider.width, height: divider.height },
+      terminal: at('[data-preview-terminal] > span'),
+      add: at('[data-oa-icon="general/add"]'),
+    }
+  })
+}
 
 it('previews a chat button and places it on the left bar at the indicated insertion line', async () => {
   const first = await openCanvas()
@@ -34,6 +59,7 @@ it('previews a chat button and places it on the left bar at the indicated insert
   await page.mouse.move(zone.x + zone.width / 2, zone.y + 76, { steps: 12 })
   await left.locator('[data-line]').waitFor()
   await shoot('1b')
+  const draggingTabs = await editorTabs(preview)
   const line = await left.locator('[data-line]').boundingBox()
   expect(line).toMatchObject({ width: 14, height: 2 })
   await page.mouse.up()
@@ -41,6 +67,19 @@ it('previews a chat button and places it on the left bar at the indicated insert
   await placed.waitFor()
   await page.mouse.move(200, 700)
   await shoot('1c')
+  const placedTabs = await editorTabs(preview)
+  if (OUTPUT) writeFileSync(join(OUTPUT, 'tabs.json'), JSON.stringify({ '1b': draggingTabs, '1c': placedTabs }))
+  const scale = (await preview.boundingBox())?.width
+  if (!scale) throw new Error('Missing preview')
+  const previewScale = scale / VIEWPORT.width
+  for (const tabs of [draggingTabs, placedTabs]) {
+    expect(tabs.close.visibility).toBe('hidden')
+    expect(tabs.close.width).toBeCloseTo(14 * previewScale, 1)
+    expect(Number.parseFloat(tabs.divider.width)).toBeCloseTo(1, 1)
+    expect(Number.parseFloat(tabs.divider.height)).toBeCloseTo(14, 1)
+    expect(tabs.terminal.x - tabs.close.x).toBeGreaterThan(32)
+    expect(tabs.add.x).toBeGreaterThan(tabs.terminal.x + tabs.terminal.width)
+  }
   const metrics = await page.evaluate(() => {
     return ['[data-oa-canvas-name]', '[data-preview] [data-button="kind:openatelier.chat"]',
       '[data-preview] [data-button="kind:openatelier.chat"] svg', '[data-shortcut-modal="bar-chooser"] button',

@@ -38,8 +38,16 @@ function Heading({ title, t, editor, linked }: { title: string; t: Copy; editor?
       <Icon name="general/close" size={14} />
     </span>
     {editor && <>
-      <span className={css.other}><Icon name="g-code" size={16} />{MIDDLEWARE}</span>
-      <span className={css.other}><Icon name="g-term" size={16} />{t('preview.terminal')}<Icon name="spinner" size={11} /></span>
+      <span className={css.other} data-preview-file="">
+        <Icon name="g-code" size={16} />
+        <span className={css.name}>{MIDDLEWARE}</span>
+        <Icon name="general/close" size={14} />
+      </span>
+      <span className={css.other} data-preview-terminal="">
+        <Icon name="g-term" size={16} />
+        <span className={css.name}>{t('preview.terminal')}</span>
+        <Icon name="spinner" size={10} />
+      </span>
     </>}
     <Icon name="general/add" size={16} />
     <span className={css.actions}>
