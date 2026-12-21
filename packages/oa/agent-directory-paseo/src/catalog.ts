@@ -11,6 +11,7 @@ import type { AccountLogin, PaseoAgent } from './agent.ts'
 import { inspectInstallation, type Installation } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
+import { imageLimits } from './message.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
 import { choice, keylessSuppliers, supplierEntries } from './suppliers.ts'
 
@@ -89,6 +90,7 @@ export function agentEntry(
       ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
+    inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],
   }

@@ -9,6 +9,7 @@ import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
 import { snapshotKey } from '../src/snapshot-watch.ts'
+import { imageLimits } from '../src/message.ts'
 import { fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const cwd = '/work/project'
@@ -88,7 +89,8 @@ test('a ready, signed-in agent offers selectable models and modes, and marks the
       models: [{ id: 'opus', label: 'Opus', description: '', strengths: [] }, { id: 'sonnet', label: 'Sonnet', description: 'Fast', strengths: [] }],
     }],
     modes: [{ id: 'plan', label: 'Plan Mode', description: '', unattended: false, planning: true }, { id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
-    defaults: { supplierId: 'official', modeId: 'default' }, inputs: nothing,
+    defaults: { supplierId: 'official', modeId: 'default' },
+    inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
     capabilities: ['create', 'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt'],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])

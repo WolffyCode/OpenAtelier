@@ -8,7 +8,7 @@ import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot }
 import { delivered, ProviderFailure } from './failure.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
-import { officialSupplier, supplierEntries, supplierIdOf, supply } from './suppliers.ts'
+import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
 type SelectOption = Extract<ConfigOption, { type: 'select' }>
 
@@ -67,7 +67,7 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   }
   const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider, undefined, new Set()) : []
   const supplier = suppliers.find(({ id }) => id === supplierIdOf(snapshot))
-  if (supplier && suppliers.length > 1) {
+  if (supplier && suppliers.length > 1 && !agent.keepsSupplier) {
     select(supplierOption, 'Connection', supplier.id, valuesOf(suppliers, supplier.id))
   }
   const modelId = snapshot.model ?? supplier?.defaultModelId
@@ -172,6 +172,9 @@ export class PaseoOptions {
     if (foreign) {
       throw foreign
     }
+    if (change.configId === supplierOption && this.agent.keepsSupplier) {
+      throw new ProviderFailure('unsupported', 'The agent keeps a Session on the connection it was created with')
+    }
     return withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       if (!found) {
@@ -217,30 +220,35 @@ export class PaseoOptions {
     if (!target || model === undefined) {
       throw new ProviderFailure('invalid', 'The connection has no model to go on with')
     }
-    const supplier = this.supplierWith(target.id)
+    const earlier = { supplierId: supplierIdOf(agent), model: agent.model }
+    try {
+      await this.move(guard, agent.id, target.id, model)
+    } catch (error) {
+      // Its process may run on the new connection with the earlier model, which that connection does not know.
+      await this.move(guard, agent.id, earlier.supplierId, earlier.model)
+      throw new ProviderFailure('offline', 'The agent did not start on the other connection', { cause: error })
+    }
+  }
+
+  /** @param guard The changing request.
+   * @param agentId Agent to start anew.
+   * @param supplierId Connection it starts on.
+   * @param model Model it goes on with, or null for the one it has.
+   */
+  private async move(guard: Guard<Client>, agentId: string, supplierId: string, model: string | null): Promise<void> {
+    const supplier = this.supplierWith(supplierId)
     if (supplier) {
       await supply(guard, supplier)
     }
-    const earlierId = supplierIdOf(agent)
-    const mark = (id: string) => ({ [supplierMetadataKey]: id === officialSupplier ? null : id })
     try {
-      const marking = guard.write(client => client.setAgentMetadata(agent.id, mark(target.id)))
+      const marking = guard.write(client => client.setAgentMetadata(agentId, { [supplierMetadataKey]: supplier?.id ?? null }))
       await marking
-    } catch (error) {
-      throw delivered(error)
-    }
-    try {
-      const starting = guard.write(client => client.refreshAgent(agent.id))
+      const starting = guard.write(client => client.refreshAgent(agentId))
       await starting
-    } catch (error) {
-      // The process may still be the one of the earlier connection, and must not read as one of the new.
-      const restoring = guard.write(client => client.setAgentMetadata(agent.id, mark(earlierId)))
-      await restoring
-      throw new ProviderFailure('offline', 'The agent did not start on the other connection', { cause: error })
-    }
-    try {
-      const choosing = guard.write(client => client.setAgentModel(agent.id, model))
-      await choosing
+      if (model !== null) {
+        const choosing = guard.write(client => client.setAgentModel(agentId, model))
+        await choosing
+      }
     } catch (error) {
       throw delivered(error)
     }

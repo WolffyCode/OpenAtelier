@@ -39,6 +39,8 @@ Each provider has its own first-frame deadline. A slow agent stays loading. Its 
 
 Some agents run the hooks and MCP servers a directory brings without asking when a program drives them. A provider of such an agent reports what would run. Creation there fails as `oa/untrusted`, before the provider starts anything, until the user trusts the directory. The decision is stored with the index under the directory's real path. It covers the directories below it, except below the home directory and the root. A directory the user already trusted in the agent itself counts too. The Session then starts in that real path.
 
+`image` gives the content of an image a conversation showed: in a message, a reply or the queue. The directory notes their addresses as the frames pass, reads only those, and only what is an image by its content. An image link the queue gave can be sent again as it is.
+
 Before retrying an unconfirmed creation, the Host requests a fresh Session baseline from the original installation. A later matching Session claim supersedes an earlier creation rejection. Cancellation leaves the result unconfirmed. After fixing the cause of a rejection, retry with the same operation id and input first. Use a new id only if a terminal rejection is replayed. Prompt and title text keep their whitespace. Blank text and NUL characters are invalid.
 
 Unexpected provider errors and index storage failures retain their cause on the Host. Diagnostics record only the provider, operation and error category. Expected cancellation during disposal is silent.

@@ -279,6 +279,11 @@ export interface AgentInputs {
         readonly image?: boolean;
         readonly embeddedContext?: boolean;
     };
+    readonly images?: {
+        readonly mediaTypes: readonly string[];
+        readonly maxCount: number;
+        readonly maxBytes: number;
+    };
     readonly mcp: {
         readonly stdio?: boolean;
         readonly http?: boolean;
@@ -513,6 +518,7 @@ export interface ExcerptBlock {
     };
 }
 export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock;
+export type Attachment = LinkBlock | ExcerptBlock;
 export type ReplyBlock = TextBlock | LinkBlock;
 export type WhenBusy = 'steer' | 'queue' | 'interrupt';
 export interface SendInput {
@@ -634,6 +640,7 @@ export type Answer = {
 export type PublicUpdate = {
     sessionUpdate: 'user_message_chunk';
     content: PromptBlock;
+    attachments?: readonly Attachment[];
     messageId: MessageId;
     steered?: true;
 } | {
@@ -812,6 +819,7 @@ export interface Conversation {
     addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>;
     earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>;
     search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>;
+    image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock>;
     followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;

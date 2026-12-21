@@ -121,7 +121,12 @@ export interface PaseoClient {
   searchAgentTimeline(options: { agentId: string; query: string; cursor?: number }): Promise<TimelineMatches>
   observeTimeline(agentIds: [string], options: { signal: AbortSignal }): TimelineObservation
   createAgent(request: CreateRequest): Promise<AgentSnapshot>
-  sendAgentMessage(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: 'steer' | 'queue' | 'interrupt' }): Promise<unknown>
+  sendAgentMessage(agentId: string, text: string, options: {
+    messageId: string
+    activeTurnBehavior: 'steer' | 'queue' | 'interrupt'
+    images?: { data: string; mimeType: string }[]
+    attachments?: { type: 'text'; mimeType: 'text/plain'; text: string }[]
+  }): Promise<unknown>
   agentQueue(agentId: string): Pick<Queue, 'subscribe' | 'getSnapshot' | 'read'>
   listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[] }>
   withdrawAgentQueueItem(agentId: string, messageId: string): Promise<{ readonly withdrawn: boolean }>
