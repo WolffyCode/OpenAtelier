@@ -1,0 +1,112 @@
+/**
+ * Optional: the real `codex` command against a scripted model on 127.0.0.1, in the whole window, from choosing it to
+ * going on after the Host was away. Codex reaches only that endpoint (support/offline-codex.ts), so the run costs
+ * nothing and uses no account. Runs with OA_REAL_CODEX=1 and a `codex` command on PATH or in OA_CODEX_COMMAND.
+ */
+import { randomBytes } from 'node:crypto'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, it, onTestFailed, onTestFinished } from 'vitest'
+import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
+import { fakeResponses } from './support/fake-responses.ts'
+import { realCodex, useOfflineCodex } from './support/offline-codex.ts'
+
+const command = realCodex()
+const isEnabled = process.env.OA_REAL_CODEX === '1' && command !== undefined
+const shots = process.env.OA_AGENT_SHOTS
+/** How long one turn may take: the model answers at once, Codex itself takes the time. */
+const TURN_MS = 60_000
+const HOST_MS = 60_000
+
+it.skipIf(!isEnabled)('chats with the real codex command: trust, approve, refuse, stop, reopen and go on after the Host was away', { timeout: 10 * TURN_MS }, async () => {
+  const key = `fake-${randomBytes(8).toString('hex')}`
+  const fake = await fakeResponses([key])
+  onTestFinished(() => fake.close())
+  const { page, stopHost, startHost } = await openCanvas('script', 'dark', [], (sandbox) => {
+    const offline = useOfflineCodex(sandbox, command!, fake.port, key)
+    // Registered before the Host starts, so it runs after the Host stopped.
+    onTestFinished(() => offline.stopDaemon())
+    return [offline.patch]
+  })
+  const shoot = async (name: string) => {
+    if (shots === undefined) return
+    mkdirSync(shots, { recursive: true })
+    await page.screenshot({ path: join(shots, `codex-${name}.png`) })
+  }
+  onTestFailed(() => shoot('failed'))
+  await newChat(page)
+  const card = page.locator(cards).last()
+  const say = async (text: string) => {
+    await card.locator(editor).click()
+    await page.keyboard.insertText(text)
+    await page.keyboard.press('Enter')
+    // For the first message the directory is asked about before a turn starts. The scripted model answers at once, so
+    // a turn may be over before it shows as running: the message being in the conversation is enough.
+    const isTrustAsked = card.getByText('Trust this directory?')
+    const isSent = card.getByText(text, { exact: true })
+    await isTrustAsked.or(isSent).first().waitFor({ timeout: TURN_MS })
+  }
+  const settled = async () => {
+    await card.locator('[data-phase=idle]').waitFor({ timeout: TURN_MS })
+    await card.getByText('Running', { exact: true }).waitFor({ state: 'hidden', timeout: TURN_MS })
+  }
+
+  // Codex offers a dozen models, more than the menu of a small card can list (finding in the report).
+  await card.locator(editor).click()
+  await page.keyboard.press('Meta+Shift+Enter')
+  await card.locator('[data-column=cli]').click()
+  await card.getByRole('menuitemradio', { name: 'Codex' }).click({ timeout: HOST_MS })
+  await shoot('01-suppliers')
+  await card.getByRole('menuitemradio', { name: 'Official' }).click()
+  await card.getByPlaceholder('Search models').fill('5.5')
+  await card.getByRole('menuitemradio', { name: /5\.5/u }).first().click()
+  await card.getByRole('menuitemradio', { name: /low/iu }).click()
+  await page.keyboard.press('Escape')
+  await shoot('02-chosen')
+
+  await say('SAY canvas-hello')
+  const trust = card.getByRole('button', { name: 'Trust', exact: true })
+  await trust.waitFor({ timeout: TURN_MS })
+  await shoot('03-trust')
+  await trust.click()
+  await card.getByText('canvas-hello', { exact: true }).waitFor({ timeout: TURN_MS })
+  await settled()
+  await shoot('04-reply')
+
+  await say('RUN touch canvas.txt')
+  const allow = card.getByRole('button', { name: 'Allow once' })
+  await allow.waitFor({ timeout: TURN_MS })
+  expect(await card.locator('[data-approval-command]').innerText()).toContain('touch canvas.txt')
+  await shoot('05-approval')
+  await allow.click()
+  await settled()
+  await shoot('06-allowed')
+
+  await say('RUN rm canvas.txt')
+  await card.getByRole('button', { name: 'Reject' }).click({ timeout: TURN_MS })
+  await settled()
+  await shoot('07-refused')
+
+  await say('COUNT')
+  await card.getByText(/^7$/mu).last().waitFor({ timeout: TURN_MS })
+  await shoot('08-streaming')
+  await page.keyboard.press('Escape')
+  await settled()
+  await card.getByText(/^Stopped/u).last().waitFor()
+  await shoot('09-stopped')
+
+  await page.reload()
+  await card.getByText('RUN rm canvas.txt').waitFor({ timeout: HOST_MS })
+  await shoot('10-reopened')
+
+  await stopHost()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_MS }).toBe('offline')
+  await startHost()
+  await expect.poll(() => card.getAttribute('data-oa-status'), { timeout: HOST_MS }).not.toBe('offline')
+  await say('RECALL')
+  await settled()
+  await expect.poll(() => card.getByText('canvas-hello', { exact: true }).count(), { timeout: TURN_MS }).toBe(2)
+  await shoot('11-after-restart')
+  if (shots !== undefined) writeFileSync(join(shots, 'codex-transcript.txt'), await card.innerText())
+  expect(fake.seen.every(request => request.key === key)).toBe(true)
+})

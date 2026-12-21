@@ -14,6 +14,8 @@ export interface SeenRequest {
   readonly model: string
   /** The key it was sent with, when it is one of the endpoint's. */
   readonly key: string | undefined
+  /** The reasoning effort asked for, if any. */
+  readonly effort: string | undefined
   readonly prompt: string
 }
 
@@ -147,10 +149,10 @@ export async function fakeResponses(keys: readonly string[]) {
         response.end('{"data":[],"models":[]}')
         return
       }
-      const data = JSON.parse(body) as { model: string; input: Item[] }
+      const data = JSON.parse(body) as { model: string; input: Item[]; reasoning?: { effort?: string } }
       const users = data.input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
       const key = keys.find(candidate => request.headers.authorization === `Bearer ${candidate}`)
-      seen.push({ model: data.model, key, prompt: users.at(-1) ?? '' })
+      seen.push({ model: data.model, key, effort: data.reasoning?.effort, prompt: users.at(-1) ?? '' })
       const { reply, delayMs } = replyTo(data.input, String(++serial))
       void reply.send(response, delayMs)
     })

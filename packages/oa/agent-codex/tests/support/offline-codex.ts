@@ -3,9 +3,11 @@
  * daemon's PATH runs the real command under `sandbox-exec` with outbound connections limited to that port and to
  * local sockets, so neither Codex nor the proxy settings of this machine can reach anything outside it.
  */
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 
 const sandboxCommand = '/usr/bin/sandbox-exec'
 
@@ -46,4 +48,73 @@ export function offlineConfig(port: number, keyName: string): string {
     'model_provider = "fake"', '[model_providers.fake]', 'name = "Fake"', `base_url = "http://127.0.0.1:${port}/v1"`,
     `env_key = "${keyName}"`, 'wire_api = "responses"', '[features]', 'default_mode_request_user_input = true', '',
   ].join('\n')
+}
+
+const stopMs = 20_000
+const pollMs = 200
+
+/** @param pid A process.
+ * @returns It and every process below it.
+ */
+function family(pid: number): number[] {
+  const processes = execFileSync('/bin/ps', ['-axo', 'pid=,ppid='], { encoding: 'utf8' }).trim().split('\n')
+    .map(line => line.trim().split(/\s+/u).map(Number) as [pid: number, parent: number])
+  const found = [pid]
+  for (const parent of found) found.push(...processes.filter(row => row[1] === parent).map(row => row[0]))
+  return found
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    // No such process.
+    return false
+  }
+}
+
+/**
+ * The real `codex` command, shut off as above, for a whole window: the daemon's PATH, a Codex home whose model is the
+ * fake endpoint, and the deployment patch that gives the Codex provider that home.
+ * @param sandbox The window's isolated home and environment.
+ * @param codex The real command.
+ * @param port The fake endpoint's port.
+ * @param key Its key.
+ * @returns The patch, and how to stop the daemon once the Host has stopped.
+ */
+export function useOfflineCodex(sandbox: { home: string; env: NodeJS.ProcessEnv }, codex: string, port: number, key: string) {
+  const { home, env } = sandbox
+  const bin = join(home, 'codex-bin')
+  const codexHome = join(home, 'codex-home')
+  mkdirSync(bin, { mode: 0o700 })
+  mkdirSync(codexHome, { mode: 0o700 })
+  writeOfflineCodex(bin, codex, port)
+  const keyName = 'OA_FAKE_CODEX_KEY'
+  writeFileSync(join(codexHome, 'config.toml'), offlineConfig(port, keyName))
+  env.PATH = `${bin}:${env.PATH ?? ''}`
+  const local = '127.0.0.1,localhost'
+  const settings = { env: { CODEX_HOME: codexHome, [keyName]: key, NO_PROXY: local, no_proxy: local } }
+  const patch = join(home, 'codex.patch.yml')
+  writeFileSync(patch, `- id: oa-paseo-runtime
+  config:
+    providers:
+      codex: ${JSON.stringify(settings)}
+- id: oa-agent-codex
+  config:
+    configDirectory: ${JSON.stringify(codexHome)}
+`, { mode: 0o600 })
+  const lock = () => join(env.OA_DATA_ROOT ?? '', 'paseo', 'paseo.pid')
+  /** Call it once the Host has stopped. */
+  const stopDaemon = async () => {
+    if (!existsSync(lock())) return
+    const { pid } = JSON.parse(readFileSync(lock(), 'utf8')) as { pid: number }
+    if (!isRunning(pid)) return
+    const processes = family(pid)
+    process.kill(pid, 'SIGTERM')
+    const deadline = performance.now() + stopMs
+    while (processes.some(isRunning) && performance.now() < deadline) await delay(pollMs)
+    assert.deepEqual(processes.filter(isRunning), [], 'the daemon or a command it started is still running')
+  }
+  return { patch, stopDaemon }
 }
