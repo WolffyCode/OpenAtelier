@@ -1,0 +1,37 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/component-editor/README.md
+/:
+  en: 493bead81d4682f3
+  zh: cf969066e967734b
+/openatelier-component-editor:
+  en: 88f4e132f814a8a8
+  zh: 4779d60178958ea7
+/openatelier-component-editor/summary:
+  en: 3dbede56cd1d8fb9
+  zh: 2a35025886353a9f
+/openatelier-component-editor/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: f366d2759fbb78b1
+/openatelier-component-editor/use-this-package:
+  en: 60468621a83509fe
+  zh: 50403d8631f18b23
+/openatelier-component-editor/use-this-package/open-a-file-from-a-plugin:
+  en: 1d8afe66da25c878
+  zh: 42c0b6f52b11bdae
+/openatelier-component-editor/understand-the-implementation:
+  en: 36e517d6d05a15a9
+  zh: 00e8790d2b759d29
+/openatelier-component-editor/model-experience:
+  en: 65893b3684365aa8
+  zh: d9982d5244bcae0e
+/openatelier-component-editor/model-experience/kv-cache-effect:
+  en: 45904fd068993021
+  zh: 9e33cad62fd03ce3
+/openatelier-component-editor/known-limitations-and-deferred-work:
+  en: 91efc4906fa0e2e9
+  zh: 602f6f6d1a54f8f6
+/openatelier-component-editor/known-limitations-and-deferred-work/dev-note:
+  en: e5eaa9d108498db9
+  zh: df5dec02fc4b0ddf

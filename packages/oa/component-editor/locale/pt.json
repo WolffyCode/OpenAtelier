@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Arquivo",
+    "description": "Exibe arquivos deste computador em abas da tela e fornece o serviço ctx.editor."
+  }
+}

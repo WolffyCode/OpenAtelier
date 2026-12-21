@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Fichier",
+    "description": "Affiche les fichiers de cet ordinateur dans des onglets du canevas et fournit le service ctx.editor."
+  }
+}

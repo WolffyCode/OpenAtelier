@@ -1,0 +1,81 @@
+/**
+ * Canvas registration of the file tab: the kind `openatelier.editor`, its body, and `ctx.editor`, the service every file
+ * is opened through.
+ * @module
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-resources/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@openatelier/canvas/client/canvases-contract'
+import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
+import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
+import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import {
+  EDITOR_IMPLEMENTATION, EDITOR_KIND, EDITOR_SERVICE, type EditorKind, type EditorTabState,
+} from '../contract.ts'
+import { FileCards } from './file-cards.ts'
+import { dictionaries } from './locales.ts'
+import { createEditorService } from './service.ts'
+import { EditorSession } from './sessions.ts'
+import { editorStateSchema } from './state.ts'
+import { EditorTab } from './view/EditorTab.tsx'
+
+/** The copy namespace of the file tab. */
+const LOCALE = 'oaEditor'
+/** A page of text reads well here, and a document's pages at a glance. */
+const DEFAULT_SIZE = { w: 560, h: 480 }
+/** Below this the toolbar leaves the path no room to speak of. */
+const MIN_SIZE = { w: 280, h: 200 }
+
+declare module '@openatelier/canvas/client/contract' {
+  interface CanvasComponentStateMap {
+    [EDITOR_KIND]: EditorTabState
+  }
+}
+
+/** Services required to show files and to offer them as `ctx.editor`. */
+export const inject = ['canvas', 'canvases', 'slots', 'locale', 'resources']
+
+/**
+ * Offer files to the canvas and to other plugins.
+ * @param ctx - browser plugin scope.
+ */
+export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.locale.register(LOCALE, dictionaries), 'component-editor: locale')
+  const t = ctx.locale.bind(LOCALE)
+  const sessions = new TabSessions<EditorSession>({
+    canvas: ctx.canvas,
+    trash: ctx.canvases.trash,
+    kind: EDITOR_KIND,
+    create: (tab) => {
+      const state = editorStateSchema.safeParse(tab.state)
+      return state.success ? new EditorSession(tab.id, state.data, ctx.resources) : undefined
+    },
+  })
+  const cards = new FileCards(ctx.canvas)
+  ctx.effect(() => () => {
+    cards.dispose()
+    sessions.dispose()
+  }, 'component-editor: sessions')
+  ctx.effect(() => ctx.reflect.provide(EDITOR_SERVICE, createEditorService(ctx.canvas, sessions, cards)), 'component-editor: service')
+  const type: CanvasComponentType<EditorKind> = {
+    kind: EDITOR_KIND, implementation: EDITOR_IMPLEMENTATION, label: () => t('kind'), glyph: 'g-code', color: 'lime',
+    defaultSize: DEFAULT_SIZE, minSize: MIN_SIZE,
+    // The file is on the computer the card is on; the tab records which one, for when cards can be on others.
+    host: 'per-host', multiple: true, state: editorStateSchema,
+    // Only `ctx.editor.open` makes a file tab: the user is not offered an empty one.
+    inGrid: false,
+    // Two cards merged into one keep one tab per file.
+    identity: state => state.path,
+    mergeSame: present => present,
+    title: ({ state }) => {
+      const title = workspaceTitleOf(state.path)
+      return { getSnapshot: () => title, subscribe: () => () => {} }
+    },
+  }
+  ctx.effect(() => ctx.canvas.registerType(type), 'component-editor: kind')
+  ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
+    name: 'canvas.component.body', key: EDITOR_IMPLEMENTATION, locale: LOCALE, inject: () => ({ sessions }),
+  }, EditorTab)), 'component-editor: body')
+}
