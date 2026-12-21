@@ -1,10 +1,17 @@
 /** Codex's requests, where the daemon's detail shows less than the call does, and its questions and answers. */
-import type { Choice, Question } from '@openatelier/agent-contracts/public'
-import type { PermissionRequest, QuestionAnswer } from '@openatelier/agent-directory-paseo'
-import { fieldsOf, listOf, textOf } from './fields.ts'
+import type { Question } from '@openatelier/agent-contracts/public'
+import type { LastingApproval, PermissionRequest, QuestionAnswer } from '@openatelier/agent-directory-paseo'
+import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory-paseo/parsing'
 
-/** Names the daemon gives Codex's approvals (paseo 0.22.2 codex-app-server-agent handleFileChangeApprovalRequest). */
+/** Names the daemon gives Codex's approvals (paseo 0.22.2 codex-app-server-agent handleCommandApprovalRequest,
+ * handleFileChangeApprovalRequest).
+ */
+const commandRequest = 'CodexBash'
 const fileChangeRequest = 'CodexFileChange'
+/** The modes a plan can be carried out in, the most cautious last. Approving a plan turns Codex's plan switch off and
+ * goes on in the mode chosen (paseo 0.22.2 preparePlanImplementation).
+ */
+const planModes = ['full-access', 'auto']
 /** What the daemon appends to a diff it cut at 12000 characters (tool-call-mapper-utils truncateDiffText, and
  * codex/tool-call-mapper fileChangesToPreview for a change of several files).
  */
@@ -46,17 +53,27 @@ export function commandDirectoryIn(request: PermissionRequest): string | undefin
   return textOf(fieldsOf(request.input).cwd)
 }
 
-/** @param option Raw option of a question.
- * @param index Its place, which identifies it.
- * @returns The choice, or undefined when it has no label.
+/** In the modes that ask, Codex runs commands and writes files in its sandbox without asking. It asks when a command
+ * or a change needs to go beyond it: approving lets that one call run outside the sandbox, where it may reach the network.
+ * @param request Daemon request.
+ * @returns Whether approving it runs it outside the sandbox.
  */
-function choiceOf(option: unknown, index: number): Choice | undefined {
-  const { label, description } = fieldsOf(option)
-  const text = textOf(label)
-  if (text === undefined) {
-    return undefined
-  }
-  return { id: String(index), label: text, description: typeof description === 'string' ? description : '' }
+export function leavesSandbox({ name }: PermissionRequest): boolean {
+  return name === commandRequest || name === fileChangeRequest
+}
+
+/** The daemon answers Codex with a single accept or decline: it offers no approval for the rest of the Session.
+ * @returns None.
+ */
+export function lastingIn(): LastingApproval[] {
+  return []
+}
+
+/** @param request Daemon request.
+ * @returns For a plan, the modes it can be carried out in.
+ */
+export function modesAfter(request: PermissionRequest): readonly string[] {
+  return request.kind === 'plan' ? planModes : []
 }
 
 /** request_user_input's questions, as the daemon passes them on (normalizeCodexQuestionPrompts). The daemon reads the

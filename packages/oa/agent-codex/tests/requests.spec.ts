@@ -5,7 +5,7 @@ import type { Answer } from '@openatelier/agent-contracts/public'
 import type { PermissionRequest } from '@openatelier/agent-directory-paseo'
 import { nativeResponse, pendingOf } from '../../agent-directory-paseo/src/interactions.ts'
 import { codex } from '../src/agent.ts'
-import { callIn, commandDirectoryIn, unshownIn } from '../src/requests.ts'
+import { callIn, commandDirectoryIn, leavesSandbox, unshownIn } from '../src/requests.ts'
 
 const agent = codex('/none/config.toml')
 const request = (patch: Partial<PermissionRequest>): PermissionRequest => ({ id: 'p1', provider: 'codex', name: 'CodexBash', kind: 'tool', ...patch })
@@ -23,7 +23,7 @@ test('a command and a change whose whole diff is shown can be approved', () => {
   for (const shown of [command, change]) {
     assert.equal(unshownIn(shown), undefined, shown.name)
     assert.deepEqual(decisions(shown), ['allow_once', 'reject_once'], shown.name)
-    assert.deepEqual(nativeResponse(agent, shown, allow), { behavior: 'allow' })
+    assert.deepEqual(nativeResponse(agent, shown, allow).response, { behavior: 'allow' })
   }
 })
 
@@ -50,20 +50,20 @@ const asked = [
 ]
 
 test('questions keep their id, header and secrecy, and answers go back keyed by header', () => {
-  assert.deepEqual(pendingOf(agent, question(asked)), { kind: 'question', requestId: 'p1', questions: [
+  assert.deepEqual(pendingOf(agent, question(asked)), { kind: 'question', requestId: 'p1', toolCallId: 'i1', questions: [
     { id: 'colour', header: 'Colour', text: 'Which colour?', multiple: false, allowText: true, secret: false, required: true, choices: [
       { id: '0', label: 'Red', description: 'warm' }, { id: '1', label: 'Blue', description: '' },
     ] },
     { id: 'token', header: 'Token', text: 'Paste the token', multiple: false, allowText: true, secret: true, required: true, choices: [] },
   ] })
   const answer: Answer = { kind: 'question', answers: [{ questionId: 'token', choiceIds: [], text: ' s3cret ' }, { questionId: 'colour', choiceIds: ['1'] }] }
-  assert.deepEqual(nativeResponse(agent, question(asked), answer), { behavior: 'allow', updatedInput: { answers: { Colour: 'Blue', Token: 's3cret' } } })
+  assert.deepEqual(nativeResponse(agent, question(asked), answer).response, { behavior: 'allow', updatedInput: { answers: { Colour: 'Blue', Token: 's3cret' } } })
   // Without isOther only the options can be chosen.
   const closed = [{ ...asked[0], isOther: false }]
   assert.throws(() => nativeResponse(agent, question(closed), { kind: 'question', answers: [{ questionId: 'colour', choiceIds: [], text: 'Green' }] }), { code: 'invalid' })
   // An answer is required: the daemon would otherwise answer with the first option.
   assert.throws(() => nativeResponse(agent, question(asked), { kind: 'question', answers: [{ questionId: 'colour', choiceIds: ['0'] }] }), { code: 'invalid' })
-  assert.deepEqual(nativeResponse(agent, question(asked), { kind: 'dismiss' }).behavior, 'deny')
+  assert.deepEqual(nativeResponse(agent, question(asked), { kind: 'dismiss' }).response.behavior, 'deny')
 })
 
 test('questions that cannot be asked faithfully fall back to a request that can only be refused', () => {
@@ -82,4 +82,33 @@ test('a request names its call by the item and its directory only as Codex said 
   // The daemon fills the detail with the Session's directory when Codex sends none.
   const unnamed = request({ input: { command: 'npm test' }, detail: { type: 'shell', command: 'npm test', cwd: '/session' }, metadata: {} })
   assert.deepEqual([callIn(unnamed), commandDirectoryIn(unnamed)], [undefined, undefined])
+})
+
+test('a command or a change to approve runs outside the sandbox, with the reason Codex gives and one file per change', () => {
+  const command = request({
+    input: { command: 'curl example.com', cwd: '/p' }, detail: { type: 'shell', command: 'curl example.com', cwd: '/p' },
+    description: 'Needs network access', metadata,
+  })
+  const change = request({ name: 'CodexFileChange', detail: { type: 'edit', filePath: '/p/a.ts', unifiedDiff: twoFiles }, metadata })
+  for (const asked of [command, change]) {
+    const pending = pendingOf(agent, asked)
+    assert.ok(pending.kind === 'permission' && leavesSandbox(asked))
+    assert.equal(pending.outsideSandbox, true)
+    assert.equal(pending.toolCallId, 'i1')
+  }
+  const shown = pendingOf(agent, command)
+  assert.deepEqual(shown.kind === 'permission' && [shown.reason, shown.detail], ['Needs network access', { kind: 'exec', command: 'curl example.com', cwd: '/p' }])
+  const split = pendingOf(agent, change)
+  assert.deepEqual(split.kind === 'permission' && split.detail.kind === 'files' && split.detail.changes.map(({ path }) => path), ['a.ts', 'b.ts'])
+  // A question and an MCP request stay inside.
+  assert.equal(leavesSandbox(question(asked)), false)
+})
+
+test('a plan is approved together with the mode it is carried out in, and nothing is approved for good', () => {
+  const plan = request({ name: 'CodexPlan', kind: 'plan', input: { plan: 'Do it' }, metadata })
+  const pending = pendingOf(agent, plan)
+  assert.deepEqual(pending.kind === 'permission' && pending.options.map(option => [option.kind, 'modeId' in option ? option.modeId : undefined]), [
+    ['allow_once', 'full-access'], ['allow_once', 'auto'], ['reject_once', undefined],
+  ])
+  assert.ok(!decisions(request({ input: { command: 'ls', cwd: '/p' }, detail: { type: 'shell', command: 'ls', cwd: '/p' }, metadata }))?.includes('allow_always'))
 })

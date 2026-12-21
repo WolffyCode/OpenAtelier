@@ -3,7 +3,10 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { AccountLogin, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { inspectDirectory } from './directory-report.ts'
-import { answerInput, questionsIn, unshownIn } from './requests.ts'
+import { appCommands } from './commands.ts'
+import {
+  answerInput, callIn, commandDirectoryIn, lastingIn, leavesSandbox, modesAfter, questionsIn, unshownIn,
+} from './requests.ts'
 
 /** The id the Host's configuration lists Codex under. */
 export const codexId = brandString<AgentId>('codex')
@@ -36,15 +39,23 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     // only before a command leaves the sandbox. Paseo 0.22.2 offers no mode that asks before each one, and defaults to
     // auto-review where Codex supports it, which hands the user's approvals to a reviewer agent.
     defaultModeId: 'auto',
-    hiddenModeIds: [],
+    // Planning is a switch of its own beside the mode (paseo 0.22.2 CodexProviderOptionsSchema `plan_mode`).
+    switchCategories: { plan_mode: 'planning' },
+    commands: appCommands,
+    hiddenCommands: [],
     suppliers,
-    // Codex reports where each command runs (item/commandExecution/requestApproval `cwd`, sent by 0.177.4 every time).
+    // Each command item of the history carries the directory Codex ran it in.
     namesCommandDirectory: true,
+    commandDirectoryIn,
+    callIn,
+    leavesSandbox,
     loginOf,
     unshownIn,
     searchScopeIn,
     questionsIn,
     answerInput,
+    lastingIn,
+    modesAfter,
     inspectDirectory: directory => inspectDirectory(directory, userConfig),
   }
 }

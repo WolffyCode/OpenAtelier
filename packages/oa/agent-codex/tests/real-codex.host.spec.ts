@@ -21,9 +21,10 @@ import type { AgentId, ConversationFrame, HostId, OperationId, Pending, Row, Ses
 import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { Roster } from '../../agent-directory/src/roster.ts'
-import { agentProvider } from '../../agent-directory-paseo/src/index.ts'
+import { agentProvider } from '../../agent-directory-paseo/src/provider.ts'
 import type { PaseoClient } from '../../agent-directory-paseo/src/client.ts'
-import { PaseoRuntime } from '../../paseo-runtime/src/index.ts'
+import { protectionMs } from '../../paseo-runtime/src/activity.ts'
+import { PaseoRuntime } from '../../paseo-runtime/src/runtime.ts'
 import type { Connection } from '../../paseo-runtime/src/instance.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
 import { codex } from '../src/agent.ts'
@@ -97,6 +98,8 @@ async function start(run: Run, key: string, port: number, relayKey: string) {
     unregister()
     await host.close()
     const deadline = performance.now() + restartMs
+    // A catalog read just before is protected for a while, and a stop refused for it leaves the daemon running.
+    await new Promise(resolve => setTimeout(resolve, protectionMs))
     let activity = await runtime.inspect(AbortSignal.timeout(5_000))
     while (activity !== 'idle' && performance.now() < deadline) {
       await new Promise(resolve => setTimeout(resolve, 2_000))
@@ -226,6 +229,8 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const refused = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the command approval')
     assert.ok(refused.kind === 'permission' && refused.detail.kind === 'exec' && refused.detail.command.includes('touch refused.txt'), JSON.stringify(refused))
     assert.equal(refused.kind === 'permission' && refused.detail.kind === 'exec' ? refused.detail.cwd : undefined, paths.work)
+    // Approving lets it out of the sandbox, for the reason Codex gives.
+    assert.deepEqual(refused.kind === 'permission' && [refused.outsideSandbox, refused.reason], [true, 'Run it outside the sandbox?'])
     await host.respond(ref, refused.requestId, { kind: 'permission', optionId: optionOf(refused, 'reject_once')!.optionId }, signal)
     await until(() => ended(before), replyMs, 'the end of the refused turn')
     assert.ok(!existsSync(join(paths.work, 'refused.txt')), 'the refused command did not run')
@@ -239,8 +244,12 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     // 5. A change of two files outside the project: every file's change is shown, then allowed once.
     before = await ask(`PATCH ${join(paths.outside, 'old.txt')} ${join(paths.outside, 'new.txt')}`)
     const change = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the change approval')
-    const shown = change.kind === 'permission' && change.detail.kind === 'files' ? JSON.stringify(change.detail.changes) : ''
-    assert.ok(shown.includes('old.txt') && shown.includes('new.txt') && shown.includes('+after') && shown.includes('+new file'), JSON.stringify(change))
+    // One entry per file, each with its own part of the diff.
+    const changes = change.kind === 'permission' && change.detail.kind === 'files' ? change.detail.changes : []
+    const diffOf = (name: string) => JSON.stringify(changes.find(({ path }) => path.endsWith(name)))
+    assert.equal(changes.length, 2, JSON.stringify(change))
+    assert.ok(diffOf('old.txt').includes('+after') && !diffOf('old.txt').includes('+new file'), diffOf('old.txt'))
+    assert.ok(diffOf('new.txt').includes('+new file') && !diffOf('new.txt').includes('+after'), diffOf('new.txt'))
     await host.respond(ref, change.requestId, { kind: 'permission', optionId: optionOf(change, 'allow_once')!.optionId }, signal)
     await until(() => ended(before), replyMs, 'the end of the change turn')
     assert.equal(readFileSync(join(paths.outside, 'old.txt'), 'utf8'), 'after\n')
@@ -286,7 +295,10 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     assert.equal(resumed.reply(), marker, 'the resumed Session remembers its first turn')
     await resumed.close()
     // Every request of the user's own account went to the scripted endpoint with its key.
-    const isOwnAccount = (request: (typeof fake.seen)[number]) => request.key === key && request.model === model.modelId
+    // The model and the effort chosen at creation are the ones Codex asks for.
+    const isOwnAccount = (request: (typeof fake.seen)[number]) => (
+      request.key === key && request.model === model.modelId && request.effort === model.strengthId
+    )
     assert.ok(fake.seen.length > 0 && fake.seen.every(isOwnAccount), JSON.stringify(fake.seen))
     // 10. A Session on the configured connection: its own endpoint, model and key, and the key on no file.
     const relayed = await again.create({ operationId: operation('relay'), hostId, agentId, cwd: paths.work, ...relayModel }, signal)

@@ -1,51 +1,41 @@
 /**
- * What Codex would run on its own in a directory, and whether the user already trusted it there. Codex's files are
- * only read.
+ * What Codex would run on its own in a directory, what the directory's settings widen, and whether the user already
+ * trusted it there. Codex's files are only read.
  *
  * Observed with Codex 0.177.4 driven through its app server: it reads `.codex/` in every directory from the project
  * root down to the Session's directory, the project root being the nearest one above that holds a root marker (`.git`
- * by default), or only the Session's directory without one. It starts the MCP servers of those folders even when the
- * project is not trusted. Their hooks run only in a project trusted in Codex's own configuration, and then only those
- * the user trusted one by one; they are listed all the same.
+ * by default), or only the Session's directory without one. In a project it does not trust, it still starts the MCP
+ * servers of those folders, gives every command the variables of `shell_environment_policy.set` (a `ZDOTDIR` there
+ * made each command run the directory's `.zshenv`), lets `shell_environment_policy.exclude` replace the user's own
+ * exclusions, and takes `sandbox_workspace_write.writable_roots` and `network_access` into the Session's sandbox.
+ * Hooks run only in a project trusted in Codex's own configuration, and then only those the user trusted one by one;
+ * they are listed all the same. `notify`, `model_provider` and `model_providers` are ignored in a project, and the
+ * daemon sets the sandbox and the approval policy itself, so these are not listed.
  */
-import { readFile, stat } from 'node:fs/promises'
+import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
-import type { DirectoryTrust } from '@openatelier/agent-contracts/public'
+import {
+  type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys,
+} from '@openatelier/agent-directory-paseo/parsing'
 import { parse } from 'smol-toml'
-import { type Fields, fieldsOf, listOf, textOf } from './fields.ts'
 
-type Run = DirectoryTrust['runs'][number]
-type Plugin = DirectoryTrust['plugins'][number]
+type Plugin = DirectoryReport['plugins'][number]
+type Widening = DirectoryReport['widens'][number]
 
 const settingsFolder = '.codex'
 const configFile = 'config.toml'
 const hooksFile = 'hooks.json'
 const defaultRootMarkers = ['.git']
 const trustedLevel = 'trusted'
+const listSeparator = ', '
 
 /** @param configDirectory `CODEX_HOME`, when it is set for Codex.
  * @returns Codex's own configuration file. Without one it is in `~/.codex`.
  */
 export function codexConfigFile(configDirectory: string | undefined): string {
   return join(configDirectory ?? join(homedir(), settingsFolder), configFile)
-}
-
-/** @param path A file that may be absent.
- * @returns Its text, or undefined when there is no such file.
- * @throws When it is there and cannot be read.
- */
-async function readText(path: string): Promise<string | undefined> {
-  try {
-    return await readFile(path, 'utf8')
-  } catch (error) {
-    const code = error instanceof Error && 'code' in error ? error.code : undefined
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
-      return undefined
-    }
-    throw error
-  }
 }
 
 /** @param path Path that may name a file or a folder, as `.git` does in a linked worktree.
@@ -72,30 +62,25 @@ async function projectLayers(directory: string, markers: readonly string[]): Pro
   }
 }
 
-/** @param hooks A `hooks` table: groups per event, each with a matcher and its handlers.
- * @returns Each handler, named by its event and the tools it matches.
+/** @param settings A project's `config.toml`.
+ * @returns What it widens beyond the sandbox and the environment the user set, each setting by its full name.
  */
-function hooksOf(hooks: unknown): Run[] {
-  const runs: Run[] = []
-  for (const [event, groups] of Object.entries(fieldsOf(hooks))) {
-    for (const { matcher, hooks: handlers } of listOf(groups).map(fieldsOf)) {
-      const name = textOf(matcher) === undefined ? event : `${event} (${String(matcher)})`
-      for (const { command, url, type } of listOf(handlers).map(fieldsOf)) {
-        runs.push({ kind: 'hook', name, command: String(command ?? url ?? type) })
-      }
-    }
+function widensOf(settings: Fields): Widening[] {
+  const sandbox = fieldsOf(settings.sandbox_workspace_write)
+  const environment = fieldsOf(settings.shell_environment_policy)
+  const roots = listOf(sandbox.writable_roots).map(String)
+  const widens: Widening[] = []
+  if (roots.length > 0) {
+    widens.push({ name: 'sandbox_workspace_write.writable_roots', value: withoutKeys(roots.join(listSeparator)) })
   }
-  return runs
-}
-
-/** @param servers The `mcp_servers` table.
- * @returns Each server with the command or address it is reached by.
- */
-function serversOf(servers: unknown): Run[] {
-  return Object.entries(fieldsOf(servers)).map(([name, server]) => {
-    const { command, args, url } = fieldsOf(server)
-    return { kind: 'mcp-server', name, command: command === undefined ? String(url) : [command, ...listOf(args)].join(' ') }
-  })
+  if (sandbox.network_access === true) {
+    widens.push({ name: 'sandbox_workspace_write.network_access', value: 'true' })
+  }
+  widens.push(...variablesOf(environment.set, 'shell_environment_policy.set'))
+  if ('exclude' in environment) {
+    widens.push({ name: 'shell_environment_policy.exclude', value: listOf(environment.exclude).map(String).join(listSeparator) })
+  }
+  return widens
 }
 
 /** @param config Codex's own configuration.
@@ -109,35 +94,36 @@ function isTrustedIn(config: Fields, keys: readonly string[]): boolean {
 
 /** @param directory Real path of the Session's directory.
  * @param userConfig Codex's own configuration file.
- * @returns What Codex runs there, and whether the user trusts it there.
+ * @returns What Codex runs and widens there, and whether the user trusts it there.
  */
 export async function inspectDirectory(directory: string, userConfig: string): Promise<DirectoryReport> {
   const unreadable: string[] = []
-  const readable = async <T>(path: string, read: (text: string) => T): Promise<T | undefined> => {
+  const readable = async (path: string, read?: (text: string) => unknown): Promise<Fields> => {
     try {
-      const text = await readText(path)
-      return text === undefined ? undefined : read(text)
+      return await readFields(path, read) ?? {}
     } catch {
       // Named to the user, who decides without knowing what the file runs.
       unreadable.push(path)
-      return undefined
+      return {}
     }
   }
   // The user's own file is no file of the directory: one that cannot be read only trusts nothing, so the user is asked.
-  const config = fieldsOf(await readText(userConfig).then(text => (text === undefined ? {} : parse(text))).catch(() => ({})))
+  const config = await readFields(userConfig, parse).catch(() => undefined) ?? {}
   const configuredMarkers = config.project_root_markers
   const markers = Array.isArray(configuredMarkers) ? configuredMarkers.filter(marker => typeof marker === 'string') : defaultRootMarkers
   const layers = await projectLayers(directory, markers)
   const runs: Run[] = []
   const plugins: Plugin[] = []
+  const widens: Widening[] = []
   for (const layer of layers) {
-    const project = fieldsOf(await readable(join(layer, settingsFolder, configFile), parse))
-    const hooks = fieldsOf(await readable(join(layer, settingsFolder, hooksFile), JSON.parse))
+    const project = await readable(join(layer, settingsFolder, configFile), parse)
+    const hooks = await readable(join(layer, settingsFolder, hooksFile))
     runs.push(...serversOf(project.mcp_servers), ...hooksOf(project.hooks), ...hooksOf(hooks.hooks))
+    widens.push(...widensOf(project))
     // A plugin brings what its own files say, which are not read here.
     const enabled = Object.entries(fieldsOf(project.plugins)).filter(([, plugin]) => fieldsOf(plugin).enabled !== false)
     plugins.push(...enabled.map(([name]) => ({ name, readable: false })))
   }
   const root = layers[0] ?? directory
-  return { trusted: isTrustedIn(config, [directory, root]) ? [directory] : [], runs, plugins, unreadable }
+  return { trusted: isTrustedIn(config, [directory, root]) ? [directory] : [], runs, plugins, widens, unreadable }
 }
