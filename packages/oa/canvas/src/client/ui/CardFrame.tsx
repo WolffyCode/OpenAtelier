@@ -945,7 +945,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       className={`${css.head} ${V1_METRICS_CLASS}`}
       data-oa-card-head={faceTier === undefined ? '' : undefined}
       data-title-line={hasTabStrip ? undefined : ''}
-      data-menu-open={menuOpener || linkPanelOpen ? '' : undefined}
+      data-menu-open={menuOpener !== undefined || linkPanelOpen ? '' : undefined}
       onPointerDown={onHeadPointerDown}
       onClick={onHeadClick}
       onDoubleClick={onHeadDoubleClick}

@@ -1055,7 +1055,7 @@
   min-width: var(--v-head-blank);
 }
 
-/* The top band between the north resize handle and the tabs stays draggable. */
+/* The 360px card breakpoint excludes the two 6px insets. Leave the band under the resize handle draggable. */
 @container card-head (width < 348px) {
   .head > .grow {
     margin-right: 0;
@@ -1104,7 +1104,21 @@
     }
   }
 
-  .titleTab { gap: 3px; padding: 0 5px; }
+  /* The title stays at its left edge. Only its text gives up space to the revealed controls. */
+  .head[data-title-line] > [data-oa-add-tab] {
+    margin-left: var(--v-head-inset);
+    z-index: 3;
+  }
+  .head[data-title-line] > .grow {
+    min-width: calc(var(--v-head-blank) + var(--v-head-button) + var(--v-head-gap));
+  }
+  .card:is([data-focused], :focus-within, [data-pinned]) .head[data-title-line] > .grow,
+  .head[data-title-line][data-menu-open] > .grow {
+    min-width: var(--actions-width);
+  }
+  @media (hover: hover) {
+    .card:hover .head[data-title-line] > .grow { min-width: var(--actions-width); }
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
