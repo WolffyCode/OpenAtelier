@@ -12,19 +12,23 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { SyncedConfigValues } from '@deepseek-ai/dsh-client-config/types'
+import { syncedConfig } from '@deepseek-ai/dsh-client-test-runtime'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { FILES_ID, FILES_KIND } from '../src/client/definition.tsx'
 import type { FilesInjected } from '../src/client/face.ts'
 import { apply, inject } from '../src/client/index.ts'
-import { apply as hostApply } from '../src/index.ts'
+import { apply as hostApply, Config } from '../src/index.ts'
+import { FileBrowser } from '../src/client/FileBrowser.tsx'
 import { FileTree } from '../src/client/FileTree.tsx'
 import { FileNavigator } from '../src/client/FileNavigator.tsx'
 import { FilesBody } from '../src/client/FilesBody.tsx'
 import { FilesTitle } from '../src/client/FilesTitle.tsx'
 import { NavigatorToggle } from '../src/client/NavigatorToggle.tsx'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
+import type { SidebarFilesConfig } from '../src/types.ts'
 import type { createFilesStore } from '../src/client/store.ts'
 
 interface Recorded {
@@ -40,7 +44,7 @@ interface Recorded {
 const SESSION = 'files-session' as SessionId
 const PANE = 'pane-1' as PaneId
 
-async function boot() {
+async function boot(values: SyncedConfigValues = {}) {
   const ctx = new Context()
   ctx.provide('contextMenus', { open: vi.fn() } as never)
   const tabs = new SidebarRightTabRegistry(ctx)
@@ -67,7 +71,11 @@ async function boot() {
       return () => { dictionaries.delete(ns) }
     }),
   }
-  const workspaceFiles = { list: vi.fn() }
+  const workspaceFiles = {
+    list: vi.fn(async () => ({ ok: true, value: { entries: [], truncated: false } })),
+    changes: vi.fn(),
+    search: vi.fn(async () => new Promise(() => {})),
+  }
   const navigation = createSnapshotStore({ address: 'sidebar://files', params: undefined, revision: 0 })
   const source = {
     getSnapshot: () => navigation.getSnapshot(),
@@ -87,11 +95,23 @@ async function boot() {
   ctx.provide('sidebarRightTabs', tabs as never)
   ctx.provide('slots', slots as never)
   ctx.provide('locale', locale as never)
-  ctx.provide('remote', { workspaceFiles } as never)
+  // A watch that is ready at once and says nothing more.
+  const $stream = vi.fn(({ open }: { open: (signal: AbortSignal) => unknown }) => {
+    const lifetime = new AbortController()
+    open(lifetime.signal)
+    return {
+      async* [Symbol.asyncIterator]() {
+        yield { value: { kind: 'ready' }, accept: () => {} }
+        await new Promise<void>((resolve) => { lifetime.signal.addEventListener('abort', () => { resolve() }) })
+      },
+      dispose: async () => { await Promise.resolve(); lifetime.abort() },
+    }
+  })
+  ctx.provide('remote', { workspaceFiles, $stream } as never)
   ctx.provide('remote.workspaceFiles', workspaceFiles as never)
-  const fiber = ctx.plugin({ inject: [...inject], apply })
+  const fiber = ctx.plugin({ inject: [...inject], apply }, syncedConfig<SidebarFilesConfig>(values))
   await fiber.await()
-  return { ctx, tabs, registered, dictionaries, fiber, sidebar, commands, slots, navigation, source }
+  return { ctx, tabs, registered, dictionaries, fiber, sidebar, commands, slots, navigation, source, workspaceFiles }
 }
 
 /** Run the files command for one target. */
@@ -235,7 +255,9 @@ describe('ui-sidebar-files apply', () => {
   })
 
   it('keeps the host Loader entry inert', () => {
-    expect(hostApply).not.toThrow()
+    const config = Config({})
+    expect(config.sidebar.get()).toBe(true)
+    expect(() => { hostApply(new Context(), config) }).not.toThrow()
   })
 
   it('registers the type, its dictionaries, and the body and title seats under the type\'s id', async () => {
@@ -252,23 +274,57 @@ describe('ui-sidebar-files apply', () => {
     // take the kind over, and the seat must still find this body.
     expect(registered.map(entry => [entry.name, entry.key, entry.locale])).toEqual([
       ['sidebar.files.tree', undefined, 'sidebarFiles'],
+      ['files.browser', undefined, 'sidebarFiles'],
       ['sidebar.files.navigator', undefined, 'sidebarFiles'],
       ['sidebar.files.navigator.toggle', undefined, 'sidebarFiles'],
       ['sidebar.right.pane.tab', FILES_ID, 'sidebarFiles'],
       ['sidebar.right.pane.tab.title', FILES_ID, undefined],
     ])
     expect(slots.registerFactory.mock.calls.map(([options]) => [options.name, options.scope]))
-      .toEqual([['sidebar.files.tree', 'root'], ['sidebar.files.navigator', 'session'], ['sidebar.files.navigator.toggle', 'session']])
-    const [tree, factory, toggle, body, title] = registered
+      .toEqual([['sidebar.files.tree', 'root'], ['files.browser', 'root'], ['sidebar.files.navigator', 'session'], ['sidebar.files.navigator.toggle', 'session']])
+    const [tree, browser, factory, toggle, body, title] = registered
     expect([factory?.component, toggle?.component, body?.component, title?.component])
       .toEqual([FileNavigator, NavigatorToggle, FilesBody, FilesTitle])
     expect(tree?.component).toBe(FileTree)
+    expect(browser?.component).toBe(FileBrowser)
     expect(slots.registerFactory.mock.calls[0]?.[0]).toMatchObject({ slots: { accessory: { scope: 'root' } } })
     // One store handle for the Factory, the toggle and the page.
     expect(toggle?.store).toBe(factory?.store)
     expect(toggle?.inject).toBe(factory?.inject)
     expect(body?.store).toBe(factory?.store)
     expect(body?.inject).toBe(factory?.inject)
+  })
+
+  it('leaves the Sidebar and the command out when the deployment does, and keeps the tree and browser Factories', async () => {
+    const h = await boot({ sidebar: false })
+    onTestFinished(() => h.fiber.dispose())
+    expect(h.registered.map(entry => entry.name)).toEqual(['sidebar.files.tree', 'files.browser'])
+    expect(h.tabs.get(FILES_KIND)).toBeUndefined()
+    expect(h.commands).toEqual([])
+    expect(h.dictionaries.has('sidebarFiles')).toBe(true)
+  })
+
+  it('reads, watches and searches a browsed directory as one that belongs to no Session', async () => {
+    const h = await boot({ sidebar: false })
+    onTestFinished(() => h.fiber.dispose())
+    const browser = h.registered.find(entry => entry.name === 'files.browser')!
+    const instance = browser.store!.create()
+    const injectBrowser = browser.inject as unknown as (actions: object) => FilesInjected
+    const face = injectBrowser(instance.actions)
+    // Every occurrence shares the one face: what it keeps outlives each drawing.
+    expect(injectBrowser(instance.actions)).toBe(face)
+    expect(() => injectBrowser({})).toThrow('the browser has no files store instance')
+    const tab = new AbortController()
+    face.attach(PANE, 'tree-1' as TabId, tab.signal)
+    face.hold(PANE, '/work/app')
+    face.setQuery(PANE, '/work/app', 'readme')
+    await vi.waitFor(() => { expect(h.workspaceFiles.list).toHaveBeenCalledOnce() })
+    const place = 'directory:/work/app'
+    expect(h.workspaceFiles.list).toHaveBeenCalledWith(place, '/work/app', expect.any(AbortSignal))
+    expect(h.workspaceFiles.changes).toHaveBeenCalledWith(place, '/work/app', expect.any(AbortSignal))
+    expect(h.workspaceFiles.search).toHaveBeenCalledWith(place, expect.objectContaining({ query: 'readme' }), expect.any(AbortSignal))
+    expect(h.sidebar.tabDomain.occurrence).not.toHaveBeenCalled()
+    tab.abort()
   })
 
   it('takes every registration back when the plugin is disposed', async () => {

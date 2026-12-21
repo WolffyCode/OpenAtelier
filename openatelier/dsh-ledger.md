@@ -966,6 +966,25 @@
 | 0321-D1142 | `packages/experimental/client-ui-office-frame-forwarding/tests/multi-view.client.spec.tsx` | 跟着 Office 读取接口去掉对话参数 |
 | 0321-D1142 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 跟着预览的操作插槽改范围 |
 | 0321-D1143 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 归档时间用例过静态检查，断言不变 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 树拆成两层：画一棵树的 NavigatorView 不再认对话，侧栏照旧包一层；多一个工厂 files.browser，给不属于任何对话的目录画树，搜索、监听、展开和滚动都沿用原来的 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 树拆成两层：画一棵树的 NavigatorView 不再认对话，侧栏照旧包一层；多一个工厂 files.browser，给不属于任何对话的目录画树，搜索、监听、展开和滚动都沿用原来的 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/face.ts` | 树拆成两层：画一棵树的 NavigatorView 不再认对话，侧栏照旧包一层；多一个工厂 files.browser，给不属于任何对话的目录画树，搜索、监听、展开和滚动都沿用原来的 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/index.ts` | 树拆成两层：画一棵树的 NavigatorView 不再认对话，侧栏照旧包一层；多一个工厂 files.browser，给不属于任何对话的目录画树，搜索、监听、展开和滚动都沿用原来的 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/index.ts` | 加 sidebar 配置：关掉就不登记右侧栏的文件页、预览旁的导航栏和 ⌘P，只留树和 files.browser |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/types.ts` | 加 sidebar 配置：关掉就不登记右侧栏的文件页、预览旁的导航栏和 ⌘P，只留树和 files.browser |
+| 0321-D1144 | `packages/client/ui-sidebar-files/package.json` | 加 sidebar 配置：关掉就不登记右侧栏的文件页、预览旁的导航栏和 ⌘P，只留树和 files.browser |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tsconfig.json` | 加 sidebar 配置：关掉就不登记右侧栏的文件页、预览旁的导航栏和 ⌘P，只留树和 files.browser |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 行高、圆角、间距、底色和图标色可以由外面的容器用 --files-row-* 定，不给就是原来的样子 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/README.md` | 说明 files.browser 工厂和 sidebar 配置 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/README.zh.md` | 说明 files.browser 工厂和 sidebar 配置 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 说明 files.browser 工厂和 sidebar 配置 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/apply.client.spec.ts` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/navigation.client.spec.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/host/directory-picker-auto/src/client/index.ts` | 把 directory.browser 工厂的类型从入口带出来，别的包才能直接画它 |
 
 ## 定制
 
