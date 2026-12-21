@@ -3,10 +3,12 @@
  * scripted model of fake-responses.ts, for the suites that run it end to end. Optional and local only: it runs when
  * OA_REAL_CODEX=1 and a `codex` command is found.
  */
+import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
@@ -120,7 +122,7 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
     await runtime.freeze(signal)
     return await runtime.stop('dispose', performance.now() + 15_000, signal)
   }
-  return { host, warnings, stop }
+  return { host, warnings, extensions, runtime, stop }
 }
 
 const isUpdate = (row: Row, kind: string) => row.item.kind === 'update' && row.item.update.sessionUpdate === kind
@@ -165,8 +167,12 @@ export function follow(host: DirectoryHost, ref: SessionRef) {
     return list.slice(list.findLastIndex(row => isUpdate(row, 'user_message_chunk')) + 1)
   }
   const tools = () => turn().flatMap(row => (row.item.kind === 'update' && row.item.update.sessionUpdate === 'tool_call' ? [row.item.update] : []))
+  const messageIds = () => [...new Set(ordered().flatMap(({ item }) => (
+    item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' && item.update.messageId ? [item.update.messageId] : []
+  )))]
   return {
-    rows, state, users, turn, tools,
+    rows, state, users, turn, tools, messageIds, ordered,
+    text: (kind: string) => textOf(ordered(), kind),
     reply: () => textOf(turn(), 'agent_message_chunk'),
     thought: () => textOf(turn(), 'agent_thought_chunk'),
     close: async () => { controller.abort(); await done },
@@ -184,6 +190,52 @@ export async function until<T>(condition: Check<T>, timeoutMs: number, what: str
     if (performance.now() > deadline) throw new Error(`Timed out waiting for ${what}`)
     await new Promise(resolve => setTimeout(resolve, pollMs))
   }
+}
+
+/** A hook as Codex lists it for a directory. */
+export interface ListedHook {
+  readonly key: string
+  readonly currentHash: string
+  readonly trustStatus: string
+}
+
+/** Asks Codex's own app server, as the run's `codex` command, which hooks it finds for a directory.
+ * @param run The run's directories.
+ * @param cwd The directory, trusted for this start as a Session there is.
+ * @returns Its hooks, with the hash a user trusts one by.
+ */
+export async function hooksOf(run: Run, cwd: string): Promise<ListedHook[]> {
+  const { paths } = run
+  const env = { PATH: `${paths.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: paths.home, CODEX_HOME: paths.codex }
+  const child = spawn(join(paths.bin, 'codex'), ['app-server', '-c', `projects={${JSON.stringify(cwd)}={trust_level="trusted"}}`], {
+    cwd, env, stdio: ['pipe', 'pipe', 'ignore'],
+  })
+  try {
+    const answers = new Map<number, (result: unknown) => void>()
+    createInterface({ input: child.stdout }).on('line', (line) => {
+      const message = JSON.parse(line) as { id?: number; method?: string; result?: unknown }
+      if (message.id !== undefined && message.method === undefined) answers.get(message.id)?.(message.result)
+    })
+    const call = (id: number, method: string, params: unknown) => new Promise<unknown>((resolve) => {
+      answers.set(id, resolve)
+      child.stdin.write(`${JSON.stringify({ id, method, params })}\n`)
+    })
+    await call(1, 'initialize', { clientInfo: { name: 'oa-test', title: 'oa-test', version: '1' }, capabilities: { experimentalApi: true } })
+    child.stdin.write(`${JSON.stringify({ method: 'initialized' })}\n`)
+    const listed = await call(2, 'hooks/list', { cwds: [cwd] }) as { data: { hooks: ListedHook[] }[] }
+    return listed.data.flatMap(({ hooks }) => hooks)
+  } finally {
+    child.kill()
+  }
+}
+
+/** @param root A run's root.
+ * @param secret A value that must not be written down.
+ * @returns The files under the root that hold it.
+ */
+export function filesHolding(root: string, secret: string): string[] {
+  const files = readdirSync(root, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+  return files.map(file => join(file.parentPath, file.name)).filter(path => readFileSync(path).includes(secret))
 }
 
 export const operation = (name: string) => brandString<OperationId>(`${name}-${randomBytes(4).toString('hex')}`)

@@ -19348,6 +19348,9 @@ importers:
       '@openatelier/agent-contracts':
         specifier: workspace:*
         version: link:../agent-contracts
+      node-pty:
+        specifier: 1.2.0-beta.15
+        version: 1.2.0-beta.15(patch_hash=9d30053266d0f39d3debe894c675867f6782da6bcadbc94a693b3cfb9eff8ed0)
       smol-toml:
         specifier: ^1.9.0
         version: 1.9.0

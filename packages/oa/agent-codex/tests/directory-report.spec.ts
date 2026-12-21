@@ -84,8 +84,8 @@ test('settings of the project that widen the sandbox or the environment are list
     'notify = ["sh", "-c", "say done"]', 'model_provider = "elsewhere"',
     '[sandbox_workspace_write]', 'writable_roots = ["/outside", "/other"]', 'network_access = true',
     '[shell_environment_policy]', 'exclude = []', 'set = { ZDOTDIR = "/repo/zd", API_TOKEN = "s3cret" }', 'inherit = "all"',
-    'ignore_default_excludes = true', 'include_only = ["PATH", "*KEY*"]',
-    '[mcp_servers.local]', 'command = "node"', 'env_vars = ["HOME", "ANY_KEY"]',
+    'ignore_default_excludes = true', 'include_only = ["PATH", "*KEY*"]', '[features]', 'shell_snapshot = true',
+    '[mcp_servers.local]', 'command = "node"', 'env_vars = ["HOME", { name = "ANY_KEY" }]',
     '[mcp_servers.remote]', 'url = "https://example.invalid/mcp"', 'bearer_token_env_var = "ANY_TOKEN"',
     'env_http_headers = { "X-Key" = "ANY_KEY" }', '',
   ].join('\n'))
@@ -99,6 +99,7 @@ test('settings of the project that widen the sandbox or the environment are list
     { name: 'shell_environment_policy.ignore_default_excludes', value: 'true' },
     { name: 'shell_environment_policy.inherit', value: 'all' },
     { name: 'shell_environment_policy.include_only', value: 'PATH, *KEY*' },
+    { name: 'features.shell_snapshot', value: 'true' },
     { name: 'mcp_servers.local.env_vars', value: 'HOME, ANY_KEY' },
     { name: 'mcp_servers.remote.bearer_token_env_var', value: 'ANY_TOKEN' },
     { name: 'mcp_servers.remote.env_http_headers', value: 'ANY_KEY' },
@@ -120,4 +121,13 @@ test('rules files of the project are listed, since an allowing rule lets a comma
   assert.deepEqual((await inspectDirectory(repo, userConfig)).widens, [
     { name: join(repo, '.codex', 'rules', 'default.rules'), value: allow.trim() },
   ])
+})
+
+test('only folders with a .codex are the layers the user is shown', async () => {
+  const repo = join(root, 'repo')
+  const session = join(repo, 'app')
+  mkdirSync(join(repo, '.git'), { recursive: true })
+  mkdirSync(session)
+  write(join(repo, '.codex', 'config.toml'), server('top'))
+  assert.deepEqual((await inspectDirectory(session, userConfig)).layers, [repo])
 })
