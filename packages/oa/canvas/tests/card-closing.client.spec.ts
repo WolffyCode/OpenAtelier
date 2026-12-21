@@ -1,5 +1,5 @@
 /** Closing a card or a tab (卡片实现规格 8.1, 8.2, K8): when it asks, the bar that undoes it, and ⇧⌘T. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ValueSource } from '../src/client/observable.ts'
 import { StageController } from '../src/client/stage.ts'
@@ -43,6 +43,39 @@ function statusOf(harness: ReturnType<typeof canvasHarness>, cardId: CardId) {
 }
 
 describe('closing a card (8.1)', () => {
+  it('settles the fade on disposal without writing a close or offering undo', async () => {
+    const { harness, stage, closing } = closingStage()
+    const { cardId } = await openNote(harness, 'clean')
+    const close = vi.spyOn(harness.model, 'closeHere')
+    vi.spyOn(closing.services, 'isMotionReduced').mockReturnValue(false)
+    vi.useFakeTimers()
+    try {
+      stage.closeCard(cardId)
+      expect(stage.closingCards.getSnapshot().has(cardId)).toBe(true)
+      expect(vi.getTimerCount()).toBe(1)
+      stage.dispose()
+      await settle()
+      expect.soft(vi.getTimerCount()).toBe(0)
+      expect.soft(stage.closingCards.getSnapshot().size).toBe(0)
+      await vi.runAllTimersAsync()
+      expect(close).not.toHaveBeenCalled()
+      expect(closing.shown).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not close a card when confirmation arrives after disposal', async () => {
+    const { harness, stage, closing } = closingStage()
+    const { cardId } = await openNote(harness, DIRTY_NOTE)
+    stage.closeCard(cardId)
+    expect(closing.asked).toHaveLength(1)
+    stage.dispose()
+    await settle()
+    expect(statusOf(harness, cardId)).toBe('open')
+    expect(closing.shown).toEqual([])
+  })
+
   it('closes a card with nothing unfinished at once, then offers to undo it for six seconds', async () => {
     const { harness, stage, closing } = closingStage()
     const { cardId } = await openNote(harness, 'clean')

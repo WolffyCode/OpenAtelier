@@ -592,6 +592,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     }, { confirm: ctx.confirm, toasts: ctx.toasts, t }),
   ]
   return async () => {
+    stage.dispose()
     for (const release of releases.toReversed()) release()
     views.dispose()
     foreground.dispose()
