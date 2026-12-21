@@ -1215,6 +1215,18 @@
 | 0321-D1222 | `apps/desktop/src/main.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
 | 0321-D1222 | `apps/desktop/src/preload-app.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
 | 0321-D1222 | `apps/desktop/tests/host-files.spec.ts` | 目录树把文件拖到访达、菜单里的粘贴，只有桌面应用做得到 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/README.md` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/README.zh.md` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/face.ts` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1223 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
 
 ## 定制
 

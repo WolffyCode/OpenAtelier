@@ -184,6 +184,14 @@ export interface FilesInjected {
    */
   readonly openDirectory: (paneId: PaneId, path: string) => void
   /**
+   * Open a directory and everything in it, level by level, but for links; it stops once {@link EXPANDED_ROWS_AT_MOST} rows came.
+   * @param paneId - the pane.
+   * @param path - its absolute path.
+   * @param skips - whether to leave a directory closed, by its absolute path and its name.
+   * @returns whether all of it is open.
+   */
+  readonly expandAll: (paneId: PaneId, path: string, skips: (path: string, name: string) => boolean) => Promise<boolean>
+  /**
    * What a directory holds, as it was last listed.
    * @param paneId - the pane.
    * @param path - its absolute path.
@@ -462,6 +470,9 @@ function openBelow(root: DirectoryNode, parentPath: string, paths: readonly stri
   }
 }
 
+/** Opening everything in a directory stops after this many rows. */
+const EXPANDED_ROWS_AT_MOST = 1000
+
 /** `focus` asked for the search field's keyboard focus. */
 const REQUESTED = { target: 'search' } as const
 
@@ -641,6 +652,25 @@ export function filesFace(
       reveal()
     }
     const resultsShown = (paneId: PaneId): boolean => store.getSnapshot().byPane[paneId]?.search !== undefined
+    /** Once directories that were opened are listed, or could not be. @returns false when the pane went away before. */
+    const listed = (paneId: PaneId, paths: readonly string[]): Promise<boolean> => new Promise((resolve) => {
+      const signal = panes.get(paneId)?.lifetime?.signal
+      const look = (): void => {
+        const levels = store.getSnapshot().byPane[paneId]?.tree?.levels
+        const isGone = signal?.aborted !== false || levels === undefined
+        const areListed = paths.every((path) => {
+          const level = levels?.[path]
+          return level !== undefined && level.kind !== 'loading' && !(level.kind === 'ready' && level.level.isPartial === true)
+        })
+        if (!isGone && !areListed) return
+        stop()
+        signal?.removeEventListener('abort', look)
+        resolve(!isGone)
+      }
+      const stop = store.subscribe(look)
+      signal?.addEventListener('abort', look)
+      look()
+    })
     const endSearch = (pane: PaneRecord): void => {
       pane.searchQuery = ''
       // The next search's results start at their top, even before its answer arrives.
@@ -942,7 +972,29 @@ export function filesFace(
       openDirectory: (paneId, path) => {
         const tree = store.getSnapshot().byPane[paneId]?.tree
         if (tree === undefined || path === tree.root || tree.expanded.includes(path)) return
-        expand(paneId, parentOf(tree, path), path, tree.expanded, false)
+        // A directory drawn in one row with those above it opens with them.
+        const closed = [path]
+        const isClosed = (directory: string): boolean => directory !== tree.root && !tree.expanded.includes(directory)
+        for (let above = parentOf(tree, path); isClosed(above); above = parentOf(tree, above)) closed.unshift(above)
+        const [first = path, ...below] = closed
+        expand(paneId, parentOf(tree, first), first, tree.expanded, false, below)
+      },
+      async expandAll(paneId, path, skips) {
+        let waiting = [path]
+        let rowCount = 0
+        while (waiting.length > 0) {
+          for (const directory of waiting) face.openDirectory(paneId, directory)
+          if (!await listed(paneId, waiting)) return false
+          const found = waiting.flatMap((directory) => {
+            const entries = face.listedIn(paneId, directory) ?? []
+            rowCount += entries.length
+            return entries.filter(entry => entry.type === 'directory' && entry.link === undefined)
+              .map(entry => ({ path: childPath(directory, entry.name), name: entry.name }))
+          }).filter(directory => !skips(directory.path, directory.name))
+          if (found.length > 0 && rowCount >= EXPANDED_ROWS_AT_MOST) return false
+          waiting = found.map(directory => directory.path)
+        }
+        return true
       },
       listedIn: (paneId, path) => {
         const level = store.getSnapshot().byPane[paneId]?.tree?.levels[path]

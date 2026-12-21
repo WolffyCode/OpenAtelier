@@ -29,6 +29,17 @@ function drawn(rows: readonly TreeRow[]): string[] {
   return rows.map(row => `${'  '.repeat(row.depth)}${said(row)}`)
 }
 
+it('gives a directory that keeps a row of its own one, in a run of only directories too', () => {
+  const run = levels({ '/r': [directory('/r/a', { onlyDirectories: ['b', 'c'] })], '/r/a': [directory('/r/a/b')], '/r/a/b': [directory('/r/a/b/c')] })
+  const expanded = new Set(['/r', '/r/a', '/r/a/b'])
+  const builder = new TreeRowBuilder()
+  expect(drawn(builder.rows(input({ levels: run, expanded, isCompact: true })))).toEqual(['a / b / c'])
+  expect(drawn(builder.rows(input({ levels: run, expanded, isCompact: true, apart: new Set(['/r/a/b']) })))).toEqual(['a', '  b', '    c'])
+  // Not listed yet, and only known by what the directory above was told.
+  const unlisted = levels({ '/r': [directory('/r/a', { onlyDirectories: ['b', 'c'] })] })
+  expect(drawn(new TreeRowBuilder().rows(input({ levels: unlisted, isCompact: true, apart: new Set(['/r/a/b']) })))).toEqual(['a'])
+})
+
 describe('TreeRowBuilder', () => {
   const tree = levels({
     '/r': [file('/r/b.ts'), directory('/r/src'), file('/r/a.ts'), directory('/r/docs')],

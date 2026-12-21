@@ -186,3 +186,61 @@ it('shows the tree again when the owner ends the search', async () => {
   expect(h.view.queryByRole('searchbox')).toBeNull()
   expect(h.button(`${ROOT}/README.md`)).not.toBeNull()
 })
+
+it('draws a directory\'s color before its row and on the line of what is in it, and nothing on the others', async () => {
+  const h = openWithControls()
+  await list(h)
+  fireEvent.click(h.row(`${ROOT}/src`))
+  await list(h, `${ROOT}/src`, SRC)
+  const colored = () => [...h.view.container.querySelectorAll<HTMLElement>('[style*="--files-guide-color"]')]
+    .map(mark => [mark.closest('[data-files-path]')?.getAttribute('data-files-path'), mark.style.getPropertyValue('--files-guide-color')])
+  expect(colored()).toEqual([])
+  h.given.colors = new Map([[`${ROOT}/src`, 'green']])
+  h.rerender()
+  expect(colored()).toEqual([[`${ROOT}/src`, 'green'], [`${ROOT}/src/a.ts`, 'green']])
+})
+
+it('marks the directory something dragged would go into with what is in it, and lets rows be dragged', async () => {
+  const h = openWithControls({ isDraggable: true })
+  await list(h)
+  fireEvent.click(h.row(`${ROOT}/src`))
+  await list(h, `${ROOT}/src`, SRC)
+  const looks = () => ['src', 'src/a.ts', 'README.md'].map(name => h.row(`${ROOT}/${name}`).parentElement?.className)
+  const plain = looks()
+  expect(h.row(`${ROOT}/src`).parentElement?.draggable).toBe(true)
+  h.given.dropInto = `${ROOT}/src`
+  h.rerender()
+  const [folder, inside, beside] = looks()
+  expect([folder === plain[0], inside === plain[1], beside === plain[2]]).toEqual([false, false, true])
+  h.given.dropInto = undefined
+  h.rerender()
+  expect(looks()).toEqual(plain)
+})
+
+it('opens everything in a directory level by level, but for links and what the owner skips', async () => {
+  const onExpandAll = vi.fn()
+  const h = openWithControls({ onExpandAll })
+  await list(h)
+  fireEvent.click(h.row(`${ROOT}/src`), { altKey: true })
+  expect(onExpandAll).toHaveBeenCalledExactlyOnceWith(`${ROOT}/src`)
+  expect(h.row(`${ROOT}/src`).getAttribute('aria-expanded')).toBe('false')
+  let isWhole: boolean | undefined
+  act(() => { void h.controls().expandAll(`${ROOT}/src`, (_path, name) => name === 'skipped').then((whole) => { isWhole = whole }) })
+  await list(h, `${ROOT}/src`, { entries: [
+    { name: 'lib', type: 'directory' }, { name: 'link', type: 'directory', link: { target: '..' } }, { name: 'skipped', type: 'directory' },
+  ] })
+  await list(h, `${ROOT}/src/lib`, SRC)
+  const open = [...h.view.container.querySelectorAll('[aria-expanded="true"]')]
+  expect(open.map(row => row.closest('[data-files-path]')?.getAttribute('data-files-path'))).toEqual([`${ROOT}/src`, `${ROOT}/src/lib`])
+  expect(isWhole).toBe(true)
+})
+
+it('stops opening a directory that is too large', async () => {
+  const h = openWithControls()
+  await list(h)
+  let isWhole: boolean | undefined
+  act(() => { void h.controls().expandAll(`${ROOT}/src`, () => false).then((whole) => { isWhole = whole }) })
+  await list(h, `${ROOT}/src`, { entries: Array.from({ length: 1001 }, (_, index) => ({ name: `d${String(index)}`, type: 'directory' as const })) })
+  expect(isWhole).toBe(false)
+  expect(h.controls().listedIn(`${ROOT}/src/d0`)).toBeUndefined()
+})

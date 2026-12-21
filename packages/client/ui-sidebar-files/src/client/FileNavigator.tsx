@@ -303,6 +303,8 @@ export interface NavigatorRows {
   readonly onOpen: (root: string, paths: readonly string[], how?: Exclude<TreeOpening, 'open'>) => void
   /** Give an entry another name; Enter presses a row without it. @param entry - the entry. */
   readonly onRename?: FileTreeInput['onRename']
+  /** Open everything in a directory; such a press opens the directory alone without it. @param entry - the directory. */
+  readonly onExpandAll?: FileTreeInput['onExpandAll']
   /**
    * Whether a file can be opened.
    * @param root - the tree's root.
@@ -337,6 +339,11 @@ export interface NavigatorLook {
   readonly naming?: FileTreeInput['naming']
   /** Entries drawn subdued, by absolute path. */
   readonly dimmed?: ReadonlySet<string> | undefined
+  /** CSS colors of directories, by absolute path. */
+  readonly colors?: ReadonlyMap<string, string> | undefined
+  /** Key of the directory something dragged would go into. */
+  readonly dropInto?: string | undefined
+  readonly isDraggable?: boolean | undefined
 }
 
 /** The tree a navigator draws, and the pane records and face it draws it through. */
@@ -463,8 +470,8 @@ export function NavigatorView({
   const resultDirectories = useMemo(() => resultTree === undefined ? undefined : searchDirectories(resultTree), [resultTree])
   // Kept between renders, so the tree redraws only when what it shows changes,
   // not on every measure of the row or render of the host.
-  const { order, isCompact, naming, dimmed } = look
-  const { onRename } = rows
+  const { order, isCompact, naming, dimmed, colors, dropInto, isDraggable } = look
+  const { onRename, onExpandAll } = rows
   const reveal = state?.reveal
   const selection = state?.selection ?? NO_SELECTION
   const onSelect = useCallback<NonNullable<FileTreeInput['onSelect']>>(
@@ -489,8 +496,12 @@ export function NavigatorView({
     onSelect,
     naming,
     dimmed,
+    colors,
+    dropInto,
+    isDraggable,
     reveal,
     onRename,
+    onExpandAll,
     onCollapseAll,
     onOpen,
     onOpenTogether,
@@ -501,7 +512,8 @@ export function NavigatorView({
       toggle(paneId, parentOf(tree, paths[0] ?? entry.path), paths[0] ?? entry.path, tree.expanded, paths.slice(1))
     },
   }, [
-    tree, order, isCompact, selection, naming, dimmed, reveal, onRename, onSelect, onCollapseAll, onOpen, onOpenTogether, canOpen,
+    tree, order, isCompact, selection, naming, dimmed, colors, dropInto, isDraggable, reveal, onRename, onExpandAll,
+    onSelect, onCollapseAll, onOpen, onOpenTogether, canOpen,
     rowTriggerProps, toggle, paneId,
   ])
   // The results keep their own expansion; every other gesture acts as on the tree.
