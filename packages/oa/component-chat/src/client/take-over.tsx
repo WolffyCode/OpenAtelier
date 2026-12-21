@@ -71,7 +71,7 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
       <strong>{question.about.title}</strong>
       <span>{question.about.directory}</span>
       {question.about.runs !== '' && <code>{question.about.runs}</code>}
-      {question.about.handsOver !== '' && <span data-caution="">{question.about.handsOver}</span>}
+      {question.about.caution !== '' && <span data-caution="">{question.about.caution}</span>}
       <span>{question.about.consequences}</span>
       <div>
         <button type="button" onClick={() => { question.answer(false) }}>{t('takeOver.cancel')}</button>

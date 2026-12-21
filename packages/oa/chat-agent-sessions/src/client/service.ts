@@ -5,7 +5,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ImportableSession, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 
 /** What a new conversation is started with. */
 export interface AgentChoice {
@@ -14,6 +14,18 @@ export interface AgentChoice {
   readonly modelId?: string
   readonly strengthId?: string
   readonly modeId?: string
+  /** One of {@link DraftOffer.personas}; it stays for the whole conversation. */
+  readonly personaId?: string
+  /** Other models of the same connection, in the order they are tried. */
+  readonly fallbackModelIds?: readonly string[]
+  /** Values of {@link DraftOffer.options} that are not the default. */
+  readonly config?: readonly ConfigChange[]
+}
+
+/** What a blank conversation can be started with beyond connection, model and mode. */
+export interface DraftOffer {
+  readonly personas: readonly PersonaEntry[]
+  readonly options: readonly ConfigOption[]
 }
 
 /** Shows, in place of a draft, the Session made for it. */
@@ -31,8 +43,8 @@ export interface TrustPresentation {
   readonly directory: string
   /** What would run there, one a line. Empty when it cannot be told. */
   readonly runs: string
-  /** Which keys it hands to what, one a line. Empty when none. */
-  readonly handsOver: string
+  /** What must not be missed, one fact a line: keys it hands on, and who may act without asking. Empty when none. */
+  readonly caution: string
   readonly consequences: string
   readonly allowLabel: string
 }
@@ -90,6 +102,16 @@ export interface AgentSessionsService {
    * @returns once the agent took it; rejects with the reason in the user's words.
    */
   change(session: SessionId, change: ConfigChange): Promise<void>
+  /**
+   * Forget what was chosen for the blank conversations no tab holds any more, so it neither piles up nor comes back with
+   * a blank conversation used again.
+   * @param kept - the conversations of every recorded tab.
+   */
+  keepDrafts(kept: ReadonlySet<SessionId>): void
+  /** What the blank conversations asked about with {@link look} can be started with. */
+  readonly offers: HostObservable<ReadonlyMap<SessionId, DraftOffer>>
+  /** Find out what a blank conversation can be started with, again once its directory, connection or model is another. */
+  look(draft: SessionId): void
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**

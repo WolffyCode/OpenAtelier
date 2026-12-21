@@ -53,6 +53,14 @@ class Feed {
   }
 }
 
+/** Switches of the agent's own, one of each type. */
+function switchesOf({ isQuick = false, tone = 'plain' }) {
+  return [
+    { id: 'fast_mode', name: 'Quick answers', description: 'Costs more', category: 'speed', type: 'boolean', currentValue: isQuick },
+    { id: 'tone', name: 'Tone', description: '', type: 'select', currentValue: tone, options: ['plain', 'warm'].map(value => ({ value, name: value, description: '' })) },
+  ]
+}
+
 class Conversation {
   rows = []
   pending = []
@@ -111,6 +119,7 @@ class Conversation {
     const select = (id, currentValue, values) =>
       ({ id, name: id, description: '', category: id, type: 'select', currentValue, options: values.map(value => ({ value, name: value, description: '' })) })
     return {
+      ...this.brought,
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
       ...this.tasks.length === 0 ? {} : { tasks: this.tasks },
       ...this.directories.length === 0 ? {} : { directories: this.directories },
@@ -119,10 +128,7 @@ class Conversation {
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
         ...strengths.length === 0 ? [] : [select('thought_level', this.strengthId, strengths)],
-        ...this.isTunable ? [
-          { id: 'quick', name: 'Quick answers', description: 'Costs more', category: 'speed', type: 'boolean', currentValue: this.isQuick === true },
-          { ...select('tone', this.tone ?? 'plain', ['plain', 'warm']), name: 'Tone', category: undefined },
-        ] : [],
+        ...this.isTunable ? switchesOf(this) : [],
       ],
     }
   }
@@ -132,7 +138,7 @@ class Conversation {
     if (configId === 'supplier') Object.assign(this, { supplierId: value, modelId: value === 'relay' ? 'far' : 'large' })
     if (configId === 'model') this.modelId = value
     if (configId === 'thought_level') this.strengthId = value
-    if (configId === 'quick') this.isQuick = value
+    if (configId === 'fast_mode') this.isQuick = value
     if (configId === 'tone') this.tone = value
     this.setStatus(this.status)
     this.emit({ kind: 'state', state: { config: this.state().config } })
@@ -338,10 +344,12 @@ class Conversation {
       })
       await this.write(`${id}-after`, 'agent_message_chunk', `Decided: ${optionId}.`)
     },
-    plan: async (id) => {
+    // With an address after the word, the plan shows an image from there.
+    plan: async (id, _attachments, text) => {
+      const image = text.includes(' http') ? `![progress](${text.split(' ')[1]})\n\n` : ''
       const steps = Array.from({ length: 12 }, (_, index) => `${String(index + 1)}. Step ${String(index + 1)} of the plan`)
       const { optionId, note = 'nothing' } = await this.ask({
-        kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`, detail: { kind: 'plan', markdown: `## Change the note\n\n${steps.join('\n')}` },
+        kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`, detail: { kind: 'plan', markdown: `## Change the note\n\n${image}${steps.join('\n')}` },
         options: [
           { optionId: 'ask', name: 'Ask', kind: 'allow_once', modeId: 'ask' }, { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' },
           { optionId: 'free', name: 'Free', kind: 'allow_once', modeId: 'free' }, { optionId: 'no', name: 'No', kind: 'reject_once' },
@@ -424,6 +432,11 @@ const pluginParts = [
   { part: 'hooks', support: 'unsupported', reason: 'This agent runs no hooks' },
 ]
 
+const personas = [
+  { id: 'reviewer', label: 'reviewer', description: 'Looks for mistakes and changes nothing', fileModeId: 'free', mayActUnasked: true },
+  { id: 'writer', label: 'writer', description: 'Writes the notes' },
+]
+
 const commands = [
   { name: 'add-dir', aliases: [], description: 'Work in another directory too', input: { hint: '<path>' }, kind: 'command', runner: 'app', action: 'add-directory' },
   { name: 'branch', aliases: ['fork'], description: 'Go on in a new conversation', kind: 'command', runner: 'app', action: 'fork' },
@@ -468,7 +481,7 @@ export function apply(ctx, config) {
     }, ...conversation.isConnected ? [{
       id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
-    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [] }, upkeep: [], capabilities: [...config?.limited === true ? ['limits'] : [], ...config?.reversible === true ? ['rewind-conversation', 'rewind-files', 'fork', 'carry-in', 'import', 'add-directory'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
+    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [], ...config?.tunable === true ? { fallbackModels: true } : {} }, upkeep: [], capabilities: [...config?.limited === true ? ['limits'] : [], ...config?.reversible === true ? ['rewind-conversation', 'rewind-files', 'fork', 'carry-in', 'import', 'add-directory'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
     key, instance, agentIds: [agentId], presentation: 'public', pluginParts,
@@ -478,7 +491,7 @@ export function apply(ctx, config) {
       { name: '5 hours', usedPercent: 82, resetsAt: Date.now() + 2 * 3_600_000 }, { name: 'Week', usedPercent: 31, resetsAt: Date.now() + 3 * 86_400_000 },
     ]),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
-      trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }], unreadable: ['.fixture/broken.json'],
+      trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }, { name: '.fixture/agents/reviewer.md', value: 'free', mayActUnasked: true }], unreadable: ['.fixture/broken.json'],
       runs: [
         { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
         { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper',
@@ -487,7 +500,11 @@ export function apply(ctx, config) {
       ],
       plugins: [{ name: 'helper', readable: true }, { name: 'far', readable: false }],
     }) } : {},
-    catalog: (_query, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [agent] }]),
+    // The definitions of a project are told only to who asks about its directory.
+    catalog: ({ cwd }, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [
+      config?.tunable === true && cwd !== undefined ? { ...agent, personas } : agent,
+    ] }]),
+    ...config?.tunable === true ? { options: () => Promise.resolve(switchesOf({})) } : {},
     sessions: signal => conversation.sessions.read(signal, [{ kind: 'baseline', entries: [conversation, second].filter(({ announced }) => announced).map(told => told.entry()) }]),
     importable: () => Promise.resolve([
       { agentId, key: 'terminal', title: 'Started in the terminal', cwd: tmpdir(), updatedAt: Date.now() - 3_600_000 },
@@ -501,7 +518,11 @@ export function apply(ctx, config) {
         made.put('old-user', { kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId: 'old', content: { type: 'text', text: 'asked in the terminal' } } })
       }
       made.announced = true
-      Object.assign(made, { id: proposedId, cwd: input.cwd, modelId: input.modelId, modeId: input.modeId })
+      Object.assign(made, { id: proposedId, cwd: input.cwd, modelId: input.modelId, modeId: input.modeId, brought: {
+        ...input.personaId === undefined ? {} : { personaId: input.personaId },
+        ...input.fallbackModelIds === undefined ? {} : { fallbackModelIds: input.fallbackModelIds },
+      } })
+      for (const { configId, value } of input.config ?? []) made.configure({ configId, value })
       return made.entry()
     },
     mutate: (native, command) => {

@@ -26,6 +26,10 @@
   width: max-content;
   min-width: 190px;
   max-width: 320px;
+}
+/* It scrolls inside the panel, whose background would scroll away with it. */
+.figures {
+  max-height: var(--popup-room);
   padding: 11px 14px;
   overflow: hidden auto;
   font-size: var(--v-text-sm);

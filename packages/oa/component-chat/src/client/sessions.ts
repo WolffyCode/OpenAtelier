@@ -164,11 +164,13 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
         this.pending.delete(id)
         previous?.release()
       }
+      const heldBefore = this.held.size
       for (const [id, reference] of this.held) {
         if (open.has(id)) continue
         this.held.delete(id)
         reference.release()
       }
+      if (this.held.size < heldBefore) this.ctx.agentSessions.keepDrafts(new Set(this.takenSessions()))
       this.inSight.reconcile()
     }
     // Retaining a Session also publishes a catalog snapshot. Reconcile missing identities only on membership changes.
@@ -243,7 +245,10 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   ): Promise<ChatState | undefined> {
     const active = AbortSignal.any([signal, this.lifetime.signal])
     if (active.aborted) return undefined
-    const id = await request.create(this.takenSessions())
+    const taken = this.takenSessions()
+    // The blank Session used next may be one a closed tab left, with an agent chosen for it.
+    this.ctx.agentSessions.keepDrafts(new Set(taken))
+    const id = await request.create(taken)
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Abort may occur during await.
     if (active.aborted) return undefined
     const cancel = this.reserve(id, origin === 'picker' ? active : undefined)

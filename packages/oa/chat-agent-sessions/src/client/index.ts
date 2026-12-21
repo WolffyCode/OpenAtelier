@@ -229,6 +229,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.provide('agentSessions', {
       agents, problemOf: agent => problemOf(agent, translate),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
+      offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
+      keepDrafts: (kept) => { drafts.keep(kept) },
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
       limits, settingsOf: session => sessions.settingsOf(session), change: (session, change) => sessions.states.change(session, change),
       choose: (draft, choice) => { drafts.choose(draft, choice) },

@@ -4,7 +4,7 @@ import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
 import { roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
-import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Phase, Snapshot } from './types.ts'
+import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Phase, Snapshot, SwitchChange } from './types.ts'
 
 /** Current provider data and editor facts. */
 export interface Facts {
@@ -32,7 +32,7 @@ export interface Source extends Pick<Conversation, 'configure'> {
   refresh(): Promise<void>
   setDraft(text: string, instance: string): void
   /** Gives one of the switches another value; the change arrives through {@link read}. */
-  setSwitch?(id: string, value: string | boolean): Promise<void>
+  setSwitch?(id: string, value: SwitchChange): Promise<void>
   /** Absent for a conversation whose agent has no account to ask about. */
   allowances?(): Promise<readonly Allowance[] | undefined>
 }
@@ -135,7 +135,7 @@ export class ComposerSession {
     if (configure) void this.save(choice, configure, kind)
   }
 
-  async setSwitch(id: string, value: string | boolean) {
+  async setSwitch(id: string, value: SwitchChange) {
     if (this.disposed || this.saving) return
     this.saving = true
     this.error = null

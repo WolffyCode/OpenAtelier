@@ -81,7 +81,7 @@ function subjectOf(
     case 'task': return { description: detail.description }
     case 'files': return describeChanges(detail.changes, translate)
     // An image of a plan would load at once and tell its server that the plan was read; its source is shown instead.
-    case 'plan': return { document: detail.markdown.replaceAll('![', '!\\['), allowLabel: translate('permission.startPlan') }
+    case 'plan': return { document: detail.markdown, allowLabel: translate('permission.startPlan') }
     case 'call': return {
       description: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, command: detail.input,
     }

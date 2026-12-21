@@ -1,6 +1,6 @@
 /** MCP servers every new conversation gets besides the agent's own. */
 import { useCallback, useState, type ChangeEvent } from 'react'
-import { Button, Checkbox, Input, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, Input, SettingsGroup, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { McpServerEntry, McpServerInput } from '@openatelier/agent-contracts/extensions'
 import { ConfirmRemoval, Failure, useAction, useDialog } from './action.tsx'
 import css from './Extensions.module.css'
@@ -67,8 +67,7 @@ export function McpServers({ servers, actions, t }: {
   const begin = useCallback(() => { setDraft(blank) }, [])
   const edit = useCallback((server: McpServerEntry) => { setDraft(draftOf(server)) }, [])
   const close = useCallback(() => { setDraft(undefined) }, [])
-  return <div className={css.group}>
-    <h3 className={css.heading}>{t('mcp.title')}</h3>
+  return <SettingsGroup title={t('mcp.title')} cardClassName={css.group}>
     <p className={css.intro}>{t('mcp.intro')}</p>
     {servers.length === 0 && draft === undefined && <p className={css.empty}>{t('mcp.none')}</p>}
     <ul className={css.list}>
@@ -77,7 +76,7 @@ export function McpServers({ servers, actions, t }: {
     {draft === undefined
       ? <div className={css.actions}><Button size="sm" variant="outline" onClick={begin}>{t('mcp.add')}</Button></div>
       : <ServerForm key={draft.id ?? ''} first={draft} actions={actions} t={t} onClose={close} />}
-  </div>
+  </SettingsGroup>
 }
 
 function ServerRow({ server, actions, onEdit, t }: {

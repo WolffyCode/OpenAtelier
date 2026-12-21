@@ -268,29 +268,58 @@ it('says how full the context is, what the conversation has cost and what is lef
   }
 })
 
-it('sets the switches the agent describes itself, and has no place for them where it describes none', async () => {
+it('starts as a definition of the user, with models to fall back on and the agent\'s own switches, and shows them after', async () => {
   const { page, card, say, settled } = await agentDraft({ tunable: true })
-  expect(await card.locator('[data-agent-switches]').count()).toBe(0)
+  const panel = card.getByRole('dialog', { name: 'Advanced' })
+  // A small card shows the whole width of the panel, wherever its button is.
+  const isInCard = async () => {
+    const box = await panel.boundingBox()
+    const shown = await card.boundingBox()
+    assert.ok(box && shown)
+    expect(box.x).toBeGreaterThanOrEqual(shown.x)
+    expect(box.x + box.width).toBeLessThanOrEqual(shown.x + shown.width)
+    expect(box.y).toBeGreaterThanOrEqual(shown.y)
+  }
+  await card.locator('[data-agent-switches]').click()
+  // Told of before one is chosen: any conversation can hand work to it.
+  await panel.getByText('reviewer may act without asking you when given work').waitFor()
+  await panel.getByRole('combobox', { name: 'Start as' }).selectOption('reviewer')
+  await panel.getByText('Its file asks for “Free”').waitFor()
+  await shoot(page, '84-draft-switches')
+  await isInCard()
+  await panel.getByRole('checkbox', { name: 'Large' }).check()
+  const quick = panel.getByRole('switch', { name: 'Quick answers' })
+  await quick.click()
+  await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
+  await panel.getByRole('combobox', { name: 'Tone' }).selectOption('warm')
+  const unknown = panel.getByRole('alertdialog', { name: 'Tone' })
+  await unknown.getByText('may let the agent do more').waitFor()
+  expect(await panel.getByRole('combobox', { name: 'Tone' }).inputValue()).toBe('plain')
+  await unknown.scrollIntoViewIfNeeded()
+  await shoot(page, '85-unknown-switch')
+  await isInCard()
+  await unknown.getByRole('button', { name: 'Change it' }).click()
+  await expect.poll(() => panel.getByRole('combobox', { name: 'Tone' }).inputValue()).toBe('warm')
+  await page.keyboard.press('Escape')
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
   await settled()
   await card.locator('[data-agent-switches]').click()
-  const quick = card.getByRole('switch', { name: 'Quick answers' })
-  await quick.click()
+  await panel.getByText('Started as').waitFor()
+  await panel.getByText('reviewer', { exact: true }).waitFor()
+  expect(await panel.getByRole('checkbox', { name: 'Large' }).isDisabled()).toBe(true)
   await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
-  const tone = card.getByRole('combobox', { name: 'Tone' })
-  await tone.selectOption('warm')
+  const tone = panel.getByRole('combobox', { name: 'Tone' })
   await expect.poll(() => tone.inputValue()).toBe('warm')
-  // A small card shows the whole panel.
-  const panel = await card.getByRole('dialog', { name: 'Advanced' }).boundingBox()
-  const shown = await card.boundingBox()
-  assert.ok(panel && shown)
-  expect(panel.x).toBeGreaterThanOrEqual(shown.x)
-  expect(panel.x + panel.width).toBeLessThanOrEqual(shown.x + shown.width)
+  await tone.selectOption('plain')
+  await panel.getByRole('button', { name: 'Change it' }).click()
+  await expect.poll(() => tone.inputValue()).toBe('plain')
+  await isInCard()
   await shoot(page, '81-switches')
   await page.reload()
   await card.locator('[data-agent-switches]').click()
   await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
+  await expect.poll(() => tone.inputValue()).toBe('plain')
 })
 
 it('goes on over another connection of the agent, on its own model', async () => {
@@ -741,7 +770,8 @@ it('asks before starting in a directory that runs things of its own', async () =
     'NOTES_KEY=${FIXTURE_KEY}', 'Hands FIXTURE_KEY to npx notes',
     'These plugins cannot be read', '.fixture/broken.json', 'It lets these through:', 'permissions.allow: Bash(npm:*)',
   ]) expect(await body.innerText()).toContain(named)
-  expect(await card.locator('[data-approval-caution]').innerText()).toBe('Hands FIXTURE_KEY to npx notes')
+  expect(await card.locator('[data-approval-caution]').innerText())
+    .toBe('Hands FIXTURE_KEY to npx notes\n.fixture/agents/reviewer.md may act without asking you when given work')
   // More below shows as a fading edge, which goes at the end of the list.
   const moreBelow = () => body.evaluate(element => getComputedStyle(element).getPropertyValue('--dsh-approval-more'))
   await expect.poll(moreBelow).toBe('28px')
@@ -870,7 +900,8 @@ it('takes a conversation over from the terminal and shows it', async () => {
   await shoot(page, '78-terminal-open')
 })
 
-it('shows an image the agent made, and asks before it loads one from another server', async () => {
+/** Another server with one image, 120 wide, and what it was asked for. */
+async function imageServer() {
   const asked: string[] = []
   const server = createServer((request, response) => {
     asked.push(request.url ?? '')
@@ -880,6 +911,11 @@ it('shows an image the agent made, and asks before it loads one from another ser
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   onTestFinished(() => { server.close() })
   const host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`
+  return { asked, host }
+}
+
+it('shows an image the agent made, and asks before it loads one from another server', async () => {
+  const { asked, host } = await imageServer()
   const { page, card, say, settled } = await agentDraft()
   await say(`picture http://${host}/chart.svg`)
   await card.getByText('Here it is.').waitFor()
@@ -894,4 +930,18 @@ it('shows an image the agent made, and asks before it loads one from another ser
   await waiting.click()
   await expect.poll(() => card.getByRole('img', { name: 'chart' }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(120)
   expect(asked).toEqual(['/chart.svg'])
+})
+
+it('loads no image of a plan by itself either, though its card takes the place of the input', async () => {
+  const { asked, host } = await imageServer()
+  const { page, card, say } = await agentDraft()
+  await say(`plan http://${host}/progress.svg`)
+  const waiting = card.getByRole('button', { name: `Load the image from ${host}` })
+  await waiting.waitFor()
+  await card.getByText('Step 12 of the plan').waitFor()
+  await shoot(page, '86-plan-remote-image')
+  expect(asked).toEqual([])
+  await waiting.click()
+  await expect.poll(() => card.getByRole('img', { name: 'progress' }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(120)
+  expect(asked).toEqual(['/progress.svg'])
 })

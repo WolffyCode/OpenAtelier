@@ -54,7 +54,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
     defaultWorkspace: () => workspaceId, connectWorkspace: connect, unarchiveSession: unarchive,
   } as never)
   ctx.provide('agentSessions', {
-    onCommand: () => () => {},
+    onCommand: () => () => {}, keepDrafts: () => {},
     agents: createSnapshotStore([]), sessions: createSnapshotStore(new Map()), choices: createSnapshotStore(new Map()),
     showStarted: () => () => {}, showSessions: () => () => {}, openBlanks: () => () => {},
   } as never)

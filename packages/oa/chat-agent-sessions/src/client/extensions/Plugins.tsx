@@ -1,6 +1,6 @@
 /** Agent plugins: what was added, and what a package would bring and run before it is. */
 import { useCallback, useState, type ChangeEvent } from 'react'
-import { Button, Input, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Input, SettingsGroup, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PluginContents, PluginEntry, PluginPart, PluginPreview, PluginReach, PluginRun } from '@openatelier/agent-contracts/extensions'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { ConfirmRemoval, Failure, useAction, useDialog } from './action.tsx'
@@ -43,8 +43,7 @@ export function Plugins({ plugins, agents, actions, pickDirectory, t }: PluginsP
     setPreview(undefined)
     setPath('')
   }, [actions])
-  return <div className={css.group}>
-    <h3 className={css.heading}>{t('plugins.title')}</h3>
+  return <SettingsGroup title={t('plugins.title')} cardClassName={css.group}>
     <p className={css.intro}>{t('plugins.intro')}</p>
     <form className={css.line} onSubmit={(event) => { event.preventDefault(); inspect(path.trim()) }}>
       <Input className={css.grow as string} value={path} placeholder={t('plugins.path')} aria-label={t('plugins.path')} onChange={edit} />
@@ -56,7 +55,7 @@ export function Plugins({ plugins, agents, actions, pickDirectory, t }: PluginsP
     {plugins.length === 0 ? <p className={css.empty}>{t('plugins.none')}</p> : <ul className={css.list}>
       {plugins.map(plugin => <PluginRow key={plugin.id} plugin={plugin} agents={agents} actions={actions} t={t} inspect={inspect} />)}
     </ul>}
-  </div>
+  </SettingsGroup>
 }
 
 function Preview({ preview, agents, onAdd, onCancel, t }: {

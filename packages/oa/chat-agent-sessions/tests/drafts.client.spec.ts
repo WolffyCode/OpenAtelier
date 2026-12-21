@@ -4,8 +4,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { ComposerMessage, ComposerSender } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, AgentId } from '@openatelier/agent-contracts/public'
-import { beforeEach, expect, it, vi } from 'vitest'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentDrafts } from '../src/client/directory/drafts.ts'
 import { AgentSessions } from '../src/client/source.ts'
 import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -76,22 +77,45 @@ it('asks for the same Session again after a failure, and for another one after a
   expect(input.submit).not.toHaveBeenCalled()
 })
 
-it('puts away the Session of an earlier try once other settings are chosen, unless the Host said there is none', async () => {
-  const { drafts, conversation, index, send } = setup()
+describe('the Session an unanswered try may have left', () => {
+  const left: SessionEntry = {
+    ref: { ...ref, id: brandString<OaSessionId>('found') }, agentId: choice.agentId, cwd: '/work', modelId: 'small', title: '', status: 'idle', updatedAt: 0,
+    archived: false, unread: false, reachable: true, recovery: 'ready', actions: [],
+  }
+  const settle = async (listed: readonly Partial<SessionEntry>[]) => {
+    const { drafts, sessions, conversation, index, send } = setup()
+    drafts.choose(draft, choice)
+    conversation.create.mockReturnValueOnce(refused('oa/timeout')).mockReturnValue(succeeded(ref))
+    index.archive.mockReturnValue(succeeded(undefined))
+    await send()
+    sessions.update(listed.map(entry => ({ ...left, updatedAt: Date.now(), ...entry })))
+    drafts.choose(draft, { ...choice, modelId: 'large' })
+    expect(await send()).toEqual({ kind: 'success' })
+    expect(conversation.create).toHaveBeenCalledTimes(2)
+    return index.archive
+  }
+
+  it('is put away when it is there and nobody used it', async () => {
+    expect(await settle([{}])).toHaveBeenCalledExactlyOnceWith(left.ref)
+  })
+
+  it.each<[why: string, listed: readonly Partial<SessionEntry>[]]>([
+    ['it was never made', []], ['it has a message', [{ title: 'Used' }]], ['it was used later', [{ updatedAt: Date.now() + 3_600_000 }]],
+    ['it is older', [{ updatedAt: 0 }]], ['it is at work', [{ status: 'running' }]], ['two could be it', [{}, { ref: { ...ref, id: brandString<OaSessionId>('another') } }]],
+  ])('is left alone when %s', async (_why, listed) => {
+    expect(await settle(listed)).not.toHaveBeenCalled()
+  })
+})
+
+it('forgets what was chosen for conversations no tab holds', () => {
+  const { drafts, senders } = setup()
   drafts.choose(draft, choice)
-  conversation.create.mockReturnValueOnce(refused('oa/timeout'))
-  await send()
-  drafts.choose(draft, { ...choice, modelId: 'large' })
-  const other = { ...ref, id: 'found' }
-  conversation.create.mockImplementation((input: unknown) => succeeded((input as { modelId: string }).modelId === 'small' ? other : ref))
-  expect(await send()).toEqual({ kind: 'success' })
-  await vi.waitFor(() => { expect(index.archive).toHaveBeenCalledExactlyOnceWith(other) })
-  drafts.choose(draft, choice)
-  conversation.create.mockReturnValueOnce(refused('oa/invalid'))
-  await send()
-  drafts.choose(draft, { ...choice, modelId: 'large' })
-  await send()
-  expect(index.archive).toHaveBeenCalledOnce()
+  drafts.keep(new Set([draft]))
+  expect(drafts.choices.getSnapshot().size).toBe(1)
+  drafts.keep(new Set())
+  expect(drafts.choices.getSnapshot().size).toBe(0)
+  expect(senders.has(draft)).toBe(false)
+  expect(localStorage).toHaveLength(0)
 })
 
 it('asks for the same Session after a reload that lost the answer', async () => {

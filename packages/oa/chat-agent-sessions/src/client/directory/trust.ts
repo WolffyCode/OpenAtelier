@@ -28,12 +28,14 @@ function listOf({ runs, plugins, widens }: DirectoryTrust, translate: Translate)
   return [...ran, ...ran.length === 0 ? [] : [''], ...widened].join('\n')
 }
 
-/** Which keys of the agent's environment go to what runs there. */
-function handedOver({ runs }: DirectoryTrust, translate: Translate): string {
-  return runs.flatMap(({ command, takes = [] }) => {
+/** What must not be missed: which keys of the agent's environment go to what runs there, and who may act without asking. */
+function cautions({ runs, widens }: DirectoryTrust, translate: Translate): string {
+  const handedOver = runs.flatMap(({ command, takes = [] }) => {
     const secrets = takes.filter(taken => taken.isSecret).map(taken => taken.name)
     return secrets.length === 0 ? [] : [translate('trust.takesSecret', { names: secrets.join(', '), command })]
-  }).join('\n')
+  })
+  const unasked = widens.filter(({ mayActUnasked }) => mayActUnasked === true).map(({ name }) => translate('trust.unasked', { name }))
+  return [...handedOver, ...unasked].join('\n')
 }
 
 /** What trusting means for this directory, one fact a line, what is unknown first. */
@@ -67,7 +69,7 @@ export async function askTrust(
   const translateFor: Translate = (key, params) => translate(key, { agent, ...params })
   const isTrusted = await ask({
     title: translate('trust.title'), directory: query.cwd, runs: listOf(found.value, translate),
-    handsOver: handedOver(found.value, translate), consequences: consequences(found.value, translateFor), allowLabel: translate('trust.allow'),
+    caution: cautions(found.value, translate), consequences: consequences(found.value, translateFor), allowLabel: translate('trust.allow'),
   })
   if (!isTrusted) return false
   const stored = await oaAgentCatalog.trustDirectory({ hostId: query.hostId, cwd: query.cwd }, signal)
@@ -84,11 +86,11 @@ export async function askTrust(
  * @returns the way to ask.
  */
 export function inConversation(ctx: Context, session: SessionId, translate: Translate, signal?: AbortSignal): AskTrust {
-  return async ({ title, directory, runs, handsOver, consequences: description, allowLabel }) => {
+  return async ({ title, directory, runs, caution, consequences: description, allowLabel }) => {
     const { decision } = await ctx.approvalRequests.ask(session, {
       toolName: 'directory', reason: title, allowLabel, ...signal === undefined ? {} : { signal },
       location: { label: translate('trust.directory'), path: directory }, description, ...runs === '' ? {} : { command: runs },
-      ...handsOver === '' ? {} : { caution: handsOver },
+      ...caution === '' ? {} : { caution },
     })
     return decision === 'allowed-once'
   }

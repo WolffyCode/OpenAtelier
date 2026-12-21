@@ -1,11 +1,11 @@
 /** How full the context is, with the conversation's totals and the account's allowances behind it. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { Allowance, ComposerModel, ContextUsage } from '@openatelier/chat-composer-model'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { useWords } from './locales.ts'
-import { usePopup } from './popup.ts'
+import { usePopup, useRoomInCard } from './popup.ts'
 import css from './ContextRing.module.css'
 import shared from './Composer.module.css'
 
@@ -14,8 +14,6 @@ const SECOND = 1000
 const MINUTE = 60
 const HOUR = 3600
 const FULL_PERCENT = 100
-/** Space kept between the panel, the ring and the edges of the conversation. */
-const GAP = 8
 const ALLOWANCE_WARNING = 80
 
 type Words = ReturnType<typeof useWords>
@@ -81,43 +79,33 @@ function Panel({ usage, model }: { usage: ContextUsage; model: ComposerModel }) 
   const totals = totalsOf(usage, t, format)
   const { allowances, problem, askAgain } = useAllowances(model)
   const root = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const panel = root.current
-    const anchor = panel?.offsetParent
-    const viewport = panel?.closest('[data-conversation-scroll]')
-    if (!panel || !viewport || !(anchor instanceof HTMLElement)) return
-    const rect = anchor.getBoundingClientRect()
-    const scale = rect.height / anchor.offsetHeight
-    const bounds = viewport.getBoundingClientRect()
-    panel.style.maxHeight = String(bounds.height / scale - 2 * GAP) + 'px'
-    // With too little room above the ring the panel covers it rather than being cut off.
-    const above = (rect.top - bounds.top) / scale - GAP
-    panel.style.bottom = `calc(100% + ${String(Math.min(GAP, above - panel.offsetHeight))}px)`
-  }, [allowances, problem])
+  useRoomInCard(root)
   return <MenuSurface role="dialog" ref={root} aria-label={t('contextUsed', { percent: format.percent(usage.percent) })}
     className={[shared.popover, css.panel].join(' ')} data-context-panel="">
-    <div className={css.title}>{t('contextUsed', { percent: format.percent(usage.percent) })}</div>
-    <div className={css.note}>{format.count(usage.used)} / {format.count(usage.max)}</div>
-    {totals.length > 0 && <>
-      <div className={css.section}>{t('wholeChat')}</div>
-      <dl className={css.metrics}>
-        {totals.map(({ name, value, good }) => <div key={name}><dt>{name}</dt><dd data-good={good}>{value}</dd></div>)}
-      </dl>
-    </>}
-    {(allowances !== undefined || problem !== undefined) && <div className={css.section}>
-      <span>{t('limits')}</span>
-      <button type="button" className={css.again} aria-label={t('limitsAgain')} title={t('limitsAgain')} onClick={askAgain}>
-        <Icon name="lucide/rotate-ccw" size={12} />
-      </button>
-    </div>}
-    {allowances?.length === 0 && <div className={css.note}>{t('limitsLater')}</div>}
-    {problem !== undefined && <div className={css.note} title={problem}>{t('limitsFailed')}</div>}
-    {allowances?.map(({ name, usedPercent, resetsAt }) => <div key={name} className={css.allowance}
-      data-low={usedPercent >= ALLOWANCE_WARNING}>
-      <div><span>{name}</span><span>{format.percent(usedPercent)}</span></div>
-      <meter className={css.bar} min={0} max={FULL_PERCENT} value={usedPercent} aria-label={name} />
-      {resetsAt !== undefined && <div className={css.note}>{t('resets', { time: format.time(resetsAt) })}</div>}
-    </div>)}
+    <div className={css.figures}>
+      <div className={css.title}>{t('contextUsed', { percent: format.percent(usage.percent) })}</div>
+      <div className={css.note}>{format.count(usage.used)} / {format.count(usage.max)}</div>
+      {totals.length > 0 && <>
+        <div className={css.section}>{t('wholeChat')}</div>
+        <dl className={css.metrics}>
+          {totals.map(({ name, value, good }) => <div key={name}><dt>{name}</dt><dd data-good={good}>{value}</dd></div>)}
+        </dl>
+      </>}
+      {(allowances !== undefined || problem !== undefined) && <div className={css.section}>
+        <span>{t('limits')}</span>
+        <button type="button" className={css.again} aria-label={t('limitsAgain')} title={t('limitsAgain')} onClick={askAgain}>
+          <Icon name="lucide/rotate-ccw" size={12} />
+        </button>
+      </div>}
+      {allowances?.length === 0 && <div className={css.note}>{t('limitsLater')}</div>}
+      {problem !== undefined && <div className={css.note} title={problem}>{t('limitsFailed')}</div>}
+      {allowances?.map(({ name, usedPercent, resetsAt }) => <div key={name} className={css.allowance}
+        data-low={usedPercent >= ALLOWANCE_WARNING}>
+        <div><span>{name}</span><span>{format.percent(usedPercent)}</span></div>
+        <meter className={css.bar} min={0} max={FULL_PERCENT} value={usedPercent} aria-label={name} />
+        {resetsAt !== undefined && <div className={css.note}>{t('resets', { time: format.time(resetsAt) })}</div>}
+      </div>)}
+    </div>
   </MenuSurface>
 }
 

@@ -143,14 +143,32 @@ export type ContextUsage = {
   }
 }
 
-/** A switch or a list the conversation's agent describes itself; it is drawn by its type, never by its id. */
+/** One value of an {@link AgentSwitch}. */
+export interface SwitchValue { readonly value: string; readonly name: string; readonly description?: string }
+
+/** A value for a switch, of the switch's own type. */
+export type SwitchChange = string | boolean | readonly string[]
+
+/** What an agent lets the user set beyond model and mode, drawn by its type. */
 export type AgentSwitch = {
   readonly id: string
+  /** `own` is described by the agent itself; the interface has the words for the others. */
+  readonly kind: 'own' | 'persona' | 'fallback'
   readonly name: string
   readonly description: string
+  /** Not known here, so it may be one that lets the agent do more: the user confirms a change of it. */
+  readonly asksFirst?: true
+  /** Settled when the conversation started; it is only shown. */
+  readonly isFixed?: true
 } & (
   | { readonly type: 'boolean'; readonly currentValue: boolean }
-  | { readonly type: 'select'; readonly currentValue: string; readonly options: readonly { readonly value: string; readonly name: string }[] }
+  /**
+   * An empty value stands for none. `fileMode` is a mode the chosen value asks for in vain, `unasked` names the options
+   * that may act without asking when a conversation hands work to them, chosen here or not.
+   */
+  | { readonly type: 'select'; readonly currentValue: string; readonly options: readonly SwitchValue[]; readonly fileMode?: string; readonly unasked?: readonly string[] }
+  /** Any of the options, in the order they were chosen. */
+  | { readonly type: 'order'; readonly currentValue: readonly string[]; readonly options: readonly SwitchValue[] }
 )
 
 /** One allowance of the account a conversation runs on. */
@@ -230,7 +248,7 @@ export interface ComposerModel {
    * @param id - the switch.
    * @param value - a value of its own type.
    */
-  setSwitch(id: string, value: string | boolean): void
+  setSwitch(id: string, value: SwitchChange): void
   /**
    * Ask what is left of the account's allowances. Empty while no conversation runs on the account, undefined where there
    * is none to ask about.

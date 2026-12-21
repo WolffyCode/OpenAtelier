@@ -12,6 +12,7 @@ import { activeChoice, embeddedCli, type Routes } from './dsh-catalog.ts'
 import type { Meter } from './projections.ts'
 import type { Source } from './session.ts'
 import { surroundingsOf } from './surroundings.ts'
+import { draftSwitches, keepSwitches, withSwitch } from './switches.ts'
 
 function presetErrorOf(message: string | null) {
   return message ? { kind: 'mode' as const, message } : null
@@ -29,7 +30,7 @@ const DIRECTORY_ABSENT = { id: 'dsh', label: 'DSH', icon: 'bot' }
 export function dshSource(ctx: Context, binding: SessionBinding): Source {
   const { sessionId, session } = binding
   const surroundings = surroundingsOf(ctx, binding)
-  const { agents, choices } = ctx.agentSessions
+  const { agents, choices, offers } = ctx.agentSessions
   const blocks = ctx.conversation.blocks
   const block = blocks.storeFor(sessionId)
   const selecting = { reason: '正在切换模型…' }
@@ -76,6 +77,9 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
         : pickedChoice(chosen, clis.find(cli => cli.id === chosen.agentId))
       return {
         ...shared, current, clis, canSwitch: false,
+        switches: chosen === undefined ? [] : draftSwitches(
+          chosen, agents.getSnapshot().find(({ id }) => id === chosen.agentId), offers.getSnapshot().get(sessionId),
+        ),
         error: state.error ? { kind: 'model', message: state.error } : presetErrorOf(presetError),
         loading: chosen === undefined && (state.status === 'idle' || state.status === 'loading'), saving: state.status === 'selecting',
         meter: {
@@ -102,9 +106,14 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
         }
         listener()
       }
+      const lookAgain = () => {
+        ctx.agentSessions.look(sessionId)
+        listener()
+      }
+      ctx.agentSessions.look(sessionId)
       const disposers = [
-        surroundings.subscribe(listener),
-        ...[agents, choices, permissions, pressure, breakdown, usage, stats].map(store => store.subscribe(listener)),
+        surroundings.subscribe(lookAgain), choices.subscribe(lookAgain),
+        ...[agents, offers, permissions, pressure, breakdown, usage, stats].map(store => store.subscribe(listener)),
         directory.store.subscribe(() => {
           generation++
           refreshed = undefined
@@ -134,7 +143,7 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
     },
     async configure(choice) {
       if (choice.cliId !== embedded().id) {
-        ctx.agentSessions.choose(sessionId, agentChoiceOf(choice))
+        ctx.agentSessions.choose(sessionId, keepSwitches(choices.getSnapshot().get(sessionId), agentChoiceOf(choice)))
         return
       }
       ctx.agentSessions.choose(sessionId, undefined)
@@ -158,6 +167,11 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
       } finally {
         releaseSelection()
       }
+    },
+    setSwitch(id, value) {
+      const chosen = choices.getSnapshot().get(sessionId)
+      if (chosen !== undefined) ctx.agentSessions.choose(sessionId, withSwitch(chosen, id, value))
+      return Promise.resolve()
     },
     setDraft: surroundings.setDraft.bind(surroundings),
   }

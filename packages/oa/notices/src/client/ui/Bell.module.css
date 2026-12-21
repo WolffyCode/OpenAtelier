@@ -59,7 +59,8 @@
   font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
-  animation: roll-out 180ms var(--oa-ease) both;
+  /* Not kept once it ended: the clip would cut off the tip outside the line. */
+  animation: roll-out 180ms var(--oa-ease) backwards;
 }
 
 .line[data-level='action'] {

@@ -178,11 +178,13 @@ export class AgentSessions implements SessionSource {
     const entry = this.entries.getSnapshot().get(session)
     if (entry === undefined) return undefined
     const { agentId, supplierId, modelId, modeId } = entry
-    // Only an open conversation tells its strength.
-    const strength = this.states.current.getSnapshot().get(session)?.config?.find(option => option.category === 'thought_level')
+    // Only an open conversation tells these.
+    const { config, personaId, fallbackModelIds } = this.states.current.getSnapshot().get(session) ?? {}
+    const strength = config?.find(option => option.category === 'thought_level')
     return {
       agentId, ...supplierId === undefined ? {} : { supplierId }, ...modelId === undefined ? {} : { modelId },
       ...modeId === undefined ? {} : { modeId }, ...strength?.type === 'select' ? { strengthId: strength.currentValue } : {},
+      ...personaId === undefined ? {} : { personaId }, ...fallbackModelIds === undefined ? {} : { fallbackModelIds },
     }
   }
 

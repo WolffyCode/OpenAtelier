@@ -9,7 +9,7 @@ import type { AgentChoice } from '../service.ts'
 type Category = NonNullable<ConfigOption['category']>
 
 /** In the order they depend on each other: a connection has its own models, and a model its own strengths. */
-const CHOSEN: readonly (readonly [category: Category, field: Exclude<keyof AgentChoice, 'agentId'>])[] = [
+const CHOSEN: readonly (readonly [category: Category, field: 'supplierId' | 'modelId' | 'strengthId' | 'modeId'])[] = [
   ['supplier', 'supplierId'], ['model', 'modelId'], ['thought_level', 'strengthId'], ['mode', 'modeId'],
 ]
 
