@@ -1,6 +1,9 @@
 /** Check cumulative upstream edits and the commits that introduced them. */
 import { execFileSync } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { join as joinPath, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const ledger = 'openatelier/dsh-ledger.md'
 const product = /^(?:openatelier\/|packages\/oa\/|apps\/desktop\/oa-icons\/|apps\/desktop-host\/openatelier\.patch\.yml$)/
@@ -135,6 +138,37 @@ function checkCommit(commit: string) {
   }
 }
 
+/**
+ * The history checks that passed before, kept beside the repository's objects. A commit never changes, so a pass holds
+ * until the rules do: the file is named by this script's own hash. Without it every run walks the whole history again.
+ */
+class PassedChecks {
+  private readonly file: string
+  private readonly passed: Set<string>
+
+  constructor() {
+    const rules = createHash('sha256').update(readFileSync(fileURLToPath(import.meta.url))).digest('hex').slice(0, 16)
+    const folder = resolve(git('rev-parse', '--git-common-dir'), 'openatelier-ledger')
+    mkdirSync(folder, { recursive: true })
+    this.file = joinPath(folder, rules)
+    this.passed = new Set(existsSync(this.file) ? readFileSync(this.file, 'utf8').split('\n') : [])
+  }
+
+  /**
+   * Run a check on a commit unless it passed before. A failing check throws and is not kept.
+   * @param kind - which check: one commit may be checked both as a merge and for its resolution.
+   * @param commit - the commit's full hash.
+   * @param check - the check.
+   */
+  once(kind: 'commit' | 'merge' | 'resolution', commit: string, check: (commit: string) => void): void {
+    const key = `${kind} ${commit}`
+    if (this.passed.has(key)) return
+    check(commit)
+    appendFileSync(this.file, `${key}\n`)
+    this.passed.add(key)
+  }
+}
+
 const upstreamMergeSubject = 'dsh: 合并 DeepSeek Harness '
 
 function parentsOf(commit: string): string[] {
@@ -164,13 +198,14 @@ function checkResolution(merge: string) {
  * An OpenAtelier merge (the merge-commit flow, not an upstream merge): each commit it brings in, those its first
  * parent lacks, is checked as a commit of its own, a merge among them for its resolution; then its own resolution.
  * @param merge - the merge commit.
+ * @param passed - the checks that need no second run.
  */
-function checkProductMerge(merge: string) {
+function checkProductMerge(merge: string, passed: PassedChecks) {
   const brought = git('rev-list', '--reverse', '--topo-order', `${merge}^1..${merge}^2`).split('\n').filter(Boolean)
   for (const commit of brought) {
     const parents = parentsOf(commit)
-    if (parents.length === 1) checkCommit(commit)
-    else if (parents.length === 2 && !isUpstreamMerge(commit)) checkResolution(commit)
+    if (parents.length === 1) passed.once('commit', commit, checkCommit)
+    else if (parents.length === 2 && !isUpstreamMerge(commit)) passed.once('resolution', commit, checkResolution)
     else throw new Error(`Unexpected merge ${commit}`)
   }
   checkResolution(merge)
@@ -194,15 +229,16 @@ export function checkLedger(ref = 'HEAD', cached = false): void {
   const join = historyJoin(ref)
   let upstream = git('rev-parse', `${join}^1`)
   const tree = cached ? git('write-tree') : git('rev-parse', `${ref}^{tree}`)
-  const commits = git('rev-list', '--first-parent', '--reverse', `${join}..${ref}`).split('\n').filter(Boolean)
-  for (const commit of commits) {
-    const parents = parentsOf(commit)
-    if (parents.length === 1) checkCommit(commit)
+  const history = git('rev-list', '--first-parent', '--reverse', '--parents', `${join}..${ref}`).split('\n').filter(Boolean)
+  const passed = new PassedChecks()
+  for (const line of history) {
+    const [commit = '', ...parents] = line.split(' ')
+    if (parents.length === 1) passed.once('commit', commit, checkCommit)
     else if (parents.length !== 2 || !parents[1]) throw new Error(`Unexpected merge ${commit}`)
     else if (isUpstreamMerge(commit)) {
       git('merge-base', '--is-ancestor', upstream, parents[1])
       upstream = parents[1]
-    } else checkProductMerge(commit)
+    } else passed.once('merge', commit, merge => { checkProductMerge(merge, passed) })
   }
   if (cached && existsSync(git('rev-parse', '--git-path', 'MERGE_HEAD'))) {
     const incoming = git('rev-parse', 'MERGE_HEAD')
