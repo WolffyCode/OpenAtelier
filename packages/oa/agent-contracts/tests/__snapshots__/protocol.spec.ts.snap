@@ -506,6 +506,11 @@ export interface DirectoryTrust {
         readonly mayActUnasked?: true;
     }[];
     readonly unreadable: readonly string[];
+    readonly shown: ShownTrust;
+}
+export interface ShownTrust {
+    readonly agentId: AgentId;
+    readonly layers: readonly string[];
 }
 export interface TrustQuery {
     readonly hostId: HostId;
@@ -516,12 +521,15 @@ export interface DirectoryQuery {
     readonly hostId: HostId;
     readonly cwd: string;
 }
+export interface TrustInput extends DirectoryQuery {
+    readonly shown: ShownTrust;
+}
 export interface AgentCatalog {
     list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
     follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
     refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
     trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>;
-    trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void>;
+    trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void>;
     options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>;
     limits(query: LimitsQuery, signal: AbortSignal): Promise<readonly AccountLimit[]>;

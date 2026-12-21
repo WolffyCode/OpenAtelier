@@ -47,9 +47,10 @@ test('the daemon goes once the wait is over, and stays while its journal has a n
   /** Runs the script to its end, changing the journal while it waits if asked to. */
   const run = async (change?: () => void) => {
     const child = spawn(process.execPath, [script, home, journal, String(waitMs)], { env: { ...environment, PASEO_HOME: home }, stdio: 'inherit' })
-    const left = once(child, 'exit')
-    setTimeout(() => change?.(), waitMs / 2)
-    assert.deepEqual(await left, [0, null])
+    // Changed all along, since nothing tells when the script has read it for the first time.
+    const changing = setInterval(() => change?.(), waitMs / 10)
+    assert.deepEqual(await once(child, 'exit'), [0, null])
+    clearInterval(changing)
     return await control.readDaemonInstance(home)
   }
   const daemon = await run(() => { writeFileSync(journal, `${readFileSync(journal, 'utf8')}\n`) })

@@ -12,6 +12,8 @@ import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from
 
 const draft = brandString<SessionId>('draft')
 const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
+/** What the Host says its answer about a directory is about. */
+const shown = { agentId: choice.agentId, layers: ['/work'] }
 
 function setup() {
   const senders = new Map<SessionId, ComposerSender>()
@@ -115,7 +117,7 @@ it('asks before an agent starts in a directory the user has not trusted, naming 
   drafts.choose(draft, choice)
   conversation.create.mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(succeeded(ref))
   catalog.trust.mockReturnValueOnce(succeeded({
-    trusted: false, unreadable: ['.claude/settings.json'],
+    trusted: false, unreadable: ['.claude/settings.json'], shown,
     runs: [
       { kind: 'hook', name: 'PreToolUse', command: './check.sh' }, { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper' },
       { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
@@ -138,7 +140,7 @@ it('asks before an agent starts in a directory the user has not trusted, naming 
   expect(question?.description?.split('\n')[0]).toBe('These plugins cannot be read, so what they run is not listed: far')
   expect(question?.location).toEqual({ label: 'Directory:', path: '/work' })
   expect(question?.description).toContain('.claude/settings.json')
-  expect(catalog.trustDirectory.mock.lastCall?.[0]).toEqual({ hostId, cwd: '/work' })
+  expect(catalog.trustDirectory.mock.lastCall?.[0]).toEqual({ hostId, cwd: '/work', shown })
   const [first, second] = conversation.create.mock.calls
   expect(second?.[0]).toEqual(first?.[0])
 })
@@ -147,7 +149,7 @@ it('starts nothing and keeps the message when the user does not trust the direct
   const { drafts, conversation, catalog, approve, input, send } = setup()
   drafts.choose(draft, choice)
   conversation.create.mockReturnValueOnce(refused('oa/untrusted'))
-  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], plugins: [], widens: [], unreadable: [] }))
+  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], plugins: [], widens: [], unreadable: [], shown }))
   approve.mockResolvedValueOnce({ decision: 'rejected' })
   expect(await send()).toEqual({ kind: 'error', text: 'The directory was not trusted, so the conversation did not start' })
   expect(approve.mock.lastCall?.[1].command).toBeUndefined()

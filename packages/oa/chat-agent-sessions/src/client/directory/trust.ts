@@ -67,7 +67,7 @@ export async function askTrust(
     ...command === '' ? {} : { command },
   })
   if (decision !== 'allowed-once') return false
-  const stored = await oaAgentCatalog.trustDirectory({ hostId: query.hostId, cwd: query.cwd }, signal)
+  const stored = await oaAgentCatalog.trustDirectory({ hostId: query.hostId, cwd: query.cwd, shown: found.value.shown }, signal)
   if (!stored.ok) throw explained(stored.error, translate)
   return true
 }

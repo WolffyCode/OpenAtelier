@@ -2,7 +2,7 @@
 import { homedir } from 'node:os'
 import { dirname, sep } from 'node:path'
 import type { DirectoryReport, TrustedDirectories } from '@openatelier/agent-contracts/host'
-import type { AgentId } from '@openatelier/agent-contracts/public'
+import type { AgentId, ShownTrust } from '@openatelier/agent-contracts/public'
 import type { IndexStore } from './index-store.ts'
 
 /** One directory the user trusts, and the ones above it that were known then. */
@@ -43,22 +43,21 @@ export class Trust implements TrustedDirectories {
 
   covers(agentId: AgentId, directory: string, { trusted: own, layers }: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean {
     const { trusted, trustedLayers } = this.store.state
-    const kept = trustedLayers.filter(row => row.agentId === agentId && trusted.includes(row.directory))
-    // An agent's own interface does not tell what it knew of the directories above.
+    const layersOf = (path: string) => trustedLayers.find(row => row.agentId === agentId && row.directory === path)?.layers ?? []
+    // Nothing above a directory is known to the user for an agent that has nothing kept for it, or by the agent's own word.
+    const kept = trusted.map(path => ({ directory: path, layers: layersOf(path) }))
     return isTrusted(directory, layers, [...kept, ...own.map(path => ({ directory: path, layers: [] }))])
   }
 
   /** @param directory Real path of the directory the user trusts, for every agent.
-   * @param known What each agent takes there, as far as it could be told. The others ask when they are to start there.
+   * @param shown The agent the user was asked for, and the directories shown for it.
    */
-  async add(directory: string, known: ReadonlyMap<AgentId, readonly string[]>): Promise<void> {
+  async add(directory: string, { agentId, layers }: ShownTrust): Promise<void> {
     await this.store.update((state) => {
       if (!state.trusted.includes(directory)) state.trusted.push(directory)
-      for (const [agentId, layers] of known) {
-        const row = state.trustedLayers.find(kept => kept.agentId === agentId && kept.directory === directory)
-        if (row) row.layers = [...new Set([...row.layers, ...layers])]
-        else state.trustedLayers.push({ directory, agentId, layers: [...layers] })
-      }
+      const row = state.trustedLayers.find(kept => kept.agentId === agentId && kept.directory === directory)
+      if (row) row.layers = [...new Set([...row.layers, ...layers])]
+      else state.trustedLayers.push({ directory, agentId, layers: [...layers] })
     })
   }
 }

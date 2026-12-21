@@ -13,6 +13,7 @@ import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
 import type { Answer, Row } from '@openatelier/agent-contracts/public'
+import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { redactor, type RelayEntry, relayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, prompt, readJson, replyMs, restartMs, scrubbed, start, until, workspace,
@@ -45,7 +46,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     }
     // 2. An empty Session, claimed under the reserved id.
     await assert.rejects(host.create({ operationId: operation('early'), hostId, agentId, cwd: run.paths.work, ...model }, signal), /trust/i)
-    await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+    await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
     // No mode chosen: the default asks, so the write and the command below come to the user.
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
     const listed = await host.listSessions({ hostId }, signal)
@@ -186,7 +187,7 @@ test.skipIf(!isEnabled)('quitting while an approval waits counts as interrupting
   let current: Awaited<ReturnType<typeof start>> | undefined
   try {
     current = await start(run, entry)
-    await current.host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+    await trustAsShown(current.host, { hostId, agentId, cwd: run.paths.work }, signal)
     const ref = await current.host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
     const asking = follow(current.host, ref, run)
     await current.host.send(ref, prompt('Use the Bash tool to run: touch waiting.txt'), signal)

@@ -341,6 +341,15 @@ export interface DirectoryTrust {
   readonly widens: readonly { readonly name: string; readonly value: string; readonly mayActUnasked?: true }[]
   /** Settings files of the directory that could not be read, so neither what they run nor what they widen is listed. */
   readonly unreadable: readonly string[]
+  /** What this answer is about, to be given back as it is when the user trusts the directory on the strength of it. */
+  readonly shown: ShownTrust
+}
+
+/** What the user was shown of a directory: for one agent, and as far as it takes files from the directories above. */
+export interface ShownTrust {
+  readonly agentId: AgentId
+  /** Real paths of the directories whose files the answer lists. */
+  readonly layers: readonly string[]
 }
 
 /** What one agent would do with a directory. */
@@ -348,6 +357,9 @@ export interface TrustQuery { readonly hostId: HostId; readonly agentId: AgentId
 
 /** One absolute directory of a Host. */
 export interface DirectoryQuery { readonly hostId: HostId; readonly cwd: string }
+
+/** The user's decision to trust a directory. `shown` is from the very answer the user decided on. */
+export interface TrustInput extends DirectoryQuery { readonly shown: ShownTrust }
 
 /** Discover agents and explicitly request a fresh probe. */
 export interface AgentCatalog {
@@ -357,9 +369,11 @@ export interface AgentCatalog {
   trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>
   /**
    * Remember the user's decision, for every agent and for the directories below, except below the home directory.
-   * Until then creation there fails as `untrusted`.
+   * Until then creation there fails as `untrusted`. What an agent takes from the directories above is only trusted for the
+   * agent and the directories shown, so another agent may still ask. `stale` when the agent would by now take files from
+   * more directories than were shown: ask again with a new answer.
    */
-  trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void>
+  trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void>
   /** The agent's own switches for a Session not created yet, with their defaults. */
   options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>
   commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>
