@@ -80,11 +80,9 @@ export interface SessionChannel {
   configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<void>
   promote?(native: NativeRef, id: OA.MessageId, how: Exclude<OA.WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>
-  retry?(native: NativeRef, signal: AbortSignal): Promise<void>
   /** Whether the agent ever took the message. `not-delivered` needs evidence that it cannot arrive later. */
   reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>
   rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>
-  shell?(native: NativeRef, input: OA.ShellInput, signal: AbortSignal): Promise<void>
   addDirectory?(native: NativeRef, path: string, signal: AbortSignal): Promise<void>
   earlier?(native: NativeRef, before: OA.ItemId, signal: AbortSignal): Promise<OA.EarlierPage>
   search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>
@@ -97,6 +95,12 @@ export interface SessionChannel {
 export type Mutation =
   | { kind: 'rename'; title: string }
   | { kind: 'archive' | 'unarchive' | 'mark-read' }
+
+/** What an agent's own files say about a directory. They are only read. */
+export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'unreadable'> {
+  /** Directories the user already trusted in the agent's own interface. */
+  readonly trusted: readonly string[]
+}
 
 /** One registration supplies discovery, Session updates and optional messaging. */
 export interface AgentProvider {
@@ -117,6 +121,11 @@ export interface AgentProvider {
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
   mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
+  /**
+   * Present when the agent runs hooks or MCP servers a directory brings. The directory then asks the user before the
+   * provider is asked to start anything there.
+   */
+  inspectDirectory?(cwd: string, signal: AbortSignal): Promise<DirectoryReport>
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
   limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>

@@ -23,7 +23,7 @@ function setup() {
 
 test('the provider is Claude Code of this installation, with every Session action going to the daemon', async () => {
   const { runtime, calls, state } = setup()
-  const provider = claudeProvider(runtime, { windowRows: 7, backlogLimit: 9, answerTimeoutMs: 11 }, vi.fn())
+  const provider = claudeProvider(runtime, { windowRows: 7, backlogLimit: 9, answerTimeoutMs: 11, claudeConfigDirectory: '/none' }, vi.fn())
   assert.deepEqual([provider.key, provider.instance, provider.agentIds, provider.presentation], ['paseo', 'installation-1', [claudeCodeId], 'public'])
   const created = await provider.create({ resources: { plugins: [], mcpServers: [], instructions: '' }, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: claudeCodeId, cwd: '/work/project', modeId: 'default' } }, signal)
   assert.equal(created.claimedId, 'oa-1')

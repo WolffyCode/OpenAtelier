@@ -1,8 +1,9 @@
 /** One local Host maps public Session references to registered provider generations. */
+import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import type {
-  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, ConversationFrame, CreateInput, Cursor,
-  IndexFrame, IndexQuery, PromptBlock, RequestId, RewindInput, SendInput, SessionEntry, SessionRef, Capability, TaskId,
+  AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust,
+  IndexFrame, IndexQuery, PromptBlock, RequestId, RewindInput, SendInput, SessionEntry, SessionRef, Capability, TaskId, TrustQuery,
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel,
@@ -13,6 +14,7 @@ import { callProvider, failure, providerFailure, type Report } from './failures.
 import { Operations } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
+import { isTrusted } from './trust.ts'
 
 function validText(value: string): boolean { return !!value.trim() && !value.includes('\0') }
 function valid(value: string): boolean { return validText(value) && value.trim() === value }
@@ -40,6 +42,19 @@ function isOffered(agent: AgentEntry, input: CreateInput): boolean {
   const hasStrength = strengthId === undefined || !!model?.strengths.some(entry => entry.id === strengthId)
   const hasMode = modeId === undefined || agent.modes.some(entry => entry.id === modeId)
   return hasSupplier && hasModel && hasStrength && hasMode
+}
+
+/** @param cwd Directory as the user chose it.
+ * @returns Its real path, so a link cannot lend a trusted name to another directory.
+ */
+async function realDirectory(cwd: string): Promise<string> {
+  try {
+    const path = await realpath(cwd)
+    if ((await stat(path)).isDirectory()) return path
+  } catch (error) {
+    throw failure('invalid', error)
+  }
+  throw failure('invalid')
 }
 
 class AgentView {
@@ -241,6 +256,27 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     }
   }
 
+  /** An agent that runs nothing a directory brings needs no trust there. */
+  async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
+    this.checkQuery(query)
+    const registration = this.agents.get(query.agentId)
+    if (registration && !registration.provider.inspectDirectory) return { trusted: true, runs: [], unreadable: [] }
+    const directory = await realDirectory(query.cwd)
+    const { trusted, runs, unreadable } = await this.ask(query, 'trust', signal, (provider, scope) =>
+      provider.inspectDirectory?.(directory, scope))
+    return { trusted: isTrusted(directory, [...this.store.state.trusted, ...trusted]), runs, unreadable }
+  }
+
+  async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {
+    this.checkQuery(query)
+    await this.operations.admit(signal, async () => {
+      const directory = await realDirectory(query.cwd)
+      await this.store.update((state) => {
+        if (!state.trusted.includes(directory)) state.trusted.push(directory)
+      })
+    })
+  }
+
   private registration(row: Binding): Registration | undefined {
     const current = this.registrations.get(row.native.provider)
     if (!this.roster.offers(row.agentId) || !current || this.offline.has(current) || current.provider.instance !== row.native.instance
@@ -345,6 +381,8 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (!isOffered(agent, input)) throw failure('invalid')
       // Resolved by the directory once it manages plugins, servers and earlier conversations.
       if (input.pluginIds?.length || input.mcpServerIds?.length || input.origin) throw failure('unsupported')
+      const { trusted } = await this.trust({ ...query, agentId: input.agentId }, registration.lifetime.signal)
+      if (!trusted) throw failure('untrusted')
       return { provider: registration.provider, signal: registration.lifetime.signal }
     }))
   }

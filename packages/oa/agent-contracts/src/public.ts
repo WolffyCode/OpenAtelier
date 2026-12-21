@@ -126,9 +126,9 @@ export interface AgentEntry {
  * - `configure`: change a config option of an open Session.
  * - `steer`, `queue`, `interrupt`: accepted values of `SendInput.whenBusy`. `queue` also covers withdrawing and
  *   promoting a queued message.
- * - `retry`: run the last failed turn again. `reconcile`: ask about a message whose delivery is unknown.
+ * - `reconcile`: ask about a message whose delivery is unknown.
  * - `finish-setup`, `abandon`: the two ways out of a creation whose choices could not be applied.
- * - `shell`: run a command the user typed. `add-directory`: give an open Session another directory.
+ * - `add-directory`: give an open Session another directory.
  * - `rewind-conversation`, `rewind-files`: go back to an earlier message. A Session with both offers all three scopes.
  * - `fork`: a new Session of the same agent from an earlier message. `carry-in`: a new Session of this agent can
  *   continue the conversation of any other one. `import`: take over a Session made in a terminal.
@@ -138,8 +138,8 @@ export interface AgentEntry {
  */
 export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond'
   | 'rename' | 'archive' | 'unarchive' | 'mark-read'
-  | 'configure' | 'steer' | 'queue' | 'interrupt' | 'retry' | 'reconcile' | 'finish-setup' | 'abandon'
-  | 'shell' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import'
+  | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'finish-setup' | 'abandon'
+  | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import'
   | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task'
 
 /** An earlier conversation a Session continues. `until` is the last user message kept, all of them when absent. */
@@ -265,7 +265,12 @@ export interface DirectoryTrust {
   readonly trusted: boolean
   /** What an agent would run on its own there, where it can be told. */
   readonly runs: readonly { readonly kind: 'hook' | 'mcp-server'; readonly name: string; readonly command: string }[]
+  /** Settings files of the directory that could not be read, so what they run is not listed. */
+  readonly unreadable: readonly string[]
 }
+
+/** What one agent would do with a directory. */
+export interface TrustQuery { readonly hostId: HostId; readonly agentId: AgentId; readonly cwd: string }
 
 /** One absolute directory of a Host. */
 export interface DirectoryQuery { readonly hostId: HostId; readonly cwd: string }
@@ -275,8 +280,11 @@ export interface AgentCatalog {
   list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>
   follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>
   refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>
-  trust(query: DirectoryQuery, signal: AbortSignal): Promise<DirectoryTrust>
-  /** Remember the user's decision. Until then creation in the directory fails as `untrusted`. */
+  trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>
+  /**
+   * Remember the user's decision, for every agent and for the directories below, except below the home directory.
+   * Until then creation there fails as `untrusted`.
+   */
   trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void>
   /** The agent's own switches for a Session not created yet, with their defaults. */
   options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>
@@ -503,8 +511,6 @@ export type PublicUpdate =
     /** Why the call failed. */
     error?: string
     outcome?: 'denied' | 'cancelled'
-    /** The user ran it, through `Conversation.shell`. */
-    byUser?: true
     /** The call this one was made from. */
     parentToolCallId?: string
     /** The subagent or background command the call started. */
@@ -533,7 +539,6 @@ export type ConversationItem = Pending
   | { kind: 'update'; update: PublicUpdate }
   /** Reported for a turn that did not run to its normal end, such as `cancelled` for one the user stopped. */
   | { kind: 'turn-end'; reason: ACP.StopReason; durationMs?: number; tokens?: { input: number; cached: number; output: number } }
-  /** `retry` on the Session says whether the turn can run again. */
   | { kind: 'error'; code: FailureCode; message: string }
 
 /** A replaceable item belonging to one turn. */
@@ -631,9 +636,6 @@ export type ConversationFrame = { readonly cursor: Cursor } & (
 /** Go back to just before a user message, which is returned to the user to edit. */
 export interface RewindInput { readonly to: MessageId; readonly scope: 'conversation' | 'files' | 'both' }
 
-/** A command the user typed after `!`, run in the Session's directory. A retry uses the same operation id. */
-export interface ShellInput { readonly operationId: OperationId; readonly command: string }
-
 /** Creation and messaging are separate operations with independent retry keys. */
 export interface Conversation {
   create(input: CreateInput, signal: AbortSignal): Promise<SessionRef>
@@ -648,8 +650,6 @@ export interface Conversation {
   withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>
   /** Send a queued message now. */
   promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>
-  /** Run the last failed turn again, without sending its message a second time. */
-  retry(ref: SessionRef, signal: AbortSignal): Promise<void>
   /** Establish what became of the message in `SessionEntry.undelivered`. */
   reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>
   /** Apply a creation's choices again. */
@@ -657,8 +657,6 @@ export interface Conversation {
   /** Give up a creation whose choices could not be applied: the empty Session is archived and leaves the index. */
   abandon(ref: SessionRef, signal: AbortSignal): Promise<void>
   rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>
-  /** The command and its output become a row the agent sees with the next message. */
-  shell(ref: SessionRef, input: ShellInput, signal: AbortSignal): Promise<void>
   addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>
   /** `before` is the oldest row the reader holds. `stale` when the history was replaced since. */
   earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>
