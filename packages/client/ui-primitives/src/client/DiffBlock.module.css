@@ -26,6 +26,12 @@
   overflow-wrap: anywhere;
 }
 
+.compact { margin: 0; }
+
+.compact .body { padding: 6px 0; }
+
+.compact .line { padding: 0 10px; }
+
 .path {
   color: var(--dsw-alias-label-secondary);
   font-weight: 500;

@@ -31,6 +31,8 @@ export interface DiffBlockProps {
   labels: DiffBlockLabels
   /** Height cap in body lines before the middle collapses (default {@link DEFAULT_DIFF_MAX_LINES}). */
   maxLines?: number | undefined
+  /** The changed lines alone, wrapped, for a narrow place that names the file itself; several files keep their headers. */
+  compact?: boolean | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
 }
@@ -165,8 +167,12 @@ function copyText(rows: DiffRow[]): string {
  * @param props - see {@link DiffBlockProps}.
  * @returns the diff block element.
  */
-export function DiffBlock({ diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, className }: DiffBlockProps) {
-  const rows = useMemo(() => buildRows(diffs), [diffs])
+export function DiffBlock({ diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, compact = false, className }: DiffBlockProps) {
+  const rows = useMemo(() => {
+    const all = buildRows(diffs)
+    const isOneFile = diffs.every(diff => diff.path === diffs[0]?.path)
+    return compact && isOneFile ? all.filter(row => row.kind !== 'path') : all
+  }, [diffs, compact])
   const [expanded, setExpanded] = useState(false)
   const [copied, setCopied] = useState(false)
   const [wrapped, setWrapped] = useState(false)
@@ -198,9 +204,9 @@ export function DiffBlock({ diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, cl
   const tail = capped ? rows.slice(rows.length - tailLines) : []
 
   return (
-    <div className={clsx(cardCss.card, css.block, className)} data-diff="" data-code-wrap={wrapped}>
-      <CodeToolbar lang={language} labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied}
-        copied={copied} wrapped={wrapped} onCopy={onCopy} onWrap={onWrap} />
+    <div className={clsx(cardCss.card, css.block, compact && css.compact, className)} data-diff="" data-code-wrap={compact || wrapped}>
+      {!compact && <CodeToolbar lang={language} labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied}
+        copied={copied} wrapped={wrapped} onCopy={onCopy} onWrap={onWrap} />}
       <div className={css.body}>
         {head.map((row, index) => (
           <div key={index} className={clsx(css.line, ROW_CLASS[row.kind])}>{row.text}</div>

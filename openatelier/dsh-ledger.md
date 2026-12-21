@@ -1267,6 +1267,12 @@
 | 0311-D89 | `packages/client/ui-approval/README.i18n.yaml` | 说明批准卡的目录行 |
 | 0311-D90 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 标出只介绍命令的标题 |
 | 0311-D90 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮卡按标记收起标题，过样式选择器规则 |
+| 0311-D92 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 加 compact：只画改动的行，单个文件不重复路径 |
+| 0311-D92 | `packages/client/ui-primitives/src/client/DiffBlock.module.css` | compact 的边距 |
+| 0311-D92 | `packages/client/ui-primitives/tests/diff-block.client.spec.tsx` | 核对 compact 画什么 |
+| 0311-D92 | `packages/client/ui-primitives/README.md` | 说明 compact |
+| 0311-D92 | `packages/client/ui-primitives/README.zh.md` | 说明 compact |
+| 0311-D92 | `packages/client/ui-primitives/README.i18n.yaml` | 同步 compact 说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
