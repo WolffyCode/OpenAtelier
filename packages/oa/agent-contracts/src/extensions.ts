@@ -98,7 +98,7 @@ export interface PluginEntry {
   readonly enabled: boolean
   /** Of the copy. `missing`: it is gone, and the package has to be added again. */
   readonly status: 'ready' | 'invalid' | 'missing'
-  /** The directory it was added from holds something else now. Reading and adding that directory again takes it over. */
+  /** The directory it was added from held something else when `follow` began. Reading and adding that directory again takes it over. */
   readonly hasUpdate?: true
   /** Why the package cannot be used. */
   readonly problem?: string

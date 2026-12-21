@@ -13,7 +13,6 @@ import type {
 } from '@openatelier/agent-contracts/extensions'
 import type { Resume } from './types.ts'
 import type { Extensions } from './extensions.ts'
-import { failure } from './failures.ts'
 import type { DirectoryHost } from './directory.ts'
 
 declare module '@deepseek-ai/cordis' {
@@ -23,11 +22,6 @@ declare module '@deepseek-ai/cordis' {
     oaConversation: Conversations
     oaAgentExtensions: ExtensionService
   }
-}
-
-/** Part of the agreed protocol that no Session or agent reports a capability for yet. */
-function unavailable(_request: unknown, _signal: AbortSignal): Promise<never> {
-  return Promise.reject(failure('unsupported'))
 }
 
 /** Agent visibility is scoped to the requested working directory. */
@@ -116,12 +110,12 @@ export class Index extends TypertRemoteService implements SessionIndex {
 
   @Remote
   async importable(query: ImportableQuery, signal: AbortSignal): Promise<readonly ImportableSession[]> {
-    return unavailable(query, signal)
+    return this.host.importable(query, signal)
   }
 
   @Remote
   async import(input: ImportInput, signal: AbortSignal): Promise<SessionRef> {
-    return unavailable(input, signal)
+    return this.host.import(input, signal)
   }
 }
 
@@ -192,7 +186,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'add-directory', signal, (channel, native, scope) => channel.addDirectory?.(native, path, scope))
+    await this.host.addDirectory(ref, path, signal)
   }
 
   @Remote

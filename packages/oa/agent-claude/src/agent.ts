@@ -35,6 +35,9 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     suppliers,
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
+    rewinds: ['conversation', 'files'],
+    importsSessions: true,
+    reportsLimits: true,
     takesDirectories: true,
     launchArguments: ({ plugins, directories }) => [
       ...plugins.map(path => `--plugin-dir=${path}`), ...directories.map(path => `--add-dir=${path}`),

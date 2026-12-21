@@ -60,7 +60,8 @@ function setup() {
   return {
     ...paseo, ...doubles, caller, account, flags, staleCalls, raw,
     sessions: new PaseoSessions(
-      doubles.runtime, instance, scripted, account, new PaseoOptions(doubles.runtime, instance, scripted, noLaunches), noLaunches,
+      doubles.runtime, instance, scripted, account, new PaseoOptions(doubles.runtime, instance, scripted, noLaunches),
+      { launches: noLaunches, report: () => {} },
     ),
     catalog: new PaseoCatalog(doubles.runtime, scripted, account, () => {}),
   }
@@ -227,7 +228,7 @@ test('an agent created while the account was found signed out, or after the conn
     created.resolve(undefined)
     const session = await creating
     // The agent and its claim on the reserved id are kept; only today's permissions are withheld.
-    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search', 'follow-task', 'stop-task', 'archive-task', 'rename', 'archive']], turn)
+    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search', 'follow-task', 'fork', 'stop-task', 'archive-task', 'rename', 'archive']], turn)
   }
 })
 

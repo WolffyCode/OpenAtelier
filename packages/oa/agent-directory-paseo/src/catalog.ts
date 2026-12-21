@@ -38,8 +38,25 @@ const sendOnly: readonly Capability[] = [
   'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt',
   'follow-task', 'stop-task', 'archive-task',
 ]
-/** Everything the provider can do for an agent that can be used. */
-export const usable: readonly Capability[] = ['create', ...sendOnly]
+
+/** @param agent The agent described.
+ * @returns What its Sessions can do between turns besides what those of every agent can.
+ */
+export function betweenTurns({ rewinds = [], takesDirectories }: PaseoAgent): Capability[] {
+  return [...rewinds.map(scope => `rewind-${scope}` as const), ...takesDirectories ? ['add-directory' as const] : []]
+}
+
+/** @param agent The agent described.
+ * @param canCreate Whether it has a model to offer.
+ * @returns Everything the provider can do for it while it can be used.
+ */
+export function usable(agent: PaseoAgent, canCreate = true): Capability[] {
+  const { importsSessions, reportsLimits } = agent
+  return [
+    ...canCreate ? ['create' as const, 'fork' as const, 'carry-in' as const] : [], ...sendOnly, ...betweenTurns(agent),
+    ...importsSessions ? ['import' as const] : [], ...reportsLimits ? ['limits' as const] : [],
+  ]
+}
 const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
 }
@@ -78,7 +95,7 @@ export function agentEntry(
   const isSupplied = suppliers.some(({ official, status }) => !official && status === 'ready')
   const isUsable = availability === 'ready' && (isAccountSettled || isSupplied)
   // Creation needs a model to offer. Sending to an existing Session does not.
-  const offered = suppliers.length > 0 ? usable : sendOnly
+  const offered = usable(agent, suppliers.length > 0)
   return {
     ...entry,
     availability,

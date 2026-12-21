@@ -40,7 +40,7 @@ function setup() {
   const report = vi.fn()
   const account = new PaseoAccount(doubles.runtime, scripted, report)
   const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
-  const sessions = new PaseoSessions(doubles.runtime, instance, scripted, account, options, noLaunches)
+  const sessions = new PaseoSessions(doubles.runtime, instance, scripted, account, options, { launches: noLaunches, report: () => {} })
   return { ...paseo, ...doubles, report, account, sessions }
 }
 
@@ -56,13 +56,13 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
     native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
     status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready',
-    actions: ['follow', 'earlier', 'search', 'follow-task', 'rename', 'unarchive', 'mark-read'],
+    actions: ['follow', 'earlier', 'search', 'follow-task', 'fork', 'rename', 'unarchive', 'mark-read'],
   })
   const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
 })
 
-const reads = ['follow', 'earlier', 'search', 'follow-task']
+const reads = ['follow', 'earlier', 'search', 'follow-task', 'fork']
 const writes = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
 const intoTurn = ['steer', 'interrupt']
 const manages = ['stop-task', 'archive-task', 'rename', 'archive']
@@ -902,7 +902,8 @@ test('a message of unknown outcome is found in the history, stays unknown while 
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'unknown')
   const account = new PaseoAccount(runtime, scripted, () => {})
   const restarted = new PaseoSessions(
-    runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted, noLaunches), noLaunches,
+    runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted, noLaunches),
+    { launches: noLaunches, report: () => {} },
   )
   assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
   state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId } }])

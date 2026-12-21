@@ -4,10 +4,10 @@ import { isAbsolute, normalize } from 'node:path'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor, DirectoryQuery,
   DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, RewindInput, SendInput,
-  SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId, TrustQuery,
+  ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId, TrustQuery,
 } from '@openatelier/agent-contracts/public'
 import type {
-  AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel,
+  AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel, NativeOrigin,
 } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
 import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
@@ -333,10 +333,13 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   private present(row: Binding): SessionEntry {
     const undelivered = this.store.state.sends.find(send => send.id === row.id && send.status === 'unknown')
-    return present(row, this.store.state.hostId, {
+    const { hostId, creates } = this.store.state
+    const origin = creates.find(creation => creation.proposedId === row.id)?.origin
+    return present(row, hostId, {
       online: !!this.registration(row),
       problem: this.roster.problem(row.agentId, this.agents.has(row.agentId)),
       undelivered: undelivered?.operationId,
+      origin: origin && { ref: { hostId, id: origin.id }, ...origin.until === undefined ? {} : { until: origin.until } },
     })
   }
 
@@ -414,17 +417,73 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (agent.login === 'required' && usesOwnAccount(agent, input)) throw failure('login-required')
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
-      // Resolved by the directory once it carries over earlier conversations.
-      if (input.origin) throw failure('unsupported')
+      const origin = this.originOf(input, agent)
       const cwd = await this.trusted({ ...query, agentId: input.agentId }, registration.lifetime.signal)
-      const directories = await Promise.all((input.directories ?? []).map(async (path) => {
-        const directory = await this.trusted({ ...query, cwd: path, agentId: input.agentId }, registration.lifetime.signal)
-        if (holdsHome(directory)) throw failure('invalid')
-        return directory
-      }))
+      const directories = await Promise.all((input.directories ?? []).map(path => (
+        this.further({ ...query, cwd: path, agentId: input.agentId }, registration.lifetime.signal)
+      )))
       const carried = await this.extensions.choose(input, type => agent.inputs.mcp[type] === true)
-      return { provider: registration.provider, signal: registration.lifetime.signal, cwd, directories, resources: { carried } }
+      const resources = { carried, ...origin ? { origin } : {} }
+      return { provider: registration.provider, signal: registration.lifetime.signal, cwd, directories, resources }
     }))
+  }
+
+  /** The conversation a new Session continues. Its agent must be able to, and the earlier Session must be readable. */
+  private originOf({ origin, agentId }: CreateInput, agent: AgentEntry): NativeOrigin | undefined {
+    if (!origin) return undefined
+    const { binding, provider } = this.route(origin.ref)
+    if (provider.presentation === 'embedded') throw failure('unsupported')
+    const isOwn = binding.agentId === agentId
+    if (isOwn ? !binding.actions.includes('fork') : !agent.capabilities.includes('carry-in')) throw failure('unsupported')
+    return { kind: 'session', native: binding.native, ...origin.until === undefined ? {} : { until: origin.until } }
+  }
+
+  /** @param query Directory and agent, or every agent that has such Sessions.
+   * @param signal Caller cancellation.
+   * @returns Sessions made elsewhere, the latest first. With several agents one that does not answer is left out.
+   */
+  async importable(query: ImportableQuery, signal: AbortSignal): Promise<readonly ImportableSession[]> {
+    const { agentId } = query
+    const listed = (id: AgentId) => this.ask({ ...query, agentId: id }, 'importable', signal, (provider, scope) => (
+      provider.importable?.({ ...query, agentId: id }, scope)
+    ))
+    if (agentId !== undefined) return listed(agentId)
+    const able = [...this.agents].filter(([id, { provider }]) => provider.importable && this.roster.offers(id)).map(([id]) => id)
+    // A failed one is reported where it is asked.
+    const found = await Promise.allSettled(able.map(listed))
+    check(signal)
+    return found.flatMap(result => (result.status === 'fulfilled' ? result.value : [])).sort((a, b) => b.updatedAt - a.updatedAt)
+  }
+
+  /** Takes over a Session made elsewhere. It goes on in its own directory, which needs the user's trust like any other. */
+  async import(input: ImportInput, signal: AbortSignal): Promise<SessionRef> {
+    this.checkQuery(input)
+    if (!valid(input.operationId)) throw failure('invalid')
+    return this.operations.admit(signal, () => this.operations.create(input, async () => {
+      const { hostId, agentId, key } = input
+      const registration = this.agents.get(agentId)
+      if (!registration) throw failure('not-found')
+      const { signal: lifetime } = registration.lifetime
+      const session = (await this.importable({ hostId, agentId }, lifetime)).find(candidate => candidate.key === key)
+      if (!session) throw failure('not-found')
+      const cwd = await this.trusted({ hostId, agentId, cwd: session.cwd }, lifetime)
+      const carried = { pluginIds: [], mcpServerIds: [] }
+      const origin = { kind: 'import', key } as const
+      return { provider: registration.provider, signal: lifetime, cwd, directories: [], resources: { carried, origin } }
+    }))
+  }
+
+  /** @returns The real path of a further directory of a Session, once the user trusts it. */
+  private async further(query: TrustQuery, signal: AbortSignal): Promise<string> {
+    const directory = await this.trusted(query, signal)
+    if (holdsHome(directory)) throw failure('invalid')
+    return directory
+  }
+
+  async addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void> {
+    const { binding } = this.route(ref, 'add-directory')
+    const directory = await this.further({ hostId: ref.hostId, agentId: binding.agentId, cwd: path }, signal)
+    await this.act(ref, 'add-directory', signal, (channel, native, scope) => channel.addDirectory?.(native, directory, scope))
   }
 
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {

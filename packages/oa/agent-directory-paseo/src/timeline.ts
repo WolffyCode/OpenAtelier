@@ -447,10 +447,13 @@ export class PaseoTimeline {
         reading.isDue = false
         const found = (await guard.run(client => client.fetchAgent(agentId))).take()
         const settings = found ? await this.settings(guard, found.agent) : {}
-        modes = found?.agent.availableModes ?? modes
+        const offered = found?.agent.availableModes ?? modes
+        const hasOtherModes = !isDeepStrictEqual(offered, modes)
+        modes = offered
         // A request may outlast its turn, such as one to carry out the plan the turn ended with, and another end with it.
         const open = found?.agent.pendingPermissions ?? []
-        if (found && !isDeepStrictEqual([...pending.keys()], open.map(({ id }) => id))) {
+        const hasOtherRequests = !isDeepStrictEqual([...pending.keys()], open.map(({ id }) => id))
+        if (found && (hasOtherRequests || (hasOtherModes && open.length > 0))) {
           pending.clear()
           for (const request of open) {
             pending.set(request.id, request)

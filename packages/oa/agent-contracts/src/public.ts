@@ -135,7 +135,8 @@ export interface AgentEntry {
  * - `add-directory`: give an open Session another directory.
  * - `rewind-conversation`, `rewind-files`: go back to an earlier message. A Session with both offers all three scopes.
  * - `fork`: a new Session of the same agent from an earlier message. `carry-in`: a new Session of this agent can
- *   continue the conversation of any other one. `import`: take over a Session made in a terminal.
+ *   continue the conversation of another agent, except one with a conversation view of its own. Both hand the earlier
+ *   conversation to the agent as text with its first message. `import`: take over a Session made in a terminal.
  * - `limits`: the account's allowances can be read from the catalog.
  * - `earlier`: load history before the window. `search`: find text in the whole history.
  * - `follow-task`, `stop-task`, `archive-task`: read, stop or put away one subagent or background command.
@@ -273,7 +274,10 @@ export interface AccountLimit {
   readonly resetsAt?: number
 }
 
-/** The connection whose allowances are asked about. */
+/**
+ * The connection whose allowances are asked about, the agent's own account unless named. They are read through a Session
+ * of the agent that runs on it, so there are none while no such Session runs, and none for a connection by key.
+ */
 export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; readonly supplierId?: SupplierId }
 
 /**
