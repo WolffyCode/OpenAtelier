@@ -1,15 +1,22 @@
 /** Shared approval presentation; each caller retains its decision policy and answer channel. */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Checkbox, DiffBlock, StateDot, Tooltip, type DiffBlockLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, DiffBlock, MarkdownText, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApprovalLocation } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
 import { ApprovalWarning } from './ApprovalWarning.tsx'
 
+type Translate = FactoryComponentPropsOf<'conversation.approval.card'>['t']
+
+function markdownLabelsOf(t: Translate): MarkdownLabels {
+  const toolbarLabels = { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') }
+  return { code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels }, footnotes: t('markdown.footnotes') }
+}
+
 /** Lines of a change drawn at once; the middle of a longer one opens when asked for, and says how much it holds. */
 const CHANGES_MAX_LINES = 200
 
-function diffLabelsOf(t: FactoryComponentPropsOf<'conversation.approval.card'>['t']): DiffBlockLabels {
+function diffLabelsOf(t: Translate): DiffBlockLabels {
   return {
     codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap'), copy: t('copy'), copied: t('copied'),
     collapse: t('collapse'), collapseAria: t('diff.collapseAria'), expandAria: count => t('diff.expandAria', { count }),
@@ -27,13 +34,19 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 }
 
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
-  const { requestKey, title, description, command, location, changes, rejectOnly = false, subject, warning } = props
-  const { allowLabel, canAnswer, onAllow, onReject, remember, t } = props
+  const { requestKey, title, description, command, location, changes, document: markdown, subject, warning } = props
+  const { choices, noteLabel, rejectOnly = false, allowLabel, canAnswer, onAllow, onReject, remember, t } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
   const diffLabels = useMemo(() => diffLabelsOf(t), [t])
+  const markdownLabels = useMemo(() => markdownLabelsOf(t), [t])
   const Portal = props.useDocumentPortal()
   const [answered, setAnswered] = useState(false)
   const [remembered, setRemembered] = useState(false)
+  const [choiceId, setChoiceId] = useState(choices?.[0]?.id)
+  const [note, setNote] = useState('')
+  const isNarrowest = choiceId === choices?.[0]?.id
+  const lets = choices?.find(choice => choice.id === choiceId)?.detail
+  const hasChoice = choices !== undefined && choices.length > 1 && !rejectOnly
   const waiting = useRef(false)
   const active = useRef(true)
   const composing = useRef(false)
@@ -42,8 +55,10 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
     active.current = true
     return () => { active.current = false }
   }, [])
-  const currentAllow = remembered && remember !== undefined ? remember.onAllow : onAllow
-  const currentReject = remembered && remember !== undefined ? remember.onReject : onReject
+  const allowChosen = useCallback(() => onAllow(choiceId), [choiceId, onAllow])
+  const rejectWithNote = useCallback(() => onReject(note.trim() === '' ? undefined : note.trim()), [note, onReject])
+  const currentAllow = remembered && remember !== undefined ? remember.onAllow : allowChosen
+  const currentReject = remembered && remember !== undefined ? remember.onReject : rejectWithNote
   const answer = useCallback((send: () => Promise<void>): void => {
     if (waiting.current || !canAnswer()) return
     waiting.current = true
@@ -89,7 +104,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             {subject.icon !== undefined && <img src={subject.icon} alt="" width={40} height={40} draggable={false} />}
             <strong>{subject.name}</strong>
           </div>}
-          <div className={css.heading} data-introduces-subject={command === undefined && changes === undefined ? undefined : ''}>
+          <div className={css.heading} data-introduces-subject={command === undefined && changes === undefined && markdown === undefined ? undefined : ''}>
             <div className={css.headline}>{title}</div>
             {warning !== undefined && <ApprovalWarning warning={warning} Portal={Portal} />}
           </div>
@@ -99,8 +114,14 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           {changes !== undefined && <div className={css.changes} data-approval-changes="" tabIndex={0}>
             <DiffBlock diffs={changes} labels={diffLabels} maxLines={CHANGES_MAX_LINES} compact />
           </div>}
+          {markdown !== undefined && <div className={css.document} data-approval-document="" tabIndex={0}>
+            <MarkdownText text={markdown} labels={markdownLabels} />
+          </div>}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
+          {lets !== undefined && <div className={css.lets} data-approval-lets="">{lets}</div>}
+          {noteLabel !== undefined && <textarea className={css.note} rows={1} value={note} disabled={answered}
+            placeholder={noteLabel} aria-label={noteLabel} onChange={(event) => { setNote(event.target.value) }} />}
         </div>
         <div className={css.actionRow}>
           {remember !== undefined && (
@@ -112,12 +133,16 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
               onChange={setRemembered}
             />
           )}
+          {hasChoice && <select className={css.choices} value={choiceId} disabled={answered} aria-label={t('choices.aria')}
+            data-approval-choices="" onChange={(event) => { setChoiceId(event.target.value) }}>
+            {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+          </select>}
           <div className={css.actions}>
             <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
               {t('reject')}
             </Button>
             {!rejectOnly && <Button variant="primary" disabled={answered} onClick={answerAllow}>
-              {allowLabel ?? t(remember === undefined ? 'allowOnce' : 'allow')}
+              {allowLabel ?? t(remember === undefined && isNarrowest ? 'allowOnce' : 'allow')}
             </Button>}
           </div>
         </div>

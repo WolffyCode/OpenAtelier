@@ -66,6 +66,14 @@ export interface ApprovalLocation {
   readonly path: string
 }
 
+/** One way to allow a request: how far the approval reaches, or what holds after it. */
+export interface ApprovalChoice {
+  readonly id: string
+  readonly label: string
+  /** Exactly what is allowed from then on, or what else comes with it. */
+  readonly detail?: string
+}
+
 /** Client-visible fields of an approval request projected through Remote Events. */
 export interface ApprovalPresentationRequest {
   /** Tool requesting the decision. */
@@ -84,6 +92,12 @@ export interface ApprovalPresentationRequest {
   readonly location?: ApprovalLocation
   /** Changes to files asked about, shown as the lines that go and come. */
   readonly changes?: DiffHunk[]
+  /** Document asked about, such as a plan, drawn as Markdown. */
+  readonly document?: string
+  /** Ways to allow it, the narrowest first and chosen until the user takes another. */
+  readonly choices?: readonly ApprovalChoice[]
+  /** What the user may write to go with a refusal; absent when the requester takes no words. */
+  readonly noteLabel?: string
   /** Offer refusal alone, as the requester cannot show everything an approval would cover. */
   readonly rejectOnly?: boolean
   /** What allowing is called when it is not a single run. */
@@ -98,15 +112,32 @@ export interface ApprovalRequests {
    * Ask in the Session's composer place, as an Agent's own approval does.
    * @param sessionId - Session whose user decides.
    * @param request - what is asked; its signal withdraws the card.
-   * @returns the user's decision; rejects with the signal's reason, or when the card's plugin goes away.
+   * @returns the user's answer; rejects with the signal's reason, or when the card's plugin goes away.
    */
-  ask(sessionId: SessionId, request: ApprovalPresentationRequest): Promise<ApprovalDecision>
+  ask(sessionId: SessionId, request: ApprovalPresentationRequest): Promise<ApprovalAnswer>
+}
+
+/** What the user decided, and what came with it. */
+export interface ApprovalAnswer {
+  readonly decision: ApprovalDecision
+  /** The way it was allowed, for a request with {@link ApprovalPresentationRequest.choices}. */
+  readonly choiceId?: string
+  /** What the user wrote to a refusal. */
+  readonly note?: string
 }
 
 /** Decisions this interactive Client presentation can return. */
 export type ApprovalDecision = 'allowed-once' | 'rejected'
 
 let nextApprovalKey = 0
+
+/** What a request shows besides its reason. */
+type ApprovalPresentation = Omit<ApprovalPresentationRequest, 'toolName' | 'callId' | 'reason' | 'displayReason' | 'signal'>
+
+function presentationOf(request: ApprovalPresentationRequest): ApprovalPresentation {
+  const { toolName: _toolName, callId: _callId, reason: _reason, displayReason: _displayReason, signal: _signal, ...presentation } = request
+  return presentation
+}
 
 /** Domain discriminator literal carried by {@link PendingApproval.kind}. */
 export type ApprovalInteractionKind = 'approval'
@@ -126,8 +157,7 @@ export class PendingApproval {
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
   /** What the asker says about the request besides its reason. */
-  readonly presentation: Pick<ApprovalPresentationRequest,
-    'description' | 'command' | 'location' | 'changes' | 'rejectOnly' | 'allowLabel'>
+  readonly presentation: ApprovalPresentation
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -137,6 +167,7 @@ export class PendingApproval {
   readonly #onAbort: (() => void) | undefined
   readonly #delegated = Symbol('pending approval delegated')
   #settled = false
+  #more: Omit<ApprovalAnswer, 'decision'> = {}
 
   /**
    * @param sessionId - Agent/Session identity owning the scoped request.
@@ -150,12 +181,7 @@ export class PendingApproval {
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
-    const { description, command, location, changes, rejectOnly, allowLabel } = request
-    this.presentation = {
-      ...description === undefined ? {} : { description }, ...command === undefined ? {} : { command },
-      ...location === undefined ? {} : { location }, ...changes === undefined ? {} : { changes },
-      ...rejectOnly === undefined ? {} : { rejectOnly }, ...allowLabel === undefined ? {} : { allowLabel },
-    }
+    this.presentation = presentationOf(request)
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve
@@ -184,11 +210,20 @@ export class PendingApproval {
   /**
    * Resolve the Host waterfall with the user's decision.
    * @param outcome - supported interactive decision.
+   * @param more - what the user chose or wrote with it, for a request that asked.
    */
-  answer(outcome: ApprovalDecision): Promise<void> {
+  answer(outcome: ApprovalDecision, more: Omit<ApprovalAnswer, 'decision'> = {}): Promise<void> {
     return settlePendingComposer(() => {
-      this.finish(() => { this.#resolve(outcome) })
+      this.finish(() => {
+        this.#more = more
+        this.#resolve(outcome)
+      })
     }, 'pending approval settlement failed')
+  }
+
+  /** The decision with what came with it, once {@link result} resolved to it. */
+  answerOf(decision: ApprovalDecision): ApprovalAnswer {
+    return { decision, ...this.#more }
   }
 
   /** Delegate an unanswered request to the next waterfall listener. */
@@ -261,6 +296,12 @@ export interface ApprovalCardInput {
   location?: ApprovalLocation
   /** Changes to files the decision is about. */
   changes?: DiffHunk[]
+  /** Document the decision is about, drawn as Markdown. */
+  document?: string
+  /** Ways to allow it; the first is chosen to begin with. */
+  choices?: readonly ApprovalChoice[]
+  /** Asks for words to go with a refusal. */
+  noteLabel?: string
   /** Leave out the allow action and the Enter key that takes it. */
   rejectOnly?: boolean
   /** Optional tool-owned detail rendered through the existing child slot. */
@@ -270,9 +311,9 @@ export interface ApprovalCardInput {
   /** Whether the caller still accepts an answer. */
   canAnswer: () => boolean
   /** Grant this request with the caller's stated scope. */
-  onAllow: () => Promise<void>
+  onAllow: (choiceId?: string) => Promise<void>
   /** Refuse this request. */
-  onReject: () => Promise<void>
+  onReject: (note?: string) => Promise<void>
   /** Persistent choices paired with the remember checkbox; absent when the caller cannot save decisions. */
   remember?: {
     /** Grant persistently when the remember checkbox is checked. */

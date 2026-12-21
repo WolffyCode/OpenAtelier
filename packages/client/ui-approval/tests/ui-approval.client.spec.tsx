@@ -327,7 +327,7 @@ describe('approval Remote Event consumer', () => {
     expect(pending.sessionId).toBe(id('s1'))
     expect(pending.presentation).toEqual({ command: 'pnpm test', description: '/repo' })
     await pending.answer('allowed-once')
-    await expect(allowed).resolves.toBe('allowed-once')
+    await expect(allowed).resolves.toEqual({ decision: 'allowed-once' })
     expect(bench.pending.getSnapshot()).toEqual([])
 
     const withdrawn = bench.ctx.approvalRequests.ask(id('s1'), { toolName: 'exec' })
@@ -441,6 +441,32 @@ describe('ApprovalPanel', () => {
     expect(screen.getByLabelText('File /repo/note.txt')).toBeTruthy()
   })
 
+  it('allows in the way the user takes, and shows what each lets through', async () => {
+    const pending = new PendingApproval(id('s1'), {
+      toolName: 'exec', reason: 'Run?', command: 'ls',
+      choices: [{ id: 'once', label: 'Once' }, { id: 'always', label: 'Always', detail: 'Bash(ls:*)' }],
+    })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    const ways = screen.getByRole<HTMLSelectElement>('combobox', { name: 'choices.aria' })
+    expect(ways.value).toBe('once')
+    expect(screen.queryByText('Bash(ls:*)')).toBeNull()
+    fireEvent.change(ways, { target: { value: 'always' } })
+    expect(screen.getByText('Bash(ls:*)')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    const decision = await pending.result
+    expect(pending.answerOf(decision)).toEqual({ decision: 'allowed-once', choiceId: 'always' })
+  })
+
+  it('draws a document and sends the words written to its refusal', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Go?', document: '# The plan', noteLabel: 'What to change' })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    expect(screen.getByRole('heading', { name: 'The plan' })).toBeTruthy()
+    fireEvent.change(screen.getByRole('textbox', { name: 'What to change' }), { target: { value: ' Smaller steps ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    const decision = await pending.result
+    expect(pending.answerOf(decision)).toEqual({ decision: 'rejected', note: 'Smaller steps' })
+  })
+
   it('calls allowing what the asker calls it', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'directory', reason: 'Trust it?', allowLabel: 'Trust' })
     render(<ApprovalPanel {...panelProps(pending)} />)
@@ -530,7 +556,7 @@ describe('ApprovalPanel', () => {
     fireEvent.keyDown(group, { key: 'Enter', code: 'Enter' })
     fireEvent.keyDown(group, { key: 'Escape', code: 'Escape' })
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
-    expect(answer).toHaveBeenCalledExactlyOnceWith('allowed-once')
+    expect(answer).toHaveBeenCalledExactlyOnceWith('allowed-once', {})
     await act(async () => { gate.resolve(undefined); await gate.promise })
     pending.abort(new Error('test cleanup'))
     await pending.result.catch(() => {})

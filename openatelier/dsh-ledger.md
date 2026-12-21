@@ -1452,6 +1452,16 @@
 | 0311-D100 | `packages/client/ui-session-status/README.md` | 说明addReading |
 | 0311-D100 | `packages/client/ui-session-status/README.zh.md` | 说明addReading |
 | 0311-D100 | `packages/client/ui-session-status/README.i18n.yaml` | 同步addReading说明的翻译记录 |
+| 0311-D101 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可带文档、允许方式和拒绝说明，答复带回选择 |
+| 0311-D101 | `packages/client/ui-approval/src/client/index.ts` | 把选择和说明交还给请求方 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 传递选中的方式和说明 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 画文档、允许方式的下拉和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 文档、下拉和说明框的样式 |
+| 0311-D101 | `packages/client/ui-approval/src/client/locales.ts` | 允许方式的八种语言文案 |
+| 0311-D101 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对选中的方式、放行内容、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.md` | 说明允许方式、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.zh.md` | 说明允许方式、文档和拒绝说明 |
+| 0311-D101 | `packages/client/ui-approval/README.i18n.yaml` | 同步允许方式、文档和拒绝说明说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
