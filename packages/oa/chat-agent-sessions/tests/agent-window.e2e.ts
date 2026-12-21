@@ -427,7 +427,8 @@ it('lists what runs beside the conversation, opens a subagent to look at, stops 
   await strip.getByRole('button', { name: '1 running in the background' }).waitFor()
   await finder.getByRole('button', { name: 'View' }).click()
   await expect.poll(() => page.locator(cards).count()).toBe(2)
-  const child = page.locator(cards).last()
+  // The page keeps the cards in the order they were last used, not the order they were opened in.
+  const child = page.locator(cards).filter({ has: page.locator('[data-oa-task-bar]') })
   await child.getByText('There are two notes.').waitFor()
   const bar = child.locator('[data-oa-task-bar]')
   await bar.getByText('It can only be read').waitFor()
@@ -443,7 +444,7 @@ it('lists what runs beside the conversation, opens a subagent to look at, stops 
   await bar.getByRole('button', { name: 'Stop' }).waitFor({ state: 'hidden' })
   await page.reload()
   await child.getByText('There are two notes.').waitFor()
-  const owner = page.locator(cards).first()
+  const owner = page.locator(cards).filter({ hasNot: page.locator('[data-oa-task-bar]') })
   await owner.getByRole('button', { name: '1 finished' }).click()
   await owner.locator('[data-oa-task=subagent]').getByRole('button', { name: 'Put away' }).click()
   await owner.locator('[data-oa-tasks]').waitFor({ state: 'hidden' })
