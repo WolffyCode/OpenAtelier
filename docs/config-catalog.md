@@ -6734,7 +6734,7 @@ export interface SupplierStrength {
 
 ## `@openatelier/agent-directory`
 
-- `inject`: `oaHostSource` · `workspaceRegistry` · `typert`
+- `inject`: `oaHostSource` · `workspaceRegistry` · `typert` · `credentials`
 - `source`: [`packages/oa/agent-directory/src/index.ts`](../packages/oa/agent-directory/src/index.ts)
 
 ```ts config-catalog
@@ -6767,7 +6767,7 @@ export interface AgentConfig {
 
 ## `@openatelier/agent-directory-paseo`
 
-- `inject`: `oaPaseoRuntime` · `oaProviderRegistry`
+- `inject`: `oaPaseoRuntime` · `oaProviderRegistry` · `oaSessionResources`
 - `source`: [`packages/oa/agent-directory-paseo/src/index.ts`](../packages/oa/agent-directory-paseo/src/index.ts)
 
 ```ts config-catalog
