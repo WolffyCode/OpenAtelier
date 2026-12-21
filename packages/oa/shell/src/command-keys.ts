@@ -34,7 +34,8 @@ export function shiftPrimaryKey(code: string): CommandDefaults {
 }
 
 /**
- * A key with ⌥⌘ (⌥Ctrl elsewhere), the same everywhere: for a tab's own commands beside its ⌘ keys.
+ * A key with ⌥⌘ (⌥Ctrl on Windows), the same on the desktop and the web: for a tab's own commands beside its ⌘ keys.
+ * Linux has none, as the registry keeps several of its Ctrl keys from every command.
  * @param code - the physical key.
  * @param isShifted - whether ⇧ is held too.
  * @returns the defaults.
@@ -43,9 +44,7 @@ export function altPrimaryKey(code: string, isShifted = false): CommandDefaults 
   const plain = { code, modifiers: ['primary', 'alt'] } as const
   const shifted = { code, modifiers: ['primary', 'alt', 'shift'] } as const
   const binding = isShifted ? shifted : plain
-  return {
-    'desktop:macos': binding, 'desktop:windows': binding, 'desktop:linux': binding, 'web:macos': binding, 'web:windows': binding,
-  }
+  return { 'desktop:macos': binding, 'desktop:windows': binding, 'web:macos': binding, 'web:windows': binding }
 }
 
 /**

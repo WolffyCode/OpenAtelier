@@ -107,9 +107,9 @@ export function FilesTab({
   const [notice, setNotice] = useState<string>()
   const root = useRef<HTMLElement>(null)
 
-  const openFile = useCallback((path: string, how: FileOpening = 'open'): void => {
+  const openFiles = useCallback((paths: readonly string[], how: FileOpening = 'open'): void => {
     const button = document.activeElement
-    tabs.open(tabId, [path], how).then(() => {
+    tabs.open(tabId, paths, how).then(() => {
       // The canvas took the keyboard to the file; the tree takes it back.
       if (how === 'keep' && button instanceof HTMLElement && button.isConnected) button.focus({ preventScroll: true })
     }).catch(reportFailedOpening)
@@ -175,7 +175,7 @@ export function FilesTab({
       {renderFactorySlot('files.browser', {
         id: tabId, signal: lifetime.signal, directory: shown, current, header, order, isCompact: view.isCompact, leftOut: LEFT_OUT,
         startAt: { expanded: state.expanded ?? [], scrollTop: state.scrollTop ?? 0 }, onPlace, menuTarget,
-        onOpen: editor === undefined ? undefined : openFile,
+        onOpen: editor === undefined ? undefined : openFiles,
       }, { fallback: <>{header()}<p className={css.hint} role="alert">{t('unavailable')}</p></> })}
     </div>
   )

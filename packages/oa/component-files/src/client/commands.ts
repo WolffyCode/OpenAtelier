@@ -18,6 +18,12 @@ export const FILES_COMMANDS = {
   chooseFolder: brandString<ShortcutCommandId>('openatelier.files.chooseFolder'),
 }
 
+/** ⌥⌘R; the web's ⌥⌘R reads a tab again, so ⇧ is added there. */
+const { 'web:macos': revealOnWeb } = altPrimaryKey('KeyR', true)
+const REVEAL_KEYS: ShortcutCommand['defaults'] = {
+  ...altPrimaryKey('KeyR'), ...revealOnWeb === undefined ? {} : { 'web:macos': revealOnWeb, 'web:windows': revealOnWeb },
+}
+
 /** What the commands ask of the application. */
 export interface CommandPorts {
   /** The rows of the menu that stands for what is selected in the focused tree; undefined while no tree is focused. */
@@ -61,7 +67,7 @@ export function filesCommands(ports: CommandPorts): readonly ShortcutCommand[] {
   return [
     rowCommand(FILES_COMMANDS.copyPath, () => t('menu.copyPath'), ['copy path'], altPrimaryKey('KeyC'), ports),
     rowCommand(FILES_COMMANDS.copyRelativePath, () => t('menu.copyRelativePath'), ['copy relative path'], altPrimaryKey('KeyC', true), ports),
-    rowCommand(FILES_COMMANDS.reveal, () => t('menu.reveal'), ['reveal in finder'], altPrimaryKey('KeyR'), ports),
+    rowCommand(FILES_COMMANDS.reveal, () => t('menu.reveal'), ['reveal in finder'], REVEAL_KEYS, ports),
     rowCommand(FILES_COMMANDS.chooseFolder, () => t('menu.change'), ['choose folder'], primaryKey('KeyO'), ports),
   ]
 }

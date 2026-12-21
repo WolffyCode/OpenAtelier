@@ -212,7 +212,7 @@ it('opens files through ctx.editor and marks the file in front, only while somet
     await Promise.resolve()
   })
   await vi.waitFor(() => { expect(browsers.at(-1)?.onOpen).toBeDefined() })
-  browsers.at(-1)?.onOpen?.('/work/readme.md')
+  browsers.at(-1)?.onOpen?.(['/work/readme.md'])
   expect(editor.open).toHaveBeenCalledExactlyOnceWith({ path: '/work/readme.md' })
   act(() => {
     editor.current.set({ tabId: brandString<ComponentId>('file'), path: '/work/readme.md', title: 'readme.md', type: 'markdown', status: 'ready' })
@@ -231,10 +231,10 @@ it('leaves a trace of a file that did not open', async () => {
   await act(async () => { ctx.provide('editor', editor.service); await Promise.resolve() })
   await vi.waitFor(() => { expect(browsers.at(-1)?.onOpen).toBeDefined() })
   editor.open.mockResolvedValueOnce({ status: 'rejected', reason: 'no-card' })
-  browsers.at(-1)?.onOpen?.('/work/a')
+  browsers.at(-1)?.onOpen?.(['/work/a'])
   await vi.waitFor(() => { expect(warned).toHaveBeenCalledOnce() })
   editor.open.mockRejectedValueOnce(new Error('away'))
-  browsers.at(-1)?.onOpen?.('/work/a')
+  browsers.at(-1)?.onOpen?.(['/work/a'])
   await vi.waitFor(() => { expect(failed).toHaveBeenCalledOnce() })
 })
 
@@ -377,7 +377,7 @@ it('gives the keyboard back to the tree after a file was opened with Space', asy
     await Promise.resolve()
     return { status: 'opened', tabId: brandString<ComponentId>('file'), cardId: brandString<CardId>('card') }
   })
-  drawn.browsers.at(-1)?.onOpen?.('/work/a', 'keep')
+  drawn.browsers.at(-1)?.onOpen?.(['/work/a'], 'keep')
   await vi.waitFor(() => { expect(document.activeElement).toBe(drawn.search()) })
 })
 

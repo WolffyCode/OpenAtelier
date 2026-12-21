@@ -18,7 +18,7 @@ import { ANSWER_TIMEOUT, cardOf, openFilesWindow, rowOf } from '../../component-
 
 /** Where the numbers go; without it the suite is skipped. */
 const REPORT = process.env.OA_FILES_SPEED
-const TIMEOUT = 600_000
+const TIMEOUT = 150_000
 const ROUNDS = 5
 const SCROLL_FRAMES = 180
 const SCROLL_STEP = 420
