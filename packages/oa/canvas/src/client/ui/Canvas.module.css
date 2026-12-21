@@ -1134,14 +1134,6 @@
   }
   .tabs[data-float] .tab[aria-selected='false'] > .title,
   .tabs[data-float] .tab[aria-selected='false'] > .tabClose { display: block; visibility: hidden; }
-  .tabs[data-float] .tab[aria-selected='false'] > .tabMark {
-    position: static;
-    width: 10px;
-    height: 10px;
-    background: none;
-    box-shadow: none;
-  }
-  .tabs[data-float] .tab[aria-selected='false'] > .tabMark + .tabClose { display: none; }
   @media (hover: hover) {
     .card:is(:hover, :focus-within, [data-focused]) .tabs[data-float] + [data-oa-add-tab],
     .head[data-menu-open] .tabs[data-float] + [data-oa-add-tab] {
@@ -1712,10 +1704,6 @@
 }
 
 /* A tab's mark sits where its × is, the × coming back while the pointer is on the tab (S7 四). */
-.tab:has(> .tabMark) {
-  position: relative;
-}
-
 .tabMark {
   flex: none;
   width: 14px;
@@ -1757,12 +1745,16 @@
 }
 
 /* A tab shown as its icon alone carries its mark as a dot at the icon's corner, and so does a summary face, whose name
-   keeps its room (SummaryFace.tsx); running is a dot too. */
-.tab[data-icon-only] > .tabMark,
+   keeps its room (SummaryFace.tsx); running is a dot too. It lies on the icon itself, wherever in its tab that stands,
+   and stays under the pointer. */
+.icon:has(> .tabMark) {
+  position: relative;
+}
+
 .tabMark[data-oa-at-icon] {
   position: absolute;
-  top: 3px;
-  right: 2px;
+  top: -3px;
+  right: -4px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -1771,24 +1763,10 @@
   box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
 }
 
-/* From the icon itself rather than its tab: as far out, for an icon of 14, and clear of the name 6 after it. */
-.tabMark[data-oa-at-icon] {
-  top: -3px;
-  right: -4px;
-}
-
-.tab[data-icon-only] > .tabMark > .statusRing,
-.tab[data-icon-only] > .tabMark > .statusDot,
 .tabMark[data-oa-at-icon] > .statusRing,
 .tabMark[data-oa-at-icon] > .statusDot {
   display: none;
 }
-
-  /* An icon tab has no ×, so its dot stays under the pointer. */
-  @media (hover: hover) {
-    .tab[data-icon-only]:hover > .tabMark { display: block; }
-    .tab[data-icon-only]:hover > .tabMark + .tabClose { display: none; }
-  }
 
 /* 「⌄ n」's dot: the most urgent state of the tabs out of sight. */
 .tabsMore:has(> .hiddenTabsMark) {
