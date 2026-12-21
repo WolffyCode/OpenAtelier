@@ -1,4 +1,4 @@
-/** The deployment's agents on the real Host, with the released private daemon and a stand-in for the `claude` command. */
+/** The deployment's agents on the real Host, with the released private daemon and stand-ins for the `claude` and `codex` commands. */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
@@ -30,6 +30,7 @@ test('the Host lists its configured agents, and starts the private daemon for th
 case "$1" in --version) echo "2.1.353 (Claude Code)"; exit 0;; auth) echo '{"loggedIn": false}'; exit 0;; esac
 exit 1
 `, { mode: 0o700 })
+  writeFileSync(join(bin, 'codex'), `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, 'support/codex-stand-in.mjs')}" "$@"\n`, { mode: 0o700 })
   sandbox.env.PATH = [bin, sandbox.env.PATH].join(delimiter)
   const output = join(sandbox.home, 'agents.jsonl')
   const probe = join(sandbox.home, 'probe.yml')
@@ -44,7 +45,7 @@ exit 1
     assert.deepEqual(agents.map(({ id, label, availability, login, embedded }) => [id, label, availability, login, embedded]), [
       ['builtin:deepseek', 'DeepSeek', 'ready', 'not-applicable', true],
       ['claude-code', 'Claude', 'ready', 'required', undefined],
-      ['codex', 'Codex', 'not-connected', 'unknown', undefined],
+      ['codex', 'Codex', 'ready', 'unknown', undefined],
     ])
     assert.ok(sandbox.env.OA_DATA_ROOT)
     pid = (JSON.parse(readFileSync(join(sandbox.env.OA_DATA_ROOT, 'paseo/paseo.pid'), 'utf8')) as { pid: number }).pid

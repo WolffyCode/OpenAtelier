@@ -1,6 +1,7 @@
 /** What only a request says about a call: the daemon's history keeps neither where a search looks nor who refused it. */
 import type { PaseoAgent, PermissionRequest, SearchScope } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
+import { marked } from './marks.ts'
 
 /** Agent metadata that keeps the note of one call across restarts. */
 const notePrefix = 'oa.call.'
@@ -50,11 +51,12 @@ export class CallNotes {
 
   /** @param client Connected daemon.
    * @param agentId Agent the call belongs to.
+   * @param metadata The agent's metadata now.
    * @param callId A call noted before.
    * @returns The daemon's call that keeps the note across restarts, already sent.
    */
-  keep(client: Client, agentId: string, callId: string): Promise<unknown> {
-    return client.setAgentMetadata(agentId, { [notePrefix + callId]: this.of(agentId, null).get(callId) ?? {} })
+  keep(client: Client, agentId: string, metadata: AgentSnapshot['metadata'], callId: string): Promise<unknown> {
+    return client.setAgentMetadata(agentId, marked(metadata, notePrefix, callId, this.of(agentId, null).get(callId) ?? {}))
   }
 
   /** @param agentId Agent asked about.

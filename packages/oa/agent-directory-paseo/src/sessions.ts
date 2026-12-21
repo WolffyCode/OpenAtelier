@@ -9,6 +9,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAccount } from './account.ts'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
@@ -17,6 +18,7 @@ import { delivered, ProviderFailure, translate } from './failure.ts'
 import { carriedText, importedAs } from './history.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
 import { launchMetadata, type PaseoLaunches } from './launches.ts'
+import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
@@ -28,11 +30,12 @@ const carriedKey = 'oa.carried'
 /** Agent metadata that marks each turn the user stopped, which the daemon's history does not tell from a finished one. */
 const stoppedTurnPrefix = 'oa.stoppedTurn.'
 
-/** @param turnId Turn the user stopped.
- * @returns The agent metadata that remembers it.
+/** @param metadata The agent's metadata now.
+ * @param turnId Turn the user stopped.
+ * @returns The change of it that remembers the turn.
  */
-export function stoppedTurn(turnId: string): Record<string, true> {
-  return { [stoppedTurnPrefix + turnId]: true }
+export function stoppedTurn(metadata: AgentSnapshot['metadata'], turnId: string): Record<string, JsonValue> {
+  return marked(metadata, stoppedTurnPrefix, turnId, true)
 }
 
 /** @param agent Daemon agent.

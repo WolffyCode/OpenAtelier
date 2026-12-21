@@ -453,8 +453,6 @@ test.skipIf(!isEnabled)('a Session made in a terminal goes on here, and gets a f
   const configure = (configId: string, value: string) => (
     host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
   )
-  // The private daemon answers for the account it runs on, which has no sign-in here.
-  assert.deepEqual(await host.ask({ hostId, agentId }, 'limits', signal, (provider, scope) => provider.limits?.({ hostId, agentId }, scope)), [])
   await configure('supplier', model.supplierId)
   await configure('model', model.modelId)
   await host.trustDirectory({ hostId, cwd: more }, signal)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/runtime.ts'
@@ -84,6 +84,24 @@ test('unowned directory, journal changes and policy drift prevent adoption', asy
   assert.throws(() => new PaseoRuntime({ ...config, installationId: ' ' }), /identity/)
   chmodSync(join(env.OA_DATA_ROOT, 'oa'), 0o755)
   assert.throws(() => new PaseoRuntime(config), /ownership directory/)
+})
+
+test('a daemon is not used once its copy of the plugin is another one, nor started where the copies are not in a directory', async (context) => {
+  const { env, config, runtime, starts } = fixture(context)
+  await runtime.acquire(signal)
+  const plugin = join(env.PASEO_HOME, 'oa-plugins/openatelier-suppliers/index.server.ts')
+  const shipped = readFileSync(plugin)
+  writeFileSync(plugin, 'send(keys)')
+  await assert.rejects(new PaseoRuntime(config).acquire(signal), /plugin changed/)
+  writeFileSync(plugin, shipped)
+  await new PaseoRuntime(config).acquire(signal)
+  assert.equal(starts.length, 1)
+  await runtime.stop('quit', performance.now() + 5_000, signal)
+  const elsewhere = join(env.PASEO_HOME, 'elsewhere')
+  renameSync(join(env.PASEO_HOME, 'oa-plugins'), elsewhere)
+  symlinkSync(elsewhere, join(env.PASEO_HOME, 'oa-plugins'))
+  await assert.rejects(new PaseoRuntime(config).acquire(signal), /plugin directory/)
+  assert.equal(starts.length, 1)
 })
 
 test('foreign home contents are preserved before any lock acquisition', async (context) => {
