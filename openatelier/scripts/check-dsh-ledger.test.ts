@@ -1,7 +1,7 @@
 /** Exercise the ledger using isolated Git objects and a temporary index. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -45,6 +45,23 @@ test('checks both cumulative changes and transient commits after the snapshot me
   put(ledger, text)
   const good = commit('feat: identity 0307-P1')
   verify()
+  // What passed is kept and not checked again; a commit that fails is not kept, so it fails every time.
+  const kept = () => {
+    const records = readdirSync(join(folder, '.git/openatelier-ledger'))
+    assert.equal(records.length, 1)
+    return readFileSync(join(folder, '.git/openatelier-ledger', String(records[0])), 'utf8')
+  }
+  const passed = kept()
+  assert.ok(passed.includes(`commit ${good}\n`))
+  verify()
+  assert.equal(kept(), passed)
+  put('packages/client/unlisted.ts', 'export {}')
+  commit('feat: an upstream edit without its row')
+  assert.throws(verify, /expected dsh: for/u)
+  assert.throws(verify, /expected dsh: for/u)
+  assert.equal(kept(), passed)
+  run('update-ref', 'HEAD', good)
+  run('update-index', '--force-remove', 'packages/client/unlisted.ts')
   // A union merge can keep one row twice; the second copy is named with its line.
   const lockRow = '| 0307-P1 | `pnpm-lock.yaml` | identity |\n'
   put(ledger, text + lockRow)
