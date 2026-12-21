@@ -26,10 +26,19 @@ kind: "package-reference"
 
 别的插件通过服务使用浏览器。用 `inject: ['browser']` 声明，并从契约取类型：
 
-```ts
+```ts client
+import type { Context } from '@deepseek-ai/cordis'
+import type { CardId } from '@openatelier/canvas/client/contract'
 import type {} from '@openatelier/component-browser/client/contract'
 
-ctx.browser.open({ url: 'https://example.com', near: cardId })
+export const inject = ['browser']
+
+/** Open a browser tab beside a card, or answer why nothing opened. */
+export async function openBeside(ctx: Context, near: CardId, url: string): Promise<string> {
+  const opened = await ctx.browser.open({ url, near })
+  if (opened.status === 'opened') return opened.tabId
+  return opened.reason.kind
+}
 ```
 
 | 方法 | 做什么 |

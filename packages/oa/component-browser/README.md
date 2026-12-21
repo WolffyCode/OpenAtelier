@@ -25,10 +25,19 @@ Choose **Browser** in a new card or tab for a blank browser, then type an addres
 
 Another plugin uses the browser through its service. Declare it with `inject: ['browser']` and take the types from the contract:
 
-```ts
+```ts client
+import type { Context } from '@deepseek-ai/cordis'
+import type { CardId } from '@openatelier/canvas/client/contract'
 import type {} from '@openatelier/component-browser/client/contract'
 
-ctx.browser.open({ url: 'https://example.com', near: cardId })
+export const inject = ['browser']
+
+/** Open a browser tab beside a card, or answer why nothing opened. */
+export async function openBeside(ctx: Context, near: CardId, url: string): Promise<string> {
+  const opened = await ctx.browser.open({ url, near })
+  if (opened.status === 'opened') return opened.tabId
+  return opened.reason.kind
+}
 ```
 
 | Method | What it does |
