@@ -1220,6 +1220,13 @@
 | 0311-D83 | `packages/client/ui-user-questions/README.md` | 说明 ctx.questionRequests |
 | 0311-D83 | `packages/client/ui-user-questions/README.zh.md` | 说明 ctx.questionRequests |
 | 0311-D83 | `packages/client/ui-user-questions/README.i18n.yaml` | 同步提问请求说明的翻译记录 |
+| 0311-D84 | `packages/api/remote-access/src/client/state.ts` | Host 不持有的资源由归属方回答能做什么 |
+| 0311-D84 | `packages/api/remote-access/src/client/mount.ts` | 提供 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/tests/client-access.client.spec.ts` | 核对归属方的回答、更新和撤掉 |
+| 0311-D84 | `packages/api/remote-access/README.md` | 说明 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/README.zh.md` | 说明 ctx.remoteAccess.grant |
+| 0311-D84 | `packages/api/remote-access/README.i18n.yaml` | 同步访问回答说明的翻译记录 |
+| 0311-D84 | `packages/test-support/client-runtime/src/access.ts` | 测试用的访问服务补上 grant |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

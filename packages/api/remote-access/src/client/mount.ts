@@ -18,7 +18,7 @@ import type { HostObservable, RootStandardSourceContribution } from '@deepseek-a
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { TypertRemoteContribution, TypertRemoteMap, TypertResourceKind } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteAccessFrame } from '../types.ts'
-import { ClientAccessState, type Baseline } from './state.ts'
+import { ClientAccessState, type Baseline, type KindGrants } from './state.ts'
 import { whenAllowed, type AccessEffect } from './when-allowed.ts'
 
 export type { AccessEffect } from './when-allowed.ts'
@@ -64,6 +64,15 @@ export interface ClientRemoteAccess {
    * @returns idempotent disposer for the observation and any installed effects.
    */
   whenResourceAccess(kind: TypertResourceKind, id: string, action: RemoteEndpoint, callback: () => AccessEffect): () => void
+  /**
+   * Answer for resources of a declared kind that the Host does not hold, such as a Session another service runs.
+   * An action missing from a listed resource is refused to every Peer, the owner included. The answers go with the
+   * caller's plugin.
+   * @param kind - resource kind declared in `TypertResourceMap`.
+   * @param grants - every such resource with the endpoint actions it takes.
+   * @returns idempotent disposer.
+   */
+  grant(kind: TypertResourceKind, grants: HostObservable<ReadonlyMap<string, ReadonlySet<string>>>): () => void
 }
 
 declare module '@deepseek-ai/cordis' {
@@ -104,6 +113,11 @@ class ClientRemoteAccessService extends Service implements ClientRemoteAccess {
   whenResourceAccess(kind: TypertResourceKind, id: string, action: RemoteEndpoint, callback: () => AccessEffect): () => void {
     return whenAllowed(this.ctx, this.state.resource(kind, id, action), callback,
       `remoteAccess.whenResourceAccess(${JSON.stringify(kind)}, ${JSON.stringify(id)}, ${JSON.stringify(action)})`)
+  }
+
+  grant(kind: TypertResourceKind, grants: HostObservable<KindGrants>): () => void {
+    const dispose = this.ctx.effect(() => this.state.grant(kind, grants), `remoteAccess.grant(${JSON.stringify(kind)})`)
+    return () => { void dispose() }
   }
 }
 
