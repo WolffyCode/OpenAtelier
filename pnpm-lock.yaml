@@ -2505,6 +2505,9 @@ importers:
       '@deepseek-ai/dsh-util-ripgrep':
         specifier: workspace:*
         version: link:../../util/ripgrep
+      '@deepseek-ai/dsh-util-text-search':
+        specifier: workspace:*
+        version: link:../../util/text-search
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -8141,6 +8144,9 @@ importers:
       '@deepseek-ai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
+      '@deepseek-ai/dsh-util-text-search':
+        specifier: workspace:*
+        version: link:../../util/text-search
       '@deepseek-ai/dsh-util-workspace-path':
         specifier: workspace:*
         version: link:../../util/workspace-path
@@ -20202,9 +20208,15 @@ importers:
       '@deepseek-ai/dsh-atomic-write':
         specifier: workspace:*
         version: link:../../util/atomic-write
+      '@deepseek-ai/dsh-subprocess':
+        specifier: workspace:*
+        version: link:../../subprocess/subprocess
       '@deepseek-ai/dsh-typert-protocol':
         specifier: workspace:*
         version: link:../../typert/protocol
+      '@deepseek-ai/dsh-workspace-changes':
+        specifier: workspace:*
+        version: link:../../deliverables/workspace-changes
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
@@ -20239,6 +20251,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-renderer':
         specifier: workspace:*
         version: link:../../client/ui-renderer
+      '@deepseek-ai/dsh-client-ui-settings':
+        specifier: workspace:*
+        version: link:../../client/ui-settings
       '@deepseek-ai/dsh-client-ui-sidebar-files':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-files
@@ -20260,6 +20275,9 @@ importers:
       '@openatelier/search':
         specifier: workspace:~
         version: link:../search
+      '@openatelier/settings':
+        specifier: workspace:~
+        version: link:../settings
       '@openatelier/shell':
         specifier: workspace:~
         version: link:../shell
@@ -20579,9 +20597,6 @@ importers:
       '@testing-library/react':
         specifier: ^16.3.3
         version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      pinyin-pro:
-        specifier: 3.29.5
-        version: 3.29.5
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -25689,6 +25704,9 @@ importers:
       fuzzysort:
         specifier: 4.0.2
         version: 4.0.2
+      pinyin-pro:
+        specifier: 3.29.5
+        version: 3.29.5
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~

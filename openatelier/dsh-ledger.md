@@ -2312,6 +2312,9 @@
 | 0321-D1225 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 写文件服务的新接口 |
 | 0321-D1225 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的新接口 |
 | 0321-D1228 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的接口变了 |
+| 0321-D1232 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 文件的 Git 状态、简介和查找的新类型进目录，生成的 |
+| 0321-D1232 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 文件的 Git 状态、简介和查找的新类型进目录，生成的 |
+| 0321-D1232 | `pnpm-lock.yaml` | 拼音库挪到共用的文本搜索包，生成的 |
 
 ## 迁走
 
