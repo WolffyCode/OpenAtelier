@@ -33,7 +33,8 @@ import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetB
  */
 export const desktopPlugins = [
   'ui-brand', 'hosts', 'shell', 'canvas', 'settings', 'component-browser', 'component-chat',
-  'component-chat-tree', 'component-editor', 'component-files', 'component-terminal', 'chat-content-embedded',
+  'component-chat-tree', 'component-editor', 'component-files', 'component-terminal', 'chat-agent-sessions',
+  'chat-content-embedded',
   'dsh-open-bridge', 'search', 'notices',
   'agent-contracts', 'identity', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'paseo-runtime',
 ]

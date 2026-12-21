@@ -195,6 +195,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/ui-brand': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/canvas': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/chat-composer-model': { kind: 'indirect', reason: 'The composer selects a Session model and effort through the model directory.' },
+  'packages/oa/chat-agent-sessions': { kind: 'none', reason: 'The package passes the user input to the agent directory as it is and draws what comes back.' },
   'packages/oa/chat-content-embedded': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/component-browser': { kind: 'none', reason: 'Browser-only navigation surface; visited content never enters a model request.' },
   'packages/oa/component-chat': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },

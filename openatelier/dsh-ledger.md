@@ -1230,6 +1230,11 @@
 | 0311-D85 | `packages/client/ui-approval/src/client/index.ts` | 撤回批准卡时用内置错误的理由 |
 | 0311-D85 | `packages/api/session-controller/src/client/sessions/sources.ts` | 补上取全部来源行的说明 |
 | 0311-D85 | `scripts/gen-cordis-catalog.ts` | 登记四个客户端服务的文档归属 |
+| 0311-D86 | `scripts/verify-package-readme-model-experience.ts` | 登记本地 CLI 对话包的模型体验 |
+| 0311-D86 | `tsconfig.base.json` | 登记本地 CLI 对话包的源码入口 |
+| 0311-D86 | `tsconfig.client.json` | 把本地 CLI 对话包纳入客户端编译 |
+| 0311-D86 | `apps/desktop/scripts/prepare-package-set.ts` | 本地 CLI 对话包随桌面打包 |
+| 0311-D86 | `apps/desktop-host/package.json` | 桌面宿主依赖本地 CLI 对话包 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -1885,6 +1890,10 @@
 | 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
 | 0321-D1149 | `pnpm-lock.yaml` | 终端控制器、文件服务正式依赖会话包 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
+| 0311-D86 | `pnpm-lock.yaml` | 本地 CLI 对话包和引用它的四个包的依赖锁 |
+| 0311-D86 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
+| 0311-D86 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
+| 0311-D86 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：本地 CLI 对话包 |
 
 ## 迁走
 

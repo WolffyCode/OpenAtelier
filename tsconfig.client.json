@@ -150,6 +150,7 @@
     { "path": "./packages/oa/component-files" },
     { "path": "./packages/oa/component-terminal" },
     { "path": "./packages/oa/chat-content-embedded/tsconfig.client.json" },
+    { "path": "./packages/oa/chat-agent-sessions" },
     { "path": "./packages/oa/dsh-open-bridge" },
     { "path": "./packages/client/ui-approval" },
     { "path": "./packages/client/ui-chat/tsconfig.client.json" },
