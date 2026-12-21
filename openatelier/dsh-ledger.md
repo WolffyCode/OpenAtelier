@@ -1186,6 +1186,7 @@
 | 0309-C1 | `apps/desktop/tests/pack-local-packages.spec.ts` | 本地构建记录夹具包含产品版本 |
 | 0309-C1 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 对照验证产品号、测试构建号和内核运行时版本 |
 | 0311-D26 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 打包钩子的用例避开放 esbuild 这一步 |
+| 0311-D26 | `apps/desktop/tests/windows-asar-unpack.spec.ts` | 打包钩子的用例避开放 esbuild 这一步 |
 | 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
 | 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
 | 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
