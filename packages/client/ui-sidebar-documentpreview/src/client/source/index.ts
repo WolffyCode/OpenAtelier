@@ -25,12 +25,13 @@ const SHADOW_PRIORITY = -1
  * its find shortcut. The Code renderer's metadata, viewer-menu entry, and default body stay unchanged.
  * @param ctx - owning plugin context.
  * @param newFilePreview - this package's synced `newFilePreview` field; the switch writes it through the settings form.
+ * @param hasSettingsRow - whether the General settings offer the switch.
  */
-export function apply(ctx: Context, newFilePreview: SyncedConfigRef<boolean | undefined>): void {
+export function apply(ctx: Context, newFilePreview: SyncedConfigRef<boolean | undefined>, hasSettingsRow: boolean): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }))
   const t = ctx.locale.bind(NS)
   const form = ctx.configForms.get<NewFilePreviewSettings>(SETTINGS_ENTRY)
-  ctx.effect(() => ctx.configForms.whileServed([SETTINGS_ENTRY], () => ctx.slots.inject('settings.general.group.display.item', () =>
+  if (hasSettingsRow) ctx.effect(() => ctx.configForms.whileServed([SETTINGS_ENTRY], () => ctx.slots.inject('settings.general.group.display.item', () =>
     ctx.slots.register({
       name: 'settings.general.group.display.item', id: 'new-file-preview', order: 35, locale: NS,
       inject: (): SettingsRowInjected => ({

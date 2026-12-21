@@ -28,6 +28,14 @@
       "types": "./lib/types/client/observable.d.ts",
       "default": "./lib/types/client/observable.js"
     },
+    "./client/tab-sessions": {
+      "types": "./lib/types/client/tab-sessions.d.ts",
+      "default": "./lib/types/client/tab-sessions.js"
+    },
+    "./client/use-observed": {
+      "types": "./lib/types/client/ui/use-observed.d.ts",
+      "default": "./lib/types/client/ui/use-observed.js"
+    },
     "./client/canvases-contract": {
       "types": "./lib/types/canvases-contract.d.ts",
       "default": "./lib/types/canvases-contract.js"

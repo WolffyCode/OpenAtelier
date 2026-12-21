@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Árvore de arquivos",
+    "description": "Navegue por qualquer pasta local em uma aba do canvas, com o serviço ctx.files."
+  }
+}

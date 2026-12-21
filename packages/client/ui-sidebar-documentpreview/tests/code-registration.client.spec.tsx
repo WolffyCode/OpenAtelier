@@ -29,7 +29,7 @@ async function boot() {
   const previews = new DocumentPreviewRegistry()
   rt.ctx.provide('documentPreviews', previews)
   const declare = () => rt.declare({
-    [SLOT]: { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
+    [SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
   })
   return { rt, locale, previews, declare }
 }

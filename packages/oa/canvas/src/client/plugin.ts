@@ -105,6 +105,7 @@ function serviceOf(model: CanvasModel): CanvasService {
     createCard: options => model.createCard(options),
     addComponent: (cardId, component, options) => model.addComponent(cardId, component, options),
     reveal: (target, options) => model.reveal(target, options),
+    setState: (componentId, next) => model.setState(componentId, next),
     close: target => model.close(target),
     cards: model.cards,
     components: model.components,

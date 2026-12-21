@@ -31,4 +31,9 @@ export interface DocumentPreviewConfig {
   excel: Volatile<ExcelLimits>
   /** Show code in the read-only CodeMirror editor instead of the default code body; the browser observes changes without reloading. */
   newFilePreview: Volatile<boolean>
+  /**
+   * Draw documents in the right Sidebar: its file and compaction-summary tab types, and the General settings switch.
+   * A deployment that draws `document.preview` on a surface of its own turns it off. Read once at activation.
+   */
+  sidebar: Volatile<boolean>
 }

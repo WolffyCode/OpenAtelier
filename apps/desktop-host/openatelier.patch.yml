@@ -45,10 +45,13 @@
   disabled: true
 - id: ui-jobs
   disabled: true
+# 目录树和文件画在画布页签里：只要它们的树和预览，不要右侧栏那半（页签类型、⌘P、通用设置里的开关）。
 - id: ui-sidebar-files
-  disabled: true
+  config:
+    sidebar: false
 - id: ui-sidebar-documentpreview
-  disabled: true
+  config:
+    sidebar: false
 - id: ui-sidebar-terminal
   disabled: true
 - id: ui-sidebar-browser
@@ -87,6 +90,8 @@
       - '@openatelier/component-browser'
       - '@openatelier/component-chat'
       - '@openatelier/component-chat-tree'
+      - '@openatelier/component-editor'
+      - '@openatelier/component-files'
       - '@openatelier/component-terminal'
       - '@openatelier/chat-content-embedded'
       - '@openatelier/dsh-open-bridge'
@@ -107,6 +112,10 @@
       name: '@openatelier/component-chat'
     - id: oa-component-chat-tree
       name: '@openatelier/component-chat-tree'
+    - id: oa-component-editor
+      name: '@openatelier/component-editor'
+    - id: oa-component-files
+      name: '@openatelier/component-files'
     - id: oa-component-terminal
       name: '@openatelier/component-terminal'
     - id: oa-chat-content-embedded

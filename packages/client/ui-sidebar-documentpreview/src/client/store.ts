@@ -115,9 +115,8 @@ type TextActions = {
 /**
  * Declare the preview's store.
  *
- * Constructed once in apply and shared by the body and the tools registrations,
- * which the slot runtime allows because both are session-scoped.
- * @returns the store handle to declare on both registrations.
+ * Constructed once in apply for the preview Factory, whose occurrences share it.
+ * @returns the store handle to declare on the Factory.
  */
 export function createTextStore(): EngineStoreHandle<TextState, TextActions> {
   return defineStore({
@@ -264,5 +263,5 @@ export function createTextStore(): EngineStoreHandle<TextState, TextActions> {
   })
 }
 
-/** The store handle type both registrations declare. */
+/** The store handle type the Factory declares. */
 export type TextStore = ReturnType<typeof createTextStore>

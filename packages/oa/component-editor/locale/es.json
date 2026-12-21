@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Archivo",
+    "description": "Muestra archivos de este equipo en pestañas del lienzo y proporciona el servicio ctx.editor."
+  }
+}

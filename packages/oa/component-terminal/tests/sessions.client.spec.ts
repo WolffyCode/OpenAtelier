@@ -1,6 +1,6 @@
 /** The terminal registry: snapshots read off the Host's model, and starting, finding, ending and holding terminals. */
 import { describe, expect, it, vi } from 'vitest'
-import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import { TerminalSessions } from '../src/client/sessions.ts'
 import { FakeTerminalModels, infoOf, runningState, type FakeView } from './support/fakes.client.ts'

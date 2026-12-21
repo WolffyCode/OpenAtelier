@@ -61,7 +61,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** Document body selected by a registered implementation id. */
     'sidebar.right.tab.document': {
       kind: 'keyed'
-      scope: 'session'
+      scope: 'root'
       owner: DocumentBodyOwner
       hookContext: UseSidebarRightTabInfo
       inject: {
@@ -76,7 +76,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'sidebar.right.tab.document.actions': {
       kind: 'list'
-      scope: 'session'
+      scope: 'root'
       owner: {
         /** Absolute path in the file's execution environment; native actions must verify a Host mapping. */
         readonly absolutePath: string
@@ -88,7 +88,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'sidebar.right.tab.document.unpreviewable': {
       kind: 'list'
-      scope: 'session'
+      scope: 'root'
       owner: {
         /** Absolute path in the file's execution environment; native actions must verify a Host mapping. */
         readonly absolutePath: string
@@ -97,7 +97,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** Renderer-specific controls before the document toolbar's reload button. */
     'sidebar.right.tab.document.action': {
       kind: 'keyed'
-      scope: 'session'
+      scope: 'root'
       owner: { readonly content: DocumentContent }
       hookContext: UseSidebarRightTabInfo
       inject: { hooks: { tabInfo: SlotHookFactory<'sidebar.right.tab.document', UseSidebarRightTabInfo> } }

@@ -61,23 +61,19 @@ describe('Markdown implementation registration', () => {
     const useTabInfo = vi.fn<UseSidebarRightTabInfo>(() => { throw new Error('Markdown rendering does not need tab actions') })
     await runtime.root.declare({
       'sidebar.right.tab.document': {
-        kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } },
+        kind: 'keyed', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } },
       },
-    }, ({ renderSlot, SessionProvider }) => (
-      <SessionProvider session={reference}>
-        {renderSlot('sidebar.right.tab.document', {
-          resourceAddress: 'dsh-resource://file/session/markdown-registration/notes.md',
-          content: { kind: 'text', text: '# Notes\n\n```ts\nconst value = 1\n```\n\n![diagram](images/a.png)', pages: [], eof: true },
-          wrap: false,
-          scrollportRef: vi.fn(),
-          addResource: vi.fn(), setResources: vi.fn(),
-        }, {
-          entryKey: MARKDOWN_BODY_ID,
-          hookContext: useTabInfo,
-          fallback: <span data-missing-markdown />,
-        })}
-      </SessionProvider>
-    ))
+    }, ({ renderSlot }) => renderSlot('sidebar.right.tab.document', {
+      resourceAddress: 'dsh-resource://file/session/markdown-registration/notes.md',
+      content: { kind: 'text', text: '# Notes\n\n```ts\nconst value = 1\n```\n\n![diagram](images/a.png)', pages: [], eof: true },
+      wrap: false,
+      scrollportRef: vi.fn(),
+      addResource: vi.fn(), setResources: vi.fn(),
+    }, {
+      entryKey: MARKDOWN_BODY_ID,
+      hookContext: useTabInfo,
+      fallback: <span data-missing-markdown />,
+    }))
     const view = runtime.renderRoot()
     expect(view.getByRole('heading', { name: 'Notes' })).toBeDefined()
     expect(view.getByRole('button', { name: 'Copy' })).toBeDefined()

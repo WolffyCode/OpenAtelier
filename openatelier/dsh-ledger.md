@@ -882,17 +882,14 @@
 | 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
 | 0321-D1080 | `packages/api/terminal-controller/src/types.ts` | 终端可以不属于会话、按目录归属：加带首条命令的 DirectoryTerminalCreateRequest 和 terminal/invalid-directory 错误码 |
-| 0321-D1080 | `packages/api/terminal-controller/src/place.ts` | 目录归属的键：directory: 加目录，~ 表示用户主目录（新文件） |
 | 0321-D1080 | `packages/api/terminal-controller/src/index.ts` | 加 6 个按目录归属的 Remote（…InDirectory）：终端登记进原有的 owners、键是归属键、不挂会话卸载钩子，创建后可写首条命令；原有 attach、rename、close 转调共用的内部方法，行为不变 |
 | 0321-D1080 | `packages/api/terminal-controller/src/terminal.ts` | initialInput：建终端时写第一笔输入，不走输入控制权 |
-| 0321-D1080 | `packages/api/terminal-controller/tsconfig.host.json` | 宿主编译清单加 src/place.ts |
 | 0321-D1080 | `packages/api/terminal-controller/tests/directory.spec.ts` | 按目录归属的终端的 13 条用例（新文件） |
 | 0321-D1080 | `packages/api/terminal-controller/README.md` | 说明不属于会话、按目录归属的终端 |
 | 0321-D1080 | `packages/api/terminal-controller/README.zh.md` | 说明不属于会话、按目录归属的终端 |
 | 0321-D1080 | `packages/api/terminal-controller/README.i18n.yaml` | 同步上面说明的中英配对记录 |
 | 0321-D1081 | `packages/api/terminal-controller/src/client/index.ts` | webTerminals.start 按定好的身份新开终端并立刻起进程；按归属选 Remote（目录归属走宿主的 …InDirectory）；close 等清理做完后回答 ended 或 failed，不拒绝，原调用处不受影响 |
 | 0321-D1081 | `packages/api/terminal-controller/src/client/model.ts` | TerminalRemote 收成视图用到的十个操作（原有替身不用补新方法）；TerminalView 可带首条命令进创建请求 |
-| 0321-D1081 | `packages/api/terminal-controller/tsconfig.client.json` | 客户端编译清单加 src/place.ts |
 | 0321-D1081 | `packages/api/terminal-controller/tests/start.client.spec.ts` | start 和目录归属的 8 条用例（新文件） |
 | 0321-D1082 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 终端的 6 个新 Remote 端点记成 owner-only：分享的查看者用不了任何终端 |
 | 0321-D1085 | `tsconfig.base.json` | 终端页签组件包三个入口的源码路径映射：包入口、客户端入口、客户端契约 |
@@ -912,7 +909,112 @@
 | 0321-D1100 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记浏览器页签组件包：只做浏览器导航，访问的内容不进模型请求 |
 | 0321-D1087 | `packages/api/terminal-controller/tests/controller.spec.ts` | 会话与目录归属互不可达的用例挪到这里，复用现成的假 Agent |
 | 0321-D1087 | `packages/api/terminal-controller/tests/directory.spec.ts` | 上面那条用例移走，不再新增对 unknown 的硬转 |
+| 0321-D1140 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 归档时间查询改成 owner-only：查看者的角色里从来没有它，分类表对不上使策略一加载就抛错 |
+| 0321-D1140 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | 查看者查归档时间被拒的用例；整份用例从加载就抛错恢复成能跑 |
+| 0321-D1140 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 归档时间被拒时客户端照常列出、不报错的用例 |
+| 0321-D1141 | `packages/core/session/package.json` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/src/directory-place.ts` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/tests/directory-place.spec.ts` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/README.md` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/README.zh.md` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `packages/core/session/README.i18n.yaml` | 目录归属的键（代替会话身份）挪到会话包这一处，终端和文件共用 |
+| 0321-D1141 | `tsconfig.base.json` | 会话包目录归属入口的源码路径映射 |
+| 0321-D1141 | `packages/api/terminal-controller/src/index.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/terminal-controller/src/client/index.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/terminal-controller/tests/controller.spec.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/terminal-controller/tests/directory.spec.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/terminal-controller/tests/start.client.spec.ts` | 改用会话包里的目录归属，删掉自己那份 |
+| 0321-D1141 | `packages/api/workspace-files/src/index.ts` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/api/workspace-files/tests/directory-scope.spec.ts` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/api/workspace-files/README.md` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/api/workspace-files/README.zh.md` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/api/workspace-files/README.i18n.yaml` | 远程调用可以用目录作归属读本机文件；给别的宿主服务的 scopeOf 仍只认会话 |
+| 0321-D1141 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | 查看者拿目录归属读文件、列目录、转 Office 全被拒的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/TextPreview.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/PreviewFrame.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/SidebarPreview.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/index.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/face.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/store.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/document/contract.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/office/OfficeBody.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/office/face.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/office/index.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/pdf/index.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/image/index.ts` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/image/ImageBody.tsx` | 预览正文改成可复用的工厂 document.preview，渲染器的插槽不再绑对话，画布的文件页签能直接画；侧栏自己的导航树、右键菜单、目录移交留在侧栏那层 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/client/source/index.ts` | 加 sidebar 配置：关掉就不登记侧栏页签类型和通用设置里的开关，只留渲染器 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/index.ts` | 加 sidebar 配置：关掉就不登记侧栏页签类型和通用设置里的开关，只留渲染器 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/src/types.ts` | 加 sidebar 配置：关掉就不登记侧栏页签类型和通用设置里的开关，只留渲染器 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/README.md` | 说明 document.preview 工厂和 sidebar 配置 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/README.zh.md` | 说明 document.preview 工厂和 sidebar 配置 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/README.i18n.yaml` | 说明 document.preview 工厂和 sidebar 配置 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/code-registration.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/face.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/fixtures.client.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/html-body.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/image-registration.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/markdown-registration.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/office-registration.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/pdf-registration.client.spec.ts` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/renderer-loading.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/source-fallback.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/source-registration.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/client/ui-sidebar-documentpreview/tests/sidebar-preview.client.spec.tsx` | 跟着工厂和插槽范围改的用例 |
+| 0321-D1142 | `packages/experimental/client-ui-office-frame-forwarding/tests/multi-view.client.spec.tsx` | 跟着 Office 读取接口去掉对话参数 |
+| 0321-D1142 | `packages/client/ui-open-in-app/tests/browser-plugin.client.spec.ts` | 跟着预览的操作插槽改范围 |
+| 0321-D1143 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 归档时间用例过静态检查，断言不变 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 树拆成两层：画一棵树的 NavigatorView 不再认对话，侧栏照旧包一层；多一个工厂 files.browser，给不属于任何对话的目录画树，搜索、监听、展开和滚动都沿用原来的 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 树拆成两层：画一棵树的 NavigatorView 不再认对话，侧栏照旧包一层；多一个工厂 files.browser，给不属于任何对话的目录画树，搜索、监听、展开和滚动都沿用原来的 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/face.ts` | 树拆成两层：画一棵树的 NavigatorView 不再认对话，侧栏照旧包一层；多一个工厂 files.browser，给不属于任何对话的目录画树，搜索、监听、展开和滚动都沿用原来的 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/index.ts` | 树拆成两层：画一棵树的 NavigatorView 不再认对话，侧栏照旧包一层；多一个工厂 files.browser，给不属于任何对话的目录画树，搜索、监听、展开和滚动都沿用原来的 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/index.ts` | 加 sidebar 配置：关掉就不登记右侧栏的文件页、预览旁的导航栏和 ⌘P，只留树和 files.browser |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/types.ts` | 加 sidebar 配置：关掉就不登记右侧栏的文件页、预览旁的导航栏和 ⌘P，只留树和 files.browser |
+| 0321-D1144 | `packages/client/ui-sidebar-files/package.json` | 加 sidebar 配置：关掉就不登记右侧栏的文件页、预览旁的导航栏和 ⌘P，只留树和 files.browser |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tsconfig.json` | 加 sidebar 配置：关掉就不登记右侧栏的文件页、预览旁的导航栏和 ⌘P，只留树和 files.browser |
+| 0321-D1144 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 行高、圆角、间距、底色和图标色可以由外面的容器用 --files-row-* 定，不给就是原来的样子 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/README.md` | 说明 files.browser 工厂和 sidebar 配置 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/README.zh.md` | 说明 files.browser 工厂和 sidebar 配置 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 说明 files.browser 工厂和 sidebar 配置 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/apply.client.spec.ts` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/navigation.client.spec.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
+| 0321-D1144 | `packages/host/directory-picker-auto/src/client/index.ts` | 把 directory.browser 工厂的类型从入口带出来，别的包才能直接画它 |
+| 0321-D1145 | `apps/desktop-host/package.json` | 桌面主机依赖目录树、文件两个组件包 |
+| 0321-D1145 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单带上目录树、文件两个组件包 |
+| 0321-D1145 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上目录树、文件两个组件包 |
+| 0321-D1145 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记目录树、文件两个组件包 |
+| 0321-D1145 | `scripts/gen-cordis-catalog.ts` | 客户端服务 ctx.files、ctx.editor 写进不投影的服务表，文档归各自的包 README |
+| 0321-D1145 | `tsconfig.base.json` | 目录树、文件两个包和画布 tab-sessions、use-observed 两个入口的源码路径映射 |
+| 0321-D1145 | `tsconfig.client.json` | 目录树、文件两个包登记进客户端类型检查 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/src/client/SummaryPreview.tsx` | 压缩摘要页签只声明自己用到的入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/face.client.spec.ts` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/fixtures.client.ts` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/html-body.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/image-body.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/source-fallback.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
+| 0321-D1146 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 用例的类型跟上全局范围的插槽，去掉已经没有的对话入参 |
 | 0321-D1120 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 从主题变量推出来的颜色（`oklch(from var(…) …)`）不算写死的颜色，三个通道全是数字的除外，那样变量不起作用；卡片边框流动线的五个色标都从一个令牌推 |
+| 0321-D1147 | `packages/client/ui-sidebar-files/src/client/index.ts` | files.browser 缺存储实例属于装配错误，按规则标明 |
+| 0321-D1147 | `packages/client/ui-sidebar-files/tests/apply.client.spec.ts` | 登记项的 inject 按两种作用范围写类型，不再强转 |
+| 0321-D1147 | `packages/client/ui-sidebar-documentpreview/tests/fixtures.client.ts` | 插槽替身的嵌套三元拆成分支 |
+| 0321-D1148 | `scripts/package-dependency-policy.ts` | 会话包的 directory-place 是路径上的纯函数，归进依赖规则的安全一类 |
+| 0321-D1148 | `packages/client/ui-sidebar-files/README.md` | 概述压到 100 词以内 |
+| 0321-D1148 | `packages/client/ui-sidebar-files/README.zh.md` | 概述压到 100 词以内 |
+| 0321-D1148 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 概述压到 100 词以内 |
+| 0321-D1149 | `packages/api/terminal-controller/package.json` | 运行时要用会话包的目录归属函数，从开发依赖改成正式依赖 |
+| 0321-D1149 | `packages/api/workspace-files/package.json` | 运行时要用会话包的目录归属函数，从开发依赖改成正式依赖 |
+| 0321-D1150 | `packages/client/ui-chat/src/client/chat/compaction-preview.ts` | 压缩行能不能点改看有没有登记 compaction-summary 页签，不看文件预览服务在不在：画布启用了预览但没有摘要页签，原来点了打不开 |
+| 0321-D1150 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 压缩行跟着摘要页签登记走的用例，加一条有预览、没登记摘要页签时不可点 |
+| 0321-D1150 | `packages/client/ui-chat/README.md` | 压缩行什么时候禁用，照新的判断写 |
+| 0321-D1150 | `packages/client/ui-chat/README.zh.md` | 压缩行什么时候禁用，照新的判断写 |
+| 0321-D1150 | `packages/client/ui-chat/README.i18n.yaml` | 压缩行什么时候禁用，照新的判断写 |
+| 0321-D1151 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 页签登记替身的嵌套三元拆成分支 |
 
 ## 定制
 
@@ -1666,6 +1768,13 @@
 | 0321-D1102 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：登记浏览器页签组件包 |
 | 0321-D1102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：浏览器页签组件包的正文 BrowserTab |
 | 0321-D1102 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记浏览器页签组件包 |
+| 0321-D1145 | `pnpm-lock.yaml` | 目录树、文件两个组件包的依赖锁 |
+| 0321-D1145 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
+| 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
+| 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
+| 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
+| 0321-D1149 | `pnpm-lock.yaml` | 终端控制器、文件服务正式依赖会话包 |
+| 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 
 ## 迁走
 

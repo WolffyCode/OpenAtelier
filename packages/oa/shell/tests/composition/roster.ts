@@ -1,10 +1,9 @@
 export const disabled = [
-  'ui-layout', 'ui-sidebar', 'ui-session-panel', 'ui-jobs', 'ui-sidebar-files',
-  'ui-sidebar-documentpreview', 'ui-sidebar-terminal', 'ui-sidebar-browser', 'ui-plugin-manager',
+  'ui-layout', 'ui-sidebar', 'ui-session-panel', 'ui-jobs', 'ui-sidebar-terminal', 'ui-sidebar-browser', 'ui-plugin-manager',
   'ui-schedule', 'client-ui-plugin-recommendations', 'entry-customization',
 ]
 export const additions = [
-  'hosts', 'shell', 'canvas', 'settings', 'component-browser', 'component-chat', 'component-chat-tree', 'component-terminal', 'chat-content-embedded', 'dsh-open-bridge', 'search', 'notices',
+  'hosts', 'shell', 'canvas', 'settings', 'component-browser', 'component-chat', 'component-chat-tree', 'component-editor', 'component-files', 'component-terminal', 'chat-content-embedded', 'dsh-open-bridge', 'search', 'notices',
 ].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
 export const required = [
   ...['client-modules', 'api-session-controller', 'client-ui-renderer', 'client-ui-session',

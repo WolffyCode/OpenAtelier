@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "File tree",
+    "description": "Browse any local directory in a canvas tab, with the ctx.files service."
+  }
+}

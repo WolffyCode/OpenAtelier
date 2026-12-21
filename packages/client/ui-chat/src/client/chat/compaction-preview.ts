@@ -2,12 +2,16 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionAddress } from '@deepseek-ai/dsh-api-session-controller/types'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { NS } from '../locale.ts'
 import type { CompactionRowInjected } from './CompactionItem.tsx'
 
-/** Bind summary reads to the requesting row and the document viewer lifetime.
+/** The Sidebar tab type that shows a summary. */
+const SUMMARY_KIND = 'compaction-summary'
+
+/** Bind summary reads to the requesting row and to the summary tab type: rows open only while it is registered.
  * @param ctx - Chat plugin context.
  * @returns the preview action and availability hook for a Session.
  */
@@ -15,14 +19,19 @@ export function compactionRows(ctx: Context): (sessionId: SessionId) => Compacti
   const compactionPreview = createSnapshotStore(false)
   const t = ctx.locale.bind(NS)
   let lifetime: AbortController | undefined
-  ctx.inject(['documentPreviews'], scope => scope.effect(() => {
-    const controller = new AbortController()
-    lifetime = controller
-    compactionPreview.set(true)
+  const follow = (isRegistered: boolean): void => {
+    if (isRegistered === (lifetime !== undefined)) return
+    lifetime?.abort()
+    lifetime = isRegistered ? new AbortController() : undefined
+    compactionPreview.set(isRegistered)
+  }
+  ctx.inject(['sidebarRightTabs'], scope => scope.effect(() => {
+    const read = (): void => { follow(scope.sidebarRightTabs.get(SUMMARY_KIND) !== undefined) }
+    const unsubscribe = scope.sidebarRightTabs.subscribe(read)
+    read()
     return () => {
-      controller.abort()
-      lifetime = undefined
-      compactionPreview.set(false)
+      unsubscribe()
+      follow(false)
     }
   }))
   return sessionId => ({
@@ -47,7 +56,7 @@ export function compactionRows(ctx: Context): (sessionId: SessionId) => Compacti
       const text = event && summaryText(event)
       if (text === undefined) return t('message.compaction.notFound')
       const identity = address.kind === 'session' ? [address.sessionId] : [address.parentSessionId, address.childSessionId, address.mode]
-      ctx.sidebarRight.openContent('compaction-summary', { summaryMarkdown: text }, {
+      ctx.sidebarRight.openContent(SUMMARY_KIND, { summaryMarkdown: text }, {
         origin: sessionId,
         key: JSON.stringify([...identity, summarySeq]),
       })
