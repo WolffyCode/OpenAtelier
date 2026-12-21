@@ -30,7 +30,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** Native controls alongside the shared document reload action. */
     'sidebar.right.tab.document.office.native.action': {
       kind: 'single'
-      scope: 'session'
+      scope: 'root'
       owner: { readonly content: DocumentContent }
       hookContext: UseSidebarRightTabInfo
       inject: { hooks: { tabInfo: SlotHookFactory<'sidebar.right.tab.document', UseSidebarRightTabInfo> } }
@@ -42,7 +42,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'sidebar.right.tab.document.office.native': {
       kind: 'single'
-      scope: 'session'
+      scope: 'root'
       owner: OfficeNativeOwner
       hookContext: UseSidebarRightTabInfo
       inject: { hooks: { tabInfo: SlotHookFactory<'sidebar.right.tab.document', UseSidebarRightTabInfo> } }
@@ -50,7 +50,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** Browser workbook presentation used after native rendering fails. */
     'sidebar.right.tab.document.office.spreadsheet': {
       kind: 'keyed'
-      scope: 'session'
+      scope: 'root'
       owner: DocumentBodyOwner
       hookContext: UseSidebarRightTabInfo
       inject: { hooks: { tabInfo: SlotHookFactory<'sidebar.right.tab.document', UseSidebarRightTabInfo> } }
@@ -58,7 +58,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** PDF presentation supplied with Office-owned converted bytes. */
     'sidebar.right.tab.document.office.pdf': {
       kind: 'keyed'
-      scope: 'session'
+      scope: 'root'
       owner: DocumentBodyOwner
       hookContext: UseSidebarRightTabInfo
       inject: { hooks: { tabInfo: SlotHookFactory<'sidebar.right.tab.document', UseSidebarRightTabInfo> } }

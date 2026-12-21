@@ -4,7 +4,6 @@ import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { useSyncExternalStore } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import { ImageBody, imageMediaType, type ImageBodyProps } from '../src/client/image/ImageBody.tsx'
 import { en } from '../src/client/image/locales.ts'
@@ -49,7 +48,8 @@ function props(path = 'asset.png', data: Uint8Array<ArrayBuffer> = new Uint8Arra
     resourceAddress: `dsh-resource://file/session/image/${path}`,
     content: { kind: 'bytes', data },
     wrap: false,
-    sessionId: 'image' as SessionId,
+    addResource: vi.fn(),
+    setResources: vi.fn(),
     useTabInfo: () => ({ tab: { id: 'image-tab' as TabId, signal: controller.signal } }),
     useResource: () => ({ value: undefined }),
     useStore,

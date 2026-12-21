@@ -7,7 +7,6 @@
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceFileText } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { textFace } from '../src/client/face.ts'
@@ -73,7 +72,7 @@ function readQueue<T>() {
   }
 }
 
-function bench(sessionId = 'other-session' as SessionId) {
+function bench() {
   const instance = createTextStore().create()
   const pending: PendingRead[] = []
   const read = vi.fn<ReadWorkspaceFilePage>((_session, _path, offset) => {
@@ -93,9 +92,8 @@ function bench(sessionId = 'other-session' as SessionId) {
   })
   // The store's own `forget`, counted: the record's end must forget a tab exactly once.
   const forget = vi.fn(instance.actions.forget)
-  // Injected for another session on purpose: the address's session must win.
   const resources = createResources()
-  const face = textFace(read, bytes, resources)(sessionId, { ...instance.actions, forget })
+  const face = textFace(read, bytes, resources)({ ...instance.actions, forget })
   /** Settle the oldest outstanding read, or the oldest one for `offset`. */
   const settle = async (result: RemoteResult<WorkspaceFileText>, offset?: number): Promise<void> => {
     const at = offset === undefined ? 0 : pending.findIndex(call => call.offset === offset)
@@ -389,8 +387,7 @@ describe('textFace', () => {
 
   it.each([PATH, ABSOLUTE_PATH, 'C:/w/notes.md', '//host/share/notes.md'])('uses the addressed Session for %s in both reading modes', async (path) => {
     const first = bench()
-    const secondSession = 'second-caller-session' as SessionId
-    const second = bench(secondSession)
+    const second = bench()
     const address = sessionFileAddress(SESSION, path)
     const firstFile = hostFileOf(address)
     const secondFile = hostFileOf(address)
@@ -418,7 +415,7 @@ it.each([new Error('invalid bytes'), 'invalid bytes'])('reports an active comple
   const controller = new AbortController()
   const read = vi.fn<ReadDocumentBytes>().mockRejectedValue(failure)
   try {
-    textFace(vi.fn(), read, createResources())(SESSION, instance.actions).loadAll(TAB_1, FILE, controller.signal)
+    textFace(vi.fn(), read, createResources())(instance.actions).loadAll(TAB_1, FILE, controller.signal)
     await Promise.resolve()
     expect(instance.getSnapshot().byTab[TAB_1]?.failure).toMatchObject({ code: 'gateway/internal', message: 'invalid bytes' })
   } finally { controller.abort() }
@@ -428,7 +425,7 @@ it('ignores a complete-read rejection after renderer-owned loading takes over', 
   const instance = createTextStore().create()
   const controller = new AbortController()
   const pending = Promise.withResolvers<Awaited<ReturnType<ReadDocumentBytes>>>()
-  const face = textFace(vi.fn(), () => pending.promise, createResources())(SESSION, instance.actions)
+  const face = textFace(vi.fn(), () => pending.promise, createResources())(instance.actions)
   try {
     face.loadAll(TAB_1, FILE, controller.signal)
     face.prepareRenderer(TAB_1, controller.signal, 'office')

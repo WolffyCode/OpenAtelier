@@ -1,5 +1,7 @@
 /**
- * The text preview's body: a file's content, or the reason it is not showing.
+ * The document preview: a file's content, or the reason it is not showing. It is
+ * the `document.preview` Factory, drawn for one file address by whoever holds the
+ * tab: the right Sidebar (`SidebarPreview.tsx`), or a surface of another package.
  *
  * Two sources meet here. The standard `useResource` hook gives the file's
  * metadata — its version — and this type's
@@ -9,12 +11,13 @@
  * with the same reload. The type's controls, viewer choice, wrap and reload, sit at the end of
  * the path row; the Sidebar's strip carries none of them.
  *
- * A file address that names a directory is not a file at all: the tab hands
- * its place to the file browser, which shows that folder's contents.
+ * A file address that names a directory is not a file at all: in the right
+ * Sidebar the tab hands its place to the file browser, which shows that folder's
+ * contents.
  *
- * Every state renders inside `PreviewFrame`, which places the workspace
- * navigator and its header toggle from the files Factories, in docked and
- * floating panes. Both render empty when unregistered and stay mounted across
+ * Every state renders inside `PreviewFrame`, which in the right Sidebar places
+ * the workspace navigator and its header toggle from the files Factories, in
+ * docked and floating panes. Both render empty when unregistered and stay mounted across
  * loading states. A document layer handling Escape calls `preventDefault()` to
  * keep the navigator from also closing.
  */
@@ -22,7 +25,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import clsx from 'clsx'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { FactoryComponentPropsOf, SlotSpec, SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
   FileTypeIcon, IconNowrapFillRegular, IconPauseOutlineRegular, IconPlayOutlineRegular,
   IconRefreshOutlineRegular, IconWrapFillRegular, Menu, Tooltip, classifyFileType,
@@ -31,12 +36,10 @@ import { pathPartsOf } from '@deepseek-ai/dsh-util-workspace-path'
 // The `files` page type's parameters travel with an open of that kind.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { TextInjected } from './face.ts'
-import { revealableDirectory } from './directory-handoff.ts'
 import { emptyFailureRecourse, failureLine, namesDirectory } from './failure-line.ts'
 import { LoadingIndicator } from './LoadingIndicator.tsx'
 import { PreviewFrame } from './PreviewFrame.tsx'
-import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
-import { hostFileOf } from './rpc.ts'
+import { hostFileOf, type SessionFile } from './rpc.ts'
 import type { TextStore } from './store.ts'
 import type { DocumentContent, DocumentScrollNavigation } from './document/contract.ts'
 import { binaryDocumentPath, matchingDocumentPreviews } from './document/registry.ts'
@@ -54,35 +57,76 @@ export interface TextPreviewInjected extends TextInjected {
   readonly hooks: {
     /** The registered document renderers, bound to `useDocumentPreviews`. */
     readonly documentPreviews: ObservableSnapshot<readonly DocumentPreviewDefinition[]>
-    /** Whether the `files` page type is registered to show a directory, bound to `useDirectoryPreviews`. */
-    readonly directoryPreviews: ObservableSnapshot<boolean>
   }
 }
 
-/** The body's composed props: the tab, its navigation, the shared store and face, and copy. */
-export type TextPreviewProps =
-  & PropsRuntime<'sidebar.right.pane.tab'>
-  & PropsRenderSlots<
+/** What only the right Sidebar has around a document: its pane's navigator, its path menu, and its files page. */
+export interface SidebarSurroundings {
+  /** The Sidebar's own reader of the tab, by whose pane the navigator is drawn. */
+  readonly useTabInfo: UseSidebarRightTabInfo
+  /**
+   * Bind the context menu of the header path.
+   * @param path - the path the header shows.
+   * @param line - the line the tab was last navigated to, if any.
+   * @returns the trigger's handlers.
+   */
+  readonly pathTrigger: (path: string, line: number | undefined) => ContextMenuTriggerProps
+  /**
+   * Whether the files page can take over a tab whose address names a directory.
+   * @param file - what the tab's address names.
+   * @returns whether that page can reveal it.
+   */
+  readonly canReveal: (file: SessionFile) => boolean
+}
+
+/** One occurrence's inputs. */
+export interface DocumentPreviewInput {
+  /** The enclosing tab's bound reader: its id, lifetime, file address and last navigation. */
+  readonly useTabInfo: UseSidebarRightTabInfo
+  /** Given by the right Sidebar alone; without it the document stands by itself. */
+  readonly sidebar?: SidebarSurroundings
+}
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface SlotFactoryMap {
+    /**
+     * A file as its registered renderer draws it, with the toolbar above it. It belongs to the file's address and to
+     * no Session, so any surface that holds a tab may draw it. The view state is kept by tab id until the tab's
+     * signal ends, across unmounts; ids are unique among everything that draws the Factory.
+     */
+    'document.preview': {
+      scope: 'root'
+      props: DocumentPreviewInput
+      children: DocumentChildren
+      store: TextStore
+      inject: TextPreviewInjected
+      locale: 'sidebarDocumentPreview'
+    }
+  }
+}
+
+/** The positions the preview declares for renderers and for actions on the file. */
+type DocumentChildren = {
+  [Name in
     | 'sidebar.right.tab.document' | 'sidebar.right.tab.document.action' | 'sidebar.right.tab.document.actions'
     | 'sidebar.right.tab.document.unpreviewable'
-  >
-  & PropsRenderFactories
-  & PropsStore<TextStore>
-  & InjectFace<TextPreviewInjected>
-  & PropsLocale<'sidebarDocumentPreview'>
+  ]: SlotSpec<SlotMap[Name]>
+}
+
+/** The preview's composed props: the tab, the shared store and face, and copy. */
+export type TextPreviewProps = FactoryComponentPropsOf<'document.preview'>
 
 /**
- * The text type's body, registered under `sidebar.right.pane.tab` as `text`.
- * @param props - composed slot props.
+ * The document preview, registered as the `document.preview` Factory.
+ * @param props - composed Factory props.
  * @returns the content read so far with its controls, or a progress line.
  */
 export function TextPreview({
-  useTabInfo, useResource, useStore, actions, loadPage, reloadPages,
+  useTabInfo, sidebar, useResource, useStore, actions, loadPage, reloadPages,
   loadAll, reloadAll, prepareRenderer, useDocumentPreviews, renderSlot, renderFactorySlot, t,
-  addResource, setResources, useContextMenu, sessionId, useDirectoryPreviews, useSessions,
+  addResource, setResources,
 }: TextPreviewProps): ReactNode {
-  const { tab, panel } = useTabInfo()
-  const { getTriggerProps } = useContextMenu()
+  const { tab } = useTabInfo()
   const { navigation, signal } = tab
   const meta = useResource<'file'>(tab.contentId)
   const canRead = meta.status !== 'none'
@@ -235,9 +279,7 @@ export function TextPreview({
   // lies outside the tree, is the tree's root itself, or carries a `..`
   // segment) — keeps this tab and the failure that says what could not be read.
   const directory = namesDirectory(meta.failure) || namesDirectory(current?.failure)
-  const cwd = useSessions(sessions => selectSessionDirectory(sessions, sessionId))
-  const browsable = useDirectoryPreviews(registered => registered)
-  const handOver = directory && browsable && revealableDirectory(file, sessionId, cwd)
+  const handOver = directory && sidebar?.canReveal(file) === true
   useEffect(() => {
     if (!handOver) return
     tab.actions.openTab('files', { params: { path: file.path }, replaceTab: true })
@@ -265,8 +307,8 @@ export function TextPreview({
 
   const frame = {
     path: displayPath,
-    pathTrigger: getTriggerProps({ kind: 'file', value: { sessionId, path: displayPath, paneId: panel.id, ...(line === undefined ? {} : { line }) } }),
-    useTabInfo,
+    pathTrigger: sidebar?.pathTrigger(displayPath, line),
+    useNavigatorTab: sidebar?.useTabInfo,
     renderFactorySlot,
   }
   const handoff = fileOwner !== undefined && renderSlot('sidebar.right.tab.document.actions', fileOwner)

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Dateibaum",
+    "description": "Durchsucht beliebige lokale Ordner in einem Canvas-Tab, mit dem Dienst ctx.files."
+  }
+}

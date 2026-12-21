@@ -28,6 +28,7 @@ import type {
   WorkspaceView,
 } from '../src/types.ts'
 import { RemoteError, type RemoteFailure, type RemoteResult, type RemoteStreamHandle } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@deepseek-ai/dsh-api-remote-access/types'
 import { streamHandle } from '@deepseek-ai/dsh-remote-mock'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
@@ -198,23 +199,23 @@ describe('archive times', () => {
   it('batches dates and discards an outdated page, then rereads on reconnect', async () => {
     const remote = new FakeWorkspaceRemote()
     const model = modelFor(remote)
-    const ids = Array.from({ length: ARCHIVE_TIME_BATCH_SIZE + 1 }, (_, i) => sid('old' + i))
+    const ids = Array.from({ length: ARCHIVE_TIME_BATCH_SIZE + 1 }, (_, i) => sid(`old${i}`))
     const pending = deferred<RemoteResult<WorkspaceArchiveTimesValue>>()
     remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: sid('old0'), archivedAt: 10 }] }))
       .mockReturnValueOnce(pending.promise)
       .mockResolvedValueOnce(remoteOk({ times: [{ sessionId: sid('fresh'), archivedAt: 20 }] }))
     baseline(model, [], ids)
-    await vi.waitFor(() => expect(remote.archiveTimes).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => { expect(remote.archiveTimes).toHaveBeenCalledTimes(2) })
     expect(remote.archiveTimes.mock.calls.map(([input]) => input.sessionIds.length)).toEqual([ARCHIVE_TIME_BATCH_SIZE, 1])
     expect(model.getSnapshot().archivedAtById).toBeUndefined()
     model.replaceArchived([sid('fresh')])
-    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 20 }))
+    await vi.waitFor(() => { expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 20 }) })
     pending.resolve(remoteOk({ times: [] }))
     await pending.promise
     expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 20 })
     remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: sid('fresh'), archivedAt: 30 }] }))
     baseline(model, [], [sid('fresh')])
-    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 30 }))
+    await vi.waitFor(() => { expect(model.getSnapshot().archivedAtById).toEqual({ fresh: 30 }) })
   })
 
   it('preserves known dates and queries only additions until reconnect, including unknown older dates', async () => {
@@ -225,11 +226,11 @@ describe('archive times', () => {
     const next = sid('next')
     remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: first, archivedAt: 1 }] }))
     baseline(model, [], [first, old])
-    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ first: 1 }))
+    await vi.waitFor(() => { expect(model.getSnapshot().archivedAtById).toEqual({ first: 1 }) })
     remote.archiveTimes.mockResolvedValueOnce(remoteOk({ times: [{ sessionId: next, archivedAt: 2 }] }))
     model.replaceArchived([old, first, next])
     expect(model.getSnapshot().archivedAtById).toEqual({ first: 1 })
-    await vi.waitFor(() => expect(model.getSnapshot().archivedAtById).toEqual({ first: 1, next: 2 }))
+    await vi.waitFor(() => { expect(model.getSnapshot().archivedAtById).toEqual({ first: 1, next: 2 }) })
     model.replaceArchived([old, next])
     expect(model.getSnapshot().archivedAtById).toEqual({ next: 2 })
     expect(remote.archiveTimes.mock.calls.map(([input]) => input.sessionIds)).toEqual([[first, old], [next]])
@@ -248,6 +249,27 @@ describe('archive times', () => {
     await Promise.resolve()
     expect(model.getSnapshot().archivedAtById).toBeUndefined()
     expect(model.getSnapshot().archivedSessionIds).toEqual(ids)
+  })
+
+  it('lists the archived Sessions undated, without reporting an error, for a share viewer refused the dates', async () => {
+    const remote = new FakeWorkspaceRemote()
+    const model = modelFor(remote)
+    const reports = [vi.spyOn(console, 'warn').mockReturnValue(), vi.spyOn(console, 'error').mockReturnValue()]
+    const ids = [sid('second'), sid('first')]
+    const refusal = Promise.resolve(workspaceError(new RemoteError('remote-access/denied', 'read only', {
+      action: 'workspace/archiveTimes', reason: 'liveshare/read-only',
+    })))
+    remote.archiveTimes.mockReturnValueOnce(refusal)
+    baseline(model, [], ids)
+    await refusal
+    await Promise.resolve()
+    expect(remote.archiveTimes).toHaveBeenCalledOnce()
+    expect(model.getSnapshot().archivedSessionIds).toEqual(ids)
+    expect(model.getSnapshot().archivedAtById).toBeUndefined()
+    for (const report of reports) {
+      expect(report).not.toHaveBeenCalled()
+      report.mockRestore()
+    }
   })
 })
 

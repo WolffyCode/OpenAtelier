@@ -248,6 +248,8 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   notices: 'client-side channel each plugin posts its notices through — packages/oa/notices/README.md owns the API',
   noticeCenter: 'client-side notices as the notice center, the bell and the canvas list draw them — packages/oa/notices/README.md owns the API',
   search: 'client-side search panel and its tabs — packages/oa/search/README.md owns the API',
+  editor: 'client-side files of the canvas tabs — packages/oa/component-editor/README.md owns the API',
+  files: 'client-side file trees of the canvas tabs — packages/oa/component-files/README.md owns the API',
   terminal: 'client-side terminal service behind the canvas terminal tabs — packages/oa/component-terminal/README.md owns the API',
   toasts: 'client-side bar at the bottom centre of the window — packages/oa/shell/README.md owns the API',
   confirm: 'client-side confirmation grown from what asked — packages/oa/shell/README.md owns the API',

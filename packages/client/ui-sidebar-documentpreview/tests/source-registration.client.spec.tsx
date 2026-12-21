@@ -63,12 +63,12 @@ async function boot(initial?: boolean) {
   const settings = settingsForm(initial)
   rt.ctx.provide('configForms', settings.service)
   const declare = () => rt.declare({
-    [SLOT]: { kind: 'keyed', scope: 'session', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
+    [SLOT]: { kind: 'keyed', scope: 'root', inject: { hooks: { tabInfo: documentTabInfoFactory } } },
     [ROW]: { kind: 'list', scope: 'root' },
   })
   const plugin = {
     inject: ['slots', 'locale', 'documentPreviews', 'configForms'],
-    apply: (ctx: Parameters<typeof apply>[0]) => { apply(ctx, settings.newFilePreview) },
+    apply: (ctx: Parameters<typeof apply>[0]) => { apply(ctx, settings.newFilePreview, true) },
   }
   const enable = (enabled: boolean) => { act(() => { settings.sync(enabled) }) }
   /** The component rendered for the Code renderer's key after shadowing. */

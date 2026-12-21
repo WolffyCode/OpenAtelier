@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Arborescence",
+    "description": "Parcourez n’importe quel dossier local dans un onglet du canevas, avec le service ctx.files."
+  }
+}

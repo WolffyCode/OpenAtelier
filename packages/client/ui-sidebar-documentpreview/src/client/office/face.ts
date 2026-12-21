@@ -1,7 +1,6 @@
 /** Office conversion reads and settlements bound to the renderer's declared store. */
 import type { BoundActions } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionFile, ReadDocumentBytes } from '../rpc.ts'
 import type { OfficeStore } from './store.ts'
@@ -36,8 +35,8 @@ export interface OfficeLoadInjected {
 export function officeFace(
   read: ReadDocumentBytes,
   describeFailure: (failure: RemoteFailure | { readonly message: string }) => string,
-): (sessionId: SessionId, actions: BoundActions<OfficeStore>) => OfficeLoadInjected {
-  return (_sessionId, actions) => ({
+): (actions: BoundActions<OfficeStore>) => OfficeLoadInjected {
+  return actions => ({
     load: (tabId, revision, file, signal, loaded, failed) => {
       if (signal.aborted) return
       actions.loading(tabId, revision)

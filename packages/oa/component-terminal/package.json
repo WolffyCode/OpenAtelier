@@ -26,9 +26,6 @@
   "dsh": {
     "client": {
       "platform": "web",
-      "external": [
-        "@deepseek-ai/dsh-api-terminal-controller/client"
-      ],
       "inject": [
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-locale",

@@ -135,7 +135,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-sidebar` | no | Sidebar plugin: session multi-level tree, search, grouping, state dots |
 | `@deepseek-ai/dsh-client-ui-sidebar-browser` | no | Sandboxed Web browser tabs for the right Sidebar |
 | `@deepseek-ai/dsh-client-ui-sidebar-documentpreview` | yes | Extensible Sidebar previews for Office documents, spreadsheets, Markdown, code, images, PDF, HTML, and plain text |
-| `@deepseek-ai/dsh-client-ui-sidebar-files` | no | The workspace files page and one workspace directory tree per pane beside docked and floating file previews, listed lazily over the workspaceFiles Remote namespace |
+| `@deepseek-ai/dsh-client-ui-sidebar-files` | yes | The workspace files page and one workspace directory tree per pane beside docked and floating file previews, listed lazily over the workspaceFiles Remote namespace |
 | `@deepseek-ai/dsh-client-ui-sidebar-right` | yes | Right Sidebar: the docking surface's session-bound state, its panel and header expand control, and the navigation service over it |
 | `@deepseek-ai/dsh-client-ui-sidebar-terminal` | no | Interactive shell tabs for the right Sidebar |
 | `@deepseek-ai/dsh-client-ui-skill` | no | Web skill references and the dedicated skill tool row |
@@ -420,6 +420,8 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/component-browser` | no | Web browser tabs for OpenAtelier canvas tabs, with the ctx.browser service |
 | `@openatelier/component-chat` | yes | OpenAtelier conversation component for canvas cards |
 | `@openatelier/component-chat-tree` | no | Project and conversation tree for OpenAtelier canvas tabs |
+| `@openatelier/component-editor` | no | File tabs for OpenAtelier canvas cards, with the ctx.editor service |
+| `@openatelier/component-files` | no | A tree of any local directory for OpenAtelier canvas cards, with the ctx.files service |
 | `@openatelier/component-terminal` | no | Interactive shell terminals for OpenAtelier canvas tabs, and the terminal service other plugins call |
 | `@openatelier/dsh-open-bridge` | no | OpenAtelier handler of DSH right-sidebar open requests |
 | `@openatelier/hosts` | no | OpenAtelier host list and host identity |

@@ -1,5 +1,5 @@
 /** The state of a terminal tab, as the canvas checks a record before it hands the record to the kind. */
-import { directoryPlace } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import { directoryPlace } from '@deepseek-ai/dsh-session/directory-place'
 import { describe, expect, it } from 'vitest'
 import { terminalStateSchema } from '../src/client/state.ts'
 

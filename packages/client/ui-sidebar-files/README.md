@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Browse a Session's workspace tree beside the files you preview. Each pane keeps one tree that every file tab in it shows with its width, expansion, and scroll, marking the current file. Its search bar searches the whole workspace through the Host. A preview's tree opens a file in place of that preview; the `files` page opens it in a new tab where the right Sidebar places it by default. The root and expanded directories refresh from direct-entry watches or on reload. The `files` page is reached from the guide and claims no resource address.
+Browse a Session's workspace tree beside the files you preview. Each pane keeps one tree that every file tab in it shows with its width, expansion, and scroll, marking the current file. Its search bar searches the whole workspace. A preview's tree opens a file in place of that preview; the `files` page opens it in a new tab. The root and expanded directories refresh from direct-entry watches or on reload. The `files` page is reached from the guide and claims no resource address. The Factory `files.browser` draws the same tree of any directory outside the Sidebar.
 
 ## Table of Contents
 
@@ -18,6 +18,7 @@ Browse a Session's workspace tree beside the files you preview. Each pane keeps 
 - [The tree](#the-tree)
 - [Search](#search)
 - [Reusable tree Factory](#tree-factory)
+- [Browsing a directory outside a Session](#browser-factory)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -35,6 +36,10 @@ The `workspace.files` command shows the navigator beside a docked preview or exp
 - **The navigator** — the Session-scoped Component Factory `sidebar.files.navigator`, rendered directly by the page body and [`ui-sidebar-documentpreview`](../ui-sidebar-documentpreview/README.md) beside every preview, docked or floating. It draws the [search bar](#search), the tree, and its resize edge without a header of its own: beside a preview the preview's header is the only one, and the tree's reload and directory actions stay on the `files` page.
 - **The toggle** — the Session-scoped Factory `sidebar.files.navigator.toggle`, rendered directly at the end of the preview header with `useTabInfo`. The folder artwork uses 16px inside the shared 28px hit target to balance its landscape silhouette against the adjacent toolbar glyphs. Both Factories share the page's store handle and inject face, retaining one open choice per pane; the page body has no navigator toggle.
 - **The chip title** — the keyed `sidebar.right.pane.tab.title` seat under that id: a shared `FileTypeIcon` folder glyph at 16px before the type's label. The tree's own rows never draw this sheet.
+
+- **The browser** — the root-scoped Factory `files.browser`; see [Browsing a directory outside a Session](#browser-factory).
+
+Setting this entry's `sidebar` to `false` leaves out the type, the command, the page, the navigator, and the toggle, and keeps `sidebar.files.tree` and `files.browser`; the browser reads it once at activation.
 
 The [registration](src/client/index.ts) assembles the page, navigator, toggle, and tree Factories over the shared [files face](src/client/face.ts) and [pane store](src/client/store.ts).
 
@@ -98,6 +103,15 @@ A `TreeEntry` is `{ path, name, meta?: { kind?, hidden?, size? } }`. Only `/` se
 
 The local `accessory` slot has root scope and owner props `{ entry: TreeEntry }`; its Component may also use the derived `FactoryLocalComponentPropsOf<'sidebar.files.tree', 'accessory'>` seats. It receives only `entry` and the Factory's own seats, not the caller's store or inject face. Supply a module-level Component to preserve its identity. Its content sits beside the main button, never inside its action or disabled scope. The default Component renders nothing. The accessory wrapper always exists in the DOM; CSS hides it without taking row space when the slot is absent or its Component returns empty content.
 
+<a id="browser-factory"></a>
+## Browsing a directory outside a Session
+
+`renderFactorySlot('files.browser', { id, signal, directory, current?, onOpen?, header })` draws one directory's tree with its search, watches, and settings on a surface that belongs to no Session. The Host resolves such a directory by the key `directoryPlace(directory)` of `@deepseek-ai/dsh-session/directory-place`, which only its owner may use; a shared Session's viewer is refused.
+
+`id` names the tree among everything that draws the Factory. What is kept of it — the listing, expansion, scroll, and search — is found by that id when it is drawn again, and goes once `signal` ends. Another `directory` under the same id starts its tree afresh. `current` marks a file's row while it is listed, without expanding folders to reach it. `onOpen(path)` receives a pressed file's absolute path; without it files are greyed as they are while no viewer is registered. `header({ isOpen, toggle })` draws what stands above the tree, and its owner places the control that shows the search bar there. Rows have no context menu.
+
+A container may give the rows its own measures and fills through `--files-row-height`, `--files-row-radius`, `--files-row-gap`, `--files-row-hover`, `--files-row-current`, and `--files-row-icon`.
+
 <a id="model-experience"></a>
 ## Model Experience
 
@@ -116,7 +130,7 @@ None; directory listings and searches travel over the Remote and assemble no mod
 - **A query with `/` highlights nothing across names.** Each name is highlighted on its own, so a query that spans a `/` marks no row.
 - **Names with glob characters cannot be excluded.** A rule may not contain `* ? [ ] { } !`, so a literal path such as Next.js `app/[slug]` cannot be named.
 - **Preferences do not follow other browser tabs.** Each tab reads browser storage once when the plugin loads and writes the preferences of every root back as one value, so a tab that writes overwrites the changes other tabs made since it loaded to any workspace's preferences, until it reloads.
-- **One root.** The tree is rooted at the session's workspace root; there is no way to browse above it, and the Host refuses a directory that neither resolves inside the workspace root nor is reached by descending from it. A directory link in the workspace that resolves outside it expands like any directory; search does not follow links, so it finds nothing below one. The tree marks no link cycle: a link that leads back to one of its ancestors expands again at each level, until the Host's listing of a deeper level fails.
+- **One root.** A Session's tree is rooted at the session's workspace root; there is no way to browse above it, and the Host refuses a directory that neither resolves inside the workspace root nor is reached by descending from it. A directory link in the workspace that resolves outside it expands like any directory; search does not follow links, so it finds nothing below one. The tree marks no link cycle: a link that leads back to one of its ancestors expands again at each level, until the Host's listing of a deeper level fails.
 
 <a id="dev-note"></a>
 ### Dev Note

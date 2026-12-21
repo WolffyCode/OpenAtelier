@@ -19,7 +19,7 @@ import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { SidebarRightTabDefinition, SidebarRightTabNavigation } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { relativeDirectoryUnder, sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
+import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import {
   childPath, locateFile, relativeFileOf, type DirLevel, type FilesSearchResult, type FilesStoreInstance,
 } from './store.ts'
@@ -402,29 +402,44 @@ const REQUESTED = { target: 'search' } as const
  */
 export type PlaceFace = (tabId: TabId, face: FilesInjected) => () => void
 
+/** Whose trees a face keeps, and what the tabs it draws them for were last asked to show. */
+export interface TreeOwner {
+  /**
+   * The key the Host resolves a tree's directory by: the Session the tree belongs to, or a tree's own directory when it
+   * belongs to none.
+   * @param root - absolute path of the tree's root.
+   * @returns the key every listing, watch, and search of that tree carries.
+   */
+  readonly keyOf: (root: string) => SessionId
+  /**
+   * An attached tab's navigation; subscriptions end with the plugin or their disposer.
+   * @param tabId - the tab.
+   * @returns its navigation.
+   */
+  readonly navigationOf: (tabId: TabId) => HostObservable<SidebarRightTabNavigation>
+}
+
 /**
  * Bind the tree's face to one directory listing and one workspace search.
  * @param list - the bound `workspaceFiles.list` call.
  * @param watch - target-scoped directory observation.
  * @param canOpen - whether some tab type can open an address.
- * @param navigationOf - the attached tab's navigation; subscriptions end with this plugin or their disposer.
  * @param search - the workspace search.
  * @param preferences - every workspace's search preferences, shared by every Session.
- * @returns the face factory: session, its store instance, and where to place the face beside tabs in, face out.
+ * @returns the face factory: the trees' owner, its store instance, and where to place the face beside tabs in, face out.
  */
 export function filesFace(
   list: ListWorkspaceDirectory,
   watch: WatchWorkspaceDirectory,
   canOpen: HostObservable<(address: string) => boolean>,
-  navigationOf: (sessionId: SessionId, tabId: TabId) => HostObservable<SidebarRightTabNavigation>,
   search: SearchWorkspace,
   preferences: WorkspaceSearchPreferenceBook,
 ): (
-  sessionId: SessionId,
+  owner: TreeOwner,
   store: Pick<FilesStoreInstance, 'actions' | 'getSnapshot' | 'subscribe'>,
   place: PlaceFace,
 ) => FilesInjected {
-  return (sessionId, store, place): FilesInjected => {
+  return (owner, store, place): FilesInjected => {
     const { actions } = store
     const panes = new Map<PaneId, PaneRecord>()
     const record = (paneId: PaneId): PaneRecord => {
@@ -466,12 +481,12 @@ export function filesFace(
       home.pane.tabs.delete(tabId)
       settle(home.paneId, home.pane)
     }
-    const load = async (paneId: PaneId, path: string, signal: AbortSignal): Promise<DirLevel | undefined> => {
+    const load = async (paneId: PaneId, root: string, path: string, signal: AbortSignal): Promise<DirLevel | undefined> => {
       const aborted = (): boolean => signal.aborted
       // A closed node has nothing left to write, and its pane's tree may be gone.
       if (aborted()) return undefined
       actions.loading(paneId, path)
-      const result = await list(sessionId, path, signal)
+      const result = await list(owner.keyOf(root), path, signal)
       if (aborted()) return undefined
       if (result.ok) actions.loaded(paneId, path, result.value)
       else actions.failed(paneId, path, result.error)
@@ -559,7 +574,7 @@ export function filesFace(
         if (pane.drawn !== undefined) pane.drawn.body.scrollTop = 0
         actions.searched(paneId, result)
       }
-      search(sessionId, { query, excludedPaths, includeHidden: showHidden, respectGitignore }, controller.signal).then((answer) => {
+      search(owner.keyOf(cwd), { query, excludedPaths, includeHidden: showHidden, respectGitignore }, controller.signal).then((answer) => {
         settle(answer.ok
           ? {
             kind: 'found', query, tree: buildSearchTree(cwd, answer.value.matches), count: answer.value.matches.length,
@@ -621,7 +636,7 @@ export function filesFace(
       // A directory walk resolves the path the mark resolves, so both read a
       // trailing separator, a relative spelling, and containment the same way.
       const path = pane.revealingDirectory === undefined
-        ? relativeFileOf(address, sessionId, tree.root)
+        ? relativeFileOf(address, owner.keyOf(tree.root), tree.root)
         : relativeDirectoryUnder(tree.root, pane.revealingDirectory)
       // Only a directory walk lets its last segment name a directory; a tab's own
       // file marks the file it shows, exactly as the baseline did.
@@ -652,7 +667,7 @@ export function filesFace(
     // A page asked for a directory: walk the tree to it, and let the drawing of
     // its row scroll it into view rather than whatever row is marked now.
     const walkToDirectory = (pane: PaneRecord, path: string, replacesDrawing = false): void => {
-      pane.revealing = sessionFileAddress(sessionId, path)
+      pane.revealing = path
       pane.revealingDirectory = path
       pane.revealReplacesDrawing = replacesDrawing
       pane.scrollToCurrent = true
@@ -695,8 +710,8 @@ export function filesFace(
       }
       // The node's own lifetime ends with the pane, the last hold, or a later root replacing it.
       const node = new DirectoryNode(root,
-        (path, lifetime) => load(paneId, path, lifetime),
-        (path, lifetime) => watch(sessionId, path, lifetime),
+        (path, lifetime) => load(paneId, root, path, lifetime),
+        (path, lifetime) => watch(owner.keyOf(root), path, lifetime),
         (path, error) => {
           if (pane.root !== node) return
           // A Host refusal keeps its code, which selects the line the tree draws for it. The Remote
@@ -754,7 +769,7 @@ export function filesFace(
         pane.mounts += 1
         let home = homes.get(tabId)
         if (home === undefined) {
-          const first: TabHome = { paneId, pane, mounts: 0, revision: 0, navigation: navigationOf(sessionId, tabId) }
+          const first: TabHome = { paneId, pane, mounts: 0, revision: 0, navigation: owner.navigationOf(tabId) }
           home = first
           homes.set(tabId, first)
           const unsubscribe = first.navigation.subscribe(() => { answerNavigation(first) })

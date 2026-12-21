@@ -6,12 +6,17 @@
  * unchanged, keyboard focus included when the tree held it. Its layout
  * follows `PUSH_FROM`, `FILL_BELOW`, and `FULLSCREEN_QUERY`; the package
  * README describes its behavior, search included.
+ *
+ * `NavigatorView` draws any tree it is handed. The Factory here hands it the
+ * Session's; `FileBrowser.tsx` hands it a directory that belongs to none.
  */
 import { selectSessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from 'react'
 import clsx from 'clsx'
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { FileTreeInput, TreeEntry } from './FileTree.tsx'
 import type { FactoryComponentPropsOf, RenderFactorySlot, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -20,13 +25,13 @@ import {
   StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { fileAddressFor, relativeDirectoryUnder, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { FilesInjected } from './face.ts'
+import type {} from './FileBrowser.tsx'
 import type { SidebarFilesKey } from './locales.ts'
 import { SearchSettings } from './SearchSettings.tsx'
 import { defaultSearchPreferences, type ExclusionRule, type WorkspaceSearchPreferences } from './search-rules.ts'
 import {
-  DEFAULT_NAVIGATOR_WIDTH, PUSH_FROM, locateFile, navigatorGeometry, relativeFileOf, type FilesTreeState, type createFilesStore,
+  DEFAULT_NAVIGATOR_WIDTH, PUSH_FROM, locateFile, navigatorGeometry, relativeFileOf, type createFilesStore,
 } from './store.ts'
 import type { FilesSearchResult, FilesSearchState } from './store.ts'
 import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceEntries } from './workspace-tree.ts'
@@ -227,7 +232,7 @@ function SearchSettingsPanel({ rules, trigger, setDraft, respectGitignore, cwd, 
   readonly setDraft: (rules: readonly ExclusionRule[]) => void
   readonly respectGitignore: boolean
   readonly cwd: string
-  readonly setSearchPreferences: FactoryComponentPropsOf<'sidebar.files.navigator'>['setSearchPreferences']
+  readonly setSearchPreferences: FilesInjected['setSearchPreferences']
   readonly closeSettings: (rules: readonly ExclusionRule[], refocus: boolean) => void
   readonly t: TranslateNS<'sidebarFiles'>
 }) {
@@ -243,45 +248,93 @@ function SearchSettingsPanel({ rules, trigger, setDraft, respectGitignore, cwd, 
 }
 
 /**
- * The path a navigator marks: the page's directory, which is the pane's, or the
- * file the tab shows.
- * @param tree - the pane's tree, when it lists this Session's directory.
- * @param page - whether this is the `files` page's own navigator.
- * @param address - the tab's content address.
- * @param revealPath - the directory the page's navigation names, when it names one.
- * @param sessionId - the Session the tree lists.
- * @returns the `/`-separated path to mark, or `undefined` for none.
- */
-function markedPathOf(
-  tree: FilesTreeState | undefined,
-  page: boolean,
-  address: string,
-  revealPath: string | undefined,
-  sessionId: SessionId,
-): string | undefined {
-  if (tree === undefined) return undefined
-  if (page) return relativeDirectoryUnder(tree.root, revealPath)
-  return relativeFileOf(address, sessionId, tree.root)
-}
-
-/**
- * The navigator Factory's component.
+ * The navigator Factory's component: the tree of the Session's working directory, for one tab.
  * @param props - the tab it is drawn for, the pane's store records, the tree's face, and copy.
  * @returns the navigator, or nothing while hidden or without a workspace.
  */
 export function FileNavigator({
-  useTabInfo, page, onOpen, sessionId, useSessions, useStore, actions, useRowWidth, useCanOpen, useSearchPreferences,
-  attach, placeBeside, hold, toggle, scrolled, bodyDrawn, currentDrawn, navigatorDrawn,
-  setQuery, toggleSearch, retrySearch, setSearchPreferences, searchDrawn, t, renderFactorySlot, useContextMenu,
+  useTabInfo, page, onOpen, sessionId, useSessions, useCanOpen, placeBeside, useContextMenu, ...pane
 }: FactoryComponentPropsOf<'sidebar.files.navigator'>): ReactNode {
   const { tab, panel } = useTabInfo()
   const { getTriggerProps } = useContextMenu()
   const paneId = panel.id
   // The tree is rooted at the directory the Session works in; the face searches again when it changes.
   const cwd = useSessions(sessions => selectSessionDirectory(sessions, sessionId))
+  const canOpen = useCanOpen(check => check)
+  // Only a navigator that can draw a tree keeps the workspace command on its tab.
+  useEffect(() => page || cwd === undefined ? undefined : placeBeside(tab.id), [page, cwd, placeBeside, tab.id])
+
+  // A file tab marks the file it shows; the page marks the directory its own
+  // navigation names, so a link to a folder lands on that folder's row. A
+  // preview beside it reads no such parameters and never inherits the mark.
+  const target = page ? tab.navigation.params?.path : undefined
+  const revealPath = target === undefined || cwd === undefined ? undefined : resolveWorkspacePath(cwd, target)
+  const { contentId } = tab
+  const markedIn = useCallback(
+    (root: string): string | undefined => page ? relativeDirectoryUnder(root, revealPath) : relativeFileOf(contentId, sessionId, root),
+    [page, revealPath, contentId, sessionId],
+  )
+  const rows = useMemo((): NavigatorRows => ({
+    onOpen: (root, path) => { onOpen(fileAddressFor(sessionId, root, path)) },
+    canOpen: (root, path) => canOpen(fileAddressFor(sessionId, root, path)),
+    triggerProps: (path, kind) => getTriggerProps(kind === 'directory'
+      ? { kind, value: { sessionId, path } }
+      : { kind, value: { sessionId, path, paneId } }),
+  }), [sessionId, paneId, canOpen, onOpen, getTriggerProps])
+  return (
+    <NavigatorView {...pane} paneId={paneId} tabId={tab.id} signal={tab.signal} contentId={contentId}
+      page={page} directory={cwd} marks={page ? 'directory' : 'file'} markedIn={markedIn} rows={rows} />
+  )
+}
+
+/** What a tree's rows do. Stable between renders, as the tree redraws when it changes. */
+export interface NavigatorRows {
+  /** Open a file. @param root - the tree's root. @param path - the file's absolute path. */
+  readonly onOpen: (root: string, path: string) => void
+  /**
+   * Whether a file can be opened.
+   * @param root - the tree's root.
+   * @param path - the file's absolute path.
+   * @returns `false` to grey its row.
+   */
+  readonly canOpen: (root: string, path: string) => boolean
+  /** A row's context menu handlers; rows have no menu of their own without it. */
+  readonly triggerProps?: (path: string, kind: 'file' | 'directory') => ContextMenuTriggerProps
+}
+
+/** The tree a navigator draws, and the pane records and face it draws it through. */
+interface NavigatorViewProps extends Pick<FactoryComponentPropsOf<'files.browser'>,
+  | 'useStore' | 'actions' | 'useRowWidth' | 'useSearchPreferences' | 'attach' | 'hold' | 'toggle' | 'scrolled' | 'bodyDrawn'
+  | 'currentDrawn' | 'navigatorDrawn' | 'setQuery' | 'toggleSearch' | 'retrySearch' | 'setSearchPreferences' | 'searchDrawn'
+  | 't' | 'renderFactorySlot'> {
+  readonly paneId: PaneId
+  /** The tab the pane's records last for, with its lifetime and content address. */
+  readonly tabId: TabId
+  readonly signal: AbortSignal
+  readonly contentId: string
+  /** Always shown and filling the page, rather than beside a preview. */
+  readonly page: boolean
+  /** Absolute path of the tree's root; nothing is drawn without one. */
+  readonly directory: string | undefined
+  /** Whether the marked row names a directory or a file. */
+  readonly marks: 'directory' | 'file'
+  /** The `/`-separated path to mark under the tree's root, or `undefined` for none. */
+  readonly markedIn: (root: string) => string | undefined
+  readonly rows: NavigatorRows
+}
+
+/**
+ * Draw one directory's tree with its search.
+ * @param props - the directory, its pane's records and face, the mark, and what its rows do.
+ * @returns the navigator, or nothing while hidden or without a directory.
+ */
+export function NavigatorView({
+  paneId, tabId, signal, contentId, page, directory: cwd, marks, markedIn, rows,
+  useStore, actions, useRowWidth, useSearchPreferences, attach, hold, toggle, scrolled, bodyDrawn, currentDrawn, navigatorDrawn,
+  setQuery, toggleSearch, retrySearch, setSearchPreferences, searchDrawn, t, renderFactorySlot,
+}: NavigatorViewProps): ReactNode {
   const state = useStore(store => store.byPane[paneId])
   const rowWidth = useRowWidth(paneId)
-  const canOpen = useCanOpen(check => check)
   const open = page || state?.open === true
   // Measured by the face; the viewport rule is CSS's, read again when a file opens.
   const mode = navigatorMode(rowWidth)
@@ -311,8 +364,8 @@ export function FileNavigator({
   // the face restores that view's scroll offset once its rows are drawn.
   const resultsShown = search !== undefined
   const bodyRef = useCallback(
-    (body: HTMLDivElement | null) => { bodyDrawn(paneId, tab.contentId, body) },
-    [bodyDrawn, paneId, tab.contentId, resultsShown],
+    (body: HTMLDivElement | null) => { bodyDrawn(paneId, contentId, body) },
+    [bodyDrawn, paneId, contentId, resultsShown],
   )
   const inputRef = useCallback((element: HTMLInputElement | null) => {
     input.current = element
@@ -323,20 +376,12 @@ export function FileNavigator({
   // this drawing's current row rather than the one the results drew.
   const currentRef = useCallback((row: HTMLElement | null) => { currentDrawn(paneId, row) }, [currentDrawn, paneId, resultsShown])
 
-  useEffect(() => attach(paneId, tab.id, tab.signal), [attach, paneId, tab.id, tab.signal])
-  // Only a navigator that can draw a tree keeps the workspace command on its tab.
-  useEffect(() => page || cwd === undefined ? undefined : placeBeside(tab.id), [page, cwd, placeBeside, tab.id])
+  useEffect(() => attach(paneId, tabId, signal), [attach, paneId, tabId, signal])
   useEffect(() => cwd === undefined || !open ? undefined : hold(paneId, cwd), [cwd, open, paneId, hold])
 
-  // A file tab marks the file it shows; the page marks the directory its own
-  // navigation names, so a link to a folder lands on that folder's row. A
-  // preview beside it reads no such parameters and never inherits the mark.
-  const target = page ? tab.navigation.params?.path : undefined
-  const revealPath = target === undefined || cwd === undefined ? undefined : resolveWorkspacePath(cwd, target)
-  const relativePath = markedPathOf(tree, page, tab.contentId, revealPath, sessionId)
-  // A page's mark is a directory, so its last segment may name one; a file tab
-  // marks the file it shows, and only a regular file is that.
-  const last = page ? 'any' : 'file'
+  const relativePath = tree === undefined ? undefined : markedIn(tree.root)
+  // A directory's mark ends at a directory; a file's names the file shown, and only a regular file is that.
+  const last = marks === 'directory' ? 'any' : 'file'
   const location = useMemo(
     () => tree === undefined || relativePath === undefined ? undefined : locateFile(tree, relativePath, last),
     [tree, relativePath, last],
@@ -348,8 +393,8 @@ export function FileNavigator({
   // through the same keys that mark its row. The folder belongs to the page, so
   // a preview's tree beside it never inherits it.
   const asked = useMemo(
-    () => page ? location?.ancestors.map(ancestor => ancestor.path) : undefined,
-    [page, location],
+    () => marks === 'directory' ? location?.ancestors.map(ancestor => ancestor.path) : undefined,
+    [marks, location],
   )
   const entries = useMemo(
     () => levels === undefined ? undefined : workspaceEntries(levels, showHidden, asked),
@@ -375,17 +420,18 @@ export function FileNavigator({
   // not on every measure of the row or render of the host.
   const view = useMemo(() => {
     if (tree === undefined) return undefined
+    const { triggerProps } = rows
     return {
       root: treeRootOf(tree.root),
       expanded: tree.expanded,
       onToggle: (entry: TreeEntry) => { toggle(paneId, parentOf(tree, entry.path), entry.path, tree.expanded) },
-      onOpen: (entry: TreeEntry) => { onOpen(fileAddressFor(sessionId, tree.root, entry.path)) },
-      canOpen: (entry: TreeEntry) => canOpen(fileAddressFor(sessionId, tree.root, entry.path)),
-      rowTriggerProps: (entry: TreeEntry, kind: 'file' | 'directory') => getTriggerProps(kind === 'directory'
-        ? { kind, value: { sessionId, path: entry.path } }
-        : { kind, value: { sessionId, path: entry.path, paneId } }),
+      onOpen: (entry: TreeEntry) => { rows.onOpen(tree.root, entry.path) },
+      canOpen: (entry: TreeEntry) => rows.canOpen(tree.root, entry.path),
+      rowTriggerProps: triggerProps === undefined
+        ? undefined
+        : (entry: TreeEntry, kind: 'file' | 'directory') => triggerProps(entry.path, kind),
     }
-  }, [tree, paneId, sessionId, toggle, canOpen, onOpen, getTriggerProps])
+  }, [tree, paneId, toggle, rows])
   // The results keep their own expansion; every other gesture acts as on the tree.
   const resultView = useMemo(() => view === undefined || resultTree === undefined ? undefined : {
     ...view,

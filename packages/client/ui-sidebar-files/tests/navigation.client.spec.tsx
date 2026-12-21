@@ -8,7 +8,7 @@ import type { SidebarRightTabNavigation } from '@deepseek-ai/dsh-client-ui-sideb
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { filesFace } from '../src/client/face.ts'
-import type { ListWorkspaceDirectory, WatchWorkspaceDirectory } from '../src/client/face.ts'
+import type { ListWorkspaceDirectory, TreeOwner, WatchWorkspaceDirectory } from '../src/client/face.ts'
 import type { SearchWorkspace } from '../src/client/search-workspace.ts'
 import { createFilesStore } from '../src/client/store.ts'
 import { memoryBook } from './search-fixture.client.ts'
@@ -63,8 +63,7 @@ function harness() {
   const list = vi.fn<ListWorkspaceDirectory>(() => { throw new Error('Navigation must not list directories') })
   const watch = vi.fn<WatchWorkspaceDirectory>(() => { throw new Error('Navigation must not open directory watches') })
   const canOpen = createSnapshotStore((_address: string) => true)
-  const face = filesFace(list, watch, canOpen, (sessionId, tabId) => {
-    expect(sessionId).toBe(SESSION)
+  const navigationOf = (tabId: TabId): ReturnType<TreeOwner['navigationOf']> => {
     const tab = tabs.get(tabId)
     if (tab === undefined) throw new Error(`Unknown test tab: ${tabId}`)
     return {
@@ -75,7 +74,9 @@ function harness() {
         return () => { unsubscribe(); tab.listeners.delete(listener) }
       },
     }
-  }, vi.fn<SearchWorkspace>(() => { throw new Error('Navigation must not search') }), memoryBook())(SESSION, instance, () => () => {})
+  }
+  const search = vi.fn<SearchWorkspace>(() => { throw new Error('Navigation must not search') })
+  const face = filesFace(list, watch, canOpen, search, memoryBook())({ keyOf: () => SESSION, navigationOf }, instance, () => () => {})
 
   const tab = (id: TabId, revision = 0): TestTab => {
     const address = sessionFileAddress(SESSION, `${id}.ts`)

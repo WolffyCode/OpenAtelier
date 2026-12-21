@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Árbol de archivos",
+    "description": "Explora cualquier carpeta local en una pestaña del lienzo, con el servicio ctx.files."
+  }
+}

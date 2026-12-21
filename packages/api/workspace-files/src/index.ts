@@ -21,7 +21,8 @@
  * never held whole in memory; the NUL scan runs on the page itself.
  */
 
-import { posix, win32 } from 'node:path'
+import { homedir } from 'node:os'
+import { isAbsolute, posix, win32 } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-fs'
@@ -31,6 +32,7 @@ import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { directoryOfPlace, expandHomeDirectory } from '@deepseek-ai/dsh-session/directory-place'
 import { Remote, RemoteError, TypertRemoteService, type TypertLookup } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import { WorkspaceChangeFeed } from './changes.ts'
@@ -60,14 +62,15 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-/** Header-derived file resolution context for one Session identity. */
+/** File resolution context of one Session, or of one directory that belongs to no Session. */
 export interface WorkspaceFileScope {
-  /** Session identity received on the wire. */
+  /** Session identity received on the wire, or the key `directoryPlace` makes for a directory. */
   readonly sessionId: SessionId
   /**
    * Session workspace root: for a live Session the root the sandbox policy
    * bounds it by; for a stored one its directory in the projection cache, else
-   * its header directory, else the deployment fallback.
+   * its header directory, else the deployment fallback. For a directory's key,
+   * that directory.
    */
   readonly workspaceRoot: string
 }
@@ -92,9 +95,26 @@ async function workspaceFileScopeOf(
   return { sessionId, workspaceRoot: cached ?? stored.header.cwd ?? ctx.sandboxPolicy.workspaceRoot }
 }
 
+/**
+ * Resolve what a Remote call names as the owner of its files: a Session, or a directory that belongs to none. Only the
+ * Remote lookup takes a directory; {@link WorkspaceFiles.scopeOf} answers other Host services for Sessions alone.
+ * @param ctx - Host context, as for {@link workspaceFileScopeOf}.
+ * @param owner - Session identity, or the key `directoryPlace` makes for a directory.
+ * @returns the scope; undefined for an unknown Session and for a directory that is not absolute.
+ */
+async function remoteFileScopeOf(ctx: Context, owner: SessionId): Promise<WorkspaceFileScope | undefined> {
+  const directory = directoryOfPlace(owner)
+  if (directory === undefined) return workspaceFileScopeOf(ctx, owner)
+  const workspaceRoot = expandHomeDirectory(directory, homedir())
+  return isAbsolute(workspaceRoot) ? { sessionId: owner, workspaceRoot } : undefined
+}
+
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface TypertLookupMap {
-    /** Resolve a Session id to its workspace root without loading its event body or activating an Agent. */
+    /**
+     * Resolve a Session id to its workspace root without loading its event body or activating an Agent, or a
+     * directory's key to that directory.
+     */
     workspaceFileScope: TypertLookup<WorkspaceFileScope, SessionId>
   }
 }
@@ -252,7 +272,7 @@ export class WorkspaceFiles extends TypertRemoteService {
         resource: 'session',
         hostTypeSymbol: '@deepseek-ai/dsh-api-workspace-files#WorkspaceFileScope',
         wireTypeSymbol: '@deepseek-ai/dsh-session/types#SessionId',
-        resolve: sessionId => workspaceFileScopeOf(scope, sessionId),
+        resolve: owner => remoteFileScopeOf(scope, owner),
       })
     })
   }

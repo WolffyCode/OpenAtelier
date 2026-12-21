@@ -7,6 +7,7 @@ import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client
 import { TerminalView, type TerminalNamespace, type TerminalRemote } from './model.ts'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { directoryOfPlace } from '@deepseek-ai/dsh-session/directory-place'
 import type { TerminalShell, WebTerminalId, WebTerminalInfo } from '../types.ts'
 import { preferredShell, rememberShell } from './shell-preference.ts'
 import { TerminalCloseRequests, type TerminalCloseRequest } from './close-requests.ts'
@@ -14,11 +15,9 @@ import { TerminalWindowHold } from './retention.ts'
 import { TerminalBindings } from './bindings.ts'
 import { TerminalInventory } from './inventory.ts'
 import { TerminalRosters, type TerminalRosterListener } from './roster.ts'
-import { directoryOfPlace } from '../place.ts'
 
 export type { TerminalView, TerminalViewState, TerminalViewIssue, TerminalRenderFrame, TerminalNamespace, TerminalRemote } from './model.ts'
 export type { TerminalRosterListener } from './roster.ts'
-export { directoryOfPlace, directoryPlace, HOME_DIRECTORY } from '../place.ts'
 
 /** How a terminal started through {@link ClientTerminals.start} is launched. */
 export interface TerminalLaunchOptions {
