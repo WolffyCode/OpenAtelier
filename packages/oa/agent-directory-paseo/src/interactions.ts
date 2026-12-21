@@ -1,7 +1,10 @@
 /** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
 import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
-import type { Answer, DecisionOption, Detail, FileChange, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
+import type {
+  Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RequestId, SendInput,
+} from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
+import { randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
@@ -324,7 +327,12 @@ export interface InteractionParts {
   readonly options: Pick<PaseoOptions, 'announce'>
   /** Host warning for a stop or a note that could not be kept. */
   readonly report: (error: unknown) => void
+  /** Sends a message as the user does, for a note the agent is not told otherwise (`dropsPlanNote`). */
+  readonly send: (native: NativeRef, input: SendInput, messageId: MessageId, signal: AbortSignal) => Promise<unknown>
 }
+
+/** What the agent is sent of a plan the user refused, before the user's own words. */
+export const planNoteIntro = 'I did not approve the plan. What to change:'
 
 /** Answers, stops and other changes for one installation's agents. */
 export class PaseoInteractions {
@@ -360,16 +368,34 @@ export class PaseoInteractions {
     const turn: { settled?: Promise<void> } = {}
     const answered = withLease(this.runtime, signal, async (guard) => {
       await earlier
-      await this.answer(guard, native, requestId, answer)
+      return this.answer(guard, native, requestId, answer)
     }, ({ outcome }) => {
       if (this.answering.get(key) === turn.settled) {
         this.answering.delete(key)
       }
-      valueOf(outcome)
+      return valueOf(outcome)
     })
     turn.settled = answered.then(() => undefined, () => undefined)
     this.answering.set(key, turn.settled)
-    return answered
+    return answered.then(note => (note === undefined ? undefined : this.forward(native, note, signal)))
+  }
+
+  /** Sent once, after the refusal is confirmed. A later answer to the same request is stale and sends nothing.
+   * @param native Agent that proposed the plan.
+   * @param note What the user wants changed.
+   * @param signal Caller cancellation before the message is sent.
+   */
+  private async forward(native: NativeRef, note: string, signal: AbortSignal): Promise<void> {
+    const id = randomUUID()
+    const input: SendInput = {
+      operationId: brandString<OperationId>(id), prompt: [{ type: 'text', text: `${planNoteIntro}\n\n${note}` }], whenBusy: 'queue',
+    }
+    try {
+      await this.parts.send(native, input, brandString<MessageId>(id), signal)
+    } catch (error) {
+      // The refusal stands. The message shows in the conversation when it arrived; it is never sent twice.
+      this.parts.report(error)
+    }
   }
 
   /** Success only means the daemon took the request. The turn ends when the timeline or the Session view says so.
@@ -445,7 +471,8 @@ export class PaseoInteractions {
    * @param requestId Its request.
    * @param answer The user's answer.
    */
-  private async answer(guard: Guard<Client>, native: NativeRef, requestId: RequestId, answer: Answer): Promise<void> {
+  /** @returns The note of a refused plan, when the agent is not told it with the refusal. */
+  private async answer(guard: Guard<Client>, native: NativeRef, requestId: RequestId, answer: Answer): Promise<string | undefined> {
     const found = (await guard.run(client => client.fetchAgent(native.id))).take()
     if (!found) {
       throw new ProviderFailure('not-found', 'The daemon has no such agent')
@@ -470,6 +497,9 @@ export class PaseoInteractions {
     if (modeId !== undefined) {
       await this.continueIn(guard, native.id, modeId, request.kind === 'plan')
     }
+    const note = answer.kind === 'permission' ? textOf(answer.note)?.trim() : undefined
+    const isDropped = this.agent.dropsPlanNote === true && request.kind === 'plan' && response.behavior === 'deny'
+    return isDropped ? note : undefined
   }
 
   /** @param guard The answering request.
