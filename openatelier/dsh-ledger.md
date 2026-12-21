@@ -1774,6 +1774,7 @@
 | 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
 | 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
 | 0321-D1149 | `pnpm-lock.yaml` | 终端控制器、文件服务正式依赖会话包 |
+| 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 
 ## 迁走
 
