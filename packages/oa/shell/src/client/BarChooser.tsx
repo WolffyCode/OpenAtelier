@@ -2,7 +2,7 @@
 import { useCallback, useRef, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { Tooltip, useModalLayer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
+import { V1_METRICS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { BarLayout, BarEdge, BarSegment } from '../contract.ts'
@@ -105,7 +105,7 @@ export function BarChooser({ layout, registered, descriptions, model, keys, t }:
     </span>
   }, [active, catalog, descriptions, dragging, layout, model, registered, t])
 
-  return <div className={`${V1_TOKENS_CLASS} ${css.backdrop}`}>
+  return <div className={`${V1_METRICS_CLASS} ${css.backdrop}`}>
     <div className={css.mask} aria-hidden="true" onClick={model.close} />
     <div ref={panel} tabIndex={-1} className={css.panel} role="dialog" aria-modal="true" aria-label={t('chooser.title')}
       data-shortcut-modal="bar-chooser" onFocus={(event) => {

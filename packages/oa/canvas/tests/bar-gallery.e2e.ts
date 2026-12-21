@@ -50,6 +50,8 @@ it('previews a chat button and places it on the left bar at the indicated insert
       return { selector, width, height, x, y, color, fontFamily, fontSize }
     })
   })
+  const shellFont = await page.locator('[data-oa-bar="top"]').evaluate(row => getComputedStyle(row.parentElement ?? row).fontFamily)
+  for (const measured of metrics) expect(measured.fontFamily, measured.selector).toBe(shellFont)
   writeFileSync(join(OUTPUT, 'metrics.json'), JSON.stringify({ metrics, line }))
   expect(await chat.count()).toBe(0)
   expect(await dialog.boundingBox()).toMatchObject({ width: 816, y: 58 })

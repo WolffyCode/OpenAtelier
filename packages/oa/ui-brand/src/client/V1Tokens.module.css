@@ -79,7 +79,6 @@
 
 /* Bar icon settings, preview and tray. */
 .metrics {
-  --v-bar-font: var(--dsh-font-family-text-default);
   --v-bar-mask: var(--dsw-alias-bg-mask-1);
   --v-bar-card: var(--dsw-alias-bg-layer-1);
   --v-bar-head: var(--oa-card-head-bg);

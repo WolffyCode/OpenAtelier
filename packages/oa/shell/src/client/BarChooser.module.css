@@ -13,7 +13,8 @@
   z-index: 4;
   user-select: none;
   -webkit-app-region: no-drag;
-  font: var(--v-text-md)/1.4 var(--v-bar-font);
+  font-size: var(--v-text-md);
+  line-height: 1.4;
   color: var(--v-fg);
 }
 .backdrop button { padding: 0; border: none; font: inherit; background: transparent; color: inherit; cursor: pointer; }
@@ -73,7 +74,9 @@
 .square, .glyph, .ghost { display: grid; place-items: center; }
 .square { width: var(--icon-box); height: var(--icon-box); border-radius: 7px; background: var(--v-wash-1); box-shadow: inset 0 0 0 1px var(--v-canvas-button-line); }
 .ghost { position: fixed; width: 36px; height: 36px; pointer-events: none; transform: rotate(-4deg); background: var(--v-bar-head); border-radius: 8px; box-shadow: 0 0 0 1px var(--highlight), 0 10px 24px rgba(0,0,0,.6); }
-.item button:hover, .close:hover { background: var(--v-hover); }
+@media (hover: hover) {
+  .item .tile:hover, .item .placed:hover, .close:hover { background: var(--v-hover); }
+}
 .item [aria-pressed='true'] { background: color-mix(in srgb, var(--highlight) 16%, transparent); box-shadow: inset 0 0 0 1px var(--highlight); }
 .item [data-lifted] { opacity: .35; }
 @media (max-width: 650px) {
@@ -120,7 +123,7 @@
 .item .placed { display: grid; place-items: center; min-width: var(--v-bar-button-size); height: var(--v-bar-button-size); border-radius: 6px; color: var(--v-bar-icon); zoom: calc(1.4 * 784 / 1440); touch-action: none; }
 .zoom { border-radius: 20px; padding: 4px 9px; background: var(--v-wash-1); }
 .zone[data-vertical] .zoom { font-size: var(--v-text-xs); padding-inline: 1px; }
-.item .remove { position: absolute; right: -1px; top: 0; z-index: 1; display: grid; background: var(--highlight); color: var(--v-on-accent); border-radius: 50%; }
+.item .remove { position: absolute; right: -1px; top: 0; z-index: 1; display: grid; background: var(--highlight); color: var(--v-on-accent); border-radius: 50%; corner-shape: round; }
 .release { position: absolute; left: 6%; bottom: 7%; background: var(--v-popover); border-radius: 6px; padding: 4px 8px; }
 .line { position: absolute; width: 2px; height: 14px; top: calc(50% - 7px); border-radius: 1px; background: var(--highlight); box-shadow: 0 0 6px var(--highlight); pointer-events: none; }
 .zone[data-vertical] .line { width: 14px; height: 2px; left: calc(50% - 7px); }
@@ -133,7 +136,7 @@
 }
 .lights, .canvas { position: absolute; top: .5cqw; display: flex; align-items: center; gap: .5cqw; height: 1.9cqw; }
 .lights { left: 1cqw; }
-.lights i { width: .8cqw; height: .8cqw; border-radius: 50%; background: var(--v-danger); }
+.lights i { width: .8cqw; height: .8cqw; border-radius: 50%; corner-shape: round; background: var(--v-danger); }
 .lights i:nth-child(2) { background: var(--v-warning); }
 .lights i:nth-child(3) { background: var(--v-st-running); }
 .canvas { left: 5.8cqw; padding: 0 .5cqw; background: var(--v-canvas-button-fill); border-radius: .55cqw; }
