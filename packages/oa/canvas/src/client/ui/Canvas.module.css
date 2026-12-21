@@ -177,8 +177,29 @@
 }
 
 .card[data-maximized] > .head {
+  container-name: card-head;
   border-radius: 0;
+  --actions-width: calc(3 * var(--v-head-button) + 2 * var(--v-head-gap));
+  height: var(--v-window-row);
   padding-left: var(--oa-top-row-start, 12px);
+  padding-right: var(--v-window-end);
+}
+
+.card[data-maximized] .headActions {
+  right: var(--v-window-end);
+}
+
+.card[data-maximized] .tabs {
+  overflow: clip;
+}
+
+.card[data-maximized] .tab,
+.card[data-maximized] .titleTab {
+  height: calc(var(--v-window-row) - var(--v-head-inset));
+}
+
+.card[data-maximized] .tab[aria-selected='true'] {
+  flex-shrink: 1;
 }
 
 /* One tab: no head; it comes down over the content from the window's top edge and goes back up (use-head-at-top-edge). */
@@ -194,12 +215,13 @@
 
 .card[data-oa-head-tucked][data-oa-head-out] > .head {
   transform: none;
+  box-shadow: var(--v-window-shadow);
 }
 
 /* The row kept for the window buttons and for moving the window; full screen has neither. */
 .windowRow {
   flex: none;
-  height: 40px;
+  height: var(--v-window-row);
 }
 
 :global(html[data-fullscreen]) .windowRow {
@@ -273,7 +295,7 @@
   cursor: default;
   user-select: none;
   touch-action: none;
-  container: card-head / inline-size;
+  container: card-head card-controls / inline-size;
 }
 
 .title {
@@ -1100,7 +1122,7 @@
 }
 
 /* The 360px card breakpoint excludes the two 6px insets. Leave the band under the resize handle draggable. */
-@container card-head (width < 348px) {
+@container card-controls (width < 348px) {
   .head > .grow {
     margin-right: 0;
     min-width: var(--actions-width);

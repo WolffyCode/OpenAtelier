@@ -88,6 +88,14 @@ function belowPointer(pointer: Point): Point {
 }
 
 /**
+ * @param cardId - the card owning the menu.
+ * @returns the id used to keep its head open while the menu has focus.
+ */
+export function cardMenuOpenerOf(cardId: CardId): string {
+  return 'canvas-card-menu:' + cardId
+}
+
+/**
  * The opener id a tab's right-click menu publishes while it is open, so the tab can be outlined (卡片实现规格 9.2).
  * @param tabId - the tab.
  * @returns its id as an opener.
@@ -419,7 +427,11 @@ export class StageController {
    */
   openCardMenu(cardId: CardId, pointer: Point): void {
     this.focusCard(cardId, false)
-    this.openMenu({ kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, belowPointer(pointer))
+    this.menus.open(
+      { kind: CANVAS_CARD_MENU_TARGET, value: { canvasId: this.canvasId, cardId } },
+      belowPointer(pointer),
+      { opener: cardMenuOpenerOf(cardId) },
+    )
   }
 
   /**

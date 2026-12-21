@@ -113,3 +113,10 @@
   --v-head-fade: 20px;
   --v-head-reveal: 120ms;
 }
+
+/* Maximized card window bar only. */
+.metrics {
+  --v-window-row: 40px;
+  --v-window-end: 8px;
+  --v-window-shadow: 0 8px 24px -8px rgb(0 0 0 / 70%);
+}
