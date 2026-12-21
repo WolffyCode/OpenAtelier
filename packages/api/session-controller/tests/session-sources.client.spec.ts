@@ -1,7 +1,9 @@
 /** Sessions of another owner in the catalog, opened and driven through that owner. */
 import { Context } from '@deepseek-ai/cordis'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { createClientTest, webApp } from '@deepseek-ai/dsh-client-test-runtime/src/assembly/index.ts'
+import type { CommandExecution, CommandId } from '@deepseek-ai/dsh-commands/types'
 import { ok } from '@deepseek-ai/dsh-remote-mock'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -36,7 +38,8 @@ function source() {
     prompt: vi.fn(() => Promise.resolve(ok({ accepted: true as const }))),
     cancel: vi.fn(() => Promise.resolve(ok({ accepted: true as const }))),
   }
-  const commands = { execute: vi.fn(() => Promise.resolve(ok({}))) }
+  const execution: CommandExecution = { commandId: brandString<CommandId>('command'), result: { kind: 'success' } }
+  const commands = { list: vi.fn(() => Promise.resolve(ok([]))), execute: vi.fn(() => Promise.resolve(ok(execution))) }
   const session = { owns: (id: SessionId) => id === other, rows, session: calls, commands } satisfies SessionSource
   return { rows, calls, commands, session }
 }

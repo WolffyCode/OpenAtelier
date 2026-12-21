@@ -6,7 +6,9 @@
  */
 
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { CommandDescriptor, CommandExecution, CommandSubmitAttachment } from '@deepseek-ai/dsh-commands/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionAddress, SessionSummary } from '../../types.ts'
 import type { SessionCallsRemote, SessionCommandsRemote, SessionRemotes } from './remotes.ts'
 
@@ -15,6 +17,18 @@ export type SessionSourceCalls = Pick<
   SessionCallsRemote,
   'follow' | 'page' | 'prompt' | 'attachment' | 'updateQueue' | 'cancel' | 'rename' | 'projections'
 >
+
+/** What a source answers about the slash commands of a Session it owns. */
+export interface SessionSourceCommands extends SessionCommandsRemote {
+  /**
+   * List what the Session offers after `/`. A line naming none of them is sent as a message.
+   * @param sessionId - one of the source's Sessions.
+   */
+  list(sessionId: SessionId): Promise<RemoteResult<readonly CommandDescriptor[]>>
+  execute(
+    sessionId: SessionId, line: string, attachments: readonly CommandSubmitAttachment[], signal?: AbortSignal,
+  ): Promise<RemoteResult<CommandExecution | undefined>>
+}
 
 /** Owner of Sessions that this Host's Session log does not contain. */
 export interface SessionSource {
@@ -28,8 +42,8 @@ export interface SessionSource {
   owns(sessionId: SessionId): boolean
   /** The calls for one owned Session, with the Host's request and result types. */
   readonly session: SessionSourceCalls
-  /** Slash-command execution for an owned Session. */
-  readonly commands: SessionCommandsRemote
+  /** The slash commands of an owned Session. */
+  readonly commands: SessionSourceCommands
 }
 
 /** The service `ctx.sessionSources`, which adds Sessions this Host's Session log does not contain. */
@@ -40,6 +54,12 @@ export interface SessionSourceRegistry {
    * @returns removal of the source and its rows; an open Session of it stays retained but answers nothing more.
    */
   register(source: SessionSource): () => void
+  /**
+   * Find who answers about a Session's slash commands.
+   * @param sessionId - Session the commands are for.
+   * @returns the commands of the source that owns it, or undefined for a Session of the Host.
+   */
+  commandsOf(sessionId: SessionId): SessionSourceCommands | undefined
 }
 
 /** Registered sources and the Remote surface that routes each call to the owner of its Session. */
@@ -55,7 +75,7 @@ export class SessionSources {
       $stream: options => host.$stream(options),
       subagents: host.subagents,
       commands: {
-        execute: (sessionId, ...rest) => (this.ownerOf(sessionId)?.commands ?? host.commands).execute(sessionId, ...rest),
+        execute: (sessionId, ...rest) => (this.commandsOf(sessionId) ?? host.commands).execute(sessionId, ...rest),
       },
       session: this.routedCalls(),
     }
@@ -69,6 +89,15 @@ export class SessionSources {
   add(source: SessionSource): () => void {
     this.sources.add(source)
     return () => { this.sources.delete(source) }
+  }
+
+  /**
+   * Find who answers about a Session's slash commands.
+   * @param sessionId - Session the commands are for.
+   * @returns the owning source's commands, or undefined for a Session of the Host.
+   */
+  commandsOf(sessionId: SessionId): SessionSourceCommands | undefined {
+    return this.ownerOf(sessionId)?.commands
   }
 
   /**

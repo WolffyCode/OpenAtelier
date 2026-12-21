@@ -91,7 +91,7 @@ Client 的首次 `follow`、重连首屏与 `loadOlder()` 至少请求 50 条以
 
 `@deepseek-ai/dsh-api-session-controller/client/directories` 导出无运行时导入的目录读取函数，客户端插件内联它们而不是导入本插件的 bundle：`selectSessionDirectory(state, sessionId)` 从列表快照选出 Session 的目录（投影的 `workingDirectory`，否则为该行的 header 目录），供 `useSessions` 选择器使用；`sessionDirectory(sessions, sessionId)` 在手势发生时先读已连接 Session 的投影面、再读列表快照。文件视图、地址基准、在应用中打开操作和相对路径都使用这个目录。
 
-`ctx.sessionSources.register(source)` 加入本 Host 会话日志里没有的会话。来源提供完整的目录行，说明哪些 Session id 归它，并用与 Host 相同的请求和结果类型回答这些会话的 follow、page、prompt、cancel、rename、队列、附件、投影和斜杠命令调用，因此同一个 Session 对象层和它上面的所有视图对两者都适用。这些行进入 `ctx.sessions.list`，Host 刷新列表时保留；释放登记时移除。创建、fork 和内容搜索仍是 Host 操作。
+`ctx.sessionSources.register(source)` 加入本 Host 会话日志里没有的会话。来源提供完整的目录行，说明哪些 Session id 归它，并用与 Host 相同的请求和结果类型回答这些会话的 follow、page、prompt、cancel、rename、队列、附件、投影和斜杠命令调用，因此同一个 Session 对象层和它上面的所有视图对两者都适用。这些行进入 `ctx.sessions.list`，Host 刷新列表时保留；释放登记时移除。创建、fork 和内容搜索仍是 Host 操作。`commandsOf(sessionId)` 返回会话所属来源的斜杠命令，会话属于 Host 时没有返回值。
 
 <a id="session-media-references"></a>
 ## 会话媒体引用

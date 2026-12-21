@@ -20,7 +20,7 @@ import { createScope, scopeIdentityOf, scopeOf as scopeTagOf } from '../scope.ts
 import { EMPTY_RETAIN_INFO, heldFacets, shiftRetention } from './facets.ts'
 import { SessionManager } from './manager.ts'
 import type { SessionRemotes } from './remotes.ts'
-import { SessionSources, type SessionSource, type SessionSourceRegistry } from './sources.ts'
+import { SessionSources, type SessionSource, type SessionSourceCommands, type SessionSourceRegistry } from './sources.ts'
 import type { SessionListPhase, SessionSearchResultItem, SessionProjectionSnapshot } from './manager.ts'
 import type { Session } from './session.ts'
 import type { SessionListEntry } from './lineage.ts'
@@ -307,6 +307,11 @@ export class ClientSessions implements ISessions, SessionSourceRegistry {
     }, 'session-controller.client.sessions')
     rootCtx.reflect.provide('sessions', this, undefined)
     rootCtx.reflect.provide('sessionSources', this, undefined)
+  }
+
+  /** @inheritdoc */
+  commandsOf(sessionId: SessionId): SessionSourceCommands | undefined {
+    return this.sources.commandsOf(sessionId)
   }
 
   /** @inheritdoc */

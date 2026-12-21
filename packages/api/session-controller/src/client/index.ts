@@ -41,7 +41,7 @@ export type {
   SessionProjectionMap,
   UseProjection,
 } from './sessions/projection-store.ts'
-export type { SessionSource, SessionSourceCalls, SessionSourceRegistry } from './sessions/sources.ts'
+export type { SessionSource, SessionSourceCalls, SessionSourceCommands, SessionSourceRegistry } from './sessions/sources.ts'
 export type { SessionCommandsRemote } from './sessions/remotes.ts'
 export type {
   BeginSubmissionInput,

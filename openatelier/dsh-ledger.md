@@ -1240,6 +1240,17 @@
 | 0311-D87 | `packages/client/ui-approval/README.md` | 说明允许按钮的名字 |
 | 0311-D87 | `packages/client/ui-approval/README.zh.md` | 说明允许按钮的名字 |
 | 0311-D87 | `packages/client/ui-approval/README.i18n.yaml` | 说明允许按钮的名字 |
+| 0311-D88 | `packages/api/session-controller/src/client/sessions/sources.ts` | 来源会话自己给出斜杠命令清单 |
+| 0311-D88 | `packages/api/session-controller/src/client/sessions/service.ts` | 提供 ctx.sessionSources.commandsOf |
+| 0311-D88 | `packages/api/session-controller/src/client/index.ts` | 导出来源的命令类型 |
+| 0311-D88 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 来源会话的命令替身补上清单和执行结果 |
+| 0311-D88 | `packages/api/session-controller/README.md` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/api/session-controller/README.zh.md` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/api/session-controller/README.i18n.yaml` | 说明来源会话的斜杠命令 |
+| 0311-D88 | `packages/client/ui-commands/src/client/service.ts` | 命令清单和执行走会话所属的来源 |
+| 0311-D88 | `packages/client/ui-commands/src/client/index.ts` | 依赖会话来源服务 |
+| 0311-D88 | `packages/client/ui-commands/tests/service.client.spec.ts` | 核对来源会话问自己的来源，不认识的命令当消息 |
+| 0311-D88 | `packages/client/ui-commands/tests/browser-plugin.client.spec.ts` | 补上会话来源服务的替身 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

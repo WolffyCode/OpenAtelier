@@ -34,6 +34,7 @@ async function bench() {
     await ctx.fiber.dispose()
   })
   ctx.provide('sessions', sessions)
+  ctx.provide('sessionSources', { register: () => () => {}, commandsOf: () => undefined })
   await sessions.add({ id: 's1' })
   await sessions.add({ id: 'child' })
   sessions.retainFor(ctx, sid('s1'))
@@ -60,7 +61,7 @@ async function bench() {
 
 describe('apply', () => {
   it('declares the services it binds', () => {
-    expect(inject).toEqual(['inputTriggers', 'sessions', 'remote', 'remote.commands', 'locale'])
+    expect(inject).toEqual(['inputTriggers', 'sessions', 'sessionSources', 'remote', 'remote.commands', 'locale'])
   })
 
   it('mounts ctx.commandUi, registers the source and the overlay entry, and folds up on disposal', async () => {
