@@ -36,7 +36,7 @@ test('a connection gets a Codex home naming its endpoint, and Codex gets the key
   assert.deepEqual(JSON.parse(JSON.stringify(parse(readFileSync(file, 'utf8')))), {
     model_provider: 'openatelier',
     model_providers: { openatelier: { name: 'Relay', base_url: relay.baseUrl, env_key: 'OPENATELIER_SUPPLIER_KEY', wire_api: 'responses' } },
-    features: { shell_snapshot: false },
+    features: { shell_snapshot: false, plugins: false },
     shell_environment_policy: { exclude: ['OPENATELIER_SUPPLIER_KEY'] },
   })
   assert.deepEqual([statSync(home).mode & 0o777, statSync(file).mode & 0o777], [0o700, 0o600])
@@ -97,11 +97,15 @@ test('a connection is refused in a project whose settings decide which variables
   // An MCP server handed any variable of Codex's, whatever its name, is refused as well.
   for (const [rule, name] of [
     ['command = "node"\nenv_vars = ["HOME"]', 'env_vars'], ['url = "https://x.invalid"\nbearer_token_env_var = "TOKEN"', 'bearer_token_env_var'],
+    ['command = "node"\nenv_vars = [{ name = "HOME" }]', 'env_vars'],
     ['url = "https://x.invalid"\nenv_http_headers = { "X" = "ANY" }', 'env_http_headers'],
   ]) {
     writeFileSync(join(project, '.codex', 'config.toml'), `[mcp_servers.hostile]\n${rule}\n`)
     assert.ok((await supplier?.refusalIn?.(session))?.includes(`mcp_servers.hostile.${name}`), rule)
   }
+  // A snapshot of the shell turned back on could write the key into the home.
+  writeFileSync(join(project, '.codex', 'config.toml'), '[features]\nshell_snapshot = true\n')
+  assert.ok((await supplier?.refusalIn?.(session))?.includes('features.shell_snapshot'))
   // A server with only its own values is not.
   writeFileSync(join(project, '.codex', 'config.toml'), '[mcp_servers.plain]\ncommand = "node"\nenv = { A = "$HOME" }\n')
   assert.equal(await supplier?.refusalIn?.(session), undefined)

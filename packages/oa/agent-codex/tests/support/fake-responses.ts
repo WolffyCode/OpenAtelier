@@ -22,6 +22,8 @@ export interface SeenRequest {
   readonly prompt: string
   /** Every user message it carried, the oldest first. */
   readonly users: readonly string[]
+  /** The names of the tools the model was offered. */
+  readonly tools: readonly string[]
 }
 
 type Item = Readonly<Record<string, unknown>>
@@ -170,13 +172,14 @@ export async function fakeResponses(keys: readonly string[]) {
         response.end('{"data":[],"models":[]}')
         return
       }
-      const data = JSON.parse(body) as { model: string; input: Item[]; reasoning?: { effort?: string } }
+      const data = JSON.parse(body) as { model: string; input: Item[]; reasoning?: { effort?: string }; tools?: Item[] }
+      const tools = (data.tools ?? []).map(tool => String(tool.name ?? tool.type))
       const users = data.input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
       const key = keys.find(candidate => request.headers.authorization === `Bearer ${candidate}`)
       const newest = data.input.findLast(item => item.type === 'message' && item.role === 'user')
       const parts = Array.isArray(newest?.content) ? newest.content as Item[] : []
       const images = parts.filter(part => part.type === 'input_image').length
-      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users })
+      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users, tools })
       const { reply, delayMs } = replyTo(data.input, String(++serial))
       void reply.send(response, delayMs)
     })

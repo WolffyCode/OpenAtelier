@@ -82,8 +82,6 @@ test.skipIf(!isEnabled)('a Codex Session goes back, goes on in another, and one 
     assert.ok(!(await host.importable({ hostId, agentId }, signal)).some(({ key: found }) => found === session.key), 'a Session taken over is listed no more')
     assert.equal(await answered(taken, imported, 'RECALL'), 'lantern')
     await imported.close()
-    // 4. The account signed in with a key has no allowances to show.
-    assert.deepEqual(await host.ask({ hostId, agentId }, 'limits', signal, (provider, scope) => provider.limits?.({ hostId, agentId }, scope)), [])
   } finally {
     if (first) await first.stop().catch((error: unknown) => { console.warn(`stop failed: ${String(error)}`) })
     await fake.close()

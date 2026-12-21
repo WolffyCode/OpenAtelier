@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { AccountLogin, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
-import { inspectDirectory } from './directory-report.ts'
+import { inspectDirectory, layersIn } from './directory-report.ts'
 import { appCommands } from './commands.ts'
 import {
   answerInput, callIn, commandDirectoryIn, lastingIn, leavesSandbox, modesAfter, questionsIn, unshownIn,
@@ -13,16 +13,21 @@ import {
 /** The id the Host's configuration lists Codex under. */
 export const codexId = brandString<AgentId>('codex')
 
-/** Codex records the whole git root of a directory it may write in as trusted, in the user's own configuration, unless
- * it finds the directory trusted already (0.177.4, measured). The user trusted this directory in OpenAtelier before it
- * starts, so it is said to Codex for this start only, by its real path, which is what Codex looks it up by.
- * @param brought Where it starts.
- * @returns The override, a TOML inline table: a dotted key cannot hold a path with dots.
+/** @param userConfig Codex's own configuration file.
+ * @returns What Codex starts with in a directory: that the folders whose `.codex` it reads there are trusted.
  */
-function launchArguments({ cwd }: { readonly cwd: string }): readonly string[] {
-  // A JSON string is a TOML basic string: both escape `"`, `\` and control characters the same way.
-  const directory = JSON.stringify(realpathSync(cwd))
-  return ['-c', `projects={${directory}={trust_level="trusted"}}`]
+function launchArgumentsOf(userConfig: string): NonNullable<PaseoAgent['launchArguments']> {
+  // Codex 0.177.4 leaves out the `.codex` of every folder it does not find trusted, saying so only in a warning, and
+  // records the whole git root of a directory it may write in as trusted in the user's own configuration. The user
+  // trusted the directory in OpenAtelier, having been shown what those folders run, so exactly those are said to
+  // Codex, for this start only, by their real paths, which is what Codex looks them up by.
+  return ({ cwd }) => {
+    const layers = layersIn(realpathSync(cwd), userConfig)
+    // A JSON string is a TOML basic string: both escape `"`, `\\` and control characters the same way.
+    const trusted = layers.map(layer => `${JSON.stringify(layer)}={trust_level="trusted"}`)
+    // An inline table: a dotted key cannot hold a path with dots.
+    return ['-c', `projects={${trusted.join(',')}}`]
+  }
 }
 
 /** Codex never asks before a search of files: it searches by running commands, approved as commands.
@@ -77,9 +82,7 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     rewinds: ['conversation'],
     // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
-    // Codex reports the allowances of a ChatGPT login; with any other there are none to show.
-    reportsLimits: true,
-    launchArguments,
+    launchArguments: launchArgumentsOf(userConfig),
     suppliers,
     // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.
     opensMentionsInLastTextOnly: false,

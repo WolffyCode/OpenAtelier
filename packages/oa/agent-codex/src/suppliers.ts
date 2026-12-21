@@ -78,7 +78,7 @@ async function refusalIn(directory: string): Promise<string | undefined> {
     return `Codex settings of this project cannot be read, so it is not known whether they would hand this connection's key on: ${unreadable.join(', ')}`
   }
   if (settings.length > 0) {
-    return `Codex settings of this project (${settings.join(', ')}) hand environment variables of Codex on to commands or MCP servers, so they could pass on this connection's key. Use your own account here, or remove these settings.`
+    return `Codex settings of this project (${settings.join(', ')}) hand environment variables of Codex on to commands or MCP servers, or write them down, so they could pass on this connection's key. Use your own account here, or remove these settings.`
   }
   return undefined
 }
@@ -104,8 +104,9 @@ function writeHome(home: string, { label, baseUrl }: SupplierConfig): void {
     model_provider: providerId,
     model_providers: { [providerId]: { name: label, base_url: baseUrl, env_key: keyVariable, wire_api: 'responses' } },
     // Codex writes a snapshot of its shell's environment into its home, which would put the key on disk (observed
-    // with 0.177.4), and passes its environment to the commands it runs.
-    features: { shell_snapshot: false },
+    // with 0.177.4), and passes its environment to the commands it runs. Its plugins would have it fetch OpenAI's
+    // public plugin repository at the first start; a connection's Sessions are given MCP servers apart from them.
+    features: { shell_snapshot: false, plugins: false },
     shell_environment_policy: { exclude: [keyVariable] },
   }
   const file = join(home, 'config.toml')

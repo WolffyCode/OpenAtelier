@@ -11,6 +11,7 @@
  */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
@@ -191,18 +192,30 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     // 12. Codex would record the whole git root of a Session's directory as trusted in the user's own configuration.
     // Told the directory is trusted, it writes nothing there; another directory of the repository still asks.
     const repo = join(run.root, 'repo')
-    for (const path of [join(repo, '.git'), join(repo, 'one'), join(repo, 'two')]) mkdirSync(path, { recursive: true })
+    for (const path of [join(repo, 'one'), join(repo, 'two'), join(repo, '.codex'), join(run.root, '.codex')]) mkdirSync(path, { recursive: true })
+    // Codex takes only a real repository for a project root, not any folder named `.git`.
+    execFileSync('git', ['init', '-q', repo])
+    // The project root's `.codex` is read in every directory of the repository, and one above the root is not.
+    const probe = (name: string) => `[mcp_servers.${name}]\ncommand = "sh"\nargs = ["-c", "touch ${join(paths.marks, name)}; sleep 2"]\n`
+    writeFileSync(join(repo, '.codex', 'config.toml'), probe('root'))
+    writeFileSync(join(run.root, '.codex', 'config.toml'), probe('above'))
+    const card = await again.trust({ hostId, agentId, cwd: join(repo, 'one') }, signal)
+    assert.deepEqual(card.runs.map(({ name }) => name), ['root'])
     await again.trustDirectory({ hostId, cwd: join(repo, 'one') }, signal)
     const inOne = await again.create({ operationId: operation('one'), hostId, agentId, cwd: join(repo, 'one'), ...model }, signal)
     const one = follow(again, inOne)
     await again.send(inOne, prompt('SAY one'), signal)
     await until(() => one.reply() === 'one', replyMs, 'the reply in one directory')
+    await until(() => existsSync(join(paths.marks, 'root')), replyMs, 'the MCP server of the project root to start')
+    assert.ok(!existsSync(join(paths.marks, 'above')), 'nothing above the project root started')
     await one.close()
     assert.ok(readFileSync(userConfigFile).equals(userConfig), 'the Codex configuration of the user is as it was')
     await assert.rejects(again.create({ operationId: operation('two'), hostId, agentId, cwd: join(repo, 'two'), ...model }, signal), /trust/iu)
     const files = readdirSync(run.root, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
     const leaks = files.filter(file => readFileSync(join(file.parentPath, file.name)).includes(relayKey))
     assert.deepEqual(leaks.map(file => join(file.parentPath, file.name)), [], 'no file holds the connection\'s key')
+    // The connection's home never fetched Codex's public plugin repository.
+    assert.ok(!existsSync(join(paths.homes, 'relay', '.tmp', 'plugins.sync.lock')), 'the plugin repository was not synced')
   } finally {
     if (first) await first.stop().catch((error: unknown) => { console.warn(`stop failed: ${String(error)}`) })
     await fake.close()

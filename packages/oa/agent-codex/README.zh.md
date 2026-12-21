@@ -29,17 +29,17 @@ kind: "package-reference"
 
 新会话用 `auto`，也就是 Codex 自己的默认：工作区里改文件、沙箱里跑命令不问，越出沙箱才问用户。Paseo 0.22.2 没有每次都问的模式；它自己的默认是 Codex 支持时用 `auto-review`，会把用户的批准交给一个审核 agent。账号状态是未知：守护进程的 Codex 诊断信息只写命令和版本。
 
-Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根是往上最近一个带根标记的目录（`.git`；用户自己账号的会话还认用户配置里的 `project_root_markers`）；没有标记时只算会话目录本身。Codex 只在用户信任过的目录里启动，每次启动都告诉 Codex 这个目录已信任，所以 Codex 会用这些目录的设置：启动其中的 MCP 服务器，把 `shell_environment_policy.set` 的变量交给每条命令，让这一节的其他规则盖掉用户的，把 `sandbox_workspace_write.writable_roots` 和 `network_access` 并进会话的沙箱，并照 `.codex/rules/*.rules` 里的规则办，允许的规则会让命令不问就到沙箱外运行。目录会列出这些服务器、`config.toml` 和 `hooks.json` 里的 hooks、这些目录启用的插件（只列名字）、规则文件，以及放宽沙箱或把 Codex 的环境变量交出去的设置（密钥的值不显示）。`notify`、`model_provider(s)`、`otel`、`profile(s)` 在项目里即使信任了也会被 Codex 忽略。Codex 自己记下的已信任项目不算：它记的是整个 git 根。这些文件都只读不写。
+Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根是往上最近一个带根标记的目录（`.git`；用户自己账号的会话还认用户配置里的 `project_root_markers`）；没有标记时只算会话目录本身。`.git` 只认真正的仓库。Codex 只在用户信任过的目录里启动，每次启动都告诉 Codex 它在那里读的这些目录已信任，正好是目录清单里列过内容的那几个，所以 Codex 会用这些目录的设置：启动其中的 MCP 服务器，把 `shell_environment_policy.set` 的变量交给每条命令，让这一节的其他规则盖掉用户的，把 `sandbox_workspace_write.writable_roots` 和 `network_access` 并进会话的沙箱，并照 `.codex/rules/*.rules` 里的规则办，允许的规则会让命令不问就到沙箱外运行。目录会列出这些服务器、`config.toml` 和 `hooks.json` 里的 hooks、这些目录启用的插件（只列名字）、规则文件，以及放宽沙箱或把 Codex 的环境变量交出去的设置（密钥的值不显示）。`notify`、`model_provider(s)`、`otel`、`profile(s)` 在项目里即使信任了也会被 Codex 忽略。Codex 自己记下的已信任项目不算：它记的是整个 git 根。这些文件都只读不写。
 
-不告诉 Codex 的话，它会把会话目录所在的整个 git 根当作已信任写进用户的 `config.toml`。现在只对这一次启动告诉它，用 `-c projects={"<目录>"={trust_level="trusted"}}`，用户的文件保持原样。
+不告诉 Codex 的话，它会跳过每个它认为没信任的目录里的 `.codex`（只给一条警告），还会把会话目录所在的整个 git 根当作已信任写进用户的 `config.toml`。现在只对这一次启动告诉它，用 `-c projects={"<目录>"={trust_level="trusted"},…}`，用户的文件保持原样。
 
 Codex 只在命令或改动要越出沙箱时才问，所以批准都标明“在沙箱外运行”，并带 Codex 给的理由。命令显示 Codex 为它报的执行目录；不这样，守护进程会显示会话目录。改动只有整份 diff 都显示出来才能批准，一个文件一项；守护进程会把超过 12000 字的截断。批准计划时会关掉 Codex 的计划开关，用 `auto` 接着做；要完全放开，用户到模式里去选，那里会先确认。没有本会话一直允许：守护进程只回 Codex 单次的允许或拒绝。MCP 的请求只能拒绝，因为守护进程只留了服务器的表单，没留调用的入参。
 
-供应商的 Codex 目录写明端点和装密钥的变量名；Codex 0.177.4 不从环境变量取端点。密钥在 Codex 进程启动时经守护进程的内存交给它，不进文件、不进参数。这个目录关掉了 Codex 的 shell 快照（它会把密钥写下来），也不把密钥交给 Codex 运行的命令。项目的设置照样能把 Codex 的环境变量交出去：`shell_environment_policy` 会盖掉这个目录里的规则，MCP 服务器的 `env_vars`、`bearer_token_env_var`、`env_http_headers` 会把变量交给服务器或发到它的地址。所以项目里有其中任何一项（不管指的是哪个变量）、或设置文件读不出时，走供应商的会话会被拒绝，并告诉用户原因。Codex 也能用命令取令牌（`model_providers.<id>.auth`），但那个命令得从某处拿到密钥，Codex 运行的命令同样拿得到。
+供应商的 Codex 目录写明端点和装密钥的变量名；Codex 0.177.4 不从环境变量取端点。密钥在 Codex 进程启动时经守护进程的内存交给它，不进文件、不进参数。这个目录关掉了 Codex 的 shell 快照（它会把密钥写下来），不把密钥交给 Codex 运行的命令，还关掉了 Codex 的插件（否则第一次启动时它会去拉 OpenAI 公开的插件仓库）。项目的设置照样能把 Codex 的环境变量交出去：`shell_environment_policy` 会盖掉这个目录里的规则，`features.shell_snapshot` 会把快照重新打开，MCP 服务器的 `env_vars`、`bearer_token_env_var`、`env_http_headers` 会把变量交给服务器或发到它的地址。所以项目里有其中任何一项（不管指的是哪个变量）、或设置文件读不出时，走供应商的会话会被拒绝，并告诉用户原因。Codex 也能用命令取令牌（`model_providers.<id>.auth`），但那个命令得从某处拿到密钥，Codex 运行的命令同样拿得到。
 
 agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带上。Codex 经命令或可流式的 HTTP 连它们。
 
-回到更早的消息只退回对话：Codex 0.177.4 没有回滚，守护进程从那条消息之前分出一个新线程接着做，文件保持原样。在 Codex 终端或编辑器里开的会话可以接手；列出的是用户自己的 Codex 目录里的会话，所以供应商的会话（在它的私有目录里）不在其中，`codex exec` 跑出来的也不在，Codex 不列它们。账号额度只有 ChatGPT 登录才有；用 API 密钥时没有。
+回到更早的消息只退回对话：Codex 0.177.4 没有回滚，守护进程从那条消息之前分出一个新线程接着做，文件保持原样。在 Codex 终端或编辑器里开的会话可以接手；列出的是用户自己的 Codex 目录里的会话，所以供应商的会话（在它的私有目录里）不在其中，`codex exec` 跑出来的也不在，Codex 不列它们。
 
 问题按 id 作键，带标题和保密标记。守护进程按标题取答案，所以两道题标题相同时只能拒绝。每道题都必须答，否则守护进程会拿每道题的第一个选项代答。
 
@@ -57,6 +57,7 @@ agent 插件交给 Codex 的只有 MCP 服务器，跟会话自己的一起带�
 ## 已知限制与后续工作
 
 - 供应商的密钥在 Codex 进程的环境变量里，用户自己的其他程序有办法读到。
+- 不读账号额度。Paseo 会让 Codex 用它目录里的 ChatGPT 登录去读，Codex 拿着这个登录去问 OpenAI。OpenAtelier 别处都不用这个登录，所以要先得到用户同意。在那之前守护进程的用量报告是关的，Codex 也不设 `reportsLimits`，只有设了它才会提供读取。用 API 密钥时本来也没有额度。
 - 会话一直用建它时的供应商：它的历史在那个供应商的 Codex 目录里，换了供应商读不到。
 - 走供应商的会话用那个供应商的 Codex 目录，不用 `~/.codex`：用户自己的 MCP 服务器、说明、技能和信任过的项目在那里都不生效。
 - 保密提问的答案会原样写进守护进程的历史和 Codex 自己的会话文件。对话里显示成遮住的。
