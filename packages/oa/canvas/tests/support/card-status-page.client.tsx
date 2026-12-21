@@ -185,12 +185,13 @@ async function start(): Promise<void> {
       if (linked) await model.links.pickCard({ componentId: card.selected, scene: CHAT_SCENES.code }, multi.cardId)
       camera.set({ x: 0, y: 1160, zoom: 1 })
     },
-    shareHeaders: async () => {
-      for (const [index, text] of ['focusRun', 'running'].entries()) {
+    shareHeaders: async (extraCopies = 0) => {
+      const headers = ['focusRun', 'running', ...Array<string>(extraCopies).fill('running')]
+      for (const [index, text] of headers.entries()) {
         const copy = await model.open({ scene: CHAT_SCENES.code, target: { address: text } }, { userInitiated: false, alwaysNew: true })
         if (copy.status !== 'opened') throw new Error(`Could not share the fixture content: ${copy.status}`)
         await model.moveCard(copy.cardId, { x: 1900, y: 600 * index })
-        if (text === 'running') {
+        if (index === 1) {
           const original = model.drawn.getSnapshot().find(card => card.record.id === cards.get(text))
           if (!original?.selected) throw new Error('No running component')
           await model.links.pickCard({ componentId: original.selected, scene: CHAT_SCENES.code }, copy.cardId)

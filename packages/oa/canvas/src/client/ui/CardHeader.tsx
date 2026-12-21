@@ -4,6 +4,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { CardId, ComponentId } from '../../types.ts'
 import type { CardContext } from './CardContent.tsx'
 import { LinkButton } from './LinkButton.tsx'
+import { TAB_ICON_SIZE } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 import css from './Canvas.module.css'
 
@@ -24,7 +25,7 @@ export function CloseTab({ id, context }: { readonly id: ComponentId; readonly c
         event.stopPropagation()
         context.stage.closeTab(id)
       }}
-    ><Icon name='general/close' size={14} /></button>
+    ><Icon name='general/close' size={TAB_ICON_SIZE.close} /></button>
   </Tooltip>
 }
 

@@ -382,7 +382,7 @@
 .tabs[data-compact] .tab[aria-selected='true'] {
   --tab-status-room: 0px;
   --tab-sync-room: 0px;
-  --tab-fixed: calc(16px + 14px + 2 * (var(--v-head-tight-inset) + var(--v-head-tight-gap)));
+  --tab-fixed: calc(var(--tab-glyph-size) + var(--tab-close-size) + 2 * (var(--v-head-tight-inset) + var(--v-head-tight-gap)));
   min-width: max(var(--selected-tab-least), 3em + var(--tab-fixed) + var(--tab-status-room) + var(--tab-sync-room));
   flex-shrink: 1;
   max-width: min(var(--v-head-selected-max), 100%);
@@ -395,7 +395,7 @@
 }
 
 .tabs[data-compact] .tab[aria-selected='true']:has(> .syncBadge) {
-  --tab-sync-room: calc(32px + var(--v-head-tight-gap));
+  --tab-sync-room: calc(var(--tab-sync-width, 0px) + var(--v-head-tight-gap));
 }
 
 .tab .title,
@@ -563,8 +563,8 @@
 .tabClose {
   flex: none;
   margin-left: auto;
-  width: 14px;
-  height: 14px;
+  width: var(--tab-close-size);
+  height: var(--tab-close-size);
   padding: 0;
   display: grid;
   place-items: center;

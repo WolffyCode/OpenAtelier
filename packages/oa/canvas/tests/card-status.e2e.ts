@@ -16,7 +16,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 interface StatusFixture {
   readonly cards: Readonly<Record<string, string>>
   readonly arrangeHeader: (width: number, several: boolean, linked: boolean) => Promise<void>
-  readonly shareHeaders: () => Promise<void>
+  readonly shareHeaders: (extraCopies?: number) => Promise<void>
   readonly setActivity: (note: string, activity: unknown) => void
   readonly setAvailability: (note: string, availability: unknown) => void
   readonly setLink: (which: 'local' | 'second', status: unknown) => void
@@ -498,6 +498,20 @@ it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s
     if (SHOTS) await head.screenshot({ path: join(SHOTS, `fade-${kind}-${ms}.png`) })
   }
   await motions.dispose()
+})
+
+it('reserves the measured width of a two-digit sync count beside the running title', async () => {
+  await fixture(async (canvas) => {
+    await canvas.arrangeHeader(340, true, false)
+    await canvas.shareHeaders(10)
+  })
+  const card = await cardOf('running')
+  const selected = card.locator('[role=tab][aria-selected=true]')
+  await expect.poll(() => selected.locator('[data-oa-sync-badge]').innerText()).toBe('12')
+  const title = selected.locator('[class*="title"]')
+  await expect.poll(() => title.evaluate(el => el.clientWidth >= 3 * Number.parseFloat(getComputedStyle(el).fontSize))).toBe(true)
+  const close = selected.locator('[data-oa-tab-close]')
+  expect(await close.evaluate(el => el.getBoundingClientRect().right <= (el.parentElement?.getBoundingClientRect().right ?? 0))).toBe(true)
 })
 
 it('keeps the complete running terminal title at 300, folding other tabs before clipping its second character', async () => {

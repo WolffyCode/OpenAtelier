@@ -31,7 +31,7 @@ import {
 } from './drag-motion.ts'
 import { PINNED_Z_BASE, screenPlacement } from './screen-placement.ts'
 import { clampedIntoArea } from '../screen-rect.ts'
-import { ICON_TAB_WIDTH, insertionBefore, SELECTED_TAB_LEAST_WIDTH, type TabSpan } from './tab-strip.ts'
+import { ICON_TAB_WIDTH, insertionBefore, SELECTED_TAB_LEAST_WIDTH, TAB_ICON_SIZE, type TabSpan } from './tab-strip.ts'
 import { useObserved } from './use-observed.ts'
 import { showMergeTab, useMergeReveal, useTabStrip, type TabStripFit } from './use-tab-strip.ts'
 import { KindGlyph } from './KindGlyph.tsx'
@@ -110,11 +110,29 @@ function SyncBadge({ componentId, context }: { readonly componentId: ComponentId
   const placesSource = useMemo(() => stage.model.placesOfComponent(componentId), [stage, componentId])
   const places = useObserved(placesSource)
   const cardCount = new Set(places.map(place => place.cardId)).size
+  const badge = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const element = badge.current
+    const tab = element?.closest<HTMLElement>('[role="tab"]')
+    if (!element || !tab) return undefined
+    // A hidden strip reports zero. Keep the last measured width until it is laid out again.
+    const measure = (): void => {
+      const width = element.offsetWidth
+      if (width > 0) tab.style.setProperty('--tab-sync-width', String(width) + 'px')
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      tab.style.removeProperty('--tab-sync-width')
+    }
+  }, [cardCount])
   if (cardCount < 2) return null
   const tip = syncTipOf(places, stage.canvasId, context)
   // The shared tip, as the header's buttons have it, not the system's (审查 1.8).
   return <Tooltip label={tip} portal>
-    <span className={css.syncBadge} data-oa-sync-badge={cardCount} aria-label={tip}>
+    <span ref={badge} className={css.syncBadge} data-oa-sync-badge={cardCount} aria-label={tip}>
       <Icon name='sync-cards' size={11} />
       {cardCount}
     </span>
@@ -947,7 +965,11 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       ref={head}
       className={`${css.head} ${V1_METRICS_CLASS}`}
       data-oa-card-head={faceTier === undefined ? '' : undefined}
-      style={{ '--kept-actions': keptActions } as CSSProperties}
+      style={{
+        '--kept-actions': keptActions,
+        '--tab-glyph-size': String(TAB_ICON_SIZE.kind) + 'px',
+        '--tab-close-size': String(TAB_ICON_SIZE.close) + 'px',
+      } as CSSProperties}
       data-title-line={hasTabStrip ? undefined : ''}
       data-menu-open={menuOpener !== undefined || linkPanelOpen ? '' : undefined}
       onPointerDown={onHeadPointerDown}

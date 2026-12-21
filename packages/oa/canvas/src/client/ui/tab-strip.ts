@@ -15,6 +15,8 @@ const SEEN_TOLERANCE = 0.5
  * header and every tab goes into 「⌄ n」, as it does on the narrowest card, 260 wide (卡片实现规格 4.4).
  */
 export const SELECTED_TAB_LEAST_WIDTH = 90
+/** Tab artwork and its close control, shared by the icons and the strip's minimum width. */
+export const TAB_ICON_SIZE = { kind: 16, close: 14 } as const
 /** A glyph tab still has room for its status at the corner. */
 export const ICON_TAB_WIDTH = 30
 /** The gap between adjacent tabs. */
