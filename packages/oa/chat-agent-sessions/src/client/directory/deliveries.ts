@@ -2,6 +2,7 @@
  * Messages on their way to an agent. One whose delivery stays unclear holds up every later message of its Session, so
  * it is looked up, handed back to the composer or sent again under its own id, which never delivers it twice.
  */
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -47,7 +48,7 @@ function storedDeliveries(): Deliveries {
   for (const key of keys) {
     if (!key.startsWith(STORAGE_PREFIX)) continue
     try {
-      stored.set(key.slice(STORAGE_PREFIX.length) as SessionId, JSON.parse(localStorage.getItem(key) ?? '{}') as Delivery)
+      stored.set(brandString<SessionId>(key.slice(STORAGE_PREFIX.length)), JSON.parse(localStorage.getItem(key) ?? '{}') as Delivery)
     } catch (error) {
       console.warn('[agent-sessions] a stored message could not be read', error)
     }
@@ -83,7 +84,7 @@ export class AgentDeliveries {
   async send(session: SessionId, requestId: string, text: string, signal: AbortSignal | undefined): Promise<RemoteResult<MessageId>> {
     const before = this.of(session).unsettled
     if (before !== undefined && before.text !== text && await this.check(session) === 'unknown') return this.failed('delivery.first')
-    const operationId = this.of(session).unsettled?.operationId ?? requestId as OperationId
+    const operationId = this.of(session).unsettled?.operationId ?? brandString<OperationId>(requestId)
     this.leaving.add(session)
     try {
       return await this.deliver(session, { operationId, text, isUnclear: false }, signal)

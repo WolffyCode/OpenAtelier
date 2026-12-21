@@ -5,11 +5,11 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type {
-  SessionFollowFrame, SessionHistoryRecord, SessionPage, SessionRequestId, SessionSummary,
+  SessionFollowFrame, SessionHistoryRecord, SessionPage, SessionRequestId, SessionSummary, SessionWireEvent,
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionSource, SessionSourceCalls } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { Capability, HostId, ItemId, MessageId, Pending, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
@@ -18,7 +18,7 @@ import { AgentDeliveries } from './directory/deliveries.ts'
 import { explained, type Translate } from './errors.ts'
 import type { AgentChoice } from './service.ts'
 import {
-  earlierTurns, FIRST_WINDOW, jsonOf, RowTranscript, type TranscriptChange, type TranscriptContext, type TranscriptStart,
+  earlierTurns, FIRST_WINDOW, RowTranscript, type TranscriptChange, type TranscriptContext, type TranscriptStart,
 } from './transcript/transcript.ts'
 
 /** Open requests of one conversation, as the last frame of its stream listed them. */
@@ -49,9 +49,8 @@ function oldestOf(rows: readonly Row[]): ItemId | undefined {
   return rows.toSorted((left, right) => left.order - right.order)[0]?.id
 }
 
-function recordOf(event: SessionEvent): SessionHistoryRecord {
-  const { type, seq, time, surfaceOp } = event
-  return { type: 'event', event: { type, seq, time, data: jsonOf(event.data), ...surfaceOp === undefined ? {} : { surfaceOp } } }
+function recordOf(event: SessionWireEvent): SessionHistoryRecord {
+  return { type: 'event', event }
 }
 
 function unsupported(): RemoteResult<never> {

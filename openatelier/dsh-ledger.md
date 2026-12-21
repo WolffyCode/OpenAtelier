@@ -1974,6 +1974,7 @@
 | 0311-D86 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：本地 CLI 对话包 |
 | 0311-D89 | `pnpm-lock.yaml` | 本地 CLI 对话包使用错误消息工具 |
 | 0311-P87 | `pnpm-lock.yaml` | 本地 CLI 对话包画提示行要用的界面依赖 |
+| 0311-P93 | `pnpm-lock.yaml` | 本地 CLI 对话包的工具依赖改为开发依赖 |
 
 ## 迁走
 

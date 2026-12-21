@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Agent conversations",
-    "description": "Show the directory agents' conversations in the interface every conversation uses."
+    "title": "Conversas de agentes",
+    "description": "Mostra as conversas dos agentes do diretório na mesma interface usada por todas as outras."
   }
 }

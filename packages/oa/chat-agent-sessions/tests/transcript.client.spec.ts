@@ -78,8 +78,8 @@ it('puts earlier turns right before the window, numbered on from their own start
   expect(start).toEqual({ seq: events[0]?.seq, turn: -1 })
   expect([...events, ...window.events].map(event => event.seq))
     .toEqual(Array.from({ length: events.length + window.events.length }, (_, index) => start.seq + index))
-  const turns = [...events, ...window.events].flatMap(event => event.type === 'turn/start' ? [event.data.turn] : [])
-  expect(turns).toEqual([-1, 0, 1])
+  const turns = [...events, ...window.events].filter(event => event.type === 'turn/start').map(event => event.data)
+  expect(turns).toMatchObject([{ turn: -1 }, { turn: 0 }, { turn: 1 }])
   // A turn stopped by the user stays told as stopped.
   const stopped = earlierTurns(context, [user('go', 'u3', 't3'), row('end', { kind: 'turn-end', reason: 'cancelled' }, 't3')], start)
   expect(stopped.events.at(-1)).toMatchObject({ type: 'turn/end', data: { reason: { kind: 'aborted' } } })

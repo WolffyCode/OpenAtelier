@@ -5,13 +5,14 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   SessionAssistantStreamBaseline, SessionAssistantStreamFrame, SessionFollowFrame, SessionRequestId,
+  SessionWireEvent,
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
-import { SessionSeq, type SessionEvent, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
+import { SessionSeq, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever, type JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
-import type { AgentNotice } from '../notice/notice.ts'
+import { NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
 
 /** What a live change adds to the window; undefined asks for the whole window again. */
@@ -19,7 +20,7 @@ export type TranscriptChange = readonly Exclude<SessionFollowFrame, { type: 'sna
 
 /** The whole window as a follow opening carries it. */
 export interface TranscriptWindow {
-  readonly events: readonly SessionEvent[]
+  readonly events: readonly SessionWireEvent[]
   /** Seq of the last event; the seq before the first one while there is none. */
   readonly cursor: number
   readonly assistantStream: SessionAssistantStreamBaseline
@@ -83,7 +84,7 @@ function promptText(block: PromptBlock): string {
 }
 
 /** The value as the wire carries it, without the fields that are undefined. */
-export function jsonOf(value: object): JsonValue {
+function jsonOf(value: object): JsonValue {
   return JSON.parse(JSON.stringify(value)) as JsonValue
 }
 
@@ -130,7 +131,7 @@ export class RowTranscript {
     for (const row of page.rows.toSorted((left, right) => left.order - right.order)) this.apply(row)
     this.running = page.state.turn?.id
     if (this.running === undefined) this.endTurn(COMPLETED)
-    const events = this.take().flatMap(frame => frame.type === 'event' ? [frame.event as SessionEvent] : [])
+    const events = this.take().flatMap(frame => frame.type === 'event' ? [frame.event] : [])
     const { attempt } = this
     const active = attempt === undefined || this.turn === undefined ? {} : {
       activeAttempt: {
@@ -277,7 +278,8 @@ export class RowTranscript {
     const known = this.settled.get(row.id)
     if (known !== undefined) return known === material
     this.settled.set(row.id, material)
-    this.append('oa-agent/notice', { id: row.id, ...notice })
+    const told: AgentNotice = { id: row.id, ...notice }
+    this.push(NOTICE_EVENT, told, { ignorable: true })
     return true
   }
 
@@ -440,9 +442,13 @@ export class RowTranscript {
   }
 
   private append<T extends SessionEventType>(type: T, data: SessionEventMap[T], placement?: SurfacePlacement): { readonly seq: number } {
+    return this.push(type, data, placement)
+  }
+
+  private push(type: string, data: object, marks?: SurfacePlacement | { readonly ignorable: true }): { readonly seq: number } {
     const seq = SessionSeq(this.nextSeq)
     this.nextSeq += 1
-    this.frames.push({ type: 'event', event: { type, seq, time: this.time, data: jsonOf(data), ...placement } })
+    this.frames.push({ type: 'event', event: { type, seq, time: this.time, data: jsonOf(data), ...marks } })
     return { seq }
   }
 }
@@ -456,7 +462,7 @@ export class RowTranscript {
  */
 export function earlierTurns(
   context: TranscriptContext, rows: readonly Row[], window: TranscriptStart,
-): { readonly events: readonly SessionEvent[]; readonly start: TranscriptStart } {
+): { readonly events: readonly SessionWireEvent[]; readonly start: TranscriptStart } {
   const page = { rows, state: { turn: null } }
   // A log is numbered forwards, so how far back these turns reach is known only once they were translated.
   const measured = new RowTranscript(context, { seq: 0, turn: 0 })

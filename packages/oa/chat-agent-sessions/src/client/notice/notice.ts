@@ -11,11 +11,11 @@ export interface AgentNotice {
   readonly description: string
 }
 
-declare module '@deepseek-ai/dsh-session/types' {
-  interface SessionEventMap {
-    /** Told only for the directory's Sessions, whose log is made in the window. */
-    'oa-agent/notice': AgentNotice
-  }
+/** Told only within the window, so it is no part of DSH's stored events. */
+export const NOTICE_EVENT = 'oa-agent/notice'
+
+function noticeOf({ type, data }: { readonly type: string; readonly data: unknown }): AgentNotice | undefined {
+  return type === NOTICE_EVENT ? data as AgentNotice : undefined
 }
 
 declare module '@deepseek-ai/dsh-client-ui-chat/client' {
@@ -29,12 +29,14 @@ declare module '@deepseek-ai/dsh-client-ui-chat/client' {
 export const noticeDefinition: ConversationNodeDefinition<AgentNotice & { readonly seq: number }> = {
   kind: 'agent-notice',
   target: 'chat',
-  match: event => event.type === 'oa-agent/notice' ? { id: event.data.id, role: 'start', exclusive: true } : null,
+  match: (event) => {
+    const notice = noticeOf(event)
+    return notice === undefined ? null : { id: notice.id, role: 'start', exclusive: true }
+  },
   start: (_context, { event }) => {
-    if (event.type !== 'oa-agent/notice') {
-      throw /* plain-error: The match above lets no other event in. */ new Error('agent-notice requires oa-agent/notice')
-    }
-    return { ...event.data, seq: event.seq }
+    const notice = noticeOf(event)
+    if (notice === undefined) throw /* plain-error: The match above lets no other event in. */ new Error(`agent-notice requires ${NOTICE_EVENT}`)
+    return { ...notice, seq: event.seq }
   },
   update: context => context.state,
   buildViewNode: (context) => {

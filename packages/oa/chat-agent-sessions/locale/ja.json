@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Agent conversations",
-    "description": "Show the directory agents' conversations in the interface every conversation uses."
+    "title": "エージェントの会話",
+    "description": "ディレクトリのエージェントとの会話を、ほかの会話と同じ画面で表示します。"
   }
 }
