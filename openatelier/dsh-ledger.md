@@ -2318,6 +2318,7 @@
 | 0321-D1225 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 写文件服务的新接口 |
 | 0321-D1225 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的新接口 |
 | 0321-D1228 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的接口变了 |
+| 0311-P112 | `pnpm-lock.yaml` | chat-agent-sessions 加工具视图的开发依赖 |
 
 ## 迁走
 

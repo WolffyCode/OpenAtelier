@@ -382,6 +382,13 @@ it('lists what runs beside the conversation, opens a subagent to look at, stops 
   await say('delegate it')
   await card.getByText('Two things go on beside this.').waitFor()
   await settled()
+  // The line that started it leads to it as well, folded away with the work of the turn.
+  await card.getByText(/^Completed in/u).last().click()
+  const call = card.locator('[data-oa-task-call]')
+  await card.getByText('Coordinated subagents').click()
+  await call.getByRole('button', { name: 'View' }).waitFor()
+  await call.scrollIntoViewIfNeeded()
+  await shoot(page, '54-task-call')
   const strip = card.locator('[data-oa-tasks]')
   await strip.getByRole('button', { name: '2 running in the background' }).click()
   for (const size of CARD_SIZES) {

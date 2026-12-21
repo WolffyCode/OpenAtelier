@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
@@ -34,6 +35,8 @@ import { MessageActions, type MessageActionsInjected } from './history/MessageAc
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
 import type { NoticeInjected } from './notice/NoticeRow.tsx'
 import type { AgentSessionsService, ShowSession } from './service.ts'
+import { TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
+import { TASK_CALL } from './transcript/tool-call.ts'
 import { TaskBar, TaskDock, type TaskActions, type TaskBarInjected, type TaskDockInjected } from './tasks/TaskDock.tsx'
 import { isTaskSession } from './tasks/tasks.ts'
 import { AgentSessions } from './source.ts'
@@ -119,6 +122,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         fold: (session, isUnfolded) => { sessions.tasks.fold(session, isUnfolded) },
       }),
     }, TaskDock))
+    scope.slots.inject('tool.call.toolview', () => scope.slots.register({
+      name: 'tool.call.toolview', key: TASK_CALL, locale: NS,
+      inject: (): TaskCallInjected => ({ hooks: { states: sessions.states.current }, view: taskActions.view }),
+    }, TaskCall))
     scope.slots.inject('conversation.composer', () => scope.slots.register({
       name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: NS,
       select: ({ sessionId }: ComposerChainProps) => sessionId !== undefined && isTaskSession(sessionId) ? {} : null,
