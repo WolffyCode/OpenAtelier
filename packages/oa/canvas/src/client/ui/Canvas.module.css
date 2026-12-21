@@ -215,13 +215,13 @@
 
 .card[data-oa-head-tucked][data-oa-head-out] > .head {
   transform: none;
-  box-shadow: var(--v-window-shadow);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 70%);
 }
 
 /* The row kept for the window buttons and for moving the window; full screen has neither. */
 .windowRow {
   flex: none;
-  height: var(--v-window-row);
+  height: 40px;
 }
 
 :global(html[data-fullscreen]) .windowRow {

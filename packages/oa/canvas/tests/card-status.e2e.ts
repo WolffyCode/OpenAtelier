@@ -500,6 +500,26 @@ it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s
   await motions.dispose()
 })
 
+it('keeps the running mark but drops the card light in the window bar until restore', async () => {
+  await fixture((canvas) => {
+    canvas.pan(0, 1160)
+    canvas.setActivity('tabC', { kind: 'running', since: Date.now() })
+  })
+  const card = await cardOf('multi')
+  const flow = card.locator('[data-oa-status-flow]')
+  await card.getByRole('tab').first().click()
+  await expect.poll(() => flow.count()).toBe(1)
+  const head = card.locator('[data-oa-card-head]')
+  await head.locator('[data-oa-head-blank]').dblclick()
+  await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+  expect(await flow.count()).toBe(0)
+  expect(await card.evaluate(el => getComputedStyle(el, '::after').boxShadow)).toBe('none')
+  expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none')
+  expect(await head.locator('[data-oa-tab-mark=running]').isVisible()).toBe(true)
+  await head.locator('[data-oa-head-blank]').dblclick()
+  await expect.poll(() => flow.count()).toBe(1)
+})
+
 it('reserves the measured width of a two-digit sync count beside the running title', async () => {
   await fixture(async (canvas) => {
     await canvas.arrangeHeader(340, true, false)
