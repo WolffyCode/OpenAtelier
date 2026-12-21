@@ -49,7 +49,7 @@ export async function openBeside(ctx: Context, near: CardId, url: string): Promi
 | `getSnapshot(tabId)` | The tab's address, title, whether it loads, whether it can go back or forward, whether its page is shown, and its last load error. |
 | `subscribe(tabId, listener)` | Calls `listener` after each change of that snapshot. |
 
-Every method except `open` answers `done`, or `rejected` with the reason: `missing-tab` when no browser tab of that id is on the canvas shown, `unavailable` when there is nothing to go back or forward to, or the rule that refused the address. An address is refused outside HTTP and HTTPS, with a user name or password, or when it is the application itself.
+Every method except `open` answers `done`, or `rejected` with the reason: `missing-tab` when no browser tab of that id is on the canvas shown, `unavailable` when there is nothing to go back or forward to, when a blank tab is asked to reload, or the rule that refused the address. An address is refused outside HTTP and HTTPS, with a user name or password, or when it is the application itself.
 
 A command sent to a tab whose page is not shown at the time is not lost: the tab keeps it and carries it out once its page is back.
 

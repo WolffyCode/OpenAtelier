@@ -50,7 +50,7 @@ export async function openBeside(ctx: Context, near: CardId, url: string): Promi
 | `getSnapshot(tabId)` | 页签的地址、标题、是否在加载、能否后退前进、页面是否正显示，以及上一次加载的错误。 |
 | `subscribe(tabId, listener)` | 这份快照每次变化后调用 `listener`。 |
 
-除 `open` 外，每个方法返回 `done`，或者 `rejected` 加原因：当前画布上没有这个号的浏览器页签时是 `missing-tab`；没有可后退或前进的记录时是 `unavailable`；地址被拒时是拒绝它的那条规则。HTTP 和 HTTPS 以外的地址、带用户名或密码的地址、应用自己的地址都会被拒。
+除 `open` 外，每个方法返回 `done`，或者 `rejected` 加原因：当前画布上没有这个号的浏览器页签时是 `missing-tab`；没有可后退或前进的记录时、空白页签被要求刷新时是 `unavailable`；地址被拒时是拒绝它的那条规则。HTTP 和 HTTPS 以外的地址、带用户名或密码的地址、应用自己的地址都会被拒。
 
 发给一个此刻没有显示页面的页签的命令不会丢：页签记着它，页面回来后执行。
 
