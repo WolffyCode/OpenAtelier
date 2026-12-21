@@ -1178,6 +1178,7 @@
 | 0321-D1211 | `tsconfig.client.json` | 组件拆成前后两半 |
 | 0321-D1211 | `tsconfig.host.json` | 组件的后端半边登记进主机类型检查 |
 | 0321-D1211 | `scripts/gen-doc-graphs.ts` | 写文件服务登记进服务图 |
+| 0321-D1390 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 细线半像素，焦点圈用共用色，选中行的悬停样式只给能悬停的设备 |
 
 ## 定制
 

@@ -8,10 +8,9 @@
   --files-row-current: var(--v-wash-4);
   --files-row-picked: var(--v-wash-4);
   --files-row-picked-focused: var(--v-selected-focus);
-  --files-row-focus: var(--v-focus-line);
   --files-row-icon: var(--v-icon);
-  --files-guide: rgb(171 178 191 / 13%);
-  --files-guide-lit: rgb(171 178 191 / 38%);
+  --files-guide: color-mix(in srgb, var(--v-fg) 13%, transparent);
+  --files-guide-lit: color-mix(in srgb, var(--v-fg) 38%, transparent);
   --files-stuck: var(--dsw-alias-bg-layer-1);
   /* The size DSH's file browser sets its rows in. */
   --dsh-content-font-size-secondary: var(--v-text-base);
