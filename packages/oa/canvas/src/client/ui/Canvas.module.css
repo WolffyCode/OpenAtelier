@@ -322,8 +322,9 @@
   position: relative;
 }
 
+/* A leading selection keeps its full close button when only the peek of the next tab fits. */
 .tabs[data-fade='right'] {
-  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 max(var(--selected-tab-least), 100% - 28px), transparent);
 }
 
 .tabs[data-fade='left'] {

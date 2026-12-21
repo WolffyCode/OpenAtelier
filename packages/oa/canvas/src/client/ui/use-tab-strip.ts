@@ -8,7 +8,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { cubicBezier } from '../../layout/camera-flight.ts'
 import { DRAG_MS, isMotionReduced, slideTabs, tabElementIn, tabPlacesIn } from './drag-motion.ts'
 import {
-  FADE_WIDTH, fillsStrip, revealedScrollLeft, REVEAL_ROOM, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, unseenTabCount,
+  FADE_WIDTH, revealedScrollLeft, REVEAL_ROOM, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, unseenTabCount,
   type Span, type StripFades,
 } from './tab-strip.ts'
 
@@ -95,16 +95,15 @@ function measure(
   }
   const selected = strip.querySelector<HTMLElement>(`[data-tab="${shown}"]`)
     ?? strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
-  const scrollRoom = strip.scrollWidth - strip.clientWidth
-  const atBothEdges = strip.scrollLeft > 0 && strip.scrollLeft < scrollRoom
+  const ends = stripFades({ left: strip.scrollLeft, width: strip.clientWidth, contentWidth: strip.scrollWidth })
   const selectedInView = selected !== null && selected.offsetLeft >= strip.scrollLeft
     && selected.offsetLeft + selected.offsetWidth <= strip.scrollLeft + strip.clientWidth
-  const masksWouldCoverSelection = atBothEdges && selectedInView
-    && selected.offsetWidth + FADE_WIDTH.left + FADE_WIDTH.right > strip.clientWidth
-  const isFilledBySelected = selected !== null && (fillsStrip(selected.offsetWidth, strip.clientWidth) || masksWouldCoverSelection)
-  const fades = isFilledBySelected
-    ? ALL_IN_SIGHT.fades
-    : stripFades({ left: strip.scrollLeft, width: strip.clientWidth, contentWidth: strip.scrollWidth })
+  // Keep the other fade when a single end fits. The selected title and close must be outside either mask.
+  const fades = {
+    left: ends.left && (!selectedInView || selected.offsetLeft - strip.scrollLeft >= FADE_WIDTH.left),
+    right: ends.right && (!selectedInView
+      || selected.offsetLeft + selected.offsetWidth <= strip.scrollLeft + strip.clientWidth - REVEAL_ROOM.right),
+  }
   const box = strip.getBoundingClientRect()
   const scale = strip.offsetWidth === 0 ? 1 : box.width / strip.offsetWidth
   const others = [...strip.querySelectorAll<HTMLElement>('[role="tab"]')].filter(tab => tab !== selected)
@@ -201,7 +200,10 @@ function landingScroll(row: HTMLElement, tab: HTMLElement): number {
   const left = tab.offsetLeft
   const right = left + tab.offsetWidth
   const width = row.clientWidth
-  if (tab.offsetWidth + FADE_WIDTH.left + FADE_WIDTH.right > width) return Math.min(left, row.scrollWidth - width)
+  if (tab.offsetWidth + FADE_WIDTH.left + FADE_WIDTH.right > width) {
+    const spare = Math.max(0, width - tab.offsetWidth)
+    return Math.max(0, Math.min(left - spare / 2, row.scrollWidth - width))
+  }
   const start = row.scrollLeft
   const last = row.scrollWidth - width
   if (start > 0 && left - start < FADE_WIDTH.left) return Math.max(0, left - FADE_WIDTH.left)
