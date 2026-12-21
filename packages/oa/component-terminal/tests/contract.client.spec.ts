@@ -5,7 +5,7 @@
  */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import { directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
 import type { WebTerminalId } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
 import { expect, it } from 'vitest'

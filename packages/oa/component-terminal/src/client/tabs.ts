@@ -5,7 +5,7 @@
  * tab titles it hands out.
  * @module
  */
-import { directoryOfPlace, directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-api-terminal-controller/client'
+import { directoryOfPlace, directoryPlace, HOME_DIRECTORY } from '@deepseek-ai/dsh-session/directory-place'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
