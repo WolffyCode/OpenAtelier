@@ -894,6 +894,7 @@
 | 0321-D1081 | `packages/api/terminal-controller/src/client/model.ts` | TerminalRemote 收成视图用到的十个操作（原有替身不用补新方法）；TerminalView 可带首条命令进创建请求 |
 | 0321-D1081 | `packages/api/terminal-controller/tsconfig.client.json` | 客户端编译清单加 src/place.ts |
 | 0321-D1081 | `packages/api/terminal-controller/tests/start.client.spec.ts` | start 和目录归属的 8 条用例（新文件） |
+| 0321-D1082 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 终端的 6 个新 Remote 端点记成 owner-only：分享的查看者用不了任何终端 |
 
 ## 定制
 
