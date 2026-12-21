@@ -49,6 +49,7 @@
 - id: ui-sidebar-files
   config:
     sidebar: false
+    showHidden: true
 - id: ui-sidebar-documentpreview
   config:
     sidebar: false

@@ -1,22 +1,29 @@
 /**
- * Canvas registration of the file tree tab: the kind `openatelier.files`, its body, and `ctx.files`. A file is opened
- * through `ctx.editor`, the file plugin's service, while that plugin is there; the tree does without it otherwise.
+ * Canvas registration of the file tree tab: the kind `openatelier.files`, its body, its menus and `ctx.files`. A file is
+ * opened through `ctx.editor`, the file plugin's service, while that plugin is there; the tree does without it otherwise.
  * @module
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/canvas/client/canvases-contract'
-import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
+import type { CanvasComponentType, CanvasTabMenuItem } from '@openatelier/canvas/client/contract'
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
+import type { SearchService } from '@openatelier/search/client/contract'
+import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
+import type { IconName } from '@openatelier/ui-brand/client/icons'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../contract.ts'
 import { dictionaries } from './locales.ts'
 import { TreeLifetime } from './lifetime.ts'
+import { FILES_MENU_TARGET, filesMenu, treeRows } from './menu.ts'
 import { createFilesService, stateBeside } from './service.ts'
 import { filesStateSchema } from './state.ts'
+import { FileTrees } from './trees.ts'
 import { FilesTab, type FilesInjected } from './view/FilesTab.tsx'
 
 /** The copy namespace of the file tree tab. */
@@ -33,7 +40,20 @@ declare module '@openatelier/canvas/client/contract' {
 }
 
 /** Services required to show directories and to offer them as `ctx.files`. */
-export const inject = ['canvas', 'canvases', 'slots', 'locale']
+export const inject = ['canvas', 'canvases', 'slots', 'locale', 'contextMenus', 'remote', 'remote.desktopFiles']
+
+/** The tree's rows as the canvas takes them for the tab's menu. */
+function tabMenuItems(rows: readonly MenuAction[]): readonly CanvasTabMenuItem[] {
+  return rows.map(row => ({
+    id: row.id,
+    label: row.label,
+    ...row.icon?.value === undefined ? {} : { icon: row.icon.value as IconName },
+    ...row.separatorBefore === true ? { separatorBefore: true } : {},
+    ...row.checked === undefined ? {} : { checked: row.checked },
+    ...row.children === undefined ? {} : { children: tabMenuItems(row.children) },
+    run: () => row.run?.(),
+  }))
+}
 
 /**
  * Offer file trees to the canvas and to other plugins.
@@ -53,8 +73,42 @@ export function apply(ctx: Context): void {
       return () => { editor.set(undefined) }
     }, 'component-files: file service')
   })
+  const search = new ValueSource<SearchService | undefined>(undefined)
+  ctx.inject(['search'], (withSearch) => {
+    withSearch.effect(() => {
+      search.set(withSearch.search)
+      return () => { search.set(undefined) }
+    }, 'component-files: search service')
+  })
+  const icons = new ValueSource<FileIconsService | undefined>(undefined)
+  ctx.inject(['fileIcons'], (withIcons) => {
+    withIcons.effect(() => {
+      icons.set(withIcons.fileIcons)
+      return () => { icons.set(undefined) }
+    }, 'component-files: file icon themes')
+  })
+  const closing = new AbortController()
+  ctx.effect(() => () => { closing.abort() }, 'component-files: file manager calls')
+  const tabs = new FileTrees({
+    canvas: ctx.canvas,
+    trees,
+    editor: () => editor.getSnapshot(),
+    icons: () => icons.getSnapshot(),
+    reveal: async (path) => {
+      const result = await ctx.remote.desktopFiles.open({ path, action: 'reveal' }, closing.signal)
+      if (!result.ok) throw result.error
+    },
+    say: (words) => { ctx.contextMenus.notify(words, true) },
+  })
   const files = createFilesService(ctx.canvas)
   ctx.effect(() => ctx.reflect.provide(FILES_SERVICE, files), 'component-files: service')
+  ctx.effect(() => ctx.contextMenus.register({
+    id: FILES_MENU_TARGET, target: FILES_MENU_TARGET, order: 10,
+    resolve: ({ tabId, entries }) => {
+      const tree = tabs.menuTree(tabId)
+      return tree === undefined ? [] : filesMenu(entries, tree, t)
+    },
+  }), 'component-files: menus')
   const type: CanvasComponentType<FilesKind> = {
     kind: FILES_KIND, implementation: FILES_IMPLEMENTATION, label: () => t('kind'), glyph: 'g-folder', color: 'apricot-light',
     order: GRID_ORDER, defaultSize: DEFAULT_SIZE, minSize: MIN_SIZE,
@@ -65,9 +119,13 @@ export function apply(ctx: Context): void {
       ? t('kind')
       // The root of a disk has no name of its own.
       : workspaceTitleOf(state.directory) || state.directory),
+    tabMenu: ({ id }) => {
+      const tree = tabs.menuTree(id)
+      return tree === undefined ? [] : tabMenuItems(treeRows(tree, t))
+    },
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-files: kind')
-  const injected: FilesInjected = { files, trees, editor }
+  const injected: FilesInjected = { files, trees, tabs, editor, search }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: FILES_IMPLEMENTATION, locale: LOCALE, inject: () => injected,
   }, FilesTab)), 'component-files: body')

@@ -3,7 +3,7 @@
  * and another, files opened from it, two trees apart, the search, changes made by others, a card out of sight and a
  * restart; and `ctx.files` called as another plugin would.
  */
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
@@ -34,6 +34,11 @@ async function newTree(page: Page): Promise<Locator> {
 /** The names of the rows drawn, in their order. */
 async function names(tree: Locator): Promise<string[]> {
   return tree.locator('[data-files-entry] > div > :first-child').allInnerTexts()
+}
+
+/** The path of the row the keyboard is on. */
+async function focusedPath(page: Page): Promise<string | null> {
+  return page.evaluate(() => document.activeElement?.closest('[data-files-path]')?.getAttribute('data-files-path') ?? null)
 }
 
 it('opens empty from the grid, which offers no file, and shows the folder chosen, then another', { timeout: TIMEOUT }, async () => {
@@ -150,6 +155,112 @@ it('comes back as it was left after its tab was behind another', { timeout: TIME
   await card.getByRole('tab').first().click()
   await rowOf(card, join(project, 'src', 'main.ts')).waitFor({ state: 'attached' })
   await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBe(300)
+})
+
+it('is walked with the keyboard, which stays in the tree when Space opens a file', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  const { cardId } = await probe.openTree({ directory: project })
+  const tree = cardOf(page, cardId)
+  await rowOf(tree, join(project, 'src')).click()
+  await rowOf(tree, join(project, 'src', 'main.ts')).waitFor()
+  await page.keyboard.press('ArrowLeft')
+  await rowOf(tree, join(project, 'src', 'main.ts')).waitFor({ state: 'detached' })
+  await page.keyboard.press('ArrowRight')
+  await rowOf(tree, join(project, 'src', 'main.ts')).waitFor()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect.poll(() => focusedPath(page)).toBe(join(project, 'src', 'main.ts'))
+  await page.keyboard.press('Space')
+  await expect.poll(() => probe.currentFile(), { timeout: ANSWER_TIMEOUT }).toBe(join(project, 'src', 'main.ts'))
+  await expect.poll(() => focusedPath(page)).toBe(join(project, 'src', 'main.ts'))
+  // Typing a name goes to it; Shift takes the rows between.
+  await page.keyboard.type('no')
+  await expect.poll(() => focusedPath(page)).toBe(join(project, 'notes.txt'))
+  await page.keyboard.press('Shift+ArrowDown')
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect.poll(() => tree.locator('[data-files-entry]:has([class*="picked"])').count()).toBe(3)
+  await shoot(page, '09-键盘多选')
+})
+
+it('answers a right click on a file, on several, on a folder and beside the rows', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  // The computer's clipboard is not written: the page's own stands for it.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: (text: string) => { Object.assign(window, { oaWritten: text }); return Promise.resolve() } } })
+  })
+  const { cardId } = await probe.openTree({ directory: project })
+  const tree = cardOf(page, cardId)
+  await rowOf(tree, join(project, 'readme.md')).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '拷贝相对路径' }).waitFor()
+  await shoot(page, '10-右键文件')
+  await page.getByRole('menuitem', { name: '拷贝相对路径' }).click()
+  await expect.poll(() => page.evaluate(() => (window as { oaWritten?: string }).oaWritten)).toBe('readme.md')
+  await rowOf(tree, join(project, 'notes.txt')).click({ modifiers: ['Meta'] })
+  await rowOf(tree, join(project, 'notes.txt')).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '拷贝 2 个路径' }).waitFor()
+  await shoot(page, '11-右键多选')
+  await page.keyboard.press('Escape')
+  await rowOf(tree, join(project, 'src')).click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '在访达中显示' }).waitFor()
+  await shoot(page, '12-右键文件夹')
+  await page.keyboard.press('Escape')
+  const body = await tree.locator('[data-files-body]').boundingBox()
+  await page.mouse.click((body?.x ?? 0) + 40, (body?.y ?? 0) + (body?.height ?? 0) - 8, { button: 'right' })
+  await page.getByRole('menuitem', { name: '显示选项' }).hover()
+  await page.getByRole('menuitemcheckbox', { name: '显示隐藏文件' }).or(page.getByRole('menuitem', { name: '显示隐藏文件' })).waitFor()
+  await shoot(page, '13-右键空白处')
+  expect(await page.getByRole('menuitem', { name: '文件图标' }).count()).toBe(0)
+})
+
+it('says what is special about an entry: joined folders, links, hidden, read-only and closed ones', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  mkdirSync(join(project, 'java', 'com', 'example'), { recursive: true })
+  writeFileSync(join(project, 'java', 'com', 'example', 'App.java'), '')
+  writeFileSync(join(project, '.env'), '')
+  writeFileSync(join(project, 'locked.txt'), '', { mode: 0o444 })
+  mkdirSync(join(project, 'closed'))
+  symlinkSync(join(project, 'src'), join(project, 'link-to-src'))
+  symlinkSync(join(project, 'nowhere'), join(project, 'broken'))
+  chmodSync(join(project, 'closed'), 0)
+  try {
+    const { cardId } = await probe.openTree({ directory: project })
+    const tree = cardOf(page, cardId)
+    const joined = rowOf(tree, join(project, 'java', 'com', 'example'))
+    await joined.waitFor({ timeout: ANSWER_TIMEOUT })
+    expect((await joined.innerText()).replaceAll('\n', '')).toBe('java/com/example')
+    await joined.click()
+    await rowOf(tree, join(project, 'java', 'com', 'example', 'App.java')).waitFor()
+    await rowOf(tree, join(project, '.env')).waitFor()
+    await rowOf(tree, join(project, 'locked.txt')).locator('[title="只读"]').waitFor()
+    await rowOf(tree, join(project, 'closed')).click()
+    await tree.locator('[data-files-row="failed"]').waitFor()
+    await shoot(page, '14-特殊的行')
+  } finally {
+    chmodSync(join(project, 'closed'), 0o755)
+  }
+})
+
+it('draws only the rows in sight of a large folder, reaches its end, and is where it was after a restart', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project, restart } = await openFilesWindow()
+  const count = 3000
+  mkdirSync(join(project, 'many'))
+  for (let index = 0; index < count; index += 1) writeFileSync(join(project, 'many', `file-${String(index).padStart(4, '0')}.ts`), '')
+  const { cardId } = await probe.openTree({ directory: project })
+  const tree = cardOf(page, cardId)
+  await rowOf(tree, join(project, 'many')).click()
+  await rowOf(tree, join(project, 'many', 'file-0000.ts')).waitFor({ timeout: ANSWER_TIMEOUT })
+  await expect.poll(() => tree.locator('[data-files-row="rest"]').count(), { timeout: ANSWER_TIMEOUT }).toBe(0)
+  expect(await tree.locator('[data-files-entry]').count()).toBeLessThan(150)
+  await page.keyboard.type('file-2500')
+  await expect.poll(() => focusedPath(page)).toBe(join(project, 'many', 'file-2500.ts'))
+  await shoot(page, '15-三千个文件')
+  const scroller = tree.locator('[data-files-body]')
+  const scrolled = await scroller.evaluate(element => element.scrollTop)
+  expect(scrolled).toBeGreaterThan(count * 10)
+  await page.waitForTimeout(1500)
+  await restart()
+  await rowOf(tree, join(project, 'many', 'file-2500.ts')).waitFor({ timeout: ANSWER_TIMEOUT })
+  await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBe(scrolled)
 })
 
 it('is called without the interface: empty or at a folder, in the card named, moved, heard of, and refused', { timeout: TIMEOUT }, async () => {

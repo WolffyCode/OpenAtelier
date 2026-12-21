@@ -1,13 +1,18 @@
 /* The file tree tab. The first row and the tree's rows are the conversation tree's (component-chat-tree tree.module.css:
-   28 high, radius 8, 10 between icon and words, its hover and selected fills); the tree itself is DSH's file browser,
-   which takes the measures through --files-row-*. */
+   28 high, radius 8, its hover and selected fills); the tree itself is DSH's file browser, which takes the measures
+   through --files-*. */
 .root {
   --files-row-height: 28px;
   --files-row-radius: 8px;
-  --files-row-gap: 10px;
   --files-row-hover: var(--v-hover);
   --files-row-current: var(--v-wash-4);
+  --files-row-picked: var(--v-wash-4);
+  --files-row-picked-focused: var(--v-selected-focus);
+  --files-row-focus: var(--v-focus-line);
   --files-row-icon: var(--v-icon);
+  --files-guide: rgb(171 178 191 / 13%);
+  --files-guide-lit: rgb(171 178 191 / 38%);
+  --files-stuck: var(--dsw-alias-bg-layer-1);
   /* The size DSH's file browser sets its rows in. */
   --dsh-content-font-size-secondary: var(--v-text-base);
   display: flex;
@@ -35,7 +40,7 @@
 .folder {
   display: flex;
   align-items: center;
-  gap: var(--files-row-gap);
+  gap: 10px;
   flex: 0 1 auto;
   min-width: 0;
   height: 100%;
@@ -100,6 +105,15 @@
   .barButton:enabled:hover {
     background: var(--v-hover);
   }
+}
+
+/* The tree and what is left empty below it. */
+.tree {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 .hint,

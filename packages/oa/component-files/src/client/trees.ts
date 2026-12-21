@@ -1,0 +1,144 @@
+/**
+ * The file tree tabs as their menus and keys use them: each reads the canvas's record of its tab, moves the drawn tree
+ * through its controls, and writes what the user chose back to the record.
+ * @module
+ */
+import type { ComponentId } from '@openatelier/canvas/client/contract'
+import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
+import type { EditorService } from '@openatelier/component-editor/client/contract'
+import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
+import { FILES_KIND, type FilesTabState, type FilesView } from '../contract.ts'
+import type { TreeLifetime } from './lifetime.ts'
+import type { MenuTree } from './menu.ts'
+import type { CanvasOfTrees } from './service.ts'
+import { filesStateSchema, viewOf, withPlace, withView } from './state.ts'
+
+/** What the tabs ask of the application. */
+export interface TreePorts {
+  readonly canvas: Pick<CanvasOfTrees, 'components' | 'setState'>
+  readonly trees: Pick<TabSessions<TreeLifetime>, 'get'>
+  readonly editor: () => EditorService | undefined
+  readonly icons: () => FileIconsService | undefined
+  readonly reveal: (path: string) => Promise<void>
+  readonly say: (words: string) => void
+}
+
+/** How a file is opened from the tree. */
+export type FileOpening = 'open' | 'keep' | 'beside'
+
+/** The open tabs. */
+export class FileTrees {
+  /** @param ports - what they ask of the application. */
+  constructor(private readonly ports: TreePorts) {}
+
+  /**
+   * A tab's state as the canvas has it.
+   * @param tabId - the tab.
+   * @returns the state; undefined when the tab is gone or its record is broken.
+   */
+  stateOf(tabId: ComponentId): FilesTabState | undefined {
+    const tab = this.ports.canvas.components.getSnapshot().find(each => each.id === tabId && each.kind === FILES_KIND)
+    const state = filesStateSchema.safeParse(tab?.state)
+    return state.success ? state.data : undefined
+  }
+
+  /**
+   * Change how a tab shows its folders.
+   * @param tabId - the tab.
+   * @param change - the choices.
+   */
+  setView(tabId: ComponentId, change: Partial<FilesView>): void {
+    this.write(tabId, state => withView(state, change))
+  }
+
+  /**
+   * Keep where a tab's tree is.
+   * @param tabId - the tab.
+   * @param directory - the directory the place is in; the tab may have moved on since.
+   * @param place - the open folders and how far it is scrolled.
+   * @param place.expanded - the open folders' absolute paths.
+   * @param place.scrollTop - in pixels.
+   */
+  keepPlace(tabId: ComponentId, directory: string, place: { readonly expanded: readonly string[]; readonly scrollTop: number }): void {
+    if (this.stateOf(tabId)?.directory !== directory) return
+    this.write(tabId, state => withPlace(state, place))
+  }
+
+  /**
+   * Open files, one after another so that they come in the order they are listed.
+   * @param paths - the files.
+   * @param how - where the keyboard goes, and whether the files get a card of their own.
+   */
+  async open(paths: readonly string[], how: FileOpening): Promise<void> {
+    const editor = this.ports.editor()
+    if (editor === undefined) return
+    const [first, ...others] = paths
+    if (first === undefined) return
+    const opened = await editor.open({ path: first, ...how === 'beside' ? { inNewCard: true } : {} })
+    if (opened.status === 'rejected') {
+      console.warn('files: the file did not open', first, opened.reason)
+      return
+    }
+    for (const path of others) await editor.open({ path, ...how === 'beside' ? { cardId: opened.cardId } : {} })
+  }
+
+  /**
+   * A tab for its menus.
+   * @param tabId - the tab.
+   * @returns the tab; undefined while no directory is chosen or it is not drawn.
+   */
+  menuTree(tabId: ComponentId): MenuTree | undefined {
+    const state = this.stateOf(tabId)
+    const lifetime = this.ports.trees.get(tabId)
+    const controls = lifetime?.controls
+    if (state?.directory === undefined || controls === undefined) return undefined
+    const icons = this.ports.icons()
+    const themeInForce = icons?.current.getSnapshot()
+    return {
+      directory: state.directory,
+      view: viewOf(state),
+      isShowingHidden: controls.isShowingHidden,
+      setView: (change) => { this.setView(tabId, change) },
+      iconThemes: (icons?.themes.getSnapshot() ?? []).map(theme => ({ ...theme, isInForce: theme.id === themeInForce })),
+      chooseIcons: (id) => { icons?.choose(id) },
+      showHidden: controls.showHidden,
+      find: () => { this.find(tabId) },
+      collapseAll: controls.collapseAll,
+      refresh: controls.refresh,
+      chooseFolder: () => { lifetime?.chooseFolder?.() },
+      open: this.ports.editor() === undefined
+        ? undefined
+        : (paths, isInNewCard) => { this.open(paths, isInNewCard ? 'beside' : 'open').catch(reportFailedOpening) },
+      reveal: this.ports.reveal,
+      copied: this.ports.say,
+    }
+  }
+
+  /**
+   * Show a tab's search with the keyboard in it.
+   * @param tabId - the tab.
+   */
+  find(tabId: ComponentId): void {
+    const controls = this.ports.trees.get(tabId)?.controls
+    if (controls?.isSearchOpen === false) controls.toggleSearch()
+  }
+
+  private write(tabId: ComponentId, change: (state: FilesTabState) => FilesTabState): void {
+    const state = this.stateOf(tabId)
+    if (state === undefined) return
+    const next = change(state)
+    if (JSON.stringify(next) === JSON.stringify(state)) return
+    this.ports.canvas.setState(tabId, next).catch((error: unknown) => {
+      // The tab goes on as it is; only what would be kept of it for the next start is lost.
+      console.warn('files: the tab could not be kept', error)
+    })
+  }
+}
+
+/**
+ * Leave a trace of files that did not open; the canvas shows nothing then.
+ * @param error - what was thrown.
+ */
+export function reportFailedOpening(error: unknown): void {
+  console.error('files: a file did not open', error)
+}

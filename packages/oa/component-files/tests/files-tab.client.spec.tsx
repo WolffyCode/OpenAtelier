@@ -7,13 +7,16 @@ import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { FileBrowserInput } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
+import type { MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
+import type { FileBrowserControls, FileBrowserEntry, FileBrowserInput } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { CanvasComponentType, CardId, ComponentId } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { EditorService, EditorSnapshot } from '@openatelier/component-editor/client/contract'
+import type { FileIconThemeName } from '@openatelier/ui-brand/client/file-icons'
 import { afterEach, expect, it, vi } from 'vitest'
 import { componentContractProblems } from '../../canvas/tests/support/component-contract.client.ts'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../src/contract.ts'
+import { FILES_MENU_TARGET } from '../src/client/menu.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { dictionaries, type FilesLocaleKey } from '../src/client/locales.ts'
 import { FilesTab, type FilesInjected } from '../src/client/view/FilesTab.tsx'
@@ -45,6 +48,17 @@ async function start() {
     return () => { kinds.splice(kinds.indexOf(type), 1) }
   } }) as never)
   ctx.provide('canvases', { trash: new ValueSource([]) } as never)
+  const menus: MenuContribution<typeof FILES_MENU_TARGET>[] = []
+  const notify = vi.fn()
+  ctx.provide('contextMenus', { notify, register: (menu: MenuContribution<typeof FILES_MENU_TARGET>) => {
+    menus.push(menu)
+    return () => { menus.splice(menus.indexOf(menu), 1) }
+  } } as never)
+  // The system's file manager is never asked for in these suites.
+  const reveal = vi.fn((_request: { readonly path: string }, _signal: AbortSignal) =>
+    Promise.resolve({ ok: true, value: { opened: true } }))
+  ctx.provide('remote', { desktopFiles: { open: reveal } } as never)
+  ctx.provide('remote.desktopFiles' as never, {} as never)
   ctx.provide('locale', { register: () => () => {}, bind: () => t, getSnapshot: () => 0, subscribe: () => () => {} } as never)
   ctx.provide('slots', {
     inject: (_slot: string, registerBody: () => () => void) => registerBody(),
@@ -56,7 +70,7 @@ async function start() {
   } as never)
   const plugin = ctx.plugin({ inject, apply })
   await plugin.await()
-  return { ctx, plugin, canvas, kinds, bodies }
+  return { ctx, plugin, canvas, kinds, bodies, menus, notify, reveal }
 }
 
 /** A tab's body over the started plugin, with stand-ins for DSH's file browser and directory picker. */
@@ -65,6 +79,9 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const { canvas, bodies } = started
   const tabId = canvas.addTree(canvas.addCard(), state)
   const browsers: FileBrowserInput[] = []
+  const controls = {
+    isSearchOpen: false, toggleSearch: vi.fn(), isShowingHidden: true, showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
+  } satisfies FileBrowserControls
   const pickers: Picker[] = []
   const renderFactorySlot = (name: string, props: never, options?: { readonly fallback?: ReactNode }): ReactNode => {
     if (name === 'directory.browser') {
@@ -74,17 +91,20 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
     if (!hasBrowser) return options?.fallback
     const input: FileBrowserInput = props
     browsers.push(input)
-    return <div data-testid="tree">{input.header({ isOpen: false, toggle: () => {} })}</div>
+    return <div data-testid="tree">{input.header(controls)}</div>
   }
+  const opened: unknown[] = []
   const injected = bodies[0]!.definition.inject()
   const body = (): ReactNode => {
     const tab = canvas.components.getSnapshot().find(item => item.id === tabId)
     const info = { component: { id: tabId, state: tab?.state ?? {} } }
-    return <FilesTab {...injected} useComponentInfo={(() => info) as never} renderFactorySlot={renderFactorySlot as never} t={t as never} />
+    const useContextMenu = () => ({ getTriggerProps: (target: unknown) => ({ onContextMenu: () => { opened.push(target) } }) })
+    return <FilesTab {...injected} useComponentInfo={(() => info) as never} useContextMenu={useContextMenu}
+      renderFactorySlot={renderFactorySlot as never} t={t as never} />
   }
   const view = render(body())
   return {
-    ...started, tabId, view, browsers, pickers, redraw: () => { view.rerender(body()) },
+    ...started, tabId, view, browsers, pickers, controls, opened, redraw: () => { view.rerender(body()) },
     folder: () => view.container.querySelector<HTMLElement>('[data-oa-files-folder]')!,
     search: () => screen.getByRole<HTMLButtonElement>('button', { name: zh.search }),
   }
@@ -101,7 +121,7 @@ function fakeEditor() {
 }
 
 it('offers one kind in the grid, which begins empty, and takes everything back', async () => {
-  const { ctx, plugin, canvas, kinds, bodies } = await start()
+  const { ctx, plugin, canvas, kinds, bodies, menus } = await start()
   const [kind] = kinds
   expect(kind).toMatchObject({ kind: FILES_KIND, implementation: FILES_IMPLEMENTATION, glyph: 'g-folder', color: 'apricot-light', host: 'per-host', multiple: true })
   expect(kind?.inGrid).toBeUndefined()
@@ -110,11 +130,13 @@ it('offers one kind in the grid, which begins empty, and takes everything back',
   expect(kind?.start?.({ near: tree } as never)).toStrictEqual({ directory: '/work' })
   const titleOf = (state: FilesTabState) => kind?.title?.({ id: tree, cardId: brandString<CardId>('card'), hostId: undefined, state }).getSnapshot()
   expect([titleOf({}), titleOf({ directory: '/work/app' }), titleOf({ directory: '/' })]).toEqual(['目录树', 'app', '/'])
-  expect(componentContractProblems(kind as never, { states: [{}, { directory: '/work/工作 目录' }] })).toEqual([])
+  expect(componentContractProblems(kind as never, { states: [{}, { directory: '/work/工作 目录' }, {
+    directory: '/work', view: { sortBy: 'modified', isReversed: true, foldersFirst: false, letterCase: 'upper', isCompact: false }, expanded: ['/work/src'], scrollTop: 40,
+  }] })).toEqual([])
   expect(bodies.map(body => [body.definition.key, body.component])).toEqual([[FILES_IMPLEMENTATION, FilesTab]])
   await plugin.dispose()
   expect(ctx.get(FILES_SERVICE)).toBeUndefined()
-  expect([kinds, bodies]).toEqual([[], []])
+  expect([kinds, bodies, menus]).toEqual([[], [], []])
 })
 
 it('asks for a directory first, with the search greyed', async () => {
@@ -222,4 +244,161 @@ it('says so when this build has no file browser, and still lets the directory be
   const { folder } = await draw({ directory: '/work/app' }, { hasBrowser: false })
   expect(screen.getByRole('alert').textContent).toBe(zh.unavailable)
   expect(folder().textContent).toBe('app')
+})
+
+/** A menu's rows by their ids, submenus included, each once. */
+function byId(rows: readonly MenuAction[]): Map<string, MenuAction> {
+  return new Map(rows.flatMap(row => [[row.id, row] as const, ...byId(row.children ?? [])]))
+}
+
+const entry = (path: string, type: FileBrowserEntry['type'] = 'file'): FileBrowserEntry =>
+  ({ path, name: path.slice(path.lastIndexOf('/') + 1), type, isReadOnly: false })
+
+/** The menu of some entries, as the menu plugin asks for it. */
+async function menuOf(
+  { menus, tabId }: Awaited<ReturnType<typeof draw>>, entries: readonly FileBrowserEntry[],
+): Promise<Map<string, MenuAction>> {
+  return byId(await menus[0]!.resolve({ tabId, entries }, new AbortController().signal))
+}
+
+it('puts what a row says on the clipboard, and shows an entry in the file manager', async () => {
+  const drawn = await draw({ directory: '/work' })
+  const written: string[] = []
+  vi.stubGlobal('navigator', { userAgent: navigator.userAgent, platform: navigator.platform, clipboard: { writeText: (text: string) => { written.push(text); return Promise.resolve() } } })
+  const one = await menuOf(drawn, [entry('/work/src/a.ts')])
+  await one.get('copy-path')?.run?.()
+  await one.get('copy-relative-path')?.run?.()
+  await one.get('copy-name')?.run?.()
+  expect(written).toEqual(['/work/src/a.ts', 'src/a.ts', 'a.ts'])
+  expect(drawn.notify).toHaveBeenLastCalledWith('已拷贝 a.ts', true)
+  await one.get('reveal')?.run?.()
+  expect(drawn.reveal).toHaveBeenCalledExactlyOnceWith({ path: '/work/src/a.ts', action: 'reveal' }, expect.any(AbortSignal))
+  const several = await menuOf(drawn, [entry('/work/a'), entry('/work/b', 'directory')])
+  expect(several.get('copy-path')?.label).toBe('拷贝 2 个路径')
+  expect(several.has('open')).toBe(false)
+  await several.get('copy-path')?.run?.()
+  expect(written.at(-1)).toBe('/work/a\n/work/b')
+  expect(drawn.notify).toHaveBeenLastCalledWith('已拷贝 2 个路径', true)
+  vi.unstubAllGlobals()
+})
+
+it('rejects when nothing could be copied or shown, for the menu to say so', async () => {
+  const drawn = await draw({ directory: '/work' })
+  vi.stubGlobal('navigator', { userAgent: navigator.userAgent, platform: navigator.platform, clipboard: { writeText: () => Promise.reject(new Error('refused')) } })
+  const menu = await menuOf(drawn, [entry('/work/a')])
+  await expect(menu.get('copy-path')?.run?.()).rejects.toThrow(zh['menu.copyFailed'])
+  drawn.reveal.mockResolvedValueOnce({ ok: false, error: new Error('gone') } as never)
+  await expect(menu.get('reveal')?.run?.()).rejects.toThrow('gone')
+  expect(drawn.notify).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
+})
+
+it('opens what is selected from the menu, in order, and beside what is open in one new card', async () => {
+  const drawn = await draw({ directory: '/work' })
+  expect((await menuOf(drawn, [entry('/work/a')])).get('open')).toMatchObject({ disabled: true, disabledReason: zh['menu.noEditor'] })
+  const editor = fakeEditor()
+  await act(async () => { drawn.ctx.provide('editor', editor.service); await Promise.resolve() })
+  await vi.waitFor(() => { expect(drawn.browsers.at(-1)?.onOpen).toBeDefined() })
+  const menu = await menuOf(drawn, [entry('/work/a'), entry('/work/b')])
+  expect(menu.get('open')?.label).toBe('打开 2 项')
+  await menu.get('open')?.run?.()
+  await vi.waitFor(() => { expect(editor.open.mock.calls).toEqual([[{ path: '/work/a' }], [{ path: '/work/b' }]]) })
+  editor.open.mockClear()
+  await menu.get('open-beside')?.run?.()
+  await vi.waitFor(() => { expect(editor.open.mock.calls).toEqual([[{ path: '/work/a', inNewCard: true }], [{ path: '/work/b', cardId: 'card' }]]) })
+})
+
+it('gives the keyboard back to the tree after a file was opened with Space', async () => {
+  const drawn = await draw({ directory: '/work' })
+  const editor = fakeEditor()
+  await act(async () => { drawn.ctx.provide('editor', editor.service); await Promise.resolve() })
+  await vi.waitFor(() => { expect(drawn.browsers.at(-1)?.onOpen).toBeDefined() })
+  drawn.search().focus()
+  editor.open.mockImplementationOnce(async () => {
+    drawn.search().blur()
+    await Promise.resolve()
+    return { status: 'opened', tabId: brandString<ComponentId>('file'), cardId: brandString<CardId>('card') }
+  })
+  drawn.browsers.at(-1)?.onOpen?.('/work/a', 'keep')
+  await vi.waitFor(() => { expect(document.activeElement).toBe(drawn.search()) })
+})
+
+it('stands for its directory on the first row and below the rows, and in the tab\'s menu', async () => {
+  const drawn = await draw({ directory: '/work' })
+  const { controls, kinds, tabId } = drawn
+  const target = { kind: FILES_MENU_TARGET, value: { tabId, entries: [] } }
+  fireEvent.contextMenu(drawn.folder())
+  expect(drawn.opened[0]).toEqual(target)
+  expect(drawn.browsers.at(-1)?.menuTarget?.([entry('/work/a')])).toEqual({ kind: FILES_MENU_TARGET, value: { tabId, entries: [entry('/work/a')] } })
+  const menu = await menuOf(drawn, [])
+  await menu.get('collapse-all')?.run?.()
+  await menu.get('refresh')?.run?.()
+  await menu.get('find')?.run?.()
+  await menu.get('hidden')?.run?.()
+  expect([controls.collapseAll, controls.refresh, controls.toggleSearch].map(control => control.mock.calls.length)).toEqual([1, 1, 1])
+  expect(controls.showHidden).toHaveBeenCalledExactlyOnceWith(false)
+  act(() => { void menu.get('change')?.run?.() })
+  expect(drawn.pickers.at(-1)?.open).toBe(true)
+  const tabMenu = await kinds[0]!.tabMenu?.({ id: tabId } as never)
+  expect(tabMenu?.map(item => item.id)).toEqual(['find', 'collapse-all', 'refresh', 'view'])
+  expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['sort', undefined], ['hidden', true], ['compact', true]])
+  const empty = await draw({})
+  expect(await empty.kinds[0]!.tabMenu?.({ id: empty.tabId } as never)).toEqual([])
+})
+
+it('offers the file icon themes among the view options once there is more than one', async () => {
+  const drawn = await draw({ directory: '/work' })
+  expect((await menuOf(drawn, [])).has('icons')).toBe(false)
+  const themes = new ValueSource<readonly FileIconThemeName[]>([{ id: 'material', label: 'Material' }])
+  const choose = vi.fn()
+  drawn.ctx.provide('fileIcons', { themes, current: new ValueSource('material'), choose, register: () => () => {} })
+  await vi.waitFor(() => { expect(drawn.ctx.get('fileIcons')).toBeDefined() })
+  expect((await menuOf(drawn, [])).has('icons')).toBe(false)
+  themes.set([{ id: 'material', label: 'Material' }, { id: 'plain', label: 'Plain' }])
+  await vi.waitFor(async () => { expect((await menuOf(drawn, [])).has('icons')).toBe(true) })
+  const menu = await menuOf(drawn, [])
+  expect(menu.get('icons')?.children?.map(row => [row.label, row.checked])).toEqual([['Material', true], ['Plain', false]])
+  await menu.get('icons-plain')?.run?.()
+  expect(choose).toHaveBeenCalledExactlyOnceWith('plain')
+})
+
+it('orders and joins folders as the tab\'s view options say, and keeps only what differs from the defaults', async () => {
+  const drawn = await draw({ directory: '/work' })
+  const { canvas, tabId, browsers, redraw } = drawn
+  expect(browsers.at(-1)).toMatchObject({ isCompact: true, order: { by: 'name', isReversed: false, directoriesFirst: true, letterCase: 'mixed' } })
+  const pick = async (id: string): Promise<void> => {
+    await act(async () => { await (await menuOf(drawn, [])).get(id)?.run?.() })
+    redraw()
+  }
+  await pick('sort-modified')
+  await pick('reversed')
+  await pick('compact')
+  expect(canvas.setState).toHaveBeenLastCalledWith(tabId, { directory: '/work', view: { sortBy: 'modified', isReversed: true, isCompact: false } })
+  expect(browsers.at(-1)).toMatchObject({ isCompact: false, order: { by: 'modified', isReversed: true, directoriesFirst: true, letterCase: 'mixed' } })
+  expect((await menuOf(drawn, [])).get('sort-modified')?.checked).toBe(true)
+  await pick('sort-name')
+  await pick('reversed')
+  await pick('compact')
+  expect(canvas.setState).toHaveBeenLastCalledWith(tabId, { directory: '/work' })
+})
+
+it('starts the tree where the tab left it, and records where it is once it rests or is no longer drawn', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const { canvas, tabId, browsers, view } = await draw({ directory: '/work', expanded: ['/work/src'], scrollTop: 40 })
+    expect(browsers.at(-1)?.startAt).toEqual({ expanded: ['/work/src'], scrollTop: 40 })
+    browsers.at(-1)?.onPlace?.({ expanded: ['/work/src'], scrollTop: 60 })
+    browsers.at(-1)?.onPlace?.({ expanded: ['/work/src', '/work/lib'], scrollTop: 90.4 })
+    expect(canvas.setState).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(600)
+    expect(canvas.setState).toHaveBeenCalledExactlyOnceWith(tabId, { directory: '/work', expanded: ['/work/src', '/work/lib'], scrollTop: 90 })
+    browsers.at(-1)?.onPlace?.({ expanded: [], scrollTop: 0 })
+    view.unmount()
+    expect(canvas.setState).toHaveBeenLastCalledWith(tabId, { directory: '/work' })
+    canvas.setState.mockClear()
+    vi.advanceTimersByTime(600)
+    expect(canvas.setState).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
 })
