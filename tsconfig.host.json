@@ -175,6 +175,7 @@
     { "path": "./packages/oa/agent-directory-builtin" },
     { "path": "./packages/oa/agent-directory-paseo" },
     { "path": "./packages/oa/agent-claude" },
+    { "path": "./packages/oa/agent-codex" },
     { "path": "./packages/oa/paseo-runtime" },
     { "path": "./packages/oa/hosts/tsconfig.host.json" },
     { "path": "./packages/oa/canvas/tsconfig.host.json" },

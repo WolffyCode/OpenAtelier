@@ -6726,6 +6726,23 @@ export interface SupplierStrength {
 ```
 <!-- END GENERATED config-catalog:@openatelier/agent-claude -->
 
+<!-- BEGIN GENERATED config-catalog:@openatelier/agent-codex -->
+<a id="openatelieragent-codex"></a>
+
+## `@openatelier/agent-codex`
+
+- `inject`: `oaPaseoAgents`
+- `source`: [`packages/oa/agent-codex/src/index.ts`](../packages/oa/agent-codex/src/index.ts)
+
+```ts config-catalog
+/** Where Codex keeps its own files. */
+export interface Config {
+  /** Codex's home, when the runtime sets `CODEX_HOME` for it. Defaults to `~/.codex`. */
+  configDirectory?: string
+}
+```
+<!-- END GENERATED config-catalog:@openatelier/agent-codex -->
+
 <!-- BEGIN GENERATED config-catalog:@openatelier/agent-directory -->
 <a id="openatelieragent-directory"></a>
 
