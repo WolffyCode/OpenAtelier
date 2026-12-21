@@ -6,9 +6,9 @@ import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contrac
 import type { ConversationFrame, ItemId } from '@openatelier/agent-contracts/public'
 import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { paseoProvider, stoppedTurn } from '../src/sessions.ts'
-import { ClaudeTimeline, conversationItem, TimelineRows } from '../src/timeline.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, next } from './fake-paseo.ts'
+import { stoppedTurn } from '../src/sessions.ts'
+import { PaseoTimeline, conversationItem, TimelineRows } from '../src/timeline.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, next, scripted, scriptedKey } from './fake-paseo.ts'
 
 type Item = TimelineEntry['item']
 
@@ -16,7 +16,7 @@ const recorded = '2026-12-15T00:00:00.000Z'
 const recordedAt = Date.parse(recorded)
 
 const instance = brandString<InstanceId>('installation-1')
-const native: NativeRef = { provider: paseoProvider, instance, id: brandString<NativeId>('agent-1') }
+const native: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
 const reply = (text: string, messageId?: string): Item => ({ type: 'assistant_message', text, ...(messageId ? { messageId } : {}) })
 const said = (text: string, messageId: string): Item => ({ type: 'user_message', text, messageId })
 const thought = (text: string): Item => ({ type: 'reasoning', text })
@@ -157,9 +157,9 @@ test('a finished call says when it ended, and the state names the running turn',
     const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
     const baseline = await next(frames)
     assert.deepEqual(baseline.kind === 'baseline' && [baseline.page.state, baseline.page.rows[0]?.order, baseline.page.rows[0]?.startedAt], [{ turn: expected }, 1, recordedAt])
-    stream(turnEvent({ type: 'turn_completed', provider: 'claude', turnId: 'turn-1' }))
+    stream(turnEvent({ type: 'turn_completed', provider: scripted.provider, turnId: 'turn-1' }))
     assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: null })
-    stream(turnEvent({ type: 'turn_started', provider: 'claude', turnId: 'turn-2' }))
+    stream(turnEvent({ type: 'turn_started', provider: scripted.provider, turnId: 'turn-2' }))
     assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: { id: 'turn-2', startedAt: recordedAt } })
     await frames.return?.(undefined)
   }
@@ -170,7 +170,7 @@ function setup(windowRows = 50, backlogLimit = 100) {
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot()]
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
-  const timeline = new ClaudeTimeline(doubles.runtime, instance, { windowRows, backlogLimit })
+  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, { windowRows, backlogLimit })
   return { ...paseo, ...doubles, timeline }
 }
 
@@ -180,7 +180,7 @@ const turnEvent = (event: StreamEvent) => ({
 })
 const timelineEvent = (seq: number, item: Item, epoch = 'e') => ({
   type: 'agent_stream' as const,
-  payload: { agentId: 'agent-1', timestamp: recorded, seq, epoch, event: { type: 'timeline' as const, provider: 'claude' as const, item, turnId: 'turn-1' } },
+  payload: { agentId: 'agent-1', timestamp: recorded, seq, epoch, event: { type: 'timeline' as const, provider: scripted.provider, item, turnId: 'turn-1' } },
 })
 
 test('a reader gets the window, then only the events after it, with each chunk as an upsert of its whole row', async () => {
@@ -211,12 +211,12 @@ test('a missing event, another epoch, a replacement or a rewind out of order mak
     timelineEvent(3, reply('x'), 'other'),
     { type: 'agent.timeline.replacement' as const, payload: { agentId: 'agent-1', epoch: 'e2' } },
     { type: 'agent.timeline.rewind' as const, payload: { agentId: 'agent-1', epoch: 'e', seq: 9, retireFromSeq: 1 } },
-    { type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: recorded, event: { type: 'timeline' as const, provider: 'claude' as const, item: reply('x') } } },
+    { type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: recorded, event: { type: 'timeline' as const, provider: scripted.provider, item: reply('x') } } },
   ]) {
     const { timeline, stream, calls } = setup()
     const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
     await next(frames)
-    stream({ type: 'agent_stream', payload: { agentId: 'agent-2', timestamp: recorded, seq: 3, epoch: 'e', event: { type: 'timeline', provider: 'claude', item: reply('other agent') } } })
+    stream({ type: 'agent_stream', payload: { agentId: 'agent-2', timestamp: recorded, seq: 3, epoch: 'e', event: { type: 'timeline', provider: scripted.provider, item: reply('other agent') } } })
     stream(change)
     assert.equal((await next(frames)).kind, 'baseline', JSON.stringify(change))
     assert.equal(calls.fetchAgentTimeline.mock.calls.length, 2)
@@ -237,13 +237,13 @@ test('a rewind in order retires the rows anchored in its range', async () => {
 
 test('open requests come with the window, follow requests and resolutions, and end with the turn', async () => {
   const { timeline, stream, state } = setup()
-  const asked = { id: 'p1', provider: 'claude' as const, name: 'AskUserQuestion', kind: 'question' as const, input: { questions: [{ question: 'Which?', options: [{ label: 'A' }] }] } }
+  const asked = { id: 'p1', provider: scripted.provider, name: 'AskUserQuestion', kind: 'question' as const, input: { questions: [{ question: 'Which?', options: [{ label: 'A' }] }] } }
   state.agents = [agentSnapshot({ pendingPermissions: [asked] })]
   const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.page.pending.map(request => request.requestId), ['p1'])
-  const event = (body: object) => ({ type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: recorded, event: { provider: 'claude' as const, ...body } } }) as never
-  stream(event({ type: 'permission_requested', request: { id: 'p2', provider: 'claude', name: 'Bash', kind: 'tool' } }))
+  const event = (body: object) => ({ type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: recorded, event: { provider: scripted.provider, ...body } } }) as never
+  stream(event({ type: 'permission_requested', request: { id: 'p2', provider: scripted.provider, name: 'Bash', kind: 'tool' } }))
   const requests = (frame: ConversationFrame) => (frame.kind === 'pending' ? frame.requests.map(request => request.requestId) : undefined)
   assert.deepEqual(requests(await next(frames)), ['p1', 'p2'])
   stream(event({ type: 'permission_resolved', requestId: 'unknown', resolution: { behavior: 'deny' } }))
@@ -405,7 +405,7 @@ test('a stopped turn ends with a row before the turn is over, and later readers 
   const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
   await next(frames)
   const end = { id: 'e:turn-1:end', turn: 'turn-1', order: 2.5, item: { kind: 'turn-end', reason: 'cancelled' } }
-  stream(turnEvent({ type: 'turn_canceled', provider: 'claude', reason: 'interrupted' }))
+  stream(turnEvent({ type: 'turn_canceled', provider: scripted.provider, reason: 'interrupted' }))
   assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'upsert', row: end })
   assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'state', state: { turn: null } })
   // Going back to before the turn takes its end away with it.

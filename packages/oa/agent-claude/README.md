@@ -1,0 +1,61 @@
+---
+description: "Claude Code for the OpenAtelier agent directory."
+kind: "package-reference"
+---
+
+# @openatelier/agent-claude
+
+English | [中文](README.zh.md)
+
+## Summary
+
+This module adds Claude Code to the Host's agents. It describes Claude Code to `@openatelier/agent-directory-paseo`, which runs it.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+## Use this package
+
+Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` among the directory's agents, and enable the `claude` provider in the Paseo runtime. Set `configDirectory` when the runtime gives Claude Code its own `CLAUDE_CONFIG_DIR`. List other endpoints that speak Anthropic's API under `suppliers`: an id, a name, the address, the models and the name of the key in the credential store. The key itself is never in the configuration. Without the module, existing Claude Code Sessions stay listed with the reason they cannot be used.
+
+## Understand the implementation
+
+New Sessions start in the mode that asks before each tool use. Paseo's own default lets a classifier approve on the user's behalf. Plan mode is left out until plans can be approved.
+
+The account comes from the Auth row of the daemon's diagnostic, which runs up to the rows the daemon appends. Only one Auth row whose whole value is JSON with a boolean `loggedIn` counts. Any other output reads as unknown.
+
+When a program drives Claude Code it skips its own trust question and runs the hooks and MCP servers of the directory. The module lists them from the project settings and every `.mcp.json` upward, and reads where the user already trusted a directory from Claude Code's state file. It writes to none of these files.
+
+A question is keyed by its full text, as Claude Code reads the answers. Several answers to one question are joined into one text.
+
+## Model Experience
+
+None, as the module only describes Claude Code to the adapter.
+
+#### KV Cache effect
+
+Prompts and cache keys stay unchanged.
+
+## Known Limitations and Deferred Work
+
+- The account status comes from the JSON `loggedIn` field of `claude auth status`, which Paseo appends to its diagnostic. Any other output reads as unknown. The tests use synthetic output and never run a real account command.
+- Through an Anthropic-compatible relay with its token in the provider settings, `claude auth status` reports signed in, so the catalog shows the account as signed in. 〔Inference〕 This follows from Claude Code having its own configuration directory there. Recheck the login probe with a real Claude account.
+- A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, or a shell command that runs in the background, outside the sandbox or with other text than shown. Paseo 0.22.2 drops these fields from the detail, so approving would allow more than the user saw.
+- Settings that Claude Code reads from places other than the project's settings files and `.mcp.json`, such as plugins the project enables, are not in the list shown before a directory is trusted.
+
+### Dev Note
+
+`tests/real-glm.host.spec.ts` runs the whole flow on the real `claude` command through an Anthropic-compatible relay. It runs only with `OA_REAL_CLAUDE_GLM=1` on a machine whose Paseo configuration has the relay entry, reads that one entry, keeps it in a private daemon home that is removed afterwards, and writes evidence with the credentials replaced by `<redacted>`. It is not part of the default run. The redaction replaces each value of the entry's environment and the host of each URL in it, exactly as written; it leaves a value shorter than eight characters, a host name that appears without its port when the URL has one, and a host name in other letter case, none of which the relay entry has.
+
+To accept a release, run it once by hand on the release commit:
+
+1. Check out the commit, use the pinned Node and run `pnpm install --frozen-lockfile`.
+2. Put the `claude` command on `PATH`, and keep the relay entry in `~/.paseo/config.json` under `agents.providers["glm-opencodebay"]`. The test reads nothing else from that file.
+3. Remove every `PASEO_*`, `DSH_*` and `OA_*` variable from the shell.
+4. Run `OA_REAL_CLAUDE_GLM=1 pnpm exec vitest run packages/oa/agent-claude/tests/real-glm.host.spec.ts --maxWorkers=1`. It takes about three minutes.
+5. Check that both tests pass, that the `oa-real-glm-evidence-*` directory in the temporary directory holds the steps, frames and daemon logs with every credential written as `<redacted>`, and that no other `oa-real-glm-*` directory is left.

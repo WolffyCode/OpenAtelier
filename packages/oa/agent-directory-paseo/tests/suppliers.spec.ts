@@ -1,0 +1,115 @@
+/** Sessions on another connection: what is offered, what the daemon is handed first, and what a removed connection leaves. */
+import assert from 'node:assert/strict'
+import { test, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { InstanceId, NativeSession } from '@openatelier/agent-contracts/host'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { CreateInput, MessageId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
+import { PaseoAccount } from '../src/account.ts'
+import type { PaseoAgent, PaseoSupplier } from '../src/agent.ts'
+import { agentEntry } from '../src/catalog.ts'
+import { PaseoSessions } from '../src/sessions.ts'
+import { keylessSuppliers } from '../src/suppliers.ts'
+import { fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
+
+const { signal } = new AbortController()
+const relayId = brandString<SupplierId>('relay')
+const cwd = '/work/project'
+const level = { id: 'low', label: 'Low', description: '' }
+const operationId = brandString<OperationId>('operation-1')
+
+/** A connection whose key a test stores, changes or removes. */
+function connection(key: { value: string | undefined }): PaseoSupplier {
+  return {
+    id: relayId, label: 'Relay', defaultModelId: 'small',
+    models: [{ id: 'small', label: 'Small', description: '', strengths: [level] }, { id: 'large', label: 'Large', description: '', strengths: [] }],
+    environment: () => Promise.resolve(key.value === undefined ? undefined : { KEY: key.value }),
+  }
+}
+
+function setup(login = 'authenticated') {
+  const paseo = fakePaseo()
+  const doubles = fakeRuntime(paseo.client)
+  paseo.state.diagnostic = login
+  const key: { value: string | undefined } = { value: 'secret-1' }
+  const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
+  const sessionsOf = (definition: PaseoAgent) => {
+    const account = new PaseoAccount(doubles.runtime, definition, vi.fn())
+    return new PaseoSessions(doubles.runtime, brandString<InstanceId>('installation-1'), definition, account)
+  }
+  const create = (choices: Partial<CreateInput> = {}) => sessionsOf(agent).create({
+    resources: { plugins: [], mcpServers: [], instructions: '' }, proposedId: brandString<OaSessionId>('oa-1'),
+    input: { operationId, hostId, agentId: agent.id, cwd, supplierId: relayId, ...choices },
+  }, signal)
+  const send = ({ native }: NativeSession, definition = agent) =>
+    sessionsOf(definition).send(native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
+  return { ...paseo, ...doubles, key, agent, sessionsOf, create, send }
+}
+const supplied = (key: string) => ['openatelier-suppliers', 'supply', { supplierId: 'relay', environment: { KEY: key } }]
+
+test('a Session on another connection gets its current key before it is created and before each message, signed in or not', async () => {
+  const { calls, key, create, send, state } = setup('required')
+  const session = await create({ strengthId: 'low' })
+  assert.deepEqual([session.supplierId, session.modelId, session.actions.includes('send')], ['relay', 'small', true])
+  assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata, { 'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay' })
+  assert.deepEqual(calls.invokePluginRpc.mock.calls, [supplied('secret-1')])
+  key.value = 'secret-2'
+  state.agents[0]!.status = 'idle'
+  assert.equal((await send(session)).status, 'accepted')
+  assert.deepEqual(calls.invokePluginRpc.mock.calls[1], supplied('secret-2'))
+  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 0)
+  assert.ok(!JSON.stringify(state.agents).includes('secret'))
+})
+
+test('without a key, and when the key could not be handed over, nothing is created or sent', async () => {
+  const { calls, key, create, send, state } = setup()
+  const session = await create()
+  state.agents[0]!.status = 'idle'
+  key.value = undefined
+  await assert.rejects(create(), { code: 'login-required' })
+  await assert.rejects(send(session), { code: 'login-required' })
+  key.value = 'secret-1'
+  calls.invokePluginRpc.mockRejectedValueOnce(new Error('plugin stopped'))
+  await assert.rejects(send(session), /plugin stopped/)
+  assert.deepEqual([calls.createAgent.mock.calls.length, calls.sendAgentMessage.mock.calls.length], [1, 0])
+})
+
+test('only what a connection offers can be chosen for it, and the account\'s models are not', async () => {
+  const { calls, create } = setup()
+  for (const choices of [{ modelId: 'opus' }, { modelId: 'large', strengthId: 'low' }, { supplierId: brandString<SupplierId>('other') }]) {
+    await assert.rejects(create(choices), { code: 'invalid' }, JSON.stringify(choices))
+  }
+  assert.equal(calls.createAgent.mock.calls.length, 0)
+})
+
+test('a Session whose connection was removed keeps its history, says so and takes no message', async () => {
+  const { create, send, sessionsOf, state, calls } = setup()
+  const session = await create()
+  state.agents[0]!.status = 'idle'
+  const frames = sessionsOf(scripted).follow(signal)[Symbol.asyncIterator]()
+  const baseline = await next(frames)
+  assert.deepEqual(baseline.kind === 'baseline' && baseline.entries.map(({ problem, actions, supplierId }) => [problem, actions, supplierId]), [
+    ['supplier-removed', ['follow', 'earlier', 'search', 'rename', 'archive'], 'relay'],
+  ])
+  await frames.return?.(undefined)
+  await assert.rejects(send(session, scripted), { code: 'unsupported' })
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
+})
+
+test('the catalog lists the account first, says what is missing, and offers creation while any connection works', async () => {
+  const key: { value: string | undefined } = { value: 'secret' }
+  const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
+  const shown = async (login: 'authenticated' | 'required', snapshot = providerSnapshot()) => {
+    const check = { installation: { availability: 'installed' as const }, login, keyless: await keylessSuppliers(agent) }
+    const { suppliers, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
+    return [suppliers.map(({ id, official, status, problem }) => [id, official, status, problem]), defaults.supplierId, capabilities.includes('create')]
+  }
+  const account = ['official', true, 'ready', undefined]
+  const signedOut = ['official', true, 'unavailable', 'signed-out']
+  const relay = ['relay', false, 'ready', undefined]
+  assert.deepEqual(await shown('authenticated'), [[account, relay], 'official', true])
+  assert.deepEqual(await shown('required'), [[signedOut, relay], 'official', true])
+  assert.deepEqual(await shown('required', providerSnapshot({ models: [] })), [[relay], 'relay', true])
+  key.value = undefined
+  assert.deepEqual(await shown('required'), [[signedOut, ['relay', false, 'unavailable', 'key-missing']], 'official', false])
+})

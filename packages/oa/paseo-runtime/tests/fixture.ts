@@ -107,6 +107,7 @@ export function fixture(context: TestContext): RuntimeFixture {
   const close = vi.fn(async () => {})
   const unsubscribe = vi.fn()
   const config: Deployment<Connection> = {
+    providers: { claude: {} },
     root: env.OA_DATA_ROOT, channel, installationId, environment: env, command: process.execPath,
     executable: 'node', server: { version, supervisor: join(root, 'fixture.mjs') },
     report, retries: 1, retryDelayMs: 1, timeoutMs: 5000,

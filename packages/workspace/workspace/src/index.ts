@@ -676,9 +676,9 @@ export class WorkspaceRegistry extends Service {
         'workspace/session-activity', { sessionId }, () => Promise.resolve([]),
       )).length > 0
       if (!stopActivity && await active()) throw new WorkspaceDetachError('active')
-      let committed = false
+      const outcome = { isCommitted: false }
       const commit = async () => {
-        if (committed) return
+        if (outcome.isCommitted) return
         validate()
         if (await active()) throw new WorkspaceDetachError('active')
         const state = this.requireState()
@@ -697,12 +697,11 @@ export class WorkspaceRegistry extends Service {
         }
         const record = { sessionId, parentId, detachedAt: Date.now(), ...(workspaceId ? { workspaceId } : {}) }
         await this.setState({ ...state, detached: [...state.detached ?? [], record] })
-        committed = true
+        outcome.isCommitted = true
       }
-      await this.ctx.waterfall('workspace/release-child', { ...input, commit }, async () => {
-        throw new WorkspaceDetachError('unavailable')
-      })
-      if (!committed) throw new WorkspaceDetachError('unavailable')
+      await this.ctx.waterfall('workspace/release-child', { ...input, commit }, () =>
+        Promise.reject(new WorkspaceDetachError('unavailable')))
+      if (!outcome.isCommitted) throw new WorkspaceDetachError('unavailable')
       return true
     })
   }

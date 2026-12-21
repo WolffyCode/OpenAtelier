@@ -34,6 +34,7 @@
   },
   "files": [
     "lib/index.js",
-    "lib/types"
+    "lib/types",
+    "plugin"
   ]
 }

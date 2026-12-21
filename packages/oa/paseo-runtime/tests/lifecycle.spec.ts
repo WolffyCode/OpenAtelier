@@ -53,7 +53,10 @@ test('shared launch survives one cancelled waiter and publishes managed local se
     enableTerminalAgentHooks: false, cors: { allowedOrigins: [] },
   })
   assert.deepEqual(config.features, { webUi: disabled, dictation: disabled, voiceMode: disabled })
-  assert.equal(config.pluginsEnabled, false)
+  assert.equal(config.pluginsEnabled, true)
+  // Only the runtime's own plugin, and the daemon refuses to run without it.
+  const path = join(import.meta.dirname, '../plugin')
+  assert.deepEqual(config.plugins, { 'openatelier-suppliers': { source: 'directory', path, enabled: true, required: true } })
   assert.deepEqual(config.agents.skills.selection, { mode: 'custom', skills: [] })
   assert.equal(config.agents.resumeOnStartup, false)
   assert.deepEqual(Object.entries(config.agents.providers).filter(([, provider]) => provider.enabled).map(([id]) => id), ['claude'])
@@ -211,19 +214,19 @@ test('a discovery start without a finish is reported once and cleared on disconn
   assert.equal(report.mock.calls.filter(([error]) => String(error).includes('again')).length, 0)
 })
 
-test('settings for Claude Code reach the private daemon as given, always enabled, and a reopen with them is the same policy', async (context) => {
+test('settings for a provider reach the private daemon as given, always enabled, and a reopen with them is the same policy', async (context) => {
   const { config, configFile } = fixture(context)
   const claude = { env: { ANTHROPIC_BASE_URL: 'https://relay.invalid' }, models: [{ id: 'm', label: 'M', isDefault: true }] }
-  const runtime = new PaseoRuntime({ ...config, claude })
+  const runtime = new PaseoRuntime({ ...config, providers: { claude } })
   const lease = await runtime.acquire(signal)
   const written = readJson(configFile) as Settings
   assert.deepEqual(written.agents.providers.claude, { ...claude, enabled: true })
   lease.release()
-  const reopened = new PaseoRuntime({ ...config, claude })
+  const reopened = new PaseoRuntime({ ...config, providers: { claude } })
   ;(await reopened.acquire(signal)).release()
 })
 
-test('Claude settings other than environment, models and disallowed tools are refused before anything is written', (context) => {
+test('provider settings other than environment, models and disallowed tools are refused before anything is written', (context) => {
   const { config, env } = fixture(context)
   const secret = 'sk-never-in-a-message'
   const refused: unknown[] = [
@@ -240,14 +243,15 @@ test('Claude settings other than environment, models and disallowed tools are re
   rmSync(join(env.OA_DATA_ROOT, 'oa'), { recursive: true })
   const before = tree(env.OA_DATA_ROOT)
   for (const [index, claude] of refused.entries()) {
-    const settings = { ...config, claude } as unknown as typeof config
     const isRefusedQuietly = (error: unknown) => error instanceof TypeError && !error.message.includes(secret)
-    assert.throws(() => new PaseoRuntime(settings), isRefusedQuietly, `refused setting ${String(index)}`)
+    assert.throws(() => Reflect.construct(PaseoRuntime, [{ ...config, providers: { claude } }]), isRefusedQuietly, `refused setting ${String(index)}`)
   }
   // Refused before the private home was prepared: nothing under the desktop root was made or changed.
   assert.deepEqual(tree(env.OA_DATA_ROOT), before)
-  const malformed = { ...config, claude: { env: { ANTHROPIC_AUTH_TOKEN: secret, BAD: 1 } } } as unknown as typeof config
-  assert.throws(() => new PaseoRuntime(malformed), (error: unknown) => error instanceof Error && !error.message.includes(secret))
+  assert.throws(() => new PaseoRuntime({ ...config, providers: { unheard: {} } }), /Unknown provider: unheard/)
+  const malformed = { ...config, providers: { claude: { env: { ANTHROPIC_AUTH_TOKEN: secret, BAD: 1 } } } }
+  const isQuiet = (error: unknown) => error instanceof Error && !error.message.includes(secret)
+  assert.throws(() => Reflect.construct(PaseoRuntime, [malformed]), isQuiet)
 })
 
 test('the daemon is told the settings as they were checked, whatever the caller does with its object afterwards', async (context) => {
@@ -260,10 +264,10 @@ test('the daemon is told the settings as they were checked, whatever the caller 
   let listings = 0
   const shifting = new Proxy(structuredClone(changed), {
     ownKeys: (target) => { listings++; return listings === 1 ? ['env'] : Reflect.ownKeys(target) },
-    get: (target, key) => key === 'env' ? checked.env : Reflect.get(target, key) as unknown,
+    get: (target, key): unknown => key === 'env' ? checked.env : Reflect.get(target, key),
   })
   for (const claude of [later, turning, shifting]) {
-    const runtime = new PaseoRuntime({ ...config, claude: claude as typeof checked })
+    const runtime = new PaseoRuntime({ ...config, providers: { claude: claude as typeof checked } })
     Object.assign(later, changed)
     const lease = await runtime.acquire(signal)
     assert.deepEqual((readJson(configFile) as Settings).agents.providers.claude, { ...checked, enabled: true })
@@ -271,7 +275,7 @@ test('the daemon is told the settings as they were checked, whatever the caller 
   }
 })
 
-test('the private configuration, with and without Claude settings, is what the released daemon parses', async () => {
+test('the private configuration, with and without provider settings, is what the released daemon parses', async () => {
   const requireServer = createRequire(join(import.meta.dirname, '../package.json'))
   const control = requireServer.resolve('@getpaseo/server/daemon-control')
   const { PersistedConfigSchema } = await import(pathToFileURL(join(dirname(control), 'persisted-config.js')).href) as {
@@ -282,8 +286,8 @@ test('the private configuration, with and without Claude settings, is what the r
     models: [{ id: 'm', label: 'M', isDefault: true, thinkingOptions: [{ id: 'high', label: 'High' }] }],
     disallowedTools: ['WebSearch'],
   }
-  for (const settings of [undefined, claude]) {
-    const parsed = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', settings))
+  for (const settings of [{}, claude]) {
+    const parsed = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', { claude: settings }))
     assert.equal(parsed.success, true)
     assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, enabled: true })
   }

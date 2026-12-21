@@ -875,6 +875,7 @@
 | 0316-D823 | `packages/core/session/src/types.ts` | 会话纯函数入口定义归属路径深度上限和最近归档祖先判定，不加载服务 |
 | 0316-D827 | `scripts/gen-cordis-catalog.ts` | 登记脱离接口、detachedRecord 返回值与工作区文档的类型链接 |
 | 0316-D827 | `packages/workspace/workspace/src/index.ts` | 补全脱离服务说明 |
+| 0311-D24 | `packages/workspace/workspace/src/index.ts` | 脱离子会话时用一个状态对象记下是否已提交，原来的写法过不了类型 lint |
 | 0316-D827 | `packages/api/workspace-controller/src/client/service.ts` | 补全脱离服务说明 |
 | 0316-D828 | `packages/api/workspace-controller/src/client/model.ts` | 补全客户端解除归属方法的导出说明 |
 | 0316-D905 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 退格和前向删除跨过隐藏会话引用，保留可见行内引用的删除行为 |
@@ -1278,6 +1279,7 @@
 | 0311-D2 | `THIRD_PARTY_NOTICES.md` | 重生成：paseo-runtime 运行时依赖的 @getpaseo/client、protocol、server 三个 Apache-2.0 包补进第三方声明 |
 | 0310-D7 | `tsconfig.base.json` | agent-contracts 和画布七个包按导出子路径加编译路径 |
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
+| 0311-D23 | `tsconfig.host.json` | Claude 模块进 Host 编译 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
 | 0310-D7 | `scripts/verify-package-readme-model-experience.ts` | 登记 agent-contracts 和画布七个包说明的模型体验 |
 | 0310-D7 | `scripts/gen-cordis-catalog.ts` | 画布、对话组件和主机是浏览器服务，逐键登记客户端 README 归属 |
@@ -1346,8 +1348,10 @@
 | 0310-D7 | `docs/subsystems/storage.zh.md` | 生成画布存储服务的中文页目录，写入按 Host 当时的记录结算、回执带提交版本 |
 | 0310-D6 | `.jscpd.json` | 忽略已拷入外框的主题投放原文件 |
 | 0310-D7 | `apps/desktop-host/package.json` | 桌面宿主依赖七个画布插件 |
+| 0311-D23 | `apps/desktop-host/package.json` | 桌面宿主依赖 Claude 模块 |
 | 0310-D7 | `apps/desktop/scripts/package-target.ts` | 按同一清单逐个准备品牌和七个画布插件 |
 | 0310-D7 | `apps/desktop/scripts/prepare-package-set.ts` | 核对桌面生产依赖闭包包含全部私有插件 |
+| 0311-D23 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加 Claude 模块 |
 | 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
 | 0313-D57 | `packages/client/ui-action-cards/src/client/SettingsRow.tsx` | 去掉 `delayMs={300}`：悬停改统一 0.5 秒；它是点开钉住的说明，点击照样马上出 |
 | 0313-D57 | `packages/client/ui-agent-preset/src/client/AgentPresetSection.tsx` | 去掉 `delayMs={400}`（截断描述的全文）：悬停改统一 0.5 秒 |
@@ -1553,8 +1557,10 @@
 | 0313-D127 | `packages/client/ui-sidebar-right/tests/seat.client.spec.tsx` | 删分栏、全屏、收起键帽的两条 |
 | 0313-D167 | `scripts/gen-cordis-catalog.ts` | 通知包的 `ctx.notices`、`ctx.noticeCenter` 是浏览器服务，登记由通知包 README 承担文档 |
 | 0313-D167 | `scripts/verify-package-readme-model-experience.ts` | 登记通知包说明的模型体验（只在浏览器里画，不进模型） |
+| 0311-D23 | `scripts/verify-package-readme-model-experience.ts` | 登记 Claude 模块说明的模型体验 |
 | 0313-D97 | `tsconfig.base.json` | 「隔了多久、是不是同一天」从对话包挪到外壳，会话面板和通知中心共用一份、各自配字：加 `@openatelier/shell/client/relative-time` 的编译路径 |
 | 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
+| 0311-D23 | `tsconfig.base.json` | 登记 `@openatelier/agent-claude` |
 | 0313-D261 | `apps/desktop/src/backend-revival.ts` | 新增：后台退出或起不来不弹框，写诊断报告，一秒后重新拉起；两分钟里第 3 次退出就不再拉，窗口照 S16 四说连不上后台（S16 三） |
 | 0313-D261 | `apps/desktop/src/main.ts` | 后台状态变 error 交给重拉，不进原生恢复框；重拉沿用上次就绪的端口，被别的程序占了才换空闲端口并重新加载页面；刚打开起不来先把窗口（等待页）显示出来，boot IPC 等到后台下一次就绪；装更新失败后拉回后台又失败也照此重拉 |
 | 0313-D261 | `apps/desktop/src/host-process.ts` | 宿主进程选项加 `port`，有就给后台传 `--port` |
@@ -1909,10 +1915,17 @@
 | 0311-P10 | `pnpm-lock.yaml` | Paseo 六个包从 0.21.4 换到 0.22.2，第三方依赖不变 |
 | 0321-D1145 | `pnpm-lock.yaml` | 目录树、文件两个组件包的依赖锁 |
 | 0321-D1145 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
+| 0311-D23 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
+| 0311-D24 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
 | 0321-D1145 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：两个组件包，和 DSH 目录树、文件预览的 sidebar 配置 |
+| 0311-D23 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的配置，Paseo 运行时按提供方配置 |
+| 0311-D24 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：Claude 模块的供应商配置 |
 | 0321-D1145 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：两个组件的正文，预览渲染器的插槽改成全局范围 |
 | 0321-D1145 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记两个组件包，标明目录树包支持配置 |
+| 0311-D23 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记 Claude 模块 |
 | 0321-D1149 | `pnpm-lock.yaml` | 终端控制器、文件服务正式依赖会话包 |
+| 0311-D23 | `pnpm-lock.yaml` | Claude 模块的导入项，第三方依赖不变 |
+| 0311-D24 | `pnpm-lock.yaml` | Claude 模块依赖凭据库和配置校验 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 | 0311-D86 | `pnpm-lock.yaml` | 本地 CLI 对话包和引用它的四个包的依赖锁 |
 | 0311-D86 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |

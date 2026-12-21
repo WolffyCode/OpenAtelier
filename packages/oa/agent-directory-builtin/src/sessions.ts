@@ -67,13 +67,15 @@ export class BuiltinSessionSource {
     const mode = values?.permissions?.currentValue
     const actions: Capability[] = ['rename', archived ? 'unarchive' : 'archive']
     if (this.ctx.get('sessionStatus')) actions.push('mark-read')
+    const idleStatus = read?.failed ? 'error' : 'idle'
+    const openRecovery = row.agentAvailable ? 'ready' : 'requires-resume'
     return {
       native: { provider: builtinKey, instance: this.instance, id: brandString<NativeId>(id) },
       claimedId: toOaSessionId(id), agentId: deepSeekId, cwd, archived, updatedAt: row.updatedAt,
       title: typeof title === 'string' ? title : '',
       unread: !!read && (read.manualUnread || read.readTurn < read.completedTurn),
-      reachable: true, status: row.running ? 'running' : read?.failed ? 'error' : 'idle',
-      recovery: row.formatStatus === 'migration-required' ? 'history-only' : row.agentAvailable ? 'ready' : 'requires-resume',
+      reachable: true, status: row.running ? 'running' : idleStatus,
+      recovery: row.formatStatus === 'migration-required' ? 'history-only' : openRecovery,
       actions,
       ...model ? { supplierId: brandString<SupplierId>(model.provider), modelId: model.model } : {},
       ...mode ? { modeId: mode } : {},

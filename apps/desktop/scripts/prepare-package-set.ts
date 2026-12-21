@@ -36,7 +36,7 @@ export const desktopPlugins = [
   'component-chat-tree', 'component-editor', 'component-files', 'component-terminal', 'chat-agent-sessions',
   'chat-content-embedded',
   'dsh-open-bridge', 'search', 'notices',
-  'agent-contracts', 'identity', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'paseo-runtime',
+  'agent-contracts', 'identity', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'agent-claude', 'paseo-runtime',
 ]
 
 const DSH_PACKAGE = '@deepseek-ai/dsh'

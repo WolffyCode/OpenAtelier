@@ -49,7 +49,7 @@ const binding = z.strictObject({
   supplierId: identifier<SupplierId>().optional(), modelId: z.string().optional(), modeId: z.string().optional(),
   status: z.enum(['idle', 'running', 'needs-input', 'error', 'closed']),
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
-  actions: z.array(z.enum(capabilities)),
+  actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })
 const rejection = z.enum(['invalid', 'unsupported', 'untrusted', 'not-found', 'conflict', 'stale', 'login-required', 'storage'])
 const snapshot = z.strictObject({

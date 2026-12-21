@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url'
 import { test } from 'vitest'
 import { createHostClient } from '@getpaseo/client/node'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
-import { PaseoRuntime } from '../src/index.ts'
+import { PaseoRuntime, supplierPlugin } from '../src/index.ts'
 import { serverResources } from '../src/resources.ts'
 
 type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
@@ -82,7 +82,7 @@ test('the private daemon starts, serves a client and stops without Paseo bundled
   assert.deepEqual(stopped, { kind: 'stopped' })
   const entries = daemonLog(join(env.OA_DATA_ROOT, 'paseo'))
   assert.equal(entries.filter(entry => entry.msg === 'Failed to start built-in plugin').length, 21)
-  const pluginClients = entries.filter(entry => typeof entry.clientId === 'string' && entry.clientId.startsWith('plugin:'))
-  assert.deepEqual(pluginClients, [])
+  const clients = entries.map(entry => entry.clientId).filter(id => typeof id === 'string')
+  assert.deepEqual([...new Set(clients.filter(id => id.startsWith('plugin:')))], [`plugin:${supplierPlugin}`])
   assert.deepEqual(reports, [])
 })

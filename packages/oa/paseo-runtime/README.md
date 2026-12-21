@@ -21,11 +21,13 @@ The desktop Host shares one managed supervisor and leases the connected client t
 
 ## Use this package
 
-Supply the canonical desktop root, channel, stable installation ID and deployment root. Optional `claude` settings are written into the private daemon's Claude Code provider as given, such as the environment of an Anthropic-compatible endpoint and the models it offers. The provider stays enabled, and a reopen with other settings is refused as a changed policy. Register the runtime before its provider. On disposal the plugin freezes and stops the runtime, then ends its activity registration with the stop result, so a confirmed stop tells the registry the runtime is destroyed. Release each lease when its subscriber leaves and discard it when its loss signal fires.
+Supply the canonical desktop root, channel, stable installation ID and deployment root. `providers` names the providers the private daemon enables, each with its settings as given, such as the environment of another endpoint and the models it offers. Every other provider stays off, and a reopen with other settings is refused as a changed policy. Register the runtime before its provider. On disposal the plugin freezes and stops the runtime, then ends its activity registration with the stop result, so a confirmed stop tells the registry the runtime is destroyed. Release each lease when its subscriber leaves and discard it when its loss signal fires.
 
 ## Understand the implementation
 
 The runtime checks storage ownership, marker permissions and the server entry files before use. It forwards the command path, locale, temporary directory, home and proxy settings. Host credentials and preload options stay in the Host. The channel stores the policy under `paseo/` and the ownership journal in `oa/contract/paseo-instance.json`. The journal records the last supervisor identity and shutdown phase across restarts.
+
+The daemon loads one plugin, which ships in `plugin/`. The Host gives it the environment of another connection, such as a relay's address and key. The plugin keeps it in memory and adds it when an agent of that connection starts. No key reaches a file. A Session whose environment was never handed over fails to start and does not fall back to the user's account. The plugin is required, so the daemon does not run without it.
 
 The client connects through the private channel Paseo names in its lock: a socket only the user can open, kept in the user's runtime directory beside those of any other Paseo daemon. Its name carries the hash of the home it serves. The runtime refuses a channel named for another home or open to others, records it in the journal, and after a crash removes only that socket and the one in its own home.
 

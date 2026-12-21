@@ -4,7 +4,9 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import type { ClaudeAccount } from '../src/account.ts'
+import type { AgentId, Question } from '@openatelier/agent-contracts/public'
+import type { PaseoAccount } from '../src/account.ts'
+import { type PaseoAgent, providerKey } from '../src/agent.ts'
 import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, ProviderSnapshot, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery } from '../src/client.ts'
 import { Guard } from '../src/leases.ts'
 import { UpdateBuffer } from '../src/update-buffer.ts'
@@ -12,19 +14,32 @@ import { UpdateBuffer } from '../src/update-buffer.ts'
 type Listener = Parameters<PaseoClient['subscribe']>[0]
 type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation']>>['installation']
 
+/** A made-up command-line agent: the adapter knows no other. Its diagnostic is the account state itself, and its
+ * questions and answers have the public shape already.
+ */
+export const scripted: PaseoAgent = {
+  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', hiddenModeIds: ['plan'], suppliers: [],
+  loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'required' ? diagnostic : 'unknown'),
+  unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
+  questionsIn: ({ input }) => input?.questions as Question[] | undefined,
+  answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
+}
+/** The key its provider registers under. */
+export const scriptedKey = providerKey(scripted)
+
 /** Host every catalog query uses. */
 export const hostId = brandString<HostId>('host-1')
 
-/** @param patch Fields that differ from a ready Claude entry.
- * @returns A Claude snapshot entry.
+/** @param patch Fields that differ from a ready entry.
+ * @returns The agent's snapshot entry.
  */
-export function claudeSnapshot(patch: Partial<ProviderSnapshot> = {}): ProviderSnapshot {
+export function providerSnapshot(patch: Partial<ProviderSnapshot> = {}): ProviderSnapshot {
   return {
-    provider: 'claude', status: 'ready', enabled: true, defaultModeId: 'plan',
+    provider: scripted.provider, status: 'ready', enabled: true, defaultModeId: 'plan',
     models: [
-      { provider: 'claude', id: 'opus', label: 'Opus', isDefault: true },
-      { provider: 'claude', id: 'sonnet', label: 'Sonnet', description: 'Fast' },
-      { provider: 'claude', id: 'hidden', label: 'Hidden', isSelectable: false },
+      { provider: scripted.provider, id: 'opus', label: 'Opus', isDefault: true },
+      { provider: scripted.provider, id: 'sonnet', label: 'Sonnet', description: 'Fast' },
+      { provider: scripted.provider, id: 'hidden', label: 'Hidden', isSelectable: false },
     ],
     modes: [
       { id: 'plan', label: 'Plan Mode' },
@@ -34,12 +49,12 @@ export function claudeSnapshot(patch: Partial<ProviderSnapshot> = {}): ProviderS
   }
 }
 
-/** @param patch Fields that differ from an idle Claude agent.
+/** @param patch Fields that differ from an idle agent.
  * @returns A daemon agent.
  */
 export function agentSnapshot(patch: Partial<AgentSnapshot> = {}): AgentSnapshot {
   return {
-    id: 'agent-1', provider: 'claude', cwd: '/work/project', model: 'opus', createdAt: '2026-12-15T00:00:00.000Z',
+    id: 'agent-1', provider: scripted.provider, cwd: '/work/project', model: 'opus', createdAt: '2026-12-15T00:00:00.000Z',
     updatedAt: '2026-12-15T00:00:01.000Z', lastUserMessageAt: null, status: 'idle',
     capabilities: {
       supportsStreaming: true, supportsSessionPersistence: true, supportsDynamicModes: true,
@@ -48,19 +63,6 @@ export function agentSnapshot(patch: Partial<AgentSnapshot> = {}): AgentSnapshot
     currentModeId: 'default', availableModes: [], pendingPermissions: [], persistence: null, title: null, labels: {},
     ...patch,
   }
-}
-
-/** @param auth What `claude auth status` printed, or undefined when the command is missing.
- * @returns The daemon's diagnostic in its released shape: Claude's rows, then the two rows the daemon appends.
- */
-export function diagnosticOf(auth: string | undefined): string {
-  // Command resolution rows may run over several unindented lines, as in the released daemon.
-  const rows = [
-    'Claude Code', '  Command source: default', '  which -a claude: Command failed: /usr/bin/which -a claude\nexit code: 1',
-    '  Resolved path: /private/bin/claude', '  Version: 2.1.326 (Claude Code)',
-  ]
-  if (auth !== undefined) rows.push(`  Auth: ${auth}`)
-  return [...rows, '  Models: 2', '  Status: Ready'].join('\n')
 }
 
 /** A row of the newest turn as a test states it; the fake numbers its source events. */
@@ -83,10 +85,10 @@ type TimelineObserver = Parameters<TimelineObservation['subscribe']>[0]
 /** A daemon whose answers each test can change, with a record of every call. */
 export function fakePaseo() {
   const state = {
-    entries: [claudeSnapshot()] as ProviderSnapshot[],
+    entries: [providerSnapshot()] as ProviderSnapshot[],
     installation: { inspection: { status: 'installed', version: '2.1.326' } } as Installation,
     inspectionError: null as string | null,
-    diagnostic: diagnosticOf('{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}'),
+    diagnostic: 'authenticated',
     acknowledged: true,
     snapshotFailure: undefined as Error | undefined,
     agents: [] as AgentSnapshot[],
@@ -126,9 +128,9 @@ export function fakePaseo() {
       if (state.snapshotFailure) throw state.snapshotFailure
       return { entries: state.entries, generatedAt: now() }
     }),
-    refreshProvidersSnapshot: vi.fn(async (_options: { cwd?: string; providers: ['claude'] }) => ({ acknowledged: state.acknowledged })),
-    inspectProviderInstallation: vi.fn(async () => ({
-      provider: 'claude', installation: state.installation, error: state.inspectionError,
+    refreshProvidersSnapshot: vi.fn(async (_options: { cwd?: string; providers: [string] }) => ({ acknowledged: state.acknowledged })),
+    inspectProviderInstallation: vi.fn(async (provider: string, _options: { refresh: true }) => ({
+      provider, installation: state.installation, error: state.inspectionError,
     })),
     getProviderDiagnostic: vi.fn(async () => ({ diagnostic: state.diagnostic })),
     // Like the official client: the signal releases the interest, and releasing twice releases once.
@@ -190,6 +192,11 @@ export function fakePaseo() {
       return {}
     }),
     cancelAgent: vi.fn(async (_agentId: string) => {}),
+    invokePluginRpc: vi.fn(async (_pluginId: string, _method: string, _input: unknown): Promise<unknown> => ({})),
+    updateAgent: vi.fn(async (_agentId: string, _updates: { name: string }) => {}),
+    archiveAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
+    unarchiveAgent: vi.fn(async (_agentId: string) => {}),
+    clearAgentAttention: vi.fn(async (_agentId: string) => {}),
     setAgentMetadata: vi.fn(async (agentId: string, patch: Record<string, true>) => {
       const agent = state.agents.find(candidate => candidate.id === agentId)
       if (agent) agent.metadata = { ...agent.metadata, ...patch }
@@ -203,7 +210,7 @@ export function fakePaseo() {
         return prior.agent
       }
       const agent = agentSnapshot({
-        id: `agent-${String(state.creations.size + 1)}`, cwd: request.cwd, model: request.model,
+        id: `agent-${String(state.creations.size + 1)}`, provider: request.provider, cwd: request.cwd, model: request.model,
         currentModeId: request.modeId, metadata: request.metadata,
       })
       state.creations.set(idempotencyKey, { request: fingerprint, agent })
@@ -296,7 +303,7 @@ export async function next<T>(iterator: AsyncIterator<T>): Promise<T> {
  * @param account Account under test.
  * @param generation Connection generation whose read is forgotten; the first lease a run hands out is on 1.
  */
-export function forgetAccount(account: ClaudeAccount, generation = 1): void {
+export function forgetAccount(account: PaseoAccount, generation = 1): void {
   const { client } = fakePaseo()
   account.forget(new Guard({ generation, client, lost: new AbortController().signal, release: () => {} }, new AbortController().signal))
 }

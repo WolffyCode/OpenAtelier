@@ -4,8 +4,8 @@
  * refused and an approved shell command, a question, a stop, and after a full restart the same Session with its first turn.
  *
  * Optional and local only: it runs when OA_REAL_CLAUDE_GLM=1 and the owner's Paseo configuration has the relay entry.
- * The entry is read once, kept in memory, and written only into this run's private daemon home (0700, removed at the
- * end). Evidence goes to its own directory with every credential and the relay address replaced by <redacted>.
+ * The entry is read once and kept in memory. Its key reaches the command through the daemon's memory, as a configured
+ * connection does. Evidence goes to its own directory with every credential and the relay address replaced by <redacted>.
  */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -16,17 +16,18 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { createHostClient } from '@getpaseo/client/node'
 import type {
-  AgentId, Answer, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef,
+  AgentId, Answer, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { IndexStore } from '../../agent-directory/src/index-store.ts'
 import { Roster } from '../../agent-directory/src/roster.ts'
 import { PaseoRuntime } from '../../paseo-runtime/src/index.ts'
-import type { ClaudeModel } from '../../paseo-runtime/src/policy.ts'
+import type { ProviderModel } from '../../paseo-runtime/src/policy.ts'
 import { serverResources } from '../../paseo-runtime/src/resources.ts'
-import { claudeProvider } from '../src/index.ts'
+import { agentProvider } from '../../agent-directory-paseo/src/index.ts'
+import { claudeCode } from '../src/agent.ts'
+import { suppliersOf } from '../src/suppliers.ts'
 
 const isEnabled = process.env.OA_REAL_CLAUDE_GLM === '1'
 const entryName = 'glm-opencodebay'
@@ -37,7 +38,8 @@ const runtimeRoot = join(import.meta.dirname, '../../paseo-runtime')
 const repository = join(import.meta.dirname, '../../../..')
 // The cheapest model of the entry at the lowest effort it takes, since Paseo refuses `off` for it: the run checks the
 // path, not the model.
-const model = { modelId: 'glm-5.3-flash[1m]', strengthId: 'low' }
+const supplierId = brandString<SupplierId>('relay')
+const model = { supplierId, modelId: 'glm-5.3-flash[1m]', strengthId: 'low' }
 const replyMs = 180_000
 const restartMs = 150_000
 const pollMs = 250
@@ -47,7 +49,7 @@ type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
 
 interface RelayEntry {
   readonly env: Readonly<Record<string, string>>
-  readonly models: readonly ClaudeModel[]
+  readonly models: readonly ProviderModel[]
   readonly disallowedTools?: readonly string[]
 }
 
@@ -147,6 +149,8 @@ async function start(run: Run, entry: RelayEntry) {
   const requireServer = createRequire(join(runtimeRoot, 'package.json'))
   const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
   const control = (await import(controlUrl)) as Control
+  const clientUrl = pathToFileURL(requireServer.resolve('@getpaseo/client/node')).href
+  const { createHostClient } = (await import(clientUrl)) as { createHostClient: ConstructorParameters<typeof PaseoRuntime>[0]['client'] }
   const warnings: string[] = []
   const report = (error: unknown) => { warnings.push(run.redact(String(error))) }
   const runtime = new PaseoRuntime({
@@ -158,20 +162,27 @@ async function start(run: Run, entry: RelayEntry) {
       HTTPS_PROXY: process.env.HTTPS_PROXY, HTTP_PROXY: process.env.HTTP_PROXY, NO_PROXY: '127.0.0.1,localhost',
     },
     timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
-    claude: {
-      env: {
-        ...entry.env,
-        // Its own config directory keeps the command away from the owner's settings and keychain entry.
-        CLAUDE_CONFIG_DIR: paths.claude,
-        DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1',
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+    providers: {
+      claude: {
+        // Its own config directory keeps the command away from the owner's settings and keychain entry. It is signed in
+        // nowhere, so only the relay can answer.
+        env: {
+          CLAUDE_CONFIG_DIR: paths.claude, DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1', DISABLE_AUTOUPDATER: '1',
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        },
+        ...(entry.disallowedTools ? { disallowedTools: entry.disallowedTools } : {}),
       },
-      models: entry.models,
-      ...(entry.disallowedTools ? { disallowedTools: entry.disallowedTools } : {}),
     },
   })
-  const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, claudeConfigDirectory: paths.claude }
-  const provider = claudeProvider(runtime, options, report)
+  const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
+  const { ANTHROPIC_BASE_URL: baseUrl = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
+  const models = entry.models.map(({ id, label, thinkingOptions = [] }) => {
+    const strengths = thinkingOptions.map(level => ({ id: level.id, label: level.label }))
+    return { id, label, strengths }
+  })
+  const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models }
+  const suppliers = suppliersOf([relay], { resolve: () => Promise.resolve({ value: key }) })
+  const provider = agentProvider(claudeCode(join(paths.claude, '.claude.json'), suppliers), runtime, options, report)
   const store = await IndexStore.open(paths.index, hostId)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report)
   const unregister = host.register(provider)
@@ -407,6 +418,10 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     assert.ok(replies.includes(marker), 'the resumed Session remembers its first turn')
     assert.equal(afterUser, userMessages + 1, 'the second message was delivered once')
     await resumed.close()
+    // The daemon's files outlive a crash, so the key must never be in one.
+    const daemonFiles = readdirSync(run.paths.data, { recursive: true, withFileTypes: true }).filter(file => file.isFile())
+    const leaks = daemonFiles.filter(file => readFileSync(join(file.parentPath, file.name)).includes(entry.env['ANTHROPIC_AUTH_TOKEN'] ?? ''))
+    assert.deepEqual(leaks.map(file => file.name), [], 'no file of the daemon holds the key')
     run.record('warnings', first.warnings)
     const seen = run.connections()
     run.record('connections', seen)
@@ -419,7 +434,6 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real command thro
     if (first) run.record('stop-final', await first.stop().catch((error: unknown) => run.redact(String(error))))
     run.keepLogs()
     console.warn(`real GLM evidence: ${run.evidence}`)
-    // The private root holds the relay entry, so it goes as soon as the run is over.
     rmSync(run.root, { recursive: true, force: true })
   }
 })

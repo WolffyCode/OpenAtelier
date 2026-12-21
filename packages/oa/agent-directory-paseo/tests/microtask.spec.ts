@@ -10,26 +10,26 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { InstanceId, NativeId, NativeRef, Reservation } from '@openatelier/agent-contracts/host'
 import type { MessageId, OperationId } from '@openatelier/agent-contracts/public'
-import { ClaudeAccount } from '../src/account.ts'
-import { ClaudeCatalog, claudeCodeId } from '../src/catalog.ts'
+import { PaseoAccount } from '../src/account.ts'
+import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
-import { ClaudeSessions, paseoProvider } from '../src/sessions.ts'
-import { agentSnapshot, claudeSnapshot, diagnosticOf, fakePaseo, fakeRuntime, forgetAccount, hostId } from './fake-paseo.ts'
+import { PaseoSessions } from '../src/sessions.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
-const agent: NativeRef = { provider: paseoProvider, instance, id: brandString<NativeId>('agent-1') }
+const agent: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
 const messageId = brandString<MessageId>('message-1')
 const input = { operationId: brandString<OperationId>('operation-1'), prompt: [{ type: 'text' as const, text: 'hi' }] }
 const reservation: Reservation = {
   resources: { plugins: [], mcpServers: [], instructions: '' },
   proposedId: brandString<OaSessionId>('oa-1'),
-  input: { operationId: brandString<OperationId>('operation-1'), hostId, agentId: claudeCodeId, cwd: '/work/project', modeId: 'default' },
+  input: { operationId: brandString<OperationId>('operation-1'), hostId, agentId: scripted.id, cwd: '/work/project', modeId: 'default' },
 }
 /** Well past the deepest chain of awaits between an answer and the next call or the result. */
 const microtasks = 48
-const signedIn = diagnosticOf('{"loggedIn":true}')
-const signedOut = diagnosticOf('{"loggedIn":false}')
+const signedIn = 'authenticated'
+const signedOut = 'required'
 const tick = () => new Promise(resolve => setImmediate(resolve))
 /** A stream that goes quiet once its connection is lost waits this long before the test calls it silent. */
 const quiet = 20
@@ -41,7 +41,7 @@ function setup() {
   const paseo = fakePaseo()
   const doubles = fakeRuntime(paseo.client)
   const caller = new AbortController()
-  const account = new ClaudeAccount(doubles.runtime, () => {})
+  const account = new PaseoAccount(doubles.runtime, scripted, () => {})
   const flags = { isStale: false }
   const staleCalls: string[] = []
   const raw = new Map<string, (...args: unknown[]) => unknown>()
@@ -49,15 +49,16 @@ function setup() {
   for (const [name, call] of Object.entries(paseo.calls)) {
     const original = call.getMockImplementation() as (...args: unknown[]) => unknown
     raw.set(name, original)
-    ;(call as unknown as { mockImplementation(impl: (...args: unknown[]) => unknown): void }).mockImplementation((...args) => {
+    const replace = call.mockImplementation.bind(call) as (impl: (...args: unknown[]) => unknown) => void
+    replace((...args) => {
       if (flags.isStale) staleCalls.push(name)
       return original(...args)
     })
   }
   return {
     ...paseo, ...doubles, caller, account, flags, staleCalls, raw,
-    sessions: new ClaudeSessions(doubles.runtime, instance, account),
-    catalog: new ClaudeCatalog(doubles.runtime, account, () => {}),
+    sessions: new PaseoSessions(doubles.runtime, instance, scripted, account),
+    catalog: new PaseoCatalog(doubles.runtime, scripted, account, () => {}),
   }
 }
 
@@ -67,10 +68,11 @@ function setup() {
  */
 function hold(doubles: Doubles, held: Held): () => void {
   const gate = Promise.withResolvers<undefined>()
-  const call = doubles.calls[held] as unknown as { mockImplementationOnce(impl: (...args: unknown[]) => unknown): void }
+  const call = doubles.calls[held]
+  const replaceOnce = call.mockImplementationOnce.bind(call) as (impl: (...args: unknown[]) => unknown) => void
   // The held call went out before the loss, so its answer is not a stale call.
   const original = doubles.raw.get(held)!
-  call.mockImplementationOnce(async (...args) => {
+  replaceOnce(async (...args) => {
     await gate.promise
     return original(...args)
   })
@@ -190,7 +192,7 @@ test('a write waits for an account read started after its last check, at whichev
       const newer = account.login(new Guard(await acquire(caller.signal), caller.signal))
       await new Promise(resolve => setImmediate(resolve))
       assert.equal(writes(), before, `${write}: nothing is written while the newer read is checking (${String(delay)})`)
-      answer.resolve({ diagnostic: diagnosticOf('{"loggedIn":false}') })
+      answer.resolve({ diagnostic: 'required' })
       await newer
       const result = await outcome
       assert.ok(before === 1 ? result === 'done' : result === 'login-required', `${write} after ${String(delay)}: ${String(result)}`)
@@ -212,7 +214,7 @@ test('an agent created while the account was found signed out, or after the conn
     await new Promise(resolve => setImmediate(resolve))
     assert.equal(calls.createAgent.mock.calls.length, 1)
     if (turn === 'signed out') {
-      state.diagnostic = diagnosticOf('{"loggedIn":false}')
+      state.diagnostic = 'required'
       forgetAccount(account)
       assert.equal(await account.login(new Guard(await doubles.acquire(caller.signal), caller.signal)), 'required')
     } else {
@@ -221,7 +223,7 @@ test('an agent created while the account was found signed out, or after the conn
     created.resolve(undefined)
     const session = await creating
     // The agent and its claim on the reserved id are kept; only today's permissions are withheld.
-    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search']], turn)
+    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search', 'rename', 'archive']], turn)
   }
 })
 
@@ -494,8 +496,8 @@ test('a check that a re-enabled source overtook is not handed out, whichever mic
     const wasOut = settledNow(installed)
     // The source is disabled and enabled again with another version installed, which asks for a new check.
     doubles.state.installation = { inspection: { status: 'installed', version: '2.1.400' } }
-    doubles.push([claudeSnapshot({ enabled: false })], '/work/project', '2026-12-16T00:00:00.001Z')
-    doubles.push([claudeSnapshot()], '/work/project', '2026-12-16T00:00:00.002Z')
+    doubles.push([providerSnapshot({ enabled: false })], '/work/project', '2026-12-16T00:00:00.001Z')
+    doubles.push([providerSnapshot()], '/work/project', '2026-12-16T00:00:00.002Z')
     const result = await installed
     reached.add(await wasOut)
     const entry = !result.done && result.value.kind === 'upsert' ? result.value.entry : undefined

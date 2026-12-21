@@ -3,25 +3,25 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { Answer, RequestId } from '@openatelier/agent-contracts/public'
+import type { Answer, Question, RequestId } from '@openatelier/agent-contracts/public'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { ClaudeInteractions, missingIn, nativeResponse, pendingOf, planRejection, questionDismissal, toolDetail } from '../src/interactions.ts'
-import { paseoProvider, stoppedTurns } from '../src/sessions.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime } from './fake-paseo.ts'
+import { PaseoInteractions, missingIn, nativeResponse, pendingOf, planRejection, questionDismissal, toolDetail } from '../src/interactions.ts'
+import { stoppedTurns } from '../src/sessions.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, scripted, scriptedKey } from './fake-paseo.ts'
 
 type Request = AgentSnapshot['pendingPermissions'][number]
 
 const instance = brandString<InstanceId>('installation-1')
-const native: NativeRef = { provider: paseoProvider, instance, id: brandString<NativeId>('agent-1') }
+const native: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
 const signal = new AbortController().signal
 const requestId = brandString<RequestId>('p1')
 const allow: Answer = { kind: 'permission', optionId: 'p1:allow' }
 const reject: Answer = { kind: 'permission', optionId: 'p1:reject' }
 
-const request = (patch: Partial<Request> = {}): Request => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
+const request = (patch: Partial<Request> = {}): Request => ({ id: 'p1', provider: scripted.provider, name: 'Bash', kind: 'tool', ...patch })
 const shell = (cwd?: string): Request => request({ detail: { type: 'shell', command: 'rm -rf build', ...(cwd === undefined ? {} : { cwd }) }, metadata: { toolUseId: 'call-1' } })
-const question = (questions: unknown): Request => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
+const question = (questions: readonly Question[]): Request => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
 const options = (pending: ReturnType<typeof pendingOf>) => (pending.kind === 'permission' ? pending.options.map(option => option.kind) : undefined)
 
 function failsWith(code: string) {
@@ -30,47 +30,46 @@ function failsWith(code: string) {
 
 test('a command is approved from its whole text, and one of unknown place says so', () => {
   const choices = [{ optionId: 'p1:allow', name: 'Allow once', kind: 'allow_once' }, { optionId: 'p1:reject', name: 'Reject', kind: 'reject_once' }]
-  assert.deepEqual(pendingOf(shell()), {
+  assert.deepEqual(pendingOf(scripted, shell()), {
     kind: 'permission', requestId: 'p1', toolCallId: 'call-1', detail: { kind: 'exec', command: 'rm -rf build' },
     directoryUnknown: true, options: choices,
   })
-  assert.deepEqual(pendingOf(shell('/work')), {
+  assert.deepEqual(pendingOf(scripted, shell('/work')), {
     kind: 'permission', requestId: 'p1', toolCallId: 'call-1', detail: { kind: 'exec', command: 'rm -rf build', cwd: '/work' }, options: choices,
   })
   for (const cwd of [undefined, '/work']) {
     // A single allow: no remembered decision and no changed input.
-    assert.deepEqual(nativeResponse(shell(cwd), allow), { behavior: 'allow' })
-    assert.deepEqual(nativeResponse(shell(cwd), reject), { behavior: 'deny' })
+    assert.deepEqual(nativeResponse(scripted, shell(cwd), allow), { behavior: 'allow' })
+    assert.deepEqual(nativeResponse(scripted, shell(cwd), reject), { behavior: 'deny' })
   }
 })
 
 test('a question may be left unanswered, and nothing else may be', () => {
-  const pick = question([{ question: 'Which?', options: [{ label: 'A' }] }])
-  assert.deepEqual(nativeResponse(pick, { kind: 'dismiss' }), { behavior: 'deny', message: questionDismissal })
-  assert.throws(() => nativeResponse(shell(), { kind: 'dismiss' }), failsWith('invalid'))
+  const pick = question(asked)
+  assert.deepEqual(nativeResponse(scripted, pick, { kind: 'dismiss' }), { behavior: 'deny', message: questionDismissal })
+  assert.throws(() => nativeResponse(scripted, shell(), { kind: 'dismiss' }), failsWith('invalid'))
 })
 
-test('a plan can only be refused, and the refusal tells Claude why', () => {
+test('a plan can only be refused, and the refusal tells the agent why', () => {
   const plan = request({ name: 'ExitPlanMode', kind: 'plan', metadata: { planText: '1. do it' } })
-  const pending = pendingOf(plan)
+  const pending = pendingOf(scripted, plan)
   assert.deepEqual(pending.kind === 'permission' && [pending.detail, options(pending)], [{ kind: 'plan', markdown: '1. do it' }, ['reject_once']])
-  assert.throws(() => nativeResponse(plan, allow), failsWith('invalid'))
-  assert.deepEqual(nativeResponse(plan, reject), { behavior: 'deny', message: planRejection })
-  const fromInput = pendingOf(request({ kind: 'plan', input: { plan: 'from input' } }))
+  assert.throws(() => nativeResponse(scripted, plan, allow), failsWith('invalid'))
+  assert.deepEqual(nativeResponse(scripted, plan, reject), { behavior: 'deny', message: planRejection })
+  const fromInput = pendingOf(scripted, request({ kind: 'plan', input: { plan: 'from input' } }))
   assert.deepEqual(fromInput.kind === 'permission' && fromInput.detail, { kind: 'plan', markdown: 'from input' })
-  assert.deepEqual(pendingOf(request({ kind: 'plan' })).kind === 'permission' && options(pendingOf(request({ kind: 'plan' }))), ['reject_once'])
+  assert.deepEqual(pendingOf(scripted, request({ kind: 'plan' })).kind === 'permission' && options(pendingOf(scripted, request({ kind: 'plan' }))), ['reject_once'])
 })
 
 test('requests of other kinds, or without the material an approval needs, can only be refused', () => {
-  const nameless = { type: 'unknown', input: { a: 1 }, output: null } as const
   for (const partial of [
-    request({ kind: 'mode' }), request({ kind: 'other' }), request(), request({ kind: 'question', input: { questions: 'no' } }),
-    request({ name: 'mcp__docs__find', detail: nameless }), request({ detail: { ...nameless, input: 'text' } }),
+    request({ kind: 'mode' }), request({ kind: 'other' }), request(), request({ kind: 'question', input: {} }),
+    request({ detail: { type: 'unknown', input: 'text', output: null } }), request({ input: { hidden: true }, detail: { type: 'shell', command: 'ls' } }),
   ]) {
-    const pending = pendingOf(partial)
+    const pending = pendingOf(scripted, partial)
     assert.deepEqual([pending.kind, pending.kind === 'permission' && typeof pending.unclear, options(pending)], ['permission', 'string', ['reject_once']])
   }
-  const unnamed = pendingOf(request({ metadata: { toolUseId: 7 } }))
+  const unnamed = pendingOf(scripted, request({ metadata: { toolUseId: 7 } }))
   assert.equal(unnamed.kind === 'permission' && unnamed.toolCallId, 'p1')
 })
 
@@ -83,7 +82,7 @@ test('an MCP tool, or one without a view of its own, is approved from its server
     [request({ name: 'Skill', detail }), { kind: 'call', tool: 'Skill', input: text }],
     [request({ name: 'Skill', input }), { kind: 'call', tool: 'Skill', input: text }],
   ] as const) {
-    const pending = pendingOf(call)
+    const pending = pendingOf(scripted, call)
     assert.deepEqual([pending.kind === 'permission' && pending.detail, options(pending)], [expected, ['allow_once', 'reject_once']])
   }
 })
@@ -117,32 +116,27 @@ test('tool details carry what the user approves, and say what is not known', () 
   ] as const
   for (const [detail, expected, isUnclear] of cases) {
     assert.deepEqual(toolDetail(call, detail as Parameters<typeof toolDetail>[1]), expected)
-    assert.equal(missingIn(call, detail as Parameters<typeof toolDetail>[1]) !== undefined, isUnclear, JSON.stringify(detail))
+    assert.equal(missingIn(detail as Parameters<typeof toolDetail>[1]) !== undefined, isUnclear, JSON.stringify(detail))
   }
 })
 
-const asked = [
-  { question: 'Which colour?', header: 'Colour', options: [{ label: 'Red', description: 'warm' }, { label: 'Blue' }] },
-  { question: 'Which sizes?', options: [{ label: 'S' }, { label: 'M' }], multiSelect: true },
+const choices = (...labels: string[]) => labels.map((label, index) => ({ id: String(index), label, description: '' }))
+const asked: Question[] = [
+  { id: 'Which colour?', text: 'Which colour?', choices: choices('Red', 'Blue'), multiple: false, allowText: true, secret: false, required: true },
+  { id: 'Which sizes?', text: 'Which sizes?', choices: choices('S', 'M'), multiple: true, allowText: true, secret: false, required: true },
 ]
 
-test('questions keep their full text, choices and free-text answer, and answers go back keyed by the question text', () => {
-  const pending = pendingOf(question(asked))
-  assert.deepEqual(pending, { kind: 'question', requestId: 'p1', questions: [
-    { id: 'Which colour?', header: 'Colour', text: 'Which colour?', multiple: false, allowText: true, secret: false, required: true, choices: [
-      { id: '0', label: 'Red', description: 'warm' }, { id: '1', label: 'Blue', description: '' },
-    ] },
-    { id: 'Which sizes?', text: 'Which sizes?', multiple: true, allowText: true, secret: false, required: true, choices: [
-      { id: '0', label: 'S', description: '' }, { id: '1', label: 'M', description: '' },
-    ] },
-  ] })
+test('answers reach the agent by question, as the labels chosen in the order asked and then the text', () => {
+  assert.deepEqual(pendingOf(scripted, question(asked)), { kind: 'question', requestId: 'p1', questions: asked })
   const answer: Answer = { kind: 'question', answers: [
     { questionId: 'Which sizes?', choiceIds: ['1', '0'], text: ' XL ' },
     { questionId: 'Which colour?', choiceIds: [], text: 'Green' },
   ] }
-  assert.deepEqual(nativeResponse(question(asked), answer), { behavior: 'allow', updatedInput: { answers: { 'Which colour?': 'Green', 'Which sizes?': 'M, S, XL' } } })
-  const single: Answer = { kind: 'question', answers: [{ questionId: 'Which colour?', choiceIds: ['1'] }, { questionId: 'Which sizes?', choiceIds: ['0'] }] }
-  assert.deepEqual(nativeResponse(question(asked), single), { behavior: 'allow', updatedInput: { answers: { 'Which colour?': 'Blue', 'Which sizes?': 'S' } } })
+  assert.deepEqual(nativeResponse(scripted, question(asked), answer), {
+    behavior: 'allow', updatedInput: { picked: [['Which colour?', 'Green'], ['Which sizes?', 'M', 'S', 'XL']] },
+  })
+  const optional = [{ ...asked[0]!, required: false }]
+  assert.deepEqual(nativeResponse(scripted, question(optional), { kind: 'question', answers: [] }), { behavior: 'allow', updatedInput: { picked: [['Which colour?']] } })
 })
 
 test('an answer that does not fit the questions is refused before it reaches the daemon', () => {
@@ -159,19 +153,10 @@ test('an answer that does not fit the questions is refused before it reaches the
     answers({ questionId: 'Other?', choiceIds: [] }, sizes),
     allow,
   ]) {
-    assert.throws(() => nativeResponse(question(asked), bad), failsWith('invalid'), JSON.stringify(bad))
+    assert.throws(() => nativeResponse(scripted, question(asked), bad), failsWith('invalid'), JSON.stringify(bad))
   }
-  assert.throws(() => nativeResponse(shell('/work'), { kind: 'question', answers: [] }), failsWith('invalid'))
-  assert.throws(() => nativeResponse(shell('/work'), { kind: 'permission', optionId: 'p2:allow' }), failsWith('invalid'))
-})
-
-test('questions that cannot be shown faithfully fall back to a request that can only be refused', () => {
-  for (const unclear of [
-    [], [null], [{ question: ' ', options: [] }], [{ question: 'Q', options: 'none' }], [{ question: 'Q', options: [{ label: '' }] }],
-    [{ question: 'Q', options: [null] }], [{ question: 'Q', options: [] }, { question: 'Q', options: [] }],
-  ]) {
-    assert.deepEqual(options(pendingOf(question(unclear))), ['reject_once'], JSON.stringify(unclear))
-  }
+  assert.throws(() => nativeResponse(scripted, shell('/work'), { kind: 'question', answers: [] }), failsWith('invalid'))
+  assert.throws(() => nativeResponse(scripted, shell('/work'), { kind: 'permission', optionId: 'p2:allow' }), failsWith('invalid'))
 })
 
 function setup() {
@@ -179,7 +164,7 @@ function setup() {
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot({ pendingPermissions: [shell('/work')] })]
   const reported: unknown[] = []
-  const interactions = new ClaudeInteractions(doubles.runtime, instance, 1234, (error) => { reported.push(error) })
+  const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, 1234, (error) => { reported.push(error) })
   return { ...paseo, ...doubles, reported, interactions }
 }
 
@@ -284,26 +269,6 @@ test('a caller who leaves before a stop or an answer goes out gets the cancellat
   }
 })
 
-test('a call whose own input does more than its detail shows can only be refused, and a forged allow is refused', () => {
-  const allowIds = (pending: ReturnType<typeof pendingOf>) => (pending.kind === 'permission' ? pending.options.filter(option => option.kind === 'allow_once').map(option => option.optionId) : [])
-  const edit = { type: 'edit', filePath: '/p/a.ts', oldString: 'foo', newString: 'bar' } as const
-  const command = { type: 'shell', command: 'npm test' } as const
-  // The same material without the widening field stays approvable.
-  assert.deepEqual(allowIds(pendingOf(request({ name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'foo', new_string: 'bar' }, detail: edit }))), ['p1:allow'])
-  assert.deepEqual(allowIds(pendingOf(request({ input: { command: 'npm test' }, detail: command }))), ['p1:allow'])
-  const widened = [
-    request({ name: 'Edit', input: { file_path: '/p/a.ts', old_string: 'foo', new_string: 'bar', replace_all: true }, detail: edit }),
-    request({ input: { command: 'npm test', run_in_background: true }, detail: command }),
-    request({ input: { command: 'npm test', dangerouslyDisableSandbox: true }, detail: command }),
-    request({ input: { command: 'npm test && rm -rf .' }, detail: command }),
-  ]
-  for (const wide of widened) {
-    const pending = pendingOf(wide)
-    assert.deepEqual([allowIds(pending), pending.kind === 'permission' && typeof pending.unclear], [[], 'string'], wide.name)
-    assert.throws(() => nativeResponse(wide, allow), failsWith('invalid'))
-  }
-})
-
 test('a stop marks the running turn, and stands when the mark cannot be kept', async () => {
   const { interactions, calls, state, reported } = setup()
   const { signal } = new AbortController()
@@ -316,4 +281,18 @@ test('a stop marks the running turn, and stands when the mark cannot be kept', a
   calls.setAgentMetadata.mockRejectedValueOnce(lost)
   await interactions.cancel(native, signal)
   assert.deepEqual(reported, [lost])
+})
+
+test('a Session is renamed, put away, brought back and marked read by the daemon, and a lost answer is an unknown outcome', async () => {
+  const { interactions, calls } = setup()
+  const { signal } = new AbortController()
+  for (const change of [{ kind: 'rename', title: 'New' }, { kind: 'archive' }, { kind: 'unarchive' }, { kind: 'mark-read' }] as const) {
+    await interactions.mutate(native, change, signal)
+  }
+  const sent = [calls.updateAgent, calls.archiveAgent, calls.unarchiveAgent, calls.clearAgentAttention].map(call => call.mock.calls)
+  assert.deepEqual(sent, [[['agent-1', { name: 'New' }]], [['agent-1']], [['agent-1']], [['agent-1']]])
+  calls.archiveAgent.mockRejectedValueOnce(new Error('socket closed'))
+  await assert.rejects(interactions.mutate(native, { kind: 'archive' }, signal), failsWith('unknown-result'))
+  const other = { ...native, instance: brandString<InstanceId>('installation-2') }
+  await assert.rejects(interactions.mutate(other, { kind: 'archive' }, signal), failsWith('not-found'))
 })

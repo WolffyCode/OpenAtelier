@@ -50,6 +50,7 @@
       "@openatelier/agent-directory": ["./packages/oa/agent-directory/src/index.ts"],
       "@openatelier/agent-directory/types": ["./packages/oa/agent-directory/src/types.ts"],
       "@openatelier/agent-directory-builtin": ["./packages/oa/agent-directory-builtin/src/index.ts"],
+      "@openatelier/agent-claude": ["./packages/oa/agent-claude/src/index.ts"],
       "@openatelier/agent-directory-paseo": ["./packages/oa/agent-directory-paseo/src/index.ts"],
       "@openatelier/paseo-runtime": ["./packages/oa/paseo-runtime/src/index.ts"],
       "@openatelier/chat-agent-sessions": ["./packages/oa/chat-agent-sessions/src/index.ts"],

@@ -1,36 +1,25 @@
-/** Claude's open requests as the directory shows them, and the answers and stops this provider sends for them. */
-import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { Answer, Choice, DecisionOption, Detail, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
+/** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
+import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
+import type { Answer, DecisionOption, Detail, Pending, Question, RequestId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
-import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
+import type { PaseoAgent, PermissionRequest, QuestionAnswer } from './agent.ts'
+import type { PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
-type Request = AgentSnapshot['pendingPermissions'][number]
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
 type QuestionReply = Extract<Answer, { kind: 'question' }>['answers'][number]
 
-/** Sent back to Claude when a plan is refused. Approving one would switch the Session to accept edits, which is a
+/** Sent back to the agent when a plan is refused. Approving one would switch the Session to accept edits, which is a
  * permission the user never granted here, so only refusal is offered (design §5.2).
  */
 export const planRejection = 'Approving a plan is not supported in this version of OpenAtelier, so the plan was not approved.'
 
-/** Sent back to Claude when the user closes a question. */
+/** Sent back to the agent when the user closes a question. */
 export const questionDismissal = 'The user chose not to answer this question.'
-
-/** Fields of Claude's own tool input that widen what a call does beyond what Paseo's tool detail shows: 0.22.2 keeps
- * none of them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only
- * the command). A call with one of them set can only be refused, since approving would allow more than the user saw.
- * Write has no such field: it always replaces the whole file with the content shown.
- */
-const unshownEffects: readonly (readonly [field: string, reason: string])[] = [
-  ['replace_all', 'The edit replaces every match, not only the one shown'],
-  ['run_in_background', 'The command keeps running in the background'],
-  ['dangerouslyDisableSandbox', 'The command runs outside the sandbox'],
-]
 
 /** A tool call as a row or a request names it. */
 interface NamedCall {
@@ -91,11 +80,10 @@ export function toolDetail(call: NamedCall, detail: ToolDetail): Detail {
 const searchPlaces = { search: 'contents', grep: 'contents', glob: 'files', web_search: 'web' } as const
 
 /** What an approval needs and the daemon left out. Refusing never needs it.
- * @param call The tool's name and, for an MCP tool, its server.
  * @param detail Daemon tool detail.
  * @returns Why the call can only be refused, or undefined when the user sees all of it.
  */
-export function missingIn(call: NamedCall, detail: ToolDetail): string | undefined {
+export function missingIn(detail: ToolDetail): string | undefined {
   switch (detail.type) {
     case 'shell':
       return textOf(detail.command) === undefined ? 'The command has no text' : undefined
@@ -109,17 +97,12 @@ export function missingIn(call: NamedCall, detail: ToolDetail): string | undefin
       return detail.text === undefined ? 'The tool has no description' : undefined
     case 'sub_agent':
       return detail.description === undefined ? 'The task has no description' : undefined
-    case 'unknown': {
-      // An MCP tool is only known by its server and name together, so one named like it without both is not shown.
-      const isUnplaced = call.name.startsWith(mcpPrefix) && !call.mcp
-      return isUnplaced || !isRecord(detail.input) ? 'The tool call has no server, name or input to show' : undefined
-    }
+    case 'unknown':
+      return isRecord(detail.input) ? undefined : 'The tool call has no input to show'
     default:
       return undefined
   }
 }
-
-const mcpPrefix = 'mcp__'
 
 /** @param value Untrusted request input.
  * @returns Whether it is a plain object.
@@ -135,58 +118,14 @@ function textOf(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value : undefined
 }
 
-/** Claude's AskUserQuestion input. Each question is keyed by its full text, which is how Claude reads the answers
- * (paseo 0.22.2 server/agent/providers/claude/agent resolveClaudeAskUserQuestionAnswers).
- * Claude lets the client add a free-text answer to any question.
- * @param input Request input.
- * @returns The questions, or undefined when any of them cannot be shown faithfully.
- */
-function questionsOf(input: unknown): Question[] | undefined {
-  if (!isRecord(input) || !Array.isArray(input.questions) || input.questions.length === 0) {
-    return undefined
-  }
-  const questions: Question[] = []
-  for (const raw of input.questions) {
-    const text = isRecord(raw) ? textOf(raw.question) : undefined
-    if (!isRecord(raw) || text === undefined || !Array.isArray(raw.options) || questions.some(question => question.id === text)) {
-      return undefined
-    }
-    const choices: Choice[] = []
-    for (const [index, option] of raw.options.entries()) {
-      const label = isRecord(option) ? textOf(option.label) : undefined
-      if (!isRecord(option) || label === undefined) {
-        return undefined
-      }
-      const description = typeof option.description === 'string' ? option.description : ''
-      choices.push({ id: String(index), label, description })
-    }
-    const header = textOf(raw.header)
-    questions.push({
-      id: text, ...(header === undefined ? {} : { header }), text, choices,
-      multiple: raw.multiSelect === true, allowText: true, secret: false, required: true,
-    })
-  }
-  return questions
-}
-
 /** What the user is asked, and why it can only be refused if part of it is not shown. */
 interface Material { readonly detail: Detail; readonly unclear?: string | undefined }
 
-/** @param input Untrusted request input.
- * @param detail What the user would be shown.
- * @returns Whether a command is shown other than the tool was asked to run.
- */
-function isAltered(input: unknown, detail: ToolDetail): boolean {
-  if (detail.type !== 'shell' || !isRecord(input) || typeof input.command !== 'string') {
-    return false
-  }
-  return input.command.trim() !== detail.command.trim()
-}
-
-/** @param request Daemon request.
+/** @param agent The agent asking.
+ * @param request Daemon request.
  * @returns What the user is asked, with the material an approval needs.
  */
-function materialOf(request: Request): Material {
+function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
   if (request.kind === 'plan') {
     const plan = textOf(request.metadata?.planText) ?? (isRecord(request.input) ? textOf(request.input.plan) : undefined)
     return { detail: { kind: 'plan', markdown: plan ?? '' }, unclear: plan === undefined ? 'The plan has no text' : undefined }
@@ -196,29 +135,27 @@ function materialOf(request: Request): Material {
   }
   const { input } = request
   const toolDetails: ToolDetail = request.detail ?? { type: 'unknown', input, output: null }
-  const unshown = isRecord(input) ? unshownEffects.find(([field]) => input[field] === true) : undefined
-  const altered = isAltered(input, toolDetails) ? 'The command shown is not the one that would run' : undefined
-  return { detail: toolDetail(request, toolDetails), unclear: unshown?.[1] ?? altered ?? missingIn(request, toolDetails) }
+  return { detail: toolDetail(request, toolDetails), unclear: agent.unshownIn(request) ?? missingIn(toolDetails) }
 }
 
 /** Option ids are made for one request, so an id from another request never matches.
+ * @param agent The agent asking.
  * @param request Daemon request.
  * @returns The pending request as the directory shows it.
  */
-export function pendingOf(request: Request): Pending {
+export function pendingOf(agent: PaseoAgent, request: PermissionRequest): Pending {
   const requestId = brandString<RequestId>(request.id)
   const toolUseId = textOf(request.metadata?.toolUseId)
-  const questions = request.kind === 'question' ? questionsOf(request.input) : undefined
+  const questions = request.kind === 'question' ? agent.questionsIn(request) : undefined
   if (questions) {
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
   }
-  const { detail, unclear } = materialOf(request)
+  const { detail, unclear } = materialOf(agent, request)
   const reject: DecisionOption = { optionId: `${request.id}:reject`, name: 'Reject', kind: 'reject_once' }
   const allow: DecisionOption = { optionId: `${request.id}:allow`, name: 'Allow once', kind: 'allow_once' }
   // Approving a plan would raise the Session's permissions.
   const canAllow = unclear === undefined && request.kind !== 'plan'
-  // The daemon's Claude details leave out where a command runs, and Claude Code keeps its shell's directory across
-  // commands, so the agent's own directory does not answer it.
+  // An agent may keep its shell's directory across commands, so the Session's own directory does not answer it.
   const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined
   return {
     kind: 'permission', requestId, toolCallId: toolUseId ?? request.id, detail,
@@ -230,9 +167,9 @@ export function pendingOf(request: Request): Pending {
 
 /** @param question Question asked.
  * @param reply The user's answer to it, if any.
- * @returns Claude's answer text.
+ * @returns The labels chosen, then the user's own text.
  */
-function answerText(question: Question, reply: QuestionReply | undefined): string {
+function answerValues(question: Question, reply: QuestionReply | undefined): string[] {
   const choiceIds = reply?.choiceIds ?? []
   const labels = choiceIds.map(id => question.choices.find(choice => choice.id === id)?.label)
   const text = reply?.text?.trim() ?? ''
@@ -242,20 +179,18 @@ function answerText(question: Question, reply: QuestionReply | undefined): strin
   if (isForeignChoice || isTooMany || (hasText && !question.allowText)) {
     throw new ProviderFailure('invalid', 'The answer does not fit the question')
   }
-  // Like Claude Code's own form: a multiple choice keeps the checked options and appends the free text.
   const values = [...labels.filter(label => label !== undefined), ...(hasText ? [text] : [])]
-  // Claude reads every question's answer, so each one is required.
-  if (values.length === 0) {
+  if (question.required && values.length === 0) {
     throw new ProviderFailure('invalid', 'A question has no answer')
   }
-  return values.join(', ')
+  return values
 }
 
 /** @param questions Questions asked.
  * @param replies Answers keyed by question id.
- * @returns Claude's answers, keyed by each question's full text.
+ * @returns Every question with its answer, in the order asked.
  */
-function questionAnswers(questions: readonly Question[], replies: readonly QuestionReply[]): Record<string, string> {
+function questionAnswers(questions: readonly Question[], replies: readonly QuestionReply[]): QuestionAnswer[] {
   const byQuestion = new Map<string, QuestionReply>()
   for (const reply of replies) {
     if (!questions.some(question => question.id === reply.questionId) || byQuestion.has(reply.questionId)) {
@@ -263,20 +198,17 @@ function questionAnswers(questions: readonly Question[], replies: readonly Quest
     }
     byQuestion.set(reply.questionId, reply)
   }
-  const answers: Record<string, string> = {}
-  for (const question of questions) {
-    answers[question.text] = answerText(question, byQuestion.get(question.id))
-  }
-  return answers
+  return questions.map(question => ({ question, values: answerValues(question, byQuestion.get(question.id)) }))
 }
 
 /** Only a single allow or refusal is ever sent: no updated permissions, no remembered decision.
+ * @param agent The agent asking.
  * @param request Daemon request.
  * @param answer The user's answer.
  * @returns The daemon response.
  */
-export function nativeResponse(request: Request, answer: Answer): AgentPermissionResponse {
-  const pending = pendingOf(request)
+export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, answer: Answer): AgentPermissionResponse {
+  const pending = pendingOf(agent, request)
   if (pending.kind === 'question') {
     if (answer.kind === 'dismiss') {
       return { behavior: 'deny', message: questionDismissal }
@@ -284,7 +216,7 @@ export function nativeResponse(request: Request, answer: Answer): AgentPermissio
     if (answer.kind !== 'question') {
       throw new ProviderFailure('invalid', 'The request is a question')
     }
-    return { behavior: 'allow', updatedInput: { answers: questionAnswers(pending.questions, answer.answers) } }
+    return { behavior: 'allow', updatedInput: agent.answerInput(questionAnswers(pending.questions, answer.answers)) }
   }
   const option = answer.kind === 'permission' ? pending.options.find(candidate => candidate.optionId === answer.optionId) : undefined
   if (!option) {
@@ -296,19 +228,39 @@ export function nativeResponse(request: Request, answer: Answer): AgentPermissio
   return request.kind === 'plan' ? { behavior: 'deny', message: planRejection } : { behavior: 'deny' }
 }
 
-/** Answers and stops for one installation's agents. */
-export class ClaudeInteractions {
+/** @param client Connected daemon.
+ * @param agentId Agent to change.
+ * @param change What to change.
+ * @returns The daemon's call for it, already sent.
+ */
+function applied(client: Client, agentId: string, change: Mutation): Promise<unknown> {
+  switch (change.kind) {
+    case 'rename':
+      return client.updateAgent(agentId, { name: change.title })
+    case 'archive':
+      return client.archiveAgent(agentId)
+    case 'unarchive':
+      return client.unarchiveAgent(agentId)
+    case 'mark-read':
+      return client.clearAgentAttention(agentId)
+  }
+}
+
+/** Answers, stops and other changes for one installation's agents. */
+export class PaseoInteractions {
   /** The latest answer per request; the next one for the same request waits for it. */
   private readonly answering = new Map<string, Promise<void>>()
 
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
+   * @param agent The agent served.
    * @param answerTimeoutMs How long to wait for the daemon to confirm an answer.
    * @param report Host warning for a stop that could not be remembered.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
+    private readonly agent: PaseoAgent,
     private readonly answerTimeoutMs: number,
     private readonly report: (error: unknown) => void,
   ) {}
@@ -321,7 +273,7 @@ export class ClaudeInteractions {
    * @param signal Caller cancellation before the answer is sent.
    */
   respond(native: NativeRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void> {
-    const foreign = foreignAgent(native, this.instance)
+    const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       return Promise.reject(foreign)
     }
@@ -347,7 +299,7 @@ export class ClaudeInteractions {
    * @param signal Caller cancellation before the request is sent.
    */
   cancel(native: NativeRef, signal: AbortSignal): Promise<void> {
-    const foreign = foreignAgent(native, this.instance)
+    const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       return Promise.reject(foreign)
     }
@@ -377,6 +329,26 @@ export class ClaudeInteractions {
     }, ({ outcome }) => { valueOf(outcome) })
   }
 
+  /** Renames, archives, restores or marks a Session as read. The Session view shows the change once the daemon has it.
+   * @param native Agent to change.
+   * @param change What to change.
+   * @param signal Caller cancellation before the request is sent.
+   */
+  async mutate(native: NativeRef, change: Mutation, signal: AbortSignal): Promise<void> {
+    const foreign = foreignAgent(native, this.agent, this.instance)
+    if (foreign) {
+      throw foreign
+    }
+    await withLease(this.runtime, signal, async (guard) => {
+      const changing = guard.write(client => applied(client, native.id, change))
+      try {
+        await changing
+      } catch (error) {
+        throw delivered(error)
+      }
+    }, ({ outcome }) => { valueOf(outcome) })
+  }
+
   /** @param guard The answering request.
    * @param native Agent asking.
    * @param requestId Its request.
@@ -391,7 +363,7 @@ export class ClaudeInteractions {
     if (!request) {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
-    const response = nativeResponse(request, answer)
+    const response = nativeResponse(this.agent, request, answer)
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.answerTimeoutMs))
     try {

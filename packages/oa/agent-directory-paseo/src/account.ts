@@ -1,14 +1,22 @@
-/** Claude's account on one connection, read once and shared by the catalog and the Sessions. */
+/** An agent's account on one connection, read once and shared by the catalog and the Sessions. */
 import { randomUUID } from 'node:crypto'
-import type { Login } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import type { AccountLogin, PaseoAgent } from './agent.ts'
 import type { PaseoClient as Client } from './client.ts'
 import { readLogin } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, type Moment } from './leases.ts'
 
-/** What reading the account can find. */
-export type AccountLogin = Extract<Login, 'authenticated' | 'required' | 'unknown'>
+/** @param guard The writing request.
+ * @param call Starts the write on the client.
+ * @returns The write, for its writer to await.
+ */
+function handedOver<T>(guard: Guard<Client>, call: (client: Client) => Promise<T>): { readonly sent: Promise<T> } {
+  const sent = guard.write(call)
+  // Awaited by the writer. Marking it handled keeps an early rejection from being reported before that.
+  sent.catch(() => {})
+  return { sent }
+}
 
 /** One read on one connection. */
 interface Reading {
@@ -26,15 +34,20 @@ interface Reading {
  * replaced while it was awaited is never interpreted, the request joins the current read instead. What goes out shows
  * the latest finished read as it is when it goes out (`shown`, which needs a `Moment`).
  */
-export class ClaudeAccount {
+export class PaseoAccount {
   private reading: Reading | undefined
   private latest: { readonly generation: number; readonly login: AccountLogin } | undefined
   private readonly listeners = new Set<() => void>()
 
   /** @param runtime Shared private daemon, whose exit protection covers each read.
+   * @param agent The agent whose account it is.
    * @param report Host warning for a read that failed on a live connection.
    */
-  constructor(private readonly runtime: Runtime<Client>, private readonly report: (error: unknown) => void) {}
+  constructor(
+    private readonly runtime: Runtime<Client>,
+    private readonly agent: PaseoAgent,
+    private readonly report: (error: unknown) => void,
+  ) {}
 
   /** The next read on this connection asks the command again, as after an explicit refresh. A request that is no
    * longer live, such as a view that resumed after its connection was replaced, cannot make the newer connection read
@@ -71,11 +84,17 @@ export class ClaudeAccount {
   permit<T>(guard: Guard<Client>, call: (client: Client) => Promise<T>): Promise<{ readonly sent: Promise<T> }> {
     return this.interpret(guard, (login, reading) => {
       this.allow(login, reading)
-      const sent = guard.write(call)
-      // Awaited by the writer. Marking it handled keeps an early rejection from being reported before that.
-      sent.catch(() => {})
-      return { sent }
+      return handedOver(guard, call)
     })
+  }
+
+  /** For a write of a Session that runs on another connection, whatever this account's state is.
+   * @param guard The writing request.
+   * @param call Starts the write on the client.
+   * @returns The write, already sent.
+   */
+  bypass<T>(guard: Guard<Client>, call: (client: Client) => Promise<T>): { readonly sent: Promise<T> } {
+    return handedOver(guard, call)
   }
 
   /** @param moment Where something is handed out.
@@ -126,7 +145,7 @@ export class ClaudeAccount {
    */
   private allow(login: AccountLogin, reading: Reading): void {
     if (login === 'required') {
-      throw new ProviderFailure('login-required', 'Claude Code is signed out', { isOutdated: () => this.reading !== reading })
+      throw new ProviderFailure('login-required', 'The agent is signed out', { isOutdated: () => this.reading !== reading })
     }
   }
 
@@ -154,7 +173,7 @@ export class ClaudeAccount {
     const key = `diagnostic:${randomUUID()}`
     this.runtime.recordProbe(key, lease.generation, 'start')
     try {
-      return (await connection.run(client => readLogin(client))).take()
+      return (await connection.run(client => readLogin(client, this.agent))).take()
     } catch (error) {
       // Unknown never blocks a write. A lost connection explains its own failure.
       if (!lease.lost.aborted) {

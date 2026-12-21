@@ -20,6 +20,7 @@
   ],
   "dependencies": {
     "@openatelier/agent-contracts": "workspace:*",
+    "@openatelier/agent-claude": "workspace:*",
     "@openatelier/agent-directory": "workspace:*",
     "@openatelier/agent-directory-builtin": "workspace:*",
     "@openatelier/agent-directory-paseo": "workspace:*",

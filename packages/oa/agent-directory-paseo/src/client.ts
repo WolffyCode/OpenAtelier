@@ -27,7 +27,7 @@ export interface AgentsQuery {
 
 /** Creation fields this provider sets. Everything else keeps the daemon's defaults. */
 export interface CreateRequest {
-  provider: 'claude'
+  provider: string
   cwd: string
   workspaceId: string
   model: string
@@ -81,11 +81,11 @@ export interface TimelineObservation {
 /** Calls this provider makes. The official client satisfies it structurally. */
 export interface PaseoClient {
   getProvidersSnapshot(options: { cwd?: string }): Promise<{ readonly entries: readonly ProviderSnapshot[]; readonly generatedAt: string }>
-  refreshProvidersSnapshot(options: { cwd?: string; providers: ['claude'] }): Promise<{ readonly acknowledged: boolean }>
-  inspectProviderInstallation(provider: 'claude', options: { refresh: true }): Promise<
+  refreshProvidersSnapshot(options: { cwd?: string; providers: [string] }): Promise<{ readonly acknowledged: boolean }>
+  inspectProviderInstallation(provider: string, options: { refresh: true }): Promise<
     Pick<Result<'inspectProviderInstallation'>, 'provider' | 'installation' | 'error'>
   >
-  getProviderDiagnostic(provider: 'claude'): Promise<{ readonly diagnostic: string }>
+  getProviderDiagnostic(provider: string): Promise<{ readonly diagnostic: string }>
   observeEvents(events: ['providers_snapshot_update'], options: { signal: AbortSignal }): {
     readonly ready: Promise<unknown>
     release(): Promise<void>
@@ -106,5 +106,10 @@ export interface PaseoClient {
   sendAgentMessage(agentId: string, text: string, options: { messageId: string; activeTurnBehavior: 'interrupt' }): Promise<unknown>
   respondToPermissionAndWait(agentId: string, requestId: string, response: AgentPermissionResponse, timeout: number): Promise<unknown>
   cancelAgent(agentId: string): Promise<void>
+  invokePluginRpc(pluginId: string, method: string, input: unknown): Promise<unknown>
+  updateAgent(agentId: string, updates: { name: string }): Promise<void>
+  archiveAgent(agentId: string): Promise<unknown>
+  unarchiveAgent(agentId: string): Promise<void>
+  clearAgentAttention(agentId: string): Promise<void>
   setAgentMetadata(agentId: string, patch: Record<string, true>): Promise<unknown>
 }

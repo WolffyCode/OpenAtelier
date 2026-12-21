@@ -1,9 +1,8 @@
-/** Claude's daemon snapshots for one directory and the global catalog, with every probe recorded as it is observed. */
+/** An agent's daemon snapshots for one directory and the global catalog, with every probe recorded as it is observed. */
 import { createHash } from 'node:crypto'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { Guard } from './leases.ts'
-import { claude } from './discovery.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 const updateEvent = 'providers_snapshot_update'
@@ -29,6 +28,8 @@ export interface WatchOptions {
   readonly runtime: Runtime<Client>
   /** The reader's request on its connection. Only the connection, not the reader leaving, ends the probes it follows. */
   readonly guard: Guard<Client>
+  /** The daemon's identifier of the agent. */
+  readonly provider: string
   /** Directory described, or undefined for the global catalog. */
   readonly cwd: string | undefined
   /** Host warning for a cleanup that failed after the reader left. */
@@ -66,7 +67,7 @@ export class SnapshotWatch {
     }
   }
 
-  /** Claude's entry for the watched directory, or the global one. */
+  /** The agent's entry for the watched directory, or the global one. */
   get current(): ProviderSnapshot | undefined {
     return this.scopes.get(this.options.cwd)?.snapshot
   }
@@ -145,9 +146,9 @@ export class SnapshotWatch {
     if (!this.listening || !observed || at < observed.at) {
       return
     }
-    const { runtime, guard: { lease } } = this.options
+    const { runtime, provider, guard: { lease } } = this.options
     const key = snapshotKey(payload.cwd)
-    const snapshot = payload.entries.find(entry => entry.provider === claude)
+    const snapshot = payload.entries.find(entry => entry.provider === provider)
     const isLoading = snapshot?.status === 'loading'
     if (isLoading && !observed.loading) {
       runtime.recordProbe(key, lease.generation, 'start')

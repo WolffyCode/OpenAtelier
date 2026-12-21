@@ -412,6 +412,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@openatelier/agent-claude` | yes | Claude Code for the OpenAtelier agent directory |
 | `@openatelier/agent-directory` | yes | OpenAtelier agent catalog, Session index and conversation routing |
 | `@openatelier/agent-directory-builtin` | no | OpenAtelier built-in DeepSeek Session provider |
 | `@openatelier/agent-directory-paseo` | yes | OpenAtelier Session provider for Paseo agents |
