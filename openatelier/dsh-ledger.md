@@ -1237,6 +1237,9 @@
 | 0321-D1227 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
 | 0321-D1227 | `packages/client/ui-sidebar-files/src/client/face.ts` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
 | 0321-D1227 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 一次最多开 50 个文件夹，到上限后不再开，信号结束就停 |
+| 0321-D1228 | `docs/subsystems/workspace.md` | 写文件服务的接口变了 |
+| 0321-D1228 | `docs/subsystems/workspace.zh.md` | 写文件服务的接口变了 |
+| 0321-D1228 | `scripts/gen-cordis-catalog.ts` | 写文件服务的新类型归目录树组件说明 |
 
 ## 定制
 

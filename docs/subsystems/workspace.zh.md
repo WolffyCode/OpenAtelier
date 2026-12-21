@@ -297,9 +297,9 @@ The changes as the browser calls them.
 /**
  * What is in a folder, for bringing two folders together.
  * @param place - the folder.
- * @returns its items by name.
+ * @returns the names in it.
  */
-@Remote async contents(place: TreePlace): Promise<readonly FolderItem[]>
+@Remote async contents(place: TreePlace): Promise<FolderContents>
 
 /**
  * Write a picture into a new file; nothing is written over.
