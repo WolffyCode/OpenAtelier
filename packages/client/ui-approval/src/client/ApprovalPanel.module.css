@@ -177,6 +177,18 @@
   font-size: 13px;
 }
 
+/* The document is what the decision is about, so it takes the room above the answers that the host has. */
+.body:has(> .document) { max-height: min(560px, 100cqh - 128px); }
+
+.openDocument { margin-left: auto; }
+
+.documentDialog { width: min(760px, calc(100vw - 48px)); }
+
+.wholeDocument {
+  max-height: calc(100dvh - 200px);
+  overflow-y: auto;
+}
+
 /* What the chosen way lets through, word for word. */
 .lets {
   flex: none;
@@ -207,6 +219,25 @@
   background: var(--dsw-specific-menu);
   color: var(--dsw-alias-label-primary);
 }
+
+/* One line until the user has something to say. */
+.noteHint {
+  flex: none;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.noteHint:hover:not(:disabled) { color: var(--dsw-alias-label-secondary); }
 
 .note {
   flex: none;
@@ -348,13 +379,19 @@
   .root { padding: 4px 6px 6px; }
   .strip { display: none; }
 
-  .body {
+  .body,
+  .body:has(> .document) {
     gap: 1px;
     max-height: calc(100cqh - 52px);
     padding: 4px 12px 0;
   }
 
-  .heading[data-introduces-subject] { display: none; }
+  .heading[data-introduces-subject]:not(:has(> .openDocument)),
+  .heading:has(> .openDocument) .headline { display: none; }
+
+  .openDocument { height: 20px; }
+  .document { min-height: 36px; }
+  .noteHint { line-height: 18px; }
 
   .command,
   .location,

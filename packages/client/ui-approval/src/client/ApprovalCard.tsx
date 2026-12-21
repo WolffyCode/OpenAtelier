@@ -1,6 +1,6 @@
 /** Shared approval presentation; each caller retains its decision policy and answer channel. */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Checkbox, DiffBlock, MarkdownText, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, DiffBlock, MarkdownText, Modal, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApprovalLocation } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
@@ -44,6 +44,12 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
   const [remembered, setRemembered] = useState(false)
   const [choiceId, setChoiceId] = useState(choices?.[0]?.id)
   const [note, setNote] = useState('')
+  const [isNoting, setNoting] = useState(false)
+  const startNote = useCallback(() => { setNoting(true) }, [])
+  const [isDocumentOpen, setDocumentOpen] = useState(false)
+  const openDocument = useCallback(() => { setDocumentOpen(true) }, [])
+  const closeDocument = useCallback(() => { setDocumentOpen(false) }, [])
+  const { ref: documentRef, isCut: isDocumentCut } = useCutOff()
   const isNarrowest = choiceId === choices?.[0]?.id
   const lets = choices?.find(choice => choice.id === choiceId)?.detail
   const hasChoice = choices !== undefined && choices.length > 1 && !rejectOnly
@@ -106,6 +112,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           </div>}
           <div className={css.heading} data-introduces-subject={command === undefined && changes === undefined && markdown === undefined ? undefined : ''}>
             <div className={css.headline}>{title}</div>
+            {isDocumentCut && <Button size="sm" className={css.openDocument} onClick={openDocument}>{t('document.open')}</Button>}
             {warning !== undefined && <ApprovalWarning warning={warning} Portal={Portal} />}
           </div>
           {command !== undefined
@@ -114,13 +121,15 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           {changes !== undefined && <div className={css.changes} data-approval-changes="" tabIndex={0}>
             <DiffBlock diffs={changes} labels={diffLabels} maxLines={CHANGES_MAX_LINES} compact />
           </div>}
-          {markdown !== undefined && <div className={css.document} data-approval-document="" tabIndex={0}>
+          {markdown !== undefined && <div ref={documentRef} className={css.document} data-approval-document="" tabIndex={0}>
             <MarkdownText text={markdown} labels={markdownLabels} />
           </div>}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
           {lets !== undefined && <div className={css.lets} data-approval-lets="">{lets}</div>}
-          {noteLabel !== undefined && <textarea className={css.note} rows={1} value={note} disabled={answered}
+          {noteLabel !== undefined && !isNoting && <button type="button" className={css.noteHint} disabled={answered}
+            onClick={startNote}>{noteLabel}</button>}
+          {noteLabel !== undefined && isNoting && <textarea ref={focusNote} className={css.note} rows={1} value={note} disabled={answered}
             placeholder={noteLabel} aria-label={noteLabel} onChange={(event) => { setNote(event.target.value) }} />}
         </div>
         <div className={css.actionRow}>
@@ -147,8 +156,31 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           </div>
         </div>
       </div>
+      {markdown !== undefined && <Modal open={isDocumentOpen} onClose={closeDocument} title={title} closeLabel={t('document.close')}
+        className={css.documentDialog as string}>
+        <div className={css.wholeDocument} data-approval-whole-document="" tabIndex={0}>
+          <MarkdownText text={markdown} labels={markdownLabels} />
+        </div>
+      </Modal>}
     </div>
   )
+}
+
+function focusNote(field: HTMLTextAreaElement | null): void {
+  field?.focus()
+}
+
+/** Whether an element holds more than it shows, kept up as either changes size. */
+function useCutOff(): { readonly ref: (element: HTMLElement | null) => (() => void) | undefined; readonly isCut: boolean } {
+  const [isCut, setCut] = useState(false)
+  const ref = useCallback((element: HTMLElement | null) => {
+    if (element === null) return undefined
+    const observer = new ResizeObserver(() => { setCut(element.scrollHeight > element.clientHeight + 1) })
+    observer.observe(element)
+    for (const child of element.children) observer.observe(child)
+    return () => { observer.disconnect() }
+  }, [])
+  return { ref, isCut }
 }
 
 /** A path on one line: its middle gives way first, the last segment stays, and pointing at it shows it whole. */

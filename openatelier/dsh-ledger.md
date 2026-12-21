@@ -1462,6 +1462,13 @@
 | 0311-D101 | `packages/client/ui-approval/README.md` | 说明允许方式、文档和拒绝说明 |
 | 0311-D101 | `packages/client/ui-approval/README.zh.md` | 说明允许方式、文档和拒绝说明 |
 | 0311-D101 | `packages/client/ui-approval/README.i18n.yaml` | 同步允许方式、文档和拒绝说明说明的翻译记录 |
+| 0311-D103 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 拒绝说明先收成一行，放不下的文档可在弹窗里看全文 |
+| 0311-D103 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 文档占满宿主给的高度，最小的卡里也留放大按钮 |
+| 0311-D103 | `packages/client/ui-approval/src/client/locales.ts` | 放大和关闭的八种语言文案 |
+| 0311-D103 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对点开说明再写 |
+| 0311-D103 | `packages/client/ui-approval/README.md` | 说明放大文档和收起的说明框 |
+| 0311-D103 | `packages/client/ui-approval/README.zh.md` | 说明放大文档和收起的说明框 |
+| 0311-D103 | `packages/client/ui-approval/README.i18n.yaml` | 同步放大文档说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

@@ -461,6 +461,7 @@ describe('ApprovalPanel', () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Go?', document: '# The plan', noteLabel: 'What to change' })
     render(<ApprovalPanel {...panelProps(pending)} />)
     expect(screen.getByRole('heading', { name: 'The plan' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'What to change' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'What to change' }), { target: { value: ' Smaller steps ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
     const decision = await pending.result
