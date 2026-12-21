@@ -1305,6 +1305,8 @@
 | 0321-D1232 | `docs/capability-seams.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
 | 0321-D1232 | `docs/subsystems/workspace.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
 | 0321-D1232 | `docs/subsystems/workspace.zh.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
+| 0321-D1233 | `docs/capability-seams.i18n.yaml` | `ctx.fileFacts` 进中文的能力清单 |
+| 0321-D1233 | `docs/capability-seams.zh.md` | `ctx.fileFacts` 进中文的能力清单 |
 
 ## 定制
 
