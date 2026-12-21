@@ -1,7 +1,8 @@
 /**
- * Smoke the 0311 Host plugins inside a packaged desktop runtime. Run it with the packaged Node, from an empty working
- * directory, without NODE_PATH: every module comes from the runtime, and the private daemon starts through the
- * runtime plugin's own entry, connects and stops. Usage: node smoke-paseo-runtime.mjs <directory holding node_modules>
+ * Smoke the 0311 Host plugins inside a packaged desktop runtime. Packaging runs it (apps/desktop/scripts/smoke-daemon.ts)
+ * with the application's own executable, from an empty working directory, without NODE_PATH: every module comes from the
+ * runtime, and the private daemon starts through the runtime plugin's own entry, connects and stops.
+ * Usage: ELECTRON_RUN_AS_NODE=1 <application executable> smoke-paseo-runtime.mjs <application>/Contents/Resources/app.asar/dsh
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'

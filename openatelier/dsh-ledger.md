@@ -1361,6 +1361,9 @@
 | 0311-D23 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面私有插件清单加 Claude 模块 |
 | 0311-D26 | `apps/desktop/scripts/daemon-compiler.mjs` | 新增：给私有守护进程放 esbuild，它在归档里起不来 |
 | 0311-D26 | `apps/desktop/scripts/daemon-compiler.d.mts` | 新增：上面这个脚本的类型 |
+| 0311-D26 | `apps/desktop/scripts/smoke-daemon.ts` | 新增：用打好的包起停一次私有守护进程 |
+| 0311-D26 | `apps/desktop/tests/smoke-daemon.spec.ts` | 新增：起不来时打包失败，并把守护进程的日志打出来 |
+| 0311-D26 | `apps/desktop/scripts/smoke-packaged-runtime.ts` | 打包后固定跑一次私有守护进程的冒烟，失败就算打包失败 |
 | 0311-D26 | `apps/desktop/tests/daemon-compiler.spec.ts` | 新增：放的是守护进程自己那一版，位置对、能执行，缺了就打包失败 |
 | 0310-D7 | `apps/desktop/tests/prepare-package-set.spec.ts` | 扩充原品牌夹具，逐个漏掉私有包时拒绝选择，原断言保留 |
 | 0313-D57 | `packages/client/ui-action-cards/src/client/SettingsRow.tsx` | 去掉 `delayMs={300}`：悬停改统一 0.5 秒；它是点开钉住的说明，点击照样马上出 |

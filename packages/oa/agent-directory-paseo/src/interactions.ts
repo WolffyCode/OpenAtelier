@@ -8,6 +8,7 @@ import type { PaseoAgent, PermissionRequest, QuestionAnswer } from './agent.ts'
 import type { PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
+import { callOf, type Refusals } from './refusals.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
@@ -145,7 +146,7 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
  */
 export function pendingOf(agent: PaseoAgent, request: PermissionRequest): Pending {
   const requestId = brandString<RequestId>(request.id)
-  const toolUseId = textOf(request.metadata?.toolUseId)
+  const toolUseId = callOf(request)
   const questions = request.kind === 'question' ? agent.questionsIn(request) : undefined
   if (questions) {
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
@@ -255,13 +256,15 @@ export class PaseoInteractions {
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
    * @param answerTimeoutMs How long to wait for the daemon to confirm an answer.
-   * @param report Host warning for a stop that could not be remembered.
+   * @param refusals Where refused calls are remembered.
+   * @param report Host warning for a stop or a refusal that could not be remembered.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
     private readonly answerTimeoutMs: number,
+    private readonly refusals: Refusals,
     private readonly report: (error: unknown) => void,
   ) {}
 
@@ -364,6 +367,10 @@ export class PaseoInteractions {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
     const response = nativeResponse(this.agent, request, answer)
+    const refusedCall = response.behavior === 'deny' ? callOf(request) : undefined
+    if (refusedCall !== undefined) {
+      this.refusals.add(native.id, refusedCall)
+    }
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.answerTimeoutMs))
     try {
@@ -371,6 +378,16 @@ export class PaseoInteractions {
     } catch (error) {
       // The answer may have landed. It is never sent again on its own; the user decides after checking the request.
       throw new ProviderFailure('unknown-result', 'The daemon did not confirm the answer', { cause: error })
+    }
+    if (refusedCall === undefined) {
+      return
+    }
+    try {
+      const keeping = guard.write(client => this.refusals.keep(client, native.id, refusedCall))
+      await keeping
+    } catch (error) {
+      // The call is refused all the same. Only after a restart would it read as one that failed.
+      this.report(error)
     }
   }
 }

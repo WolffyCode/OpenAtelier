@@ -7,6 +7,7 @@ import type { Answer, Question, RequestId } from '@openatelier/agent-contracts/p
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoInteractions, missingIn, nativeResponse, pendingOf, planRejection, questionDismissal, toolDetail } from '../src/interactions.ts'
+import { Refusals } from '../src/refusals.ts'
 import { stoppedTurns } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -164,8 +165,9 @@ function setup() {
   const doubles = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot({ pendingPermissions: [shell('/work')] })]
   const reported: unknown[] = []
-  const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, 1234, (error) => { reported.push(error) })
-  return { ...paseo, ...doubles, reported, interactions }
+  const refusals = new Refusals()
+  const interactions = new PaseoInteractions(doubles.runtime, instance, scripted, 1234, refusals, (error) => { reported.push(error) })
+  return { ...paseo, ...doubles, reported, interactions, refusals }
 }
 
 test('an answer waits for the daemon to confirm it, and an answer to a request no longer open is stale', async () => {
@@ -267,6 +269,26 @@ test('a caller who leaves before a stop or an answer goes out gets the cancellat
     await assert.rejects(running, (error: unknown) => error instanceof Error && error.name === 'AbortError', step)
     assert.equal(calls.cancelAgent.mock.calls.length + calls.respondToPermissionAndWait.mock.calls.length, 0, step)
   }
+})
+
+test('a refused call is remembered at once and across restarts, an approved one is not, and a lost mark changes no answer', async () => {
+  const { interactions, calls, state, reported, refusals } = setup()
+  const { signal } = new AbortController()
+  calls.respondToPermissionAndWait.mockImplementationOnce(async () => {
+    // The daemon announces the refusal before it answers.
+    assert.deepEqual(refusals.of('agent-1', null), ['call-1'])
+    return {}
+  })
+  await interactions.respond(native, requestId, reject, signal)
+  assert.deepEqual(new Refusals().of('agent-1', state.agents[0]!), ['call-1'])
+  const approved = setup()
+  await approved.interactions.respond(native, requestId, allow, signal)
+  assert.deepEqual([approved.refusals.of('agent-1', approved.state.agents[0]!), approved.calls.setAgentMetadata.mock.calls.length], [[], 0])
+  const lost = new Error('socket closed')
+  state.agents = [agentSnapshot({ pendingPermissions: [shell()] })]
+  calls.setAgentMetadata.mockRejectedValueOnce(lost)
+  await interactions.respond(native, requestId, reject, signal)
+  assert.deepEqual(reported, [lost])
 })
 
 test('a stop marks the running turn, and stands when the mark cannot be kept', async () => {
