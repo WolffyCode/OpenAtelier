@@ -185,6 +185,7 @@ export interface EarlierConversations {
 export interface ResourceSource {
     resolve(carried: Carried): Promise<Resources>;
     readonly earlier: EarlierConversations;
+    readonly trust: TrustedDirectories;
 }
 export interface SessionResources {
     readonly carried: Carried;
@@ -222,6 +223,10 @@ export type Mutation = {
 };
 export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
     readonly trusted: readonly string[];
+    readonly layers: readonly string[];
+}
+export interface TrustedDirectories {
+    covers(agentId: OA.AgentId, directory: string, report: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean;
 }
 export interface AgentProvider {
     readonly key: ProviderKey;

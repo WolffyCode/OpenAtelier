@@ -33,9 +33,9 @@ Claude Code 会随请求建议权限规则。这些规则可以只对本会话�
 
 账号取自守护进程诊断信息里的 Auth 行，内容到守护进程附加的那几行为止。只有唯一一个 Auth 行、整个值是带布尔 `loggedIn` 的 JSON 才算数，其他输出按未知处理。
 
-由程序驱动时，Claude Code 跳过自己的目录信任确认，直接运行目录里的 hooks、MCP 服务器和插件，以及设置里写明的命令（如 `apiKeyHelper`）。模块从项目设置和逐级向上的 `.mcp.json` 里列出它们，并从 Claude Code 的状态文件读用户已经信任过的目录。这些文件都只读不写。项目启用的插件逐个列名；本机有它的副本（已安装的，或在它的市场目录里）时，再列出它的 hooks 和 MCP 服务器，其余标明读不到。项目设置里的权限规则、附加目录、环境变量和沙箱设置，列为放宽权限的内容，项目里 agent 文件写的批准方式也算；这些 agent 带的 hooks 和 MCP 服务器一起列出。值、命令和网址里看着像密码或密钥的部分打码。
+由程序驱动时，Claude Code 跳过自己的目录信任确认，直接运行目录里的 hooks、MCP 服务器和插件，以及设置里写明的命令（如 `apiKeyHelper`）。模块从项目设置和逐级向上的 `.mcp.json` 里列出它们，并从 Claude Code 的状态文件读用户已经信任过的目录。这些文件都只读不写。它报出的取文件的目录（`layers`），是有 `.mcp.json` 的（不管多高），和仓库根以内有 `.claude` 的。项目启用的插件逐个列名；本机有它的副本（已安装的，或在它的市场目录里）时，再列出它的 hooks 和 MCP 服务器，其余标明读不到。项目设置里的权限规则、附加目录、环境变量和沙箱设置，列为放宽权限的内容，项目里 agent 文件写的批准方式也算；这些 agent 带的 hooks 和 MCP 服务器一起列出。值、命令和网址里看着像密码或密钥的部分打码。
 
-Claude Code 从插件目录整包加载 agent 插件，附加目录用 `--add-dir` 交给它。会话可以用用户或项目里的某个 agent 开（`--agent`），找法跟 Claude Code 一样：往上找到仓库根为止，同名的以近的为准。agent 文件里可以写批准方式（`fileModeId`）。用它开会话时不生效：Claude Code 只认守护进程在命令行上给的（2.1.353 上每种方式都实测过）。会话把活交给它、让它当子 agent 时就不一样了，而用户和项目的每个 agent 都可能被 Claude Code 这样用。2.1.353 上，在“问”的会话里实测：`acceptEdits` 改文件不问，其他命令仍问；`auto` 什么都不问，由判定器决定；`dontAsk` 把该问的直接拒绝；`plan` 和 `bypassPermissions` 样样都问。Claude Code 的官方文档说 `bypassPermissions` 会生效，所以它和前两种一样打上标记（`mayActUnasked`），可选项里和目录放宽权限的内容里都有。备用模型用 `--fallback-model` 交给它。
+Claude Code 从插件目录整包加载 agent 插件，附加目录用 `--add-dir` 交给它。会话可以用用户或项目里的某个 agent 开（`--agent`），找法跟 Claude Code 一样：往上找到仓库根为止，同名的以近的为准。agent 文件里可以写批准方式（`fileModeId`）。用它开会话时不生效：Claude Code 只认守护进程在命令行上给的（2.1.353 上每种方式都实测过）。会话把活交给它、让它当子 agent 时就不一样了，而用户和项目的每个 agent 都可能被 Claude Code 这样用。2.1.353 上，在“问”的会话里实测：`acceptEdits` 改文件不问，其他命令仍问；`auto` 什么都不问，由判定器决定；`dontAsk` 把该问的直接拒绝；`plan` 和 `bypassPermissions` 样样都问。Claude Code 的官方文档说 `bypassPermissions` 会生效，所以它和前两种一样打上标记（`mayActUnasked`），不认识的方式也打，可选项里和目录放宽权限的内容里都有。备用模型用 `--fallback-model` 交给它。
 
 由程序驱动时，Claude Code 读不了的设置文件会被悄悄跳过。模块自己检查用户和项目的设置文件，把不是 JSON 或某部分形状不对的逐个列出。
 

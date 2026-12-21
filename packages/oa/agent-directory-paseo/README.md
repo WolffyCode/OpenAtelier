@@ -78,6 +78,8 @@ The checks do not change prompts or cache keys.
 - Only the newest rows of a subagent's conversation are shown. What came before them cannot be asked for.
 - A stopped turn leaves one mark in the agent's metadata, which is never removed.
 - A reader always starts from a window of the newest whole turns. Resuming from a cursor is deferred.
+- A request about an MCP tool that the daemon passes on without the call's input, as it does for Codex, can only be refused. The history has the call, but nothing says which one a request is about: in 39 requests of Codex 0.177.4 the call came first 38 times and the request once, so an earlier call of the same tool could be shown in place of the one that runs.
+- What an agent takes from around its directory is checked before each message, also when its process already runs and has not taken the new files. The message is refused all the same, since the daemon may start the process anew at any time.
 - While a refresh reads the account again, the catalog and the Sessions keep showing the previous read until the new one finishes. Writes wait for the new read.
 - A send judges whether the agent is busy from the status it read before the account check. Only this provider drives the private daemon, and its hold lets one message at a time through to an agent, so no other turn can start in between.
 

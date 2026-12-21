@@ -5,6 +5,8 @@ import { dirname } from 'node:path'
 export const projectSettings = ['.claude/settings.json', '.claude/settings.local.json']
 /** MCP servers of a directory. */
 export const mcpSettings = '.mcp.json'
+/** What a project brings for Claude Code besides its MCP servers. */
+export const projectFolder = '.claude'
 /** A project's own agents. */
 export const projectAgents = '.claude/agents'
 

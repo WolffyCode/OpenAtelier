@@ -491,7 +491,8 @@ export function apply(ctx, config) {
       { name: '5 hours', usedPercent: 82, resetsAt: Date.now() + 2 * 3_600_000 }, { name: 'Week', usedPercent: 31, resetsAt: Date.now() + 3 * 86_400_000 },
     ]),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
-      trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }, { name: '.fixture/agents/reviewer.md', value: 'free', mayActUnasked: true }], unreadable: ['.fixture/broken.json'],
+      trusted: [], unreadable: ['.fixture/broken.json'], layers: [],
+      widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }, { name: '.fixture/agents/reviewer.md', value: 'free', mayActUnasked: true }],
       runs: [
         { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
         { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper',

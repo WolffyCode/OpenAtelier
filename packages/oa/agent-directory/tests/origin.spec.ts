@@ -134,7 +134,7 @@ it('takes over a Session made elsewhere once its directory is trusted, and only 
   mkdirSync(cwd)
   const made: ImportableSession = { agentId: provider().input.agentId, key: 'k1', title: 'Fix', cwd, updatedAt: 5 }
   const importable = vi.fn<NonNullable<AgentProvider['importable']>>().mockResolvedValue([made])
-  const inspectDirectory = () => Promise.resolve({ trusted, runs: [], plugins: [], widens: [], unreadable: [] })
+  const inspectDirectory = () => Promise.resolve({ trusted, runs: [], plugins: [], widens: [], unreadable: [], layers: [] })
   const one = agent('remote', {}, { importable, inspectDirectory })
   const later = { ...made, agentId: provider('other').input.agentId, key: 'k2', updatedAt: 9 }
   agent('other', {}, { importable: () => Promise.resolve([later]) })
@@ -161,7 +161,8 @@ it('gives an open Session a further directory only once it is trusted', async ()
   mkdirSync(more)
   const addDirectory = vi.fn().mockResolvedValue(undefined)
   const fake = provider()
-  const inspectDirectory = () => Promise.resolve({ trusted: [...trusted, query.cwd], runs: [], plugins: [], widens: [], unreadable: [] })
+  const nothing = { runs: [], plugins: [], widens: [], unreadable: [], layers: [] }
+  const inspectDirectory = () => Promise.resolve({ trusted: [...trusted, query.cwd], ...nothing })
   fake.adapter.create.mockImplementation(({ proposedId }) => (
     Promise.resolve({ ...fake.session(proposedId), actions: ['add-directory'] })
   ))
