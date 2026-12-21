@@ -1227,6 +1227,9 @@
 | 0321-D1223 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
 | 0321-D1223 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
 | 0321-D1223 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 文件夹颜色、落点、各行可拖、展开里面全部，由拥有者决定；不传时和原来一样 |
+| 0321-D1224 | `docs/subsystems/workspace.md` | 写文件服务的新接口 |
+| 0321-D1224 | `docs/subsystems/workspace.zh.md` | 写文件服务的新接口 |
+| 0321-D1224 | `scripts/gen-cordis-catalog.ts` | 写文件服务的新类型归目录树组件说明 |
 
 ## 定制
 

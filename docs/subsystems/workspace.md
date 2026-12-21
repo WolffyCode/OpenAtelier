@@ -295,6 +295,26 @@ The changes as the browser calls them.
 @Remote async create(request: CreateRequest): Promise<CreatedEntry>
 
 /**
+ * What is in a folder, for bringing two folders together.
+ * @param place - the folder.
+ * @returns its items by name.
+ */
+@Remote async contents(place: TreePlace): Promise<readonly FolderItem[]>
+
+/**
+ * Write a picture into a new file; nothing is written over.
+ * @param request - the picture, and where it goes.
+ * @returns what the file is called.
+ */
+@Remote async writePicture(request: PictureRequest): Promise<WrittenFile>
+
+/**
+ * Put items on the computer's clipboard, for other programs to paste.
+ * @param places - the items.
+ */
+@Remote async offer(places: readonly TreePlace[]): Promise<void>
+
+/**
  * Move or copy one item, with all that is in it.
  * @param request - what, where to, and what to do when the name is taken.
  * @param signal - stops a copy, which leaves nothing behind.

@@ -1348,6 +1348,10 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   // Only the file tree's own browser half calls `fileChanges`, so its requests and answers stay with the package.
   CreateRequest: 'packages/oa/component-files/README.md',
   CreatedEntry: 'packages/oa/component-files/README.md',
+  FolderItem: 'packages/oa/component-files/README.md',
+  PictureRequest: 'packages/oa/component-files/README.md',
+  TreePlace: 'packages/oa/component-files/README.md',
+  WrittenFile: 'packages/oa/component-files/README.md',
   MarkedPlace: 'packages/oa/component-files/README.md',
   RestoreResult: 'packages/oa/component-files/README.md',
   TransferFrame: 'packages/oa/component-files/README.md',
