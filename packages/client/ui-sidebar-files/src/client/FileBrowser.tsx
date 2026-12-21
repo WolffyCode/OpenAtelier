@@ -10,7 +10,7 @@ import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import type { OrderableEntry } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { FilesInjected } from './face.ts'
+import type { ExpandingEnd, FilesInjected } from './face.ts'
 import { NavigatorView, type NavigatorLook, type NavigatorRows } from './FileNavigator.tsx'
 import type { TreeEntry, TreeEntryKind } from './FileTree.tsx'
 import type {} from './locales.ts'
@@ -48,9 +48,10 @@ export interface FileBrowserControls {
    * Open a directory and everything in it, level by level, but for links.
    * @param path - its absolute path; the browser's own directory for the whole tree.
    * @param skips - whether to leave a directory closed. @param skips.path - its absolute path. @param skips.name - its name.
-   * @returns whether all of it is open; a large directory is not opened to its end.
+   * @param signal - stops it; what is open by then stays open.
+   * @returns how it ended.
    */
-  readonly expandAll: (path: string, skips: (path: string, name: string) => boolean) => Promise<boolean>
+  readonly expandAll: (path: string, skips: (path: string, name: string) => boolean, signal: AbortSignal) => Promise<ExpandingEnd>
   /**
    * What a directory holds, as it was last listed.
    * @param path - its absolute path.
@@ -186,7 +187,7 @@ export function FileBrowser({
     selected: () => selectedEntries(paneId).map(browserEntry),
     select: (paths, takesKeyboard) => { selectEntries(paneId, paths, takesKeyboard) },
     openDirectory: (path) => { openDirectory(paneId, path) },
-    expandAll: (path, skips) => expandAll(paneId, path, skips),
+    expandAll: (path, skips, signal) => expandAll(paneId, path, skips, signal),
     listedIn: path => listedIn(paneId, path),
   }), [
     isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, selectedEntries, selectEntries,
