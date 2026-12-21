@@ -1183,6 +1183,15 @@
 | 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
 | 0311-D3 | `tsconfig.base.json` | 登记协议的公共、Host 子路径、四个 Host 包源码入口与目录远程游标请求类型 |
 | 0311-D20 | `tsconfig.base.json` | 登记协议的 agent 插件、MCP 和全局说明子路径 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/sources.ts` | 会话来源的登记，按会话归属把调用分给来源或 Host |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/service.ts` | 提供 ctx.sessionSources，来源的行进会话目录 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/manager.ts` | 收下来源给的一行 |
+| 0311-D80 | `packages/api/session-controller/src/client/sessions/remotes.ts` | 会话对象用到的调用单列成一个类型 |
+| 0311-D80 | `packages/api/session-controller/src/client/index.ts` | 导出来源类型，声明 ctx.sessionSources |
+| 0311-D80 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 核对来源会话的列表、打开、调用分派和撤掉 |
+| 0311-D80 | `packages/api/session-controller/README.md` | 说明会话来源 |
+| 0311-D80 | `packages/api/session-controller/README.zh.md` | 说明会话来源 |
+| 0311-D80 | `packages/api/session-controller/README.i18n.yaml` | 同步会话来源说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

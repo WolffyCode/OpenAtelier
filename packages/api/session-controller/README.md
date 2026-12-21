@@ -91,6 +91,8 @@ References keep local Session data, scoped Contexts, and history streams alive, 
 
 `@deepseek-ai/dsh-api-session-controller/client/directories` exports the import-free directory readers client plugins inline instead of importing this plugin's bundle: `selectSessionDirectory(state, sessionId)` selects a Session's directory from a list snapshot (the projected `workingDirectory`, else the row's header directory) for `useSessions` selectors, and `sessionDirectory(sessions, sessionId)` reads it at gesture time from the connected Session's projection face before the list snapshot. File views, address bases, open-in-app actions, and relative paths all use that directory.
 
+`ctx.sessionSources.register(source)` adds Sessions this Host's Session log does not contain. The source supplies complete catalog rows, says which Session ids it owns, and answers follow, page, prompt, cancel, rename, queue, attachment, projection and slash-command calls for them with the Host's own request and result types, so one Session object layer and every view over it serve both. Rows join `ctx.sessions.list` and survive a Host list refresh; disposing the registration removes them. Creation, fork and content search remain Host operations.
+
 <a id="session-media-references"></a>
 ## Session media references
 

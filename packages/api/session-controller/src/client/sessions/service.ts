@@ -4,7 +4,7 @@ import type { SubagentAddress } from '@deepseek-ai/dsh-subagent/client'
 import { SessionSeq, type SessionId, type SessionOrigin } from '@deepseek-ai/dsh-session/types'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
-import { SESSION_SEARCH_RESULT_LIMIT } from '../../types.ts'
+import { SESSION_SEARCH_RESULT_LIMIT, type SessionSummary as HostSessionSummary } from '../../types.ts'
 import type { SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
 import {
   createSnapshotStore, notifySubscribers, type ObservableSnapshot, type SnapshotStore,
@@ -20,6 +20,7 @@ import { createScope, scopeIdentityOf, scopeOf as scopeTagOf } from '../scope.ts
 import { EMPTY_RETAIN_INFO, heldFacets, shiftRetention } from './facets.ts'
 import { SessionManager } from './manager.ts'
 import type { SessionRemotes } from './remotes.ts'
+import { SessionSources, type SessionSource, type SessionSourceRegistry } from './sources.ts'
 import type { SessionListPhase, SessionSearchResultItem, SessionProjectionSnapshot } from './manager.ts'
 import type { Session } from './session.ts'
 import type { SessionListEntry } from './lineage.ts'
@@ -254,7 +255,7 @@ class ClientSessionReference implements SessionReference {
 }
 
 /** Host catalog and local reference allocator; view selection remains outside the Controller. */
-export class ClientSessions implements ISessions {
+export class ClientSessions implements ISessions, SessionSourceRegistry {
   /**
    * The wire schema's own result bound, re-exposed for presentation plugins as
    * injected data. Not per-connection state: the `session.search` response
@@ -266,6 +267,7 @@ export class ClientSessions implements ISessions {
   readonly list: SnapshotStore<SessionListState>
   /** The object-layer instance cluster and frame dispatch entry. */
   private readonly manager: SessionManager
+  private readonly sources: SessionSources
   private readonly scopes = new Map<SessionId, ScopeRecord>()
   /** Stable per-id sources retained for the Client root lifetime, including across generation replacement. */
   private readonly retainObservers = new Map<SessionId, RetentionObserver>()
@@ -280,7 +282,8 @@ export class ClientSessions implements ISessions {
     private readonly rootCtx: Context,
     remote: SessionRemotes,
   ) {
-    this.manager = new SessionManager(remote)
+    this.sources = new SessionSources(remote)
+    this.manager = new SessionManager(this.sources.remotes)
     this.list = createSnapshotStore<SessionListState>({
       ids: [], byId: {}, phase: 'pending', projectionsBySession: {},
     })
@@ -303,6 +306,26 @@ export class ClientSessions implements ISessions {
       await managerDisposal
     }, 'session-controller.client.sessions')
     rootCtx.reflect.provide('sessions', this, undefined)
+    rootCtx.reflect.provide('sessionSources', this, undefined)
+  }
+
+  /** @inheritdoc */
+  register(source: SessionSource): () => void {
+    const withdraw = this.sources.add(source)
+    let known = new Map<SessionId, HostSessionSummary>()
+    const publish = (rows: readonly HostSessionSummary[]): void => {
+      const next = new Map(rows.map(row => [row.sessionId, row]))
+      for (const id of known.keys()) if (!next.has(id)) this.manager.handleSessionRemoved(id)
+      for (const [id, row] of next) if (known.get(id) !== row) this.manager.handleSourceRow(row)
+      known = next
+    }
+    const stop = source.rows.subscribe(() => { publish(source.rows.getSnapshot()) })
+    publish(source.rows.getSnapshot())
+    return () => {
+      stop()
+      withdraw()
+      publish([])
+    }
   }
 
   /** Route released children through the ordinary Session transport.

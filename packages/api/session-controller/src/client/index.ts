@@ -41,6 +41,8 @@ export type {
   SessionProjectionMap,
   UseProjection,
 } from './sessions/projection-store.ts'
+export type { SessionSource, SessionSourceCalls, SessionSourceRegistry } from './sessions/sources.ts'
+export type { SessionCommandsRemote } from './sessions/remotes.ts'
 export type {
   BeginSubmissionInput,
   ISession,
@@ -100,6 +102,8 @@ declare module '@deepseek-ai/cordis' {
   interface Context {
     /** Client Session object layer and Agent scope owner. */
     sessions: import('./contract/sessions.ts').ISessions
+    /** Sessions kept somewhere other than this Host's Session log. */
+    sessionSources: import('./sessions/sources.ts').SessionSourceRegistry
   }
 }
 
