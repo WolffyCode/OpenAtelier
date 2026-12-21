@@ -1024,6 +1024,22 @@
 | 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/TextPreview.tsx` | 文件图标改传路径，图标来源才看得到名字 |
 | 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/TextTitle.tsx` | 文件图标改传路径，图标来源才看得到名字 |
 | 0321-D1200 | `packages/client/ui-sidebar-documentpreview/src/client/office/OfficeBody.tsx` | 文件图标改传路径，图标来源才看得到名字 |
+| 0321-D1201 | `packages/fs/fs/src/index.ts` | 加 scanDir、describeEntries，大目录先列名字、只看要显示的那些；默认由 listDir 得出 |
+| 0321-D1201 | `packages/fs/fs/src/types.ts` | 加 scanDir、describeEntries，大目录先列名字、只看要显示的那些；默认由 listDir 得出 |
+| 0321-D1201 | `packages/fs/fs/tests/directory-defaults.spec.ts` | 两个方法的默认实现的用例 |
+| 0321-D1201 | `packages/fs/fs/README.i18n.yaml` | 说明两个新方法 |
+| 0321-D1201 | `packages/fs/fs/README.md` | 说明两个新方法 |
+| 0321-D1201 | `packages/fs/fs/README.zh.md` | 说明两个新方法 |
+| 0321-D1201 | `packages/fs/fs-local/src/directory.ts` | 重写两个方法；文件夹监听改用一个 fs.watch，原来给每个子项各开一个，一千项要 226 毫秒 |
+| 0321-D1201 | `packages/fs/fs-local/src/index.ts` | 重写两个方法；文件夹监听改用一个 fs.watch，原来给每个子项各开一个，一千项要 226 毫秒 |
+| 0321-D1201 | `packages/fs/fs-local/tests/watch.spec.ts` | 文件夹监听的用例跟上 |
+| 0321-D1201 | `packages/fs/fs-local/README.i18n.yaml` | 说明文件夹监听的做法 |
+| 0321-D1201 | `packages/fs/fs-local/README.md` | 说明文件夹监听的做法 |
+| 0321-D1201 | `packages/fs/fs-local/README.zh.md` | 说明文件夹监听的做法 |
+| 0321-D1201 | `docs/subsystems/filesystem.i18n.yaml` | 登记两个新类型和两个新方法 |
+| 0321-D1201 | `docs/subsystems/filesystem.md` | 登记两个新类型和两个新方法 |
+| 0321-D1201 | `docs/subsystems/filesystem.zh.md` | 登记两个新类型和两个新方法 |
+| 0321-D1201 | `scripts/type-equiv.manifest.json` | 两个新类型的文档核对 |
 
 ## 定制
 

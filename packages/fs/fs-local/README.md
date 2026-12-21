@@ -56,7 +56,7 @@ Patch and move text is LF-normalized internally and restored using the source li
 
 Read, listing, and mutation failures are typed `FsError`s with stable codes — `FS_NOT_FOUND`, `FS_NOT_TEXT` (binary content), `FS_STALE_VERSION` (changed since observation), `FS_EDIT_NOT_FOUND` or `FS_AMBIGUOUS_EDIT` (no unique literal match), and others — so callers branch on the code, never on message text. A missing target on an edit reports `FS_STALE_VERSION` whether or not the version guard is supplied.
 
-Chokidar observes one file or a directory's direct entries through OS events, without polling or recursive watching. Files use a filtered parent-directory watch, so readiness also covers creation of an initially missing file. File watches cover in-place writes, atomic replacement, deletion, and same-path recreation while the parent directory remains.
+Watches use OS events, without polling or recursive watching. A directory's direct entries are observed by one Node `fs.watch` on the directory, whatever its size; it tells of children that come, go, or are written. Chokidar observes files. Files use a filtered parent-directory watch, so readiness also covers creation of an initially missing file. File watches cover in-place writes, atomic replacement, deletion, and same-path recreation while the parent directory remains.
 
 -----
 
@@ -94,7 +94,7 @@ Each edit probes, verifies the version guard before literal matching (so stale e
 
 ### Ownership and invariants
 
-The file rules — resolution, metadata, listing, reads, atomic publication, literal edits, line endings, deletes, and moves — come from [`dsh-util-file-operations`](../../util/file-operations/README.md). This backend runs them in its own process under per-target locks and passes the Win32 publication hooks and its staging names; chokidar watches, home-directory expansion, windowed reads, and the chunking of streamed reads stay here. `src/index.ts` stays thin wiring. `config.cwd` is a resolution default only — containment is the job of `fs-sandbox` or a `tools/execute` permission plugin. Cancellation is a best-effort `AbortSignal` checked before and after each asynchronous probe. For watches, the signal cancels initialization; after readiness, the caller must await the returned close function.
+The file rules — resolution, metadata, listing, reads, atomic publication, literal edits, line endings, deletes, and moves — come from [`dsh-util-file-operations`](../../util/file-operations/README.md). This backend runs them in its own process under per-target locks and passes the Win32 publication hooks and its staging names; watches, home-directory expansion, windowed reads, and the chunking of streamed reads stay here. `src/index.ts` stays thin wiring. `config.cwd` is a resolution default only — containment is the job of `fs-sandbox` or a `tools/execute` permission plugin. Cancellation is a best-effort `AbortSignal` checked before and after each asynchronous probe. For watches, the signal cancels initialization; after readiness, the caller must await the returned close function.
 
 </details>
 
