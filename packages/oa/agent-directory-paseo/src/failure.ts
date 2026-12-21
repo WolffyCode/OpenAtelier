@@ -7,12 +7,15 @@ export interface FailureOptions extends ErrorOptions {
    * Such a failure is no longer the answer, so a request does not report it.
    */
   readonly isOutdated?: () => boolean
+  /** Why, in words for the user. */
+  readonly reason?: string
 }
 
 /** A provider failure with a stable public category. */
 export class ProviderFailure extends /* plain-error: The directory maps these codes to typed Remote errors. */ Error {
   readonly code: FailureCode
   readonly isOutdated: () => boolean
+  readonly reason: string | undefined
 
   /** @param code Public category.
    * @param message Host-only diagnostic.
@@ -22,6 +25,7 @@ export class ProviderFailure extends /* plain-error: The directory maps these co
     super(message, options)
     this.code = code
     this.isOutdated = options.isOutdated ?? (() => false)
+    this.reason = options.reason
   }
 }
 

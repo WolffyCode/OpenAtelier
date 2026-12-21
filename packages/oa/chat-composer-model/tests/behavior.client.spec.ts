@@ -16,9 +16,9 @@ describe('composer width', () => {
     expect(composerLayout(limit, selected)[key]).toBe(false)
     expect(composerLayout(limit - 1, selected)[key]).toBe(false)
   })
-  it('switches to one column strictly below 610 and only shortens model names', () => {
-    expect(composerLayout(610, selected).isSingle).toBe(false)
-    expect(composerLayout(609, selected).isSingle).toBe(true)
+  it('switches to one column strictly below 626 and only shortens model names', () => {
+    expect(composerLayout(626, selected).isSingle).toBe(false)
+    expect(composerLayout(625, selected).isSingle).toBe(true)
     expect(composerLayout(260, selected).strength).toBe('hidden')
     expect(composerLayout(261, selected).strength).toBe('bars')
     expect(composerLayout(351, selected).strength).toBe('full')

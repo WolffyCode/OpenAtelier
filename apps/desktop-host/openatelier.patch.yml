@@ -130,10 +130,13 @@
       config:
         providers:
           claude: {}
+          codex: {}
     - id: oa-agent-directory-paseo
       name: '@openatelier/agent-directory-paseo'
     - id: oa-agent-claude
       name: '@openatelier/agent-claude'
+    - id: oa-agent-codex
+      name: '@openatelier/agent-codex'
     - id: oa-shell
       name: '@openatelier/shell'
     - id: oa-canvas

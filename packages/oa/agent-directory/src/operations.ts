@@ -3,8 +3,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
-import type { CreateInput, MessageId, OperationId, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
+import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel, SessionResources } from '@openatelier/agent-contracts/host'
+import type { CreateInput, MessageId, OperationId, PromptBlock, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import { nativeKey, type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import { failure, providerFailure, uncertain, type Report } from './failures.ts'
@@ -27,6 +27,15 @@ class Pending<T> {
     this.inFlight.set(key, { digest: hash, result })
     try { return await result } finally { this.inFlight.delete(key) }
   }
+}
+
+/** What a new Session starts with, once everything about it was checked. */
+interface Selection {
+  readonly provider: AgentProvider
+  readonly signal: AbortSignal
+  readonly cwd: string
+  readonly directories: readonly string[]
+  readonly resources: SessionResources
 }
 
 /** A write persists its reservation before dispatch and never uses a reader's signal. */
@@ -80,7 +89,7 @@ export class Operations implements ActivitySource {
   }
 
   async create(
-    input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal; cwd: string }>,
+    input: CreateInput, select: () => Promise<Selection>,
   ): Promise<SessionRef> {
     const { operationId, agentId } = input
     const { operationId: _operationId, hostId: _hostId, ...choices } = input
@@ -95,9 +104,9 @@ export class Operations implements ActivitySource {
         }
         return this.complete(input)
       }
-      const { provider, signal, cwd } = await select()
+      const { provider, signal, cwd, directories, resources } = await select()
       const proposedId = brandString<OaSessionId>(randomUUID())
-      const reservation: Reservation = { input: { ...input, cwd }, proposedId, resources: { plugins: [], mcpServers: [], instructions: '' } }
+      const reservation: Reservation = { input: { ...input, cwd, ...directories.length > 0 ? { directories } : {} }, proposedId, resources }
       await this.persist(provider.key, 'create', (state) => {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',
@@ -189,7 +198,8 @@ export class Operations implements ActivitySource {
     }
   }
 
-  async send(ref: SessionRef, input: SendInput, select: () => {
+  /** @param prompt What the provider is given: the blocks of the input, with the content of images it only names. */
+  async send(ref: SessionRef, input: SendInput, prompt: readonly PromptBlock[], select: () => {
     binding: Binding
     channel: SessionChannel
     signal: AbortSignal
@@ -216,7 +226,7 @@ export class Operations implements ActivitySource {
       let receipt: SendReceipt
       try {
         signal.throwIfAborted()
-        receipt = await channel.send(binding.native, input, messageId, signal)
+        receipt = await channel.send(binding.native, { ...input, prompt }, messageId, signal)
         signal.throwIfAborted()
       } catch (error) {
         const problem = providerFailure(error, binding.native.provider, 'send', this.report, signal)

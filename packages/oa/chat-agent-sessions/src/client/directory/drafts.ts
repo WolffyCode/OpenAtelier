@@ -14,6 +14,8 @@ import type { AgentId, CommandsQuery, CreateInput, HostId, OperationId, SessionR
 import type { AgentChoice, ShowStarted } from '../service.ts'
 import type { AgentSessions, DraftSpeaker } from '../source.ts'
 import { explain, type Translate } from '../errors.ts'
+import { storedMap, storeMap } from '../stored.ts'
+import { refusalOf } from './images.ts'
 import { askTrust } from './trust.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -26,26 +28,20 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 /** The directory's answer to starting where the user has not agreed to yet. */
 const UNTRUSTED = 'oa/untrusted'
 
-const STORAGE_KEY = 'oa.agent-choices'
+const CHOICES_KEY = 'oa.agent-choices'
+const ATTEMPTS_KEY = 'oa.agent-attempts'
 
 type Choices = ReadonlyMap<SessionId, AgentChoice>
 
-/** Choices outlive a reload, as the text they were made for does. */
-function storedChoices(): Choices {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
-    return new Map(Array.isArray(stored) ? stored as [SessionId, AgentChoice][] : [])
-  } catch (error) {
-    console.warn('[agent-sessions] stored choices could not be read', error)
-    return new Map()
-  }
-}
-
 /** The agent chosen per blank conversation, and starting it with the first message. */
 export class AgentDrafts implements DraftSpeaker {
-  readonly choices = createSnapshotStore<Choices>(storedChoices())
-  /** A creation that did not come back is asked for again under its own id, so it never makes two Sessions. */
-  private readonly attempts = new Map<SessionId, { readonly key: string; readonly operationId: OperationId }>()
+  /** Outlives a reload, as the text it was made for does. */
+  readonly choices = createSnapshotStore<Choices>(storedMap(CHOICES_KEY))
+  /**
+   * A creation that did not come back is asked for again under its own id, so it never makes two
+   * Sessions, not even when the page was reloaded meanwhile.
+   */
+  private readonly attempts = storedMap<SessionId, { readonly key: string; readonly operationId: OperationId }>(ATTEMPTS_KEY)
 
   /** First messages whose Session is being made. */
   private readonly starting = new Map<SessionId, { readonly signal: AbortSignal; readonly outcome: Promise<SubmitOutcome> }>()
@@ -89,7 +85,7 @@ export class AgentDrafts implements DraftSpeaker {
     }
     this.choices.set(next)
     this.sessions.commands.changed(draft)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]))
+    storeMap(CHOICES_KEY, next)
   }
 
   queryOf(draft: SessionId): CommandsQuery | undefined {
@@ -100,7 +96,7 @@ export class AgentDrafts implements DraftSpeaker {
 
   /** A command sent before the Session is there starts it, as the first message does. */
   async say(draft: SessionId, line: string): Promise<RemoteResult<unknown>> {
-    const outcome = await this.deliver(draft, { text: line, attachmentIds: [], mode: 'queue', signal: new AbortController().signal })
+    const outcome = await this.deliver(draft, { text: line, attachments: [], mode: 'queue', signal: new AbortController().signal })
     if (outcome.kind === 'success') return { ok: true, value: undefined }
     return { ok: false, error: new RemoteError('session/source-refused', outcome.text ?? '', {}) }
   }
@@ -129,7 +125,10 @@ export class AgentDrafts implements DraftSpeaker {
     const choice = this.choices.getSnapshot().get(draft)
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
     if (choice === undefined || cwd === undefined) return { kind: 'error', text: this.translate('start.noDirectory') }
-    if (message.attachmentIds.length > 0) return { kind: 'error', text: this.translate('start.noAttachments') }
+    if (message.attachments.some(attachment => attachment.kind === 'file')) return { kind: 'error', text: this.translate('start.filesByPath') }
+    const images = message.attachments.map(({ file }) => ({ mediaType: file.type, bytes: file.size }))
+    const refusal = refusalOf(images, this.sessions.inputsOf(choice.agentId), this.translate)
+    if (refusal !== undefined) return { kind: 'error', text: refusal }
     const created = await this.create(draft, { ...choice, hostId: this.hostId, cwd }, message.signal)
     if ('text' in created) return created
     // Taken back meanwhile; the Session waits for the message the user sends instead.
@@ -138,6 +137,7 @@ export class AgentDrafts implements DraftSpeaker {
     await this.show?.(draft, session)
     this.choose(draft, undefined)
     this.attempts.delete(draft)
+    storeMap(ATTEMPTS_KEY, this.attempts)
     await this.send(session, message)
     return { kind: 'success' }
   }
@@ -149,6 +149,7 @@ export class AgentDrafts implements DraftSpeaker {
     const known = this.attempts.get(draft)
     const attempt = known?.key === key ? known : { key, operationId: brandString<OperationId>(randomUUID()) }
     this.attempts.set(draft, attempt)
+    storeMap(ATTEMPTS_KEY, this.attempts)
     const { oaConversation } = this.ctx.remote
     const request = { ...input, operationId: attempt.operationId }
     const first = await oaConversation.create(request, signal)
@@ -168,10 +169,11 @@ export class AgentDrafts implements DraftSpeaker {
   }
 
   /** The message leaves from the Session's own composer, which keeps it as its draft should the agent refuse it. */
-  private async send(session: SessionId, { text }: ComposerMessage): Promise<void> {
+  private async send(session: SessionId, { text, attachments }: ComposerMessage): Promise<void> {
     await this.ctx.sessions.using(session, { source: 'oaAgentDraft', facets: { conversation: true } }, ({ binding }) => {
       const input = this.ctx.conversation.input.for(binding.ctx)
       input.setDraft(text)
+      if (attachments.length > 0) this.ctx.conversation.takeAttachments(binding, attachments)
       input.submit('queue')
     })
   }

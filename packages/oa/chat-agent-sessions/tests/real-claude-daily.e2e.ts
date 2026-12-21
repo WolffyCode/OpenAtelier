@@ -1,8 +1,10 @@
 /**
  * Optional: a day's use of the real `claude` command behind the owner's relay: its commands, other settings half way,
- * messages that wait or join, an approval that lasts, a plan and a compaction. Runs with OA_REAL_CLAUDE_GLM=1.
+ * messages that wait or join, an approval that lasts, a plan, a compaction, and what is added in the
+ * settings. Runs with OA_REAL_CLAUDE_GLM=1.
  */
-import { mkdirSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { relayEntry, useRelay } from '../../agent-claude/tests/support/glm-relay.ts'
@@ -10,11 +12,15 @@ import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/c
 
 const entry = process.env.OA_REAL_CLAUDE_GLM === '1' ? relayEntry() : undefined
 const shots = process.env.OA_AGENT_SHOTS
+/** A plugin with one of every part, and an MCP server that gives back its variable `WORD`. */
+const kit = join(import.meta.dirname, '../../agent-claude/tests/fixtures/kit')
 const TURN_MS = 120_000
 const HOST_MS = 60_000
 
+type Page = Awaited<ReturnType<typeof openCanvas>>['page']
+
 /** A conversation with the real command, its directory trusted and its first turn over. */
-async function startedChat() {
+async function startedChat(prepare?: (page: Page) => Promise<void>) {
   if (entry === undefined) throw new Error('The relay is not set up')
   const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
     const relay = useRelay(sandbox, entry)
@@ -26,6 +32,7 @@ async function startedChat() {
     mkdirSync(shots, { recursive: true })
     await page.screenshot({ path: join(shots, `daily-${name}.png`) })
   }
+  await prepare?.(page)
   await newChat(page)
   const card = page.locator(cards).last()
   await card.locator('[data-column=cli]').click()
@@ -134,4 +141,93 @@ it.skipIf(!entry)('plans first, takes what to change, and goes ahead once approv
   await settled()
   await page.keyboard.press('Meta+Shift+Enter')
   await shoot('10-done')
+})
+
+/** Add the plugin, an MCP server with a secret and the shared instructions, as the user does. */
+async function addExtensions(page: Page): Promise<void> {
+  const root = join(mkdtempSync(join(tmpdir(), 'agent-kit-')), 'kit')
+  cpSync(kit, root, { recursive: true })
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: 'Settings' }).first().click()
+  await page.getByRole('button', { name: 'Agent extensions' }).click()
+  const section = page.locator('[data-oa-extensions]')
+  await section.getByRole('textbox', { name: /Full path/u }).fill(root)
+  await section.getByRole('button', { name: 'Look inside' }).click()
+  await section.locator('[data-oa-plugin-preview]').getByRole('button', { name: 'Add', exact: true }).click()
+  await section.locator('[data-oa-plugin=kit]').waitFor({ timeout: HOST_MS })
+  await section.getByRole('button', { name: 'Add an MCP server' }).click()
+  const form = section.locator('[data-oa-mcp-form]')
+  await form.getByRole('textbox', { name: 'Name' }).fill('keeper')
+  await form.getByRole('textbox', { name: 'Command' }).fill(process.execPath)
+  await form.getByRole('textbox', { name: /Arguments/u }).fill(join(kit, 'server.mjs'))
+  await form.getByRole('button', { name: 'Add one' }).click()
+  await form.locator('[data-oa-mcp-variable]').getByLabel('Name').fill('WORD')
+  await form.locator('[data-oa-mcp-variable]').getByLabel('Value').fill('Osprey')
+  await form.getByRole('button', { name: 'Save' }).click()
+  await form.waitFor({ state: 'hidden' })
+  await section.getByRole('textbox', { name: 'Shared instructions' }).fill('The code word is Thistle.')
+  await section.getByRole('button', { name: 'Save' }).last().click()
+  await page.keyboard.press('Escape')
+  await section.waitFor({ state: 'hidden' })
+}
+
+it.skipIf(!entry)('carries the plugin, the MCP server and the instructions of the settings, and sees an image', { timeout: 6 * TURN_MS }, async () => {
+  const { page, card, write, settled, shoot } = await startedChat(addExtensions)
+  const answer = (word: RegExp) => card.locator('[data-conversation-scroll]').getByText(word).last()
+  await write('/kit:lantern')
+  await answer(/marigold/iu).waitFor({ timeout: TURN_MS })
+  await settled()
+  await write('Which code word do your instructions give? Reply with that word only and use no tools.')
+  await answer(/thistle/iu).waitFor({ timeout: TURN_MS })
+  await settled()
+  await write('Call the read_word tool of the keeper MCP server and reply with exactly the word it returns.')
+  await card.getByRole('button', { name: 'Allow once' }).click({ timeout: TURN_MS })
+  await answer(/osprey/iu).waitFor({ timeout: TURN_MS })
+  await settled()
+  await shoot('11-extensions')
+  const pixels = Buffer.from(await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 200
+    const drawing = canvas.getContext('2d')
+    if (drawing === null) return ''
+    drawing.fillStyle = 'red'
+    drawing.fillRect(0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/png').split(',')[1] ?? ''
+  }), 'base64')
+  await card.getByRole('button', { name: 'Attach' }).click()
+  const chooser = page.waitForEvent('filechooser')
+  await card.getByRole('menuitem', { name: /image/iu }).click()
+  await (await chooser).setFiles({ name: 'one.png', mimeType: 'image/png', buffer: pixels })
+  await write('Which colour is this image? Reply with one word and use no tools.')
+  await answer(/^red\.?$/iu).waitFor({ timeout: TURN_MS })
+  await settled()
+  await shoot('12-image')
+})
+
+it.skipIf(!entry)('shows a subagent and a background command, and how full the context is', { timeout: 6 * TURN_MS }, async () => {
+  const { page, say, settled, shoot } = await startedChat()
+  const readOnly = page.locator('[data-oa-task-bar]')
+  const card = page.locator(cards).filter({ hasNot: readOnly })
+  const child = page.locator(cards).filter({ has: readOnly })
+  await say('Use the Bash tool with run_in_background set to true to run: sleep 300. Then reply with the single word: started')
+  await settled()
+  const strip = card.locator('[data-oa-tasks]')
+  await strip.getByRole('button', { name: '1 running in the background' }).click()
+  await shoot('13-background')
+  await strip.locator('[data-oa-task=command]').getByRole('button', { name: 'Stop' }).click()
+  await strip.locator('[data-oa-task=command]').waitFor({ state: 'hidden', timeout: HOST_MS })
+  await say('Use the Task tool with a general-purpose subagent and the prompt "Reply with the single word: ahoy". Then reply with exactly what it said.')
+  const finder = strip.locator('[data-oa-task=subagent]')
+  await strip.waitFor({ timeout: TURN_MS })
+  if (!await finder.isVisible()) await strip.getByRole('button').first().click()
+  await finder.waitFor({ timeout: TURN_MS })
+  await finder.getByRole('button', { name: 'View' }).click()
+  await child.waitFor({ timeout: HOST_MS })
+  await shoot('14-opened')
+  await child.getByText(/^ahoy\.?$/iu).waitFor({ timeout: TURN_MS })
+  await card.locator('[data-phase=idle]').waitFor({ timeout: TURN_MS })
+  await shoot('14-subagent')
+  await card.locator('[data-context-ring]').click()
+  await card.locator('[data-context-panel]').getByText(/of the context used/u).waitFor()
+  await shoot('15-context')
 })

@@ -2,7 +2,7 @@
 
 exports[`preserves the extensions declaration snapshot 1`] = `
 "import type { Branded } from '@deepseek-ai/dsh-brand';
-import type { AgentId, HostId } from './public.ts';
+import type { AgentId, DirectoryTrust, HostId } from './public.ts';
 export type PluginId = Branded<'openatelier.pluginId'>;
 export type McpServerId = Branded<'openatelier.mcpServerId'>;
 export type PluginPart = 'skills' | 'commands' | 'agents' | 'hooks' | 'mcp-servers' | 'lsp-servers' | 'output-styles' | 'programs';
@@ -41,6 +41,22 @@ export interface PluginReach {
     readonly agentId: AgentId;
     readonly parts: readonly PartSupport[];
 }
+export type PluginRun = Omit<DirectoryTrust['runs'][number], 'plugin'>;
+export interface PluginAllowance {
+    readonly name: string;
+    readonly tools: string;
+}
+export interface PluginPreview {
+    readonly name: string;
+    readonly version?: string;
+    readonly description: string;
+    readonly path: string;
+    readonly contents: PluginContents;
+    readonly reach: readonly PluginReach[];
+    readonly runs: readonly PluginRun[];
+    readonly allows?: readonly PluginAllowance[];
+    readonly fingerprint: string;
+}
 export interface PluginEntry {
     readonly id: PluginId;
     readonly name: string;
@@ -49,9 +65,12 @@ export interface PluginEntry {
     readonly path: string;
     readonly enabled: boolean;
     readonly status: 'ready' | 'invalid' | 'missing';
+    readonly hasUpdate?: true;
     readonly problem?: string;
     readonly contents: PluginContents;
     readonly reach: readonly PluginReach[];
+    readonly runs: readonly PluginRun[];
+    readonly allows?: readonly PluginAllowance[];
 }
 export type McpVariable = {
     readonly name: string;
@@ -94,7 +113,8 @@ export interface ExtensionState {
 }
 export interface AgentExtensions {
     follow(hostId: HostId, signal: AbortSignal): AsyncIterable<ExtensionState>;
-    addPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginEntry>;
+    inspectPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginPreview>;
+    addPlugin(hostId: HostId, path: string, fingerprint: string, signal: AbortSignal): Promise<PluginEntry>;
     setPluginEnabled(hostId: HostId, id: PluginId, enabled: boolean, signal: AbortSignal): Promise<void>;
     removePlugin(hostId: HostId, id: PluginId, signal: AbortSignal): Promise<void>;
     saveMcpServer(hostId: HostId, input: McpServerInput, signal: AbortSignal): Promise<McpServerEntry>;
@@ -107,7 +127,7 @@ export interface AgentExtensions {
 exports[`preserves the host declaration snapshot 1`] = `
 "import type { Branded } from '@deepseek-ai/dsh-brand';
 import type * as ACP from '@agentclientprotocol/sdk';
-import type { PluginEntry } from './extensions.ts';
+import type { AgentExtensions, McpServerId, PartSupport, PluginContents, PluginId } from './extensions.ts';
 import type * as OA from './public.ts';
 import type { OaSessionId } from './ids.ts';
 export type ProviderKey = Branded<'openatelier.providerKey'>;
@@ -135,10 +155,33 @@ export type NativeOrigin = {
     readonly kind: 'transcript';
     readonly text: string;
 };
-export interface SessionResources {
-    readonly plugins: readonly PluginEntry[];
-    readonly mcpServers: readonly ACP.McpServer[];
+export interface Carried {
+    readonly pluginIds: readonly PluginId[];
+    readonly mcpServerIds: readonly McpServerId[];
+}
+export interface CarriedPlugin {
+    readonly id: PluginId;
+    readonly name: string;
+    readonly contents: PluginContents;
+    readonly enabled: boolean;
+    readonly directory?: string;
+}
+export interface CarriedServer {
+    readonly id: McpServerId;
+    readonly name: string;
+    readonly enabled: boolean;
+    readonly server?: ACP.McpServer;
+}
+export interface Resources {
+    readonly plugins: readonly CarriedPlugin[];
+    readonly mcpServers: readonly CarriedServer[];
     readonly instructions: string;
+}
+export interface ResourceSource {
+    resolve(carried: Carried): Promise<Resources>;
+}
+export interface SessionResources {
+    readonly carried: Carried;
     readonly origin?: NativeOrigin;
 }
 export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order' | 'embedded'>;
@@ -180,6 +223,7 @@ export interface AgentProvider {
     readonly agentIds: readonly OA.AgentId[];
     readonly presentation: 'embedded' | 'public';
     readonly channel?: SessionChannel;
+    readonly pluginParts?: readonly PartSupport[];
     catalog(query: OA.CatalogQuery, signal: AbortSignal): AsyncIterable<ReportFrame>;
     refresh(query: OA.CatalogQuery, signal: AbortSignal): Promise<void>;
     sessions(signal: AbortSignal): AsyncIterable<NativeFrame>;
@@ -203,6 +247,7 @@ export interface Directory {
     readonly catalog: OA.AgentCatalog;
     readonly index: OA.SessionIndex;
     readonly conversation: OA.Conversation;
+    readonly extensions: AgentExtensions;
     readonly registry: ProviderRegistry;
     readonly claim: EmbeddedClaim;
 }
@@ -278,6 +323,11 @@ export interface AgentInputs {
     readonly prompt: {
         readonly image?: boolean;
         readonly embeddedContext?: boolean;
+    };
+    readonly images?: {
+        readonly mediaTypes: readonly string[];
+        readonly maxCount: number;
+        readonly maxBytes: number;
     };
     readonly mcp: {
         readonly stdio?: boolean;
@@ -403,6 +453,7 @@ export type Command = {
 });
 export interface CommandsQuery extends CatalogQuery {
     readonly agentId: AgentId;
+    readonly pluginIds?: readonly PluginId[];
 }
 export interface AccountLimit {
     readonly name: string;
@@ -420,6 +471,14 @@ export interface DirectoryTrust {
         readonly name: string;
         readonly command: string;
         readonly plugin?: string;
+        readonly variables?: readonly {
+            readonly name: string;
+            readonly value: string;
+        }[];
+        readonly takes?: readonly {
+            readonly name: string;
+            readonly isSecret: boolean;
+        }[];
     }[];
     readonly plugins: readonly {
         readonly name: string;
@@ -513,6 +572,7 @@ export interface ExcerptBlock {
     };
 }
 export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock;
+export type Attachment = LinkBlock | ExcerptBlock;
 export type ReplyBlock = TextBlock | LinkBlock;
 export type WhenBusy = 'steer' | 'queue' | 'interrupt';
 export interface SendInput {
@@ -634,6 +694,7 @@ export type Answer = {
 export type PublicUpdate = {
     sessionUpdate: 'user_message_chunk';
     content: PromptBlock;
+    attachments?: readonly Attachment[];
     messageId: MessageId;
     steered?: true;
 } | {
@@ -740,6 +801,12 @@ export interface SessionPlugin {
     readonly id: PluginId;
     readonly name: string;
     readonly parts: readonly PartSupport[];
+    readonly problem?: 'disabled' | 'unusable';
+}
+export interface SessionMcpServer {
+    readonly id: McpServerId;
+    readonly name: string;
+    readonly problem?: 'disabled' | 'secret-missing';
 }
 export interface SessionState {
     readonly turn?: {
@@ -753,6 +820,7 @@ export interface SessionState {
     readonly usage?: Usage;
     readonly tasks?: readonly Task[];
     readonly plugins?: readonly SessionPlugin[];
+    readonly mcpServers?: readonly SessionMcpServer[];
     readonly directories?: readonly string[];
 }
 export interface Page {
@@ -812,6 +880,7 @@ export interface Conversation {
     addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>;
     earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>;
     search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>;
+    image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock>;
     followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
@@ -821,6 +890,7 @@ export interface Failure {
     readonly code: FailureCode;
     readonly message: string;
     readonly retryable: boolean;
+    readonly reason?: string;
 }
 "
 `;

@@ -1,7 +1,7 @@
 /** Claude Code's requests, where its own tool input says more than the daemon's detail, and its answers. */
 import type { Question } from '@openatelier/agent-contracts/public'
 import type { LastingApproval, PermissionRequest, QuestionAnswer, SearchScope } from '@openatelier/agent-directory-paseo'
-import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory-paseo/parsing'
+import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Fields of the tool input that widen what a call does beyond what Paseo's tool detail shows: 0.22.2 keeps none of
  * them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only the
@@ -133,12 +133,12 @@ export function lastingIn(request: PermissionRequest): LastingApproval[] {
 }
 
 /** @param request Daemon request.
- * @returns For a plan, the modes it can be carried out in: with edits allowed, or asking each time. For an edit, the mode
+ * @returns For a plan, the modes it can be carried out in: asking each time, or with edits allowed. For an edit, the mode
  * that allows the next ones, when Claude Code suggests it.
  */
 export function modesAfter(request: PermissionRequest): string[] {
   if (request.kind === 'plan') {
-    return ['acceptEdits', 'default']
+    return ['default', 'acceptEdits']
   }
   const suggestsEdits = listOf(request.suggestions).map(fieldsOf).some(({ type, mode }) => type === 'setMode' && mode === 'acceptEdits')
   return suggestsEdits ? ['acceptEdits'] : []

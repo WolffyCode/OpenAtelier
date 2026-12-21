@@ -3,19 +3,21 @@ import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor, DirectoryQuery,
-  DirectoryTrust, IndexFrame, IndexQuery, PromptBlock, RequestId, RewindInput, SendInput, SessionEntry, SessionRef, Capability, OperationId,
-  Reconciled, TaskId, TrustQuery,
+  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, RewindInput, SendInput,
+  SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId, TrustQuery,
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel,
 } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
 import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
+import type { Extensions } from './extensions.ts'
 import { callProvider, failure, providerFailure, type Report } from './failures.ts'
+import { readImage, ShownImages } from './images.ts'
 import { Operations } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
-import { isTrusted } from './trust.ts'
+import { holdsHome, isTrusted } from './trust.ts'
 
 function validText(value: string): boolean { return !!value.trim() && !value.includes('\0') }
 function valid(value: string): boolean { return validText(value) && value.trim() === value }
@@ -123,10 +125,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private readonly offline = new Set<Registration>()
   private readonly sessions: SharedFeed<Registration>
   private readonly lifetime = new AbortController()
+  private readonly images = new ShownImages()
   readonly operations: Operations
 
   constructor(private readonly store: IndexStore, private readonly roster: Roster, private readonly timeoutMs: number,
-    private readonly report: Report) {
+    private readonly report: Report, readonly extensions: Extensions) {
     const unavailable = (registration: Registration, error?: unknown): void => {
       if (error) providerFailure(error, registration.provider.key, 'sessions', this.report, registration.lifetime.signal)
       if (this.registrations.get(registration.provider.key) === registration) {
@@ -177,6 +180,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const registration = { provider, lifetime: new AbortController() }
     this.registrations.set(provider.key, registration)
     for (const id of provider.agentIds) this.agents.set(id, registration)
+    const endService = this.extensions.serve(provider.agentIds, provider.pluginParts ?? [])
     for (const view of this.catalogs.values()) view.feed.attach(registration)
     this.sessions.attach(registration)
     this.sessions.changes.publish()
@@ -186,6 +190,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       this.loaded.delete(registration)
       this.offline.delete(registration)
       for (const id of provider.agentIds) this.agents.delete(id)
+      endService()
       registration.lifetime.abort()
       for (const view of this.catalogs.values()) view.feed.detach(registration)
       this.sessions.detach(registration)
@@ -279,7 +284,8 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const { cwd } = query
     if (cwd === undefined) throw failure('invalid')
     const directory = await this.trusted({ ...query, cwd }, signal)
-    return this.ask(query, 'commands', signal, (provider, scope) => provider.commands?.({ ...query, cwd: directory }, scope))
+    const { pluginIds } = await this.extensions.choose(query, () => false)
+    return this.ask(query, 'commands', signal, (provider, scope) => provider.commands?.({ ...query, cwd: directory, pluginIds }, scope))
   }
 
   /** The only way to a directory an agent is started in. The agent gets the very directory the trust was checked for,
@@ -408,17 +414,26 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (agent.login === 'required' && usesOwnAccount(agent, input)) throw failure('login-required')
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
-      // Resolved by the directory once it manages plugins, servers and earlier conversations.
-      if (input.pluginIds?.length || input.mcpServerIds?.length || input.origin) throw failure('unsupported')
+      // Resolved by the directory once it carries over earlier conversations.
+      if (input.origin) throw failure('unsupported')
       const cwd = await this.trusted({ ...query, agentId: input.agentId }, registration.lifetime.signal)
-      return { provider: registration.provider, signal: registration.lifetime.signal, cwd }
+      const directories = await Promise.all((input.directories ?? []).map(async (path) => {
+        const directory = await this.trusted({ ...query, cwd: path, agentId: input.agentId }, registration.lifetime.signal)
+        if (holdsHome(directory)) throw failure('invalid')
+        return directory
+      }))
+      const carried = await this.extensions.choose(input, type => agent.inputs.mcp[type] === true)
+      return { provider: registration.provider, signal: registration.lifetime.signal, cwd, directories, resources: { carried } }
     }))
   }
 
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {
     this.checkQuery(ref)
     if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
-    return this.operations.admit(signal, () => this.operations.send(ref, input, () => this.channel(ref, 'send')))
+    return this.operations.admit(signal, async () => {
+      const prompt = await this.images.resolve(ref.id, input.prompt, this.lifetime.signal)
+      return this.operations.send(ref, input, prompt, () => this.channel(ref, 'send'))
+    })
   }
 
   async *follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
@@ -427,12 +442,22 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       const rows = frame.kind === 'baseline' ? frame.page.rows : []
       if (frame.kind === 'upsert') await this.confirm(ref, frame.row)
       for (const row of rows) await this.confirm(ref, row)
+      this.images.frame(ref.id, frame)
       yield frame
     }
   }
 
-  followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
-    return this.read(ref, 'follow-task', signal, (channel, native, scope) => channel.followTask?.(native, taskId, from, scope))
+  async *followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
+    for await (const frame of this.read(ref, 'follow-task', signal, (channel, native, scope) => channel.followTask?.(native, taskId, from, scope))) {
+      this.images.frame(ref.id, frame)
+      yield frame
+    }
+  }
+
+  async earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
+    const page = await this.act(ref, 'earlier', signal, (channel, native, scope) => channel.earlier?.(native, before, scope))
+    this.images.rows(ref.id, page.rows)
+    return page
   }
 
   /** A stream about one Session, ended by the reader or by the provider's registration.
@@ -512,6 +537,18 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     if (input.scope === 'both') this.channel(ref, 'rewind-files')
     const action = input.scope === 'files' ? 'rewind-files' : 'rewind-conversation'
     await this.act(ref, action, signal, (channel, native, scope) => channel.rewind?.(native, input, scope))
+  }
+
+  /** Reading needs no provider, so the images of a Session whose agent is away still show.
+   * @param ref Session the image belongs to.
+   * @param uri Its `file:` address.
+   * @param signal Caller cancellation.
+   * @returns Its content.
+   */
+  async image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock> {
+    this.checkQuery(ref)
+    if (!this.images.has(ref.id, uri)) throw failure('not-found')
+    return readImage(uri, AbortSignal.any([signal, this.lifetime.signal]))
   }
 
   /** A read of one agent's own lists. A provider without the method has nothing to offer.

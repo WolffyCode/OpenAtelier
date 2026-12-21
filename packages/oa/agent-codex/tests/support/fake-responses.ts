@@ -1,0 +1,192 @@
+/**
+ * A scripted OpenAI Responses endpoint on 127.0.0.1 for the real `codex` command. The newest user message picks the
+ * script: `SAY <word>` thinks, then streams the word; `RUN <command>` asks to run the command outside the sandbox, and
+ * `EXEC <command>` runs it in the sandbox, `BG <command>` leaves it running in a terminal outside the sandbox;
+ * `PATCH <file> <file>` changes one existing file and adds another;
+ * `SEARCH <query>` searches the web; `ASK` asks one question; `COUNT [lines]` streams slowly, 400 lines unless told;
+ * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`. After a tool call it reports what the
+ * tool gave back. It costs nothing and reaches nothing outside this machine.
+ */
+import { once } from 'node:events'
+import { createServer, type ServerResponse } from 'node:http'
+
+/** What a request carried, as far as the run checks it. */
+export interface SeenRequest {
+  readonly model: string
+  /** The key it was sent with, when it is one of the endpoint's. */
+  readonly key: string | undefined
+  /** The reasoning effort asked for, if any. */
+  readonly effort: string | undefined
+  /** Images in the newest user message. */
+  readonly images: number
+  readonly prompt: string
+}
+
+type Item = Readonly<Record<string, unknown>>
+
+const countDelayMs = 150
+const countLines = 400
+
+/** @param item An input item.
+ * @returns Its text, from every text part it has.
+ */
+function textOf(item: Item): string {
+  const content = Array.isArray(item.content) ? item.content as Item[] : []
+  return content.map(part => (typeof part.text === 'string' ? part.text : '')).join('')
+}
+
+/** One scripted answer, as Responses events. */
+class Reply {
+  private readonly events: Item[] = []
+  private serial = 0
+
+  /** @param id The response id. */
+  constructor(private readonly id: string) {
+    this.events.push({ type: 'response.created', response: { id } })
+  }
+
+  thought(text: string): this {
+    const id = `rs_${this.id}_${this.serial++}`
+    this.events.push(
+      { type: 'response.output_item.added', output_index: 0, item: { type: 'reasoning', id, summary: [] } },
+      { type: 'response.reasoning_summary_part.added', item_id: id, output_index: 0, summary_index: 0, part: { type: 'summary_text', text: '' } },
+      { type: 'response.reasoning_summary_text.delta', item_id: id, output_index: 0, summary_index: 0, delta: text },
+      { type: 'response.output_item.done', output_index: 0, item: { type: 'reasoning', id, summary: [{ type: 'summary_text', text }] } },
+    )
+    return this
+  }
+
+  say(...parts: string[]): this {
+    const id = `msg_${this.id}_${this.serial++}`
+    this.events.push({ type: 'response.output_item.added', output_index: 1, item: { type: 'message', id, role: 'assistant', content: [] } })
+    for (const delta of parts) this.events.push({ type: 'response.output_text.delta', item_id: id, output_index: 1, content_index: 0, delta })
+    const text = parts.join('')
+    this.events.push({ type: 'response.output_item.done', output_index: 1, item: { type: 'message', id, role: 'assistant', content: [{ type: 'output_text', text }] } })
+    return this
+  }
+
+  item(item: Item): this {
+    this.events.push({ type: 'response.output_item.done', output_index: 0, item })
+    return this
+  }
+
+  /** @param response Where the events go. */
+  async send(response: ServerResponse, delayMs = 0): Promise<void> {
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    const completed = { type: 'response.completed', response: { id: this.id, usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } } }
+    for (const event of [...this.events, completed]) {
+      if (response.destroyed) return
+      response.write(`event: ${String(event.type)}\ndata: ${JSON.stringify(event)}\n\n`)
+      if (delayMs > 0) await new Promise(resolve => setTimeout(resolve, delayMs))
+    }
+    response.end()
+  }
+}
+
+/** @param patch Text after `PATCH`: the existing file, then the new one.
+ * @returns An apply_patch call that changes the first and adds the second.
+ */
+function patchOf(patch: string): string {
+  const [changed = '', added = ''] = patch.trim().split(/\s+/)
+  return [
+    '*** Begin Patch', `*** Update File: ${changed}`, '@@', '-before', '+after', `*** Add File: ${added}`, '+new file', '*** End Patch', '',
+  ].join('\n')
+}
+
+/** @param input The request's input items.
+ * @param id The response id.
+ * @returns The scripted answer to the newest user message, or to the tool output after it.
+ */
+function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: number } {
+  const reply = new Reply(id)
+  const users = input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
+  const prompt = users.at(-1) ?? ''
+  const last = input.at(-1)
+  const isToolOutput = last?.type === 'function_call_output' || last?.type === 'custom_tool_call_output'
+  if (isToolOutput) {
+    return { reply: reply.say(`tool said: ${String(last.output)}`), delayMs: 0 }
+  }
+  const [command = '', ...rest] = prompt.trim().split(' ')
+  const argument = rest.join(' ')
+  switch (command) {
+    case 'SAY': {
+      // Codex appends a tag for each image to the text, after the word.
+      const [word = ''] = argument.split(/[\s<]/u)
+      return { reply: reply.thought('Thinking about the word').say(word.slice(0, 2), word.slice(2)), delayMs: 0 }
+    }
+    case 'RUN':
+      return { reply: reply.item({
+        type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'exec_command',
+        arguments: JSON.stringify({ cmd: argument, sandbox_permissions: 'require_escalated', justification: 'Run it outside the sandbox?' }),
+      }), delayMs: 0 }
+    case 'EXEC':
+      return { reply: reply.item({ type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'exec_command', arguments: JSON.stringify({ cmd: argument }) }), delayMs: 0 }
+    case 'BG':
+      return { reply: reply.item({
+        type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'exec_command',
+        arguments: JSON.stringify({
+          cmd: argument, tty: true, yield_time_ms: 500, sandbox_permissions: 'require_escalated', justification: 'Keep it running?',
+        }),
+      }), delayMs: 0 }
+    case 'PATCH':
+      return { reply: reply.item({ type: 'custom_tool_call', id: `ct_${id}`, call_id: `call_${id}`, name: 'apply_patch', input: patchOf(argument) }), delayMs: 0 }
+    case 'SEARCH':
+      return { reply: reply.item({ type: 'web_search_call', id: `ws_${id}`, status: 'completed', action: { type: 'search', query: argument } }).say('searched'), delayMs: 0 }
+    case 'ASK':
+      return { reply: reply.item({
+        type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'request_user_input',
+        arguments: JSON.stringify({ questions: [{ id: 'colour', header: 'Colour', question: 'Pick a colour', options: [{ label: 'Red', description: 'warm' }, { label: 'Blue', description: 'cool' }] }] }),
+      }), delayMs: 0 }
+    case 'COUNT': {
+      const lines = Number(argument) || countLines
+      return { reply: reply.say(...Array.from({ length: lines }, (_, index) => `${index + 1}\n`)), delayMs: countDelayMs }
+    }
+    case 'PLAN':
+      return { reply: reply.say('<proposed_plan>\n1. Write the file\n</proposed_plan>'), delayMs: 0 }
+    case 'RECALL': {
+      const first = users.find(text => text.startsWith('SAY ')) ?? 'SAY nothing'
+      return { reply: reply.say(first.slice('SAY '.length)), delayMs: 0 }
+    }
+    default:
+      return { reply: reply.say('ok'), delayMs: 0 }
+  }
+}
+
+/** @param keys The keys the endpoint takes as a bearer token.
+ * @returns The endpoint's port, what it was asked, and how to close it.
+ */
+export async function fakeResponses(keys: readonly string[]) {
+  const seen: SeenRequest[] = []
+  let serial = 0
+  const server = createServer((request, response) => {
+    let body = ''
+    request.on('data', (chunk: Buffer) => { body += chunk.toString() }).on('end', () => {
+      if (!request.url?.endsWith('/responses')) {
+        response.writeHead(200, { 'content-type': 'application/json' })
+        response.end('{"data":[],"models":[]}')
+        return
+      }
+      const data = JSON.parse(body) as { model: string; input: Item[]; reasoning?: { effort?: string } }
+      const users = data.input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
+      const key = keys.find(candidate => request.headers.authorization === `Bearer ${candidate}`)
+      const newest = data.input.findLast(item => item.type === 'message' && item.role === 'user')
+      const parts = Array.isArray(newest?.content) ? newest.content as Item[] : []
+      const images = parts.filter(part => part.type === 'input_image').length
+      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '' })
+      const { reply, delayMs } = replyTo(data.input, String(++serial))
+      void reply.send(response, delayMs)
+    })
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  const port = typeof address === 'object' && address !== null ? address.port : 0
+  return {
+    port, seen,
+    close: async () => {
+      server.closeAllConnections()
+      server.close()
+      await once(server, 'close')
+    },
+  }
+}

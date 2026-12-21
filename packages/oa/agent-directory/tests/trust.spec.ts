@@ -1,5 +1,6 @@
 /** No agent that runs what a directory brings starts there before the user trusts it. */
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -12,6 +13,7 @@ import { IndexStore } from '../src/index-store.ts'
 import { Catalog } from '../src/remote.ts'
 import { isTrusted } from '../src/trust.ts'
 import { hostId, provider, roster } from './provider.ts'
+import { memoryExtensions } from './support/extensions.ts'
 
 const live = new AbortController().signal
 const runs: DirectoryReport['runs'] = [{ kind: 'hook', name: 'SessionStart', command: './setup.sh' }]
@@ -25,7 +27,7 @@ let fake: ReturnType<typeof provider>
 let own: string[]
 
 async function start() {
-  host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn())
+  host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn(), memoryExtensions().extensions)
   ctx = new Context()
   catalog = new Catalog(ctx, host)
   host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve({ trusted: own, runs, plugins, widens: [], unreadable: [] }) })
@@ -77,6 +79,22 @@ it('remembers the decision across a restart, for the directories below and not f
   expect(trusted).toEqual([true, true, false, false, false])
 })
 
+it('asks the same trust for further directories, and never gives away the home directory', async () => {
+  const cwd = directory('repo')
+  const more = directory('more')
+  symlinkSync(more, join(cwd, 'link'))
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  const withMore = (path: string, name: string) => (
+    host.create({ ...fake.input, cwd, directories: [path], operationId: brandString<OperationId>(name) }, live)
+  )
+  await expect(withMore(join(cwd, 'link'), 'untrusted')).rejects.toMatchObject({ code: 'oa/untrusted' })
+  await catalog.trustDirectory({ hostId, cwd: more }, live)
+  await withMore(join(cwd, 'link'), 'trusted')
+  expect(fake.adapter.create.mock.lastCall?.[0].input.directories).toEqual([more])
+  own = ['/', homedir()]
+  for (const path of ['/', homedir(), 'relative']) await expect(withMore(path, `refused ${path}`)).rejects.toMatchObject({ code: 'oa/invalid' })
+})
+
 it('takes over what the user trusted in the agent itself', async () => {
   const cwd = directory('repo')
   own = [cwd]
@@ -123,5 +141,5 @@ it('lists commands only in a trusted directory, and gives the provider its real 
   await expect(host.commands(asked(link), live)).rejects.toMatchObject({ code: 'oa/untrusted' })
   await catalog.trustDirectory({ hostId, cwd }, live)
   await expect(host.commands(asked(link), live)).resolves.toEqual([])
-  expect(commands).toHaveBeenCalledExactlyOnceWith(asked(cwd), expect.anything())
+  expect(commands).toHaveBeenCalledExactlyOnceWith({ ...asked(cwd), pluginIds: [] }, expect.anything())
 })

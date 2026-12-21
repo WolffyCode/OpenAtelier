@@ -1,8 +1,9 @@
 /** What the daemon does not know about one command-line agent. Everything else here works for all of them alike. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
+import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Question, SupplierId,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Question, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
@@ -35,6 +36,11 @@ export interface PaseoSupplier {
   readonly defaultModelId?: string
   /** @returns What the agent's process needs to use it, read anew each time, or undefined while no key is stored. */
   environment(): Promise<Readonly<Record<string, string>> | undefined>
+  /**
+   * @returns Why the key must not be handed over for a Session in a directory, in words for the user, such as settings
+   * there that would pass it on. Undefined when nothing speaks against it.
+   */
+  refusalIn?(directory: string): Promise<string | undefined>
 }
 
 /** One agent that runs in the private daemon. */
@@ -55,6 +61,24 @@ export interface PaseoAgent {
   readonly commands: readonly AppCommand[]
   /** Names of reported commands that are of no use here. */
   readonly hiddenCommands: readonly string[]
+  /** Set when a Session's history stays with the connection it was created on, so it cannot move to another one. */
+  readonly keepsSupplier?: true
+  /** The parts of an agent plugin it takes. With `converted` MCP servers they are given to it apart from the plugin. */
+  readonly pluginParts: readonly PartSupport[]
+  /** How MCP servers it is given may be reached. */
+  readonly mcpTransports: AgentInputs['mcp']
+  /** Set when it can work in further directories, through `launchArguments`. */
+  readonly takesDirectories?: true
+  /** @returns Arguments added to its command at each start in a directory the user trusts. */
+  launchArguments?(brought: {
+    readonly cwd: string
+    /** Directories to load plugins from. */
+    readonly plugins: readonly string[]
+    /** Further directories to work in. */
+    readonly directories: readonly string[]
+  }): readonly string[]
+  /** @returns What a command or skill of a plugin is called after `/`, for an agent that loads plugins. */
+  pluginCommandName?(plugin: string, name: string): string
   /** Connections besides the agent's own account. */
   readonly suppliers: readonly PaseoSupplier[]
   /**
@@ -62,6 +86,8 @@ export interface PaseoAgent {
    * request says is `commandDirectoryIn`.
    */
   readonly namesCommandDirectory: boolean
+  /** Whether the agent opens the files named after an `@` only in the last block of a message, and only if that is text. */
+  readonly opensMentionsInLastTextOnly: boolean
   /** @returns The call a request is about, as the history names it, or undefined when the daemon does not say. */
   callIn(request: PermissionRequest): string | undefined
   /** @returns Where the command of a request will run, only as the agent itself says it. */
@@ -78,7 +104,10 @@ export interface PaseoAgent {
   questionsIn(request: PermissionRequest): Question[] | undefined
   /** @returns The lasting approvals the agent itself would offer for a call. */
   lastingIn(request: PermissionRequest): readonly LastingApproval[]
-  /** @returns The modes a Session can go on in once the request is approved, the most cautious last. A plan needs one. */
+  /**
+   * @returns The modes a Session can go on in once the request is approved, the most cautious first. A plan needs one, and
+   * one that acts without asking is not offered for it.
+   */
   modesAfter(request: PermissionRequest): readonly string[]
   /** @returns The changed tool input through which the agent reads the answers. */
   answerInput(answers: readonly QuestionAnswer[]): Record<string, unknown>

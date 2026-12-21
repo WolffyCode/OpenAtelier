@@ -12,7 +12,8 @@ import { Guard } from '../src/leases.ts'
 import { PaseoAccount } from '../src/account.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions, nativeSession } from '../src/sessions.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, next, providerSnapshot, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
+import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, next, noLaunches, providerSnapshot, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const cwd = '/work/project'
@@ -22,7 +23,7 @@ const operationId = brandString<OperationId>('operation-1')
 const messageId = brandString<MessageId>('message-1')
 
 function reservation(patch: Partial<CreateInput> = {}): Reservation {
-  return { proposedId, resources: { plugins: [], mcpServers: [], instructions: '' }, input: { operationId, hostId, agentId: scripted.id, cwd, ...patch } }
+  return { proposedId, resources: carriesNothing, input: { operationId, hostId, agentId: scripted.id, cwd, ...patch } }
 }
 
 function ref(id: string, owner: InstanceId = instance): NativeRef {
@@ -38,8 +39,8 @@ function setup() {
   const doubles = fakeRuntime(paseo.client)
   const report = vi.fn()
   const account = new PaseoAccount(doubles.runtime, scripted, report)
-  const options = new PaseoOptions(doubles.runtime, instance, scripted)
-  const sessions = new PaseoSessions(doubles.runtime, instance, scripted, account, options)
+  const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
+  const sessions = new PaseoSessions(doubles.runtime, instance, scripted, account, options, noLaunches)
   return { ...paseo, ...doubles, report, account, sessions }
 }
 
@@ -54,16 +55,17 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   assert.deepEqual(nativeSession(scripted, agent, instance, true), {
     native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
-    status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready', actions: ['follow', 'earlier', 'search', 'rename', 'unarchive', 'mark-read'],
+    status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready',
+    actions: ['follow', 'earlier', 'search', 'follow-task', 'rename', 'unarchive', 'mark-read'],
   })
   const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
 })
 
-const reads = ['follow', 'earlier', 'search']
+const reads = ['follow', 'earlier', 'search', 'follow-task']
 const writes = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
 const intoTurn = ['steer', 'interrupt']
-const manages = ['rename', 'archive']
+const manages = ['stop-task', 'archive-task', 'rename', 'archive']
 
 const states = [
   [{ status: 'initializing' }, 'running', 'ready', [...reads, ...writes, ...intoTurn, ...manages]],
@@ -72,7 +74,7 @@ const states = [
   [{ pendingPermissions: [{ id: 'p', provider: scripted.provider, name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', [...reads, ...writes, ...intoTurn, ...manages]],
   [{ status: 'closed', persistence: { provider: scripted.provider, sessionId: 's' } }, 'closed', 'requires-resume', [...reads, ...writes, ...manages]],
   [{ status: 'closed' }, 'closed', 'history-only', [...reads, ...manages]],
-  [{ providerUnavailable: true }, 'idle', 'ready', [...reads, ...manages]],
+  [{ providerUnavailable: true }, 'idle', 'ready', [...reads, 'rename', 'archive']],
 ] as const
 for (const [patch, status, recovery, actions] of states) {
   test(`${JSON.stringify(patch)} maps to ${status}, ${recovery}`, () => {
@@ -191,7 +193,7 @@ test('creation opens the directory and creates an empty agent that claims the re
   assert.deepEqual(calls.openProject.mock.calls, [[cwd]])
   assert.deepEqual(calls.createAgent.mock.calls, [[{
     provider: scripted.provider, cwd, workspaceId: 'workspace-1', model: 'opus', modeId: 'default',
-    idempotencyKey: 'oa-create:oa-1', metadata: { 'oa.sessionId': 'oa-1' },
+    idempotencyKey: 'oa-create:oa-1', metadata: { 'oa.sessionId': 'oa-1', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] } },
   }]])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
   assert.equal(leases[0]!.released, 1)
@@ -899,7 +901,9 @@ test('a message of unknown outcome is found in the history, stays unknown while 
   await assert.rejects(sessions.send(ref('agent-1'), prompt('hi'), messageId, signal), failsWith('unknown-result'))
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'unknown')
   const account = new PaseoAccount(runtime, scripted, () => {})
-  const restarted = new PaseoSessions(runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted))
+  const restarted = new PaseoSessions(
+    runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted, noLaunches), noLaunches,
+  )
   assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
   state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId } }])
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')

@@ -23,6 +23,7 @@ import type {
 import type { ComposerKeyboard } from '../contract/draft-editor.ts'
 import type { ComposerBlocks } from '../contract/composer-blocks.ts'
 import type { ComposerSenders } from '../contract/composer-senders.ts'
+import type { ComposerAttachment } from '../contract/slots.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
 import type { PopupDismissFace } from './facade.ts'
 import { SessionInputShell } from './facade.ts'
@@ -52,6 +53,7 @@ interface ConversationAttachmentFace {
     signal?: AbortSignal,
     accept?: () => void,
   ): Promise<SubmitOutcome>
+  resolveDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): readonly ComposerAttachment[]
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
   releaseDraftAttachment(id: DraftAttachmentId): void
 }
@@ -379,9 +381,10 @@ export class InputHub implements SessionInputResolver {
     if (text === '' && attachmentIds.length === 0) {
       return session.prompt([], mode, signal).then(result => result.ok ? { kind: 'success' } : { kind: 'error' })
     }
-    const sender = this.conversation().senders.of(session.sessionId)
-    if (sender !== undefined) return sender({ text, attachmentIds, mode, signal })
-    return this.conversation().sendSession(session, text, attachmentIds, mode, signal, accept)
+    const conversation = this.conversation()
+    const sender = conversation.senders.of(session.sessionId)
+    if (sender !== undefined) return sender({ text, attachments: conversation.resolveDraftAttachments(attachmentIds), mode, signal })
+    return conversation.sendSession(session, text, attachmentIds, mode, signal, accept)
   }
 
   /**

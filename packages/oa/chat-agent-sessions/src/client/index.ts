@@ -4,23 +4,31 @@ import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
-import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
+import type {} from '@openatelier/settings/client'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
-import { problemOf, supplierProblemOf } from './errors.ts'
+import { explained, problemOf, supplierProblemOf } from './errors.ts'
+import { ExtensionsSection, type ExtensionsInjected } from './extensions/ExtensionsSection.tsx'
+import { extensionDictionaries, EXTENSIONS_NS } from './extensions/locales.ts'
+import { Extensions } from './extensions/store.ts'
 import { dictionaries, NS } from './locales.ts'
 import { NoticeRow } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
-import type { AgentSessionsService } from './service.ts'
+import type { AgentSessionsService, ShowTask } from './service.ts'
+import { TaskBar, TaskDock, type TaskActions, type TaskBarInjected, type TaskDockInjected } from './tasks/TaskDock.tsx'
+import { isTaskSession } from './tasks/tasks.ts'
 import { AgentSessions } from './source.ts'
 
 export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.ts'
@@ -28,8 +36,14 @@ export type { AgentChoice, AgentSessionsService, ShowStarted } from './service.t
 /** Services of the conversation interface and the Host the directory belongs to. */
 export const inject = [
   'remote', 'sessions', 'sessionSources', 'conversation', 'uiConversation', 'slots', 'approvalRequests', 'questionRequests',
-  'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiSession.sessionStatus',
+  'locale', 'hosts', 'remoteAccess', 'uiSession', 'uiWorkspace', 'uiSession.sessionStatus',
 ]
+
+/** Above an approval, below the card's own takeover of a tab that is read-only as a whole. */
+const TASK_BAR_PRIORITY = 5
+
+/** Id of the settings page. */
+const EXTENSIONS_SECTION = 'agent-extensions'
 
 /**
  * Mount the directory's Remote services and offer its Sessions to the conversation interface.
@@ -39,9 +53,10 @@ export const inject = [
 export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(remote)
   ctx.effect(() => ctx.locale.register(NS, dictionaries), 'agent-sessions: dictionaries')
+  ctx.effect(() => ctx.locale.register(EXTENSIONS_NS, extensionDictionaries), 'agent-sessions: extension dictionaries')
   ctx.uiConversation.events.register(noticeDefinition)
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({ name: 'conversation.chat.node', key: 'agent-notice', locale: NS }, NoticeRow))
-  ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation'], (scope) => {
+  ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation', 'remote.oaAgentExtensions'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
     let listed: readonly SessionEntry[] = []
@@ -54,7 +69,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes }
     }
     const requests = new AgentRequests(scope, translate, askerOf)
-    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate)
+    const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, id => agentOf(id)?.inputs)
     const drafts = new AgentDrafts(scope, hostId, sessions, translate, nameOf)
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
     const update = (): void => {
@@ -77,6 +92,30 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         putBack: () => { sessions.deliveries.putBack(sessionId) },
       }),
     }, AgentDock))
+    let showTask: ShowTask | undefined
+    const taskActions: TaskActions = {
+      view: async (session, task) => { await showTask?.(sessions.openTask(session, task)) },
+      stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, id) => sessions.tasks.putAway(session, id),
+    }
+    scope.slots.inject('conversation.input.dock', () => scope.slots.register({
+      name: 'conversation.input.dock', id: 'agent-tasks', order: 4, locale: NS,
+      inject: (sessionId: SessionId): TaskDockInjected => ({
+        hooks: { states: sessions.states.current, unfolded: sessions.tasks.unfolded }, sessionId, actions: taskActions,
+        fold: (session, isUnfolded) => { sessions.tasks.fold(session, isUnfolded) },
+      }),
+    }, TaskDock))
+    scope.slots.inject('conversation.composer', () => scope.slots.register({
+      name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: NS,
+      select: ({ sessionId }: ComposerChainProps) => sessionId !== undefined && isTaskSession(sessionId) ? {} : null,
+      inject: (): TaskBarInjected => ({
+        hooks: { opened: sessions.tasks.opened, states: sessions.states.current }, stop: taskActions.stop,
+      }),
+    }, TaskBar))
+    scope.effect(() => sessions.commands.register('tasks', (session) => {
+      const tasks = sessions.states.current.getSnapshot().get(session)?.tasks ?? []
+      if (tasks.length === 0) throw /* plain-error: Shown to the user as it is. */ new Error(translate('tasks.none'))
+      sessions.tasks.fold(session, true)
+    }), 'agent-sessions: tasks command')
     scope.effect(() => scope.sessionSources.register(sessions), 'agent-sessions: Session source')
     scope.effect(() => scope.uiSession.sessionStatus.addReading(sessions.reading), 'agent-sessions: unread replies')
     scope.remoteAccess.grant('session', sessions.grants)
@@ -96,12 +135,46 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         update()
       },
     }), 'agent-sessions: index')
+    const extensions = new Extensions(scope, hostId, translate)
+    scope.effect(() => extensions.follow(), 'agent-sessions: extensions')
+    // The Host opens its own dialog, which a page elsewhere may not ask for.
+    const canPick = createSnapshotStore(false)
+    scope.remoteAccess.whenAccess('directoryPicker/pick', () => {
+      canPick.set(true)
+      return () => { canPick.set(false) }
+    })
+    scope.slots.inject('settings.section', () => scope.slots.register({
+      name: 'settings.section', id: EXTENSIONS_SECTION, order: 22, label: () => scope.locale.bind(EXTENSIONS_NS)('nav'), locale: EXTENSIONS_NS,
+      inject: (): ExtensionsInjected => ({
+        hooks: { extensions: extensions.state, agents, canPick }, actions: extensions,
+        pickDirectory: () => scope.uiWorkspace.pickDirectory(),
+      }),
+    }, ExtensionsSection))
+    scope.inject(['settingsPanel'], (settings) => {
+      const open = (): void => { settings.settingsPanel.open(EXTENSIONS_SECTION) }
+      for (const action of ['plugins', 'memory'] as const) {
+        settings.effect(() => sessions.commands.register(action, open), `agent-sessions: ${action} command`)
+      }
+    })
+    const limits = async (session: SessionId): Promise<readonly AccountLimit[]> => {
+      const entry = sessions.entries.getSnapshot().get(session)
+      if (entry === undefined || agentOf(entry.agentId)?.capabilities.includes('limits') !== true) return []
+      const { agentId, supplierId, cwd } = entry
+      const query = { hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
+      const result = await scope.remote.oaAgentCatalog.limits(query)
+      if (!result.ok) throw explained(result.error, translate)
+      return result.value
+    }
     scope.provide('agentSessions', {
       agents, problemOf: agent => problemOf(agent, translate),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
-      choose: (draft, choice) => { drafts.choose(draft, choice) },
+      limits, choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
+      showTasks: (show) => {
+        showTask = show
+        return () => { if (showTask === show) showTask = undefined }
+      },
       onCommand: (action, run) => sessions.commands.register(action, run),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {

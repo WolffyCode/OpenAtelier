@@ -11,8 +11,10 @@ import { PaseoOptions } from '../src/options.ts'
 import type { QueuedItem, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { stoppedTurn } from '../src/sessions.ts'
-import { PaseoTimeline, conversationItem as itemOf, TimelineRows } from '../src/timeline.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, next, scripted, scriptedKey } from './fake-paseo.ts'
+import { conversationItem as itemOf, TimelineRows } from '../src/rows.ts'
+import { PaseoTasks } from '../src/tasks.ts'
+import { PaseoTimeline } from '../src/timeline.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, next, noLaunches, scripted, scriptedKey } from './fake-paseo.ts'
 
 type Item = TimelineEntry['item']
 const conversationItem = (item: Item, id: string) => itemOf(item, id, { namesCommandDirectory: true, notes: new Map() })
@@ -176,11 +178,12 @@ function setup(windowRows = 50, backlogLimit = 100) {
   paseo.state.agents = [agentSnapshot()]
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
   const notes = new CallNotes(scripted)
-  const options = new PaseoOptions(doubles.runtime, instance, scripted)
-  const commands = new PaseoCommands(doubles.runtime, scripted, usable)
+  const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
+  const commands = new PaseoCommands(doubles.runtime, scripted, usable, noLaunches)
+  const tasks = new PaseoTasks(doubles.runtime, instance, scripted, { windowRows, backlogLimit })
   const reported: unknown[] = []
   const report = (error: unknown) => { reported.push(error) }
-  const parts = { limits: { windowRows, backlogLimit }, options, commands, notes, report }
+  const parts = { limits: { windowRows, backlogLimit }, options, commands, notes, launches: noLaunches, tasks, report }
   const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, parts)
   // Most tests watch the history alone. The one about commands opens a Session whose agent runs.
   paseo.state.agents[0]!.status = 'closed'
@@ -264,16 +267,22 @@ test('open requests come with the window, follow requests and resolutions, and e
   const baseline = await next(frames)
   assert.deepEqual(baseline.kind === 'baseline' && baseline.page.pending.map(request => request.requestId), ['p1'])
   const event = (body: object) => ({ type: 'agent_stream' as const, payload: { agentId: 'agent-1', timestamp: recorded, event: { provider: scripted.provider, ...body } } }) as never
-  stream(event({ type: 'permission_requested', request: { id: 'p2', provider: scripted.provider, name: 'Bash', kind: 'tool' } }))
+  const second = { id: 'p2', provider: scripted.provider, name: 'Bash', kind: 'tool' as const }
+  state.agents[0]!.pendingPermissions = [asked, second]
+  stream(event({ type: 'permission_requested', request: second }))
   const requests = (frame: ConversationFrame) => (frame.kind === 'pending' ? frame.requests.map(request => request.requestId) : undefined)
   assert.deepEqual(requests(await next(frames)), ['p1', 'p2'])
   stream(event({ type: 'permission_resolved', requestId: 'unknown', resolution: { behavior: 'deny' } }))
+  state.agents[0]!.pendingPermissions = [second]
   stream(event({ type: 'permission_resolved', requestId: 'p1', resolution: { behavior: 'deny' } }))
   assert.deepEqual(requests(await nextShown(frames)), ['p2'])
+  state.agents[0]!.pendingPermissions = []
   stream(event({ type: 'turn_canceled', reason: 'stopped' }))
-  assert.equal((await next(frames)).kind, 'upsert')
-  assert.deepEqual(requests(await next(frames)), [])
-  assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: null })
+  // The requests are read again from the agent, which may happen before or after the turn's own frames.
+  const ending = [await next(frames), await next(frames), await next(frames)]
+  assert.deepEqual(ending.map(frame => frame.kind).sort(), ['pending', 'state', 'upsert'])
+  assert.deepEqual(ending.map(requests).filter(found => found !== undefined), [[]])
+  assert.deepEqual(ending.find(frame => frame.kind === 'state')?.state, { turn: null })
   stream(timelineEvent(3, reply('lo', 'a1')))
   assert.equal((await next(frames)).kind, 'upsert')
   await frames.return?.(undefined)
@@ -453,6 +462,26 @@ test('a stopped turn ends with a row before the turn is over, and later readers 
   later.abort()
 })
 
+test('a request made as its turn ends stays open until the daemon no longer has it', async () => {
+  const { timeline, stream, state } = setup()
+  const plan = { id: 'p1', provider: scripted.provider, name: 'Plan', kind: 'plan' as const, input: { plan: '1. do it' } }
+  const reader = new AbortController()
+  const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
+  await next(frames)
+  const requests = (frame: ConversationFrame) => (frame.kind === 'pending' ? frame.requests.map(({ requestId }) => requestId) : undefined)
+  state.agents[0]!.pendingPermissions = [plan]
+  stream(turnEvent({ type: 'permission_requested', provider: scripted.provider, request: plan }))
+  assert.deepEqual(requests(await next(frames)), ['p1'])
+  stream(turnEvent({ type: 'turn_completed', provider: scripted.provider }))
+  assert.equal((await next(frames)).kind, 'state')
+  // The next turn's end shows that nothing took it away before.
+  state.agents[0]!.pendingPermissions = []
+  stream(turnEvent({ type: 'turn_completed', provider: scripted.provider }))
+  const after = [requests(await next(frames)), requests(await next(frames))]
+  assert.deepEqual(after.filter(found => found !== undefined), [[]])
+  reader.abort()
+})
+
 test('a call the user refused says so, for the reader watching and for later ones, unlike one that failed or was refused for the user', async () => {
   const { timeline, stream, state, notes } = setup()
   const failed: Item = { ...tool('running', { type: 'shell', command: 'ls' }), status: 'failed', error: { message: 'Permission request denied' } }
@@ -468,6 +497,7 @@ test('a call the user refused says so, for the reader watching and for later one
     await next(frames)
     stream(timelineEvent(3, failed))
     assert.equal((await next(frames)).kind, 'upsert')
+    state.agents[0]!.pendingPermissions = []
     stream(denied)
     if (isUsers) assert.equal(outcomeOf(await next(frames)), 'denied')
     assert.equal((await next(frames)).kind, 'pending')

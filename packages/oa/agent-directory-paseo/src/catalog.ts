@@ -11,6 +11,7 @@ import type { AccountLogin, PaseoAgent } from './agent.ts'
 import { inspectInstallation, type Installation } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
+import { imageLimits } from './message.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
 import { choice, keylessSuppliers, supplierEntries } from './suppliers.ts'
 
@@ -33,7 +34,10 @@ interface View {
   readonly watch: SnapshotWatch
 }
 
-const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt']
+const sendOnly: readonly Capability[] = [
+  'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt',
+  'follow-task', 'stop-task', 'archive-task',
+]
 /** Everything the provider can do for an agent that can be used. */
 export const usable: readonly Capability[] = ['create', ...sendOnly]
 const states: Record<ProviderSnapshot['status'], Availability> = {
@@ -89,6 +93,7 @@ export function agentEntry(
       ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
+    inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: agent.mcpTransports, plugins: agent.pluginParts },
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],
   }

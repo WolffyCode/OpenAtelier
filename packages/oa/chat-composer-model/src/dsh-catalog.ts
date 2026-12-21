@@ -52,9 +52,10 @@ export function embeddedCli({ id, label, icon }: Item, routes: Routes, permissio
   }))
   const connections = suppliersOf(routes)
   const ready = connections.some(provider => provider.models.length > 0)
+  const problem = connections[0]?.problem
   return resolveCli({
     id, label, ...icon === undefined ? {} : { icon }, availability: ready ? 'ready' : 'unavailable', login: 'not-applicable',
-    ...ready ? {} : { detail: connections[0]?.problem ?? '没有可用的模型连接' },
+    ...ready || problem === undefined ? {} : { detail: problem },
     suppliers: connections, models: [], modes, capabilities: ['configure'],
     ...permissions ? { defaultModeId: permissions.defaultPreset } : {},
   })

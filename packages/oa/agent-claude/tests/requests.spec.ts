@@ -3,13 +3,15 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import type { Answer } from '@openatelier/agent-contracts/public'
 import type { PermissionRequest } from '@openatelier/agent-directory-paseo'
-import { nativeResponse, pendingOf } from '../../agent-directory-paseo/src/interactions.ts'
+import { nativeResponse, pendingOf as pendingWith } from '../../agent-directory-paseo/src/interactions.ts'
 import { claudeCode } from '../src/agent.ts'
 import { lastingIn, modesAfter, unshownIn } from '../src/requests.ts'
 
 const claude = claudeCode({ state: '/none/.claude.json', settings: '/none/settings.json', plugins: '/none/plugins' })
 const request = (patch: Partial<PermissionRequest> = {}): PermissionRequest => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
 const question = (questions: unknown) => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
+const modes = [{ id: 'default', label: 'Default' }, { id: 'acceptEdits', label: 'Accept edits' }]
+const pendingOf = (agent: typeof claude, asked: PermissionRequest) => pendingWith(agent, asked, modes)
 const decisions = (asked: PermissionRequest) => {
   const pending = pendingOf(claude, asked)
   return pending.kind === 'permission' ? pending.options.map(option => option.kind) : undefined
@@ -42,7 +44,7 @@ test('a call whose own input does more than its detail shows can only be refused
   ]) {
     assert.equal(typeof unshownIn(wide), 'string', wide.name)
     assert.deepEqual(decisions(wide), ['reject_once'], wide.name)
-    assert.throws(() => nativeResponse(claude, wide, allow), { code: 'invalid' })
+    assert.throws(() => nativeResponse(claude, wide, modes, allow), { code: 'invalid' })
   }
 })
 
@@ -88,7 +90,7 @@ test('questions keep their full text, choices and free-text answer, and answers 
     { questionId: 'Which sizes?', choiceIds: ['1', '0'], text: ' XL ' }, { questionId: 'Which colour?', choiceIds: [], text: 'Green' },
   ] }
   const answers = { 'Which colour?': 'Green', 'Which sizes?': 'M, S, XL' }
-  assert.deepEqual(nativeResponse(claude, question(asked), answer).response, { behavior: 'allow', updatedInput: { answers } })
+  assert.deepEqual(nativeResponse(claude, question(asked), modes, answer).response, { behavior: 'allow', updatedInput: { answers } })
 })
 
 test('questions that cannot be shown faithfully fall back to a request that can only be refused', () => {
@@ -117,7 +119,7 @@ test('the rules Claude Code suggests can be approved from then on, for good only
 })
 
 test('a plan goes on with edits allowed or asking each time, and an edit may let the next ones through', () => {
-  assert.deepEqual(modesAfter(request({ name: 'ExitPlanMode', kind: 'plan' })), ['acceptEdits', 'default'])
+  assert.deepEqual(modesAfter(request({ name: 'ExitPlanMode', kind: 'plan' })), ['default', 'acceptEdits'])
   const edit = request({ name: 'Edit', suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] })
   assert.deepEqual([modesAfter(edit), modesAfter({ ...edit, suggestions: [] })], [['acceptEdits'], []])
 })

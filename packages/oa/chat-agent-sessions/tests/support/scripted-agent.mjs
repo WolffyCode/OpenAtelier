@@ -2,8 +2,11 @@
  * Test-only agent of the directory, loaded as a Host plugin by the window suites. It makes one conversation and
  * answers each message with the script its first word names.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
 
 export const name = 'fixtureScriptedAgent'
 export const inject = ['oaProviderRegistry', 'oaHostSource']
@@ -12,6 +15,20 @@ const key = 'fixture'
 const instance = 'fixture'
 const agentId = 'fixture-agent'
 const native = { provider: key, instance, id: 'one' }
+
+const uploads = mkdtempSync(join(tmpdir(), 'scripted-agent-'))
+let uploaded = 0
+
+/** A message as the history keeps it: its images are files the reader gets a link to. */
+function kept(prompt) {
+  return prompt.map((block) => {
+    if (block.type !== 'image') return block
+    uploaded += 1
+    const name = `image-${String(uploaded)}.png`
+    writeFileSync(join(uploads, name), Buffer.from(block.data, 'base64'))
+    return { type: 'resource_link', uri: pathToFileURL(join(uploads, name)).href, name, mimeType: block.mimeType }
+  })
+}
 
 /** One value pushed to every open reader. */
 class Feed {
@@ -48,7 +65,10 @@ class Conversation {
   unread = false
   queue = []
   strengthId = 'low'
+  /** Subagents and commands beside the turn. */
+  tasks = []
   title = ''
+  used = 24_000
   /** Whether the agent has a second connection. */
   isConnected = false
 
@@ -73,7 +93,7 @@ class Conversation {
   entry() {
     return {
       native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), archived: this.archived, unread: this.unread,
-      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile', 'configure', 'queue',
+      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
         ...this.status === 'idle' ? [] : ['steer'], ...this.unread ? ['mark-read'] : []],
     }
   }
@@ -84,9 +104,11 @@ class Conversation {
     const select = (id, currentValue, values) =>
       ({ id, name: id, description: '', category: id, type: 'select', currentValue, options: values.map(value => ({ value, name: value, description: '' })) })
     return {
-      turn: this.running(), commands, queue: this.queue, usage: { used: 24_000, size: 200_000 },
+      ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
+      ...this.tasks.length === 0 ? {} : { tasks: this.tasks },
+      turn: this.running(), commands, queue: this.queue, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
-        select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
+        select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
         ...strengths.length === 0 ? [] : [select('thought_level', this.strengthId, strengths)],
       ],
@@ -103,6 +125,26 @@ class Conversation {
     return this.state().config
   }
 
+  setTasks(tasks) {
+    this.tasks = tasks
+    this.emit({ kind: 'state', state: { tasks } })
+  }
+
+  /** What a subagent says, as a conversation of its own. */
+  async* followTask(taskId, signal) {
+    const turn = { id: taskId }
+    const row = (id, order, update) => ({ id, turn: taskId, order, startedAt: Date.now(), item: { kind: 'update', update } })
+    const text = value => ({ type: 'text', text: value })
+    const isRunning = () => this.tasks.find(({ id }) => id === taskId)?.status === 'running'
+    yield { cursor: '1', kind: 'baseline', page: { state: { turn: isRunning() ? turn : null }, pending: [], hasEarlier: false, rows: [
+      row('asked', 0, { sessionUpdate: 'user_message_chunk', messageId: 'asked', content: text('Find the notes') }),
+      row('found', 1, { sessionUpdate: 'agent_message_chunk', messageId: 'found', content: text('There are two notes.') }),
+    ] } }
+    while (!signal.aborted && isRunning()) await delay(50)
+    if (!signal.aborted) yield { cursor: '2', kind: 'state', state: { turn: null } }
+    await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
+  }
+
   setQueue(queue) {
     this.queue = queue
     this.emit({ kind: 'state', state: { queue } })
@@ -113,11 +155,13 @@ class Conversation {
     this.stopped = false
     this.emit({ kind: 'state', state: { queueHeld: false } })
     if (!steered) this.turn += 1
+    const typed = prompt.find(block => block.type === 'text') ?? { type: 'text', text: '' }
+    const attachments = prompt.filter(block => block !== typed)
     this.put(`${messageId}-user`, {
-      kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId, content: prompt[0], ...steered ? { steered: true } : {} },
+      kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId, content: typed, attachments, ...steered ? { steered: true } : {} },
     })
-    if (steered) void this.write(`${messageId}-answer`, 'agent_message_chunk', `Taken along: ${prompt[0].text}.`)
-    else void this.run(prompt[0].text)
+    if (steered) void this.write(`${messageId}-answer`, 'agent_message_chunk', `Taken along: ${typed.text}.`)
+    else void this.run(typed.text, attachments)
   }
 
   setStatus(status) {
@@ -173,15 +217,16 @@ class Conversation {
       const detail = { kind: 'exec', command: 'echo canvas > note.txt && cat note.txt', cwd: this.cwd }
       const call = { sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Bash', kind: 'execute', detail }
       this.put(`${id}-tool`, { kind: 'update', update: { ...call, status: 'pending' } })
-      const { optionId } = await this.ask({
+      const { optionId, note } = await this.ask({
         kind: 'permission', requestId: `${id}-request`, toolCallId: call.toolCallId, detail,
         options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }],
       })
       const isAllowed = optionId === 'yes'
+      const refusal = note === undefined ? 'I left the note unwritten.' : `I left the note unwritten: ${note}.`
       this.settle(`${id}-tool`, call, isAllowed
         ? { status: 'completed', output: { text: 'canvas', truncated: false, exitCode: 0, links: [] } }
         : { status: 'failed', outcome: 'denied', error: 'The user refused' })
-      await this.write(`${id}-after`, 'agent_message_chunk', isAllowed ? 'The note is written: **canvas**.' : 'I left the note unwritten.')
+      await this.write(`${id}-after`, 'agent_message_chunk', isAllowed ? 'The note is written: **canvas**.' : refusal)
     },
     // One row of every way a tool can end, and the rows between them that are not tools.
     tools: async (id) => {
@@ -273,12 +318,12 @@ class Conversation {
       const { optionId, note = 'nothing' } = await this.ask({
         kind: 'permission', requestId: `${id}-request`, toolCallId: `${id}-call`, detail: { kind: 'plan', markdown: `## Change the note\n\n${steps.join('\n')}` },
         options: [
-          { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' }, { optionId: 'ask', name: 'Ask', kind: 'allow_once', modeId: 'ask' },
-          { optionId: 'no', name: 'No', kind: 'reject_once' },
+          { optionId: 'ask', name: 'Ask', kind: 'allow_once', modeId: 'ask' }, { optionId: 'edits', name: 'Edits', kind: 'allow_once', modeId: 'edits' },
+          { optionId: 'free', name: 'Free', kind: 'allow_once', modeId: 'free' }, { optionId: 'no', name: 'No', kind: 'reject_once' },
         ],
       })
-      if (optionId === 'edits') this.configure({ configId: 'mode', value: 'edits' })
-      await this.write(`${id}-after`, 'agent_message_chunk', optionId === 'no' ? `To change: ${note}.` : 'The plan is carried out.')
+      if (optionId !== 'no') this.configure({ configId: 'mode', value: optionId })
+      await this.write(`${id}-after`, 'agent_message_chunk', optionId === 'no' ? `To change: ${note}.` : `The plan is carried out in ${optionId}.`)
     },
     edit: async (id) => {
       const call = {
@@ -289,6 +334,26 @@ class Conversation {
       const entries = [{ content: 'Read the note', priority: 'medium', status: 'completed' }, { content: 'Change it', priority: 'medium', status: 'in_progress' }]
       this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note now says card.')
+    },
+    look: async (id, attachments) => {
+      await this.write(`${id}-after`, 'agent_message_chunk', `It came with ${attachments.map(({ name }) => name).join(' and ') || 'nothing'}.`)
+    },
+    fill: async (id, _attachments, text) => {
+      this.used = Number(text.split(' ')[1])
+      this.emit({ kind: 'state', state: { usage: this.state().usage } })
+      await this.write(`${id}-after`, 'agent_message_chunk', 'The context is fuller.')
+    },
+    delegate: async (id) => {
+      const call = {
+        sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Task', kind: 'other', taskId: 'finder',
+        detail: { kind: 'task', agentName: 'Explore', description: 'Find the notes' },
+      }
+      this.settle(`${id}-tool`, call, { status: 'completed', output: { text: 'Started', truncated: false, links: [] } })
+      this.setTasks([
+        { id: 'finder', kind: 'subagent', title: 'Find the notes', agentName: 'Explore', status: 'running', actions: ['follow-task', 'stop-task'] },
+        { id: 'server', kind: 'command', title: 'npm run dev', agentName: '', status: 'running', actions: ['stop-task'] },
+      ])
+      await this.write(`${id}-after`, 'agent_message_chunk', 'Two things go on beside this.')
     },
     fail: async (id) => {
       this.put(`${id}-error`, { kind: 'error', code: 'turn-failed', message: 'The model has no quota left' })
@@ -302,11 +367,11 @@ class Conversation {
     },
   }
 
-  async run(text) {
+  async run(text, attachments) {
     this.setStatus('running')
     this.emit({ kind: 'state', state: { turn: this.running() } })
     const script = Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
-    await this.scripts[script](`t${String(this.turn)}`)
+    await this.scripts[script](`t${String(this.turn)}`, attachments, text)
     this.unread = true
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
@@ -322,46 +387,59 @@ class Conversation {
   }
 }
 
+const pluginParts = [
+  { part: 'skills', support: 'native' }, { part: 'mcp-servers', support: 'native' }, { part: 'commands', support: 'converted', reason: 'Offered as skills' },
+  { part: 'hooks', support: 'unsupported', reason: 'This agent runs no hooks' },
+]
+
 const commands = [
   { name: 'clear', aliases: ['new'], description: 'Start a new conversation', kind: 'command', runner: 'app', action: 'new-session' },
   { name: 'context', aliases: [], description: 'Show what fills the context', kind: 'command', runner: 'agent' },
   { name: 'effort', aliases: [], description: 'Set how much the model thinks', input: { hint: '<level>' }, kind: 'command', runner: 'app', action: 'effort' },
   { name: 'export', aliases: [], description: 'Nobody carries this out', kind: 'command', runner: 'app', action: 'export' },
   { name: 'model', aliases: [], description: 'Choose the model', input: { hint: '<model>' }, kind: 'command', runner: 'app', action: 'model' },
+  { name: 'plugins', aliases: [], description: 'Manage plugins', kind: 'command', runner: 'app', action: 'plugins' },
   { name: 'plan', aliases: [], description: 'Plan first', input: { hint: '[what]' }, kind: 'command', runner: 'app', action: 'plan' },
   { name: 'rename', aliases: [], description: 'Rename this conversation', input: { hint: '[name]' }, kind: 'command', runner: 'app', action: 'rename' },
+  { name: 'tasks', aliases: [], description: 'Show what runs beside the conversation', kind: 'command', runner: 'app', action: 'tasks' },
   { name: 'review', aliases: [], description: 'Review the changes', input: { hint: '[what]' }, kind: 'skill', runner: 'agent' },
 ]
 
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `connected` gives the agent a second connection; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `limited` has its account report allowances; `connected` gives the agent a second connection; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
   const isPaged = config?.paged === true
   const conversation = new Conversation(config?.store)
   conversation.isConnected = config?.connected === true
+  conversation.isKeyLost = config?.keyless === true
   const lost = new Set()
   const agent = {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
     suppliers: [{
       id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large',
-      models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] }],
+      models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
+      ...Array.from({ length: config?.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...conversation.isConnected ? [{
       id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
-    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, upkeep: [], capabilities: ['create', 'send', 'follow', 'configure', 'queue', 'steer'],
+    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [] }, upkeep: [], capabilities: [...config?.limited === true ? ['limits'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
-    key, instance, agentIds: [agentId], presentation: 'public',
+    key, instance, agentIds: [agentId], presentation: 'public', pluginParts,
     refresh: () => Promise.resolve(),
     commands: () => Promise.resolve(commands),
+    limits: () => Promise.resolve([
+      { name: '5 hours', usedPercent: 82, resetsAt: Date.now() + 2 * 3_600_000 }, { name: 'Week', usedPercent: 31, resetsAt: Date.now() + 3 * 86_400_000 },
+    ]),
     ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
       trusted: [], widens: [{ name: 'permissions.allow', value: 'Bash(npm:*)' }], unreadable: ['.fixture/broken.json'],
       runs: [
         { kind: 'hook', name: 'PreToolUse', command: './check.sh' },
-        { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper' },
+        { kind: 'mcp-server', name: 'notes', command: 'npx notes', plugin: 'helper',
+          variables: [{ name: 'NOTES_KEY', value: '${FIXTURE_KEY}' }], takes: [{ name: 'FIXTURE_KEY', isSecret: true }] },
         { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
       ],
       plugins: [{ name: 'helper', readable: true }, { name: 'far', readable: false }],
@@ -398,13 +476,13 @@ export function apply(ctx, config) {
         return Promise.resolve(lost.has(messageId) ? 'unknown' : 'not-delivered')
       },
       send: (_native, input, messageId) => {
-        if (input.prompt[0].text.startsWith('vanish') && !lost.has(messageId)) {
+        if (input.prompt[0].text?.startsWith('vanish') && !lost.has(messageId)) {
           lost.add(messageId)
           return Promise.resolve({ operationId: input.operationId, messageId, status: 'unknown' })
         }
         if (conversation.title === '') conversation.title = 'Scripted agent'
         conversation.unread = false
-        const message = { messageId, prompt: input.prompt, queuedAt: Date.now() }
+        const message = { messageId, prompt: kept(input.prompt), queuedAt: Date.now() }
         if (conversation.status !== 'idle' && input.whenBusy === 'queue') conversation.setQueue([...conversation.queue, message])
         else conversation.take(message, conversation.status !== 'idle')
         return Promise.resolve({ operationId: input.operationId, messageId, status: 'accepted' })
@@ -419,6 +497,17 @@ export function apply(ctx, config) {
         const message = conversation.queue.find(candidate => candidate.messageId === messageId)
         conversation.setQueue(conversation.queue.filter(candidate => candidate !== message))
         conversation.take(message, conversation.status !== 'idle')
+        return Promise.resolve()
+      },
+      followTask: (_native, taskId, _from, signal) => conversation.followTask(taskId, signal),
+      stopTask: (_native, taskId) => {
+        // A command that was stopped leaves the list; a subagent can still be looked at.
+        const others = conversation.tasks.filter(task => task.id !== taskId || task.kind !== 'command')
+        conversation.setTasks(others.map(task => task.id === taskId ? { ...task, status: 'stopped', actions: ['follow-task', 'archive-task'] } : task))
+        return Promise.resolve()
+      },
+      archiveTask: (_native, taskId) => {
+        conversation.setTasks(conversation.tasks.filter(task => task.id !== taskId))
         return Promise.resolve()
       },
       cancel: () => { conversation.stop?.(); return Promise.resolve() },

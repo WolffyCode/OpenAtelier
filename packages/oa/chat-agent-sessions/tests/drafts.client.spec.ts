@@ -16,6 +16,7 @@ const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
 function setup() {
   const senders = new Map<SessionId, ComposerSender>()
   const input = { setDraft: vi.fn(), submit: vi.fn() }
+  const takeAttachments = vi.fn(() => true)
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const { ctx, conversation, catalog } = scopeWith({
     approvalRequests: { ask: approve },
@@ -25,28 +26,32 @@ function setup() {
     },
     conversation: {
       senders: { set: (id: SessionId, sender?: ComposerSender) => { if (sender) senders.set(id, sender); else senders.delete(id) } },
-      input: { for: () => input },
+      input: { for: () => input }, takeAttachments,
     },
   })
-  const sessions = new AgentSessions(ctx, hostId, () => {}, translate)
+  const sessions = new AgentSessions(ctx, hostId, () => {}, translate, () => ({
+    prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [],
+  }))
   const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => 'Fixture')
   const send = async (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
-    return sender({ text: 'hello', attachmentIds: [], mode: 'queue', signal: new AbortController().signal, ...changes })
+    return sender({ text: 'hello', attachments: [], mode: 'queue', signal: new AbortController().signal, ...changes })
   }
-  return { drafts, sessions, conversation, catalog, approve, senders, input, send }
+  return { drafts, sessions, conversation, catalog, approve, senders, input, takeAttachments, send }
 }
 
 beforeEach(() => { localStorage.clear() })
 
 it('makes the Session with the first message, shows it in place of the draft and sends from there', async () => {
-  const { drafts, sessions, conversation, senders, input, send } = setup()
+  const { drafts, sessions, conversation, senders, input, takeAttachments, send } = setup()
+  const image = { kind: 'image' as const, id: 'shot' as never, file: new File(['x'], 'shot.png', { type: 'image/png' }), previewUrl: '' }
   const show = vi.fn(() => { expect(sessions.owns(sessionId)).toBe(true); return Promise.resolve() })
   drafts.showStarted(show)
   drafts.choose(draft, choice)
   conversation.create.mockReturnValueOnce(succeeded(ref))
-  expect(await send()).toEqual({ kind: 'success' })
+  expect(await send({ attachments: [image] })).toEqual({ kind: 'success' })
+  expect(takeAttachments).toHaveBeenCalledWith(expect.anything(), [image])
   expect(conversation.create.mock.lastCall?.[0]).toMatchObject({ ...choice, hostId, cwd: '/work' })
   expect(show).toHaveBeenCalledWith(draft, sessionId)
   expect(input.setDraft).toHaveBeenCalledWith('hello')
@@ -67,6 +72,19 @@ it('asks for the same Session again after a failure, and for another one after a
   expect(second).toBe(first)
   expect(third).not.toBe(first)
   expect(input.submit).not.toHaveBeenCalled()
+})
+
+it('asks for the same Session after a reload that lost the answer', async () => {
+  const before = setup()
+  before.drafts.choose(draft, choice)
+  before.conversation.create.mockReturnValue(refused('oa/timeout'))
+  await before.send()
+  const after = setup()
+  after.conversation.create.mockReturnValue(succeeded(ref))
+  expect(await after.send()).toEqual({ kind: 'success' })
+  const operationOf = (call: readonly unknown[] | undefined) => (call?.[0] as { operationId: string }).operationId
+  expect(operationOf(after.conversation.create.mock.lastCall)).toBe(operationOf(before.conversation.create.mock.lastCall))
+  expect(localStorage).toHaveLength(0)
 })
 
 it('sends the first message once when it is pressed again before the Session is there', async () => {
@@ -99,11 +117,13 @@ it('leaves a message taken back meanwhile unsent, and starts the same Session wi
   expect(input.submit).toHaveBeenCalledOnce()
 })
 
-it('keeps the choice across a reload, gives the draft back to DSH, and refuses attachments', async () => {
+it('keeps the choice across a reload, gives the draft back to DSH, and refuses what the agent does not take', async () => {
   setup().drafts.choose(draft, choice)
   const { drafts, conversation, senders, send } = setup()
   expect(drafts.choices.getSnapshot().get(draft)).toEqual(choice)
-  expect(await send({ attachmentIds: ['file' as never] })).toEqual({ kind: 'error', text: 'Conversations with this CLI do not take attachments yet' })
+  const attached = (kind: 'image' | 'file', type: string) => ({ kind, id: 'one' as never, file: new File(['x'], 'one', { type }), previewUrl: '' })
+  expect(await send({ attachments: [attached('file', 'text/plain')] })).toMatchObject({ kind: 'error', text: expect.stringContaining('with @') as string })
+  expect(await send({ attachments: [attached('image', 'image/tiff')] })).toMatchObject({ kind: 'error', text: expect.stringContaining('PNG') as string })
   expect(conversation.create).not.toHaveBeenCalled()
   drafts.choose(draft, undefined)
   expect(senders.has(draft)).toBe(false)

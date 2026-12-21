@@ -20,7 +20,7 @@ const facts: ViewerAccessFacts = {
   offeredEndpoints: () => [],
 }
 
-it('refuses a share reader every endpoint of the agent catalog, the Session index and the conversation', async () => {
+it('refuses a share reader every endpoint of the agent catalog, the Session index, the conversation and the extensions', async () => {
   const ctx = new Context()
   try {
     await ctx.plugin(TypertRegistry)
@@ -33,7 +33,7 @@ it('refuses a share reader every endpoint of the agent catalog, the Session inde
     // The share does serve its reader, so a refusal below is about the endpoint.
     expect([decide('session/list', { kind: 'global' }), decide('session/page', shared)]).toEqual(['allow', 'allow'])
     const endpoints = Object.keys(remote.methods)
-    expect(new Set(endpoints.map(endpoint => endpoint.split('/')[0]))).toEqual(new Set(['oaAgentCatalog', 'oaSessionIndex', 'oaConversation']))
+    expect(new Set(endpoints.map(endpoint => endpoint.split('/')[0]))).toEqual(new Set(['oaAgentCatalog', 'oaSessionIndex', 'oaConversation', 'oaAgentExtensions']))
     expect(endpoints).toHaveLength(remote.descriptors.length)
     for (const endpoint of endpoints) {
       expect([endpoint, decide(endpoint, { kind: 'global' }), decide(endpoint, shared)]).toEqual([endpoint, 'deny', 'deny'])

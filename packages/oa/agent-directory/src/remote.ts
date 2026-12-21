@@ -3,12 +3,16 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
-  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust, EarlierPage,
+  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
-  OptionsQuery, Reconciled, RequestId, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
+  OptionsQuery, HostId, Reconciled, RequestId, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
   SessionEntry, SessionIndex, SessionRef, TaskId, TrustQuery, WhenBusy,
 } from '@openatelier/agent-contracts/public'
+import type {
+  AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
+} from '@openatelier/agent-contracts/extensions'
 import type { Resume } from './types.ts'
+import type { Extensions } from './extensions.ts'
 import { failure } from './failures.ts'
 import type { DirectoryHost } from './directory.ts'
 
@@ -17,6 +21,7 @@ declare module '@deepseek-ai/cordis' {
     oaAgentCatalog: Catalog
     oaSessionIndex: Index
     oaConversation: Conversations
+    oaAgentExtensions: ExtensionService
   }
 }
 
@@ -192,12 +197,17 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
-    return this.host.act(ref, 'earlier', signal, (channel, native, scope) => channel.earlier?.(native, before, scope))
+    return this.host.earlier(ref, before, signal)
   }
 
   @Remote
   async search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage> {
     return this.host.act(ref, 'search', signal, (channel, native, scope) => channel.search?.(native, input, scope))
+  }
+
+  @Remote
+  async image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock> {
+    return this.host.image(ref, uri, signal)
   }
 
   /** @param ref Session the task belongs to.
@@ -223,5 +233,58 @@ export class Conversations extends TypertRemoteService implements Conversation {
   @Remote
   async archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void> {
     await this.host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTask?.(native, taskId, scope))
+  }
+}
+
+/** What Sessions carry besides what the agents find themselves. */
+export class ExtensionService extends TypertRemoteService implements AgentExtensions {
+  constructor(ctx: Context, private readonly host: DirectoryHost) {
+    super(ctx, 'oaAgentExtensions')
+  }
+
+  @Remote({ mode: 'stream' })
+  follow(hostId: HostId, signal: AbortSignal): AsyncIterable<ExtensionState> {
+    this.host.checkQuery({ hostId })
+    return this.host.extensions.follow(signal)
+  }
+
+  @Remote
+  async inspectPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginPreview> {
+    return this.manage(hostId, signal, extensions => extensions.inspectPlugin(path))
+  }
+
+  @Remote
+  async addPlugin(hostId: HostId, path: string, fingerprint: string, signal: AbortSignal): Promise<PluginEntry> {
+    return this.manage(hostId, signal, extensions => extensions.addPlugin(path, fingerprint))
+  }
+
+  @Remote
+  async setPluginEnabled(hostId: HostId, id: PluginId, enabled: boolean, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, extensions => extensions.setPluginEnabled(id, enabled))
+  }
+
+  @Remote
+  async removePlugin(hostId: HostId, id: PluginId, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, extensions => extensions.removePlugin(id))
+  }
+
+  @Remote
+  async saveMcpServer(hostId: HostId, input: McpServerInput, signal: AbortSignal): Promise<McpServerEntry> {
+    return this.manage(hostId, signal, extensions => extensions.saveMcpServer(input))
+  }
+
+  @Remote
+  async removeMcpServer(hostId: HostId, id: McpServerId, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, extensions => extensions.removeMcpServer(id))
+  }
+
+  @Remote
+  async setInstructions(hostId: HostId, text: string, signal: AbortSignal): Promise<void> {
+    await this.manage(hostId, signal, extensions => extensions.setInstructions(text))
+  }
+
+  private async manage<T>(hostId: HostId, signal: AbortSignal, change: (extensions: Extensions) => Promise<T>): Promise<T> {
+    this.host.checkQuery({ hostId })
+    return this.host.operations.admit(signal, () => change(this.host.extensions))
   }
 }

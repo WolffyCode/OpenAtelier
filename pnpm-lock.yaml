@@ -1049,6 +1049,9 @@ importers:
       '@openatelier/agent-claude':
         specifier: workspace:*
         version: link:../../packages/oa/agent-claude
+      '@openatelier/agent-codex':
+        specifier: workspace:*
+        version: link:../../packages/oa/agent-codex
       '@openatelier/agent-contracts':
         specifier: workspace:*
         version: link:../../packages/oa/agent-contracts
@@ -19327,6 +19330,37 @@ importers:
       '@deepseek-ai/dsh-credentials':
         specifier: workspace:*
         version: link:../../credentials/credentials
+      '@openatelier/agent-directory':
+        specifier: workspace:*
+        version: link:../agent-directory
+      '@openatelier/agent-directory-paseo':
+        specifier: workspace:*
+        version: link:../agent-directory-paseo
+
+  packages/oa/agent-codex:
+    dependencies:
+      '@deepseek-ai/dsh-brand':
+        specifier: workspace:*
+        version: link:../../util/brand
+      '@deepseek-ai/schemastery':
+        specifier: link:../../../vendor/schemastery
+        version: link:../../../vendor/schemastery
+      '@openatelier/agent-contracts':
+        specifier: workspace:*
+        version: link:../agent-contracts
+      smol-toml:
+        specifier: ^1.9.0
+        version: 1.9.0
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
+      '@openatelier/agent-directory':
+        specifier: workspace:*
+        version: link:../agent-directory
       '@openatelier/agent-directory-paseo':
         specifier: workspace:*
         version: link:../agent-directory-paseo
@@ -19363,6 +19397,9 @@ importers:
       '@openatelier/identity':
         specifier: workspace:*
         version: link:../identity
+      yaml:
+        specifier: ^2.4.2
+        version: 2.9.1
       zod:
         specifier: 4.6.6
         version: 4.6.6
@@ -19376,6 +19413,9 @@ importers:
       '@deepseek-ai/dsh-client-connection':
         specifier: workspace:*
         version: link:../../client/connection
+      '@deepseek-ai/dsh-credentials':
+        specifier: workspace:*
+        version: link:../../credentials/credentials
       '@deepseek-ai/dsh-typert-generator':
         specifier: workspace:*
         version: link:../../typert/generator
@@ -19444,6 +19484,9 @@ importers:
       '@deepseek-ai/dsh-workspace':
         specifier: workspace:*
         version: link:../../workspace/workspace
+      '@openatelier/agent-directory':
+        specifier: workspace:*
+        version: link:../agent-directory
       '@openatelier/paseo-runtime':
         specifier: workspace:*
         version: link:../paseo-runtime
@@ -19580,6 +19623,9 @@ importers:
       '@deepseek-ai/dsh-api-session-controller':
         specifier: workspace:*
         version: link:../../api/session-controller
+      '@deepseek-ai/dsh-attachment':
+        specifier: workspace:*
+        version: link:../../attachment/attachment
       '@deepseek-ai/dsh-brand':
         specifier: workspace:*
         version: link:../../util/brand
@@ -19607,12 +19653,18 @@ importers:
       '@deepseek-ai/dsh-client-ui-session-status':
         specifier: workspace:*
         version: link:../../client/ui-session-status
+      '@deepseek-ai/dsh-client-ui-settings':
+        specifier: workspace:*
+        version: link:../../client/ui-settings
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../../client/ui-slots
       '@deepseek-ai/dsh-client-ui-user-questions':
         specifier: workspace:*
         version: link:../../client/ui-user-questions
+      '@deepseek-ai/dsh-client-ui-workspace':
+        specifier: workspace:*
+        version: link:../../client/ui-workspace
       '@deepseek-ai/dsh-commands':
         specifier: workspace:*
         version: link:../../interaction/commands
@@ -19652,6 +19704,9 @@ importers:
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
+      '@openatelier/settings':
+        specifier: workspace:~
+        version: link:../settings
       react:
         specifier: ^19.3.1
         version: 19.3.1

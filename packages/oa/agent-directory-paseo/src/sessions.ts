@@ -4,20 +4,19 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
-import type { Capability, CreateInput, MessageId, PromptBlock, Reconciled, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { Capability, CreateInput, MessageId, Reconciled, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import { sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { PaseoAccount } from './account.ts'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
+import { launchMetadata, type PaseoLaunches } from './launches.ts'
+import { outgoing } from './message.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
-
-/** Agent metadata that ties a daemon agent to the Session id reserved by the directory. */
-export const sessionMetadataKey = 'oa.sessionId'
 
 /** Agent metadata that marks each turn the user stopped, which the daemon's history does not tell from a finished one. */
 const stoppedTurnPrefix = 'oa.stoppedTurn.'
@@ -41,7 +40,7 @@ const pageSize = 200
 const reconciledRows = 200
 const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
 /** History stays readable in every state of a Session. */
-const reads: readonly Capability[] = ['follow', 'earlier', 'search']
+const reads: readonly Capability[] = ['follow', 'earlier', 'search', 'follow-task']
 const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
 /** Ways to put a message into a running turn. */
 const midTurn: readonly Capability[] = ['steer', 'interrupt']
@@ -108,6 +107,8 @@ export function nativeSession(
   const unread = agent.requiresAttention === true
   // Writing needs an account, a reachable provider and a Session that can continue and was not put away.
   const isWritable = canWrite && reachable && !archived && recovery !== 'history-only'
+  // What an agent left running can be stopped whatever became of its account.
+  const tidying: readonly Capability[] = reachable && !archived ? ['stop-task', 'archive-task'] : []
   const managing: Capability[] = ['rename', archived ? 'unarchive' : 'archive', ...unread ? ['mark-read' as const] : []]
   return {
     native: { provider: providerKey(definition), instance, id: brandString<NativeId>(agent.id) },
@@ -125,20 +126,8 @@ export function nativeSession(
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
     recovery,
-    actions: [...reads, ...isWritable ? writes : [], ...isWritable && isBusy(agent) ? midTurn : [], ...managing],
+    actions: [...reads, ...isWritable ? writes : [], ...isWritable && isBusy(agent) ? midTurn : [], ...tidying, ...managing],
   }
-}
-
-/** @param prompt Blocks of one message.
- * @returns Their text. The catalog offers no other kind of block.
- */
-function promptText(prompt: readonly PromptBlock[]): string {
-  return prompt.map((block) => {
-    if (block.type !== 'text') {
-      throw new ProviderFailure('unsupported', 'The agent takes only text here')
-    }
-    return block.text
-  }).join('\n\n')
 }
 
 /** @param client Connected daemon.
@@ -192,6 +181,7 @@ export class PaseoSessions {
    * @param agent The agent served.
    * @param account The connection's account, shared with the catalog.
    * @param options The agent's own switches, checked before creation.
+   * @param launches What the agent's process starts with.
    */
   constructor(
     private readonly runtime: Runtime<Client>,
@@ -199,6 +189,7 @@ export class PaseoSessions {
     private readonly agent: PaseoAgent,
     private readonly account: PaseoAccount,
     private readonly options: PaseoOptions,
+    private readonly launches: PaseoLaunches,
   ) {}
 
   /** @param signal Ends the stream.
@@ -225,13 +216,13 @@ export class PaseoSessions {
    * @returns The created Session, claiming the proposed id.
    */
   create(request: Reservation, signal: AbortSignal): Promise<NativeSession> {
-    const { input, proposedId } = request
+    const { input, proposedId, resources } = request
     const { provider } = this.agent
     return withLease(this.runtime, signal, async (guard) => {
       const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: input.cwd }))).take()
       const snapshot = entries.find(entry => entry.provider === provider)
       const { supplier, options } = creationOptions(this.agent, snapshot, input)
-      await this.admit(guard, supplier)
+      await this.admit(guard, supplier, input.cwd)
       const config = input.config ?? []
       if (config.length > 0) {
         const switches = await this.options.switches(guard, input.cwd, options.model)
@@ -244,11 +235,15 @@ export class PaseoSessions {
         throw new ProviderFailure(code, opened.error ?? 'The daemon did not open the directory')
       }
       const workspaceId = opened.workspace.id
+      const metadata = {
+        [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
+        ...launchMetadata({ ...resources.carried, directories: input.directories ?? [] }),
+      }
+      await this.launches.prepare(guard, { cwd: input.cwd, metadata })
       const write = (client: Client) => client.createAgent({
         provider, cwd: input.cwd, workspaceId, ...options, ...(config.length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
-        idempotencyKey: `oa-create:${proposedId}`,
-        metadata: { [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}) },
+        idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
       const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
       try {
@@ -316,17 +311,21 @@ export class PaseoSessions {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
       const supplier = this.supplierOf(found.agent)
-      await this.admit(guard, supplier)
+      await this.admit(guard, supplier, found.agent.cwd)
+      await this.launches.prepare(guard, found.agent)
       // Paseo would interrupt a busy agent, which a plain send never asks for. A retry of the message that started the
       // current turn goes through: the daemon answers it from its receipt without interrupting.
       const isRefused = input.whenBusy === undefined && isBusy(found.agent)
       if (isRefused && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
         throw new ProviderFailure('busy', 'The agent is working on another turn')
       }
-      const text = promptText(input.prompt)
+      const { text, images, attachments } = outgoing(input.prompt, this.agent)
       const write = (client: Client) => {
         progress.attempt = 'unsettled'
-        return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: input.whenBusy ?? 'interrupt' })
+        return client.sendAgentMessage(native.id, text, {
+          messageId, activeTurnBehavior: input.whenBusy ?? 'interrupt', ...(images.length === 0 ? {} : { images }),
+          ...(attachments.length === 0 ? {} : { attachments }),
+        })
       }
       const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
       // Once handed over, its outcome is recorded whatever happened meanwhile.
@@ -403,7 +402,8 @@ export class PaseoSessions {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
       const supplier = this.supplierOf(found.agent)
-      await this.admit(guard, supplier)
+      await this.admit(guard, supplier, found.agent.cwd)
+      await this.launches.prepare(guard, found.agent)
       return supplier ? this.account.bypass(guard, call) : this.account.permit(guard, call)
     })
   }
@@ -449,9 +449,10 @@ export class PaseoSessions {
   /** The step before a write: the agent's own account is not signed out, or the other connection's key is in place.
    * @param guard The writing request.
    * @param supplier Connection of the Session, or undefined for the agent's own account.
+   * @param directory Where the Session works.
    */
-  private admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined): Promise<void> {
-    return supplier ? supply(guard, supplier) : this.account.confirm(guard)
+  private admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined, directory: string): Promise<void> {
+    return supplier ? supply(guard, supplier, directory) : this.account.confirm(guard)
   }
 
   /** The held message counts as delivered only once the agent's newest turn shows it. Only then is the agent claimed
@@ -625,8 +626,7 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
   if (!(snapshot.modes ?? []).some(mode => mode.id === modeId)) {
     throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
   }
-  // Not offered in the catalog, so a request for one comes from a caller that did not read it.
-  if (input.directories?.length) {
+  if (input.directories?.length && !agent.takesDirectories) {
     throw new ProviderFailure('unsupported', 'The agent takes no further directories')
   }
   const { strengthId } = input

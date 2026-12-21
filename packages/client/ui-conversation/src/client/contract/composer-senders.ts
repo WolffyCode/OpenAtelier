@@ -1,12 +1,14 @@
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { DraftAttachmentId, SubmitOutcome } from './input.ts'
+import type { SubmitOutcome } from './input.ts'
+import type { ComposerAttachment } from './slots.ts'
 import type { InputSubmitMode } from './composer-submission.ts'
 
 /** One plain message leaving a composer; command lines keep their own path. */
 export interface ComposerMessage {
   /** Model-facing text of the draft. */
   readonly text: string
-  readonly attachmentIds: readonly DraftAttachmentId[]
+  /** What goes with it, still owned by the composer: `ctx.conversation.takeAttachments` gives it to another Session. */
+  readonly attachments: readonly ComposerAttachment[]
   readonly mode: InputSubmitMode
   /** Cancelled when the user takes the message back before it was accepted. */
   readonly signal: AbortSignal

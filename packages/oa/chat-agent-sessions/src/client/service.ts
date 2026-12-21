@@ -5,7 +5,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, AgentId, CommandAction, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, CommandAction, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 
 /** What a new conversation is started with. */
 export interface AgentChoice {
@@ -18,6 +18,9 @@ export interface AgentChoice {
 
 /** Shows, in place of a draft, the Session made for it. */
 export type ShowStarted = (draft: SessionId, session: SessionId) => Promise<void>
+
+/** Brings the conversation of a subagent to the user. */
+export type ShowTask = (task: SessionId) => Promise<void>
 
 /** Carries out an action of the interface for a conversation; `input` is what followed the command. */
 export type RunAction = (session: SessionId, input: string) => Promise<void> | void
@@ -49,6 +52,12 @@ export interface AgentSessionsService {
    * @returns once the agent took it; rejects with the reason in the user's words.
    */
   configure(session: SessionId, choice: AgentChoice): Promise<void>
+  /**
+   * Ask what is left of the allowances of the account a conversation runs on.
+   * @param session - one of {@link sessions}.
+   * @returns the allowances, none when its agent cannot tell; rejects with the reason in the user's words.
+   */
+  limits(session: SessionId): Promise<readonly AccountLimit[]>
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**
@@ -63,6 +72,12 @@ export interface AgentSessionsService {
    * @returns the disposer.
    */
   showStarted(show: ShowStarted): () => void
+  /**
+   * Say how the interface shows a subagent's conversation.
+   * @param show - brings it to the user; its Session is in {@link sessions} already.
+   * @returns the disposer.
+   */
+  showTasks(show: ShowTask): () => void
   /**
    * Put one of these Sessions away, or bring it back.
    * @param session - one of {@link sessions}.

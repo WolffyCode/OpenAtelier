@@ -15,6 +15,9 @@
       "path": "../../util/brand"
     },
     {
+      "path": "../../attachment/attachment"
+    },
+    {
       "path": "../../util/values"
     },
     {
@@ -63,6 +66,12 @@
       "path": "../../client/ui-approval"
     },
     {
+      "path": "../../client/ui-settings/tsconfig.client.json"
+    },
+    {
+      "path": "../../client/ui-workspace/tsconfig.client.json"
+    },
+    {
       "path": "../../client/ui-session-status/tsconfig.client.json"
     },
     {
@@ -85,6 +94,9 @@
     },
     {
       "path": "../hosts/tsconfig.client.json"
+    },
+    {
+      "path": "../settings"
     },
     {
       "path": "../../util/crypto"
