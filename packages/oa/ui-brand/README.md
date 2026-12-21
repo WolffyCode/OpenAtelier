@@ -49,9 +49,9 @@ export function apply(ctx: Context): void {
 - Names in the tables are lower case and match whatever the case on disk. A file takes the icon of its whole name, then of its longest listed extension, then `file`. A folder takes the icon of its name, then `folder` or `folderOpen`; `folderNamesOpen` gives an open one another icon.
 - `icons` holds SVG sources. They are drawn as images, so scripts in them never run.
 - `register` returns the release. Releasing the set in force brings Material back at once; the user's choice is kept and holds again when the plugin is back. An `id` that is there already throws `OA_FILE_ICON_THEME_EXISTS`.
-- **File icons** appears in the display group of the general settings and in the file tree's **View Options** only while there are two sets or more.
+- **File icons** appears in the display group of the general settings and in the file tree's menu only while there are two sets or more.
 
-`openatelier/scripts/build-material-icons.ts` generates Material's tables from the `material-icon-theme` package. They are a chunk of their own, fetched after the start; icons are blank until it is there.
+`openatelier/scripts/build-material-icons.ts` generates Material's tables from the `material-icon-theme` package. They are a chunk of their own, fetched with the first icon drawn. Icons are blank until it is there, and those of `FileTypeIcon` are drawn when it cannot be fetched.
 
 Draw a canvas's color square with `CanvasSquare` from `@openatelier/ui-brand/client/canvas-square`: `<CanvasSquare color={canvas.color} size='button' />` draws the canvas color as a diagonal gradient with the default canvas icon in white, at 16 (`chip`, a chooser's group head), 20 (`button`, the canvas button), 22 (`naming`, the naming card, fading to the color pointed at) or 24 (`row`, a canvas menu row). It is the one drawing of it; draw it from here rather than keeping a copy.
 

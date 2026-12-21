@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** File icon themes: Material's lookups, a theme another plugin adds and takes back, and the choice between them. */
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { FileTypeIcon, provideFileIcons } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { createElement, useSyncExternalStore } from 'react'
@@ -38,7 +38,7 @@ async function startIcons(chosen: unknown = 'material') {
   const choice = createSnapshotStore<unknown>(chosen)
   const icons = createFileIcons(choice)
   releases.push(provideFileIcons(icons.source))
-  await icons.ready
+  await icons.loadMaterial()
   return { ...icons, choice }
 }
 
@@ -136,12 +136,40 @@ describe('ctx.fileIcons', () => {
     expect(() => service.register({ ...PLAIN, id: 'material' })).toThrow('there already')
   })
 
+  it('fetches Material with the first icon it draws, and not while another theme is in force', async () => {
+    const fetchTheme = vi.fn(() => Promise.resolve({ id: 'material', label: 'Material', find: finderOf(PLAIN) }))
+    const { source, service } = createFileIcons(createSnapshotStore<unknown>('plain'), fetchTheme)
+    service.register(PLAIN)
+    releases.push(provideFileIcons(source))
+    const { container } = render(<FileTypeIcon path="a.ts" />)
+    expect(titleOf(shownBy(container))).toBe('code')
+    expect(fetchTheme).not.toHaveBeenCalled()
+    act(() => { service.choose('material') })
+    expect(titleOf(shownBy(container))).toBeUndefined()
+    await act(async () => { await Promise.resolve() })
+    expect(titleOf(shownBy(container))).toBe('code')
+    expect(fetchTheme).toHaveBeenCalledOnce()
+  })
+
+  it('goes back to the package\'s own glyphs when Material cannot be fetched', async () => {
+    const failed = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { source } = createFileIcons(createSnapshotStore<unknown>('material'), () => Promise.reject(new Error('gone')))
+    releases.push(provideFileIcons(source))
+    const { container } = render(<FileTypeIcon path="a.pdf" />)
+    expect(shownBy(container)).toBeDefined()
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(container.querySelector('img')).toBeNull()
+    expect(container.querySelector('svg')).not.toBeNull()
+    expect(failed).toHaveBeenCalledOnce()
+    failed.mockRestore()
+  })
+
   it('leaves the package\'s own glyphs once nothing provides icons', async () => {
     const { container } = render(<><FileTypeIcon path="a.pdf" /><FileTypeIcon folder="src" /><FileTypeIcon folder="src" isOpen /></>)
     expect(container.querySelectorAll('svg')).toHaveLength(3)
     let withdraw = (): void => {}
-    const { source, ready } = createFileIcons(createSnapshotStore<unknown>('material'))
-    await ready
+    const { source, loadMaterial } = createFileIcons(createSnapshotStore<unknown>('material'))
+    await loadMaterial()
     act(() => { withdraw = provideFileIcons(source) })
     expect(container.querySelectorAll('img')).toHaveLength(3)
     act(() => { withdraw() })

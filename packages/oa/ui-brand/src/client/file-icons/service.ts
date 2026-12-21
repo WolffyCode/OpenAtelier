@@ -1,7 +1,7 @@
 /**
  * The file icon themes there are, the one the user chose, and the provider that draws the application's file icons from
- * it. Material's tables and images are a chunk of their own, fetched when the service starts; until they are there an
- * icon is blank rather than another theme's.
+ * it. Material's tables and images are a chunk of their own, fetched when the first icon is drawn from them; until they
+ * are there an icon is blank rather than another theme's, and if they never come the icons of `FileTypeIcon` are drawn.
  * @module
  */
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
@@ -19,7 +19,7 @@ export const FILE_ICON_CHOICE_KEY = 'openatelier.file-icons.theme'
 
 const MATERIAL_NAME: FileIconThemeName = { id: MATERIAL_THEME, label: 'Material' }
 const BLANK_IMAGE = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E'
-const findBlank: FindFileIcon = () => BLANK_IMAGE
+const findNothing: FindFileIcon = () => undefined
 
 /** A theme with the finder made from it. */
 interface HeldTheme extends FileIconThemeName {
@@ -31,8 +31,8 @@ export interface FileIcons {
   readonly service: FileIconsService
   /** What the application's file icons are drawn from. */
   readonly source: FileIconSource
-  /** Settles once Material is there, or could not be fetched. */
-  readonly ready: Promise<void>
+  /** Fetch Material now rather than with its first icon; settles once it is there, or could not be fetched. */
+  readonly loadMaterial: () => Promise<void>
 }
 
 async function fetchMaterial(): Promise<HeldTheme> {
@@ -44,10 +44,15 @@ async function fetchMaterial(): Promise<HeldTheme> {
 /**
  * Start with Material alone.
  * @param choice - where the chosen theme's id is kept.
- * @returns the service, the provider and when Material is there.
+ * @param fetchTheme - fetches Material.
+ * @returns the service, the provider and what fetches Material.
  */
-export function createFileIcons(choice: SnapshotStore<unknown>): FileIcons {
-  const held = createSnapshotStore<readonly HeldTheme[]>([{ ...MATERIAL_NAME, find: findBlank }])
+export function createFileIcons(choice: SnapshotStore<unknown>, fetchTheme: () => Promise<HeldTheme> = fetchMaterial): FileIcons {
+  const findWhileComing: FindFileIcon = () => {
+    void loadMaterial()
+    return BLANK_IMAGE
+  }
+  const held = createSnapshotStore<readonly HeldTheme[]>([{ ...MATERIAL_NAME, find: findWhileComing }])
   const names = createSnapshotStore<readonly FileIconThemeName[]>([MATERIAL_NAME])
   const setHeld = (next: readonly HeldTheme[]): void => {
     held.set(next)
@@ -61,14 +66,18 @@ export function createFileIcons(choice: SnapshotStore<unknown>): FileIcons {
     const releases = [held.subscribe(listener), choice.subscribe(listener)]
     return () => { for (const release of releases) release() }
   }
-  const ready = fetchMaterial().then((material) => {
-    setHeld([material, ...held.getSnapshot().slice(1)])
-  }, (error: unknown) => {
-    // The icons stay blank and everything beside them works, so the application goes on.
-    console.error('file icons: Material could not be loaded', error)
-  })
+  const setMaterial = (find: FindFileIcon): void => { setHeld([{ ...MATERIAL_NAME, find }, ...held.getSnapshot().slice(1)]) }
+  let loading: Promise<void> | undefined
+  const loadMaterial = (): Promise<void> => {
+    loading ??= fetchTheme().then(({ find }) => { setMaterial(find) }, (error: unknown) => {
+      // The application goes on with the icons it is built with.
+      console.error('file icons: Material could not be loaded', error)
+      setMaterial(findNothing)
+    })
+    return loading
+  }
   return {
-    ready,
+    loadMaterial,
     source: { getSnapshot: () => inForce().find, subscribe },
     service: {
       themes: names,
