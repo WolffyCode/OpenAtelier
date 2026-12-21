@@ -55,6 +55,8 @@ export interface PaseoAgent {
   readonly commands: readonly AppCommand[]
   /** Names of reported commands that are of no use here. */
   readonly hiddenCommands: readonly string[]
+  /** Set when a Session's history stays with the connection it was created on, so it cannot move to another one. */
+  readonly keepsSupplier?: true
   /** Connections besides the agent's own account. */
   readonly suppliers: readonly PaseoSupplier[]
   /**

@@ -67,7 +67,7 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   }
   const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider, undefined, new Set()) : []
   const supplier = suppliers.find(({ id }) => id === supplierIdOf(snapshot))
-  if (supplier && suppliers.length > 1) {
+  if (supplier && suppliers.length > 1 && !agent.keepsSupplier) {
     select(supplierOption, 'Connection', supplier.id, valuesOf(suppliers, supplier.id))
   }
   const modelId = snapshot.model ?? supplier?.defaultModelId
@@ -171,6 +171,9 @@ export class PaseoOptions {
     const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       throw foreign
+    }
+    if (change.configId === supplierOption && this.agent.keepsSupplier) {
+      throw new ProviderFailure('unsupported', 'The agent keeps a Session on the connection it was created with')
     }
     return withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
