@@ -890,6 +890,10 @@
 | 0321-D1080 | `packages/api/terminal-controller/README.md` | 说明不属于会话、按目录归属的终端 |
 | 0321-D1080 | `packages/api/terminal-controller/README.zh.md` | 说明不属于会话、按目录归属的终端 |
 | 0321-D1080 | `packages/api/terminal-controller/README.i18n.yaml` | 同步上面说明的中英配对记录 |
+| 0321-D1081 | `packages/api/terminal-controller/src/client/index.ts` | webTerminals.start 按定好的身份新开终端并立刻起进程；按归属选 Remote（目录归属走宿主的 …InDirectory）；close 等清理做完后回答 ended 或 failed，不拒绝，原调用处不受影响 |
+| 0321-D1081 | `packages/api/terminal-controller/src/client/model.ts` | TerminalRemote 收成视图用到的十个操作（原有替身不用补新方法）；TerminalView 可带首条命令进创建请求 |
+| 0321-D1081 | `packages/api/terminal-controller/tsconfig.client.json` | 客户端编译清单加 src/place.ts |
+| 0321-D1081 | `packages/api/terminal-controller/tests/start.client.spec.ts` | start 和目录归属的 8 条用例（新文件） |
 
 ## 定制
 

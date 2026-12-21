@@ -4,7 +4,7 @@ import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-api-gateway/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
-import { TerminalView, type TerminalRemote } from './model.ts'
+import { TerminalView, type TerminalNamespace, type TerminalRemote } from './model.ts'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { TerminalShell, WebTerminalId, WebTerminalInfo } from '../types.ts'
@@ -14,9 +14,47 @@ import { TerminalWindowHold } from './retention.ts'
 import { TerminalBindings } from './bindings.ts'
 import { TerminalInventory } from './inventory.ts'
 import { TerminalRosters, type TerminalRosterListener } from './roster.ts'
+import { directoryOfPlace } from '../place.ts'
 
-export type { TerminalView, TerminalViewState, TerminalViewIssue, TerminalRenderFrame, TerminalRemote } from './model.ts'
+export type { TerminalView, TerminalViewState, TerminalViewIssue, TerminalRenderFrame, TerminalNamespace, TerminalRemote } from './model.ts'
 export type { TerminalRosterListener } from './roster.ts'
+export { directoryOfPlace, directoryPlace, HOME_DIRECTORY } from '../place.ts'
+
+/** How a terminal started through {@link ClientTerminals.start} is launched. */
+export interface TerminalLaunchOptions {
+  /** A path returned by shell discovery; absent selects the remembered available shell or the default one. */
+  readonly shellPath?: string
+  /** Run in the shell as soon as it starts; only a directory place has it, since no Session's Agent is involved. */
+  readonly command?: string
+}
+
+/** What a view is installed with: its identity, whether it may allocate, and how it starts. */
+interface ViewStart extends TerminalLaunchOptions {
+  readonly id: WebTerminalId
+  readonly createWhenMissing: boolean
+}
+
+/**
+ * The terminal Remote as seen from a directory that owns its terminals: no operation resolves a Session, so each one
+ * that would takes the Host's directory form. A create request passes as it is, a `command` included.
+ * @param remote - the generated terminal namespace.
+ * @param directory - the directory, as the caller names it.
+ * @returns the operations of that directory.
+ */
+function remoteInDirectory(remote: TerminalNamespace, directory: string): TerminalRemote {
+  return {
+    environment: (_session, signal) => remote.environmentInDirectory(directory, signal),
+    shells: (_session, signal) => remote.shellsInDirectory(directory, signal),
+    create: (_session, request, signal) => remote.createInDirectory(directory, request, signal),
+    attach: (_session, id, signal) => remote.attachInDirectory(directory, id, signal),
+    rename: (_session, id, title) => remote.renameInDirectory(directory, id, title),
+    close: (_session, id) => remote.closeInDirectory(directory, id),
+    list: sessionId => remote.list(sessionId),
+    watch: (sessionId, signal) => remote.watch(sessionId, signal),
+    retain: (sessionId, id, signal) => remote.retain(sessionId, id, signal),
+    handBack: (sessionId, id, confirmed) => remote.handBack(sessionId, id, confirmed),
+  }
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -31,6 +69,9 @@ export interface TerminalLaunchShells {
   readonly selectedShell: string | undefined
 }
 
+/** How {@link ClientTerminals.close} ended: the terminal is gone, or the Host could not end it and the request stays saved. */
+export type TerminalCloseOutcome = 'ended' | 'failed'
+
 /** A failed background close that can be retried without restoring its tab. */
 export interface TerminalCloseFailure {
   readonly id: WebTerminalId
@@ -44,6 +85,8 @@ export class ClientTerminals extends Service {
   readonly closeFailures: SnapshotStore<readonly TerminalCloseFailure[]> = createSnapshotStore<readonly TerminalCloseFailure[]>([])
   private readonly requests = new TerminalCloseRequests()
   private readonly closing = new Map<WebTerminalId, Promise<void>>()
+  /** Each close's cleanup as the Host reports it, for {@link ClientTerminals.close} to wait on; a failed one stays until its retry. */
+  private readonly attempts = new Map<WebTerminalId, Promise<void>>()
   private readonly closed = new Set<WebTerminalId>(this.requests.pending().map(request => request.id))
   private disposed = false
   private readonly views = new Map<SessionId, Map<string, TerminalView>>()
@@ -60,7 +103,7 @@ export class ClientTerminals extends Service {
    * @param ctx - Client root Context with Gateway and terminal Remote namespace.
    * @param remote - generated terminal namespace.
    */
-  constructor(ctx: Context, private readonly remote: TerminalRemote) {
+  constructor(ctx: Context, private readonly remote: TerminalNamespace) {
     super(ctx, 'webTerminals')
     this.rosters = new TerminalRosters(ctx.remote, remote, (sessionId, terminals) => {
       this.inventories.get(sessionId)?.reconcile(terminals)
@@ -102,20 +145,51 @@ export class ClientTerminals extends Service {
    * @returns its observable state and terminal commands.
    */
   view(sessionId: SessionId, key: string, contentId: string, terminalId?: WebTerminalId, shellPath?: string): TerminalView {
-    let views = this.views.get(sessionId)
-    if (views === undefined) { views = new Map(); this.views.set(sessionId, views) }
-    let view = views.get(key)
-    if (view === undefined) {
-      const saved = terminalId ?? this.bindings.get(sessionId, contentId)
-      const id = saved ?? randomUUID() as WebTerminalId
-      this.bindings.set(sessionId, contentId, id)
-      view = new TerminalView(sessionId, this.remote, this.ctx.remote, this.inventory(sessionId), id, saved === undefined, shellPath,
-        signal => this.hold(sessionId, id).ready(signal))
-      views.set(key, view)
-      this.reconcileHolds()
-      void view.refresh()
-    }
+    const views = this.viewsAt(sessionId)
+    const existing = views.get(key)
+    if (existing !== undefined) return existing
+    const saved = terminalId ?? this.bindings.get(sessionId, contentId)
+    const id = saved ?? randomUUID() as WebTerminalId
+    this.bindings.set(sessionId, contentId, id)
+    return this.install(sessionId, key, { id, createWhenMissing: saved === undefined, ...shellPath === undefined ? {} : { shellPath } })
+  }
+
+  /**
+   * Start a terminal under an identity the caller chose, and keep its model under that identity. The process starts
+   * at once, before any view of it mounts, so a caller that shows the terminal later, or never, still gets a running
+   * shell. Asking again for the identity returns the model it already has.
+   * @param place - the Session owning the terminal, or the key {@link directoryPlace} makes for a directory.
+   * @param id - the terminal's identity, new to this Host lifetime.
+   * @param launch - the shell to start and the command to run first.
+   * @returns its observable state and terminal commands.
+   */
+  start(place: SessionId, id: WebTerminalId, launch: TerminalLaunchOptions = {}): TerminalView {
+    const views = this.viewsAt(place)
+    const existing = views.get(id)
+    if (existing !== undefined) return existing
+    this.bindings.set(place, id, id)
+    return this.install(place, id, { id, createWhenMissing: true, ...launch })
+  }
+
+  private viewsAt(place: SessionId): Map<string, TerminalView> {
+    let views = this.views.get(place)
+    if (views === undefined) { views = new Map(); this.views.set(place, views) }
+    return views
+  }
+
+  private install(place: SessionId, key: string, start: ViewStart): TerminalView {
+    const view = new TerminalView(place, this.remoteAt(place), this.ctx.remote, this.inventory(place), start.id, start.createWhenMissing,
+      start.shellPath, signal => this.hold(place, start.id).ready(signal), start.command)
+    this.viewsAt(place).set(key, view)
+    this.reconcileHolds()
+    void view.refresh()
     return view
+  }
+
+  /** The Remote operations of the terminals kept under `place`; a directory place takes the ones that need no Session. */
+  private remoteAt(place: SessionId): TerminalRemote {
+    const directory = directoryOfPlace(place)
+    return directory === undefined ? this.remote : remoteInDirectory(this.remote, directory)
   }
 
   /**
@@ -178,7 +252,7 @@ export class ClientTerminals extends Service {
    * @returns installed shells and the currently usable browser preference.
    */
   async launchShells(sessionId: SessionId, signal: AbortSignal): Promise<TerminalLaunchShells> {
-    const result = await this.remote.shells(sessionId, signal)
+    const result = await this.remoteAt(sessionId).shells(sessionId, signal)
     if (!result.ok) throw new Error(result.error.message)
     const previous = preferredShell()
     return { shells: result.value, selectedShell: result.value.find(shell => shell.path === previous)?.path ?? result.value[0]?.path }
@@ -192,16 +266,19 @@ export class ClientTerminals extends Service {
 
   /**
    * Save a close intent and release the tab immediately; cleanup outlives DOM unmount and reload.
-   * @param sessionId - owning Session.
+   * @param sessionId - owning Session, or the key {@link directoryPlace} makes for a directory.
    * @param key - sidebar occurrence key, including an inactive restored tab.
    * @param contentId - globally unique content identity whose binding is removed.
    * @param terminalId - restored identity if the tab has no model yet.
+   * @returns once the tab is released and the cleanup asked of the Host has been carried out, or was already being
+   *   asked for: `ended`, or `failed` with the request left saved for a later retry. It never rejects, so a caller that
+   *   does not wait for it is safe.
    */
-  close(sessionId: SessionId, key: string, contentId: string, terminalId?: WebTerminalId): void {
+  close(sessionId: SessionId, key: string, contentId: string, terminalId?: WebTerminalId): Promise<TerminalCloseOutcome> {
     const views = this.views.get(sessionId)
     const view = views?.get(key)
     const id = view?.id ?? terminalId ?? this.bindings.get(sessionId, contentId)
-    if (id === undefined) return
+    if (id === undefined) return Promise.resolve('ended')
     const request: TerminalCloseRequest = { sessionId, id, title: view?.state.getSnapshot().title ?? key }
     this.closed.add(id)
     this.requests.save(request)
@@ -210,6 +287,18 @@ export class ClientTerminals extends Service {
     if (views?.size === 0) this.views.delete(sessionId)
     this.cleanup(request, view)
     this.reconcileHolds()
+    return this.settled(id)
+  }
+
+  /**
+   * How a close asked of the Host ended.
+   * - `ended`: the process is gone, its Session is gone, or this plugin no longer runs its cleanup.
+   * - `failed`: the Host could not end it; the request stays saved for a later retry.
+   */
+  private settled(id: WebTerminalId): Promise<TerminalCloseOutcome> {
+    const attempt = this.attempts.get(id)
+    if (attempt === undefined) return Promise.resolve('ended')
+    return attempt.then(() => 'ended', (error: unknown) => remoteErrorOf(error)?.code === 'session/not-found' ? 'ended' : 'failed')
   }
 
   /**
@@ -284,17 +373,20 @@ export class ClientTerminals extends Service {
   }
 
   private cleanup(record: TerminalCloseRequest, view?: TerminalView): void {
-    if (this.closing.has(record.id) || this.disposed) return
+    const closing = this.closing.get(record.id)
+    if (closing !== undefined || this.disposed) return
     this.closeFailures.set(this.closeFailures.getSnapshot().filter(failure => failure.id !== record.id))
-    const pending = (async () => {
+    const attempt = (async () => {
       if (view !== undefined) await view.close()
       else {
-        const result = await this.remote.close(record.sessionId, record.id)
+        const result = await this.remoteAt(record.sessionId).close(record.sessionId, record.id)
         if (!result.ok) throw result.error
       }
       this.inventories.get(record.sessionId)?.remove(record.id)
       this.requests.remove(record.id)
-    })().catch((error: unknown) => {
+    })()
+    this.attempts.set(record.id, attempt)
+    const pending = attempt.catch((error: unknown) => {
       if (remoteErrorOf(error)?.code === 'session/not-found') {
         this.requests.remove(record.id)
         return
