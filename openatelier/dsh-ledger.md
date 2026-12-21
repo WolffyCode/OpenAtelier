@@ -1975,6 +1975,8 @@
 | 0311-D89 | `pnpm-lock.yaml` | 本地 CLI 对话包使用错误消息工具 |
 | 0311-P87 | `pnpm-lock.yaml` | 本地 CLI 对话包画提示行要用的界面依赖 |
 | 0311-P93 | `pnpm-lock.yaml` | 本地 CLI 对话包的工具依赖改为开发依赖 |
+| 0311-D95 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 gen-cordis-inspect-catalog 生成：会话来源、草稿发送者、批准和提问服务 |
+| 0311-D95 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示行和送达提示条 |
 
 ## 迁走
 
