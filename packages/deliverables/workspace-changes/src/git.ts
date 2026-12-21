@@ -1,5 +1,6 @@
 /** Git working-tree snapshots, tree diffs, and ignore checks through the subprocess capability. */
 import { copyFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { parseNumstat, type NumstatEntry } from './numstat.ts'
@@ -35,6 +36,30 @@ export interface GitLimits {
   timeoutMs: number
   /** In-memory stdout cap in bytes. */
   outputMaxBytes: number
+}
+
+/**
+ * Find the git executable. On macOS the Xcode stub at `/usr/bin/git`
+ * opens an installer dialog instead of running, so it counts as absent until
+ * developer tools are selected.
+ * @param subprocess - finds and probes it.
+ * @param signal - cancellation.
+ * @returns the executable path, or null when git is unavailable.
+ */
+export async function resolveGit(subprocess: SubprocessRuntime, signal: AbortSignal): Promise<string | null> {
+  let executable: string
+  try {
+    executable = await subprocess.resolveExecutable('git', undefined, signal)
+  } catch {
+    return null
+  }
+  if (process.platform !== 'darwin' || executable !== '/usr/bin/git') return executable
+  const probe = subprocess.spawn({
+    argv: ['/usr/bin/xcode-select', '-p'], cwd: homedir(),
+    stdio: { stdin: 'ignore', stdout: { maxBytes: 4096 }, stderr: { maxBytes: 4096 } }, graceMs: 1_000, signal,
+  })
+  const outcome = await probe.done.catch(() => ({ exitCode: null }))
+  return outcome.exitCode === 0 ? executable : null
 }
 
 /** Runs one resolved git executable with scrubbed environment, timeout, and bounded output. */

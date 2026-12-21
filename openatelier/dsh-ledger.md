@@ -1293,6 +1293,9 @@
 | 0321-D1230 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
 | 0321-D1230 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
 | 0321-D1230 | `packages/client/ui-sidebar-files/tsconfig.json` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1231 | `packages/deliverables/workspace-changes/package.json` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
+| 0321-D1231 | `packages/deliverables/workspace-changes/src/git.ts` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
+| 0321-D1231 | `packages/deliverables/workspace-changes/src/index.ts` | `resolveGit` 从 `./git` 导出，文件组件看 Git 状态用同一个 git |
 
 ## 定制
 
