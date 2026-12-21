@@ -19,6 +19,7 @@
 .topRow,
 .bar {
   position: absolute;
+  box-sizing: border-box;
   z-index: 1;
   display: flex;
   font-size: var(--oa-shell-font-size);
@@ -69,7 +70,6 @@
   top: 40px;
   bottom: var(--oa-bar-bottom);
   width: 44px;
-  box-sizing: border-box;
   flex-direction: column;
   align-items: center;
   padding: 4px 0 8px;
@@ -92,17 +92,18 @@
 .bar :global([data-oa-bar-icon-button]),
 .topRow :global([data-oa-bar-icon-button]) {
   position: relative;
+  box-sizing: border-box;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--v-bar-button-size);
+  height: var(--v-bar-button-size);
   padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--dsw-alias-menu-icon);
+  color: var(--v-bar-icon);
   cursor: pointer;
 }
 
@@ -148,17 +149,18 @@
 
 /* A bar's 「⋯」 (S11 1.9): a bar button like the others, 28 × 28, rounded 6. */
 .overflow {
+  box-sizing: border-box;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: var(--v-bar-button-size);
+  height: var(--v-bar-button-size);
   padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--dsw-alias-menu-icon);
+  color: var(--v-bar-icon);
   cursor: pointer;
 }
 

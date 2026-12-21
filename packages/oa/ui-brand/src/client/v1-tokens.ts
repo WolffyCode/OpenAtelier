@@ -7,3 +7,6 @@ import classes from './V1Tokens.module.css'
 
 /** The class of a root whose descendants draw with v1's tokens. */
 export const V1_TOKENS_CLASS = classes.v1
+
+/** Shared colors and dimensions for components that inherit the shell's typeface. */
+export const V1_METRICS_CLASS = classes.metrics

@@ -13,6 +13,7 @@ import { MENU_TRANSITION_MS, MenuSurface } from '@deepseek-ai/dsh-client-ui-prim
 import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { V1_METRICS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import { FADING_ENDS_CLASS, followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import type {
@@ -57,6 +58,8 @@ const REFLOW_MS = 160
 const LIST_ROWS = `[${ROW_ATTRIBUTE}]:not([data-deleted])`
 /** The menu opens this far under the canvas button: its top at 40, where the top row ends (S13 二). */
 const MENU_GAP_PX = 6
+/** The last glyph in the canvas capsule. */
+const CANVAS_CHEVRON_SIZE = 14
 /** A dragged row held this near the list's top or bottom edge scrolls the list (0313 第七单). */
 const DRAG_SCROLL_EDGE_PX = 24
 /** How far the list scrolls in a frame with the dragged row on its very edge; less the farther in it is held. */
@@ -103,7 +106,7 @@ export function CanvasButton({
   }
   return <button
     type='button'
-    className={css.button}
+    className={`${V1_METRICS_CLASS} ${css.button}`}
     style={glow}
     {...{ [CANVAS_BUTTON_ATTRIBUTE]: '' }}
     data-oa-canvas-name=''
@@ -116,7 +119,7 @@ export function CanvasButton({
     <CanvasSquare color={label.color} size='button' />
     <span className={css.name}>{label.name}</span>
     {markLevel !== undefined && <span className={css.buttonDot} data-oa-canvas-mark={markLevel} aria-hidden='true' />}
-    <Icon name='general/chevronDown' size={12} className={css.chevron} />
+    <Icon name='general/chevronDown' size={CANVAS_CHEVRON_SIZE} className={css.chevron} />
     {/* A new element per arrival plays the flash again (S13 一: made by a key, or brought back). */}
     {arrival !== undefined && <span key={arrival.count} className={css.flash} data-oa-flash='' aria-hidden='true' />}
   </button>
