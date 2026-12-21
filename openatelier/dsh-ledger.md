@@ -74,6 +74,12 @@
 | 0311-D27 | `packages/util/atomic-write/README.md` | 写明上一条的用法 |
 | 0311-D27 | `packages/util/atomic-write/README.zh.md` | 写明上一条的用法 |
 | 0311-D27 | `packages/util/atomic-write/README.i18n.yaml` | 中英说明的配对记录 |
+| 0311-D28 | `packages/workspace/workspace/src/index.ts` | 插件入口只留加载器要读的导出，可中断活动登记表改从子路径取，入口只导出它的类型 |
+| 0311-D28 | `packages/workspace/workspace/package.json` | 加 `./interruptible-activity` 子路径 |
+| 0311-D28 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 改从子路径取登记表 |
+| 0311-D28 | `apps/desktop/tests/host-update-tasks.spec.ts` | 改从子路径取登记表 |
+| 0311-D28 | `tsconfig.base.json` | 登记上面那个子路径和 `@openatelier/paseo-runtime/supplier-names` 的源码路径 |
+| 0311-D28 | `tsconfig.host.json` | 私有守护进程编译的那份插件源码放进 Host 编译面，类型和弃用检查才看得到它 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 产品文案、欢迎页及账号能力开关 |
@@ -1346,6 +1352,7 @@
 | 0313-D202 | `tsconfig.base.json` | 加通知插件根入口 `@openatelier/notices` 的源码路径：开发时宿主（CLI、整窗用例）按它找到插件（E6） |
 | 0313-D208 | `tsconfig.base.json` | 加通知插件 `@openatelier/notices/client` 子路径的源码路径（官方包清单的产品用途检查要它能解析到源码，E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
+| 0311-D29 | `THIRD_PARTY_NOTICES.md` | 开发依赖清单加 `@getpaseo/plugin` |
 | 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
 | 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
 | 0313-D48 | `packages/client/ui-workspace/README.md` | 说明分叉会话网页上用 ⌥⇧⌘F |
@@ -1967,6 +1974,7 @@
 | 0311-D23 | `pnpm-lock.yaml` | Claude 模块的导入项，第三方依赖不变 |
 | 0311-D24 | `pnpm-lock.yaml` | Claude 模块依赖凭据库和配置校验 |
 | 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
+| 0311-D28 | `pnpm-lock.yaml` | 守护进程插件的类型包、主机包引协议和目录改成 `workspace:~` |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 | 0311-D86 | `pnpm-lock.yaml` | 本地 CLI 对话包和引用它的四个包的依赖锁 |
 | 0311-D86 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |

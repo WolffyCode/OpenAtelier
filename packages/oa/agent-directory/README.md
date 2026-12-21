@@ -65,3 +65,5 @@ Prompt content and cache keys stay unchanged.
 Use `ctx.oaEmbeddedClaim.resolve` to check presentation. The Host resolves the full Session reference and never derives ownership from a title or id prefix.
 
 Generate the Host descriptors with `pnpm run typecheck` before running the Gateway client test.
+
+`tests/deployment.e2e.ts` starts the built Host with the released private daemon, so it belongs to `pnpm run test:e2e`. Run `pnpm run build` first, then `pnpm run test:e2e packages/oa/agent-directory/`.

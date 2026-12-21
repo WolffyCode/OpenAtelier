@@ -8,7 +8,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Readable } from 'node:stream'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace'
+import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace/interruptible-activity'
 import type { ActivitySource, StopResult } from '@deepseek-ai/dsh-workspace'
 import {
   acknowledgesShutdown, installDesktopUpdateTaskControl, stopDesktopInterruptibleWork, type DesktopUpdateTaskControl,

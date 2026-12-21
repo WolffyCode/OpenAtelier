@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { vi, type Mock, type TestContext } from 'vitest'
 import type { DaemonInstance } from '@getpaseo/server/daemon-control'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
-import { PaseoRuntime } from '../src/index.ts'
+import { PaseoRuntime } from '../src/runtime.ts'
 import type { Connection, Deployment } from '../src/instance.ts'
 
 interface RuntimeFixture {
@@ -84,11 +84,11 @@ export function fixture(context: TestContext): RuntimeFixture {
   const cleanups: number[] = []
   const leftovers = { socket: false, channel: false, terminal: false, lock: false }
   let retired = 0
-  // Retired files stay under the test root until the owning test trashes it.
+  // A retired file stays beside its place, since the runtime directory may be on another volume than the test root.
   function retire(path: string) {
     if (existsSync(path)) {
       retired++
-      renameSync(path, join(root, `retired-${retired}`))
+      renameSync(path, `${path}.retired-${retired}`)
     }
   }
   const targets: string[] = []
@@ -97,7 +97,7 @@ export function fixture(context: TestContext): RuntimeFixture {
     const server = createServer()
     server.listen(path)
     await once(server, 'listening')
-    const parked = join(root, 'parked')
+    const parked = `${path}.parked`
     renameSync(path, parked)
     await server[Symbol.asyncDispose]()
     renameSync(parked, path)

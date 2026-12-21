@@ -5,6 +5,7 @@ import type { AgentProvider, NativeSession } from '@openatelier/agent-contracts/
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi, type TestContext } from 'vitest'
+import { toDshSessionId, toOaSessionId } from '../src/identity.ts'
 import * as builtin from '../src/index.ts'
 
 const hostId = brandString<HostId>('local')
@@ -76,8 +77,8 @@ async function setup(test: TestContext, reading = true) {
 }
 
 it('preserves arbitrary Host Session ids in both directions', () => {
-  expect(builtin.toDshSessionId(proposedId)).toBe('proposed')
-  expect(builtin.toOaSessionId(sessionId)).toBe('actual')
+  expect(toDshSessionId(proposedId)).toBe('proposed')
+  expect(toOaSessionId(sessionId)).toBe('actual')
 })
 
 it('uses the assigned Workspace, the real Session identity and leaves default knobs untouched', async (test) => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/agent-contracts/public'
-import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace'
+import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace/interruptible-activity'
 import { apply, type Runtime } from '../src/index.ts'
 import { fixture } from './fixture.ts'
 

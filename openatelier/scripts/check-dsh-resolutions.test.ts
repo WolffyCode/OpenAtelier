@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { dump, load } from 'js-yaml'
-import { checkResolutions, resolutionBaseline } from './check-dsh-resolutions.ts'
+import { resolutionBaseline } from './check-dsh-ledger.ts'
+import { checkResolutions } from './check-dsh-resolutions.ts'
 
 const { alpha, reviewed } = resolutionBaseline
 const lockText = readFileSync('pnpm-lock.yaml', 'utf8')

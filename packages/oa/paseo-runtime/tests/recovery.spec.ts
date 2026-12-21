@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import { afterEach, test, vi } from 'vitest'
-import { PaseoRuntime } from '../src/index.ts'
+import { PaseoRuntime } from '../src/runtime.ts'
 import type { DaemonInstance } from '@getpaseo/server/daemon-control'
 import type { Owner } from '../src/storage.ts'
 import { copySocket, fixture, readJson } from './fixture.ts'

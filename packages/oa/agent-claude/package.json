@@ -12,7 +12,8 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "scripts": {
     "bundle": "tsdown",
@@ -36,6 +37,7 @@
   },
   "files": [
     "lib/index.js",
-    "lib/types"
+    "lib/types",
+    "locale/*.json"
   ]
 }

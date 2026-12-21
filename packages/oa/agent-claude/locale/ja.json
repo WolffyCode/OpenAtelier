@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Claude",
+    "description": "OpenAtelier のエージェントに Claude Code を追加し、自分のアカウントまたは別の接続で動かします。"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "agent 目录",
+    "description": "列出可用的 agent，记录它们的会话，并把对话送到对应的 agent。"
+  }
+}

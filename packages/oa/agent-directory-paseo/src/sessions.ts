@@ -5,7 +5,8 @@ import type {
   InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type { Capability, CreateInput, MessageId, PromptBlock, Reconciled, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
-import { type Lease, type Runtime, supplierMetadataKey } from '@openatelier/paseo-runtime'
+import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { PaseoAccount } from './account.ts'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { offeredModes } from './catalog.ts'

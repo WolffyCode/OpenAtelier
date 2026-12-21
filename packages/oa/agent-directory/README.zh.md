@@ -70,3 +70,5 @@ Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRe
 用 `ctx.oaEmbeddedClaim.resolve` 确认正文归属。Host 按完整会话引用查询，不按标题或标识前缀推断归属。
 
 运行网关客户端测试前，用 `pnpm run typecheck` 生成 Host 描述符。
+
+`tests/deployment.e2e.ts` 用发布版的私有守护进程启动构建好的 Host，归在 `pnpm run test:e2e`。先运行 `pnpm run build`，再运行 `pnpm run test:e2e packages/oa/agent-directory/`。

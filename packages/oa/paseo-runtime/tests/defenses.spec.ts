@@ -5,7 +5,7 @@ import * as net from 'node:net'
 import { once } from 'node:events'
 import { join } from 'node:path'
 import { afterEach, test, vi } from 'vitest'
-import { PaseoRuntime } from '../src/index.ts'
+import { PaseoRuntime } from '../src/runtime.ts'
 import { fixture, readJson } from './fixture.ts'
 
 vi.mock('node:net', async (importOriginal) => {
