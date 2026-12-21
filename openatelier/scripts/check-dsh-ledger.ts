@@ -13,6 +13,16 @@ const duplicateConfig = '.jscpd.json'
 const migrationMethods = new Set(['整包替换', '局部迁出', '重写接手'])
 const changeId = /^\d{4}-[\w-]+$/
 const sections = new Set(['口子', '定制', '删除', '生成物', moved])
+
+/**
+ * The integrated alpha-2.0 commit and a reviewed commit from before that integration. Move both when alpha-2.0 is
+ * merged again: the reference must be reviewed and independent of the lock being checked, or it would check itself.
+ */
+export const resolutionBaseline = {
+  alpha: 'cab0bf14bc561bf1cea08dc18aa6c6a95093d20e',
+  reviewed: '2cc4f6581bc2f0a4434722f96b64c9793c6bb637',
+}
+
 type Row = { id: string, path: string, section: string, line: string, lineNumber: number, copies?: string[] }
 type Edit = { path: string, status: string }
 

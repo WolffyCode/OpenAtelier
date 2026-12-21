@@ -10,7 +10,8 @@ import { pathToFileURL } from 'node:url'
 import { test } from 'vitest'
 import { createHostClient } from '@getpaseo/client/node'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
-import { PaseoRuntime, supplierPlugin } from '../src/index.ts'
+import { PaseoRuntime } from '../src/runtime.ts'
+import { supplierPlugin } from '../src/supplier-names.ts'
 import { serverResources } from '../src/resources.ts'
 
 type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']

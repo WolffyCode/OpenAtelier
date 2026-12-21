@@ -2,7 +2,7 @@
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { supplierPlugin } from './suppliers.ts'
+import { supplierPlugin } from './supplier-names.ts'
 
 const maxSocketBytes = 103
 const localhost = '127.0.0.1'

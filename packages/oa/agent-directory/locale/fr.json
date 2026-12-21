@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "annuaire des agents",
+    "description": "Liste les agents disponibles, enregistre leurs sessions et achemine chaque conversation vers son agent."
+  }
+}

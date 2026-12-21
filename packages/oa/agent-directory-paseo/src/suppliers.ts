@@ -1,7 +1,7 @@
 /** The connections of an agent: its own account, offered from the daemon's models, and the configured others. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
-import { supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime'
+import { supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
 import type { PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'

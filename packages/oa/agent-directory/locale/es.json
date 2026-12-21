@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "directorio de agentes",
+    "description": "Muestra los agentes disponibles, registra sus sesiones y dirige cada conversación a su agente."
+  }
+}

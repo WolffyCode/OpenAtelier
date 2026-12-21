@@ -10,8 +10,6 @@ import { describeBuiltin, type BuiltinHostServices } from './catalog.ts'
 import { builtinKey, deepSeekId } from './identity.ts'
 import { BuiltinSessionSource } from './sessions.ts'
 
-export { toDshSessionId, toOaSessionId } from './identity.ts'
-
 /** Host plugin name. */
 export const name = 'oaBuiltinDeepSeek'
 /** The optional reading service is looked up at the time of each operation. */

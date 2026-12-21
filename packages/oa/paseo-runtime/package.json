@@ -12,7 +12,12 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./package.json": "./package.json"
+    "./supplier-names": {
+      "types": "./lib/types/supplier-names.d.ts",
+      "default": "./lib/types/supplier-names.js"
+    },
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
   },
   "scripts": {
     "bundle": "tsdown",
@@ -30,12 +35,16 @@
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
-    "@deepseek-ai/dsh-workspace": "workspace:*"
+    "@deepseek-ai/dsh-workspace": "workspace:*",
+    "@getpaseo/plugin": "0.22.2",
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
   },
   "files": [
     "lib/index.js",
     "lib/types",
     "plugin",
-    "scripts"
+    "scripts",
+    "locale/*.json"
   ]
 }

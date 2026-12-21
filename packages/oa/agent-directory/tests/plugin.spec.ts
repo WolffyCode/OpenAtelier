@@ -1,6 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
-import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace'
+import { InterruptibleActivityRegistry } from '@deepseek-ai/dsh-workspace/interruptible-activity'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { it, expect, vi } from 'vitest'

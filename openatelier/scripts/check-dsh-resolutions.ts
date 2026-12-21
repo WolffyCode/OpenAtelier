@@ -66,15 +66,6 @@ function expectEqual(problems: Problems, actual: unknown, expected: unknown, mes
   if (!isDeepStrictEqual(actual, expected)) problems.push(message)
 }
 
-/**
- * The integrated alpha-2.0 commit and a reviewed commit from before that integration. Move both when alpha-2.0 is
- * merged again: the reference must be reviewed and independent of the lock being checked, or it would check itself.
- */
-export const resolutionBaseline = {
-  alpha: 'cab0bf14bc561bf1cea08dc18aa6c6a95093d20e',
-  reviewed: '2cc4f6581bc2f0a4434722f96b64c9793c6bb637',
-}
-
 const componentPackages = [
   'canvas', 'chat-content-embedded', 'component-browser', 'component-chat-tree', 'component-editor', 'component-files',
   'component-terminal',
@@ -118,7 +109,7 @@ function checkLocalHost(problems: Problems, actual: Importer, original: Importer
   const brand = '@deepseek-ai/dsh-brand'
   const { [brand]: movedBrand, ...developed } = original['devDependencies'] ?? {}
   const added = Object.fromEntries(['agent-contracts', 'agent-directory'].map(name => [
-    '@openatelier/' + name, { specifier: 'workspace:*', version: 'link:../' + name },
+    '@openatelier/' + name, { specifier: 'workspace:~', version: 'link:../' + name },
   ]))
   const expected = {
     ...original,

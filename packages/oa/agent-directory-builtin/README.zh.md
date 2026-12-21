@@ -46,6 +46,4 @@ kind: "package-reference"
 <a id="dev-note"></a>
 ### 开发备注
 
-会话标识转换在 0312 收口，嵌入正文插件届时删除自己的转换函数，改用本包的导出。
-
-Host 导出 `toOaSessionId` 和 `toDshSessionId`。构建桌面 Host 后运行 `pnpm exec vitest run packages/oa/agent-directory-builtin`。集成测试使用隔离的配置目录和本地模型替身。
+单元测试运行 `pnpm exec vitest run packages/oa/agent-directory-builtin`。`tests/builtin.e2e.ts` 和 `tests/shutdown.e2e.ts` 用隔离的配置目录和本地模型替身启动构建好的桌面 Host，归在 `pnpm run test:e2e`。先运行 `pnpm run build`，再运行 `pnpm run test:e2e packages/oa/agent-directory-builtin/`。
