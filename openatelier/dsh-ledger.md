@@ -1434,6 +1434,11 @@
 | 0311-D97 | `packages/api/session-controller/README.zh.md` | 说明来源为空白会话回答命令 |
 | 0311-D97 | `packages/api/session-controller/README.i18n.yaml` | 同步来源为空白会话回答命令说明的翻译记录 |
 | 0311-D97 | `scripts/gen-cordis-catalog.ts` | 登记命令变化的事件归会话接口的说明 |
+| 0311-D98 | `packages/client/ui-commands/src/client/service.ts` | 别家会话只列来源的命令，认别名，来源的拒绝原样显示，可省输入的命令名称打全就执行 |
+| 0311-D98 | `packages/client/ui-commands/tests/service.client.spec.ts` | 核对别名、重取、拒绝的写法和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.md` | 说明来源的命令和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.zh.md` | 说明来源的命令和可省的输入 |
+| 0311-D98 | `packages/client/ui-commands/README.i18n.yaml` | 同步来源的命令和可省的输入说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

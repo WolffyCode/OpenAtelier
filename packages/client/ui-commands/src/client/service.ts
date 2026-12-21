@@ -129,7 +129,23 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     // registers nothing globally. Drop that key's old composition before
     // prewarming so a newly opened menu waits for the replacement catalog.
     ctx.remote.$on('agent-preset/selected', (sessionId) => { this.directory.resetSession(sessionId) })
+    ctx.on('session-sources/commands-changed', (sessionId) => { this.directory.resetSession(sessionId) })
     ctx.on('connection/reset', () => { this.directory.resetConnected() })
+  }
+
+  /** Contributions and decorations act on the Host's own Agent, so a Session another agent runs has none of them. */
+  private isKeptElsewhere(session: ClientSessionContext): boolean {
+    return this.ctx.sessionSources.commandsOf(session.sessionId) !== undefined
+  }
+
+  private contributionOf(session: ClientSessionContext, name: string): CommandContribution | undefined {
+    const contribution = this.live.contributions.get(name)
+    return contribution?.available(session) === true && !this.isKeptElsewhere(session) ? contribution : undefined
+  }
+
+  private decorationOf(session: ClientSessionContext, name: string): CommandDecoration | undefined {
+    const decoration = this.live.decorations.get(name)
+    return decoration?.available(session) === true && !this.isKeptElsewhere(session) ? decoration : undefined
   }
 
   /** A Session kept beside the Host answers for its own commands. */
@@ -241,7 +257,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
       })
     }
     for (const contribution of this.live.contributions.values()) {
-      if (!contribution.available(session)) continue
+      if (this.contributionOf(session, contribution.name) === undefined) continue
       if (seen.has(contribution.name)) {
         throw new Error(`ui-commands: contribution /${contribution.name} collides with a host command`)
       }
@@ -252,15 +268,16 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         ...(contribution.icon === undefined ? {} : { icon: contribution.icon }),
       })
     }
+    const aliases = new Map(list.map(command => [command.name, command.aliases ?? []]))
     const visible = rows.filter(c => req.position === 'leading' || c.hint === undefined)
-    return req.query === '' ? sectionRows(visible, this.t) : new TextSearchIndex(visible, row => ({ fuzzy: [row.name, row.label] })).search(req.query)
+    return req.query === '' ? sectionRows(visible, this.t) : new TextSearchIndex(visible, row => ({ fuzzy: [row.name, row.label, ...aliases.get(row.name) ?? []] })).search(req.query)
   }
 
   /** Decision table, menu column: contribution/decorated-host → popup or action; host input → claim; host bare → detached execute. */
   private dispatch(pick: InputTriggerPick): PickOutcome {
     const name = pick.candidate.name
-    const contribution = this.live.contributions.get(name)
-    if (contribution !== undefined && contribution.available(pick.session)) {
+    const contribution = this.contributionOf(pick.session, name)
+    if (contribution !== undefined) {
       this.invoke(name, contribution.ui, pick.session, { via: 'menu', span: pick.span })
       return 'handled'
     }
@@ -269,12 +286,15 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     // A decoration replaces the HOST row's bare invocation with its popup or
     // action; it decorates only a resolvable host command (checked above),
     // never manufactures one, and never touches the argument claim below.
-    const decoration = this.live.decorations.get(name)
-    if (decoration !== undefined && decoration.available(pick.session)) {
+    const decoration = this.decorationOf(pick.session, name)
+    if (decoration !== undefined) {
       this.invoke(name, decoration.ui, pick.session, { via: 'menu', span: pick.span })
       return 'handled'
     }
-    if (desc.input !== undefined) return { claim: this.leadingClaim(desc, pick.session, claimToken(desc, this.t)) }
+    const isTypedInFull = pick.span.end - pick.span.start === name.length + 1
+    if (desc.input !== undefined && !(desc.input.optional === true && isTypedInFull)) {
+      return { claim: this.leadingClaim(desc, pick.session, claimToken(desc, this.t)) }
+    }
     // Menu-pick execute consumes the trigger span before the detached run
     // (scoped event; the input owns the CAS guard).
     this.consumeVia(pick.session.sessionId, { via: 'menu', span: pick.span })
@@ -301,7 +321,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
   /** The host leadingInput claim a token names in the hot catalog; popup and action kinds never claim. */
   private claimOf(session: ClientSessionContext, token: string): CommandClaim | undefined {
     if (!token.startsWith('/')) return undefined
-    if (this.live.contributions.has(token.slice(1))) return undefined
+    if (!this.isKeptElsewhere(session) && this.live.contributions.has(token.slice(1))) return undefined
     const desc = this.directory.resolve(session.sessionId, token.slice(1))
     if (desc === undefined || desc.input === undefined) return undefined
     return this.leadingClaim(desc, session, token.slice(1))
@@ -339,8 +359,8 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     const refuseAttachments = (): never => {
       throw new Error(this.t('notice.attachmentsUnsupported', { command: typedName }))
     }
-    const contribution = this.live.contributions.get(typedName)
-    if (contribution !== undefined && contribution.available(session)) {
+    const contribution = this.contributionOf(session, typedName)
+    if (contribution !== undefined) {
       if (!bare) return undefined
       if (envelope.attachments > 0 && contribution.ui.kind !== 'action') refuseAttachments()
       this.invoke(typedName, contribution.ui, session, { via: 'enter', token })
@@ -354,14 +374,14 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     // Bare enter on a decorated host command opens its popup; an argued line
     // never consults the decoration (the claim/detached paths below own it).
     if (bare) {
-      const decoration = this.live.decorations.get(name)
-      if (decoration !== undefined && decoration.available(session)) {
+      const decoration = this.decorationOf(session, name)
+      if (decoration !== undefined) {
         if (envelope.attachments > 0 && decoration.ui.kind !== 'action') refuseAttachments()
         this.invoke(name, decoration.ui, session, { via: 'enter', token })
         return 'handled'
       }
     }
-    if (desc.input !== undefined) {
+    if (desc.input !== undefined && !(bare && desc.input.optional === true)) {
       if (envelope.attachments > 0 && desc.input.attachments !== true) refuseAttachments()
       return { claim: this.leadingClaim(desc, session, token.slice(1)) }
     }
@@ -428,7 +448,11 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     attachments: readonly SubmitAttachment[] = [],
   ): Promise<SubmitOutcome> {
     const result = await this.commandsOf(session.sessionId).execute(session.sessionId, line, attachments)
-    if (!result.ok) throw new Error(`command.execute failed: ${result.error.code}: ${result.error.message}`)
+    if (!result.ok) {
+      // A Session source words its refusals for the user.
+      const isWorded = result.error.code === 'session/source-refused'
+      throw new Error(isWorded ? result.error.message : `command.execute failed: ${result.error.code}: ${result.error.message}`)
+    }
     if (result.value === undefined) return { kind: 'error', text: `unknown or malformed command: ${line}` }
     this.notifyExecuted(session.sessionId, submittedCommandName(line), result.value.result)
     // A submission consumes its attachments only after handler success; an
