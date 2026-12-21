@@ -1,8 +1,9 @@
 /** What the daemon does not know about one command-line agent. Everything else here works for all of them alike. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
+import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Question, SupplierId,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Question, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
@@ -57,6 +58,14 @@ export interface PaseoAgent {
   readonly hiddenCommands: readonly string[]
   /** Set when a Session's history stays with the connection it was created on, so it cannot move to another one. */
   readonly keepsSupplier?: true
+  /** The parts of an agent plugin it takes. With `converted` MCP servers they are given to it apart from the plugin. */
+  readonly pluginParts: readonly PartSupport[]
+  /** How MCP servers it is given may be reached. */
+  readonly mcpTransports: AgentInputs['mcp']
+  /** @returns Arguments its command is started with to load plugins from directories and to work in further ones. */
+  launchArguments?(brought: { readonly plugins: readonly string[]; readonly directories: readonly string[] }): readonly string[]
+  /** @returns What a command or skill of a plugin is called after `/`, for an agent that loads plugins. */
+  pluginCommandName?(plugin: string, name: string): string
   /** Connections besides the agent's own account. */
   readonly suppliers: readonly PaseoSupplier[]
   /**

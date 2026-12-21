@@ -11,7 +11,8 @@ import { agentEntry } from '../src/catalog.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
 import { keylessSuppliers } from '../src/suppliers.ts'
-import { fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
+import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
+import { fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
 const relayId = brandString<SupplierId>('relay')
@@ -37,10 +38,12 @@ function setup(login = 'authenticated') {
   const sessionsOf = (definition: PaseoAgent) => {
     const account = new PaseoAccount(doubles.runtime, definition, vi.fn())
     const instance = brandString<InstanceId>('installation-1')
-    return new PaseoSessions(doubles.runtime, instance, definition, account, new PaseoOptions(doubles.runtime, instance, definition))
+    return new PaseoSessions(
+      doubles.runtime, instance, definition, account, new PaseoOptions(doubles.runtime, instance, definition, noLaunches), noLaunches,
+    )
   }
   const create = (choices: Partial<CreateInput> = {}) => sessionsOf(agent).create({
-    resources: { plugins: [], mcpServers: [], instructions: '' }, proposedId: brandString<OaSessionId>('oa-1'),
+    resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'),
     input: { operationId, hostId, agentId: agent.id, cwd, supplierId: relayId, ...choices },
   }, signal)
   const send = ({ native }: NativeSession, definition = agent) =>

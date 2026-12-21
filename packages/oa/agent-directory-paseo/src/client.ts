@@ -34,7 +34,7 @@ export interface CreateRequest {
   modeId: string
   thinkingOptionId?: string
   idempotencyKey: string
-  metadata: Record<string, string>
+  metadata: Record<string, JsonValue>
   providerOptions?: Record<string, string | boolean>
 }
 

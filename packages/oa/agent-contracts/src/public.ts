@@ -259,7 +259,11 @@ export type Command = {
  * Commands known before a Session exists, or while its state has none because its agent is not running. Asking starts
  * the agent in the directory, so it fails as `untrusted` until the user trusts it.
  */
-export interface CommandsQuery extends CatalogQuery { readonly agentId: AgentId }
+export interface CommandsQuery extends CatalogQuery {
+  readonly agentId: AgentId
+  /** Agent plugins the Session will carry, with the defaults of `CreateInput.pluginIds`. */
+  readonly pluginIds?: readonly PluginId[]
+}
 
 /** How much of one allowance of the account is used, such as a five-hour or a weekly window. */
 export interface AccountLimit {
@@ -644,6 +648,14 @@ export interface Task {
 /** An agent plugin this Session was created with and what became of each of its parts. */
 export interface SessionPlugin { readonly id: PluginId; readonly name: string; readonly parts: readonly PartSupport[] }
 
+/** An MCP server added in OpenAtelier that this Session was created with. */
+export interface SessionMcpServer {
+  readonly id: McpServerId
+  readonly name: string
+  /** Why the agent does not get it. */
+  readonly problem?: 'secret-missing'
+}
+
 /** What holds for the Session now, beside its history. An absent field is not reported by this agent. */
 export interface SessionState {
   /** The turn running now, null between turns. Rows of any other turn are final. */
@@ -656,6 +668,8 @@ export interface SessionState {
   readonly usage?: Usage
   readonly tasks?: readonly Task[]
   readonly plugins?: readonly SessionPlugin[]
+  /** The agent's own servers are not among them. */
+  readonly mcpServers?: readonly SessionMcpServer[]
   readonly directories?: readonly string[]
 }
 

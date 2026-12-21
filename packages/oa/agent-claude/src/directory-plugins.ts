@@ -2,11 +2,11 @@
 import { stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { DirectoryTrust } from '@openatelier/agent-contracts/public'
-import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, textOf } from '@openatelier/agent-directory-paseo/parsing'
+import { type Fields, fieldsOf, listOf, readFields, type Run, textOf } from '@openatelier/agent-directory/parsing'
+import { readPluginPackage } from '@openatelier/agent-directory/plugin-package'
 
 type Plugin = DirectoryTrust['plugins'][number]
 
-const manifestFile = '.claude-plugin/plugin.json'
 const marketplaceFile = '.claude-plugin/marketplace.json'
 
 /** @param path A path.
@@ -15,57 +15,6 @@ const marketplaceFile = '.claude-plugin/marketplace.json'
 async function isDirectory(path: string): Promise<boolean> {
   const stats = await stat(path).catch(() => undefined)
   return stats?.isDirectory() === true
-}
-
-/** Part of a plugin's manifest: the content itself, or files of the plugin that hold it.
- * @param root The plugin's directory.
- * @param part What the manifest gives.
- * @returns The contents.
- * @throws When a file it names is missing or cannot be read.
- */
-async function contentsOf(root: string, part: unknown): Promise<Fields[]> {
-  if (part === undefined) {
-    return []
-  }
-  const parts = Array.isArray(part) ? listOf(part) : [part]
-  return Promise.all(parts.map(async (item) => {
-    if (typeof item !== 'string') {
-      return fieldsOf(item)
-    }
-    const content = await readFields(resolve(root, item))
-    if (!content) {
-      throw /* plain-error: The caller reports the plugin as unreadable. */ new Error('The plugin names a file it does not have')
-    }
-    return content
-  }))
-}
-
-/** @param root The plugin's directory.
- * @param listed Its entry in the marketplace, which may add to its manifest.
- * @returns What it runs on its own.
- * @throws When part of it cannot be read.
- */
-async function runsOf(root: string, listed: Fields): Promise<Run[]> {
-  const manifest = await readFields(join(root, manifestFile)) ?? {}
-  const hookFiles = [
-    await readFields(join(root, 'hooks/hooks.json')) ?? {}, ...await contentsOf(root, manifest.hooks), ...await contentsOf(root, listed.hooks),
-  ]
-  const serverFiles = [
-    await readFields(join(root, '.mcp.json')) ?? {}, ...await contentsOf(root, manifest.mcpServers), ...await contentsOf(root, listed.mcpServers),
-  ]
-  const runs = [
-    // A manifest may give the events without the `hooks` around them, and a server file the servers without `mcpServers`.
-    ...hookFiles.flatMap(file => hooksOf('hooks' in file ? file.hooks : file)),
-    ...serverFiles.flatMap(file => serversOf('mcpServers' in file ? file.mcpServers : file)),
-  ]
-  // A manifest may name the standard file as well.
-  const seen = new Set<string>()
-  return runs.filter((run) => {
-    const key = JSON.stringify(run)
-    const isNew = !seen.has(key)
-    seen.add(key)
-    return isNew
-  })
 }
 
 /** Where a marketplace is on this machine.
@@ -111,7 +60,7 @@ async function inspect(key: string, project: string, settings: Fields, pluginsDi
   }
   for (const place of places) {
     if (place !== undefined && await isDirectory(place)) {
-      return runsOf(place, listed)
+      return [...(await readPluginPackage(place, listed)).runs]
     }
   }
   return undefined

@@ -10,6 +10,7 @@ import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { DirectoryHost } from '../src/directory.ts'
 import { IndexStore } from '../src/index-store.ts'
 import { hostId, prompt, provider, roster } from './provider.ts'
+import { memoryExtensions } from './support/extensions.ts'
 
 interface ReceiptRequest {
   agentId: string
@@ -74,7 +75,7 @@ it('recovers the same Paseo receipt after a lost reply and provider replacement 
   { timeout: 15_000 }, async (test) => {
     const { env } = isolation(test)
     const { deliver, replaced, starts } = await upstream(env.PASEO_HOME)
-    const host = new DirectoryHost(await IndexStore.open(env.OA_DATA_ROOT, hostId), roster, 500, vi.fn())
+    const host = new DirectoryHost(await IndexStore.open(env.OA_DATA_ROOT, hostId), roster, 500, vi.fn(), memoryExtensions().extensions)
     const signal = new AbortController().signal
     try {
       const first = provider()

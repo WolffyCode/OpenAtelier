@@ -1,7 +1,7 @@
 /** Images of a conversation, read from this Host's files for its owner. */
 import { constants, type FileHandle, open, realpath } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import type { ConversationFrame, ImageBlock, PromptBlock, Row } from '@openatelier/agent-contracts/public'
+import type { ConversationFrame, ImageBlock, PromptBlock, Row, SessionState } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { failure } from './failures.ts'
 
@@ -83,9 +83,15 @@ export class ShownImages {
 
   frame(id: OaSessionId, frame: ConversationFrame): void {
     if (frame.kind === 'upsert') this.rows(id, [frame.row])
-    if (frame.kind === 'baseline') this.rows(id, frame.page.rows)
-    const state = frame.kind === 'baseline' ? frame.page.state : frame.kind === 'state' ? frame.state : {}
-    this.add(id, (state.queue ?? []).flatMap(({ prompt }) => imagesOfPrompt(prompt)))
+    if (frame.kind === 'state') this.state(id, frame.state)
+    if (frame.kind === 'baseline') {
+      this.rows(id, frame.page.rows)
+      this.state(id, frame.page.state)
+    }
+  }
+
+  private state(id: OaSessionId, { queue = [] }: SessionState): void {
+    this.add(id, queue.flatMap(({ prompt }) => imagesOfPrompt(prompt)))
   }
 
   has(id: OaSessionId, uri: string): boolean { return this.shown.get(id)?.has(uri) === true }

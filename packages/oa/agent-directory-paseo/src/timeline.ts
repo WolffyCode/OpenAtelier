@@ -14,6 +14,7 @@ import { pendingOf, toolDetail } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
 import type { CallNote, CallNotes } from './call-notes.ts'
 import type { PaseoCommands } from './commands.ts'
+import { launchOf, type PaseoLaunches } from './launches.ts'
 import { messageOf, queuedPrompt } from './message.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
@@ -43,6 +44,8 @@ export interface TimelineParts {
   /** Reads what can be changed about a Session. */
   readonly options: PaseoOptions
   readonly commands: PaseoCommands
+  /** Tells what the Session brings. */
+  readonly launches: PaseoLaunches
   /** What is known of calls besides the history. */
   readonly notes: CallNotes
   /** Host warning for commands that could not be read: the conversation goes on without them. */
@@ -752,7 +755,9 @@ export class PaseoTimeline {
         // A stopped agent would be started to answer. The catalog answers for it when the user asks.
         if (!hasCommands && agent.status !== 'closed') {
           hasCommands = true
-          void this.parts.commands.ask(guard, { agentId }).then((commands) => { changes.push({ type: 'commands', commands }) }, (error: unknown) => {
+          void this.parts.commands.ask(guard, { agentId }, launchOf(agent.metadata).pluginIds).then((commands) => {
+            changes.push({ type: 'commands', commands })
+          }, (error: unknown) => {
             if (!scope.aborted) {
               this.parts.report(error)
             }
@@ -775,11 +780,14 @@ export class PaseoTimeline {
 
   /** @param guard The reader's connection.
    * @param agent Daemon agent as just read.
-   * @returns What can be changed about the Session, and how much of its context is used.
+   * @returns What can be changed about the Session, what it brings, and how much of its context is used.
    */
-  private async settings(guard: Guard<Client>, agent: AgentSnapshot): Promise<Pick<SessionState, 'config' | 'usage'>> {
+  private async settings(
+    guard: Guard<Client>, agent: AgentSnapshot,
+  ): Promise<Pick<SessionState, 'config' | 'usage' | 'plugins' | 'mcpServers' | 'directories'>> {
     const usage = usageOf(agent.lastUsage)
-    return { config: await this.parts.options.read(guard, agent), ...(usage ? { usage } : {}) }
+    const { options, launches } = this.parts
+    return { config: await options.read(guard, agent), ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}) }
   }
 
   /** @param agentId Followed agent.

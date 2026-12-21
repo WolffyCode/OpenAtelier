@@ -12,7 +12,7 @@ import type { QueuedItem, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { stoppedTurn } from '../src/sessions.ts'
 import { PaseoTimeline, conversationItem as itemOf, TimelineRows } from '../src/timeline.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, next, scripted, scriptedKey } from './fake-paseo.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, next, noLaunches, scripted, scriptedKey } from './fake-paseo.ts'
 
 type Item = TimelineEntry['item']
 const conversationItem = (item: Item, id: string) => itemOf(item, id, { namesCommandDirectory: true, notes: new Map() })
@@ -176,11 +176,11 @@ function setup(windowRows = 50, backlogLimit = 100) {
   paseo.state.agents = [agentSnapshot()]
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
   const notes = new CallNotes(scripted)
-  const options = new PaseoOptions(doubles.runtime, instance, scripted)
-  const commands = new PaseoCommands(doubles.runtime, scripted, usable)
+  const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
+  const commands = new PaseoCommands(doubles.runtime, scripted, usable, noLaunches)
   const reported: unknown[] = []
   const report = (error: unknown) => { reported.push(error) }
-  const parts = { limits: { windowRows, backlogLimit }, options, commands, notes, report }
+  const parts = { limits: { windowRows, backlogLimit }, options, commands, notes, launches: noLaunches, report }
   const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, parts)
   // Most tests watch the history alone. The one about commands opens a Session whose agent runs.
   paseo.state.agents[0]!.status = 'closed'

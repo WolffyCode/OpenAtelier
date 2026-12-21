@@ -4,7 +4,7 @@
  */
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type * as ACP from '@agentclientprotocol/sdk'
-import type { PluginEntry } from './extensions.ts'
+import type { AgentExtensions, McpServerId, PartSupport, PluginEntry, PluginId } from './extensions.ts'
 import type * as OA from './public.ts'
 import type { OaSessionId } from './ids.ts'
 
@@ -43,14 +43,33 @@ export type NativeOrigin =
   | { readonly kind: 'fork'; readonly native: NativeRef; readonly until?: OA.MessageId }
   | { readonly kind: 'transcript'; readonly text: string }
 
+/** What a Session was created to carry, by id. The provider keeps it with the Session. */
+export interface Carried {
+  readonly pluginIds: readonly PluginId[]
+  readonly mcpServerIds: readonly McpServerId[]
+  /** Whether it gets the instructions given to every agent. */
+  readonly instructions: boolean
+}
+
+/** An MCP server as an agent takes it. `server` is absent when a secret of it is no longer stored. */
+export interface CarriedServer { readonly id: McpServerId; readonly name: string; readonly server?: ACP.McpServer }
+
 /**
- * What the directory resolved from the ids in a `CreateInput`. A provider applies what its catalog entry says it
- * takes. Server variables hold credentials: they go to the agent only, never to a log, an index or an error.
+ * What the ids stand for now. A plugin that is not `ready` must not be loaded. Server variables hold credentials: they
+ * go to the agent only, never to a log, an index, a file or an error.
  */
-export interface SessionResources {
+export interface Resources {
   readonly plugins: readonly PluginEntry[]
-  readonly mcpServers: readonly ACP.McpServer[]
+  readonly mcpServers: readonly CarriedServer[]
   readonly instructions: string
+}
+
+/** Resolves what a Session carries, before each start of its agent. An id that was removed is left out. */
+export interface ResourceSource { resolve(carried: Carried): Promise<Resources> }
+
+/** What the directory settled for a new Session. */
+export interface SessionResources {
+  readonly carried: Carried
   readonly origin?: NativeOrigin
 }
 
@@ -111,6 +130,8 @@ export interface AgentProvider {
   readonly agentIds: readonly OA.AgentId[]
   readonly presentation: 'embedded' | 'public'
   readonly channel?: SessionChannel
+  /** The parts of an agent plugin its agents take. Absent when they take none. */
+  readonly pluginParts?: readonly PartSupport[]
   catalog(query: OA.CatalogQuery, signal: AbortSignal): AsyncIterable<ReportFrame>
   refresh(query: OA.CatalogQuery, signal: AbortSignal): Promise<void>
   sessions(signal: AbortSignal): AsyncIterable<NativeFrame>
@@ -151,6 +172,7 @@ export interface Directory {
   readonly catalog: OA.AgentCatalog
   readonly index: OA.SessionIndex
   readonly conversation: OA.Conversation
+  readonly extensions: AgentExtensions
   readonly registry: ProviderRegistry
   readonly claim: EmbeddedClaim
 }

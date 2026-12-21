@@ -1,7 +1,7 @@
 /** Claude Code's requests, where its own tool input says more than the daemon's detail, and its answers. */
 import type { Question } from '@openatelier/agent-contracts/public'
 import type { LastingApproval, PermissionRequest, QuestionAnswer, SearchScope } from '@openatelier/agent-directory-paseo'
-import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory-paseo/parsing'
+import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Fields of the tool input that widen what a call does beyond what Paseo's tool detail shows: 0.22.2 keeps none of
  * them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only the

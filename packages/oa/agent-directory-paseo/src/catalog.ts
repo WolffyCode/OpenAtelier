@@ -90,7 +90,7 @@ export function agentEntry(
       ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
-    inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
+    inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: agent.mcpTransports, plugins: agent.pluginParts },
     ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],
   }

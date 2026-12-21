@@ -1,7 +1,7 @@
 /** Settings files Claude Code would skip without a word when a program drives it. */
 import { join } from 'node:path'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
-import { type Fields, fieldsOf, readFields } from '@openatelier/agent-directory-paseo/parsing'
+import { type Fields, fieldsOf, readFields } from '@openatelier/agent-directory/parsing'
 import type { ClaudeFiles } from './directory-report.ts'
 import { mcpSettings, projectSettings } from './settings-files.ts'
 

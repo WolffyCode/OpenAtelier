@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel } from '@openatelier/agent-contracts/host'
+import type { ActivitySource, ProviderKey, AgentProvider, Reservation, SessionChannel, SessionResources } from '@openatelier/agent-contracts/host'
 import type { CreateInput, MessageId, OperationId, PromptBlock, SendInput, SendReceipt, SessionRef } from '@openatelier/agent-contracts/public'
 import { bind } from './bindings.ts'
 import { nativeKey, type Binding, type IndexStore, type Snapshot } from './index-store.ts'
@@ -80,7 +80,7 @@ export class Operations implements ActivitySource {
   }
 
   async create(
-    input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal; cwd: string }>,
+    input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal; cwd: string; resources: SessionResources }>,
   ): Promise<SessionRef> {
     const { operationId, agentId } = input
     const { operationId: _operationId, hostId: _hostId, ...choices } = input
@@ -95,9 +95,9 @@ export class Operations implements ActivitySource {
         }
         return this.complete(input)
       }
-      const { provider, signal, cwd } = await select()
+      const { provider, signal, cwd, resources } = await select()
       const proposedId = brandString<OaSessionId>(randomUUID())
-      const reservation: Reservation = { input: { ...input, cwd }, proposedId, resources: { plugins: [], mcpServers: [], instructions: '' } }
+      const reservation: Reservation = { input: { ...input, cwd }, proposedId, resources }
       await this.persist(provider.key, 'create', (state) => {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',

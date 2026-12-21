@@ -1,6 +1,6 @@
 /** One command-line agent of the private daemon as one provider of the agent directory. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentProvider, InstanceId } from '@openatelier/agent-contracts/host'
+import type { AgentProvider, InstanceId, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { PaseoAccount } from './account.ts'
 import { type PaseoAgent, providerKey } from './agent.ts'
@@ -9,6 +9,7 @@ import { PaseoCatalog, usable } from './catalog.ts'
 import type { PaseoClient } from './client.ts'
 import { PaseoCommands } from './commands.ts'
 import { PaseoInteractions } from './interactions.ts'
+import { PaseoLaunches } from './launches.ts'
 import { PaseoOptions } from './options.ts'
 import { PaseoSessions } from './sessions.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
@@ -16,6 +17,8 @@ import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 /** What a provider is built from, so tests can build it without Cordis. */
 export interface ProviderOptions extends TimelineLimits {
   readonly answerTimeoutMs: number
+  /** What the plugins and servers of a Session stand for. */
+  readonly resources: ResourceSource
 }
 
 /** One agent as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
@@ -32,11 +35,14 @@ export function agentProvider(
   const instance = brandString<InstanceId>(runtime.installationId)
   const account = new PaseoAccount(runtime, agent, report)
   const catalog = new PaseoCatalog(runtime, agent, account, report)
-  const settings = new PaseoOptions(runtime, instance, agent)
-  const commands = new PaseoCommands(runtime, agent, usable)
+  const launches = new PaseoLaunches(agent, options.resources)
+  const settings = new PaseoOptions(runtime, instance, agent, launches)
+  const commands = new PaseoCommands(runtime, agent, usable, launches)
   const notes = new CallNotes(agent)
-  const sessions = new PaseoSessions(runtime, instance, agent, account, settings)
-  const timeline = new PaseoTimeline(runtime, instance, agent, { limits: options, options: settings, commands, notes, report })
+  const sessions = new PaseoSessions(runtime, instance, agent, account, settings, launches)
+  const timeline = new PaseoTimeline(runtime, instance, agent, {
+    limits: options, options: settings, commands, notes, launches, report,
+  })
   const interactions = new PaseoInteractions(runtime, instance, agent, {
     answerTimeoutMs: options.answerTimeoutMs, notes, options: settings, report,
   })
@@ -45,6 +51,7 @@ export function agentProvider(
     instance,
     agentIds: [agent.id],
     presentation: 'public',
+    pluginParts: agent.pluginParts,
     channel: {
       follow: (native, from, signal) => timeline.follow(native, from, signal),
       send: (native, input, id, signal) => sessions.send(native, input, id, signal),

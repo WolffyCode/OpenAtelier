@@ -4,7 +4,7 @@
  */
 import z from '@deepseek-ai/schemastery'
 import type { createHostClient } from '@getpaseo/client/node'
-import type { ProviderRegistry } from '@openatelier/agent-contracts/host'
+import type { ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import { agentProvider } from './provider.ts'
@@ -16,7 +16,7 @@ export type {
 /** Cordis plugin name, and the service agent modules register with. */
 export const name = 'oaPaseoAgents'
 /** The runtime owns the daemon; the directory takes the registrations. */
-export const inject = ['oaPaseoRuntime', 'oaProviderRegistry']
+export const inject = ['oaPaseoRuntime', 'oaProviderRegistry', 'oaSessionResources']
 
 /** Conversation sizes and waits, set by the deployment. */
 export interface Config {
@@ -44,6 +44,7 @@ export interface PaseoAgents {
 interface Host {
   oaPaseoRuntime: Runtime<ReturnType<typeof createHostClient>>
   oaProviderRegistry: ProviderRegistry
+  oaSessionResources: ResourceSource
   provide(key: typeof name, service: PaseoAgents): void
 }
 
@@ -57,7 +58,9 @@ export function apply(ctx: Host, config: Config): void {
       'Agent check failure', { cause: error },
     ))
   }
+  const { windowRows, backlogLimit, answerTimeoutMs } = config
+  const options = { windowRows, backlogLimit, answerTimeoutMs, resources: ctx.oaSessionResources }
   ctx.provide(name, {
-    register: agent => ctx.oaProviderRegistry.register(agentProvider(agent, ctx.oaPaseoRuntime, config, report)),
+    register: agent => ctx.oaProviderRegistry.register(agentProvider(agent, ctx.oaPaseoRuntime, options, report)),
   })
 }
