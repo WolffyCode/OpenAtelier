@@ -1191,6 +1191,7 @@
 | 0321-D1213 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 名字行、回车改名、变暗、选中和展开的用例 |
 | 0321-D1213 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 名字行、回车改名、变暗、选中和展开的用例 |
 | 0321-D1213 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 名字行、回车改名、变暗、选中和展开的用例 |
+| 0321-D1214 | `tsconfig.client.json` | 前端总类型检查引用目录树组件的后端半边，前端用例拿它改真文件夹 |
 
 ## 定制
 
