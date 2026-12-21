@@ -201,7 +201,7 @@ export interface Reservation {
 export interface SessionChannel {
     follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
     send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>;
-    respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<void>;
+    respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>;
     cancel(native: NativeRef, signal: AbortSignal): Promise<void>;
     configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<void>;
@@ -721,6 +721,9 @@ export type Answer = {
 } | {
     kind: 'dismiss';
 };
+export interface Responded {
+    readonly noteFailed?: FailureCode;
+}
 export type PublicUpdate = {
     sessionUpdate: 'user_message_chunk';
     content: PromptBlock;
@@ -902,7 +905,7 @@ export interface Conversation {
     create(input: CreateInput, signal: AbortSignal): Promise<SessionRef>;
     follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
     send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>;
-    respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void>;
+    respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded>;
     cancel(ref: SessionRef, signal: AbortSignal): Promise<void>;
     configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>;

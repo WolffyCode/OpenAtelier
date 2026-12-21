@@ -4,7 +4,7 @@ import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor,
-  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, RewindInput, SendInput,
+  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, SendInput,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, ShownTrust, TaskId,
   TrustInput, TrustQuery,
 } from '@openatelier/agent-contracts/public'
@@ -611,11 +611,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     }
   }
 
-  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void> {
+  async respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded> {
     if (!valid(requestId)) throw failure('invalid')
-    await this.operations.admit(signal, async () => {
+    return this.operations.admit(signal, async () => {
       const route = this.channel(ref, 'respond')
-      await callProvider(route.provider.key, 'respond', this.report, route.signal, () =>
+      return callProvider(route.provider.key, 'respond', this.report, route.signal, () =>
         route.channel.respond(route.binding.native, requestId, answer, route.signal))
     })
   }
