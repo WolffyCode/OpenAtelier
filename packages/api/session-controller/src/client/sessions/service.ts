@@ -283,7 +283,7 @@ export class ClientSessions implements ISessions, SessionSourceRegistry {
     remote: SessionRemotes,
   ) {
     this.sources = new SessionSources(remote)
-    this.manager = new SessionManager(this.sources.remotes)
+    this.manager = new SessionManager(this.sources.remotes, id => this.sources.ownerOf(id) !== undefined)
     this.list = createSnapshotStore<SessionListState>({
       ids: [], byId: {}, phase: 'pending', projectionsBySession: {},
     })
@@ -325,7 +325,7 @@ export class ClientSessions implements ISessions, SessionSourceRegistry {
     let known = new Map<SessionId, HostSessionSummary>()
     const publish = (rows: readonly HostSessionSummary[]): void => {
       const next = new Map(rows.map(row => [row.sessionId, row]))
-      for (const id of known.keys()) if (!next.has(id)) this.manager.handleSessionRemoved(id)
+      for (const id of known.keys()) if (!next.has(id)) this.manager.handleSessionRemoved(id, false)
       for (const [id, row] of next) if (known.get(id) !== row) this.manager.handleSourceRow(row)
       known = next
     }

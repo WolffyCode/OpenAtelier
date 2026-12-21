@@ -1495,6 +1495,9 @@
 | 0311-D107 | `packages/client/ui-conversation/src/client/locales.ts` | 按位置收文件的说明，八种语言 |
 | 0311-D107 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 核对接过附件和随消息带图片 |
 | 0311-D107 | `packages/client/ui-attachment/src/MessageImage.tsx` | 没报尺寸的图片按加载出来的大小显示 |
+| 0311-D108 | `packages/api/session-controller/src/client/sessions/manager.ts` | 别处保管的子 agent 按它自己的会话读，撤下时不留 |
+| 0311-D108 | `packages/api/session-controller/src/client/sessions/service.ts` | 告诉目录哪些会话是别处保管的 |
+| 0311-D108 | `packages/api/session-controller/tests/manager.client.spec.ts` | 核对别处保管的子 agent 怎么读、怎么撤 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
