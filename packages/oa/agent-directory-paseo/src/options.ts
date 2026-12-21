@@ -115,6 +115,18 @@ function applied(client: Client, agentId: string, { configId, value }: ConfigCha
   }
 }
 
+/** @param error Why a change of an agent failed.
+ * @param undo Puts the agent back as it was.
+ * @throws When that fails as well, with both failures as the cause.
+ */
+async function undone(error: unknown, undo: () => Promise<void>): Promise<void> {
+  try {
+    await undo()
+  } catch (failure) {
+    throw new ProviderFailure('unknown-result', 'The agent was not put back as it was', { cause: [error, failure] })
+  }
+}
+
 /** Reads and changes the options of one installation's agents. */
 export class PaseoOptions {
   private readonly watchers = new Map<string, Set<() => void>>()
@@ -235,7 +247,7 @@ export class PaseoOptions {
       try {
         await this.restart(guard, { ...agent, metadata: { ...agent.metadata, ...added } }, added)
       } catch (error) {
-        await this.restart(guard, agent, launchMetadata(launch))
+        await undone(error, () => this.restart(guard, agent, launchMetadata(launch)))
         throw error
       }
     }, ({ outcome }) => {
@@ -286,7 +298,7 @@ export class PaseoOptions {
       await this.move(guard, agent, target.id, model)
     } catch (error) {
       // Its process may run on the new connection with the earlier model, which that connection does not know.
-      await this.move(guard, agent, earlier.supplierId, earlier.model)
+      await undone(error, () => this.move(guard, agent, earlier.supplierId, earlier.model))
       if (error instanceof ProviderFailure && error.reason !== undefined) {
         throw error
       }

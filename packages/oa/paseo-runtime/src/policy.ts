@@ -171,8 +171,8 @@ export function privateConfig(listen: string, plugin: string, providers: Readonl
   return {
     daemon: {
       listen, relay: off, cors: { allowedOrigins: [] }, tools: off,
-      // Fetches nothing on its own: the allowances of an account are read when the user asks for them.
-      usage: { enabled: true },
+      // Paseo would take the account's token from the keychain to ask its vendor, and ask again by itself when refused.
+      usage: off,
       enableTerminalAgentHooks: false,
     },
     features: { webUi: off, dictation: off, voiceMode: off },

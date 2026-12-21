@@ -19,6 +19,8 @@ export interface ClaudeFiles {
   readonly settings: string
   /** Its plugins and their marketplaces. */
   readonly plugins: string
+  /** What its running processes say of themselves. */
+  readonly sessions: string
 }
 
 /** @param configDirectory `CLAUDE_CONFIG_DIR`, when it is set for Claude Code.
@@ -26,7 +28,10 @@ export interface ClaudeFiles {
  */
 export function claudeFiles(configDirectory: string | undefined): ClaudeFiles {
   const own = configDirectory ?? join(homedir(), '.claude')
-  return { state: join(configDirectory ?? homedir(), '.claude.json'), settings: join(own, 'settings.json'), plugins: join(own, 'plugins') }
+  return {
+    state: join(configDirectory ?? homedir(), '.claude.json'), settings: join(own, 'settings.json'), plugins: join(own, 'plugins'),
+    sessions: join(own, 'sessions'),
+  }
 }
 
 /** @param settings A project's settings.

@@ -514,6 +514,7 @@ export interface ImportableSession {
     readonly title: string;
     readonly cwd: string;
     readonly updatedAt: number;
+    readonly isOpen?: true;
 }
 export interface ImportableQuery {
     readonly hostId: HostId;

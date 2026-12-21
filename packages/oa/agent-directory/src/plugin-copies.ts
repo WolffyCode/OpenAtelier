@@ -22,6 +22,8 @@ interface Entry {
   readonly path: string
   readonly kind: 'file' | 'link'
   readonly isProgram: boolean
+  readonly size: number
+  readonly changedAt: number
 }
 
 /** A plugin as far as its copy goes. */
@@ -44,9 +46,9 @@ async function entriesOf(root: string): Promise<Entry[]> {
         continue
       }
       if (!child.isFile() && !child.isSymbolicLink()) throw new UnusablePackage(`${path} is no ordinary file`)
-      const { mode, size } = await lstat(join(root, path))
+      const { mode, size, mtimeMs } = await lstat(join(root, path))
       bytes += size
-      found.push({ path, kind: child.isFile() ? 'file' : 'link', isProgram: (mode & constants.S_IXUSR) !== 0 })
+      found.push({ path, kind: child.isFile() ? 'file' : 'link', isProgram: (mode & constants.S_IXUSR) !== 0, size, changedAt: mtimeMs })
       if (found.length > maxFiles) throw new UnusablePackage(`The plugin has more than ${String(maxFiles)} files`)
       if (bytes > maxBytes) throw new UnusablePackage(`The plugin is larger than ${String(maxBytes / 1024 / 1024)} MB`)
     }
@@ -92,6 +94,9 @@ async function checkLinks(root: string, entries: readonly Entry[]): Promise<void
 
 /** Owns one private directory with a copy per plugin and content. */
 export class PluginCopies {
+  /** The fingerprint of a source by what its files looked like, so one that looks the same is not read again. */
+  private readonly sources = new Map<string, { readonly look: string; readonly fingerprint: string }>()
+
   /** @param root The private directory, which need not exist. */
   constructor(private readonly root: string) {}
 
@@ -138,7 +143,10 @@ export class PluginCopies {
    */
   async isOutdated({ path, fingerprint }: Kept): Promise<boolean> {
     try {
-      return await fingerprintOf(path, await entriesOf(path)) !== fingerprint
+      const entries = await entriesOf(path)
+      const look = JSON.stringify(entries)
+      if (this.sources.get(path)?.look !== look) this.sources.set(path, { look, fingerprint: await fingerprintOf(path, entries) })
+      return this.sources.get(path)?.fingerprint !== fingerprint
     } catch {
       // The copy still works, and nothing newer could be taken over.
       return false

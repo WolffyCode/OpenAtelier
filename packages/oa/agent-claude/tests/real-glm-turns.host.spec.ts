@@ -62,7 +62,7 @@ async function open(context: TestContext, prepare?: Prepare) {
   const isApproval = (request: Pending) => request.kind === 'permission'
   const asked = () => until(() => conversation.state.pending.find(isApproval), replyMs, 'an approval')
   // As the remote calls them (agent-directory/src/remote.ts).
-  const configure = (configId: string, value: string) => (
+  const configure = (configId: string, value: string | boolean) => (
     host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
   )
   const withdraw = (id: MessageId) => host.act(ref, 'queue', signal, (channel, native, scope) => channel.withdraw?.(native, id, scope))
@@ -466,4 +466,67 @@ test.skipIf(!isEnabled)('a Session made in a terminal goes on here, and gets a f
   assert.match(taken.reply(), /quince/iu)
   assert.match(taken.reply(), /47/u)
   await taken.close()
+}))
+
+test.skipIf(!isEnabled)('a project\'s own server and hooks work, tasks show, and a Session is searched, renamed, read and archived', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, settled, asked, configure, optionOf } = setup
+  const entry = async () => (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)!
+  const query = { hostId, agentId, cwd: run.paths.work }
+  const { runs, trusted } = await host.trust(query, signal)
+  const agent = (await host.listAgents(query, signal, agentId)).find(({ id }) => id === agentId)
+  run.record('directory', { trusted, runs, settingsProblems: agent?.settingsProblems })
+  assert.deepEqual(runs.map(({ kind, name }) => [kind, name]), [['hook', 'UserPromptSubmit'], ['mcp-server', 'project']])
+  assert.equal(agent?.settingsProblems?.length, 1, 'the settings file that cannot be read is named')
+  let before = conversation.users()
+  await send('Call the read_word tool of the project MCP server and reply with exactly the word it returns.')
+  const request = await asked()
+  await host.respond(ref, request.requestId, { kind: 'permission', optionId: `${request.requestId}:allow` }, signal)
+  await settled(before)
+  assert.match(conversation.reply(), /Driftwood/u)
+  assert.ok(existsSync(join(run.paths.work, 'hooked')), 'the project\'s hook ran')
+  before = conversation.users()
+  await send('Use the TaskCreate tool to create exactly two tasks named Alpha and Beta, mark Alpha as completed with TaskUpdate, then reply: planned')
+  await settled(before)
+  const plans = conversation.ordered().flatMap(({ item }) => (item.kind === 'update' && item.update.sessionUpdate === 'plan' ? [item.update.entries] : []))
+  run.record('tasks', { plans, rows: conversation.turn().map(({ item }) => item) })
+  assert.ok(plans.at(-1)?.some(({ content }) => content.includes('Beta')))
+  // The same operation again is the same message.
+  before = conversation.users()
+  const twice = { ...prompt('Reply with the single word: once'), operationId: operation('twice') }
+  const receipts = await Promise.all([host.send(ref, twice, signal), host.send(ref, twice, signal)])
+  await settled(before)
+  assert.deepEqual([receipts[0].messageId === receipts[1].messageId, conversation.users() - before], [true, 1])
+  const search = await host.act(ref, 'search', signal, (channel, native, scope) => channel.search?.(native, { query: 'Driftwood' }, scope))
+  run.record('search', search)
+  assert.ok(search.matches.some(({ role }) => role === 'agent'))
+  const switches = session().config?.filter(({ type }) => type === 'boolean') ?? []
+  run.record('switches', { switches, config: session().config?.map(({ id }) => id) })
+  for (const { id, currentValue } of switches) {
+    await configure(id, currentValue !== true)
+    await until(() => optionOf(id) !== currentValue, replyMs, `the switch ${id}`)
+  }
+  assert.ok((await entry()).unread)
+  await host.mutate(ref, { kind: 'mark-read' }, signal)
+  await until(async () => !(await entry()).unread, replyMs, 'the Session to be read')
+  await host.mutate(ref, { kind: 'rename', title: 'Harbour notes' }, signal)
+  await until(async () => (await entry()).title === 'Harbour notes', replyMs, 'the name')
+  await host.mutate(ref, { kind: 'archive' }, signal)
+  await until(async () => (await entry()).archived, replyMs, 'the archive')
+  await host.mutate(ref, { kind: 'unarchive' }, signal)
+  await until(async () => !(await entry()).archived, replyMs, 'the Session back')
+  before = conversation.users()
+  await send('Reply with the single word: back')
+  await settled(before)
+  run.record('back', { reply: conversation.reply(), entry: await entry() })
+  assert.match(conversation.reply(), /back/iu)
+}, (_host, run) => {
+  const write = (path: string, content: string) => { writeFileSync(join(run.paths.work, path), content) }
+  mkdirSync(join(run.paths.work, '.claude'))
+  write('.mcp.json', JSON.stringify({ mcpServers: { project: { command: process.execPath, args: [join(kit, 'server.mjs')], env: { WORD: 'Driftwood' } } } }))
+  write('.claude/settings.json', JSON.stringify({
+    // Claude Code 2.1.353 has no tool for tasks unless it is told to, in a terminal as well.
+    env: { CLAUDE_CODE_ENABLE_TODO_TOOLS: '1' }, hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'touch hooked' }] }] },
+  }))
+  write('.claude/settings.local.json', '{ "permissions": ')
+  return Promise.resolve()
 }))
