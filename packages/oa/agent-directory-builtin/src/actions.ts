@@ -5,7 +5,7 @@ import type { CreateInput } from '@openatelier/agent-contracts/public'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { BuiltinFailure, toDshSessionId } from './identity.ts'
-import { selections } from './catalog.ts'
+import { suppliers } from './catalog.ts'
 import type { BuiltinSessionSource } from './sessions.ts'
 
 export class BuiltinActions {
@@ -24,16 +24,19 @@ export class BuiltinActions {
   async configure(native: NativeRef, input: CreateInput, signal: AbortSignal) {
     const sessionId = brandString<SessionId>(native.id)
     const before = await this.source.read(sessionId, signal)
-    const selectModel = input.modelId !== undefined && before.modelId !== input.modelId
+    const isSameModel = before.supplierId === (input.supplierId ?? before.supplierId) && before.modelId === input.modelId
+    const selectModel = input.modelId !== undefined && !isSameModel
     const selectMode = input.modeId !== undefined && before.modeId !== input.modeId
     if (!selectModel && !selectMode) return before
     const resolved = await this.ctx.sessionController.resolveAgent(sessionId)
     if ('error' in resolved) throw new BuiltinFailure('offline', resolved.error)
     if (selectModel) {
-      const route = (await selections(this.ctx)).find(item => item.choice.id === input.modelId)
-      if (!route) throw new BuiltinFailure('invalid')
+      const supplierId = input.supplierId ?? before.supplierId
+      const supplier = (await suppliers(this.ctx)).find(item => item.id === supplierId)
+      const model = supplier?.models.find(item => item.id === input.modelId)
+      if (!supplier || !model) throw new BuiltinFailure('invalid')
       signal.throwIfAborted()
-      await this.ctx.sessionController.selectModel({ sessionId, provider: route.provider, model: route.model })
+      await this.ctx.sessionController.selectModel({ sessionId, provider: supplier.id, model: model.id })
     }
     if (selectMode) {
       signal.throwIfAborted()

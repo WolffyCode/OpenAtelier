@@ -72,7 +72,7 @@ export interface TurnRow { readonly item: TimelinePage['entries'][number]['item'
 export function turnPage(rows: readonly TurnRow[]): TimelinePage {
   return {
     epoch: 'epoch-1', agent: null, hasOlder: false,
-    entries: rows.map((row, index) => ({ ...row, seqStart: index, seqEnd: index })),
+    entries: rows.map((row, index) => ({ ...row, timestamp: '2026-12-15T00:00:00.000Z', seqStart: index, seqEnd: index })),
     endCursor: rows.length === 0 ? null : { seq: rows.length - 1 },
   }
 }

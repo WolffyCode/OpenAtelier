@@ -32,6 +32,7 @@ export interface CreateRequest {
   workspaceId: string
   model: string
   modeId: string
+  thinkingOptionId?: string
   idempotencyKey: string
   metadata: Record<string, string>
 }
@@ -48,7 +49,7 @@ export interface OpenedProject {
 type Page = Result<'fetchAgentTimeline'>
 
 /** One row of a timeline page, already merged by the daemon from its source events. */
-export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'seqStart' | 'seqEnd'>
+export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'timestamp' | 'seqStart' | 'seqEnd'>
 
 /** The newest whole turns of an agent's history and the agent as the daemon held it then. */
 export interface TimelinePage {

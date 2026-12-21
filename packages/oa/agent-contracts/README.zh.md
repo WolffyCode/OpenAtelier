@@ -22,12 +22,18 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-用 `import type` 从 `@openatelier/agent-contracts/public` 引入三个服务。浏览器通过主机和 OA 会话标识定位会话。Host 插件从 `@openatelier/agent-contracts/host` 引入提供方登记和原生引用类型。从 `@openatelier/agent-contracts/ids` 引入 `OaSessionId`，其品牌与 DSH 会话标识不同。
+用 `import type` 从 `@openatelier/agent-contracts/public` 引入三个服务。浏览器通过主机和 OA 会话标识定位会话。Host 插件从 `@openatelier/agent-contracts/host` 引入提供方登记和原生引用类型。agent 插件、MCP 服务器和全局说明的类型在 `@openatelier/agent-contracts/extensions`。从 `@openatelier/agent-contracts/ids` 引入 `OaSessionId`，其品牌与 DSH 会话标识不同。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-公共入口只投影选定的 ACP 字段。Host 入口从工作区服务转出活动类型。
+公共入口只投影选定的 ACP 字段。ACP v1 没有对应形状的内容，如排队的消息、hook 的执行记录、目录信任，类型上注明是 OpenAtelier 自己的。
+
+界面只凭三样东西决定显示什么：agent 的 `capabilities`、会话的 `actions`，以及 agent 报出的列表和选项，不判断 agent 的标识。提供方只在对应方法真能用时才报能力。
+
+`SessionState` 存放会话此刻的状态，与正文各行分开。`state` 帧替换它带的字段。`SessionState.turn` 换成别的轮次或变成空以后，原轮次的行不再变化。
+
+批准请求总是带上已知的调用内容。`unclear` 写明缺什么，这时只提供拒绝。Host 入口从工作区服务转出活动类型。
 
 模型或提供方出错导致本轮对话终止时，正文中的错误条目使用 `turn-failed`。单次操作失败沿用该操作的错误码。
 

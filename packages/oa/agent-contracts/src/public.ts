@@ -4,6 +4,7 @@
  */
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type * as ACP from '@agentclientprotocol/sdk'
+import type { HookHandler, McpServerId, PartSupport, PluginHook, PluginId } from './extensions.ts'
 import type { OaSessionId } from './ids.ts'
 
 /** Identifies the Host that owns the directory. */
@@ -30,6 +31,12 @@ export type RequestId = Branded<'openatelier.requestId'>
 /** Groups the rows produced during a turn. */
 export type TurnId = Branded<'openatelier.turnId'>
 
+/** Identifies a connection configured for one agent, such as its own sign-in or a relay. */
+export type SupplierId = Branded<'openatelier.supplierId'>
+
+/** Identifies a subagent or background command within one Session. */
+export type TaskId = Branded<'openatelier.taskId'>
+
 /** A Session is addressed by its owning Host and its OpenAtelier identifier. */
 export interface SessionRef { readonly hostId: HostId; readonly id: OaSessionId }
 
@@ -44,16 +51,55 @@ export interface HostEntry {
 /** A selectable option whose id is independent of the displayed label. */
 export interface Choice { readonly id: string; readonly label: string; readonly description: string }
 
-/** Discovery state independent of account access. */
-export type Availability = 'loading' | 'ready' | 'not-installed' | 'disabled' | 'unreachable' | 'error'
+/**
+ * Discovery state independent of account access. `not-connected`: the Host is configured to offer the agent, but
+ * nothing installed here can run it.
+ */
+export type Availability = 'loading' | 'ready' | 'not-connected' | 'not-installed' | 'disabled' | 'unreachable' | 'error'
 
 /** Account access reported for the selected working directory. */
 export type Login = 'checking' | 'authenticated' | 'required' | 'unknown' | 'not-applicable'
+
+/** A model and the thinking levels it offers, from the least to the most. */
+export interface ModelEntry extends Choice {
+  readonly strengths: readonly Choice[]
+  readonly defaultStrengthId?: string
+}
+
+/** A mode the agent runs in. */
+export interface ModeEntry extends Choice {
+  /** The agent acts without asking, so the user confirms the choice first. */
+  readonly unattended: boolean
+}
+
+/** One connection of an agent. Its address and credentials never reach the browser. */
+export interface SupplierEntry {
+  readonly id: SupplierId
+  readonly label: string
+  /** Uses the agent's own sign-in and settings, with nothing configured in OpenAtelier. */
+  readonly official: boolean
+  readonly status: 'ready' | 'unavailable'
+  readonly problem?: string
+  readonly models: readonly ModelEntry[]
+  readonly defaultModelId?: string
+}
+
+/** Input an agent takes beyond text. An absent or false field must not be offered. */
+export interface AgentInputs {
+  /** ACP prompt capabilities: image blocks, and embedded resources such as a selection of code. */
+  readonly prompt: { readonly image?: boolean; readonly embeddedContext?: boolean }
+  /** Transports of MCP servers a new Session can be given. */
+  readonly mcp: { readonly stdio?: boolean; readonly http?: boolean; readonly sse?: boolean }
+  /** Parts of an agent plugin the agent takes, with the reason for each one it does not. */
+  readonly plugins: readonly PartSupport[]
+}
 
 /** Options and capabilities currently available for creation. */
 export interface AgentEntry {
   readonly hostId: HostId
   readonly id: AgentId
+  /** Position among the Host's agents, from its configuration. */
+  readonly order: number
   /** May be empty while loading. Render the localized loading state from availability. */
   readonly label: string
   readonly icon?: string
@@ -61,15 +107,44 @@ export interface AgentEntry {
   readonly version?: string
   readonly login: Login
   readonly detail?: string
-  readonly models: readonly Choice[]
-  readonly modes: readonly Choice[]
-  readonly defaults: { readonly modelId?: string; readonly modeId?: string }
+  /** The official connection first. */
+  readonly suppliers: readonly SupplierEntry[]
+  readonly modes: readonly ModeEntry[]
+  readonly defaults: { readonly supplierId?: SupplierId; readonly modeId?: string }
+  readonly inputs: AgentInputs
+  /** Settings files the agent could not read, whose settings do not apply. */
+  readonly settingsProblems?: readonly { readonly path: string; readonly message: string }[]
   readonly capabilities: readonly Capability[]
 }
 
-/** An absent capability must not be offered to the user. */
+/**
+ * An absent capability must not be offered to the user. On an agent it says what its Sessions can do at all; on a
+ * Session, what this one can do now, so `steer` appears only while a turn runs.
+ *
+ * - `configure`: change a config option of an open Session.
+ * - `steer`, `queue`, `interrupt`: accepted values of `SendInput.whenBusy`. `queue` also covers withdrawing and
+ *   promoting a queued message.
+ * - `retry`: run the last failed turn again. `reconcile`: ask about a message whose delivery is unknown.
+ * - `finish-setup`, `abandon`: the two ways out of a creation whose choices could not be applied.
+ * - `shell`: run a command the user typed. `add-directory`: give an open Session another directory.
+ * - `rewind-conversation`, `rewind-files`: go back to an earlier message. A Session with both offers all three scopes.
+ * - `fork`: a new Session of the same agent from an earlier message. `carry-in`: a new Session of this agent can
+ *   continue the conversation of any other one. `import`: take over a Session made in a terminal.
+ * - `limits`, `rules`, `hooks`: the account's allowances, the standing permission rules and the hooks of a directory
+ *   can be read from the catalog.
+ * - `background`: move a running command out of the turn.
+ * - `aside`: answer a question from the conversation without adding it to the conversation.
+ * - `follow-task`, `stop-task`: read or stop one subagent or background command.
+ * - `mcp-login`, `mcp-reconnect`, `mcp-toggle`: act on one of the Session's MCP servers.
+ */
 export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond'
   | 'rename' | 'archive' | 'unarchive' | 'mark-read'
+  | 'configure' | 'steer' | 'queue' | 'interrupt' | 'retry' | 'reconcile' | 'finish-setup' | 'abandon'
+  | 'shell' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import'
+  | 'limits' | 'rules' | 'hooks' | 'aside' | 'background' | 'follow-task' | 'stop-task' | 'mcp-login' | 'mcp-reconnect' | 'mcp-toggle'
+
+/** An earlier conversation a Session continues. `until` is the last user message kept, all of them when absent. */
+export interface Origin { readonly ref: SessionRef; readonly until?: MessageId }
 
 /** Directory view of a Session, including the actions currently available. */
 export interface SessionEntry {
@@ -82,8 +157,14 @@ export interface SessionEntry {
   readonly unread: boolean
   readonly reachable: boolean
   readonly status: 'idle' | 'running' | 'needs-input' | 'error' | 'closed'
+  readonly supplierId?: SupplierId
   readonly modelId?: string
   readonly modeId?: string
+  readonly origin?: Origin
+  /** Set while a message's delivery is unknown. Other messages wait until it is sent again or reconciled. */
+  readonly undelivered?: OperationId
+  /** Why the Session cannot be written to although its history stays. */
+  readonly problem?: 'agent-disabled' | 'agent-not-connected' | 'supplier-removed'
   readonly recovery: 'ready' | 'requires-resume' | 'history-only' | 'unknown'
   readonly actions: readonly Capability[]
   readonly detail?: string
@@ -113,11 +194,139 @@ export type CatalogFrame = Change<AgentEntry, AgentId>
 /** Session changes keyed by the full reference. */
 export type IndexFrame = Change<SessionEntry, SessionRef>
 
+/** One value of a select option. */
+export interface ConfigValue { readonly value: string; readonly name: string; readonly description: string }
+
+/**
+ * An ACP `SessionConfigOption`: a switch or a list the agent describes itself. The interface places the known
+ * categories and draws any other option by its type, never by its id.
+ */
+export type ConfigOption = {
+  readonly id: string
+  readonly name: string
+  readonly description: string
+  /** The last three are OpenAtelier's own. Absent for an agent's own switches. */
+  readonly category?: 'mode' | 'model' | 'thought_level' | 'speed' | 'supplier' | 'fallback_model' | 'main_agent'
+} & (
+  | { readonly type: 'select'; readonly currentValue: string; readonly options: readonly ConfigValue[] }
+  | { readonly type: 'boolean'; readonly currentValue: boolean }
+)
+
+/** A new value for one config option, of the option's own type. */
+export interface ConfigChange { readonly configId: string; readonly value: string | boolean }
+
+/** The agent's own switches depend on the connection and model chosen so far. */
+export interface OptionsQuery extends CatalogQuery {
+  readonly agentId: AgentId
+  readonly supplierId?: SupplierId
+  readonly modelId?: string
+}
+
+/** What OpenAtelier does itself for a command an agent only offers in its own terminal interface, or does better. */
+export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'model' | 'mode' | 'plan'
+  | 'add-directory' | 'permissions' | 'hooks' | 'plugins' | 'skills' | 'mcp' | 'memory' | 'tasks' | 'export' | 'diff' | 'aside'
+
+/**
+ * An ACP `AvailableCommand`, offered after `/`. The list is the provider's: what the agent reports, its skills and
+ * plugin commands included, and what the provider declares for it. `runner` says who carries a command out: an
+ * `agent` one is sent as the text `/name input`; an `app` one names an action here and is never sent.
+ */
+export type Command = {
+  readonly name: string
+  readonly aliases: readonly string[]
+  readonly description: string
+  readonly input?: { readonly hint: string }
+  readonly kind: 'command' | 'skill' | 'mcp-prompt'
+  /** The agent plugin that brought it. */
+  readonly pluginId?: PluginId
+} & (
+  | { readonly runner: 'agent' }
+  | { readonly runner: 'app'; readonly action: CommandAction }
+)
+
+/** Commands known before a Session exists. An open Session reports its own list in its state. */
+export interface CommandsQuery extends CatalogQuery { readonly agentId: AgentId }
+
+/** How much of one allowance of the account is used, such as a five-hour or a weekly window. */
+export interface AccountLimit {
+  readonly name: string
+  /** From 0 to 100. */
+  readonly usedPercent: number
+  readonly resetsAt?: number
+}
+
+/** The connection whose allowances are asked about. */
+export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; readonly supplierId?: SupplierId }
+
+/** A standing answer to requests, in the agent's own notation, such as `Bash(npm test:*)`. */
+export interface PermissionRule {
+  readonly rule: string
+  readonly decision: 'allow' | 'ask' | 'deny'
+  /** Where the agent keeps it. `managed` rules cannot be changed here. */
+  readonly scope: 'local' | 'project' | 'user' | 'managed'
+}
+
+/** The rules and hooks that apply to an agent in one directory. */
+export interface RulesQuery { readonly hostId: HostId; readonly agentId: AgentId; readonly cwd: string }
+
+/**
+ * Whether the user trusts a directory. Agents run the hooks and MCP servers a directory brings without asking when a
+ * program drives them, so nothing is started in a directory before the user trusts it.
+ */
+export interface DirectoryTrust {
+  readonly trusted: boolean
+  /** What an agent would run on its own there, where it can be told. */
+  readonly runs: readonly { readonly kind: 'hook' | 'mcp-server'; readonly name: string; readonly command: string }[]
+}
+
+/** One absolute directory of a Host. */
+export interface DirectoryQuery { readonly hostId: HostId; readonly cwd: string }
+
+/** A hook that applies in a directory, whoever declares it. */
+export interface HookEntry extends PluginHook {
+  readonly source: { readonly kind: 'plugin'; readonly pluginId: PluginId } | { readonly kind: 'agent'; readonly path: string }
+  /** What it runs, as declared. */
+  readonly command: string
+  readonly enabled: boolean
+}
+
 /** Discover agents and explicitly request a fresh probe. */
 export interface AgentCatalog {
   list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>
   follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>
   refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>
+  trust(query: DirectoryQuery, signal: AbortSignal): Promise<DirectoryTrust>
+  /** Remember the user's decision. Until then creation in the directory fails as `untrusted`. */
+  trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void>
+  /** The agent's own switches for a Session not created yet, with their defaults. */
+  options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>
+  commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>
+  limits(query: LimitsQuery, signal: AbortSignal): Promise<readonly AccountLimit[]>
+  rules(query: RulesQuery, signal: AbortSignal): Promise<readonly PermissionRule[]>
+  hooks(query: RulesQuery, signal: AbortSignal): Promise<readonly HookEntry[]>
+  /** Resolves with the rules as they are afterwards. */
+  addRule(query: RulesQuery, rule: PermissionRule, signal: AbortSignal): Promise<readonly PermissionRule[]>
+  removeRule(query: RulesQuery, rule: PermissionRule, signal: AbortSignal): Promise<readonly PermissionRule[]>
+}
+
+/** A Session made outside OpenAtelier. `key` identifies it to its agent only. */
+export interface ImportableSession {
+  readonly agentId: AgentId
+  readonly key: string
+  readonly title: string
+  readonly cwd: string
+  readonly updatedAt: number
+}
+
+/** Sessions of the agents' own that this Host could take over, for one directory or all of them. */
+export interface ImportableQuery { readonly hostId: HostId; readonly cwd?: string; readonly agentId?: AgentId }
+
+/** A retry uses the same operation id and Session. */
+export interface ImportInput {
+  readonly operationId: OperationId
+  readonly hostId: HostId
+  readonly agentId: AgentId
+  readonly key: string
 }
 
 /** Read and manage Sessions without opening a conversation. */
@@ -128,6 +337,8 @@ export interface SessionIndex {
   archive(ref: SessionRef, signal: AbortSignal): Promise<void>
   unarchive(ref: SessionRef, signal: AbortSignal): Promise<void>
   markRead(ref: SessionRef, signal: AbortSignal): Promise<void>
+  importable(query: ImportableQuery, signal: AbortSignal): Promise<readonly ImportableSession[]>
+  import(input: ImportInput, signal: AbortSignal): Promise<SessionRef>
 }
 
 /** Reserve an empty Session with the selected creation options. */
@@ -136,17 +347,59 @@ export interface CreateInput {
   readonly hostId: HostId
   readonly agentId: AgentId
   readonly cwd: string
+  readonly supplierId?: SupplierId
   readonly modelId?: string
+  readonly strengthId?: string
   readonly modeId?: string
+  /** The agent's own switches, from `AgentCatalog.options`. */
+  readonly config?: readonly ConfigChange[]
+  /** Absolute directories the agent may work in besides `cwd`. */
+  readonly directories?: readonly string[]
+  /** Agent plugins to carry. Absent for every enabled one, empty for none. */
+  readonly pluginIds?: readonly PluginId[]
+  /** MCP servers added in OpenAtelier to carry, with the same defaults. The agent's own ones always apply. */
+  readonly mcpServerIds?: readonly McpServerId[]
+  /**
+   * Continue an earlier conversation: a fork when it is this agent's own (`fork` on that Session), otherwise its text
+   * carried over to this agent (`carry-in` on the agent).
+   */
+  readonly origin?: Origin
 }
 
-/** Only plain text crosses the prompt interface. */
+/** Plain text, the only content of thoughts and of a prompt that needs no other capability. */
 export type TextBlock = Pick<Extract<ACP.ContentBlock, { type: 'text' }>, 'type' | 'text'>
+
+/** An image given inline, base64 encoded. */
+export type ImageBlock = Pick<Extract<ACP.ContentBlock, { type: 'image' }>, 'type' | 'data' | 'mimeType'>
+
+/** A file or directory of the Host, by `file:` address. */
+export type LinkBlock = Pick<Extract<ACP.ContentBlock, { type: 'resource_link' }>, 'type' | 'uri' | 'name'>
+  & { readonly mimeType?: string }
+
+/** Text taken from somewhere, such as lines selected in an editor. The address may carry a `#L10-L20` range. */
+export interface ExcerptBlock {
+  readonly type: 'resource'
+  readonly resource: { readonly uri: string; readonly text: string; readonly mimeType?: string }
+}
+
+/** Another conversation, whose text the Host adds. OpenAtelier's own. */
+export interface SessionBlock { readonly type: 'session'; readonly ref: SessionRef; readonly title: string }
+
+/** `image` needs `inputs.prompt.image`, `resource` needs `inputs.prompt.embeddedContext`. */
+export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock | SessionBlock
+
+/** An agent's reply. Files and images it made are links to the Host's files. */
+export type ReplyBlock = TextBlock | LinkBlock
+
+/** What to do with a message while a turn runs. `steer` joins the turn, `interrupt` replaces it. */
+export type WhenBusy = 'steer' | 'queue' | 'interrupt'
 
 /** A retry uses the same operation id and prompt. */
 export interface SendInput {
   readonly operationId: OperationId
-  readonly prompt: readonly TextBlock[]
+  readonly prompt: readonly PromptBlock[]
+  /** Absent to refuse the message as `busy` while a turn runs. Without effect on an idle Session. */
+  readonly whenBusy?: WhenBusy
 }
 
 /** An unknown delivery outcome requires reconciliation before another send. */
@@ -156,27 +409,84 @@ export interface SendReceipt {
   readonly status: 'accepted' | 'unknown'
 }
 
-/** User-visible information for a tool decision, including missing details. */
-export type Detail =
-  | { kind: 'exec'; command: string; cwd: string }
-  | { kind: 'write'; path: string; before: string | null; after: string }
-  | { kind: 'plan'; markdown: string }
-  | { kind: 'other'; description: string }
-  | { kind: 'incomplete'; reason: string }
+/** What became of a message whose delivery was unknown. `not-delivered` frees the Session for another message. */
+export type Reconciled = 'accepted' | 'not-delivered' | 'unknown'
 
-/** An approval or refusal applies only to the current request. */
-export type OnceOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> &
-  { readonly kind: Extract<ACP.PermissionOptionKind, 'allow_once' | 'reject_once'> }
+/**
+ * A change to one file. A null `before` means the file is new or replaced as a whole, a null `after` that it is
+ * deleted. Agents that report only a patch give `diff`, the unified hunks of this file.
+ */
+export type FileChange = { readonly path: string; readonly movedTo?: string } & (
+  | { readonly before: string | null; readonly after: string | null }
+  | { readonly diff: string }
+)
+
+/** What a tool call does, for its row and for a decision about it. */
+export type Detail =
+  /** `cwd` is absent when the agent does not say where the command runs. */
+  | { kind: 'exec'; command: string; cwd?: string }
+  | { kind: 'read'; path: string; fromLine?: number; lineCount?: number }
+  | { kind: 'search'; where: 'files' | 'contents' | 'web'; query: string }
+  | { kind: 'fetch'; url: string; prompt?: string }
+  | { kind: 'task'; agentName: string; description: string }
+  | { kind: 'files'; changes: readonly FileChange[] }
+  | { kind: 'plan'; markdown: string }
+  /** A tool without a view of its own. `server` names the MCP server it belongs to; `input` is its whole input as JSON. */
+  | { kind: 'call'; tool: string; server?: string; input: string }
+  | { kind: 'other'; description: string }
+
+/** What a tool call gave back. */
+export interface ToolOutput {
+  readonly text: string
+  /** The start was cut off. */
+  readonly truncated: boolean
+  readonly exitCode?: number
+  /** Pages found, or files and images made. */
+  readonly links: readonly LinkBlock[]
+}
+
+/**
+ * One way to decide a request. Lasting approvals are ACP's `allow_always` with how far they reach: `session` is
+ * forgotten with the Session; `project` and `user` are saved where the agent itself saves them, in the project's local
+ * settings or the user's own. `rule` shows exactly what is approved from then on. `modeId` is the mode a plan's approval continues in.
+ */
+export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
+  | { readonly kind: 'allow_once'; readonly modeId?: string }
+  | { readonly kind: 'allow_always'; readonly scope: 'session' | 'project' | 'user'; readonly rule: string }
+  | { readonly kind: 'reject_once' }
+)
 
 /** Answer using the original question and choice ids. */
 export interface Question {
   readonly id: string
+  /** A few words naming the subject. */
+  readonly header?: string
   readonly text: string
   readonly choices: readonly Choice[]
   readonly multiple: boolean
   readonly allowText: boolean
+  /** The text is hidden while typed and never shown again. */
+  readonly secret: boolean
   readonly required: boolean
 }
+
+/** One field an MCP server asks for, from the primitive types its request may use. */
+export type ElicitationField = {
+  readonly name: string
+  readonly label: string
+  readonly description: string
+  readonly required: boolean
+} & (
+  | { readonly type: 'text'; readonly format?: 'email' | 'uri' | 'date' | 'date-time'; readonly initial?: string }
+  | { readonly type: 'number'; readonly integer: boolean; readonly minimum?: number; readonly maximum?: number; readonly initial?: number }
+  | { readonly type: 'boolean'; readonly initial?: boolean }
+  | { readonly type: 'choice'; readonly multiple: boolean; readonly choices: readonly Choice[]; readonly initial?: readonly string[] }
+)
+
+/** ACP's two elicitation modes: fields to fill in, or a page to open. */
+export type ElicitationForm =
+  | { readonly mode: 'form'; readonly fields: readonly ElicitationField[] }
+  | { readonly mode: 'url'; readonly url: string }
 
 /** Requests that still require user input. */
 export type Pending =
@@ -185,48 +495,183 @@ export type Pending =
     requestId: RequestId
     toolCallId: string
     detail: Detail
-    options: readonly OnceOption[]
+    /** What the agent does not show about the call. Only refusals are offered then. */
+    unclear?: string
+    options: readonly DecisionOption[]
   }
-  | { kind: 'question'; requestId: RequestId; questions: readonly Question[] }
+  | { kind: 'question'; requestId: RequestId; toolCallId?: string; questions: readonly Question[] }
+  | { kind: 'elicitation'; requestId: RequestId; toolCallId?: string; server: string; message: string; form: ElicitationForm }
 
 /** A response to one outstanding request. */
 export type Answer =
-  | { kind: 'permission'; optionId: string }
+  /** `note` tells the agent why, such as what to change in a refused plan. */
+  | { kind: 'permission'; optionId: string; note?: string }
   | {
     kind: 'question'
     answers: readonly { questionId: string; choiceIds: readonly string[]; text?: string }[]
   }
+  | {
+    kind: 'elicitation'
+    action: 'accept' | 'decline' | 'cancel'
+    /** Only with `accept` on a form. */
+    values?: readonly { name: string; value: string | number | boolean | readonly string[] }[]
+  }
+
+/** What a hook did to the step it ran on. */
+export type HookEffect = 'none' | 'blocked' | 'changed-input' | 'added-context' | 'continued-turn'
 
 /** Selected ACP fields with OpenAtelier message ids and tool details. */
 export type PublicUpdate =
   | {
-    sessionUpdate: 'user_message_chunk' | 'agent_message_chunk' | 'agent_thought_chunk'
+    sessionUpdate: 'user_message_chunk'
+    content: PromptBlock
+    messageId: MessageId
+    /** It joined a turn already running. */
+    steered?: true
+  }
+  | {
+    sessionUpdate: 'agent_message_chunk'
+    content: ReplyBlock
+    messageId: MessageId
+    modelId?: string
+  }
+  | {
+    sessionUpdate: 'agent_thought_chunk'
     content: TextBlock
     messageId: MessageId
   }
   | {
     sessionUpdate: 'tool_call' | 'tool_call_update'
     toolCallId: string
-    title: string
+    /** The tool's own name, as the agent spells it. */
+    name: string
     kind: ACP.ToolKind
     status: ACP.ToolCallStatus
     detail: Detail
-    outputTail?: string
+    output?: ToolOutput
+    /** Why the call failed. */
+    error?: string
     outcome?: 'denied' | 'cancelled'
+    /** The user ran it, through `Conversation.shell`. */
+    byUser?: true
+    /** The call this one was made from. */
+    parentToolCallId?: string
+    /** The subagent or background command the call started. */
+    taskId?: TaskId
   }
   | { sessionUpdate: 'plan'; entries: readonly Pick<ACP.PlanEntry, 'content' | 'priority' | 'status'>[] }
+  /** The conversation so far was replaced by a summary. */
+  | {
+    sessionUpdate: 'compaction_update'
+    compactionId: string
+    status: 'in_progress' | 'completed' | 'failed' | 'cancelled'
+    trigger?: 'auto' | 'manual'
+    tokensBefore?: number
+    tokensAfter?: number
+    summary?: string
+    error?: string
+  }
+  /** OpenAtelier's own: a command after `/` and what it answered, for one that starts no turn. */
+  | { sessionUpdate: 'command_run'; name: string; input: string; status: 'in_progress' | 'completed' | 'failed'; output?: string }
+  /** OpenAtelier's own: a model request failed and is made again. */
+  | { sessionUpdate: 'model_retry'; attempt: number; limit?: number; retryAt?: number; reason: string }
+  | ({ sessionUpdate: 'notice'; description?: string } & Pick<ACP.Notice, 'title'> & { severity: 'info' | 'warning' | 'error' })
+  /** OpenAtelier's own: one run of one hook. `source` names where it is declared, `event` when it ran. */
+  | {
+    sessionUpdate: 'hook_run'
+    hookRunId: string
+    event: string
+    handler: HookHandler
+    source: { kind: 'plugin'; pluginId: PluginId; name: string } | { kind: 'agent'; name: string }
+    status: 'running' | 'completed' | 'failed'
+    effect: HookEffect
+    /** What the hook said: the reason it blocked, the context it added or its error. */
+    message?: string
+    toolCallId?: string
+    durationMs?: number
+  }
 
 /** A visible update, interaction or terminal outcome. */
 export type ConversationItem = Pending
   | { kind: 'update'; update: PublicUpdate }
-  | { kind: 'turn-end'; reason: ACP.StopReason }
+  | { kind: 'turn-end'; reason: ACP.StopReason; durationMs?: number; tokens?: { input: number; cached: number; output: number } }
+  /** `retry` on the Session says whether the turn can run again. */
   | { kind: 'error'; code: FailureCode; message: string }
 
 /** A replaceable item belonging to one turn. */
-export interface Row { readonly id: ItemId; readonly turn: TurnId; readonly item: ConversationItem }
+export interface Row {
+  readonly id: ItemId
+  readonly turn: TurnId
+  /** Its place in the conversation. An update keeps it. */
+  readonly order: number
+  /** Milliseconds since the epoch, where the agent reports them. A row still changing has no end. */
+  readonly startedAt?: number
+  readonly endedAt?: number
+  readonly item: ConversationItem
+}
+
+/** A message waiting for the current turn to end, in the order they will be sent. */
+export interface QueuedMessage {
+  readonly messageId: MessageId
+  readonly prompt: readonly PromptBlock[]
+  readonly queuedAt: number
+}
+
+/** ACP's `usage_update`: tokens in the context, the size of the window and what the Session has cost, where known. */
+export interface Usage {
+  readonly used: number
+  readonly size?: number
+  readonly cost?: { readonly amount: number; readonly currency: string }
+  /** What fills the context, largest first. */
+  readonly parts?: readonly { readonly name: string; readonly tokens: number }[]
+}
+
+/** A subagent or a command left running in the background. */
+export interface Task {
+  readonly id: TaskId
+  readonly kind: 'subagent' | 'command'
+  readonly title: string
+  /** The kind of subagent, or empty. */
+  readonly agentName: string
+  readonly status: 'running' | 'completed' | 'failed' | 'stopped'
+  readonly startedAt?: number
+  readonly endedAt?: number
+  /** What can be done with this one now. */
+  readonly actions: readonly Extract<Capability, 'follow-task' | 'stop-task'>[]
+}
+
+/** An MCP server as this Session sees it, whoever configured it. */
+export interface McpStatus {
+  readonly name: string
+  readonly source: { readonly kind: 'app'; readonly id: McpServerId } | { readonly kind: 'plugin'; readonly pluginId: PluginId } | { readonly kind: 'agent' }
+  readonly status: 'starting' | 'connected' | 'login-required' | 'failed' | 'disabled' | 'unknown'
+  readonly problem?: string
+  readonly tools: readonly { readonly name: string; readonly description: string }[]
+  readonly actions: readonly Extract<Capability, 'mcp-login' | 'mcp-reconnect' | 'mcp-toggle'>[]
+}
+
+/** An agent plugin this Session was created with and what became of each of its parts. */
+export interface SessionPlugin { readonly id: PluginId; readonly name: string; readonly parts: readonly PartSupport[] }
+
+/** What holds for the Session now, beside its history. An absent field is not reported by this agent. */
+export interface SessionState {
+  /** The turn running now, null between turns. Rows of any other turn are final. */
+  readonly turn?: { readonly id: TurnId; readonly startedAt?: number } | null
+  readonly config?: readonly ConfigOption[]
+  readonly commands?: readonly Command[]
+  readonly queue?: readonly QueuedMessage[]
+  readonly usage?: Usage
+  readonly tasks?: readonly Task[]
+  readonly mcpServers?: readonly McpStatus[]
+  readonly plugins?: readonly SessionPlugin[]
+  readonly directories?: readonly string[]
+  /** A next message the agent proposes. */
+  readonly suggestion?: string
+}
 
 /** The current history window and all outstanding requests. */
 export interface Page {
+  readonly state: SessionState
   readonly rows: readonly Row[]
   readonly pending: readonly Pending[]
   readonly hasEarlier: boolean
@@ -238,7 +683,15 @@ export type ConversationFrame = { readonly cursor: Cursor } & (
   | { kind: 'upsert'; row: Row }
   | { kind: 'retire'; id: ItemId }
   | { kind: 'pending'; requests: readonly Pending[] }
+  /** Replaces the fields it carries and leaves the others. */
+  | { kind: 'state'; state: SessionState }
 )
+
+/** Go back to just before a user message, which is returned to the user to edit. */
+export interface RewindInput { readonly to: MessageId; readonly scope: 'conversation' | 'files' | 'both' }
+
+/** A command the user typed after `!`, run in the Session's directory. A retry uses the same operation id. */
+export interface ShellInput { readonly operationId: OperationId; readonly command: string }
 
 /** Creation and messaging are separate operations with independent retry keys. */
 export interface Conversation {
@@ -246,11 +699,41 @@ export interface Conversation {
   follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>
   send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>
   respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void>
+  /** Stop the current turn. Queued messages stay queued. */
   cancel(ref: SessionRef, signal: AbortSignal): Promise<void>
+  /** Resolves with every option, since one change may alter the others. */
+  configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>
+  /** Take a queued message back. `stale` when it was already sent. */
+  withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>
+  /** Send a queued message now. */
+  promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>
+  /** Run the last failed turn again, without sending its message a second time. */
+  retry(ref: SessionRef, signal: AbortSignal): Promise<void>
+  /** Establish what became of the message in `SessionEntry.undelivered`. */
+  reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>
+  /** Apply a creation's choices again. */
+  finishSetup(ref: SessionRef, signal: AbortSignal): Promise<void>
+  /** Give up a creation whose choices could not be applied: the empty Session is archived and leaves the index. */
+  abandon(ref: SessionRef, signal: AbortSignal): Promise<void>
+  rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>
+  /** The command and its output become a row the agent sees with the next message. */
+  shell(ref: SessionRef, input: ShellInput, signal: AbortSignal): Promise<void>
+  addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>
+  /** Text as it arrives. It leaves no row, also while a turn runs. */
+  aside(ref: SessionRef, question: string, signal: AbortSignal): AsyncIterable<string>
+  /** The conversation of one subagent, or the output of one command, as rows of its own. */
+  followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>
+  stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>
+  /** Let the turn go on while a command keeps running as a task. */
+  moveToBackground(ref: SessionRef, toolCallId: string, signal: AbortSignal): Promise<void>
+  /** Resolves with the page to open. The server's status in the state says when the login is complete. */
+  loginMcp(ref: SessionRef, server: string, signal: AbortSignal): Promise<{ readonly url: string }>
+  reconnectMcp(ref: SessionRef, server: string, signal: AbortSignal): Promise<void>
+  toggleMcp(ref: SessionRef, server: string, enabled: boolean, signal: AbortSignal): Promise<void>
 }
 
 /** Stable failure categories shared by all three services. */
-export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict'
+export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict'
   | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed'
 
 /** Public error details exclude the underlying provider exception. */

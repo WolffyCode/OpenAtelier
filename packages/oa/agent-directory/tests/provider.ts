@@ -1,14 +1,18 @@
 /** Test-owned agent and Session streams controlled by the consumer. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentProvider, InstanceId, NativeFrame, NativeId, NativeSession, ProviderKey, SessionChannel } from '@openatelier/agent-contracts/host'
+import type { AgentProvider, AgentReport, InstanceId, NativeFrame, NativeId, NativeSession, ProviderKey, ReportFrame, SessionChannel } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { AgentEntry, AgentId, CatalogFrame, ConversationFrame, HostId, OperationId } from '@openatelier/agent-contracts/public'
+import type { AgentId, ConversationFrame, HostId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
 import { vi } from 'vitest'
+import { Roster } from '../src/roster.ts'
 
 export const hostId = brandString<HostId>('local')
 export const operationId = brandString<OperationId>('create')
 export const query = { hostId, cwd: '/project' }
 export const prompt = { operationId: brandString<OperationId>('send'), prompt: [{ type: 'text', text: 'secret-prompt' }] } as const
+
+/** Every agent the tests register, in the order they are listed. */
+export const roster = new Roster(['remote', 'local', 'extra', 'slow', 'builtin', 'other', 'foreign', 'changed'].map(id => ({ id, label: 'Agent ' + id, enabled: true })))
 
 export class Feed<T> {
   private readonly listeners = new Set<(value: T) => void>()
@@ -45,9 +49,11 @@ export function provider(name = 'remote', presentation: AgentProvider['presentat
   const agentId = brandString<AgentId>(name)
   const input = { ...query, operationId, agentId }
   const choice = { id: 'selected', label: 'Option', description: '' }
-  const entry: AgentEntry = {
-    hostId, id: agentId, label: name, login: 'authenticated', availability: 'ready',
-    defaults: {}, modes: [choice], models: [choice], capabilities: ['create'],
+  const supplierId = brandString<SupplierId>('official')
+  const entry: AgentReport = {
+    hostId, id: agentId, login: 'authenticated', availability: 'ready',
+    suppliers: [{ id: supplierId, label: 'Official', official: true, status: 'ready', models: [{ ...choice, strengths: [choice] }], defaultModelId: choice.id }],
+    defaults: { supplierId }, modes: [{ ...choice, unattended: false }], inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: ['create'],
   }
   const session = (value: string): NativeSession => ({
     native: { provider: key, instance, id: brandString<NativeId>(value) },
@@ -55,7 +61,7 @@ export function provider(name = 'remote', presentation: AgentProvider['presentat
     updatedAt: 10, archived: false, unread: true, reachable: true, status: 'idle', recovery: 'ready',
     actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'mark-read'],
   })
-  const catalog = new Feed<CatalogFrame>()
+  const catalog = new Feed<ReportFrame>()
   const sessions = new Feed<NativeFrame>()
   const created: NativeSession[] = []
   const conversation = new Feed<ConversationFrame>()

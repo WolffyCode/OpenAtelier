@@ -6,7 +6,7 @@ import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contrac
 import type { Answer, RequestId } from '@openatelier/agent-contracts/public'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { ClaudeInteractions, nativeResponse, pendingOf, planRejection, SHELL_APPROVAL_WITHOUT_CWD, toolDetail } from '../src/interactions.ts'
+import { ClaudeInteractions, missingIn, nativeResponse, pendingOf, planRejection, SHELL_APPROVAL_WITHOUT_CWD, toolDetail } from '../src/interactions.ts'
 import { paseoProvider } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime } from './fake-paseo.ts'
 
@@ -30,7 +30,7 @@ function failsWith(code: string) {
 
 test('a shell request without a working directory can only be refused, and with one it may be allowed once', () => {
   const blind = pendingOf(shell())
-  assert.deepEqual(blind.kind === 'permission' && [blind.toolCallId, blind.detail, options(blind)], ['call-1', SHELL_APPROVAL_WITHOUT_CWD, ['reject_once']])
+  assert.deepEqual(blind.kind === 'permission' && [blind.toolCallId, blind.detail, blind.unclear, options(blind)], ['call-1', { kind: 'exec', command: 'rm -rf build' }, SHELL_APPROVAL_WITHOUT_CWD, ['reject_once']])
   assert.throws(() => nativeResponse(shell(), allow), failsWith('invalid'))
   assert.deepEqual(nativeResponse(shell(), reject), { behavior: 'deny' })
   const seen = pendingOf(shell('/work'))
@@ -53,29 +53,62 @@ test('a plan can only be refused, and the refusal tells Claude why', () => {
 })
 
 test('requests of other kinds, or without the material an approval needs, can only be refused', () => {
-  for (const unclear of [request({ kind: 'mode' }), request({ kind: 'other' }), request(), request({ kind: 'question', input: { questions: 'no' } })]) {
-    const pending = pendingOf(unclear)
-    assert.deepEqual([pending.kind, pending.kind === 'permission' && pending.detail.kind, options(pending)], ['permission', 'incomplete', ['reject_once']])
+  const nameless = { type: 'unknown', input: { a: 1 }, output: null } as const
+  for (const partial of [
+    request({ kind: 'mode' }), request({ kind: 'other' }), request(), request({ kind: 'question', input: { questions: 'no' } }),
+    request({ name: 'mcp__docs__find', detail: nameless }), request({ detail: { ...nameless, input: 'text' } }),
+  ]) {
+    const pending = pendingOf(partial)
+    assert.deepEqual([pending.kind, pending.kind === 'permission' && typeof pending.unclear, options(pending)], ['permission', 'string', ['reject_once']])
   }
   const unnamed = pendingOf(request({ metadata: { toolUseId: 7 } }))
   assert.equal(unnamed.kind === 'permission' && unnamed.toolCallId, 'p1')
 })
 
-test('tool details carry what the user approves, and only what is known', () => {
-  assert.deepEqual(toolDetail({ type: 'write', filePath: 'a.ts', content: 'x' }), { kind: 'write', path: 'a.ts', before: null, after: 'x' })
-  assert.equal(toolDetail({ type: 'write', filePath: 'a.ts' }).kind, 'incomplete')
-  assert.deepEqual(toolDetail({ type: 'edit', filePath: 'a.ts', oldString: 'a', newString: 'b' }), { kind: 'write', path: 'a.ts', before: 'a', after: 'b' })
-  assert.equal(toolDetail({ type: 'edit', filePath: 'a.ts', unifiedDiff: '@@' }).kind, 'incomplete')
-  assert.deepEqual(toolDetail({ type: 'read', filePath: 'a.ts' }), { kind: 'other', description: 'Read a.ts' })
-  assert.deepEqual(toolDetail({ type: 'search', query: 'q' }), { kind: 'other', description: 'Search q' })
-  assert.deepEqual(toolDetail({ type: 'fetch', url: 'https://x' }), { kind: 'other', description: 'Fetch https://x' })
-  assert.deepEqual(toolDetail({ type: 'plain_text', text: 't' }), { kind: 'other', description: 't' })
-  assert.equal(toolDetail({ type: 'plain_text' }).kind, 'incomplete')
-  assert.deepEqual(toolDetail({ type: 'sub_agent', description: 'd' }), { kind: 'other', description: 'd' })
-  assert.equal(toolDetail({ type: 'sub_agent' }).kind, 'incomplete')
-  assert.deepEqual(toolDetail({ type: 'worktree_setup', worktreePath: '/w', branchName: 'b', log: '', commands: [] }), { kind: 'other', description: 'Set up /w' })
-  assert.deepEqual(toolDetail({ type: 'plan', text: 'p' }), { kind: 'plan', markdown: 'p' })
-  assert.equal(toolDetail({ type: 'unknown', input: null, output: null }).kind, 'incomplete')
+test('an MCP tool, or one without a view of its own, is approved from its server, name and whole input', () => {
+  const input = { query: 'x', deep: { limit: 3 } }
+  const detail = { type: 'unknown', input, output: null } as const
+  const text = JSON.stringify(input, null, 2)
+  for (const [call, expected] of [
+    [request({ name: 'mcp__docs__find', mcp: { server: 'docs', tool: 'find' }, detail }), { kind: 'call', server: 'docs', tool: 'find', input: text }],
+    [request({ name: 'Skill', detail }), { kind: 'call', tool: 'Skill', input: text }],
+    [request({ name: 'Skill', input }), { kind: 'call', tool: 'Skill', input: text }],
+  ] as const) {
+    const pending = pendingOf(call)
+    assert.deepEqual([pending.kind === 'permission' && pending.detail, options(pending)], [expected, ['allow_once', 'reject_once']])
+  }
+})
+
+test('tool details carry what the user approves, and say what is not known', () => {
+  const call = { name: 'Tool' }
+  const file = (change: object) => ({ kind: 'files', changes: [{ path: 'a.ts', ...change }] })
+  const cases = [
+    [{ type: 'shell', command: 'ls', cwd: '/w' }, { kind: 'exec', command: 'ls', cwd: '/w' }, false],
+    [{ type: 'shell', command: 'ls' }, { kind: 'exec', command: 'ls' }, true],
+    [{ type: 'write', filePath: 'a.ts', content: 'x' }, file({ before: null, after: 'x' }), false],
+    [{ type: 'write', filePath: 'a.ts' }, file({ before: null, after: '' }), true],
+    [{ type: 'edit', filePath: 'a.ts', oldString: 'a', newString: 'b' }, file({ before: 'a', after: 'b' }), false],
+    [{ type: 'edit', filePath: 'a.ts', unifiedDiff: '@@' }, file({ diff: '@@' }), false],
+    [{ type: 'edit', filePath: 'a.ts' }, file({ diff: '' }), true],
+    [{ type: 'read', filePath: 'a.ts' }, { kind: 'read', path: 'a.ts' }, false],
+    [{ type: 'read', filePath: 'a.ts', offset: 5, limit: 9 }, { kind: 'read', path: 'a.ts', fromLine: 5, lineCount: 9 }, false],
+    [{ type: 'search', query: 'q' }, { kind: 'search', where: 'contents', query: 'q' }, false],
+    [{ type: 'search', query: 'q', toolName: 'web_search' }, { kind: 'search', where: 'web', query: 'q' }, false],
+    [{ type: 'fetch', url: 'https://x' }, { kind: 'fetch', url: 'https://x' }, false],
+    [{ type: 'fetch', url: 'https://x', prompt: 'why' }, { kind: 'fetch', url: 'https://x', prompt: 'why' }, false],
+    [{ type: 'plain_text', text: 't' }, { kind: 'other', description: 't' }, false],
+    [{ type: 'plain_text', label: 'l' }, { kind: 'other', description: 'l' }, true],
+    [{ type: 'plain_text' }, { kind: 'other', description: '' }, true],
+    [{ type: 'sub_agent', subAgentType: 'Explore', description: 'd' }, { kind: 'task', agentName: 'Explore', description: 'd' }, false],
+    [{ type: 'sub_agent' }, { kind: 'task', agentName: '', description: '' }, true],
+    [{ type: 'worktree_setup', worktreePath: '/w', branchName: 'b', log: '', commands: [] }, { kind: 'other', description: 'Set up /w' }, false],
+    [{ type: 'plan', text: 'p' }, { kind: 'plan', markdown: 'p' }, false],
+    [{ type: 'unknown', input: undefined, output: null }, { kind: 'call', tool: 'Tool', input: '' }, true],
+  ] as const
+  for (const [detail, expected, isUnclear] of cases) {
+    assert.deepEqual(toolDetail(call, detail as Parameters<typeof toolDetail>[1]), expected)
+    assert.equal(missingIn(call, detail as Parameters<typeof toolDetail>[1]) !== undefined, isUnclear, JSON.stringify(detail))
+  }
 })
 
 const asked = [
@@ -86,10 +119,10 @@ const asked = [
 test('questions keep their full text, choices and free-text answer, and answers go back keyed by the question text', () => {
   const pending = pendingOf(question(asked))
   assert.deepEqual(pending, { kind: 'question', requestId: 'p1', questions: [
-    { id: 'Which colour?', text: 'Which colour?', multiple: false, allowText: true, required: true, choices: [
+    { id: 'Which colour?', header: 'Colour', text: 'Which colour?', multiple: false, allowText: true, secret: false, required: true, choices: [
       { id: '0', label: 'Red', description: 'warm' }, { id: '1', label: 'Blue', description: '' },
     ] },
-    { id: 'Which sizes?', text: 'Which sizes?', multiple: true, allowText: true, required: true, choices: [
+    { id: 'Which sizes?', text: 'Which sizes?', multiple: true, allowText: true, secret: false, required: true, choices: [
       { id: '0', label: 'S', description: '' }, { id: '1', label: 'M', description: '' },
     ] },
   ] })
@@ -253,7 +286,7 @@ test('a call whose own input does more than its detail shows can only be refused
   ]
   for (const asked of widened) {
     const pending = pendingOf(asked)
-    assert.deepEqual([allowIds(pending), pending.kind === 'permission' && pending.detail.kind], [[], 'incomplete'], asked.name)
+    assert.deepEqual([allowIds(pending), pending.kind === 'permission' && typeof pending.unclear], [[], 'string'], asked.name)
     assert.throws(() => nativeResponse(asked, allow), failsWith('invalid'))
   }
 })

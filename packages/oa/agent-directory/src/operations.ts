@@ -81,7 +81,8 @@ export class Operations implements ActivitySource {
 
   async create(input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal }>): Promise<SessionRef> {
     const { operationId, agentId, cwd } = input
-    const hash = digest([agentId, cwd, input.modelId, input.modeId])
+    const { operationId: _operationId, hostId: _hostId, ...choices } = input
+    const hash = digest([choices])
     return this.creates.once(operationId, hash, async () => {
       const prior = this.store.state.creates.find(entry => entry.operationId === operationId)
       if (prior) {
@@ -94,7 +95,7 @@ export class Operations implements ActivitySource {
       }
       const { provider, signal } = await select()
       const proposedId = brandString<OaSessionId>(randomUUID())
-      const reservation: Reservation = { input, proposedId }
+      const reservation: Reservation = { input, proposedId, resources: { plugins: [], mcpServers: [], instructions: '' } }
       await this.persist(provider.key, 'create', (state) => {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',
@@ -151,6 +152,7 @@ export class Operations implements ActivitySource {
     try {
       const actual = await registration.provider.configure(binding.native, input, lifetime.signal)
       const matches = nativeKey(actual.native) === nativeKey(binding.native)
+        && (input.supplierId === undefined || input.supplierId === actual.supplierId)
         && (input.modelId === undefined || input.modelId === actual.modelId)
         && (input.modeId === undefined || input.modeId === actual.modeId)
       if (!matches) throw failure('conflict')
@@ -159,7 +161,7 @@ export class Operations implements ActivitySource {
         bind(state, provider, actual)
         const current = state.creates.find(row => row.operationId === input.operationId)
         const result = state.bindings.find(row => row.id === ref.id)
-        if (current?.phase !== 'bound' || result?.modelId !== actual.modelId || result?.modeId !== actual.modeId) {
+        if (current?.phase !== 'bound' || result?.supplierId !== actual.supplierId || result?.modelId !== actual.modelId || result?.modeId !== actual.modeId) {
           throw failure('conflict')
         }
         current.phase = 'ready'
@@ -192,7 +194,7 @@ export class Operations implements ActivitySource {
   }): Promise<SendReceipt> {
     const { id } = ref
     const { operationId } = input
-    const hash = digest(input.prompt.map(block => block.text))
+    const hash = digest([input.prompt, input.whenBusy])
     return this.sends.once(JSON.stringify([id, operationId]), hash, () => this.serialize(id, async () => {
       const previous = this.store.state.sends.find(row => row.id === id && row.operationId === operationId)
       if (previous) {

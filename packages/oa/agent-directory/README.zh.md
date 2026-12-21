@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-Host 列出可用的 agent，分配会话引用，把会话操作交给拥有该会话的提供方。
+Host 列出配置里的 agent，分配会话引用，把会话操作交给拥有该会话的提供方。
 
 ## 目录
 
@@ -23,6 +23,8 @@ Host 列出可用的 agent，分配会话引用，把会话操作交给拥有该
 ## 使用本包
 
 部署时通过 `ctx.oaHostSource` 提供本地主机身份，同时注入工作区注册表和 Typert。用 `OA_DATA_ROOT` 指定桌面应用的私有数据根目录。
+
+配置项 `agents` 按顺序写明用户能选哪些 agent，每项有标识、名字和图标。提供方登记只说明它能跑其中哪几个：没有提供方的列为 `not-connected`，`enabled: false` 的不列出，配置里没有的登记不生效。agent 关掉或没有提供方时，它的会话仍留在索引里，可以看到但没有可用操作，`problem` 写明原因。
 
 Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRegistry` 登记，调用 `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`。内嵌视图通过 `ctx.oaEmbeddedClaim` 确认正文归属。
 
@@ -55,6 +57,7 @@ Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRe
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
+- 协议先于实现。没有对应能力的方法和字段返回 `oa/unsupported`：目录信任、导入会话、新建时带上插件、MCP 服务器或前面的对话、核对结果未知的消息、放弃没配置完的创建。
 - 内嵌正文由对应的提供方持有。对这些会话调用公共正文操作时返回 `oa/unsupported`。
 - Host 用 `writerWaitMs` 限制等待旧写者释放锁的时间，默认 8 秒。索引损坏时目录无法启动，原件保留，待补只读恢复流程。
 - 操作记录尚未设置清理期限。索引只存提示词的 SHA-256 摘要，能读到私有文件的人仍可以通过比对摘要猜测短提示词。

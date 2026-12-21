@@ -12,6 +12,7 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 
 const messages = {
   invalid: 'Invalid directory request',
+  untrusted: 'Trust the directory before starting an agent in it',
   unsupported: 'Operation unavailable for this agent',
   offline: 'Provider unavailable',
   'not-found': 'No matching local Session or agent',
@@ -57,9 +58,9 @@ export function providerFailure(error: unknown, provider: ProviderKey, operation
 }
 
 /** Normalize both a synchronous throw and a rejected provider call. */
-export async function callProvider(
-  provider: ProviderKey, operation: string, report: Report, signal: AbortSignal, call: () => Promise<void>,
-) {
-  try { await call() }
+export async function callProvider<T>(
+  provider: ProviderKey, operation: string, report: Report, signal: AbortSignal, call: () => Promise<T>,
+): Promise<T> {
+  try { return await call() }
   catch (error) { throw providerFailure(error, provider, operation, report, signal) }
 }

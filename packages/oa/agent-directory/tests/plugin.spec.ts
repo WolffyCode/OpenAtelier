@@ -21,7 +21,7 @@ it('binds directory ports and activity registration to the Cordis owner', async 
     ctx.provide('oaHostSource', { local: () => ({ id: hostId, name: 'test', isLocal: true, online: true }) })
     await ctx.plugin(TypertRegistry)
     const open = vi.spyOn(IndexStore, 'open')
-    await ctx.plugin(directory, { timeoutMs: 500 })
+    await ctx.plugin(directory, { agents: [{ id: 'remote', label: 'Remote', enabled: true }], timeoutMs: 500 })
     expect(open).toHaveBeenCalledWith(env.OA_DATA_ROOT, hostId, 8_000)
     open.mockRestore()
     const { adapter, input } = provider()
@@ -56,6 +56,6 @@ it('requires a local deployment identity before creating a store', async () => {
   const ctx = new Context()
   try {
     ctx.provide('oaHostSource', { local: () => ({ id: hostId, name: 'remote', isLocal: false, online: true }) })
-    await expect(directory.apply(ctx, { timeoutMs: 500 })).rejects.toThrow('Local Host identity')
+    await expect(directory.apply(ctx, { agents: [], timeoutMs: 500 })).rejects.toThrow('Local Host identity')
   } finally { await ctx.fiber.dispose() }
 })

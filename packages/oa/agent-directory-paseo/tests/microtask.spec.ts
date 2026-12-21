@@ -22,6 +22,7 @@ const agent: NativeRef = { provider: paseoProvider, instance, id: brandString<Na
 const messageId = brandString<MessageId>('message-1')
 const input = { operationId: brandString<OperationId>('operation-1'), prompt: [{ type: 'text' as const, text: 'hi' }] }
 const reservation: Reservation = {
+  resources: { plugins: [], mcpServers: [], instructions: '' },
   proposedId: brandString<OaSessionId>('oa-1'),
   input: { operationId: brandString<OperationId>('operation-1'), hostId, agentId: claudeCodeId, cwd: '/work/project', modeId: 'default' },
 }

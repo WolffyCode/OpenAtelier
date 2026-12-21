@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentEntry, CatalogFrame, CatalogQuery, HostId } from '@openatelier/agent-contracts/public'
+import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
+import type { CatalogQuery, HostId } from '@openatelier/agent-contracts/public'
 import { ClaudeAccount } from '../src/account.ts'
 import { ClaudeCatalog, claudeCodeId } from '../src/catalog.ts'
 import { loginFromDiagnostic } from '../src/discovery.ts'
@@ -17,7 +18,7 @@ const globalKey = snapshotKey(undefined)
 const directoryKey = snapshotKey(cwd)
 const signedOut = diagnosticOf('{"loggedIn":false}')
 
-function entryOf(frame: CatalogFrame): AgentEntry {
+function entryOf(frame: ReportFrame): AgentReport {
   if (frame.kind === 'baseline') return frame.entries[0]!
   if (frame.kind === 'upsert') return frame.entry
   throw new Error('unexpected removal')
@@ -26,7 +27,7 @@ function entryOf(frame: CatalogFrame): AgentEntry {
 /** Frames coalesce to the latest state, so a test reads until the state it waits for.
  * @returns The first entry that satisfies the condition, within a few frames.
  */
-async function until(stream: AsyncIterator<CatalogFrame>, condition: (entry: AgentEntry) => boolean) {
+async function until(stream: AsyncIterator<ReportFrame>, condition: (entry: AgentReport) => boolean) {
   for (let read = 0; read < 6; read++) {
     const entry = entryOf(await next(stream))
     if (condition(entry)) return entry
@@ -67,12 +68,14 @@ function phases(probes: [string, number, 'start' | 'finish'][]) {
   })
 }
 
+const nothing = { prompt: {}, mcp: {}, plugins: [] }
+
 test('a ready, signed-in Claude offers selectable models and modes but never plan mode', async () => {
   const { stream, first, calls } = await follow()
   assert.equal(first.kind, 'baseline')
   assert.deepEqual(entryOf(first), {
-    hostId, id: claudeCodeId, label: 'Claude Code', availability: 'loading', login: 'checking',
-    models: [], modes: [], defaults: {}, capabilities: [],
+    hostId, id: claudeCodeId, availability: 'loading', login: 'checking',
+    suppliers: [], modes: [], defaults: {}, inputs: nothing, capabilities: [],
   })
   const installed = entryOf(await next(stream))
   assert.equal(installed.availability, 'ready')
@@ -80,10 +83,13 @@ test('a ready, signed-in Claude offers selectable models and modes but never pla
   assert.deepEqual(installed.capabilities, [])
   const signedIn = entryOf(await next(stream))
   assert.deepEqual(signedIn, {
-    hostId, id: claudeCodeId, label: 'Claude Code', availability: 'ready', version: '2.1.326', login: 'authenticated',
-    models: [{ id: 'opus', label: 'Opus', description: '' }, { id: 'sonnet', label: 'Sonnet', description: 'Fast' }],
-    modes: [{ id: 'default', label: 'Always Ask', description: 'Ask first' }],
-    defaults: { modelId: 'opus', modeId: 'default' },
+    hostId, id: claudeCodeId, availability: 'ready', version: '2.1.326', login: 'authenticated',
+    suppliers: [{
+      id: 'official', label: 'Claude Code', official: true, status: 'ready', defaultModelId: 'opus',
+      models: [{ id: 'opus', label: 'Opus', description: '', strengths: [] }, { id: 'sonnet', label: 'Sonnet', description: 'Fast', strengths: [] }],
+    }],
+    modes: [{ id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
+    defaults: { supplierId: 'official', modeId: 'default' }, inputs: nothing,
     capabilities: ['create', 'send', 'follow', 'cancel', 'respond'],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])
@@ -93,7 +99,7 @@ test('a ready, signed-in Claude offers selectable models and modes but never pla
 test('an allowed default mode is offered as the default', async () => {
   const { stream } = await follow(({ state }) => { state.entries = [claudeSnapshot({ defaultModeId: 'default' })] })
   await next(stream)
-  assert.deepEqual(entryOf(await next(stream)).defaults, { modelId: 'opus', modeId: 'default' })
+  assert.deepEqual(entryOf(await next(stream)).defaults, { supplierId: 'official', modeId: 'default' })
 })
 
 test('a missing command is not-installed and never asks for the account', async () => {
@@ -320,8 +326,8 @@ test('a lost lease reports the agent unreachable, then a new lease resumes with 
   const lost = await next(stream)
   assert.equal(lost.kind, 'upsert')
   assert.deepEqual(entryOf(lost), {
-    hostId, id: claudeCodeId, label: 'Claude Code', availability: 'unreachable', login: 'unknown',
-    models: [], modes: [], defaults: {}, capabilities: [],
+    hostId, id: claudeCodeId, availability: 'unreachable', login: 'unknown',
+    suppliers: [], modes: [], defaults: {}, inputs: nothing, capabilities: [],
   })
   assert.equal(leases[0]!.released, 1)
   assert.equal(listeners.size, 0)
@@ -509,7 +515,7 @@ test('a snapshot without models, modes or a default offers none', async () => {
     state.entries = [claudeSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
   })
   const entry = await until(stream, candidate => candidate.login === 'authenticated')
-  assert.deepEqual([entry.models, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send', 'follow', 'cancel', 'respond']])
+  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send', 'follow', 'cancel', 'respond']])
 })
 
 test('a listener that cannot be added releases the lease and leaves nothing behind', async () => {
@@ -579,7 +585,7 @@ test('an explicit refresh checks the command and account again for live views of
   push([claudeSnapshot()], cwd)
   await next(stream)
   await catalog.refresh(query, new AbortController().signal)
-  const frames: AgentEntry[] = []
+  const frames: AgentReport[] = []
   for (let index = 0; index < 3; index++) frames.push(entryOf(await next(stream)))
   assert.deepEqual(frames.map(entry => [entry.availability, entry.login]), [['loading', 'checking'], ['ready', 'checking'], ['ready', 'required']])
   assert.deepEqual(frames.at(-1)!.capabilities, [])

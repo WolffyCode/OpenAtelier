@@ -2,11 +2,11 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  ConversationFrame, ConversationItem, Cursor, FailureCode, ItemId, MessageId, PublicUpdate, Row, TurnId,
+  ConversationFrame, ConversationItem, Cursor, FailureCode, ItemId, MessageId, PublicUpdate, Row, SessionState, ToolOutput, TurnId,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
-import type { PaseoClient as Client, TimelineEntry } from './client.ts'
+import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { pendingOf, toolDetail } from './interactions.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped } from './leases.ts'
@@ -46,17 +46,71 @@ const turnEnds = new Set(['turn_completed', 'turn_failed', 'turn_canceled'])
  * @returns The tool row's update, with the output tail and the outcome where the daemon reports one.
  */
 function toolUpdate(call: ToolCall): ToolUpdate {
-  const output = call.detail.type === 'shell' ? call.detail.output : undefined
+  const output = toolOutput(call.detail)
+  const error = call.status === 'failed' ? errorText(call.error) : undefined
   return {
     sessionUpdate: 'tool_call',
     toolCallId: call.callId,
-    title: call.name,
+    name: call.name,
     kind: toolKinds[call.detail.type],
     status: toolStatuses[call.status],
-    detail: toolDetail(call.detail),
-    ...(output === undefined ? {} : { outputTail: output.slice(-outputTailChars) }),
+    detail: toolDetail(call, call.detail),
+    ...(output === undefined ? {} : { output }),
+    ...(error === undefined ? {} : { error }),
     ...(call.status === 'canceled' ? { outcome: 'cancelled' } : {}),
   }
+}
+
+/** @param text What a tool printed.
+ * @returns Its end, marked when the start was cut.
+ */
+function tail(text: string): Pick<ToolOutput, 'text' | 'truncated'> {
+  return { text: text.slice(-outputTailChars), truncated: text.length > outputTailChars }
+}
+
+/** @param detail Daemon tool detail.
+ * @returns What the tool gave back, or undefined while it has given nothing.
+ */
+function toolOutput(detail: ToolDetail): ToolOutput | undefined {
+  switch (detail.type) {
+    case 'shell': {
+      if (detail.output === undefined && detail.exitCode == null) {
+        return undefined
+      }
+      return { ...tail(detail.output ?? ''), ...(detail.exitCode == null ? {} : { exitCode: detail.exitCode }), links: [] }
+    }
+    case 'read':
+      return detail.content === undefined ? undefined : { ...tail(detail.content), links: [] }
+    case 'search': {
+      const links = (detail.webResults ?? []).map(({ title, url }) => ({ type: 'resource_link' as const, uri: url, name: title }))
+      const text = detail.content ?? detail.filePaths?.join('\n')
+      return text === undefined && links.length === 0 ? undefined : { ...tail(text ?? ''), links }
+    }
+    case 'fetch':
+      return detail.result === undefined ? undefined : { ...tail(detail.result), links: [] }
+    case 'sub_agent':
+      return detail.log === undefined || detail.log === '' ? undefined : { ...tail(detail.log), links: [] }
+    case 'unknown': {
+      if (detail.output == null) {
+        return undefined
+      }
+      const text = typeof detail.output === 'string' ? detail.output : JSON.stringify(detail.output, null, 2)
+      return { ...tail(text), links: [] }
+    }
+    default:
+      return undefined
+  }
+}
+
+/** @param error What the daemon keeps of a failed call.
+ * @returns Its text.
+ */
+function errorText(error: unknown): string {
+  if (typeof error === 'string') {
+    return error
+  }
+  const message = typeof error === 'object' && error !== null && 'message' in error ? error.message : undefined
+  return typeof message === 'string' ? message : JSON.stringify(error)
 }
 
 /** @param task Daemon to-do item.
@@ -92,6 +146,17 @@ export function conversationItem(item: Item, rowId: string): ConversationItem | 
       return { kind: 'update', update: { sessionUpdate: 'plan', entries: item.items.map(planEntry) } }
     case 'error':
       return { kind: 'error', code: TURN_FAILED_CODE, message: item.message }
+    case 'compaction':
+      return {
+        kind: 'update',
+        update: {
+          sessionUpdate: 'compaction_update', compactionId: rowId, status: item.status === 'loading' ? 'in_progress' : 'completed',
+          ...(item.trigger === undefined ? {} : { trigger: item.trigger }),
+          ...(item.preTokens === undefined ? {} : { tokensBefore: item.preTokens }),
+        },
+      }
+    case 'notification':
+      return { kind: 'update', update: { sessionUpdate: 'notice', severity: item.level, title: item.message } }
     default:
       return undefined
   }
@@ -102,6 +167,10 @@ interface HeldRow {
   readonly anchor: number
   seqEnd: number
   readonly turnId: string | undefined
+  /** When its first event was recorded. */
+  readonly time: number
+  /** When it stopped changing, where this reader saw that. */
+  endedAt?: number
   item: Item
 }
 
@@ -143,7 +212,9 @@ export class TimelineRows {
    * @param endSeq Last source event the page covers.
    */
   constructor(readonly epoch: string, entries: readonly TimelineEntry[], public endSeq: number) {
-    this.rows = entries.map(entry => ({ anchor: entry.seqStart, seqEnd: entry.seqEnd, turnId: entry.turnId, item: entry.item }))
+    this.rows = entries.map(({ seqStart, seqEnd, turnId, timestamp, item }) => ({
+      anchor: seqStart, seqEnd, turnId, time: Date.parse(timestamp), item,
+    }))
     for (const row of this.rows) {
       if (row.item.type === 'tool_call') {
         this.calls.set(row.item.callId, row)
@@ -159,14 +230,18 @@ export class TimelineRows {
   /** @param seq The next source event.
    * @param item Its row.
    * @param turnId Its turn.
+   * @param time When it was recorded.
    * @returns The row it changed or started.
    */
-  fold(seq: number, item: Item, turnId: string | undefined): HeldRow {
+  fold(seq: number, item: Item, turnId: string | undefined, time: number): HeldRow {
     this.endSeq = seq
     const call = item.type === 'tool_call' ? this.calls.get(item.callId) : undefined
     if (item.type === 'tool_call' && call?.item.type === 'tool_call' && call.turnId === turnId) {
       call.item = mergeToolCall(call.item, item)
       call.seqEnd = Math.max(call.seqEnd, seq)
+      if (item.status !== 'running') {
+        call.endedAt = time
+      }
       return call
     }
     const continued = this.continued(seq, item, turnId)
@@ -176,7 +251,7 @@ export class TimelineRows {
       continued.seqEnd = Math.max(continued.seqEnd, seq)
       return continued
     }
-    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, item }
+    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, time, item }
     this.rows.push(row)
     if (item.type === 'tool_call') {
       this.calls.set(item.callId, row)
@@ -235,7 +310,10 @@ export class TimelineRows {
 function publicRow(epoch: string, row: HeldRow): Row | undefined {
   const id = `${epoch}:${String(row.anchor)}`
   const item = conversationItem(row.item, id)
-  return item && { id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), item }
+  return item && {
+    id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), order: row.anchor, startedAt: row.time,
+    ...(row.endedAt === undefined ? {} : { endedAt: row.endedAt }), item,
+  }
 }
 
 /** @param message Any daemon message.
@@ -245,6 +323,17 @@ function publicRow(epoch: string, row: HeldRow): Row | undefined {
 function isTimelineMessage(message: SessionOutboundMessage, agentId: string): message is TimelineMessage {
   const isTimeline = message.type === 'agent_stream' || message.type === 'agent.timeline.replacement' || message.type === 'agent.timeline.rewind'
   return isTimeline && message.payload.agentId === agentId
+}
+
+/** @param agent Daemon agent.
+ * @returns The turn it is in, or null between turns.
+ */
+function activeTurn(agent: AgentSnapshot): NonNullable<SessionState['turn']> | null {
+  const turn = agent.activeTurn
+  if (!turn) {
+    return null
+  }
+  return { id: brandString<TurnId>(turn.turnId), ...(turn.startedAt === null ? {} : { startedAt: Date.parse(turn.startedAt) }) }
 }
 
 /** Live conversation of one Claude agent. */
@@ -306,12 +395,14 @@ export class ClaudeTimeline {
         if (!page.agent) {
           throw new ProviderFailure('not-found', 'The daemon has no such agent')
         }
+        const { agent } = page
         const rows = new TimelineRows(page.epoch, page.entries, page.endCursor?.seq ?? -1)
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
         yield offerFrom<ConversationFrame>(guard, () => ({
           cursor: cursorOf(lease.generation, rows),
           kind: 'baseline',
           page: {
+            state: { turn: activeTurn(agent) },
             rows: rows.held().map(row => publicRow(rows.epoch, row)).filter(row => row !== undefined),
             pending: [...pending.values()].map(pendingOf),
             hasEarlier: page.hasOlder,
@@ -367,7 +458,7 @@ export class ClaudeTimeline {
         if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
           return
         }
-        const row = publicRow(rows.epoch, rows.fold(seq, event.item, event.turnId))
+        const row = publicRow(rows.epoch, rows.fold(seq, event.item, event.turnId, Date.parse(change.payload.timestamp)))
         if (row) {
           yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row }))
         }
@@ -382,10 +473,17 @@ export class ClaudeTimeline {
         yield offerFrom(guard, requests)
         continue
       }
-      // A turn that ended no longer waits for anything it asked.
-      if (turnEnds.has(event.type) && pending.size > 0) {
-        pending.clear()
-        yield offerFrom(guard, requests)
+      if (event.type === 'turn_started' && event.turnId !== undefined) {
+        const turn = { id: brandString<TurnId>(event.turnId), startedAt: Date.parse(change.payload.timestamp) }
+        yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: { turn } }))
+      }
+      if (turnEnds.has(event.type)) {
+        // A turn that ended no longer waits for anything it asked.
+        if (pending.size > 0) {
+          pending.clear()
+          yield offerFrom(guard, requests)
+        }
+        yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: { turn: null } }))
       }
     }
   }

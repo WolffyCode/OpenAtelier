@@ -1,7 +1,7 @@
 /** Provider generations never own identifiers already bound to another installation. */
 import type { AgentProvider, NativeFrame, NativeRef, NativeSession, Reservation } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { HostId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { HostId, OperationId, SessionEntry } from '@openatelier/agent-contracts/public'
 import { failure } from './failures.ts'
 import { isStorableId, nativeKey, type Binding, type Snapshot } from './index-store.ts'
 
@@ -15,12 +15,22 @@ function owns(provider: AgentProvider, native: NativeRef): boolean {
   return provider.key === native.provider && provider.instance === native.instance
 }
 
+/** What the directory adds to a stored binding. */
+interface Standing {
+  readonly online: boolean
+  readonly problem: SessionEntry['problem']
+  readonly undelivered: OperationId | undefined
+}
+
 /** Project explicitly so future provider metadata cannot escape through object spread. */
-export function present(row: Binding, hostId: HostId, online: boolean): SessionEntry {
+export function present(row: Binding, hostId: HostId, { online, problem, undelivered }: Standing): SessionEntry {
   return {
     ref: { hostId, id: row.id }, agentId: row.agentId, cwd: row.cwd, title: row.title, updatedAt: row.updatedAt,
     archived: row.archived, unread: row.unread, reachable: online && row.reachable, status: row.status,
-    recovery: row.recovery, actions: row.actions.slice(),
+    recovery: row.recovery, actions: problem === undefined ? row.actions.slice() : [],
+    ...problem === undefined ? {} : { problem },
+    ...undelivered === undefined ? {} : { undelivered },
+    ...row.supplierId === undefined ? {} : { supplierId: row.supplierId },
     ...row.modelId === undefined ? {} : { modelId: row.modelId },
     ...row.modeId === undefined ? {} : { modeId: row.modeId },
   }
@@ -59,7 +69,7 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     id, native, agentId, cwd, title: session.title, updatedAt: session.updatedAt,
     archived: session.archived, unread: session.unread, reachable: session.reachable, removed: false,
     status: session.status, recovery: session.recovery, actions: [...session.actions],
-    modelId: session.modelId, modeId: session.modeId,
+    supplierId: session.supplierId, modelId: session.modelId, modeId: session.modeId,
   }
   if (existing) Object.assign(existing, binding)
   else state.bindings.push(binding)

@@ -9,7 +9,7 @@ import { expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { DirectoryHost } from '../src/directory.ts'
 import { IndexStore } from '../src/index-store.ts'
-import { hostId, prompt, provider } from './provider.ts'
+import { hostId, prompt, provider, roster } from './provider.ts'
 
 interface ReceiptRequest {
   agentId: string
@@ -51,7 +51,8 @@ async function upstream(root: string) {
     },
   }
   const deliver: SessionChannel['send'] = async (native, request, messageId) => {
-    const text = request.prompt[0]!.text
+    const [block] = request.prompt
+    const text = block?.type === 'text' ? block.text : ''
     const agentId = native.id
     await receipts.send({
       agentId, messageId, request: { prompt: text },
@@ -73,7 +74,7 @@ it('recovers the same Paseo receipt after a lost reply and provider replacement 
   { timeout: 15_000 }, async (test) => {
     const { env } = isolation(test)
     const { deliver, replaced, starts } = await upstream(env.PASEO_HOME)
-    const host = new DirectoryHost(await IndexStore.open(env.OA_DATA_ROOT, hostId), 500, vi.fn())
+    const host = new DirectoryHost(await IndexStore.open(env.OA_DATA_ROOT, hostId), roster, 500, vi.fn())
     const signal = new AbortController().signal
     try {
       const first = provider()

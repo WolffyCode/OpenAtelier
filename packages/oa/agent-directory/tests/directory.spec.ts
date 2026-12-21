@@ -2,7 +2,7 @@ import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { ItemId, TurnId, AgentId, Cursor, HostId, MessageId, OperationId, RequestId } from '@openatelier/agent-contracts/public'
+import type { ItemId, TurnId, AgentEntry, AgentId, Cursor, HostId, MessageId, OperationId, RequestId } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { NativeSession } from '@openatelier/agent-contracts/host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -13,7 +13,7 @@ import { Changes } from '../src/subscriptions.ts'
 import { DirectoryHost } from '../src/directory.ts'
 import { IndexStore } from '../src/index-store.ts'
 import { Catalog, Index, Conversations } from '../src/remote.ts'
-import { hostId, provider, query, prompt } from './provider.ts'
+import { hostId, provider, query, prompt, roster } from './provider.ts'
 
 let root: string
 let path: string
@@ -29,12 +29,15 @@ const live = new AbortController().signal
 const requestId = brandString<RequestId>('request')
 const answer = { kind: 'permission', optionId: 'once' } as const
 const report = vi.fn()
+const isConnected = (agent: AgentEntry) => agent.availability !== 'not-connected'
+/** The offered agents that a registered provider serves. */
+const listed = async (asked: typeof query) => (await catalog.list(asked, live)).filter(isConnected)
 
 beforeEach(async (context) => {
   root = isolation(context).env.OA_DATA_ROOT
   path = join(root, 'oa/contract/index.json')
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, 500, report)
+  host = new DirectoryHost(store, roster, 500, report)
   ctx = new Context()
   catalog = new Catalog(ctx, host)
   index = new Index(ctx, host)
@@ -76,16 +79,17 @@ it('shares one provider subscription and removes only the final reader', async (
   const b = catalog.follow(query, second.signal)[Symbol.asyncIterator]()
   const baselines = await Promise.all([a.next(), b.next()])
   expect(baselines[0]).toEqual(baselines[1])
-  expect(baselines[0]?.value).toMatchObject({ entries: [{ availability: 'loading' }] })
+  const baseline: unknown = baselines[0]?.value
+  expect(baseline).toHaveProperty('entries.0', expect.objectContaining({ id: fake.entry.id, availability: 'loading' }))
   await Promise.all([a.next(), b.next()])
   expect(fake.adapter.catalog).toHaveBeenCalledOnce()
   first.abort()
   expect((await a.next()).done).toBe(true)
   expect(fake.catalog.size).toBe(1)
-  fake.catalog.push({ kind: 'upsert', entry: { ...fake.entry, label: 'Changed' } })
-  expect((await b.next()).value).toMatchObject({ kind: 'upsert', entry: { label: 'Changed' } })
+  fake.catalog.push({ kind: 'upsert', entry: { ...fake.entry, version: '2' } })
+  expect((await b.next()).value).toMatchObject({ kind: 'upsert', entry: { version: '2' } })
   fake.catalog.push({ kind: 'remove', key: fake.entry.id })
-  expect((await b.next()).value).toEqual({ kind: 'remove', key: fake.entry.id })
+  expect((await b.next()).value).toMatchObject({ kind: 'upsert', entry: { availability: 'not-connected', capabilities: [] } })
   second.abort()
   expect((await b.next()).done).toBe(true)
   await vi.waitFor(() => { expect(fake.catalog.size).toBe(0) })
@@ -100,7 +104,7 @@ it('rejects duplicate registrations and keeps delayed disposal from removing the
   host.register({ ...other.adapter, agentIds: [other.entry.id, extra],
     catalog: (_query, signal) => other.catalog.read(signal, { kind: 'baseline', entries: [other.entry, { ...other.entry, id: extra }] }),
   })
-  expect(await catalog.list(query, live)).toHaveLength(3)
+  expect(await listed(query)).toHaveLength(3)
   const ref = await chat.create(fake.input, live)
   remove()
   await expect(host.resolve(ref, live)).rejects.toMatchObject({ code: 'oa/offline' })
@@ -171,7 +175,7 @@ it('retains an unconfirmed delivery across restart without storing text or repla
   expect(readFileSync(path + '.previous', 'utf8')).not.toContain('secret-prompt')
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, 500, report)
+  host = new DirectoryHost(store, roster, 500, report)
   host.register(fake.adapter)
   const other = { ...prompt, operationId: brandString<OperationId>('other') }
   await expect(host.send(ref, other, live)).rejects.toMatchObject({ code: 'oa/busy' })
@@ -276,7 +280,7 @@ it('recovers a send from a user timeline item without dispatching again', async 
   fake.channel.send.mockRejectedValueOnce({ code: 'timeout' })
   const receipt = await chat.send(ref, prompt, live)
   const row = {
-    id: brandString<ItemId>('item'), turn: brandString<TurnId>('turn'),
+    id: brandString<ItemId>('item'), turn: brandString<TurnId>('turn'), order: 1,
     item: { kind: 'update', update: {
       sessionUpdate: 'user_message_chunk', messageId: receipt.messageId, content: { type: 'text', text: 'hello' },
     } },
@@ -284,7 +288,7 @@ it('recovers a send from a user timeline item without dispatching again', async 
   const cursor = brandString<Cursor>('cursor')
   const reading = chat.follow(ref, cursor, live)[Symbol.asyncIterator]()
   const baseline = reading.next()
-  fake.conversation.push({ kind: 'baseline', cursor, page: { rows: [row], pending: [], hasEarlier: false } })
+  fake.conversation.push({ kind: 'baseline', cursor, page: { state: {}, rows: [row], pending: [], hasEarlier: false } })
   expect((await baseline).value).toMatchObject({ kind: 'baseline' })
   expect(await chat.send(ref, prompt, live)).toMatchObject({ status: 'accepted' })
   fake.conversation.push({ kind: 'upsert', cursor, row })
@@ -339,9 +343,9 @@ it('waits for each catalog baseline but isolates a failed source and its stale d
   await vi.waitFor(() => { expect(fake.catalog.size).toBe(1) })
   await new Promise<void>((resolve) => { setImmediate(resolve) })
   start.resolve(undefined)
-  expect((await listing).map(row => row.id)).toEqual([local.entry.id, fake.entry.id])
+  expect((await listing).filter(isConnected).map(row => row.id)).toEqual([fake.entry.id, local.entry.id])
   fake.adapter.catalog.mockImplementationOnce(() => { throw new Error('offline') })
-  expect(await catalog.list(query, live)).toEqual([local.entry])
+  expect(await listed(query)).toMatchObject([{ id: fake.entry.id, availability: 'unreachable', capabilities: [] }, local.entry])
   expect(report).toHaveBeenCalledOnce()
   expect(await chat.create(local.input, live)).toMatchObject({ hostId })
 })
@@ -351,7 +355,7 @@ it('signals removal and reactivation on an existing subscription', async () => {
   await reader.next()
   await reader.next()
   remove()
-  expect((await reader.next()).value).toMatchObject({ entry: { availability: 'unreachable', capabilities: [] } })
+  expect((await reader.next()).value).toMatchObject({ entry: { label: 'Agent remote', availability: 'not-connected', capabilities: [] } })
   host.register(fake.adapter)
   expect((await reader.next()).value).toMatchObject({ entry: { availability: 'loading' } })
   expect((await reader.next()).value).toMatchObject({ entry: { availability: 'ready' } })
@@ -364,7 +368,7 @@ it('rejects foreign and duplicate agent frames without publishing partial state'
     { kind: 'remove', key: brandString<AgentId>('foreign') },
   ] as const) {
     fake.adapter.catalog.mockImplementationOnce((_query, signal) => fake.catalog.read(signal, frame))
-    expect(await catalog.list(query, live)).toEqual([])
+    expect(await listed(query)).toMatchObject([{ availability: 'unreachable', capabilities: [] }])
   }
   expect(report).toHaveBeenCalledTimes(2)
   expect(() => host.register({ ...fake.adapter, agentIds: [] })).toThrow('Invalid')
@@ -468,7 +472,7 @@ it.each(['the same', 'a new'])('retries a first-attempt busy after restart with 
   await expect(chat.send(ref, prompt, live)).rejects.toMatchObject({ code: 'oa/busy', details: { retryable: true } })
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, 500, report)
+  host = new DirectoryHost(store, roster, 500, report)
   host.register(fake.adapter)
   expect(store.state.sends).toEqual([])
   const input = kind === 'the same' ? prompt : { ...prompt, operationId: brandString<OperationId>('fresh') }
@@ -539,7 +543,7 @@ it.each(['busy', 'invalid'])('keeps a user message confirmed before a late %s re
   const reader = chat.follow(ref, undefined, live)[Symbol.asyncIterator]()
   const update = reader.next()
   fake.conversation.push({ kind: 'upsert', cursor, row: {
-    id: brandString<ItemId>('item'), turn: brandString<TurnId>('turn'),
+    id: brandString<ItemId>('item'), turn: brandString<TurnId>('turn'), order: 1,
     item: { kind: 'update', update: {
       sessionUpdate: 'user_message_chunk', messageId, content: { type: 'text', text: 'sent' },
     } },
@@ -574,7 +578,7 @@ it('rejects unowned observations, duplicate claims and identity changes atomical
   await expect(store.update(state => bind(state, adapter, { ...observed, cwd: '/other' })))
     .rejects.toMatchObject({ code: 'oa/conflict' })
   await store.update((state) => { state.bindings = state.bindings.filter(row => row.id === ref.id) })
-  const reserved = { input, proposedId: ref.id }
+  const reserved = { input, proposedId: ref.id, resources: { plugins: [], mcpServers: [], instructions: '' } }
   await expect(store.update(state => bind(state, adapter, session('new'), reserved)))
     .rejects.toMatchObject({ code: 'oa/conflict' })
   await expect(store.update(state => bind(state, adapter, { ...actual, cwd: '/different' }, reserved)))
@@ -624,7 +628,7 @@ it('enforces per-Session capabilities and never treats incoming agent text as a 
   const messages = chat.follow(ref, undefined, live)[Symbol.asyncIterator]()
   const reading = messages.next()
   fake.conversation.push({ kind: 'upsert', cursor: brandString<Cursor>('head'), row: {
-    id: brandString<ItemId>('row'), turn: brandString<TurnId>('turn'),
+    id: brandString<ItemId>('row'), turn: brandString<TurnId>('turn'), order: 1,
     item: { kind: 'update', update: {
       sessionUpdate: 'agent_message_chunk', messageId: brandString<MessageId>('any'), content: { type: 'text', text: 'hello' },
     } },
@@ -674,7 +678,7 @@ it('discards a late catalog frame from a revoked registration', async () => {
   const list = catalog.list(query, live)
   remove()
   delayed.resolve(undefined)
-  expect(await list).toEqual([])
+  expect((await list).filter(isConnected)).toEqual([])
 })
 
 it.each(['frame', 'failure'])('ignores late conversation %s after cancellation', async (late) => {
@@ -734,7 +738,7 @@ it('serves a second list from the shared baseline and blocks new subscriptions a
   const reader = catalog.follow(query, live)[Symbol.asyncIterator]()
   await reader.next()
   await reader.next()
-  expect(await catalog.list(query, live)).toEqual([fake.entry])
+  expect(await listed(query)).toEqual([{ ...fake.entry, label: 'Agent remote', order: 0 }])
   expect(fake.adapter.catalog).toHaveBeenCalledOnce()
   await reader.return?.()
   await host.close()
@@ -775,7 +779,7 @@ it('a provider whose catalog never answers must not hide another provider', asyn
   host.register(slow.adapter)
   const result = await catalog.list(query, live)
   expect(result.map(row => row.id)).toContain(fake.entry.id)
-  expect(result.find(row => row.id === slow.entry.id)?.label).toBe('')
+  expect(result.find(row => row.id === slow.entry.id)?.label).toBe('Agent slow')
   expect(result.find(row => row.id === slow.entry.id)).toMatchObject({ availability: 'loading', capabilities: [] })
 })
 
@@ -796,7 +800,7 @@ it('ordinary prompt text with surrounding whitespace is accepted', async () => {
     const operationId = brandString<OperationId>('ws' + String(index))
     const result = await chat.send(ref, { operationId, prompt: [{ type: 'text', text }] }, live)
     expect(result.status).toBe('accepted')
-    expect(fake.channel.send.mock.calls[index]?.[1].prompt[0]?.text).toBe(text)
+    expect(fake.channel.send.mock.calls[index]?.[1].prompt[0]).toEqual({ type: 'text', text })
   }
 })
 
@@ -821,7 +825,7 @@ it('a create retry after restart re-queries the provider instead of failing', as
   const id = fake.adapter.create.mock.calls[0]![0].proposedId
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, 500, report)
+  host = new DirectoryHost(store, roster, 500, report)
   const actual = { ...fake.session('actual'), claimedId: id }
   fake.adapter.sessions.mockImplementation(signal => fake.sessions.read(signal, { kind: 'baseline', entries: [actual] }))
   host.register(fake.adapter)
@@ -894,7 +898,7 @@ it('retains definite errors across restart and requires a new operation for anot
   await expect(host.send(ref, prompt, live)).rejects.toMatchObject(denied)
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, 500, report)
+  host = new DirectoryHost(store, roster, 500, report)
   host.register(fake.adapter)
   await expect(host.create(failed, live)).rejects.toMatchObject(denied)
   await expect(host.send(ref, prompt, live)).rejects.toMatchObject(denied)
@@ -946,7 +950,7 @@ it('promotes a failed receipt when the timeline proves delivery', async () => {
   const stream = chat.follow(ref, undefined, live)[Symbol.asyncIterator]()
   const update = stream.next()
   fake.conversation.push({ kind: 'upsert', cursor: brandString<Cursor>('late'), row: {
-    id: brandString<ItemId>('item'), turn: brandString<TurnId>('turn'),
+    id: brandString<ItemId>('item'), turn: brandString<TurnId>('turn'), order: 1,
     item: { kind: 'update', update: {
       sessionUpdate: 'user_message_chunk', messageId, content: { type: 'text', text: 'sent' },
     } },
@@ -1186,7 +1190,7 @@ it('configures a binding recovered after restart and reuses its native identity'
   const proposed = adapter.create.mock.calls[0]![0].proposedId
   await host.close()
   store = await IndexStore.open(root, hostId)
-  host = new DirectoryHost(store, 500, report)
+  host = new DirectoryHost(store, roster, 500, report)
   const actual = { ...fake.session('actual'), claimedId: proposed }
   adapter.sessions.mockImplementationOnce(signal => fake.sessions.read(signal, { kind: 'baseline', entries: [actual] }))
   configure.mockResolvedValueOnce({ ...actual, modeId: 'selected' })

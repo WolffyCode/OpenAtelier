@@ -3,15 +3,16 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentProvider, NativeSession } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { HostId, OperationId } from '@openatelier/agent-contracts/public'
+import type { HostId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi, type TestContext } from 'vitest'
 import * as builtin from '../src/index.ts'
-import { modelKey } from '../src/catalog.ts'
 
 const hostId = brandString<HostId>('local')
 const proposedId = brandString<OaSessionId>('proposed')
 const sessionId = brandString<SessionId>('actual')
-const modelId = modelKey('route', 'selected')
+const supplierId = brandString<SupplierId>('route')
+const modelId = 'selected'
+const resources = { plugins: [], mcpServers: [], instructions: '' }
 const cwd = '/project'
 const live = new AbortController().signal
 
@@ -81,7 +82,7 @@ it('preserves arbitrary Host Session ids in both directions', () => {
 
 it('uses the assigned Workspace, the real Session identity and leaves default knobs untouched', async (test) => {
   const { provider, input, create, model, mode, workspace, remove, fiber, mark } = await setup(test)
-  const session = await provider.create({ input, proposedId }, live)
+  const session = await provider.create({ input, proposedId, resources }, live)
   expect(session.claimedId).toBe(sessionId)
   await provider.mutate(session.native, { kind: 'mark-read' }, live)
   expect(mark).toHaveBeenCalledWith(sessionId, { type: 'read', throughTurn: 0 })
@@ -91,7 +92,7 @@ it('uses the assigned Workspace, the real Session identity and leaves default kn
   expect(mode).not.toHaveBeenCalled()
   expect(provider.channel).toBeUndefined()
   workspace.path = '/different'
-  await provider.create({ input, proposedId }, live)
+  await provider.create({ input, proposedId, resources }, live)
   expect(create).toHaveBeenLastCalledWith({ sessionId: proposedId, cwd })
   await fiber.dispose()
   expect(remove).toHaveBeenCalledOnce()
@@ -99,9 +100,9 @@ it('uses the assigned Workspace, the real Session identity and leaves default kn
 
 it('resumes only the missing choice after a partially successful setup', async (test) => {
   const { input, provider, model, mode } = await setup(test)
-  const { native } = await provider.create({ input, proposedId }, live)
+  const { native } = await provider.create({ input, proposedId, resources }, live)
   mode.mockImplementationOnce(() => { throw new Error('unavailable') })
-  const request = { ...input, modelId, modeId: 'strict' }
+  const request = { ...input, supplierId, modelId, modeId: 'strict' }
   await expect(provider.configure!(native, request, live)).rejects.toThrow('unavailable')
   expect(await provider.configure!(native, request, live)).toMatchObject({ modelId, modeId: 'strict' })
   await provider.configure!(native, request, live)
@@ -111,10 +112,10 @@ it('resumes only the missing choice after a partially successful setup', async (
 
 it('reports absent model choices and failed activation without claiming setup succeeded', async (test) => {
   const { input, provider, resolveAgent, listed } = await setup(test)
-  const { native } = await provider.create({ input, proposedId }, live)
+  const { native } = await provider.create({ input, proposedId, resources }, live)
   resolveAgent.mockResolvedValueOnce({ error: 'cold' })
-  await expect(provider.configure!(native, { ...input, modelId }, live)).rejects.toMatchObject({ code: 'offline' })
-  await expect(provider.configure!(native, { ...input, modelId: 'missing' }, live)).rejects.toMatchObject({ code: 'invalid' })
+  await expect(provider.configure!(native, { ...input, supplierId, modelId }, live)).rejects.toMatchObject({ code: 'offline' })
+  await expect(provider.configure!(native, { ...input, supplierId, modelId: 'missing' }, live)).rejects.toMatchObject({ code: 'invalid' })
   listed.mockResolvedValueOnce({ items: [] })
   await expect(provider.configure!(native, input, live)).rejects.toMatchObject({ code: 'not-found' })
 })
@@ -127,13 +128,13 @@ it('updates credentials and catalog choices on refresh without claiming CLI logi
   expect((await reader.next()).value).toMatchObject({ entries: [{ availability: 'disabled', login: 'not-applicable' }] })
   selection.model = 'selected'
   await provider.refresh({ hostId }, live)
-  expect((await reader.next()).value).toMatchObject({ entries: [{ availability: 'ready', defaults: { modelId, modeId: 'strict' } }] })
+  expect((await reader.next()).value).toMatchObject({ entries: [{ availability: 'ready', defaults: { supplierId, modeId: 'strict' }, suppliers: [{ defaultModelId: modelId }] }] })
   models.mockRejectedValueOnce(new Error('unavailable'))
   await provider.refresh({ hostId }, live)
-  expect((await reader.next()).value).toMatchObject({ entries: [{ models: [] }] })
+  expect((await reader.next()).value).toMatchObject({ entries: [{ availability: 'disabled', suppliers: [{ status: 'unavailable', models: [] }] }] })
   models.mockRejectedValueOnce('private')
   await provider.refresh({ hostId }, live)
-  expect((await reader.next()).value).toMatchObject({ entries: [{ models: [] }] })
+  expect((await reader.next()).value).toMatchObject({ entries: [{ availability: 'disabled', suppliers: [{ status: 'unavailable', models: [] }] }] })
   abort.abort()
   await expect(reader.next()).rejects.toMatchObject({ name: 'AbortError' })
 })
@@ -169,7 +170,7 @@ it('omits reading capability without a status service and propagates stream fail
   const { provider, row, input, control } = await setup(test, false)
   row.running = true
   row.agentAvailable = false
-  const session = await provider.create({ input, proposedId }, live)
+  const session = await provider.create({ input, proposedId, resources }, live)
   expect(session.actions).not.toContain('mark-read')
   expect(session.status).toBe('running')
   await expect(provider.mutate(session.native, { kind: 'mark-read' }, live)).rejects.toMatchObject({ code: 'unsupported' })
@@ -191,7 +192,7 @@ it('waits for reading status before publishing and does not acknowledge unseen t
   records[0] = { ...records[0]!, failed: false, completedTurn: 6 }
   update.resolve(undefined)
   await new Promise(resolve => setImmediate(resolve))
-  const { native } = await provider.create({ proposedId, input }, live)
+  const { native } = await provider.create({ proposedId, input, resources }, live)
   await provider.mutate(native, { kind: 'mark-read' }, live)
   expect(mark).toHaveBeenLastCalledWith(sessionId, { type: 'read', throughTurn: 5 })
   expect((await stream.next()).value).toMatchObject({ entries: [{ status: 'idle' }] })
@@ -210,13 +211,13 @@ it('filters secondary Sessions and projects a cold history without optional proj
   expect(first.value).toMatchObject({ entries: [{ recovery: 'history-only' }] })
   await stream.return?.()
   listed.mockResolvedValueOnce({ items })
-  const session = await provider.create({ input, proposedId }, live)
+  const session = await provider.create({ input, proposedId, resources }, live)
   expect(session).toMatchObject({ title: '', recovery: 'history-only', unread: true })
   expect(session).not.toHaveProperty('modelId')
   expect(session).not.toHaveProperty('modeId')
   await provider.mutate(session.native, { kind: 'mark-read' }, live)
   expect(mark).toHaveBeenCalledWith(sessionId, { type: 'read', throughTurn: 5 })
-  await provider.configure!(session.native, { ...input, modelId }, live)
+  await provider.configure!(session.native, { ...input, supplierId, modelId }, live)
   expect(model).toHaveBeenCalledOnce()
   expect(mode).not.toHaveBeenCalled()
   archive.mockRejectedValueOnce(new Error('unavailable'))
@@ -230,7 +231,7 @@ it('does not invent a default mode or override a provider description', async (t
   models.mockResolvedValueOnce([selected])
   const stream = provider.catalog({ hostId }, live)[Symbol.asyncIterator]()
   expect((await stream.next()).value).toMatchObject({ entries: [{
-    defaults: {}, modes: [{ description: 'Policy' }, { description: '' }], models: [{ description: 'Quick' }],
+    defaults: {}, modes: [{ description: 'Policy' }, { description: '' }], suppliers: [{ models: [{ description: 'Quick' }] }],
   }] })
   await stream.return?.()
 })
