@@ -8,21 +8,24 @@ export type Fields = Readonly<Record<string, unknown>>
 /** Something an agent runs on its own. */
 export type Run = DirectoryTrust['runs'][number]
 
-/** @param value Untrusted value.
+/** Reads an object without trusting its shape.
+ * @param value Untrusted value.
  * @returns Its fields, none when it is no object.
  */
 export function fieldsOf(value: unknown): Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Fields : {}
 }
 
-/** @param value Untrusted value.
+/** Reads a list without trusting its shape.
+ * @param value Untrusted value.
  * @returns Its items, none when it is no list.
  */
 export function listOf(value: unknown): readonly unknown[] {
   return Array.isArray(value) ? value : []
 }
 
-/** @param value Untrusted value.
+/** Reads a text, taking blanks for none.
+ * @param value Untrusted value.
  * @returns The text, or undefined when it is none or only blanks.
  */
 export function textOf(value: unknown): string | undefined {
@@ -46,7 +49,8 @@ const secrets: readonly RegExp[] = [
   /()\b(?:sk|pk|rk|ghp|gho|ghs|glpat|xox[abps]|AKIA)[-_]?[\w-]{12,}/gu,
 ]
 
-/** @param text A command or an address from a directory's settings.
+/** Hides what looks like a password or key in a text shown to the user.
+ * @param text A command or an address from a directory's settings.
  * @returns It with what looks like a password or a key hidden. What it runs or reaches stays readable.
  */
 export function withoutKeys(text: string): string {
@@ -54,7 +58,8 @@ export function withoutKeys(text: string): string {
   return shown.replace(/(\/\/)[^\s/@]+@/gu, `$1${masked}@`)
 }
 
-/** @param variables Environment variables by name.
+/** Lists environment variables a directory sets.
+ * @param variables Environment variables by name.
  * @param prefix What the setting is called that holds them.
  * @returns Each as a setting that widens what an agent does. Any value may be a key, so none is shown.
  */
@@ -62,7 +67,8 @@ export function variablesOf(variables: unknown, prefix: string): DirectoryTrust[
   return Object.keys(fieldsOf(variables)).map(name => ({ name: `${prefix}.${name}`, value: masked }))
 }
 
-/** @param path A settings file, which may be absent.
+/** Reads a settings file that may be absent.
+ * @param path A settings file, which may be absent.
  * @param parse Reads its text, JSON unless given.
  * @returns Its fields, or undefined when there is no such file.
  * @throws When it is there and cannot be read or parsed.
@@ -79,7 +85,8 @@ export async function readFields(path: string, parse: (text: string) => unknown 
   }
 }
 
-/** @param hooks Groups per event, each with a matcher and its handlers.
+/** Lists what the hooks of a settings file run.
+ * @param hooks Groups per event, each with a matcher and its handlers.
  * @returns Each handler, named by its event and the tools it matches.
  */
 export function hooksOf(hooks: unknown): Run[] {
@@ -96,7 +103,8 @@ export function hooksOf(hooks: unknown): Run[] {
   return runs
 }
 
-/** @param servers MCP servers by name.
+/** Lists MCP servers as something an agent runs.
+ * @param servers MCP servers by name.
  * @returns Each server with the command or address it is reached by.
  */
 export function serversOf(servers: unknown): Run[] {
@@ -107,7 +115,8 @@ export function serversOf(servers: unknown): Run[] {
   })
 }
 
-/** @param option Raw option of a question.
+/** Reads one option of a question.
+ * @param option Raw option of a question.
  * @param index Its place, which identifies it.
  * @returns The choice, or undefined when it has no label.
  */
