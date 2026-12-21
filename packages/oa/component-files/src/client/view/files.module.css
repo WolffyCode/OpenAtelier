@@ -106,7 +106,8 @@
 .notice {
   flex: none;
   margin: 0;
-  padding: 4px 18px;
+  /* The words start where the first row's do: the tab's 8, the row's 10, the icon's 16 and the gap. */
+  padding: 4px 18px 4px 44px;
   color: var(--v-fg-xmuted);
 }
 

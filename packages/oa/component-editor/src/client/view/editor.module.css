@@ -7,7 +7,6 @@
   min-width: 0;
   min-height: 0;
   color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-bg-base);
 }
 
 .unavailable {

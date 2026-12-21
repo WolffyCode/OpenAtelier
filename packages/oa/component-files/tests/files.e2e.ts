@@ -1,0 +1,175 @@
+/**
+ * The file tree in the whole window (headless, a real Host, real folders): opened empty from the grid, given a folder
+ * and another, files opened from it, two trees apart, the search, changes made by others, a card out of sight and a
+ * restart; and `ctx.files` called as another plugin would.
+ */
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Locator, Page } from 'playwright'
+import { expect, it } from 'vitest'
+import {
+  ANSWER_TIMEOUT, cardOf, newCardAt, openFilesWindow, pickDirectory, rowOf, shoot,
+} from '../../component-editor/tests/support/files-window.ts'
+
+const TIMEOUT = 180_000
+/** A spot on the empty canvas, clear of the bars. */
+const BLANK = { x: 300, y: 300 }
+const TREE = '[data-oa-files]'
+const FOLDER = '[data-oa-files-folder]'
+const SEARCH = '[data-oa-files-search]'
+
+/** The kinds a card's grid offers, by name. */
+async function offered(card: Locator): Promise<string[]> {
+  return card.locator('[data-oa-grid] button[data-kind]').evaluateAll(tiles => tiles.map(tile => tile.textContent ?? ''))
+}
+
+/** Open a file tree the way a person does: a new card, then its tile. */
+async function newTree(page: Page): Promise<Locator> {
+  const card = await newCardAt(page, BLANK)
+  await card.locator('[data-oa-grid] button[data-kind="openatelier.files"]').click()
+  await card.locator(TREE).waitFor()
+  return card
+}
+
+/** The names of the rows drawn, in their order. */
+async function names(tree: Locator): Promise<string[]> {
+  return tree.locator('[data-files-entry] > div > :first-child').allInnerTexts()
+}
+
+it('opens empty from the grid, which offers no file, and shows the folder chosen, then another', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project, other } = await openFilesWindow()
+  const card = await newCardAt(page, BLANK)
+  const kinds = await offered(card)
+  expect(kinds).toContain('目录树')
+  expect(kinds).not.toContain('文件')
+  await shoot(page, '01-宫格')
+  await card.locator('[data-oa-grid] button[data-kind="openatelier.files"]').click()
+  await card.getByText('还没选目录').waitFor()
+  expect(await card.locator(FOLDER).innerText()).toBe('选择目录…')
+  expect(await card.locator(SEARCH).isDisabled()).toBe(true)
+  await shoot(page, '02-空目录树')
+  await card.locator(FOLDER).click()
+  await page.getByRole('dialog').waitFor()
+  await shoot(page, '03-选目录')
+  await pickDirectory(page, project)
+  await expect.poll(() => card.locator(FOLDER).innerText()).toBe('工作 目录')
+  expect(await card.locator(FOLDER).getAttribute('title')).toBe(project)
+  await rowOf(card, join(project, 'readme.md')).waitFor()
+  await shoot(page, '04-选好目录')
+  const [tab] = await probe.tabs('openatelier.files')
+  expect(tab?.state).toEqual({ directory: project })
+  await card.locator(FOLDER).click()
+  await pickDirectory(page, other)
+  await rowOf(card, join(other, 'only.md')).waitFor()
+  expect(await names(card)).toEqual(['only.md'])
+  // Neither the canvas's menu nor a card's offers the kind; only the tree does what it says.
+  await page.mouse.click(1200, 700, { button: 'right' })
+  await page.getByRole('menu').waitFor()
+  expect((await page.getByRole('menuitem').allInnerTexts()).filter(item => item.trim() === '文件')).toEqual([])
+  await page.keyboard.press('Escape')
+})
+
+it('opens each file pressed in one card, once, and marks the one in front', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  const tree = await newTree(page)
+  await tree.locator(FOLDER).click()
+  await pickDirectory(page, project)
+  await rowOf(tree, join(project, 'readme.md')).click()
+  await expect.poll(() => probe.tabs('openatelier.editor'), { timeout: ANSWER_TIMEOUT }).toHaveLength(1)
+  const [first] = await probe.tabs('openatelier.editor')
+  await page.getByRole('heading', { name: '说明标题' }).waitFor()
+  await rowOf(tree, join(project, 'src')).click()
+  await rowOf(tree, join(project, 'src', 'main.ts')).click()
+  await rowOf(tree, join(project, 'notes.txt')).click()
+  await expect.poll(async () => (await probe.tabs('openatelier.editor')).map(tab => tab.state.path), { timeout: ANSWER_TIMEOUT })
+    .toEqual([join(project, 'readme.md'), join(project, 'src', 'main.ts'), join(project, 'notes.txt')])
+  expect(new Set((await probe.tabs('openatelier.editor')).map(tab => tab.cardId)).size).toBe(1)
+  await expect.poll(() => rowOf(tree, join(project, 'notes.txt')).getAttribute('aria-current')).toBe('true')
+  await shoot(page, '05-连点三个文件')
+  // The first file again: its tab comes forward, and its row is the marked one.
+  await rowOf(tree, join(project, 'readme.md')).click()
+  await expect.poll(() => rowOf(tree, join(project, 'readme.md')).getAttribute('aria-current')).toBe('true')
+  expect(await tree.locator('[aria-current="true"]').count()).toBe(1)
+  expect(await probe.tabs('openatelier.editor')).toHaveLength(3)
+  expect(await probe.currentFile()).toBe(join(project, 'readme.md'))
+  await cardOf(page, first?.cardId ?? '').getByRole('heading', { name: '说明标题' }).waitFor()
+})
+
+it('keeps two trees apart, and both after a restart', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project, other, restart } = await openFilesWindow()
+  const first = await probe.openTree({ directory: project })
+  const second = await probe.openTree({ directory: project })
+  const [left, right] = [cardOf(page, first.cardId), cardOf(page, second.cardId)]
+  await rowOf(left, join(project, 'src')).click()
+  await rowOf(left, join(project, 'src', 'main.ts')).waitFor()
+  await rowOf(right, join(project, 'src')).waitFor()
+  expect(await rowOf(right, join(project, 'src')).getAttribute('aria-expanded')).toBe('false')
+  await expect(probe.setDirectory(second.tabId, other)).resolves.toEqual({ status: 'changed' })
+  await rowOf(right, join(other, 'only.md')).waitFor()
+  await rowOf(left, join(project, 'src', 'main.ts')).waitFor()
+  await shoot(page, '06-两个目录树')
+  await page.waitForTimeout(1000)
+  await restart()
+  await rowOf(left, join(project, 'readme.md')).waitFor({ timeout: ANSWER_TIMEOUT })
+  await rowOf(right, join(other, 'only.md')).waitFor({ timeout: ANSWER_TIMEOUT })
+})
+
+it('finds files in folders never opened, and follows what others change', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  const { cardId } = await probe.openTree({ directory: project })
+  const tree = cardOf(page, cardId)
+  await rowOf(tree, join(project, 'readme.md')).waitFor()
+  await tree.locator(SEARCH).click()
+  // The keyboard is in the field at once.
+  await page.keyboard.insertText('深处')
+  await rowOf(tree, join(project, 'src', '深 一层', '深处.md')).waitFor({ timeout: ANSWER_TIMEOUT })
+  await shoot(page, '07-搜索')
+  await page.keyboard.press('Escape')
+  await rowOf(tree, join(project, 'readme.md')).waitFor()
+  writeFileSync(join(project, '新来的.md'), '')
+  await rowOf(tree, join(project, '新来的.md')).waitFor({ timeout: ANSWER_TIMEOUT })
+  rmSync(join(project, '新来的.md'))
+  await rowOf(tree, join(project, '新来的.md')).waitFor({ state: 'detached', timeout: ANSWER_TIMEOUT })
+})
+
+it('comes back as it was left after its tab was behind another', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  for (let index = 0; index < 60; index += 1) mkdirSync(join(project, `folder-${String(index).padStart(2, '0')}`))
+  const { cardId, tabId } = await probe.openTree({ directory: project })
+  const card = cardOf(page, cardId)
+  await rowOf(card, join(project, 'src')).click()
+  await rowOf(card, join(project, 'src', 'main.ts')).waitFor()
+  const scroller = card.locator('[data-files-body]')
+  await scroller.evaluate((element) => { element.scrollTop = 300 })
+  await page.waitForTimeout(200)
+  const behind = await probe.openTree({ cardId })
+  await card.getByText('还没选目录').waitFor()
+  // The tree is not drawn at all now.
+  expect(await card.locator('[data-files-body]').count()).toBe(0)
+  expect((await probe.tabs('openatelier.files')).map(tab => tab.id).toSorted()).toEqual([tabId, behind.tabId].toSorted())
+  await card.getByRole('tab').first().click()
+  await rowOf(card, join(project, 'src', 'main.ts')).waitFor({ state: 'attached' })
+  await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBe(300)
+})
+
+it('is called without the interface: empty or at a folder, in the card named, moved, heard of, and refused', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project, other } = await openFilesWindow()
+  const empty = await probe.openTree()
+  expect(await probe.tree(empty.tabId)).toEqual({ tabId: empty.tabId })
+  await probe.watch('files', empty.tabId)
+  await expect(probe.setDirectory(empty.tabId, project)).resolves.toEqual({ status: 'changed' })
+  await rowOf(cardOf(page, empty.cardId), join(project, 'readme.md')).waitFor()
+  expect((await probe.heard()).map(snapshot => snapshot?.directory)).toEqual([project])
+  await expect(probe.openTree({ directory: other, cardId: empty.cardId })).resolves.toMatchObject({ status: 'opened', cardId: empty.cardId })
+  await rowOf(cardOf(page, empty.cardId), join(other, 'only.md')).waitFor()
+  // The first tab is behind now, and moves all the same.
+  await expect(probe.setDirectory(empty.tabId, other)).resolves.toEqual({ status: 'changed' })
+  expect(await probe.tree(empty.tabId)).toEqual({ tabId: empty.tabId, directory: other })
+  await expect(probe.openTree({ directory: 'src' })).resolves.toEqual({ status: 'rejected', reason: 'relative-directory' })
+  await expect(probe.openTree({ cardId: 'gone' })).resolves.toEqual({ status: 'rejected', reason: 'no-card' })
+  await expect(probe.setDirectory('gone', other)).resolves.toEqual({ status: 'rejected', reason: 'no-tab' })
+  // A folder that is not there opens, and says so.
+  const missing = await probe.openTree({ directory: join(project, '没有') })
+  await cardOf(page, missing.cardId).locator('[data-files-row="failed"]').waitFor({ timeout: ANSWER_TIMEOUT })
+  await shoot(page, '08-目录不存在')
+})

@@ -46,9 +46,8 @@ function draw({ hasPreview = true } = {}) {
     return hasPreview ? <Preview {...props} /> : fallback
   }
   const body = (id: ComponentId = tabId): ReactNode => (
-    <EditorTab {...{
-      useComponentInfo: () => info(id), renderFactorySlot, sessions, t: (key: EditorLocaleKey) => zh[key],
-    } as never} />
+    <EditorTab useComponentInfo={(() => info(id)) as never} renderFactorySlot={renderFactorySlot as never} sessions={sessions}
+      t={((key: EditorLocaleKey) => zh[key]) as never} />
   )
   const view = render(body())
   return { canvas, editor, tabId, cardId, visible, close, seen, asked, body, view }

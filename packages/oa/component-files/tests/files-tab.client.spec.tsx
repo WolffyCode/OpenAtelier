@@ -79,9 +79,8 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const injected = bodies[0]!.definition.inject()
   const body = (): ReactNode => {
     const tab = canvas.components.getSnapshot().find(item => item.id === tabId)
-    return <FilesTab {...{
-      ...injected, renderFactorySlot, t, useComponentInfo: () => ({ component: { id: tabId, state: tab?.state ?? {} } }),
-    } as never} />
+    const info = { component: { id: tabId, state: tab?.state ?? {} } }
+    return <FilesTab {...injected} useComponentInfo={(() => info) as never} renderFactorySlot={renderFactorySlot as never} t={t as never} />
   }
   const view = render(body())
   return {
