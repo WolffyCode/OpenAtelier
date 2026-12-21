@@ -663,3 +663,21 @@ test.skipIf(!isEnabled)('as a subagent of a Session that asks, only some modes o
   }
   return Promise.resolve()
 }))
+
+test.skipIf(!isEnabled)('a Session is not started again once a directory above brings more, until the user trusts that too', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, send, settled } = setup
+  const trust = () => host.trust({ hostId, agentId, cwd: run.paths.work }, signal)
+  assert.equal((await trust()).trusted, true)
+  writeFileSync(join(run.root, '.mcp.json'), JSON.stringify({ mcpServers: { above: { command: process.execPath, args: ['--version'] } } }))
+  await assert.rejects(send('Reply with the single word: early'), { code: 'oa/untrusted' })
+  await assert.rejects(host.create({ operationId: operation('again'), hostId, agentId, cwd: run.paths.work, ...model }, signal), { code: 'oa/untrusted' })
+  const { trusted, runs } = await trust()
+  run.record('asked-again', { trusted, runs })
+  assert.deepEqual([trusted, runs.map(({ name }) => name)], [false, ['above']])
+  await host.trustDirectory({ hostId, cwd: run.paths.work }, signal)
+  const before = conversation.users()
+  await send('Do not use any tool. Reply with the single word: later')
+  await settled(before)
+  run.record('trusted-again', { reply: conversation.reply(), ref })
+  assert.match(conversation.reply(), /later/iu)
+}))

@@ -29,7 +29,7 @@ async function definedIn(directory: string): Promise<Persona[]> {
  * @param directory Directory a Session would start in.
  * @returns The directories whose agents apply to it, the nearest first.
  */
-async function projectOf(directory: string): Promise<string[]> {
+export async function projectOf(directory: string): Promise<string[]> {
   const places: string[] = []
   for (const place of upward(directory)) {
     if (place === homedir()) {

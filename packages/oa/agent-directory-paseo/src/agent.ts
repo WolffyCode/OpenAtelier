@@ -87,6 +87,8 @@ export interface PaseoAgent {
   /** @returns Arguments added to its command at each start in a directory the user trusts. */
   launchArguments?(brought: {
     readonly cwd: string
+    /** Directories there that hold files it takes, all of which the user trusts for it (`DirectoryReport.layers`). */
+    readonly layers: readonly string[]
     /** Directories to load plugins from. */
     readonly plugins: readonly string[]
     /** Further directories to work in. */

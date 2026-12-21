@@ -91,6 +91,8 @@ export interface EarlierConversations {
 export interface ResourceSource {
   resolve(carried: Carried): Promise<Resources>
   readonly earlier: EarlierConversations
+  /** Asked before each start as well, since an agent may take more from around its directory than when it was created. */
+  readonly trust: TrustedDirectories
 }
 
 /** What the directory settled for a new Session. */
@@ -147,6 +149,20 @@ export type Mutation =
 export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
   /** Directories the user already trusted in the agent's own interface. */
   readonly trusted: readonly string[]
+  /**
+   * Real paths of the directories, the one asked about and those above it, that hold files the agent takes when it starts
+   * there. One that holds none is left out, so that it is new once it does.
+   */
+  readonly layers: readonly string[]
+}
+
+/** What the user trusts, with the directories above that an agent took files from when the user was asked. */
+export interface TrustedDirectories {
+  /**
+   * @returns Whether the user's trust covers a directory for an agent as the report has it. A directory above that was not
+   * among those the user was asked about is not covered, nor is anything trusted without them being kept.
+   */
+  covers(agentId: OA.AgentId, directory: string, report: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean
 }
 
 /** One registration supplies discovery, Session updates and optional messaging. */

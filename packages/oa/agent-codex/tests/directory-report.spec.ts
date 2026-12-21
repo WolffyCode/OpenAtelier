@@ -43,6 +43,7 @@ test('every .codex from the project root down is read, and nothing above it', as
     plugins: [{ name: 'kit@market', readable: false }],
     widens: [],
     unreadable: [join(session, '.codex', 'config.toml')],
+    layers: [repo, join(repo, 'pkg'), session],
   })
 })
 

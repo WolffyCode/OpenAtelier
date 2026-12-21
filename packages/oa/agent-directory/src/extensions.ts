@@ -10,7 +10,7 @@ import type {
   ExtensionState, McpServerEntry, McpServerId, McpServerInput, PartSupport, PluginContents, PluginEntry, PluginId, PluginPreview,
   PluginReach,
 } from '@openatelier/agent-contracts/extensions'
-import type { Carried, CarriedPlugin, CarriedServer, Resources, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { Carried, CarriedPlugin, CarriedServer, Resources, ResourceSource, TrustedDirectories } from '@openatelier/agent-contracts/host'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { EarlierStore } from './earlier-texts.ts'
 import type { ExtensionStore, StoredExtensions } from './extension-store.ts'
@@ -70,7 +70,7 @@ export class Extensions implements ResourceSource {
 
   constructor(
     private readonly store: Pick<ExtensionStore, 'state' | 'update'>, private readonly secrets: SecretStore,
-    private readonly copies: PluginCopies, readonly earlier: EarlierStore,
+    private readonly copies: PluginCopies, readonly earlier: EarlierStore, readonly trust: TrustedDirectories,
   ) {}
 
   /** Takes note of an agent for as long as it is registered.

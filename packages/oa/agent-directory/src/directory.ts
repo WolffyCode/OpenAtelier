@@ -8,7 +8,8 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
-  AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel, NativeOrigin,
+  AgentProvider, AgentReport, DirectoryReport, EmbeddedClaim, Mutation, NativeOrigin, NativeRef, ProviderKey, ProviderRegistry,
+  SessionChannel,
 } from '@openatelier/agent-contracts/host'
 import { applyFrame, type Registration, present } from './bindings.ts'
 import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
@@ -18,7 +19,7 @@ import { readImage, ShownImages } from './images.ts'
 import { Operations } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
-import { holdsHome, isTrusted } from './trust.ts'
+import { holdsHome, Trust } from './trust.ts'
 
 function validText(value: string): boolean { return !!value.trim() && !value.includes('\0') }
 function valid(value: string): boolean { return validText(value) && value.trim() === value }
@@ -132,10 +133,14 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private readonly sessions: SharedFeed<Registration>
   private readonly lifetime = new AbortController()
   private readonly images = new ShownImages()
+  private readonly trusts: Trust
+  /** What each agent took files from in a directory when the user was last shown it. */
+  private readonly shownLayers = new Map<string, Map<AgentId, readonly string[]>>()
   readonly operations: Operations
 
   constructor(private readonly store: IndexStore, private readonly roster: Roster, private readonly timeoutMs: number,
     private readonly report: Report, readonly extensions: Extensions) {
+    this.trusts = new Trust(store)
     const unavailable = (registration: Registration, error?: unknown): void => {
       if (error) providerFailure(error, registration.provider.key, 'sessions', this.report, registration.lifetime.signal)
       if (this.registrations.get(registration.provider.key) === registration) {
@@ -293,12 +298,23 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   /** An agent that runs nothing a directory brings needs no trust there. */
   async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
     this.checkQuery(query)
-    const registration = this.agents.get(query.agentId)
-    if (registration && !registration.provider.inspectDirectory) return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [] }
+    if (!this.needsTrust(query.agentId)) return { trusted: true, runs: [], plugins: [], widens: [], unreadable: [] }
     const directory = await realDirectory(query.cwd)
-    const { trusted, runs, plugins, widens, unreadable } = await this.ask(query, 'trust', signal, (provider, scope) =>
-      provider.inspectDirectory?.(directory, scope))
-    return { trusted: isTrusted(directory, [...this.store.state.trusted, ...trusted]), runs, plugins, widens, unreadable }
+    const report = await this.inspect(query, directory, signal)
+    const { runs, plugins, widens, unreadable, layers } = report
+    const shown = this.shownLayers.get(directory) ?? new Map<AgentId, readonly string[]>()
+    this.shownLayers.set(directory, shown.set(query.agentId, layers))
+    return { trusted: this.trusts.covers(query.agentId, directory, report), runs, plugins, widens, unreadable }
+  }
+
+  /** One that is not registered is refused when it is asked. */
+  private needsTrust(agentId: AgentId): boolean {
+    const registration = this.agents.get(agentId)
+    return !registration || registration.provider.inspectDirectory !== undefined
+  }
+
+  private inspect(query: TrustQuery, directory: string, signal: AbortSignal): Promise<DirectoryReport> {
+    return this.ask(query, 'trust', signal, (provider, scope) => provider.inspectDirectory?.(directory, scope))
   }
 
   /** Listing commands starts the agent, which then runs what the directory brings. */
@@ -319,8 +335,10 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
    */
   private async trusted(query: TrustQuery, signal: AbortSignal): Promise<string> {
     const cwd = await realDirectory(query.cwd)
-    const { trusted } = await this.trust({ ...query, cwd }, signal)
-    if (!trusted) throw failure('untrusted')
+    this.checkQuery(query)
+    if (!this.needsTrust(query.agentId)) return cwd
+    const report = await this.inspect(query, cwd, signal)
+    if (!this.trusts.covers(query.agentId, cwd, report)) throw failure('untrusted')
     return cwd
   }
 
@@ -328,9 +346,14 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     this.checkQuery(query)
     await this.operations.admit(signal, async () => {
       const directory = await realDirectory(query.cwd)
-      await this.store.update((state) => {
-        if (!state.trusted.includes(directory)) state.trusted.push(directory)
-      })
+      const known = new Map(this.shownLayers.get(directory))
+      const others = [...this.agents.keys()].filter(id => !known.has(id) && this.roster.offers(id) && this.needsTrust(id))
+      // One that does not answer has nothing kept, so the user is asked again before it starts there.
+      await Promise.allSettled(others.map(async (agentId) => {
+        known.set(agentId, (await this.inspect({ ...query, agentId }, directory, this.lifetime.signal)).layers)
+      }))
+      await this.trusts.add(directory, known)
+      this.shownLayers.delete(directory)
     })
   }
 
