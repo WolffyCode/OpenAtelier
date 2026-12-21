@@ -4607,7 +4607,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.bar.button\', () => ctx.slots.register(\n      { name: \'oa.shell.bar.button\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:354',
+    source: 'packages/oa/shell/src/contract.ts:356',
   },
   {
     key: 'oa.shell.bar.canvas',
@@ -4642,7 +4642,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.bar.canvas\', () => ctx.slots.register(\n      { name: \'oa.shell.bar.canvas\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:349',
+    source: 'packages/oa/shell/src/contract.ts:351',
   },
   {
     key: 'oa.shell.stage',
@@ -4677,7 +4677,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.shell.stage\', () => ctx.slots.register(\n      { name: \'oa.shell.stage\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/shell/src/contract.ts:347',
+    source: 'packages/oa/shell/src/contract.ts:349',
   },
   {
     key: 'plugins.add.actions',
