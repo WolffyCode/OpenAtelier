@@ -40,7 +40,7 @@ const all = (entries: Extract<GitFrame, { type: 'all' }>['entries']): GitFrame =
 it('gives each item its state, a folder the weightiest in it, and what is in a new or an ignored one the same', async () => {
   const { states, tell } = host()
   states.follow('/work')
-  await tell(all([['src/a.ts', 'modified'], ['src/lib/b.ts', 'conflict'], ['new', 'untracked'], ['node_modules', 'ignored'], ['docs/gone.md', 'deleted'], ['x/y.log', 'ignored']]))
+  await tell(all([['src/a.ts', 'modified'], ['src/lib/b.ts', 'conflict'], ['new', 'untracked'], ['node_modules', 'ignored'], ['docs/gone.ts', 'deleted'], ['x/y.log', 'ignored']]))
   const stateOf = (path: string) => states.view.getSnapshot()?.stateOf(`/work/${path}`)
   expect(['src', 'src/lib', 'src/a.ts', 'src/c.ts', 'new', 'new/deep/x', 'node_modules/x/index.js', 'docs', 'x'].map(stateOf))
     .toEqual(['conflict', 'conflict', 'modified', undefined, 'untracked', 'untracked', 'ignored', 'modified', undefined])
