@@ -84,7 +84,10 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
   runtime.ctx.provide('sidebarRight', sidebarRight as never)
   const summaryTabs = createSnapshotStore(false)
   const sidebarRightTabs = {
-    get: vi.fn<(kind: string) => object | undefined>(kind => (kind === 'compaction-summary' ? summaryTabs : browserAvailable).getSnapshot() ? {} : undefined),
+    get: vi.fn<(kind: string) => object | undefined>((kind) => {
+      const registered = kind === 'compaction-summary' ? summaryTabs : browserAvailable
+      return registered.getSnapshot() ? {} : undefined
+    }),
     subscribe: (listener: () => void) => {
       const releases = [browserAvailable.subscribe(listener), summaryTabs.subscribe(listener)]
       return () => { for (const release of releases) release() }

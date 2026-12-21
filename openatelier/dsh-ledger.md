@@ -1014,6 +1014,7 @@
 | 0321-D1150 | `packages/client/ui-chat/README.md` | 压缩行什么时候禁用，照新的判断写 |
 | 0321-D1150 | `packages/client/ui-chat/README.zh.md` | 压缩行什么时候禁用，照新的判断写 |
 | 0321-D1150 | `packages/client/ui-chat/README.i18n.yaml` | 压缩行什么时候禁用，照新的判断写 |
+| 0321-D1151 | `packages/client/ui-chat/tests/apply-inject.client.spec.tsx` | 页签登记替身的嵌套三元拆成分支 |
 
 ## 定制
 
