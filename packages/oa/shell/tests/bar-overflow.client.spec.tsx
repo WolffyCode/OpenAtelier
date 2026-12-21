@@ -30,14 +30,14 @@ const TOP: BarFit = {
 const ALL_LENGTH = 211
 
 describe('folding a bar too short for its buttons', () => {
-  it('folds kinds in reverse grid order, plugins from the end back and system buttons last', () => {
+  it('folds plugins from the end back, kinds in reverse grid order and system buttons last', () => {
     const descriptions = new BarButtonDescriptionStore(() => undefined)
     for (const [order, id] of ['kind:first', 'kind:last'].entries()) {
       descriptions.describe({ id, order, group: 'cards', icon: 'g-note', press: () => {} })
     }
     const row = { start: ['kind:last', 'plugin.a', sessions, search], end: [zoom, 'kind:first', 'plugin.b', settings] }
     expect(foldOrder(row, descriptions.getSnapshot()))
-      .toEqual(['kind:last', 'kind:first', 'plugin.b', 'plugin.a', settings, sessions, search, zoom])
+      .toEqual(['plugin.b', 'plugin.a', 'kind:last', 'kind:first', settings, sessions, search, zoom])
   })
 
   it('folds nothing while they fit, and one at a time until the rest and the 「⋯」 fit', () => {

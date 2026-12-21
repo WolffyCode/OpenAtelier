@@ -37,7 +37,7 @@ export interface BarFit {
 /**
  * @param row - a bar's buttons as placed.
  * @param descriptions - the live groups and grid positions.
- * @returns kinds in reverse grid order, plugins in reverse bar order, then system buttons.
+ * @returns plugins in reverse bar order, kinds in reverse grid order, then system buttons.
  */
 export function foldOrder(row: BarRow, descriptions: BarButtonDescriptions): string[] {
   const placed = idsOn(row)
@@ -48,7 +48,7 @@ export function foldOrder(row: BarRow, descriptions: BarButtonDescriptions): str
     .reverse()
   const plugins = placed.filter(id => !isBuiltInButton(id) && !cards.includes(id)).toReversed()
   const builtIns = BUILT_IN_FOLD_ORDER.filter(id => placed.includes(id))
-  return [...cards, ...plugins, ...builtIns]
+  return [...plugins, ...cards, ...builtIns]
 }
 
 /**
