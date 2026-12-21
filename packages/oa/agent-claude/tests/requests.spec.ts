@@ -4,7 +4,10 @@ import { test } from 'vitest'
 import type { Answer } from '@openatelier/agent-contracts/public'
 import type { PermissionRequest } from '@openatelier/agent-directory-paseo'
 import { nativeResponse, pendingOf as pendingWith } from '../../agent-directory-paseo/src/interactions.ts'
+import { usable } from '../../agent-directory-paseo/src/catalog.ts'
+import { commandList } from '../../agent-directory-paseo/src/commands.ts'
 import { claudeCode } from '../src/agent.ts'
+import { appCommands } from '../src/commands.ts'
 import { lastingIn, modesAfter, unshownIn } from '../src/requests.ts'
 
 const claude = claudeCode({ state: '/none/.claude.json', settings: '/none/settings.json', plugins: '/none/plugins' })
@@ -122,4 +125,11 @@ test('a plan goes on with edits allowed or asking each time, and an edit may let
   assert.deepEqual(modesAfter(request({ name: 'ExitPlanMode', kind: 'plan' })), ['default', 'acceptEdits'])
   const edit = request({ name: 'Edit', suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] })
   assert.deepEqual([modesAfter(edit), modesAfter({ ...edit, suggestions: [] })], [['acceptEdits'], []])
+})
+
+test('every command OpenAtelier carries out itself is listed, and none of them is sent as text', () => {
+  const reported = appCommands.map(({ name }) => ({ name, description: 'its own', argumentHint: '' }))
+  const listed = commandList(claude, [...reported, { name: 'context', description: 'Usage', argumentHint: '' }], usable(claude))
+  const names = (runner: string) => listed.filter(command => command.runner === runner).map(({ name }) => name)
+  assert.deepEqual([names('app'), names('agent')], [appCommands.map(({ name }) => name).toSorted((a, b) => a.localeCompare(b)), ['context']])
 })

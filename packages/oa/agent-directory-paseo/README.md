@@ -76,7 +76,7 @@ The checks do not change prompts or cache keys.
 - Paseo's own history keeps the text of an answer the user typed hidden. It is replaced only where it is shown.
 - When a plan is approved, Paseo 0.22.2 first allows edits by itself, and the mode the user chose is set right after. An edit the agent made in between would not be asked about. The agent has to ask its model before its next call, which takes longer than setting the mode did in every run, but nothing guarantees it.
 - A message that joins a turn waiting for an approval has Paseo refuse that request first.
-- The allowances were never read from a real account, only from the daemon without a sign-in. The user's own account is not used in tests.
+- No agent says yet that its allowances can be read (`reportsLimits`). Paseo reads them with plugins of its own, which the desktop package leaves out because they read the user's sign-in, so the answer would always be empty there. They were never read from a real account either.
 - Only the newest rows of a subagent's conversation are shown. What came before them cannot be asked for.
 - A stopped turn leaves one mark in the agent's metadata, which is never removed.
 - A reader always starts from a window of the newest whole turns. Resuming from a cursor is deferred.

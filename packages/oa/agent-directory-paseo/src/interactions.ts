@@ -398,7 +398,7 @@ export class PaseoInteractions {
         return
       }
       try {
-        const marking = guard.write(client => client.setAgentMetadata(native.id, stoppedTurn(turnId)))
+        const marking = guard.write(client => client.setAgentMetadata(native.id, stoppedTurn(found.agent.metadata, turnId)))
         await marking
       } catch (error) {
         // The turn is stopped all the same. Only a later reader would take it for a finished one.
@@ -465,7 +465,7 @@ export class PaseoInteractions {
       throw new ProviderFailure('unknown-result', 'The daemon did not confirm the answer', { cause: error })
     }
     if (notedCall !== undefined) {
-      await this.keepNote(guard, native.id, notedCall)
+      await this.keepNote(guard, found.agent, notedCall)
     }
     if (modeId !== undefined) {
       await this.continueIn(guard, native.id, modeId, request.kind === 'plan')
@@ -473,12 +473,13 @@ export class PaseoInteractions {
   }
 
   /** @param guard The answering request.
-   * @param agentId Agent answered.
+   * @param agent Agent answered.
    * @param callId Call with a note.
    */
-  private async keepNote(guard: Guard<Client>, agentId: string, callId: string): Promise<void> {
+  private async keepNote(guard: Guard<Client>, agent: AgentSnapshot, callId: string): Promise<void> {
     try {
-      const keeping = guard.write(client => this.parts.notes.keep(client, agentId, callId))
+      const { metadata } = agent
+      const keeping = guard.write(client => this.parts.notes.keep(client, agent.id, metadata, callId))
       await keeping
     } catch (error) {
       // The answer stands all the same. Only after a restart would the call read as one that failed, or say no place.

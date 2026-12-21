@@ -8,6 +8,7 @@ import type { MessageId, OperationId, SupplierId } from '@openatelier/agent-cont
 import type { PaseoAgent } from '../src/agent.ts'
 import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { marked } from '../src/marks.ts'
 import { agentProvider } from '../src/provider.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, scripted, scriptedKey } from './fake-paseo.ts'
@@ -156,4 +157,11 @@ test('allowances come from a Session that runs on the account, and there are non
   state.agents[0]!.metadata = { 'oa.supplierId': 'relay' }
   assert.deepEqual(await provider.limits!(query, signal), [])
   assert.equal(calls.listUsageReports.mock.calls.length, 1)
+})
+
+test('marks of one kind do not pile up: the oldest go, and what is marked again stays once', () => {
+  const metadata = { 'oa.sessionId': 's', ...Object.fromEntries(Array.from({ length: 201 }, (_, index) => [`m.${String(index)}`, true])) }
+  assert.deepEqual(marked(metadata, 'm.', 'new', true), { 'm.0': null, 'm.1': null, 'm.new': true })
+  assert.deepEqual(marked(metadata, 'm.', '200', true), { 'm.0': null, 'm.200': true })
+  assert.deepEqual(marked(undefined, 'm.', 'a', { refused: true }), { 'm.a': { refused: true } })
 })
