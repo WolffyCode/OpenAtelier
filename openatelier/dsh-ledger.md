@@ -895,6 +895,13 @@
 | 0321-D1081 | `packages/api/terminal-controller/tsconfig.client.json` | 客户端编译清单加 src/place.ts |
 | 0321-D1081 | `packages/api/terminal-controller/tests/start.client.spec.ts` | start 和目录归属的 8 条用例（新文件） |
 | 0321-D1082 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 终端的 6 个新 Remote 端点记成 owner-only：分享的查看者用不了任何终端 |
+| 0321-D1085 | `tsconfig.base.json` | 终端页签组件包三个入口的源码路径映射：包入口、客户端入口、客户端契约 |
+| 0321-D1085 | `tsconfig.client.json` | 终端页签组件包登记进客户端类型检查 |
+| 0321-D1085 | `apps/desktop-host/package.json` | 桌面主机依赖终端页签组件包 |
+| 0321-D1085 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单带上终端页签组件包 |
+| 0321-D1085 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上终端页签组件包 |
+| 0321-D1085 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记终端页签组件包：只在浏览器里画 shell，内容不进模型请求 |
+| 0321-D1085 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.terminal 写进不投影的服务表（文档归终端包 README）；目录归属终端的创建请求类型登记文档归属 |
 
 ## 定制
 
