@@ -92,8 +92,8 @@ export const ACTUAL_SIZE = 1
  */
 export const CARD_GAP = 12
 
-/** A card's header height; the stylesheet draws the same 36 (Canvas.module.css `.head`). */
-export const CARD_HEAD_HEIGHT = 36
+/** A card's header height; the stylesheet draws the same height (Canvas.module.css `.head`). */
+export const CARD_HEAD_HEIGHT = 38
 
 /** The camera of a new canvas: the world origin at the top-left of the canvas area, 100%. */
 export const HOME_CAMERA: Camera = { x: 0, y: 0, zoom: ACTUAL_SIZE }

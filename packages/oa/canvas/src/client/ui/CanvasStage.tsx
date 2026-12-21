@@ -9,7 +9,7 @@ import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@dee
 import type { BarVisibility } from '@openatelier/shell/client/contract'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import type { SnapGuide } from '../../layout/snap.ts'
-import { ZOOM_MAX, type AreaSize, type Camera } from '../../layout/world.ts'
+import { CARD_HEAD_HEIGHT, ZOOM_MAX, type AreaSize, type Camera } from '../../layout/world.ts'
 import type { CanvasId, CardId } from '../../types.ts'
 import type { CanvasLabel } from './CanvasMenu.tsx'
 import type { FocusTarget } from '../../contract.ts'
@@ -354,7 +354,10 @@ export function CanvasStage({
     data-oa-canvas={canvasId}
     data-oa-tier={tier}
     data-oa-maximized={isMaximized ? '' : undefined}
-    style={canvasColor === undefined ? undefined : { '--oa-canvas-color': projectColorVar(canvasColor) } as CSSProperties}
+    style={{
+      '--oa-head-height': `${String(CARD_HEAD_HEIGHT)}px`,
+      '--oa-canvas-color': canvasColor === undefined ? undefined : projectColorVar(canvasColor),
+    } as CSSProperties}
     onPointerDownCapture={onPointerDownCapture}
     onFocusCapture={onFocusCapture}
     onContextMenu={onContextMenu}
