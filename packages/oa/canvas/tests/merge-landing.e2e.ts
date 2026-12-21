@@ -139,7 +139,7 @@ it.each([
   const landed = await release(page, destination)
   expect.soft(landed.shown).toBe(initial)
   if (folded) {
-    expect(landed.fill).toBe('rgba(61, 214, 195, 0.14)')
+    expect(landed.fill).toBe('rgba(86, 182, 194, 0.14)')
     expect(landed.ring).toContain('1.5px')
     expect(await page.getByRole('menu').count()).toBe(0)
   }

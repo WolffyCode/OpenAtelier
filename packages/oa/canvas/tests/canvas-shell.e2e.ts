@@ -511,12 +511,12 @@ it('draws the zoom chip as a round pill with no frame: a faint fill, a lighter o
   await page.mouse.move(700, 400)
   const box = await chip.boundingBox()
   expect(box && box.width).toBeGreaterThanOrEqual(40)
-  expect(await look()).toEqual({ height: 24, radius: '12px', padding: '0px 9px', fill: 'rgba(255, 255, 255, 0.06)', line: 'none' })
+  expect(await look()).toEqual({ height: 24, radius: '12px', padding: '0px 9px', fill: 'rgba(171, 178, 191, 0.08)', line: 'none' })
   await chip.hover()
-  await expect.poll(async () => (await look()).fill).toBe('rgba(255, 255, 255, 0.11)')
+  await expect.poll(async () => (await look()).fill).toBe('rgba(171, 178, 191, 0.15)')
   await chip.click()
   await expect.poll(() => chip.getAttribute('aria-expanded')).toBe('true')
-  expect(await look()).toMatchObject({ fill: 'rgba(255, 255, 255, 0.16)', line: 'none' })
+  expect(await look()).toMatchObject({ fill: 'rgba(171, 178, 191, 0.12)', line: 'none' })
   await page.keyboard.press('Escape')
 })
 
@@ -1180,7 +1180,7 @@ it('opens the Sessions panel off the top row against the left edge, in a card\'s
   })
   // S11 1.5: hangs off the top row (40 + 4), 8 from the window edge on the button's side, down to 12 from the bottom.
   expect([geometry.left, geometry.top, geometry.width, geometry.bottom]).toEqual([8, 44, 392, 12])
-  expect(geometry.shadow).toContain('0px 32px 64px -14px')
+  expect(geometry.shadow).toContain('0px 6px 20px')
   expect(geometry.besideCanvas).toBe(true)
   expect(await sessions.getAttribute('aria-pressed')).toBe('true')
   // One workspace group holding the conversation; the state tabs count it.

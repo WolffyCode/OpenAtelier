@@ -70,11 +70,11 @@ it('opens an untitled chat at 440 by 360 without showing its workspace name', as
 })
 
 /** The thumb of a card's content: the l2 scrollbar colour while shown, none at rest. */
-const SHOWN_THUMB = 'rgba(255, 255, 255, 0.18)'
+const SHOWN_THUMB = 'rgba(78, 86, 102, 0.55)'
 const HIDDEN_THUMB = 'rgba(0, 0, 0, 0)'
 /** The thumb's hover colour. Chromium's computed style matches the thumb's :hover against the scroller's own hover, so
     a pointer anywhere over the scroller reads it; the thumb is painted in it only under the pointer. */
-const SHOWN_THUMB_HOVER = 'rgba(255, 255, 255, 0.34)'
+const SHOWN_THUMB_HOVER = 'rgba(90, 99, 117, 0.85)'
 /** A chat long enough that restyling all of it shows: 80 messages. */
 const LONG_CHAT_TURNS = 40
 /** How many times the pointer goes over the chat and away. */
@@ -169,7 +169,7 @@ it('keeps the header buttons in one fixed order, 26 square and 2 apart, with one
   if (!strip || !pin || !add) throw new Error('Missing header parts')
   expect(add.x - strip.x - strip.width).toBeCloseTo(6, 0)
   expect(add.x + add.width + 24).toBeLessThanOrEqual(pin.x)
-  expect(pin.y + pin.height / 2).toBe(strip.y + strip.height / 2 - 3)
+  expect(pin.y + pin.height / 2).toBe(strip.y + strip.height / 2)
   await head.getByRole('tab').last().getByRole('button', { name: 'Close tab' }).click()
   await head.getByRole('tablist').waitFor({ state: 'hidden' })
   await buttonsInOrder()
@@ -1421,7 +1421,7 @@ it('keeps the tab strip of a maximized card with tabs at the window\'s top, afte
   expect((await head.boundingBox())?.y).toBe(0)
   const stripStart = async () => (await head.getByRole('tablist').boundingBox())?.x ?? 0
   expect((await head.boundingBox())?.height).toBe(40)
-  expect((await head.getByRole('tab').first().boundingBox())?.height).toBe(34)
+  expect((await head.getByRole('tab').first().boundingBox())?.height).toBe(28)
   expect(await stripStart()).toBe(TOP_ROW_START_IN_A_WINDOW)
   expect(await shownOnBars(page)).toBe(0)
   // Full screen takes the window buttons away: the strip moves to the left.

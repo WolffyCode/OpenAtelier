@@ -366,7 +366,7 @@ describe('directory pages (14, 16, 17, 17b)', () => {
     } else {
       const matches = page.locator('mark')
       expect(await matches.allTextContents()).toEqual(Array.from({ length: name === '17-搜索' ? 3 : 2 }, () => '会话'))
-      expect(await matches.first().evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgb(186, 151, 82)')
+      expect(await matches.first().evaluate(el => getComputedStyle(el).backgroundColor)).toBe('rgba(209, 154, 102, 0.32)')
       if (name === '17-搜索') {
         const child = rowNamed(page, '核对会话限流')
         expect(await child.textContent()).toContain('调研员：读旧实现 › ')
@@ -619,7 +619,7 @@ describe('child conversations (28–30e)', () => {
       return [box.width, box.height, css.borderRadius, css.borderWidth, css.borderColor,
         svg.width, svg.height, svg.x - box.x, svg.y - box.y]
     })
-    const expected = [16, 16, '4px', '1px', 'rgb(111, 115, 122)', 12, 12, 2, 2]
+    const expected = [16, 16, '4px', '1px', 'rgb(113, 122, 135)', 12, 12, 2, 2]
     expect(await metrics()).toEqual(expected)
     expect(await rowNamed(page, writer).locator('[data-logical=true]').count()).toBe(0)
     if (name === '29-打开') expect(await rowNamed(page, '测试员：跑端到端').getAttribute('data-opened')).toBe('true')

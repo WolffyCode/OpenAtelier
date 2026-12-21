@@ -41,7 +41,7 @@ const CUT_GAP = 4
 const PLAIN_BUTTON = 28
 /** How much a channel may differ where nothing changed: the screenshot rounds the background's gradient. */
 const ROUNDING = 1
-/** How much the pixels just inside a line differ on average, at least, where the card is drawn over the canvas. */
+/** How much some pixel of each row just inside a line differs, at least, where the card is drawn over the canvas. */
 const CARD_SHOWS = 2
 /** A closed menu fades out within this. */
 const MENU_GONE_MS = 400
@@ -106,7 +106,7 @@ function viewportMiddle(page: Page) {
 /**
  * Compare the window with the card over an edge's line against the window without it, along the card: the most any
  * channel differs past the line (the bars' buttons left out), and the least the rows or columns just inside it differ
- * on average.
+ * somewhere along them: a text field in the card has the canvas's own color.
  */
 function cutAt(page: Page, before: Buffer, after: Buffer, at: {
   readonly edge: Edge
@@ -153,9 +153,9 @@ function cutAt(page: Page, before: Buffer, after: Buffer, at: {
       }
     }
     for (let across = insideFrom; across < insideFrom + 3; across += 1) {
-      let total = 0
-      for (let along = from; along < to; along += 1) total += differs(...point(along, across))
-      inside = Math.min(inside, total / (to - from))
+      let most = 0
+      for (let along = from; along < to; along += 1) most = Math.max(most, differs(...point(along, across)))
+      inside = Math.min(inside, most)
     }
     return { past, inside }
   }, { ...at, before: before.toString('base64'), after: after.toString('base64') })
