@@ -13,6 +13,7 @@ import { MENU_TRANSITION_MS, MenuSurface } from '@deepseek-ai/dsh-client-ui-prim
 import type { HostObservable, InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { CanvasSquare } from '@openatelier/ui-brand/client/canvas-square'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { V1_METRICS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
 import { FADING_ENDS_CLASS, followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import type {
@@ -105,7 +106,7 @@ export function CanvasButton({
   }
   return <button
     type='button'
-    className={css.button}
+    className={`${V1_METRICS_CLASS} ${css.button}`}
     style={glow}
     {...{ [CANVAS_BUTTON_ATTRIBUTE]: '' }}
     data-oa-canvas-name=''

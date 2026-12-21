@@ -32,7 +32,8 @@
 .button[aria-expanded='true'] { background: var(--v-hover-strong); }
 
 .name {
-  font-size: var(--v-text-md);
+  font-size: var(--oa-shell-font-size);
+  line-height: 1.5;
 }
 
 .chevron {
