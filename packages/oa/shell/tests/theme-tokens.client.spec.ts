@@ -1,7 +1,7 @@
 // The dark palette is One Dark Pro Flat's (主人 12-21): three steps of lightness, a fixed blue accent, the canvas's color
 // on the focused card's edge alone; light values only have to stay valid.
 import { expect, it } from 'vitest'
-import { CANVAS_TONE_TOKEN } from '../src/client/accent.ts'
+import { CANVAS_TONE_TOKEN } from '../src/client/canvas-tone.ts'
 import { OPENATELIER_THEME_TOKENS } from '../src/client/theme-tokens.ts'
 
 /** Chromium draws a blurred, offset shadow above 72px in tiles with straight seams (S2, measured 12-16). */
@@ -62,8 +62,9 @@ it('keeps the accent one fixed blue with readable words on its button, and the f
 })
 
 it('draws only the focused or dragged card\'s edge in the canvas\'s color', () => {
-  const users = Object.keys(OPENATELIER_THEME_TOKENS).filter(token => dark(token)?.includes(CANVAS_TONE_TOKEN))
-  expect(users.toSorted()).toEqual(['--oa-canvas-edge', '--oa-card-shadow-drag'])
+  const usersOf = (used: string) => Object.keys(OPENATELIER_THEME_TOKENS).filter(token => dark(token)?.includes(`var(${used})`))
+  expect(usersOf(CANVAS_TONE_TOKEN)).toEqual(['--oa-canvas-edge'])
+  expect(usersOf('--oa-canvas-edge')).toEqual(['--oa-card-shadow-drag'])
 })
 
 it('takes over the code, diff, JSON and conversation colors DSH draws its parts in', () => {
@@ -104,7 +105,8 @@ it('gives a card two layers of shadow and no glow, deeper while focused, with a 
   expect(geometry(dark('--oa-card-shadow'))).toEqual(['0 2px 6px', '0 10px 24px -8px'])
   expect(geometry(dark('--oa-card-shadow-focus'))).toEqual(['0 4px 10px', '0 18px 40px -10px'])
   expect(geometry(dark('--oa-card-shadow-drag'))).toEqual(['0 0 0 1px', '0 8px 18px', '0 30px 56px -14px'])
-  expect(layers(dark('--oa-card-shadow-pinned'))[0]).toBe('0 0 0 1px #4b5362')
+  expect(layers(dark('--oa-card-shadow-pinned'))[0]).toBe('0 0 0 1px var(--oa-pinned-ring)')
+  expect(dark('--oa-pinned-ring')).toBe('#4b5362')
 })
 
 it('blurs no shadow layer beyond 72px', () => {

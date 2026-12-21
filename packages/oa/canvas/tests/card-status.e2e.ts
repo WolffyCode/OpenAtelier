@@ -23,6 +23,8 @@ interface StatusFixture {
   readonly focus: (cardId: string) => void
   readonly setForeground: (isInFront: boolean) => void
   readonly pan: (x: number, y: number) => void
+  readonly zoomTo: (zoom: number) => void
+  readonly resize: (note: string, width: number, height: number) => Promise<void>
   readonly sends: () => { readonly enter: number; readonly click: number; readonly approve: number }
   readonly reconnects: () => readonly string[]
 }
@@ -251,6 +253,13 @@ it('holds all six draft coordinates at 300, moving only add on hover and focus',
       clear: active.right <= add.left && add.right <= pin.left,
     }
   })
+  // An icon tab's icon stands in the middle of the width the tab has left.
+  const offCentre = () => header.locator('[role=tab][aria-selected=false]').evaluateAll(tabs => tabs.map((tab) => {
+    const [box, icon] = [tab.getBoundingClientRect(), tab.querySelector('svg')?.getBoundingClientRect()]
+    if (!icon) throw new Error('No tab icon')
+    return Math.abs(icon.left + icon.width / 2 - box.left - box.width / 2)
+  }))
+  for (const distance of await offCentre()) expect(distance).toBeLessThanOrEqual(0.5)
   const expected = [6, 134.890625, 178.390625]
   await expect.poll(geometry).toMatchObject({ positions: expected, width: 126.890625, add: 216, close: 268 })
   const body = await card.boundingBox()
@@ -264,6 +273,78 @@ it('holds all six draft coordinates at 300, moving only add on hover and focus',
   await page.mouse.move(1200, 700)
   await expect.poll(() => card.getAttribute('data-focused')).toBe('')
   expect(await geometry()).toEqual(hover)
+})
+
+describe('a card\'s state from far away', () => {
+  /** Each card's state and the color of its mark; a card with nothing to look at has none. */
+  const MARKS = [
+    ['approval', 'approval', 'rgb(209, 154, 102)'],
+    ['error', 'error', 'rgb(224, 108, 117)'],
+    ['replied', 'replied', 'rgb(82, 139, 255)'],
+    ['running', 'running', undefined],
+    ['viewing', undefined, undefined],
+    ['archived', undefined, undefined],
+    ['offline', undefined, undefined],
+  ] as const
+
+  /** The card's face, its mark's kind and color, and how far the mark is inside the face, in screen pixels. */
+  const faceOf = async (note: string) => (await cardOf(note)).evaluate((card) => {
+    const face = card.querySelector('[data-oa-summary-face]')
+    if (face === null) throw new Error('no face')
+    const mark = face.querySelector('[data-oa-tab-mark]')
+    const drawn = mark?.firstElementChild
+    const [box, at] = [face.getBoundingClientRect(), drawn?.getBoundingClientRect()]
+    return {
+      kind: mark?.getAttribute('data-oa-tab-mark') ?? undefined,
+      dot: drawn == null ? undefined : getComputedStyle(drawn).backgroundColor,
+      size: at === undefined ? undefined : [at.width, at.height],
+      inset: at === undefined
+        ? undefined
+        : { top: at.top - box.top, right: box.right - at.right, bottom: box.bottom - at.bottom, left: at.left - box.left },
+      nameEnd: face.querySelector('[data-oa-summary-name]')?.getBoundingClientRect().right,
+      markStart: at?.left,
+      cardEdge: getComputedStyle(card).boxShadow,
+      lines: card.querySelectorAll('[data-oa-status-flow]').length,
+    }
+  })
+
+  it.each([['summary', 0.2], ['block', 0.1]] as const)('marks the %s with the mark of a tab not shown, and draws no colored edge', async (tier, zoom) => {
+    await stateTheGrid()
+    await fixture((canvas, to) => { canvas.zoomTo(to) }, zoom)
+    await expect.poll(async () => (await cardOf('approval')).getAttribute('data-oa-face')).toBe(tier)
+    for (const [note, kind, color] of MARKS) {
+      const face = await faceOf(note)
+      expect(face.kind, note).toBe(kind)
+      expect(face.cardEdge, note).toBe('none')
+      expect(face.lines, note).toBe(0)
+      if (kind === undefined) continue
+      // The tab's own mark: a 10px ring while running, a 7px dot in the state's color otherwise.
+      expect(face.size, note).toEqual(kind === 'running' ? [10, 10] : [7, 7])
+      if (kind !== 'running') expect(face.dot, note).toBe(color)
+      // At the end of the title's row on a summary, 4 in from the top right corner on a block.
+      if (tier === 'summary') expect(face.markStart, note).toBeGreaterThanOrEqual(face.nameEnd ?? Infinity)
+      else expect([Math.round(face.inset?.top ?? 0), Math.round(face.inset?.right ?? 0)], note).toEqual([4, 4])
+    }
+    await shot(`far-${tier}`)
+    if (SHOTS !== undefined) {
+      const clip = { x: 0, y: 0, width: VIEWPORT.width * zoom, height: VIEWPORT.height * zoom }
+      await page.screenshot({ path: join(SHOTS, `far-${tier}-near.png`), clip })
+    }
+  })
+
+  it('keeps the mark inside the smallest block: a card of the least size at the farthest zoom', async () => {
+    await stateTheGrid()
+    for (const note of ['approval', 'error', 'replied', 'running']) await fixture(async (canvas, name) => { await canvas.resize(name, 260, 180) }, note)
+    await fixture((canvas) => { canvas.zoomTo(0.1) })
+    await expect.poll(async () => (await cardOf('approval')).getAttribute('data-oa-face')).toBe('block')
+    // The dot's ring reaches 2 past it.
+    const DOT_RING_PX = 2
+    for (const note of ['approval', 'error', 'replied', 'running']) {
+      const { inset } = await faceOf(note)
+      for (const side of ['top', 'right', 'bottom', 'left'] as const) expect(inset?.[side], `${note} ${side}`).toBeGreaterThanOrEqual(DOT_RING_PX)
+    }
+    if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, 'far-block-smallest.png'), clip: { x: 0, y: 0, width: 160, height: 100 } })
+  })
 })
 
 describe('the line of light on a card\'s edge (主人 12-21)', () => {

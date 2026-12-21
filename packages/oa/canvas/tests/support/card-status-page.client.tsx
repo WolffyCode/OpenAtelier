@@ -23,7 +23,7 @@ import { recordingShell } from './stage-services.client.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
 import type { CanvasLabel } from '../../src/client/ui/CanvasMenu.tsx'
 import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
-import { writeCanvasTone } from '../../../shell/src/client/accent.ts'
+import { writeCanvasTone } from '../../../shell/src/client/canvas-tone.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { LOCAL_HOST, memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
@@ -167,6 +167,8 @@ async function start(): Promise<void> {
   await model.addComponent(multi.cardId, note('tabC'), { userInitiated: false })
   await model.moveCard(multi.cardId, { w: 440, h: 250 })
   cards.set('multi', multi.cardId)
+  // The page lives as long as its canvas: nothing lets the camera's tier go.
+  cameraControl.followZoomTier()
   const foreground = new ValueSource(true)
   const stage = new StageController(model, registry, cameraControl, foreground, {
     open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null),
@@ -207,6 +209,12 @@ async function start(): Promise<void> {
       if (drawn?.selected !== undefined) model.focus({ cardId: drawn.record.id, componentId: drawn.selected }, false)
     },
     setForeground: (isInFront: boolean) => { foreground.set(isInFront) },
+    zoomTo: (zoom: number) => { camera.set({ x: 0, y: 0, zoom }) },
+    resize: async (noteName: string, w: number, h: number) => {
+      const card = model.drawn.getSnapshot().find(item => item.record.id === cards.get(noteName))
+      if (card === undefined) throw new Error(`No card for ${noteName}`)
+      await model.moveCard(card.record.id, { w, h })
+    },
     pan: (x: number, y: number) => { camera.set({ x, y, zoom: 1 }) },
     sends: () => ({ ...sends }),
     reconnects: () => [...reconnects],

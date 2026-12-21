@@ -253,11 +253,11 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   // A dragged card keeps its edge in the canvas's color: its place tells it from the cards under it, not a glow.
   '--oa-card-shadow-drag': {
     light: '0 0 0 1px #9b7cff, 0 0 0 4px rgba(155, 124, 255, .18), 0 0 52px -4px rgba(155, 124, 255, .50), 0 2px 0 #111214, 0 12px 24px rgba(0, 0, 0, .45), 0 30px 48px -6px rgba(0, 0, 0, .55), 0 56px 72px -18px rgba(0, 0, 0, .70)',
-    dark: '0 0 0 1px color-mix(in srgb, var(--oa-canvas-tone) 55%, #282c34), 0 8px 18px rgba(0, 0, 0, .28), 0 30px 56px -14px rgba(0, 0, 0, .6)',
+    dark: '0 0 0 1px var(--oa-canvas-edge), 0 8px 18px rgba(0, 0, 0, .28), 0 30px 56px -14px rgba(0, 0, 0, .6)',
   },
   '--oa-card-shadow-pinned': {
     light: '0 0 0 1px rgba(155, 124, 255, .42), 0 1px 0 #111214, 0 3px 8px rgba(0, 0, 0, .32), 0 26px 56px -14px rgba(0, 0, 0, .76)',
-    dark: '0 0 0 1px #4b5362, 0 3px 8px rgba(0, 0, 0, .24), 0 18px 40px -12px rgba(0, 0, 0, .5)',
+    dark: '0 0 0 1px var(--oa-pinned-ring), 0 3px 8px rgba(0, 0, 0, .24), 0 18px 40px -12px rgba(0, 0, 0, .5)',
   },
   // What floats on the canvas in a card's material: the panels off the bars, the minimap (令牌.css --shadow-float).
   '--oa-shadow-float': {
@@ -383,9 +383,11 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
   '--oa-badge-bg': { light: '#33353b', dark: '#3a404b' },
   '--oa-badge-fg': { light: '#dfe1e5', dark: '#c7ccd6' },
   '--oa-badge-bg-hover': { light: '#3a3c44', dark: '#404754' },
-  // The zoom chip's faint fill, and the lighter one under the pointer (令牌.css --zoom-pill-bg, S11 1.2 丁, 主人 12-19).
+  // The zoom chip's faint fill, the lighter one under the pointer, and the strongest while its menu is open
+  // (S11 1.2 丁, 主人 12-19, 12-21).
   '--oa-zoom-pill-bg': { light: 'rgba(38, 49, 72, 0.06)', dark: 'rgba(171, 178, 191, .08)' },
   '--oa-zoom-pill-bg-hover': { light: 'rgba(38, 49, 72, 0.11)', dark: 'rgba(171, 178, 191, .15)' },
+  '--oa-zoom-pill-bg-open': { light: 'rgba(38, 49, 72, 0.14)', dark: 'rgba(171, 178, 191, .18)' },
   '--oa-notice-tail': { light: '#24252a', dark: '#282c34' },
   '--oa-notice-bg': {
     light: 'color-mix(in srgb, var(--oa-tone-primary) 16%, var(--oa-notice-tail))',

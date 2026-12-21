@@ -31,6 +31,10 @@ it('lights only the conversation card under a file drag, and a drop on its head 
   expect(await second.getAttribute('data-file-drop-target')).toBeNull()
   const label = first.locator('[data-oa-file-drop-label]')
   expect(await label.textContent()).toBe('Into the input of “New session”')
+  // One line round the card over its own shadow's two layers: no halo, no glow.
+  const edge = await first.evaluate(element => getComputedStyle(element).boxShadow)
+  expect(edge).toContain('rgb(86, 182, 194) 0px 0px 0px 1.5px')
+  expect(edge.split('px, ')).toHaveLength(3)
   // At the card's foot, 12 in from the left and 16 up from the bottom (S9 .droplbl), in the merge tone.
   const [box, card] = [await label.boundingBox(), await first.boundingBox()]
   if (box === null || card === null) throw new Error('no label')

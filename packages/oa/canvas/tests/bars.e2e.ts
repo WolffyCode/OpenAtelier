@@ -41,8 +41,11 @@ const CUT_GAP = 4
 const PLAIN_BUTTON = 28
 /** How much a channel may differ where nothing changed: the screenshot rounds the background's gradient. */
 const ROUNDING = 1
-/** How much some pixel of each row just inside a line differs, at least, where the card is drawn over the canvas. */
-const CARD_SHOWS = 2
+/**
+ * The least share of each row or column just inside a line that differs where the card is drawn over the canvas. The left
+ * and right lines cross the card's text field, which has the canvas's own color: about 0.7 differs there, all of it elsewhere.
+ */
+const CARD_SHOWS = 0.5
 /** A closed menu fades out within this. */
 const MENU_GONE_MS = 400
 /** The minimap comes up while the canvas moves and is gone this long after (S11 1.7: a second, then 300ms). */
@@ -77,15 +80,24 @@ function buttonBoxes(page: Page): Promise<{ plain: Record<Edge, Box[]>; all: Box
   }, PLAIN_BUTTON)
 }
 
-/** ⇧⌘ + drag the canvas until the card's middle is on an edge's line, then wait for the minimap to go. */
+/**
+ * How far down a new conversation's card the top and bottom lines cross it: under its text field, which has the canvas's
+ * own color and would hide whether the card is there.
+ */
+const UNDER_THE_FIELD = 0.85
+
+/** ⇧⌘ + drag the canvas until an edge's line crosses the card, then wait for the minimap to go. */
 async function straddle(page: Page, card: Locator, edge: Edge, line: number) {
   const box = await card.boundingBox()
   if (box === null) throw new Error('the card is not drawn')
-  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const crossed = { x: box.x + box.width / 2, y: box.y + box.height * UNDER_THE_FIELD }
   const isAcross = edge === 'left' || edge === 'right'
-  const by = isAcross ? { x: line - middle.x, y: 0 } : { x: 0, y: line - middle.y }
   // From the middle of the window: where the card is now may be under a bar, which takes the press.
   const from = viewportMiddle(page)
+  // Along the line it goes to the middle of the window, where no other bar cuts it.
+  const by = isAcross
+    ? { x: line - crossed.x, y: from.y - (box.y + box.height / 2) }
+    : { x: from.x - crossed.x, y: line - crossed.y }
   await page.keyboard.down('Shift')
   await page.keyboard.down('Meta')
   await page.mouse.move(from.x, from.y)
@@ -105,8 +117,8 @@ function viewportMiddle(page: Page) {
 
 /**
  * Compare the window with the card over an edge's line against the window without it, along the card: the most any
- * channel differs past the line (the bars' buttons left out), and the least the rows or columns just inside it differ
- * somewhere along them: a text field in the card has the canvas's own color.
+ * channel differs past the line (the bars' buttons left out), and the least share of a row or column just inside it that
+ * differs.
  */
 function cutAt(page: Page, before: Buffer, after: Buffer, at: {
   readonly edge: Edge
@@ -114,7 +126,7 @@ function cutAt(page: Page, before: Buffer, after: Buffer, at: {
   readonly box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
   readonly buttons: readonly Box[]
 }) {
-  return page.evaluate(async ({ before, after, edge, line, box, buttons }) => {
+  return page.evaluate(async ({ before, after, edge, line, box, buttons, rounding }) => {
     const pixelsOf = async (png: string) => {
       const image = new Image()
       image.src = `data:image/png;base64,${png}`
@@ -153,12 +165,12 @@ function cutAt(page: Page, before: Buffer, after: Buffer, at: {
       }
     }
     for (let across = insideFrom; across < insideFrom + 3; across += 1) {
-      let most = 0
-      for (let along = from; along < to; along += 1) most = Math.max(most, differs(...point(along, across)))
-      inside = Math.min(inside, most)
+      let changed = 0
+      for (let along = from; along < to; along += 1) if (differs(...point(along, across)) > rounding) changed += 1
+      inside = Math.min(inside, changed / (to - from))
     }
     return { past, inside }
-  }, { ...at, before: before.toString('base64'), after: after.toString('base64') })
+  }, { ...at, rounding: ROUNDING, before: before.toString('base64'), after: after.toString('base64') })
 }
 
 /** Each open menu's own items, the first menu first; a submenu's items are its own. */

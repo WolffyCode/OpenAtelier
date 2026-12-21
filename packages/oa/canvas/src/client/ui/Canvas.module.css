@@ -639,10 +639,10 @@
 }
 
 .card[data-merge-target] {
-  box-shadow: 0 0 0 1.5px var(--oa-merge), 0 0 0 4px color-mix(in srgb, var(--oa-merge) 16%, transparent), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow);
 }
 
-/* The tint lies over the header's light as an inset shadow, which can fade where a gradient cannot (卡片设计稿 .merge-target). */
+/* The tint lies over the header's surface as an inset shadow, which fades with the outline (卡片设计稿 .merge-target). */
 .card[data-merge-target] .head {
   box-shadow: inset 0 0 0 999px var(--oa-merge-bg);
 }
@@ -745,8 +745,6 @@
   pointer-events: none;
 }
 
-/* Files dragged in from the system (S9 L6): the card they would go into lights in the merge tone, with the halo and glow
-   of 联动 S9 .droptarget, and says at its foot what letting go does (.droplbl). */
 /* Seen from far away (画布交互规格 2, S6 6): a summary face or a block of color stands for the card, drawn in screen
    pixels by SummaryFace.module.css; the card's own surface, ring and light give way to it. */
 .card[data-oa-face='summary'],
@@ -774,12 +772,11 @@
   z-index: 2;
   cursor: default;
 }
+
+/* Files dragged in from the system (S9 L6): the card they would go into is outlined in the merge tone and says at its foot
+   what letting go does (.fileDropLabel). */
 .card[data-file-drop-target] {
-  box-shadow:
-    0 0 0 1.5px var(--oa-merge),
-    0 0 0 5px color-mix(in srgb, var(--oa-merge) 18%, transparent),
-    0 0 36px -6px color-mix(in srgb, var(--oa-merge) 50%, transparent),
-    var(--oa-card-shadow);
+  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow);
 }
 
 .fileDropLabel {
@@ -1128,6 +1125,12 @@
     overflow: hidden;
     padding: 0 10px 0 11px;
     justify-content: flex-start;
+  }
+  /* Its hidden name keeps the tab's width; the icon stands in the middle of whatever width is left, past the tab's own
+     padding, 11 on its left and 10 on its right. */
+  .tabs[data-float] .tab[aria-selected='false'] > .icon {
+    position: relative;
+    left: calc(50% - (var(--tab-glyph-size) + 1px) / 2);
   }
   .tabs[data-float] .tab[aria-selected='false'] > .title,
   .tabs[data-float] .tab[aria-selected='false'] > .tabClose { display: block; visibility: hidden; }
@@ -1500,7 +1503,8 @@
 
 /* ============ The card's state (K9, K7; S7 第八节, S16 三) ============
    A state to show quiets the card's edge and draws a line of light on it in its color (.statusFlow, owner 12-21: no
-   ring all round, no glow). Grey states light nothing. */
+   ring all round, no glow). Grey states light nothing; a card seen from far away carries the state's mark on its face
+   (SummaryFace.tsx). */
 .card[data-oa-status='error'],
 .card[data-oa-status='failed'] { --oa-st: var(--dsw-alias-state-error-primary); }
 .card[data-oa-status='approval'] { --oa-st: var(--oa-attention); }
@@ -1509,7 +1513,7 @@
 .card[data-oa-status='creating'] { --oa-st: var(--oa-status-running); }
 
 /* :where() so the rule says only when it applies and weighs what .card[data-…] does: a link mark after it wins. */
-.card[data-oa-status-light]:where(:not([data-focused], [data-maximized], [data-oa-status-light='quiet'])) {
+.card[data-oa-status-light]:where(:not([data-focused], [data-maximized], [data-oa-status-light='quiet'], [data-oa-face='summary'], [data-oa-face='block'])) {
   box-shadow: 0 0 0 1px var(--oa-card-ring-status), var(--oa-card-shadow);
 }
 
@@ -1524,13 +1528,11 @@
  * carries --link-color in its style; a maximized card carries no mark (LinkCardMark.tsx).
  */
 .card[data-oa-link-mark='panel-target'] {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, #000),
-    0 0 0 3px color-mix(in srgb, var(--link-color) 16%, transparent), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, #000), var(--oa-card-shadow);
 }
 
 .card[data-oa-link-mark='pick-target'] {
-  box-shadow: 0 0 0 1.5px var(--link-color), 0 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent),
-    0 0 36px -6px color-mix(in srgb, var(--link-color) 45%, transparent), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1.5px var(--link-color), var(--oa-card-shadow);
 }
 
 .card[data-oa-link-mark='pick-dim'] {

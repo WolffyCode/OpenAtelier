@@ -211,11 +211,25 @@ export function StatusChip({ status, t }: { readonly status: TabStatus | undefin
 }
 
 /**
- * The mark of a tab of a multi-tab card, where its × is until the pointer is on the tab (S7 四): a ring for a running
- * tab, a dot for one waiting on the user, replied or in error; none for a quiet one, its content says it. On a tab
- * shown as its icon alone, a dot at the icon's corner.
- * @param props - the tab and the card context.
+ * A state without words: a ring for a running one, a dot for one waiting on the user, replied or in error; none for a
+ * quiet one. It marks a tab not shown and a card seen from far away.
+ * @param props - the state and the canvas's copy.
  * @returns the mark, or nothing.
+ */
+export function StatusMark({ status, t }: { readonly status: TabStatus | undefined; readonly t: CardContext['t'] }) {
+  if (status === undefined || !isMarkedKind(status.kind)) return null
+  const look = LOOKS[status.kind]
+  if (look.light === 'quiet') return null
+  return <span className={css.tabMark} data-oa-tab-mark={status.kind} data-light={look.light} title={t(look.word)}>
+    <StatusLead kind={status.kind} />
+  </span>
+}
+
+/**
+ * A tab's state on a card of several: the shown tab's chip, and another's mark where its × is until the pointer is on the
+ * tab (S7 四), at the icon's corner on a tab shown as its icon alone.
+ * @param props - the tab, whether the card shows it, and the card context.
+ * @returns the chip or the mark, or nothing.
  */
 export function TabStatusMark({ componentId, context, selected }: {
   readonly componentId: ComponentId
@@ -224,12 +238,7 @@ export function TabStatusMark({ componentId, context, selected }: {
 }) {
   const status = useTabStatus(context.stage, componentId)
   if (selected) return <StatusChip status={status} t={context.t} />
-  if (status === undefined || !isMarkedKind(status.kind)) return null
-  const look = LOOKS[status.kind]
-  if (look.light === 'quiet') return null
-  return <span className={css.tabMark} data-oa-tab-mark={status.kind} data-light={look.light} title={context.t(look.word)}>
-    <StatusLead kind={status.kind} />
-  </span>
+  return <StatusMark status={status} t={context.t} />
 }
 
 /**

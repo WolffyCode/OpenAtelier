@@ -61,20 +61,20 @@ export interface BarArrangementSource extends HostObservable<BarArrangement> {
 }
 
 /** The color currently shown, including a preview, or undefined while the canvas loads. */
-export type AccentColorSource = HostObservable<ProjectColorName | undefined>
+export type CanvasToneSource = HostObservable<ProjectColorName | undefined>
 
 /** The shell draws the focused card's line and edge in the shown canvas's color. */
-export interface AccentColorService {
+export interface CanvasToneService {
   /**
    * Replace the previous color source.
    * @param source - the shown canvas's observable color.
    * @returns a release that restores the default only if this source is still current.
    */
-  provide(source: AccentColorSource): () => void
+  provide(source: CanvasToneSource): () => void
 }
 
-/** The service name of {@link AccentColorService}. */
-export const ACCENT_COLOR_SERVICE = 'accentColor'
+/** The service name of {@link CanvasToneService}. */
+export const CANVAS_TONE_SERVICE = 'canvasTone'
 
 /** `ctx.barArrangement`: where the canvas gives the shell the bars of the canvas shown. */
 export interface BarArrangementService {
@@ -533,7 +533,7 @@ declare module '@deepseek-ai/cordis' {
     /** The bars' items for menus outside the bars, provided by `@openatelier/shell`. */
     barControls: BarControlsService
     /** Provided by the shell and fed by the canvas. */
-    accentColor: AccentColorService
+    canvasTone: CanvasToneService
     /** Where the shown canvas's bars come from, provided by `@openatelier/shell` and fed by the canvas. */
     barArrangement: BarArrangementService
   }

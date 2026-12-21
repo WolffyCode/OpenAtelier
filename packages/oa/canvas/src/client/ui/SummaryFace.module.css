@@ -84,3 +84,14 @@
 .block[data-focused] {
   box-shadow: 0 0 0 1.5px var(--oa-canvas-edge);
 }
+/* The state's mark, 4 in from the block's top right corner: its box takes the ring's or the dot's own size, so the
+   smallest block (a card of the least size at the farthest zoom, 26 × 18) holds it. */
+.corner {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.block > .corner > * {
+  width: auto;
+  height: auto;
+}

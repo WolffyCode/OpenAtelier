@@ -129,6 +129,10 @@ it.each([
     await expect.poll(scroll).toBe(await end())
   }
   if (folded) expect(await number()).toBe(String(collapsed ? count - 1 : count))
+  // The card merged into has one line round it over its own shadow's two layers: no halo.
+  const edge = await page.locator('[data-merge-target]').evaluate(el => getComputedStyle(el).boxShadow)
+  expect(edge).toContain('rgb(86, 182, 194) 0px 0px 0px 1.5px')
+  expect(edge.split('px, ')).toHaveLength(3)
   const ring = await destination.evaluate(el => getComputedStyle(el, '::after').boxShadow)
   expect(ring).toContain('rgb(86, 182, 194)')
   expect(ring).toContain('1.5px')

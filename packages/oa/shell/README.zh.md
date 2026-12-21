@@ -28,7 +28,7 @@ kind: "package-reference"
 
 注入 `barInsets`（`HostObservable<BarInsets>`）读各边的栏实际占掉的像素 `{ top, right, bottom, left }`：顶上一行一直算，侧栏、底栏有按钮才算；隐藏边栏时只剩顶上一行。画布按它把要框住的东西放在栏以外。其中的 `clip` 是栏下面的卡裁在哪：离每条栏按钮的内沿 4，顶 38、侧边离窗口边 40、底栏上沿，没有栏是 0；有边界的画布的摆卡区也到这里为止。外框写在自己身上的 `--oa-bar-top`、`--oa-bar-right`、`--oa-bar-bottom`、`--oa-bar-left` 和 `--oa-clip-top` 等也从这同一份算出来。注入 `barVisibility`（`HostObservable<BarVisibility>`，`{ isHidden }`）读栏隐藏没有：它一变，盖在画布上的东西就变了（拖卡时画布据此重读盖住画布的框）。有东西铺满整个窗口时（比如放大的卡）注入 `barsAside`（`BarsAsideService`）：`setAside()` 把所有栏都拿掉，画布按钮和缩放胶囊也不画，顶上一行也不再能拖窗口，直到调它返回的函数还回来；铃铛的滚出行照旧从铃铛原来的位置出。它不是画布的「隐藏边栏」，也不存，`barInsets` 不变。注入 `barControls` 拿栏自己放到栏外菜单里的两项：「显示边栏 / 隐藏边栏」和「边栏图标设置…」，名字照外壳的叫法（`menuItems()`），还有那张对话框的名字（`chooserName()`）。
 
-画布通过 `accentColor.provide(source)` 提供可订阅的当前颜色，包括正在预览的颜色。外壳把它以 `--oa-canvas-tone` 写到页面的 body 上，不触发 `theme/change`：选中卡片边框上的流动线和边用它画。按钮、勾和焦点圈不跟着它变，它们的蓝色固定写在主题令牌里。新来源替换旧来源。来源尚未给出颜色或当前来源已释放时，外壳使用默认画布色。
+画布通过 `canvasTone.provide(source)` 提供可订阅的当前颜色，包括正在预览的颜色。外壳把它以 `--oa-canvas-tone` 写到页面的 body 上，不触发 `theme/change`：选中卡片边框上的流动线和边用它画。按钮、勾和焦点圈不跟着它变，它们的蓝色固定写在主题令牌里。新来源替换旧来源。来源尚未给出颜色或当前来源已释放时，外壳使用默认画布色。
 
 每张画布各有自己的栏：画布用 `barArrangement.provide(source)` 交给外壳，`BarArrangementSource` 给出当前画布的 `{ layout, isHidden }`（`layout` 为 undefined 时是系统默认），另用 `currentCanvas` 单独订阅画布标识，收 `setLayout(layout | undefined)`、`setHidden(isHidden)`。外壳自己不另存一份；来源还没到时照启动快照记下的摆法画。
 

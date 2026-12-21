@@ -499,7 +499,7 @@ it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip
   await expect.poll(() => tip.count()).toBe(0)
 })
 
-it('draws the zoom chip as a round pill with no frame: a faint fill, a lighter one under the pointer, the pressed one while its menu is open (S11 1.2 丁, 主人 12-19)', async () => {
+it('draws the zoom chip as a round pill with no frame: a faint fill, a lighter one under the pointer, the strongest while its menu is open (S11 1.2 丁, 主人 12-19)', async () => {
   const { page } = await openCanvas()
   const chip = page.locator('[data-oa-zoom-chip]')
   await chip.waitFor()
@@ -516,7 +516,7 @@ it('draws the zoom chip as a round pill with no frame: a faint fill, a lighter o
   await expect.poll(async () => (await look()).fill).toBe('rgba(171, 178, 191, 0.15)')
   await chip.click()
   await expect.poll(() => chip.getAttribute('aria-expanded')).toBe('true')
-  expect(await look()).toMatchObject({ fill: 'rgba(171, 178, 191, 0.12)', line: 'none' })
+  expect(await look()).toMatchObject({ fill: 'rgba(171, 178, 191, 0.18)', line: 'none' })
   await page.keyboard.press('Escape')
 })
 

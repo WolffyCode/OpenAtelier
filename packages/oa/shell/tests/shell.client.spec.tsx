@@ -7,7 +7,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
-import { CANVAS_TONE_TOKEN } from '../src/client/accent.ts'
+import { CANVAS_TONE_TOKEN } from '../src/client/canvas-tone.ts'
 import { ShellLayout } from '../src/client/layout.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from '../src/client/theme-tokens.ts'
@@ -78,7 +78,7 @@ it('writes only the canvas tone on the body while previewing a canvas color and 
   const changed = vi.fn()
   const stop = runtime.ctx.on('theme/change', changed)
   const source = createSnapshotStore<ProjectColorName | undefined>('teal')
-  const release = runtime.ctx.accentColor.provide(source)
+  const release = runtime.ctx.canvasTone.provide(source)
   const bodyTone = () => document.body.style.getPropertyValue(CANVAS_TONE_TOKEN)
   expect(bodyTone()).toBe(projectColorVar('teal'))
   source.set('rose')
