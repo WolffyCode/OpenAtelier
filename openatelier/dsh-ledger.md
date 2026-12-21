@@ -1174,6 +1174,7 @@
 | 0321-D1209 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 按键打开选中的几个文件时一次交给调用方 |
 | 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
 | 0321-D1210 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 粘性上级算上滚动容器的内边距，上面不再露出半行 |
+| 0321-D1390 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 细线半像素，焦点圈用共用色，选中行的悬停样式只给能悬停的设备 |
 
 ## 定制
 

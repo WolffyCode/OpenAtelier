@@ -50,7 +50,7 @@
 }
 
 .action:focus-visible {
-  outline: 1px solid var(--files-row-focus, var(--dsw-alias-state-business-primary));
+  outline: 1px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -1px;
 }
 
@@ -83,9 +83,14 @@
 }
 
 /* A selected row, hovered or not; stronger while the tree has the keyboard. Selected rows that touch make one block. */
-.picked,
-.picked:hover {
+.picked {
   background: var(--files-row-picked, var(--dsw-alias-interactive-bg-active));
+}
+
+@media (hover: hover) {
+  .picked:hover {
+    background: var(--files-row-picked, var(--dsw-alias-interactive-bg-active));
+  }
 }
 
 .tree:focus-within .picked {
@@ -108,7 +113,7 @@
   top: 0;
   bottom: 0;
   left: calc(var(--files-lead) + var(--files-guide-level) * var(--files-indent) + var(--files-arrow) / 2);
-  width: 1px;
+  width: 0.5px;
   background: var(--files-guide, var(--dsw-alias-border-l3));
   pointer-events: none;
 }
@@ -289,7 +294,7 @@
 
 .stuckRows {
   background: var(--files-stuck, var(--dsw-alias-bg-base));
-  border-bottom: 1px solid var(--dsw-alias-border-l3);
+  border-bottom: 0.5px solid var(--dsw-alias-border-l3);
 }
 
 .stuckRow {
