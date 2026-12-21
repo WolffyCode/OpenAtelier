@@ -320,12 +320,20 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       return this.pending('refresh')
     }
     const cutoff = AbortSignal.any([signal, AbortSignal.timeout(remaining)])
+    const isStopping = session !== undefined || isUnused
+    // A daemon that was told to stop and is still there must not be left to a next start of the Host.
+    const leave = () => {
+      if (isStopping) {
+        this.config.stopLater(storage.home, storage.record, 0)
+      }
+    }
     try {
-      const operation = session || isUnused
+      const operation = isStopping
         ? this.instance.stop(owner, deadline, cutoff)
         : this.instance.recover(owner, deadline, cutoff)
       const stopped = await until(operation, cutoff)
       if (!stopped) {
+        leave()
         return this.pending('unconfirmed')
       }
       storage.save({ ...owner, stage: 'stopped' })
@@ -336,6 +344,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       if (error instanceof IdentityConflict) {
         return this.pending('identity')
       }
+      leave()
       return this.pending(cutoff.aborted ? 'timeout' : 'unconfirmed')
     }
   }

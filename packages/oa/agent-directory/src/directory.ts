@@ -6,6 +6,7 @@ import type {
   DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, RewindInput, SendInput,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId, TrustQuery,
 } from '@openatelier/agent-contracts/public'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   AgentProvider, AgentReport, EmbeddedClaim, Mutation, NativeRef, ProviderKey, ProviderRegistry, SessionChannel, NativeOrigin,
 } from '@openatelier/agent-contracts/host'
@@ -154,6 +155,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         })
         // The identifiers are the provider's data, so the diagnostic names only the provider.
         if (skipped > 0) this.report({ provider: provider.key, operation: 'sessions', category: 'unstorable-id' })
+        if (frame.kind !== 'upsert') void this.forgetEarlier(provider.key)
         if (this.registrations.get(provider.key) !== registration) break
         ready()
         this.loaded.add(registration)
@@ -162,7 +164,22 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       }
     }, unavailable)
     this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report,
-      row => this.refreshCreation(row), key => this.registrations.get(key))
+      row => this.refreshCreation(row), key => this.registrations.get(key), key => this.forgetEarlier(key))
+  }
+
+  /** Conversations kept for a Session that was never made, or is gone before its first message, are the user's words left behind. */
+  private async forgetEarlier(provider: ProviderKey): Promise<void> {
+    const isWanted = (id: OaSessionId) => {
+      const { bindings, creates } = this.store.state
+      const isPending = creates.some(row => row.proposedId === id && (row.phase === 'reserved' || row.phase === 'unknown'))
+      return isPending || bindings.some(row => row.id === id && !row.removed)
+    }
+    try {
+      await this.extensions.earlier.clean(isWanted)
+    } catch {
+      // What stays is looked at again with the next change, and the diagnostic must not name the file.
+      this.report({ provider, operation: 'forget-earlier', category: 'storage' })
+    }
   }
 
   private async refreshCreation(row: Snapshot['creates'][number]): Promise<void> {

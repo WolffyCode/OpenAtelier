@@ -101,6 +101,14 @@ export interface AgentInputs {
   readonly fallbackModels?: true
 }
 
+/** A definition a new Session can start as. */
+export interface PersonaEntry extends Choice {
+  /**
+   * The mode its own file asks for, as the file has it, so it may be none of `modes`. It never applies: the Session starts
+   * in the mode chosen for it, and shows that one.
+   */
+  readonly unusedModeId?: string
+}
 /** Options and capabilities currently available for creation. */
 export interface AgentEntry {
   readonly hostId: HostId
@@ -125,7 +133,7 @@ export interface AgentEntry {
    * Definitions of the user and the directory that a new Session can start as, with instructions and tools of their own.
    * Absent when there are none. A refresh reads them again.
    */
-  readonly personas?: readonly Choice[]
+  readonly personas?: readonly PersonaEntry[]
   /** Settings files the agent could not read, whose settings do not apply. */
   readonly settingsProblems?: readonly { readonly path: string; readonly message: string }[]
   readonly capabilities: readonly Capability[]

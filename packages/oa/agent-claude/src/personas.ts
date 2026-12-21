@@ -2,7 +2,7 @@
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import type { Choice } from '@openatelier/agent-contracts/public'
+import type { PersonaEntry } from '@openatelier/agent-contracts/public'
 import { type Fields, textOf } from '@openatelier/agent-directory/parsing'
 import { documentAt, markdownIn } from '@openatelier/agent-directory/plugin-package'
 import { projectAgents, upward } from './settings-files.ts'
@@ -52,12 +52,22 @@ export async function projectPersonas(directory: string): Promise<Persona[]> {
   return (await Promise.all(places.map(place => definedIn(join(place, projectAgents))))).flat()
 }
 
+/** Claude Code 2.1.353 goes by `--permission-mode`, which the daemon always gives, and leaves out the mode an agent's file
+ * asks for even without it. The user is told, as the file says otherwise.
+ * @param persona One agent.
+ * @returns It as a choice for a Session.
+ */
+function entryOf({ name, description, head }: Persona): PersonaEntry {
+  const mode = textOf(head.permissionMode)
+  return { id: name, label: name, description, ...mode === undefined ? {} : { unusedModeId: mode } }
+}
+
 /** @param directory Directory a Session would start in, absent for the user's own agents only.
  * @param own Where the user's own agents are.
  * @returns What a Session can start as, by name. The nearest one counts, and the user's own last.
  */
-export async function personasIn(directory: string | undefined, own: string): Promise<Choice[]> {
+export async function personasIn(directory: string | undefined, own: string): Promise<PersonaEntry[]> {
   const found = [...directory === undefined ? [] : await projectPersonas(directory), ...await definedIn(own)]
-  const byName = new Map(found.reverse().map(({ name, description }) => [name, { id: name, label: name, description }]))
+  const byName = new Map(found.reverse().map(persona => [persona.name, entryOf(persona)]))
   return [...byName.values()].sort((a, b) => a.label.localeCompare(b.label))
 }

@@ -1,6 +1,9 @@
 /** Extensions kept in memory, for a directory whose test is about something else, and to look at what was stored. */
 import type { CredentialRecord } from '@deepseek-ai/dsh-credentials'
-import type { EarlierConversations, ResourceSource } from '@openatelier/agent-contracts/host'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ResourceSource } from '@openatelier/agent-contracts/host'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import type { EarlierStore } from '../../src/earlier-texts.ts'
 import type { StoredExtensions } from '../../src/extension-store.ts'
 import { PluginCopies } from '../../src/plugin-copies.ts'
 import { Extensions, type SecretStore } from '../../src/extensions.ts'
@@ -9,7 +12,7 @@ import { Extensions, type SecretStore } from '../../src/extensions.ts'
 export const carriesNothing = { carried: { pluginIds: [], mcpServerIds: [] } } as const
 
 /** Earlier conversations kept in memory. */
-export function memoryEarlier(texts = new Map<string, string>()): EarlierConversations {
+export function memoryEarlier(texts = new Map<string, string>()): EarlierStore {
   return {
     keep: (id, text) => {
       texts.set(id, text)
@@ -18,6 +21,10 @@ export function memoryEarlier(texts = new Map<string, string>()): EarlierConvers
     read: id => Promise.resolve(texts.get(id)),
     drop: (id) => {
       texts.delete(id)
+      return Promise.resolve()
+    },
+    clean: (isWanted) => {
+      for (const id of texts.keys()) if (!isWanted(brandString<OaSessionId>(id))) texts.delete(id)
       return Promise.resolve()
     },
   }
