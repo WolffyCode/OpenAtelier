@@ -36,6 +36,7 @@ Web bundle 中唯一的 `ui-session-status` 行同时加载两个面：宿主阅
 | `getSnapshot()` / `subscribe(listener)` | 按会话身份索引的状态；状态事实变化前快照保持同一引用，抛错的 listener 会被报告，不会阻止后续 listener |
 | `mark(sessionId, unread)` | 把会话标为已读或未读；阅读状态未同步或宿主拒绝标记时拒绝 |
 | `readingReady` | 是否已取得当前宿主的阅读基线 |
+| `addReading(source)` | 接收本 Host 没有阅读记录的会话的未读完成；未读的那个在屏幕上时反复告知来源，直到来源不再列出它 |
 
 每个 `SessionStatus` 有四个字段：
 

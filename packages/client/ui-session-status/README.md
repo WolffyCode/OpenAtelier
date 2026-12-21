@@ -36,6 +36,7 @@ Components read the status table through the `useSessionStatus` root hook. A Cli
 | `getSnapshot()` / `subscribe(listener)` | Status by Session identity; the snapshot keeps its reference until a status fact changes, and a throwing listener is reported without stopping later listeners |
 | `mark(sessionId, unread)` | Mark a Session read or unread; rejects while reading is not synchronized or when the Host rejects the mark |
 | `readingReady` | Whether the current Host reading baseline has arrived |
+| `addReading(source)` | Take the unread completions of Sessions this Host keeps no reading records of; the source is told of each unread one on screen until it leaves it out |
 
 Each `SessionStatus` has four fields:
 

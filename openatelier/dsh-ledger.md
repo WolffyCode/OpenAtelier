@@ -1446,6 +1446,12 @@
 | 0311-D99 | `packages/client/ui-input-trigger/README.i18n.yaml` | 同步ownAgentOnly说明的翻译记录 |
 | 0311-D99 | `packages/client/ui-skill/src/client/index.ts` | Host 的技能只给 Host 自己的 Agent |
 | 0311-D99 | `packages/client/ui-plugin-manager/src/client/plugin-reference.ts` | 插件提及只给 Host 自己的 Agent |
+| 0311-D100 | `packages/client/ui-session-status/src/client/status.ts` | 接收别处保管的会话的未读完成 |
+| 0311-D100 | `packages/client/ui-session-status/src/client/index.ts` | 导出未读来源的类型 |
+| 0311-D100 | `packages/client/ui-session-status/tests/status-view.client.spec.ts` | 核对别处的未读和看到时的告知 |
+| 0311-D100 | `packages/client/ui-session-status/README.md` | 说明addReading |
+| 0311-D100 | `packages/client/ui-session-status/README.zh.md` | 说明addReading |
+| 0311-D100 | `packages/client/ui-session-status/README.i18n.yaml` | 同步addReading说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
