@@ -75,7 +75,7 @@ export function agentSnapshot(patch: Partial<AgentSnapshot> = {}): AgentSnapshot
       supportsStreaming: true, supportsSessionPersistence: true, supportsDynamicModes: true,
       supportsMcpServers: true, supportsReasoningStream: true, supportsToolInvocations: true,
     },
-    currentModeId: 'default', availableModes: [], pendingPermissions: [], persistence: null, title: null, labels: {},
+    currentModeId: 'default', availableModes: [{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast' }, { id: 'plan', label: 'Plan' }], pendingPermissions: [], persistence: null, title: null, labels: {},
     ...patch,
   }
 }

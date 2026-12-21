@@ -239,7 +239,7 @@ export class PaseoSessions {
         [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
         ...launchMetadata({ ...resources.carried, directories: input.directories ?? [] }),
       }
-      await this.launches.prepare(guard, metadata)
+      await this.launches.prepare(guard, { cwd: input.cwd, metadata })
       const write = (client: Client) => client.createAgent({
         provider, cwd: input.cwd, workspaceId, ...options, ...(config.length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
@@ -312,7 +312,7 @@ export class PaseoSessions {
       }
       const supplier = this.supplierOf(found.agent)
       await this.admit(guard, supplier, found.agent.cwd)
-      await this.launches.prepare(guard, found.agent.metadata)
+      await this.launches.prepare(guard, found.agent)
       // Paseo would interrupt a busy agent, which a plain send never asks for. A retry of the message that started the
       // current turn goes through: the daemon answers it from its receipt without interrupting.
       const isRefused = input.whenBusy === undefined && isBusy(found.agent)
@@ -403,7 +403,7 @@ export class PaseoSessions {
       }
       const supplier = this.supplierOf(found.agent)
       await this.admit(guard, supplier, found.agent.cwd)
-      await this.launches.prepare(guard, found.agent.metadata)
+      await this.launches.prepare(guard, found.agent)
       return supplier ? this.account.bypass(guard, call) : this.account.permit(guard, call)
     })
   }
@@ -626,7 +626,7 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
   if (!(snapshot.modes ?? []).some(mode => mode.id === modeId)) {
     throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
   }
-  if (input.directories?.length && !agent.launchArguments) {
+  if (input.directories?.length && !agent.takesDirectories) {
     throw new ProviderFailure('unsupported', 'The agent takes no further directories')
   }
   const { strengthId } = input

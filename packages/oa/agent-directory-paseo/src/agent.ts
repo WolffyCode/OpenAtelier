@@ -67,8 +67,16 @@ export interface PaseoAgent {
   readonly pluginParts: readonly PartSupport[]
   /** How MCP servers it is given may be reached. */
   readonly mcpTransports: AgentInputs['mcp']
-  /** @returns Arguments its command is started with to load plugins from directories and to work in further ones. */
-  launchArguments?(brought: { readonly plugins: readonly string[]; readonly directories: readonly string[] }): readonly string[]
+  /** Set when it can work in further directories, through `launchArguments`. */
+  readonly takesDirectories?: true
+  /** @returns Arguments added to its command at each start in a directory the user trusts. */
+  launchArguments?(brought: {
+    readonly cwd: string
+    /** Directories to load plugins from. */
+    readonly plugins: readonly string[]
+    /** Further directories to work in. */
+    readonly directories: readonly string[]
+  }): readonly string[]
   /** @returns What a command or skill of a plugin is called after `/`, for an agent that loads plugins. */
   pluginCommandName?(plugin: string, name: string): string
   /** Connections besides the agent's own account. */

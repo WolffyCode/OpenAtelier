@@ -4,16 +4,18 @@ import { isDeepStrictEqual } from 'node:util'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type {
   ExtensionState, McpServerEntry, McpServerId, McpServerInput, PartSupport, PluginContents, PluginEntry, PluginId, PluginPreview,
   PluginReach,
 } from '@openatelier/agent-contracts/extensions'
-import type { Carried, CarriedServer, Resources, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { Carried, CarriedPlugin, CarriedServer, Resources, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { ExtensionStore, StoredExtensions } from './extension-store.ts'
 import { failure } from './failures.ts'
-import { type PluginPackage, reachOf, readPluginPackage } from './plugin-package.ts'
+import type { PluginCopies, Staged } from './plugin-copies.ts'
+import { type PluginPackage, reachOf, readPluginPackage, UnusablePackage } from './plugin-package.ts'
 import { Changes } from './subscriptions.ts'
 
 type StoredPlugin = StoredExtensions['plugins'][number]
@@ -25,8 +27,8 @@ export type SecretStore = Pick<CredentialProvider, 'readRecord' | 'modifyRecord'
 
 const secretScope = 'openatelier-mcp'
 const emptyContents: PluginContents = { skills: [], commands: [], agents: [], hooks: [], mcpServers: [], other: [] }
-/** Agents build tool names from it. */
-const serverName = /^[\w-]{1,64}$/u
+/** Agents build tool names from it. The daemon brings a server called `paseo`, and those of plugins are called `plugin_…`. */
+const serverName = /^(?!paseo$|plugin_)[\w-]{1,64}$/u
 const headerName = /^[\w!#$%&'*+.^`|~-]+$/u
 
 /** Read afresh, since a wait can end it. */
@@ -57,13 +59,16 @@ function serverFor(server: StoredServer, secrets: Readonly<Record<string, string
     : { type: transport.type, name, url: transport.url, headers: known }
 }
 
-/** Owns the stored extensions. Packages are read again each time, since they stay where the user keeps them. */
+/** Owns the stored extensions, and the copies of the plugins among them. */
 export class Extensions implements ResourceSource {
   private readonly agents = new Map<AgentId, readonly PartSupport[]>()
   private readonly changes = new Changes()
   private revision = 0
 
-  constructor(private readonly store: Pick<ExtensionStore, 'state' | 'update'>, private readonly secrets: SecretStore) {}
+  constructor(
+    private readonly store: Pick<ExtensionStore, 'state' | 'update'>, private readonly secrets: SecretStore,
+    private readonly copies: PluginCopies,
+  ) {}
 
   /** Takes note of an agent for as long as it is registered.
    * @param ids Agents of one provider.
@@ -96,25 +101,25 @@ export class Extensions implements ResourceSource {
   }
 
   async inspectPlugin(path: string): Promise<PluginPreview> {
-    const { root, content } = await this.read(path)
-    const { name, version, description, contents, runs, fingerprint } = content
-    return {
-      name, ...version === undefined ? {} : { version }, description, path: root, contents, reach: this.reach(contents), runs, fingerprint,
-    }
+    return this.read(path, (root, content, { fingerprint }) => Promise.resolve({ ...this.described(content), path: root, fingerprint }))
   }
 
   async addPlugin(path: string, fingerprint: string): Promise<PluginEntry> {
-    const { root, content } = await this.read(path)
-    if (content.fingerprint !== fingerprint) throw failure('stale')
-    const plugin = await this.store.update((state) => {
-      const known = state.plugins.find(entry => entry.path === root)
-      if (known) {
-        known.fingerprint = fingerprint
-        return known
-      }
-      const added = { id: brandString<PluginId>(randomUUID()), path: root, enabled: true, fingerprint }
-      state.plugins.push(added)
-      return added
+    const plugin = await this.read(path, async (root, { name }, copy) => {
+      if (copy.fingerprint !== fingerprint) throw failure('stale')
+      const given = this.store.state.plugins.find(entry => entry.path === root)?.id ?? brandString<PluginId>(randomUUID())
+      await this.copies.keep(copy, given)
+      return this.store.update((state) => {
+        // Agents call its commands and servers by the name.
+        if (state.plugins.some(entry => entry.name === name && entry.path !== root)) {
+          throw failure('invalid', undefined, undefined, `There is another plugin called ${name}`)
+        }
+        const known = state.plugins.find(entry => entry.path === root)
+        if (known) return Object.assign(known, { name, fingerprint })
+        const added = { id: given, name, path: root, enabled: true, fingerprint }
+        state.plugins.push(added)
+        return added
+      })
     })
     this.publish()
     return this.entry(plugin)
@@ -184,33 +189,36 @@ export class Extensions implements ResourceSource {
     choice: { readonly pluginIds?: readonly PluginId[]; readonly mcpServerIds?: readonly McpServerId[] },
     isTaken: (type: McpServerEntry['transport']['type']) => boolean,
   ): Promise<Carried> {
-    const { plugins, mcpServers, instructions } = this.store.state
+    const { plugins, mcpServers } = this.store.state
     const pluginIds = choice.pluginIds ?? plugins.filter(({ enabled }) => enabled).map(({ id }) => id)
     const chosen = await Promise.all(pluginIds.map(id => this.usable(plugins.find(plugin => plugin.id === id))))
     const servers = (choice.mcpServerIds ?? mcpServers.filter(({ enabled }) => enabled).map(({ id }) => id))
       .map(id => mcpServers.find(server => server.id === id))
-    const takenServers = servers.filter(server => server !== undefined && isTaken(server.transport.type))
+    const takenServers = servers.filter(server => server?.enabled === true && isTaken(server.transport.type))
     const isPluginLost = choice.pluginIds !== undefined && chosen.includes(false)
     const isServerLost = choice.mcpServerIds !== undefined && takenServers.length !== servers.length
     if (isPluginLost || isServerLost) throw failure('invalid')
     return {
       pluginIds: pluginIds.filter((_id, index) => chosen[index]),
       mcpServerIds: takenServers.flatMap(server => (server ? [server.id] : [])),
-      instructions: instructions.trim() !== '',
     }
   }
 
-  async resolve({ pluginIds, mcpServerIds, instructions }: Carried): Promise<Resources> {
+  async resolve({ pluginIds, mcpServerIds }: Carried): Promise<Resources> {
     const { state } = this.store
     const plugins = state.plugins.filter(({ id }) => pluginIds.includes(id))
     const servers = state.mcpServers.filter(({ id }) => mcpServerIds.includes(id))
     return {
-      plugins: await Promise.all(plugins.map(plugin => this.entry(plugin))),
-      mcpServers: await Promise.all(servers.map(async (stored) => {
-        const server = serverFor(stored, await this.secretsOf(stored.id))
-        return { id: stored.id, name: stored.name, ...server === undefined ? {} : { server } }
+      plugins: await Promise.all(plugins.map(async (plugin): Promise<CarriedPlugin> => {
+        const { id, name, enabled, status, contents } = await this.entry(plugin)
+        return { id, name, enabled, contents, ...enabled && status === 'ready' ? { directory: this.copies.directoryOf(plugin) } : {} }
       })),
-      instructions: instructions ? state.instructions : '',
+      mcpServers: await Promise.all(servers.map(async (stored): Promise<CarriedServer> => {
+        const { id, name, enabled } = stored
+        const server = enabled ? serverFor(stored, await this.secretsOf(id)) : undefined
+        return { id, name, enabled, ...server === undefined ? {} : { server } }
+      })),
+      instructions: state.instructions.trim(),
     }
   }
 
@@ -221,41 +229,49 @@ export class Extensions implements ResourceSource {
 
   private async state(): Promise<ExtensionState> {
     const { plugins, mcpServers, instructions } = this.store.state
-    return { plugins: await Promise.all(plugins.map(plugin => this.entry(plugin))), mcpServers, instructions }
+    const shown = plugins.map(async (plugin): Promise<PluginEntry> => (
+      { ...await this.entry(plugin), ...await this.copies.isOutdated(plugin) ? { hasUpdate: true } : {} }
+    ))
+    return { plugins: await Promise.all(shown), mcpServers, instructions }
   }
 
   private async usable(plugin: StoredPlugin | undefined): Promise<boolean> {
-    return plugin !== undefined && (await this.entry(plugin)).status === 'ready'
+    return plugin?.enabled === true && (await this.entry(plugin)).status === 'ready'
   }
 
   private reach(contents: PluginContents): PluginReach[] {
     return [...this.agents].map(([agentId, support]) => ({ agentId, parts: reachOf(contents, support) }))
   }
 
-  private async read(path: string): Promise<{ root: string; content: PluginPackage }> {
+  /** Reads a package from a copy, so what is shown, what is agreed to and what is kept are the same. */
+  private async read<T>(path: string, use: (root: string, content: PluginPackage, copy: Staged) => Promise<T>): Promise<T> {
     if (!isAbsolute(path)) throw failure('invalid')
     try {
       const root = await realpath(path)
-      return { root, content: await readPluginPackage(root) }
+      return await this.copies.staged(root, async copy => use(root, await readPluginPackage(copy.directory), copy))
     } catch (error) {
-      throw failure('invalid', error)
+      if (error instanceof RemoteError) throw error
+      throw failure('invalid', error, undefined, error instanceof UnusablePackage ? error.message : undefined)
     }
   }
 
-  private async entry({ id, path, enabled, fingerprint }: StoredPlugin): Promise<PluginEntry> {
-    const base = { id, path, enabled, name: path.slice(path.lastIndexOf('/') + 1), description: '', contents: emptyContents, reach: [], runs: [] }
-    let content: PluginPackage
-    try {
-      content = await readPluginPackage(path)
-    } catch (error) {
-      const isThere = await realpath(path).then(() => true, () => false)
-      const problem = error instanceof Error ? error.message : String(error)
-      return { ...base, status: isThere ? 'invalid' : 'missing', problem }
-    }
-    const { name, version, description, contents, runs } = content
+  private described({ name, version, description, contents, runs, allows }: PluginPackage) {
     return {
-      ...base, name, ...version === undefined ? {} : { version }, description, contents, runs, reach: this.reach(contents),
-      status: content.fingerprint === fingerprint ? 'ready' : 'changed',
+      name, ...version === undefined ? {} : { version }, description, contents, reach: this.reach(contents), runs,
+      ...allows.length > 0 ? { allows } : {},
+    }
+  }
+
+  /** @returns The plugin as its copy is. Whether its source changed is told only where the user sees it. */
+  private async entry(plugin: StoredPlugin): Promise<PluginEntry> {
+    const { id, name, path, enabled } = plugin
+    const directory = this.copies.directoryOf(plugin)
+    const base = { id, name, path, enabled, description: '', contents: emptyContents, reach: [], runs: [] }
+    try {
+      return { ...base, ...this.described(await readPluginPackage(directory)), name, status: 'ready' }
+    } catch (error) {
+      const isThere = await realpath(directory).then(() => true, () => false)
+      return { ...base, status: isThere ? 'invalid' : 'missing', problem: error instanceof Error ? error.message : String(error) }
     }
   }
 

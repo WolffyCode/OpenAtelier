@@ -29,6 +29,15 @@ class Pending<T> {
   }
 }
 
+/** What a new Session starts with, once everything about it was checked. */
+interface Selection {
+  readonly provider: AgentProvider
+  readonly signal: AbortSignal
+  readonly cwd: string
+  readonly directories: readonly string[]
+  readonly resources: SessionResources
+}
+
 /** A write persists its reservation before dispatch and never uses a reader's signal. */
 export class Operations implements ActivitySource {
   private readonly writes = new Set<Promise<unknown>>()
@@ -80,7 +89,7 @@ export class Operations implements ActivitySource {
   }
 
   async create(
-    input: CreateInput, select: () => Promise<{ provider: AgentProvider; signal: AbortSignal; cwd: string; resources: SessionResources }>,
+    input: CreateInput, select: () => Promise<Selection>,
   ): Promise<SessionRef> {
     const { operationId, agentId } = input
     const { operationId: _operationId, hostId: _hostId, ...choices } = input
@@ -95,9 +104,9 @@ export class Operations implements ActivitySource {
         }
         return this.complete(input)
       }
-      const { provider, signal, cwd, resources } = await select()
+      const { provider, signal, cwd, directories, resources } = await select()
       const proposedId = brandString<OaSessionId>(randomUUID())
-      const reservation: Reservation = { input: { ...input, cwd }, proposedId, resources }
+      const reservation: Reservation = { input: { ...input, cwd, ...directories.length > 0 ? { directories } : {} }, proposedId, resources }
       await this.persist(provider.key, 'create', (state) => {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',

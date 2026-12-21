@@ -192,7 +192,7 @@ export class PaseoOptions {
         if (supplier) {
           await supply(guard, supplier, found.agent.cwd)
         }
-        await this.launches.prepare(guard, found.agent.metadata)
+        await this.launches.prepare(guard, found.agent)
         const changing = guard.write(client => applied(client, native.id, change))
         try {
           await changing
@@ -248,7 +248,7 @@ export class PaseoOptions {
       await supply(guard, supplier, agent.cwd)
     }
     const { id: agentId } = agent
-    await this.launches.prepare(guard, agent.metadata)
+    await this.launches.prepare(guard, agent)
     try {
       const marking = guard.write(client => client.setAgentMetadata(agentId, { [supplierMetadataKey]: supplier?.id ?? null }))
       await marking

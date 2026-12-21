@@ -293,7 +293,9 @@ const keeperWord = 'Saltgrass'
 
 test.skipIf(!isEnabled)('a plugin\'s five parts, a server with a key and the instructions reach the agent, also after a restart', { timeout: caseMs }, real(async (setup) => {
   const { run, host, ref, signal, conversation, session, send, settled, asked, status, restart } = setup
-  const plugin = join(run.root, 'kit')
+  const [kept] = session().plugins ?? []
+  const [loaded] = kept ? (await host.extensions.resolve({ pluginIds: [kept.id], mcpServerIds: [] })).plugins : []
+  const plugin = loaded?.directory ?? ''
   run.record('brought', { plugins: session().plugins, mcpServers: session().mcpServers })
   assert.deepEqual(session().plugins?.map(({ name, parts }) => [name, parts.map(({ part }) => part)]), [['kit', ['skills', 'commands', 'agents', 'hooks', 'mcp-servers']]])
   const commands = await until(() => session().commands, replyMs, 'the commands')
@@ -344,8 +346,10 @@ test.skipIf(!isEnabled)('a plugin\'s five parts, a server with a key and the ins
   const { fingerprint, runs } = await extensions.inspectPlugin(plugin)
   run.record('preview', runs)
   await extensions.addPlugin(plugin, fingerprint)
+  // The agent needs nothing but the copy.
+  rmSync(plugin, { recursive: true })
   await extensions.saveMcpServer({ name: 'keeper', enabled: true, transport: {
-    type: 'stdio', command: process.execPath, args: [join(plugin, 'server.mjs')], variables: [{ name: 'WORD', secret: true, value: keeperWord }],
+    type: 'stdio', command: process.execPath, args: [join(kit, 'server.mjs')], variables: [{ name: 'WORD', secret: true, value: keeperWord }],
   } })
   await extensions.setInstructions('The code word is Thistle.')
 }))

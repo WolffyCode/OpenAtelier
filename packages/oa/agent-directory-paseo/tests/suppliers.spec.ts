@@ -56,12 +56,15 @@ test('a Session on another connection gets its current key before it is created 
   const { calls, key, create, send, state } = setup('required')
   const session = await create({ strengthId: 'low' })
   assert.deepEqual([session.supplierId, session.modelId, session.actions.includes('send')], ['relay', 'small', true])
-  assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata, { 'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay' })
-  assert.deepEqual(calls.invokePluginRpc.mock.calls, [supplied('secret-1')])
+  assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata, {
+    'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] },
+  })
+  const supplies = () => calls.invokePluginRpc.mock.calls.filter(([, method]) => method === 'supply')
+  assert.deepEqual(supplies(), [supplied('secret-1')])
   key.value = 'secret-2'
   state.agents[0]!.status = 'idle'
   assert.equal((await send(session)).status, 'accepted')
-  assert.deepEqual(calls.invokePluginRpc.mock.calls[1], supplied('secret-2'))
+  assert.deepEqual(supplies()[1], supplied('secret-2'))
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 0)
   assert.ok(!JSON.stringify(state.agents).includes('secret'))
 })
