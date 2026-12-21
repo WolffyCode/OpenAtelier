@@ -61,8 +61,8 @@ async function buildPage(): Promise<string> {
     + `<body style="margin:0;background:#26282c"><div id="root" style="position:fixed;inset:0"></div><script>${script}</script></body></html>`
 }
 
-function fixture<T>(read: (canvas: StatusFixture) => T): Promise<T> {
-  return page.evaluate(`(${read.toString()})(window.oaStatusFixture)`) as Promise<T>
+function fixture<T, Args extends unknown[]>(read: (canvas: StatusFixture, ...args: Args) => T, ...args: Args): Promise<T> {
+  return page.evaluate(`(${read.toString()})(window.oaStatusFixture, ...${JSON.stringify(args)})`) as Promise<T>
 }
 
 async function cardIdOf(note: string): Promise<string> {
@@ -429,17 +429,11 @@ it.each([
     if (SHOTS) await header.screenshot({ path: join(SHOTS, `actions-${width}-${label}.png`) })
   }
   const name = several ? 'multi' : 'single'
-  await page.evaluate(async ([w, multi]) => {
-    const scene = window.oaStatusFixture as StatusFixture
-    await scene.arrangeHeader(w, multi, false)
-  }, [width, several] as const)
+  await fixture((scene, w, multi) => scene.arrangeHeader(w, multi, false), width, several)
   await card.hover()
   await pin.click()
   await check([close - 28, null, null, close], name + '-pin')
-  await page.evaluate(async (w) => {
-    const scene = window.oaStatusFixture as StatusFixture
-    await scene.arrangeHeader(w, false, true)
-  }, width)
+  await fixture((scene, w) => scene.arrangeHeader(w, false, true), width)
   await check([close - 56, close - 28, null, close], name + '-both')
   await card.hover()
   await pin.click()
