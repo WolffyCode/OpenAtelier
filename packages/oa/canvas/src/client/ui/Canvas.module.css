@@ -1152,7 +1152,7 @@
 }
 
 @media (hover: hover) {
-  .headButton:hover {
+  .headButton:not([aria-pressed='true']):hover {
     color: var(--v-icon);
     background: var(--dsw-alias-interactive-bg-hover);
   }
