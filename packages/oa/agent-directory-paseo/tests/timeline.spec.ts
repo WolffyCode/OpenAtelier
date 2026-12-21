@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConversationFrame } from '@openatelier/agent-contracts/public'
+import type { ConversationFrame, ItemId } from '@openatelier/agent-contracts/public'
 import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { paseoProvider } from '../src/sessions.ts'
+import { paseoProvider, stoppedTurn } from '../src/sessions.ts'
 import { ClaudeTimeline, conversationItem, TimelineRows } from '../src/timeline.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, next } from './fake-paseo.ts'
 
@@ -251,6 +251,7 @@ test('open requests come with the window, follow requests and resolutions, and e
   assert.deepEqual(requests(await next(frames)), ['p2'])
   stream(event({ type: 'usage_updated', usage: {} }))
   stream(event({ type: 'turn_canceled', reason: 'stopped' }))
+  assert.equal((await next(frames)).kind, 'upsert')
   assert.deepEqual(requests(await next(frames)), [])
   assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: null })
   stream(timelineEvent(3, reply('lo', 'a1')))
@@ -360,4 +361,65 @@ test('a reader that leaves while the window is read, or whose window read fails 
     read.resolve(undefined)
     assert.equal((await first).done, true, outcome)
   }
+})
+
+test('history before the window comes as finished rows, and a row of replaced or foreign history is refused', async () => {
+  const { timeline, calls, state } = setup()
+  const reader = new AbortController()
+  const row = (id: string) => brandString<ItemId>(id)
+  state.pages.set('agent-1', { epoch: 'e', entries: [entry(3, said('old', 'm0'), 'turn-0'), entry(4, tool('running', { type: 'shell', command: 'ls' }), 'turn-0')], endSeq: 4, hasOlder: false })
+  const page = await timeline.earlier(native, row('e:9'), reader.signal)
+  assert.deepEqual([page.rows.map(({ id, order, turn }) => [id, order, turn]), page.hasEarlier], [[['e:3', 3, 'turn-0'], ['e:4', 4, 'turn-0']], false])
+  assert.deepEqual(calls.fetchAgentTimeline.mock.calls[0], ['agent-1', { direction: 'before', cursor: { epoch: 'e', seq: 9 }, limit: 50, wholeTurns: true }])
+  await assert.rejects(timeline.earlier(native, row('before-rewind:9'), reader.signal), { code: 'stale' })
+  for (const id of ['', 'e:', 'e:x', ':4', 'none']) {
+    await assert.rejects(timeline.earlier(native, row(id), reader.signal), { code: 'invalid' }, id)
+  }
+  await assert.rejects(timeline.earlier({ ...native, instance: brandString<InstanceId>('other') }, row('e:9'), reader.signal), { code: 'not-found' })
+})
+
+test('a search gives the matching messages and where to go on', async () => {
+  const { timeline, calls, state } = setup()
+  const { signal } = new AbortController()
+  state.matches = { locations: [{ seq: 1, role: 'user' }, { seq: 2, role: 'assistant' }], nextCursor: 2 }
+  assert.deepEqual(await timeline.search(native, { query: 'h' }, signal), { matches: [{ order: 1, role: 'user' }, { order: 2, role: 'agent' }], next: 2 })
+  state.matches = { locations: [], nextCursor: null }
+  assert.deepEqual(await timeline.search(native, { query: 'h', from: 2 }, signal), { matches: [] })
+  assert.deepEqual(calls.searchAgentTimeline.mock.calls.map(([options]) => options), [{ agentId: 'agent-1', query: 'h' }, { agentId: 'agent-1', query: 'h', cursor: 2 }])
+})
+
+test('a failed tool shows its own words, not the envelope they came in', () => {
+  const failed = (error: unknown): Item => ({ type: 'tool_call', callId: 'c', name: 'Bash', status: 'failed', error, detail: { type: 'shell', command: 'x' } })
+  const shown = (error: unknown) => {
+    const item = conversationItem(failed(error), 'r')
+    return item?.kind === 'update' && item.update.sessionUpdate === 'tool_call' ? item.update.error : undefined
+  }
+  assert.equal(shown({ type: 'tool_result', content: 'Permission request denied', is_error: true }), 'Permission request denied')
+  assert.equal(shown({ message: 'broken', content: 'x' }), 'broken')
+  assert.equal(shown({ content: [1] }), '{"content":[1]}')
+})
+
+test('a stopped turn ends with a row before the turn is over, and later readers find it in the same place', async () => {
+  const { timeline, stream, state } = setup()
+  const reader = new AbortController()
+  const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
+  await next(frames)
+  const end = { id: 'e:turn-1:end', turn: 'turn-1', order: 2.5, item: { kind: 'turn-end', reason: 'cancelled' } }
+  stream(turnEvent({ type: 'turn_canceled', provider: 'claude', reason: 'interrupted' }))
+  assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'upsert', row: end })
+  assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'state', state: { turn: null } })
+  // Going back to before the turn takes its end away with it.
+  stream({ type: 'agent.timeline.rewind', payload: { agentId: 'agent-1', epoch: 'e', seq: 3, retireFromSeq: 1 } })
+  const retired = [await next(frames), await next(frames), await next(frames)]
+  assert.deepEqual(retired.map(frame => frame.kind === 'retire' && frame.id), ['e:1', 'e:2', 'e:turn-1:end'])
+  reader.abort()
+
+  state.agents[0]!.metadata = { ...stoppedTurn('turn-1'), ...stoppedTurn('elsewhere') }
+  state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1')), entry(3, said('go on', 'm2'), 'turn-2')], endSeq: 3, hasOlder: false })
+  const later = new AbortController()
+  const baseline = await next(timeline.follow(native, undefined, later.signal)[Symbol.asyncIterator]())
+  assert.deepEqual(baseline.kind === 'baseline' && baseline.page.rows.map(row => [row.id, row.order]), [['e:1', 1], ['e:2', 2], ['e:turn-1:end', 2.5], ['e:3', 3]])
+  const page = await timeline.earlier(native, brandString<ItemId>('e:9'), later.signal)
+  assert.deepEqual(page.rows[2], end)
+  later.abort()
 })

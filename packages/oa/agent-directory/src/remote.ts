@@ -3,9 +3,9 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
-  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust, HookEntry,
-  ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, LimitsQuery, MessageId, OperationId,
-  OptionsQuery, PermissionRule, Reconciled, RequestId, RewindInput, RulesQuery, SendInput, SendReceipt,
+  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust, EarlierPage,
+  ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
+  OptionsQuery, Reconciled, RequestId, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
   SessionEntry, SessionIndex, SessionRef, ShellInput, TaskId, WhenBusy,
 } from '@openatelier/agent-contracts/public'
 import type { Resume } from './types.ts'
@@ -63,16 +63,6 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   }
 
   @Remote
-  async rules(query: RulesQuery, signal: AbortSignal): Promise<readonly PermissionRule[]> {
-    return this.host.ask(query, 'rules', signal, (provider, scope) => provider.rules?.(query, scope))
-  }
-
-  @Remote
-  async hooks(query: RulesQuery, signal: AbortSignal): Promise<readonly HookEntry[]> {
-    return this.host.ask(query, 'hooks', signal, (provider, scope) => provider.hooks?.(query, scope))
-  }
-
-  @Remote
   async trust(query: DirectoryQuery, signal: AbortSignal): Promise<DirectoryTrust> {
     return unavailable(query, signal)
   }
@@ -80,16 +70,6 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   @Remote
   async trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void> {
     return unavailable(query, signal)
-  }
-
-  @Remote
-  async addRule(query: RulesQuery, rule: PermissionRule, signal: AbortSignal): Promise<readonly PermissionRule[]> {
-    return this.host.ask(query, 'add-rule', signal, (provider, scope) => provider.addRule?.(query, rule, scope))
-  }
-
-  @Remote
-  async removeRule(query: RulesQuery, rule: PermissionRule, signal: AbortSignal): Promise<readonly PermissionRule[]> {
-    return this.host.ask(query, 'remove-rule', signal, (provider, scope) => provider.removeRule?.(query, rule, scope))
   }
 }
 
@@ -230,9 +210,14 @@ export class Conversations extends TypertRemoteService implements Conversation {
     await this.host.act(ref, 'add-directory', signal, (channel, native, scope) => channel.addDirectory?.(native, path, scope))
   }
 
-  @Remote({ mode: 'stream' })
-  aside(ref: SessionRef, question: string, signal: AbortSignal): AsyncIterable<string> {
-    return this.host.read(ref, 'aside', signal, (channel, native, scope) => channel.aside?.(native, question, scope))
+  @Remote
+  async earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
+    return this.host.act(ref, 'earlier', signal, (channel, native, scope) => channel.earlier?.(native, before, scope))
+  }
+
+  @Remote
+  async search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage> {
+    return this.host.act(ref, 'search', signal, (channel, native, scope) => channel.search?.(native, input, scope))
   }
 
   /** @param ref Session the task belongs to.
@@ -256,22 +241,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
   }
 
   @Remote
-  async moveToBackground(ref: SessionRef, toolCallId: string, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'background', signal, (channel, native, scope) => channel.moveToBackground?.(native, toolCallId, scope))
-  }
-
-  @Remote
-  async toggleMcp(ref: SessionRef, server: string, enabled: boolean, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'mcp-toggle', signal, (channel, native, scope) => channel.toggleMcp?.(native, server, enabled, scope))
-  }
-
-  @Remote
-  async loginMcp(ref: SessionRef, server: string, signal: AbortSignal): Promise<{ readonly url: string }> {
-    return this.host.act(ref, 'mcp-login', signal, (channel, native, scope) => channel.loginMcp?.(native, server, scope))
-  }
-
-  @Remote
-  async reconnectMcp(ref: SessionRef, server: string, signal: AbortSignal): Promise<void> {
-    await this.host.act(ref, 'mcp-reconnect', signal, (channel, native, scope) => channel.reconnectMcp?.(native, server, scope))
+  async archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void> {
+    await this.host.act(ref, 'archive-task', signal, (channel, native, scope) => channel.archiveTask?.(native, taskId, scope))
   }
 }

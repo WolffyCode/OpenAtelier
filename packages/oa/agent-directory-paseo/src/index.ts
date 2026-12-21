@@ -57,7 +57,7 @@ export function claudeProvider(runtime: Runtime<PaseoClient>, options: ProviderO
   const catalog = new ClaudeCatalog(runtime, account, report)
   const sessions = new ClaudeSessions(runtime, instance, account)
   const timeline = new ClaudeTimeline(runtime, instance, options)
-  const interactions = new ClaudeInteractions(runtime, instance, options.answerTimeoutMs)
+  const interactions = new ClaudeInteractions(runtime, instance, options.answerTimeoutMs, report)
   return {
     key: paseoProvider,
     instance,
@@ -66,6 +66,8 @@ export function claudeProvider(runtime: Runtime<PaseoClient>, options: ProviderO
     channel: {
       follow: (native, from, signal) => timeline.follow(native, from, signal),
       send: (native, input, id, signal) => sessions.send(native, input, id, signal),
+      earlier: (native, before, signal) => timeline.earlier(native, before, signal),
+      search: (native, input, signal) => timeline.search(native, input, signal),
       respond: (native, request, answer, signal) => interactions.respond(native, request, answer, signal),
       cancel: (native, signal) => interactions.cancel(native, signal),
     },

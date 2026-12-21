@@ -2,15 +2,16 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  ConversationFrame, ConversationItem, Cursor, FailureCode, ItemId, MessageId, PublicUpdate, Row, SessionState, ToolOutput, TurnId,
+  ConversationFrame, ConversationItem, Cursor, EarlierPage, FailureCode, ItemId, MessageId, PublicUpdate, Row, SearchInput, SearchPage,
+  SessionState, ToolOutput, TurnId,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { SessionOutboundMessage } from '@getpaseo/protocol/messages'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { pendingOf, toolDetail } from './interactions.ts'
-import { Guard, leases, type Offer, offerFrom, outlet, scoped } from './leases.ts'
-import { requireOwnAgent } from './sessions.ts'
+import { Guard, leases, type Offer, offerFrom, outlet, scoped, valueOf, withLease } from './leases.ts'
+import { foreignAgent, requireOwnAgent, stoppedTurns } from './sessions.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 type Item = TimelineEntry['item']
@@ -102,15 +103,16 @@ function toolOutput(detail: ToolDetail): ToolOutput | undefined {
   }
 }
 
-/** @param error What the daemon keeps of a failed call.
+/** @param error What the daemon keeps of a failed call: a text, an error, or the tool's own result.
  * @returns Its text.
  */
 function errorText(error: unknown): string {
   if (typeof error === 'string') {
     return error
   }
-  const message = typeof error === 'object' && error !== null && 'message' in error ? error.message : undefined
-  return typeof message === 'string' ? message : JSON.stringify(error)
+  const fields: { readonly message?: unknown; readonly content?: unknown } = typeof error === 'object' && error !== null ? error : {}
+  const text = fields.message ?? fields.content
+  return typeof text === 'string' ? text : JSON.stringify(error)
 }
 
 /** @param task Daemon to-do item.
@@ -174,6 +176,9 @@ interface HeldRow {
   item: Item
 }
 
+/** Puts the end of a turn between the turn's last row and the next event, which has a whole number. */
+const turnEndOffset = 0.5
+
 /** @param existing Earlier state of a tool call.
  * @param incoming Later state of it.
  * @returns The merged call, as the daemon merges it (timeline-projection mergeToolCallItems).
@@ -206,13 +211,17 @@ function continuesReply(previous: HeldRow, item: Item, turnId: string | undefine
 export class TimelineRows {
   private rows: HeldRow[]
   private readonly calls = new Map<string, HeldRow>()
+  private readonly stopped: Set<string>
 
   /** @param epoch Timeline the rows belong to.
    * @param entries Merged rows of the newest page.
    * @param endSeq Last source event the page covers.
    * @param runningTurn The turn whose text rows may still grow.
+   * @param stopped Turns the user stopped.
    */
-  constructor(readonly epoch: string, entries: readonly TimelineEntry[], public endSeq: number, runningTurn?: string) {
+  constructor(readonly epoch: string, entries: readonly TimelineEntry[], public endSeq: number, runningTurn?: string,
+    stopped: readonly string[] = []) {
+    this.stopped = new Set(stopped)
     this.rows = entries.map(({ seqStart, seqEnd, turnId, timestamp, item }) => {
       const recordedAt = Date.parse(timestamp)
       // The daemon keeps the time of the last event it merged into a row.
@@ -234,6 +243,28 @@ export class TimelineRows {
   /** @returns Rows in display order. */
   held(): readonly HeldRow[] {
     return this.rows
+  }
+
+  /** @param turnId Turn that was stopped, or undefined when the daemon does not name it: then it is the newest one.
+   * @returns The turn's end, when any of the turn is held.
+   */
+  stop(turnId: string | undefined): Row | undefined {
+    const id = turnId ?? this.rows.at(-1)?.turnId
+    if (id !== undefined) {
+      this.stopped.add(id)
+    }
+    return this.stops().find(row => row.turn === id)
+  }
+
+  /** @returns The end of every stopped turn held, right after the turn's last row. */
+  stops(): Row[] {
+    return [...this.stopped].flatMap((turnId) => {
+      const last = this.rows.findLast(row => row.turnId === turnId)
+      return last ? [{
+        id: brandString<ItemId>(`${this.epoch}:${turnId}:end`), turn: brandString<TurnId>(turnId), order: last.anchor + turnEndOffset,
+        item: { kind: 'turn-end' as const, reason: 'cancelled' as const },
+      }] : []
+    })
   }
 
   /** @param seq The next source event.
@@ -328,6 +359,26 @@ function publicRow(epoch: string, row: HeldRow): Row | undefined {
   }
 }
 
+/** @param rows Held rows.
+ * @returns Those that are shown.
+ */
+function publicRows(rows: TimelineRows): Row[] {
+  const shown = rows.held().map(row => publicRow(rows.epoch, row)).filter(row => row !== undefined)
+  return [...shown, ...rows.stops()].sort((a, b) => a.order - b.order)
+}
+
+/** @param id A row id made by `publicRow`.
+ * @returns The timeline and event it stands for.
+ */
+function positionOf(id: ItemId): { epoch: string; anchor: number } {
+  const separator = id.lastIndexOf(':')
+  const digits = id.slice(separator + 1)
+  if (separator <= 0 || !/^\d+$/u.test(digits)) {
+    throw new ProviderFailure('invalid', 'The row is not one of this conversation')
+  }
+  return { epoch: id.slice(0, separator), anchor: Number(digits) }
+}
+
 /** @param message Any daemon message.
  * @param agentId Followed agent.
  * @returns Whether it changes that agent's timeline.
@@ -371,6 +422,48 @@ export class ClaudeTimeline {
     return outlet(this.frames(native, signal))
   }
 
+  /** @param native Read agent.
+   * @param before Oldest row the reader holds.
+   * @param signal Caller cancellation.
+   * @returns The whole turns right before it.
+   */
+  async earlier(native: NativeRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
+    const { epoch, anchor } = positionOf(before)
+    const page = await this.read(native, signal, client => client.fetchAgentTimeline(native.id, {
+      direction: 'before', cursor: { epoch, seq: anchor }, limit: this.limits.windowRows, wholeTurns: true,
+    }))
+    if (page.epoch !== epoch || page.staleCursor) {
+      throw new ProviderFailure('stale', 'The conversation was replaced since the row was read')
+    }
+    const rows = new TimelineRows(page.epoch, page.entries, anchor - 1, undefined, stoppedTurns(page.agent))
+    return { rows: publicRows(rows), hasEarlier: page.hasOlder }
+  }
+
+  /** @param native Read agent.
+   * @param input Text to find, and where the search before stopped.
+   * @param signal Caller cancellation.
+   * @returns Messages of the whole history that contain it.
+   */
+  async search(native: NativeRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage> {
+    const { query, from } = input
+    const page = await this.read(native, signal, client => client.searchAgentTimeline({
+      agentId: native.id, query, ...(from === undefined ? {} : { cursor: from }),
+    }))
+    return {
+      matches: page.locations.map(({ seq, role }) => ({ order: seq, role: role === 'user' ? 'user' : 'agent' })),
+      ...(page.nextCursor === null ? {} : { next: page.nextCursor }),
+    }
+  }
+
+  /** One read of the history. What it answers stays true whatever happens to the connection afterwards. */
+  private async read<T>(native: NativeRef, signal: AbortSignal, call: (client: Client) => Promise<T>): Promise<T> {
+    const foreign = foreignAgent(native, this.instance)
+    if (foreign) {
+      throw foreign
+    }
+    return withLease(this.runtime, signal, async guard => (await guard.run(call)).take(), ({ outcome }) => valueOf(outcome))
+  }
+
   private async *frames(native: NativeRef, signal: AbortSignal): AsyncGenerator<Offer<ConversationFrame>> {
     requireOwnAgent(native, this.instance)
     for await (const lease of leases(this.runtime, signal)) {
@@ -408,14 +501,14 @@ export class ClaudeTimeline {
           throw new ProviderFailure('not-found', 'The daemon has no such agent')
         }
         const { agent } = page
-        const rows = new TimelineRows(page.epoch, page.entries, page.endCursor?.seq ?? -1, agent.activeTurn?.turnId)
+        const rows = new TimelineRows(page.epoch, page.entries, page.endCursor?.seq ?? -1, agent.activeTurn?.turnId, stoppedTurns(agent))
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
         yield offerFrom<ConversationFrame>(guard, () => ({
           cursor: cursorOf(lease.generation, rows),
           kind: 'baseline',
           page: {
             state: { turn: activeTurn(agent) },
-            rows: rows.held().map(row => publicRow(rows.epoch, row)).filter(row => row !== undefined),
+            rows: publicRows(rows),
             pending: [...pending.values()].map(pendingOf),
             hasEarlier: page.hasOlder,
           },
@@ -455,8 +548,11 @@ export class ClaudeTimeline {
         if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
           return
         }
-        for (const row of rows.retire(retireFromSeq, seq)) {
-          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'retire', id: brandString<ItemId>(`${rows.epoch}:${String(row.anchor)}`) }))
+        const ends = rows.stops()
+        const retired = rows.retire(retireFromSeq, seq).map(row => brandString<ItemId>(`${rows.epoch}:${String(row.anchor)}`))
+        const remaining = new Set(rows.stops().map(row => row.id))
+        for (const id of [...retired, ...ends.map(row => row.id).filter(end => !remaining.has(end))]) {
+          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'retire', id }))
         }
         continue
       }
@@ -490,6 +586,10 @@ export class ClaudeTimeline {
         yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'state', state: { turn } }))
       }
       if (turnEnds.has(event.type)) {
+        const stop = event.type === 'turn_canceled' ? rows.stop(event.turnId) : undefined
+        if (stop) {
+          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: stop }))
+        }
         // A turn that ended no longer waits for anything it asked.
         if (pending.size > 0) {
           pending.clear()

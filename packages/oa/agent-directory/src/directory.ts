@@ -188,7 +188,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const view = this.catalogs.get(key) ?? new AgentView(query, this.timeoutMs, this.report)
     this.catalogs.set(key, view)
     const release = view.feed.retain(this.registrations.values(), signal)
-    const read = () => this.roster.entries(query, view.entries)
+    const read = () => this.roster.entries(query, view.entries, this.embeddedAgents())
     const close = (): void => {
       release()
       if (!view.feed.active && this.catalogs.get(key) === view) this.catalogs.delete(key)
@@ -196,6 +196,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     }
     signal.addEventListener('abort', close, { once: true })
     return { view, read, close }
+  }
+
+  private embeddedAgents(): ReadonlySet<AgentId> {
+    const providers = [...this.registrations.values()].map(({ provider }) => provider)
+    return new Set(providers.filter(({ presentation }) => presentation === 'embedded').flatMap(({ agentIds }) => agentIds))
   }
 
   async listAgents(query: CatalogQuery, signal: AbortSignal, target?: AgentId): Promise<readonly AgentEntry[]> {

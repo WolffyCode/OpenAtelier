@@ -53,7 +53,7 @@ export interface SessionResources {
 }
 
 /** What a provider knows of an agent. Its name, icon and place come from the Host's configuration. */
-export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order'>
+export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order' | 'embedded'>
 
 /** Agent reports keyed by logical agent id. */
 export type ReportFrame = OA.Change<AgentReport, OA.AgentId>
@@ -86,13 +86,11 @@ export interface SessionChannel {
   rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>
   shell?(native: NativeRef, input: OA.ShellInput, signal: AbortSignal): Promise<void>
   addDirectory?(native: NativeRef, path: string, signal: AbortSignal): Promise<void>
-  aside?(native: NativeRef, question: string, signal: AbortSignal): AsyncIterable<string>
+  earlier?(native: NativeRef, before: OA.ItemId, signal: AbortSignal): Promise<OA.EarlierPage>
+  search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>
   followTask?(native: NativeRef, task: OA.TaskId, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>
   stopTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>
-  moveToBackground?(native: NativeRef, toolCallId: string, signal: AbortSignal): Promise<void>
-  loginMcp?(native: NativeRef, server: string, signal: AbortSignal): Promise<{ readonly url: string }>
-  reconnectMcp?(native: NativeRef, server: string, signal: AbortSignal): Promise<void>
-  toggleMcp?(native: NativeRef, server: string, enabled: boolean, signal: AbortSignal): Promise<void>
+  archiveTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>
 }
 
 /** Directory actions forwarded after resolving Session ownership. */
@@ -122,10 +120,6 @@ export interface AgentProvider {
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
   limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>
-  hooks?(query: OA.RulesQuery, signal: AbortSignal): Promise<readonly OA.HookEntry[]>
-  rules?(query: OA.RulesQuery, signal: AbortSignal): Promise<readonly OA.PermissionRule[]>
-  addRule?(query: OA.RulesQuery, rule: OA.PermissionRule, signal: AbortSignal): Promise<readonly OA.PermissionRule[]>
-  removeRule?(query: OA.RulesQuery, rule: OA.PermissionRule, signal: AbortSignal): Promise<readonly OA.PermissionRule[]>
   importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>
   /** Take over a Session made elsewhere, claiming the proposed id. */
   import?(input: OA.ImportInput, proposedId: OaSessionId, signal: AbortSignal): Promise<NativeSession>
