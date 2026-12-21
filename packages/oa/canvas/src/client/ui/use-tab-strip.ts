@@ -8,7 +8,8 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { cubicBezier } from '../../layout/camera-flight.ts'
 import { DRAG_MS, isMotionReduced, slideTabs, tabElementIn, tabPlacesIn } from './drag-motion.ts'
 import {
-  FADE_WIDTH, revealedScrollLeft, REVEAL_ROOM, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout, unseenTabCount,
+  FADE_WIDTH, revealedScrollLeft, REVEAL_ROOM, SELECTED_TAB_LEAST_WIDTH, stripFades, stripLayout,
+  TAB_GAP, TIGHT_ICON_WIDTH, unseenTabCount,
   type Span, type StripFades,
 } from './tab-strip.ts'
 
@@ -70,10 +71,12 @@ function roomTakenBy(tabsMore: HTMLElement | null): number {
  * @param tabCount - how many tabs the card has.
  * @param shown - the tab that will be selected on release, or the current selection.
  * @param previous - previous icon mode.
+ * @param windowBar - a window uses a menu instead of horizontal scrolling.
  * @returns how the strip fits.
  */
 function measure(
-  strip: HTMLElement, grow: HTMLElement, tabsMore: HTMLElement | null, tabCount: number, shown: string, previous: boolean,
+  strip: HTMLElement, grow: HTMLElement, tabsMore: HTMLElement | null, tabCount: number, shown: string,
+  previous: boolean, windowBar: boolean,
 ): TabStripFit {
   const growLeast = Number.parseFloat(getComputedStyle(grow).minWidth) || 0
   const header = strip.parentElement
@@ -97,6 +100,10 @@ function measure(
   if (!overflow) return { ...ALL_IN_SIGHT, compact }
   if (room < selectedWidth) {
     return { compact, fades: ALL_IN_SIGHT.fades, unseen: tabCount, isCrowdedOut: true }
+  }
+  if (windowBar) {
+    const extraTabs = Math.floor((room - selectedWidth) / (TIGHT_ICON_WIDTH + TAB_GAP))
+    return { ...ALL_IN_SIGHT, compact, unseen: Math.max(0, tabCount - 1 - extraTabs) }
   }
   const selected = strip.querySelector<HTMLElement>(`[data-tab="${shown}"]`)
     ?? strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
@@ -152,6 +159,8 @@ export interface TabStripState {
   /** A drop that will only merge into existing tabs, with no insertion line. */
   readonly preview: string | undefined
   readonly moving: boolean
+  readonly windowBar: boolean
+  readonly tabCount: number
 }
 
 /**
@@ -163,13 +172,13 @@ export interface TabStripState {
  */
 export function useTabStrip(parts: TabStripParts, state: TabStripState): TabStripFit {
   const { strip, grow, tabsMore } = parts
-  const { tabKey, selected, picked, preview, moving } = state
+  const { tabKey, selected, picked, preview, moving, tabCount, windowBar } = state
   const shown = preview ?? selected
   const [fit, setFit] = useState<TabStripFit>(ALL_IN_SIGHT)
   useLayoutEffect(() => {
     const stripElement = strip.current
-    if (stripElement !== null && !moving && preview === undefined) revealSelected(stripElement, selected)
-  }, [strip, tabKey, selected, picked, fit.compact, fit.isCrowdedOut, fit.fillLast])
+    if (stripElement !== null && !windowBar && !moving && preview === undefined) revealSelected(stripElement, selected)
+  }, [strip, tabKey, selected, picked, windowBar, fit.compact, fit.isCrowdedOut, fit.fillLast])
   useLayoutEffect(() => {
     const stripElement = strip.current
     const growElement = grow.current
@@ -177,15 +186,14 @@ export function useTabStrip(parts: TabStripParts, state: TabStripState): TabStri
       setFit(ALL_IN_SIGHT)
       return undefined
     }
-    const tabCount = stripElement.querySelectorAll('[role="tab"]').length
     if (moving) return undefined
     let stripWidth = stripElement.clientWidth
     const update = (): void => {
       if (stripElement.clientWidth !== stripWidth) {
         stripWidth = stripElement.clientWidth
-        if (preview === undefined) revealSelected(stripElement, selected)
+        if (!windowBar && preview === undefined) revealSelected(stripElement, selected)
       }
-      const next = measure(stripElement, growElement, tabsMore.current, tabCount, shown, fit.compact)
+      const next = measure(stripElement, growElement, tabsMore.current, tabCount, shown, fit.compact, windowBar)
       setFit(previous => isSameFit(previous, next) ? previous : next)
     }
     update()
@@ -198,7 +206,7 @@ export function useTabStrip(parts: TabStripParts, state: TabStripState): TabStri
       observer.disconnect()
       stripElement.removeEventListener('scroll', update)
     }
-  }, [strip, grow, tabsMore, tabKey, selected, shown, preview, moving, fit.compact, fit.isCrowdedOut])
+  }, [strip, grow, tabsMore, tabKey, selected, shown, preview, moving, tabCount, windowBar, fit.compact, fit.isCrowdedOut])
   return fit
 }
 

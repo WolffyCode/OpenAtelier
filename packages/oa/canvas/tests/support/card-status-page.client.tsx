@@ -172,9 +172,9 @@ async function start(): Promise<void> {
   }, recordingShell().services)
   window.oaStatusFixture = {
     cards: Object.fromEntries(cards),
-    arrangeHeader: async (width: number, several: boolean, linked: boolean) => {
-      const card = model.drawn.getSnapshot().find(item => item.record.id === cards.get('running'))
-      if (!card?.selected) throw new Error('No running card')
+    arrangeHeader: async (width: number, several: boolean, linked: boolean, noteName = 'running') => {
+      const card = model.drawn.getSnapshot().find(item => item.record.id === cards.get(noteName))
+      if (!card?.selected) throw new Error('No selected note for the header')
       await model.moveCard(card.record.id, { x: 40, y: 1200, w: width })
       await model.moveCard(multi.cardId, { x: 40, y: 1700 })
       if (several) {

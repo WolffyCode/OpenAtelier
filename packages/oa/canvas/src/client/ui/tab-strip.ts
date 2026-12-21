@@ -23,7 +23,7 @@ export const ICON_TAB_WIDTH = 30
 export const TAB_GAP = 2
 const EXPAND_MARGIN = 1
 /** Icons shrink to one action cell before overflow takes a separate menu cell. */
-const TIGHT_ICON_WIDTH = 26
+export const TIGHT_ICON_WIDTH = 26
 
 /**
  * Measure against the empty row, independent of the previous scroll mask and count.

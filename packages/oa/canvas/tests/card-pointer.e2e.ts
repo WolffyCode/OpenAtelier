@@ -548,7 +548,7 @@ describe('a card header is as tall as the frozen spec, at its zoom (令牌.css -
     await expect.poll(async () => (await cardOf(id))?.pinned).toBeUndefined()
   }
 
-  it('keeps one header height at 100% with one tab or a strip of them, pinned or not, maximized or not', async () => {
+  it('keeps the card header height until the maximized window bar replaces it', async () => {
     const { a, c } = await ids()
     const heights: number[] = [await headHeight(a), await headHeight(c)]
     await pin(a)
@@ -560,7 +560,7 @@ describe('a card header is as tall as the frozen spec, at its zoom (令牌.css -
     await head(c).hover()
     await page.locator(`[data-oa-card="${c}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${c}"][data-maximized]`).waitFor()
-    heights.push(await headHeight(c))
+    expect(await headHeight(c)).toBe(40)
     expect(heights.every(height => height === HEAD_HEIGHT_PX)).toBe(true)
     expect(new Set(await tabHeights(c)).size).toBe(1)
   })
@@ -596,7 +596,7 @@ describe('a card header is as tall as the frozen spec, at its zoom (令牌.css -
     await head(a).hover()
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
-    expect(await headHeight(a)).toBeCloseTo(HEAD_HEIGHT_PX, PIXEL_DIGITS)
+    expect(await headHeight(a)).toBeCloseTo(40, PIXEL_DIGITS)
     await bringHeadDown(a)
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.restore"]`).click()
     await expect.poll(() => page.locator(`[data-oa-card="${a}"][data-maximized]`).count()).toBe(0)

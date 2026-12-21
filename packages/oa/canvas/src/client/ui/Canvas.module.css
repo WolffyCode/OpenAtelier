@@ -177,8 +177,30 @@
 }
 
 .card[data-maximized] > .head {
+  /* A window always reserves its three actions. The narrow card-controls rules only float ordinary card buttons. */
+  container-name: card-head;
   border-radius: 0;
+  --actions-width: calc(3 * var(--v-head-button) + 2 * var(--v-head-gap));
+  height: var(--v-window-row);
   padding-left: var(--oa-top-row-start, 12px);
+  padding-right: var(--v-window-end);
+}
+
+.card[data-maximized] .headActions {
+  right: var(--v-window-end);
+}
+
+.card[data-maximized] .tabs {
+  overflow: clip;
+}
+
+.card[data-maximized] .tab,
+.card[data-maximized] .titleTab {
+  height: calc(var(--v-window-row) - var(--v-head-inset));
+}
+
+.card[data-maximized] .tab[aria-selected='true'] {
+  flex-shrink: 1;
 }
 
 /* One tab: no head; it comes down over the content from the window's top edge and goes back up (use-head-at-top-edge). */
@@ -194,12 +216,20 @@
 
 .card[data-oa-head-tucked][data-oa-head-out] > .head {
   transform: none;
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 70%);
 }
 
 /* The row kept for the window buttons and for moving the window; full screen has neither. */
 .windowRow {
   flex: none;
   height: 40px;
+  pointer-events: none;
+}
+
+/* The permanent tab bar already reserves these 40 pixels. Only a tucked head needs a row in normal flow. */
+.card:not([data-oa-head-tucked]) > .windowRow {
+  position: absolute;
+  inset: 0 0 auto;
 }
 
 :global(html[data-fullscreen]) .windowRow {
@@ -273,7 +303,7 @@
   cursor: default;
   user-select: none;
   touch-action: none;
-  container: card-head / inline-size;
+  container: card-head card-controls / inline-size;
 }
 
 .title {
@@ -1100,7 +1130,7 @@
 }
 
 /* The 360px card breakpoint excludes the two 6px insets. Leave the band under the resize handle draggable. */
-@container card-head (width < 348px) {
+@container card-controls (width < 348px) {
   .head > .grow {
     margin-right: 0;
     min-width: var(--actions-width);
@@ -1513,9 +1543,9 @@
 .card[data-oa-status='running'],
 .card[data-oa-status='creating'] { --oa-st: var(--oa-status-running); }
 
-.card[data-oa-status-light='glow']::after,
-.card[data-oa-status-light='flow']::after,
-.card[data-oa-status-light='lit']::after {
+.card:where(:not([data-maximized]))[data-oa-status-light='glow']::after,
+.card:where(:not([data-maximized]))[data-oa-status-light='flow']::after,
+.card:where(:not([data-maximized]))[data-oa-status-light='lit']::after {
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--oa-st) 72%, var(--dsw-alias-label-on-color)),
     inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 34%, transparent),
@@ -1523,12 +1553,12 @@
 }
 
 /* :where() so the rule says only when it applies and weighs what .card[data-…] does: a link mark after it wins. */
-.card[data-oa-status-light='flow']:where(:not([data-focused])),
-.card[data-oa-status-light='lit']:where(:not([data-focused])) {
+.card[data-oa-status-light='flow']:where(:not([data-focused], [data-maximized])),
+.card[data-oa-status-light='lit']:where(:not([data-focused], [data-maximized])) {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-st) 42%, #000), var(--oa-card-shadow);
 }
 
-.card[data-oa-status-light='glow']:where(:not([data-focused])) {
+.card[data-oa-status-light='glow']:where(:not([data-focused], [data-maximized])) {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--oa-st) 62%, #000),
     0 0 0 4px color-mix(in srgb, var(--oa-st) 11%, transparent),
@@ -1536,9 +1566,9 @@
     var(--oa-card-shadow);
 }
 
-.card[data-oa-status-light='glow'] .head,
-.card[data-oa-status-light='flow'] .head,
-.card[data-oa-status-light='lit'] .head {
+.card:where(:not([data-maximized]))[data-oa-status-light='glow'] .head,
+.card:where(:not([data-maximized]))[data-oa-status-light='flow'] .head,
+.card:where(:not([data-maximized]))[data-oa-status-light='lit'] .head {
   background: radial-gradient(70% 160% at 14% 0%, color-mix(in srgb, var(--oa-st) 10%, transparent), transparent 70%), var(--v-head-strip);
 }
 

@@ -15,7 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 /** What the page publishes on `window.oaStatusFixture`. */
 interface StatusFixture {
   readonly cards: Readonly<Record<string, string>>
-  readonly arrangeHeader: (width: number, several: boolean, linked: boolean) => Promise<void>
+  readonly arrangeHeader: (width: number, several: boolean, linked: boolean, noteName?: string) => Promise<void>
   readonly shareHeaders: (extraCopies?: number) => Promise<void>
   readonly setActivity: (note: string, activity: unknown) => void
   readonly setAvailability: (note: string, availability: unknown) => void
@@ -498,6 +498,65 @@ it.each(['single', 'multi'])('keeps add clear of fading buttons in the narrow %s
     if (SHOTS) await head.screenshot({ path: join(SHOTS, `fade-${kind}-${ms}.png`) })
   }
   await motions.dispose()
+})
+
+describe.each(['running', 'approval', 'offline'])('maximized %s chip', (note) => {
+  it.each([false, true])('keeps its text, fill and outline with several tabs=%s', async (several) => {
+    await fixture(async (canvas, name, multiple) => {
+      await canvas.arrangeHeader(640, multiple, false, name)
+      if (name === 'offline') canvas.setLink('second', { state: 'reconnecting', since: 0 })
+      else canvas.setActivity(name, { kind: name, since: Date.now() - 72_000 })
+    }, note, several)
+    const card = await cardOf(note)
+    const head = card.locator('[data-oa-card-head]')
+    const active = head.locator(several ? '[role=tab][aria-selected=true]' : '[data-oa-title-tab]')
+    const chip = active.locator('[data-oa-status-chip]')
+    await expect.poll(() => chip.getAttribute('data-oa-status-chip')).toBe(note)
+    const appearance = () => chip.evaluate((el) => {
+      const { color, backgroundColor, boxShadow } = getComputedStyle(el)
+      return { color, backgroundColor, boxShadow }
+    })
+    const titleColor = () => active.locator('[class*="title"]').evaluate(el => getComputedStyle(el).color)
+    const normal = await appearance()
+    const title = await titleColor()
+    expect(normal.backgroundColor).not.toBe('rgba(0, 0, 0, 0)')
+    expect(normal.boxShadow).not.toBe('none')
+    if (note === 'offline' && !several) expect(title).toBe('rgb(159, 162, 168)')
+    const blank = head.locator('[data-oa-head-blank]')
+    await blank.dblclick()
+    await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+    await page.mouse.move(340, 2)
+    await expect.poll(async () => (await head.boundingBox())?.y).toBe(0)
+    expect(await appearance()).toEqual(normal)
+    expect(await titleColor()).toBe(title)
+    expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none')
+    expect(await card.evaluate(el => getComputedStyle(el, '::after').boxShadow)).toBe('none')
+    if (SHOTS) await head.screenshot({ path: join(SHOTS, 'F1-' + note + (several ? '-multi.png' : '-single.png')) })
+    await blank.dblclick()
+    await expect.poll(() => card.getAttribute('data-maximized')).toBeNull()
+    if (note !== 'offline') expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
+    if (note === 'running') await expect.poll(() => card.locator('[data-oa-status-flow]').count()).toBe(1)
+  })
+})
+
+it('keeps the running mark but drops the card light in the window bar until restore', async () => {
+  await fixture((canvas) => {
+    canvas.pan(0, 1160)
+    canvas.setActivity('tabC', { kind: 'running', since: Date.now() })
+  })
+  const card = await cardOf('multi')
+  const flow = card.locator('[data-oa-status-flow]')
+  await card.getByRole('tab').first().click()
+  await expect.poll(() => flow.count()).toBe(1)
+  const head = card.locator('[data-oa-card-head]')
+  await head.locator('[data-oa-head-blank]').dblclick()
+  await expect.poll(() => card.getAttribute('data-maximized')).toBe('')
+  expect(await flow.count()).toBe(0)
+  expect(await card.evaluate(el => getComputedStyle(el, '::after').boxShadow)).toBe('none')
+  expect(await head.evaluate(el => getComputedStyle(el).backgroundImage)).toBe('none')
+  expect(await head.locator('[data-oa-tab-mark=running]').isVisible()).toBe(true)
+  await head.locator('[data-oa-head-blank]').dblclick()
+  await expect.poll(() => flow.count()).toBe(1)
 })
 
 it('reserves the measured width of a two-digit sync count beside the running title', async () => {
