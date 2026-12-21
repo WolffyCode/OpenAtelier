@@ -58,13 +58,22 @@ export function withoutKeys(text: string): string {
   return shown.replace(/(\/\/)[^\s/@]+@/gu, `$1${masked}@`)
 }
 
+const secretVariable = /key|token|secret|pass|pwd|credential|signature|auth|cookie/iu
+/** One long word of letters and digits, as keys are and addresses and paths are not. */
+const opaqueValue = /^(?=.*[a-z])(?=.*\d)[\w+=-]{20,}$/iu
+
 /** Lists environment variables a directory sets.
  * @param variables Environment variables by name.
  * @param prefix What the setting is called that holds them.
- * @returns Each as a setting that widens what an agent does. Any value may be a key, so none is shown.
+ * @returns Each as a setting that widens what an agent does. An address stays readable, since it says where requests go;
+ * a value that may be a key does not.
  */
 export function variablesOf(variables: unknown, prefix: string): DirectoryTrust['widens'][number][] {
-  return Object.keys(fieldsOf(variables)).map(name => ({ name: `${prefix}.${name}`, value: masked }))
+  return Object.entries(fieldsOf(variables)).map(([name, content]) => {
+    const text = typeof content === 'string' ? content : JSON.stringify(content)
+    const isSecret = secretVariable.test(name) || opaqueValue.test(text)
+    return { name: `${prefix}.${name}`, value: isSecret ? masked : withoutKeys(text) }
+  })
 }
 
 /** Reads a settings file that may be absent.

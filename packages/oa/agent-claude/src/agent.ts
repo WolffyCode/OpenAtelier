@@ -30,6 +30,7 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     // Its shell tool takes no directory. One the model adds is shown by the daemon, and ignored by Claude Code.
     namesCommandDirectory: false,
     commandDirectoryIn: () => undefined,
+    opensMentionsInLastTextOnly: true,
     callIn,
     // A command that would leave the sandbox can only be refused (`unshownIn`).
     leavesSandbox: () => false,

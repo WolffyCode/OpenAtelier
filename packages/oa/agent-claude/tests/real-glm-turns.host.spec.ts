@@ -4,17 +4,20 @@
  * local only, like `real-glm.host.spec.ts`.
  */
 import assert from 'node:assert/strict'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { test, type TestContext } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { MessageId, Pending } from '@openatelier/agent-contracts/public'
+import type { MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
 import { relayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
 } from './support/real-run.ts'
 
 const caseMs = 10 * 60_000
+/** A red square of 64 pixels. */
+const redSquare = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAT0lEQVR42u3PQQkAAAgEsItw/dMZxQi+hcEKLNO+FgEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQGBywLQTQDx3uY1cQAAAABJRU5ErkJggg=='
 const countSlowly = 'Count from 1 to 300, one number per line, with no other text.'
 
 /** One Session in a trusted directory, and what the cases below do with it. */
@@ -40,6 +43,9 @@ async function open(context: TestContext) {
   const send = async (text: string, whenBusy?: 'queue' | 'steer' | 'interrupt') => (
     await host.send(ref, { ...prompt(text), ...(whenBusy ? { whenBusy } : {}) }, signal)
   ).messageId
+  const sendAll = async (blocks: readonly PromptBlock[], whenBusy?: 'queue' | 'steer') => (
+    await host.send(ref, { operationId: operation('send'), prompt: blocks, ...(whenBusy ? { whenBusy } : {}) }, signal)
+  ).messageId
   const settled = async (before: number) => {
     await until(async () => conversation.users() > before && conversation.turn().length > 0 && (await status()) === 'idle', replyMs, 'the end of the turn')
   }
@@ -64,7 +70,9 @@ async function open(context: TestContext) {
     return { host: current.host, conversation: again }
   }
   const optionOf = (configId: string) => session().config?.find(({ id }) => id === configId)?.currentValue
-  return { run, host, ref, signal, conversation, status, session, send, settled, asked, optionOf, configure, withdraw, promote, restart }
+  return {
+    run, host, ref, signal, conversation, status, session, send, sendAll, settled, asked, optionOf, configure, withdraw, promote, restart,
+  }
 }
 
 /** @param body One case.
@@ -225,4 +233,47 @@ test.skipIf(!isEnabled)('a message that joins a turn waiting for an approval, an
   const isWaiting = reopened.state.session.queue?.some(({ messageId }) => messageId === kept) === true
   assert.ok(isWaiting || reopened.text('agent_message_chunk').includes('KEPT'), 'the message was neither kept nor answered')
   await reopened.close()
+}))
+
+test.skipIf(!isEnabled)('images, files and excerpts reach the agent and stay in the history', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, session, send, sendAll, settled, withdraw } = setup
+  writeFileSync(join(run.paths.work, 'my notes.txt'), 'The harbour master is called Quillfeather.\n')
+  const image = { type: 'image', mimeType: 'image/png', data: redSquare } as const
+  const file = { type: 'resource_link', uri: pathToFileURL(join(run.paths.work, 'my notes.txt')).href, name: 'my notes.txt' } as const
+  const excerpt = { type: 'resource', resource: { uri: 'file:///work/ship.ts#L3-L4', text: "const ship = 'Marigold'" } } as const
+  const text = 'Use no tools. In one line: the colour of the image, the name of the harbour master, the name of the ship.'
+  let before = conversation.users()
+  await sendAll([{ type: 'text', text }, image, file, excerpt])
+  await settled(before)
+  const sent = () => conversation.ordered().flatMap(({ item }) => (
+    item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk' ? [item.update] : []
+  ))
+  const first = sent().at(-1)!
+  run.record('attachments', { first, reply: conversation.reply(), kinds: conversation.kinds() })
+  assert.deepEqual(first.content, { type: 'text', text })
+  assert.deepEqual(first.attachments?.slice(1), [file, excerpt])
+  const [kept] = first.attachments ?? []
+  assert.ok(kept?.type === 'resource_link' && kept.mimeType === 'image/png')
+  assert.equal((await host.image(ref, kept.uri, signal)).data, image.data)
+  for (const word of [/red/iu, /quillfeather/iu, /marigold/iu]) assert.match(conversation.reply(), word)
+  // An image alone waits in the queue, is taken back and sent again by its link, and one joins the turn.
+  await send(countSlowly)
+  await until(() => conversation.reply().includes('\n5'), replyMs, 'the count')
+  const taken = await sendAll([image], 'queue')
+  await until(() => session().queue?.length === 1, replyMs, 'the image in the queue')
+  const link = session().queue?.[0]?.prompt[0]
+  run.record('queued-image', session().queue)
+  assert.ok(link?.type === 'resource_link')
+  await withdraw(taken)
+  before = conversation.users()
+  await sendAll([{ type: 'text', text: 'Stop counting. Which colour is this image? Reply with one word and use no tools.' }, link], 'steer')
+  await settled(before)
+  run.record('steered-image', { last: sent().at(-1), reply: conversation.reply() })
+  assert.equal(sent().at(-1)?.attachments?.length, 1)
+  assert.match(conversation.reply(), /red/iu)
+  before = conversation.users()
+  await sendAll([image])
+  await settled(before)
+  run.record('image-alone', { last: sent().at(-1), reply: conversation.reply() })
+  assert.equal(sent().at(-1)?.attachments?.length, 1)
 }))

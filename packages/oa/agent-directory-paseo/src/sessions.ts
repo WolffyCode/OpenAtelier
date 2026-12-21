@@ -4,7 +4,7 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
   InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
-import type { Capability, CreateInput, MessageId, PromptBlock, Reconciled, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { Capability, CreateInput, MessageId, Reconciled, SendInput, SendReceipt, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { PaseoAccount } from './account.ts'
@@ -12,6 +12,7 @@ import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import type { AgentSnapshot, AgentsQuery, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
+import { outgoing } from './message.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
@@ -127,18 +128,6 @@ export function nativeSession(
     recovery,
     actions: [...reads, ...isWritable ? writes : [], ...isWritable && isBusy(agent) ? midTurn : [], ...managing],
   }
-}
-
-/** @param prompt Blocks of one message.
- * @returns Their text. The catalog offers no other kind of block.
- */
-function promptText(prompt: readonly PromptBlock[]): string {
-  return prompt.map((block) => {
-    if (block.type !== 'text') {
-      throw new ProviderFailure('unsupported', 'The agent takes only text here')
-    }
-    return block.text
-  }).join('\n\n')
 }
 
 /** @param client Connected daemon.
@@ -323,10 +312,13 @@ export class PaseoSessions {
       if (isRefused && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
         throw new ProviderFailure('busy', 'The agent is working on another turn')
       }
-      const text = promptText(input.prompt)
+      const { text, images, attachments } = outgoing(input.prompt, this.agent)
       const write = (client: Client) => {
         progress.attempt = 'unsettled'
-        return client.sendAgentMessage(native.id, text, { messageId, activeTurnBehavior: input.whenBusy ?? 'interrupt' })
+        return client.sendAgentMessage(native.id, text, {
+          messageId, activeTurnBehavior: input.whenBusy ?? 'interrupt', ...(images.length === 0 ? {} : { images }),
+          ...(attachments.length === 0 ? {} : { attachments }),
+        })
       }
       const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
       // Once handed over, its outcome is recorded whatever happened meanwhile.

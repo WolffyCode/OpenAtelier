@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
-  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust, EarlierPage,
+  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryQuery, DirectoryTrust, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
   OptionsQuery, Reconciled, RequestId, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
   SessionEntry, SessionIndex, SessionRef, TaskId, TrustQuery, WhenBusy,
@@ -192,12 +192,17 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
-    return this.host.act(ref, 'earlier', signal, (channel, native, scope) => channel.earlier?.(native, before, scope))
+    return this.host.earlier(ref, before, signal)
   }
 
   @Remote
   async search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage> {
     return this.host.act(ref, 'search', signal, (channel, native, scope) => channel.search?.(native, input, scope))
+  }
+
+  @Remote
+  async image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock> {
+    return this.host.image(ref, uri, signal)
   }
 
   /** @param ref Session the task belongs to.

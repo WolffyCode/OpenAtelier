@@ -20,7 +20,7 @@ type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation'
 export const scripted: PaseoAgent = {
   id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', planningModeId: 'plan', suppliers: [],
   switchCategories: { quick: 'speed' }, commands: [], hiddenCommands: [],
-  namesCommandDirectory: true,
+  namesCommandDirectory: true, opensMentionsInLastTextOnly: false,
   commandDirectoryIn: ({ detail }) => (detail?.type === 'shell' ? detail.cwd : undefined),
   leavesSandbox: () => false,
   callIn: ({ metadata }) => (typeof metadata?.toolUseId === 'string' ? metadata.toolUseId : undefined),

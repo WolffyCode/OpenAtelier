@@ -62,6 +62,8 @@ export interface PaseoAgent {
    * request says is `commandDirectoryIn`.
    */
   readonly namesCommandDirectory: boolean
+  /** Whether the agent opens the files named after an `@` only in the last block of a message, and only if that is text. */
+  readonly opensMentionsInLastTextOnly: boolean
   /** @returns The call a request is about, as the history names it, or undefined when the daemon does not say. */
   callIn(request: PermissionRequest): string | undefined
   /** @returns Where the command of a request will run, only as the agent itself says it. */

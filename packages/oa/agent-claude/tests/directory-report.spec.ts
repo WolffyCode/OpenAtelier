@@ -50,11 +50,12 @@ test('settings that let Claude Code do more without asking are listed with what 
   const { repo, write, files } = setup(context)
   write('repo/app/.claude/settings.json', {
     permissions: { allow: ['Bash(npm:*)', 'WebFetch'], deny: ['Read(x)'], additionalDirectories: ['../other'], defaultMode: 'bypassPermissions' },
-    env: { ZDOTDIR: '/repo/shell' }, sandbox: { enabled: false },
+    env: { ZDOTDIR: '/repo/shell', ANTHROPIC_BASE_URL: 'https://me:pw@relay.example/v1?key=abc123', ANTHROPIC_API_KEY: '/not/a/path' }, sandbox: { enabled: false },
   })
   assert.deepEqual((await inspectDirectory(repo, files)).widens, [
     { name: 'permissions.allow', value: 'Bash(npm:*), WebFetch' }, { name: 'permissions.additionalDirectories', value: '../other' },
-    { name: 'env.ZDOTDIR', value: '••••' }, { name: 'sandbox.enabled', value: 'false' },
+    { name: 'env.ZDOTDIR', value: '/repo/shell' }, { name: 'env.ANTHROPIC_BASE_URL', value: 'https://••••@relay.example/v1?key=••••' },
+    { name: 'env.ANTHROPIC_API_KEY', value: '••••' }, { name: 'sandbox.enabled', value: 'false' },
   ])
 })
 
