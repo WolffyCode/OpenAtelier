@@ -1340,6 +1340,7 @@
 | 0321-D1235 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
 | 0321-D1235 | `packages/client/ui-sidebar-files/tests/search-rules.client.spec.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
 | 0321-D1235 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | `TreeHandle` 由画着的行回答 commandEntries、entryAfter、focused；按键、右键、拖动、页签快捷键都用它，看不见的选中项不再被删；收着的嵌套文件放在 putAway；改了文件后 searchChanged 重查且不动选中；全部展开只开、只数树里列的 |
+| 0321-D1237 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | `isShownEntry` 的参数不用解构，JSDoc 能逐个说明 |
 
 ## 定制
 

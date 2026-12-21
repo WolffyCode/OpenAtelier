@@ -76,8 +76,8 @@ export interface ShownEntries {
  * @param path - its key.
  * @returns `false` for one that is left out, or hidden while hidden entries are not drawn.
  */
-export function isShownEntry({ showHidden, isLeftOut }: ShownEntries, name: string, path: string): boolean {
-  return isLeftOut?.(name, path) !== true && (showHidden || !isHiddenEntry({ name }))
+export function isShownEntry(shown: ShownEntries, name: string, path: string): boolean {
+  return shown.isLeftOut?.(name, path) !== true && (shown.showHidden || !isHiddenEntry({ name }))
 }
 
 /** One listing's entries as the tree draws them, for one choice of what is shown. */
