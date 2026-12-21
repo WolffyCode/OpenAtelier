@@ -1548,6 +1548,9 @@
 | 0311-D113 | `packages/client/ui-chat/src/client/apply.ts` | 别处保管的会话都先问，自己的照旧 |
 | 0311-D113 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 把要求交给正文 |
 | 0311-D113 | `packages/client/ui-chat/src/client/locale.ts` | 按钮上的话，八种语言 |
+| 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/source/excerpt.ts` | 新文件：只画看得见的行的代码视图，把选中的行告诉外面 |
+| 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/source/editor.ts` | 选区一变就告诉外面 |
+| 0311-D114 | `packages/client/ui-sidebar-documentpreview/src/client/index.ts` | 导出选区的类型 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
