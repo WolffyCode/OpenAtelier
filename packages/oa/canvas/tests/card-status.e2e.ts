@@ -293,7 +293,15 @@ describe('a card\'s state from far away', () => {
     if (face === null) throw new Error('no face')
     const mark = face.querySelector('[data-oa-tab-mark]')
     const drawn = mark?.firstElementChild
-    const [box, at] = [face.getBoundingClientRect(), drawn?.getBoundingClientRect()]
+    const box = face.getBoundingClientRect()
+    // Its laid out size around its middle: a turning ring's own box grows and shrinks as it turns.
+    const placeOf = (element: HTMLElement) => {
+      const turned = element.getBoundingClientRect()
+      const [x, y] = [turned.left + turned.width / 2, turned.top + turned.height / 2]
+      const [width, height] = [element.offsetWidth, element.offsetHeight]
+      return { width, height, left: x - width / 2, right: x + width / 2, top: y - height / 2, bottom: y + height / 2 }
+    }
+    const at = drawn instanceof HTMLElement ? placeOf(drawn) : undefined
     return {
       kind: mark?.getAttribute('data-oa-tab-mark') ?? undefined,
       dot: drawn == null ? undefined : getComputedStyle(drawn).backgroundColor,
@@ -349,8 +357,10 @@ describe('a card\'s state from far away', () => {
 
 describe('the line of light on a card\'s edge (主人 12-21)', () => {
   /** How far round the line is, read from its turn, and whether it is playing. */
-  const lineState = async (note: string) => (await cardOf(note)).locator('[data-oa-status-flow]').evaluate((element) => {
+  const lineState = async (note: string) => (await cardOf(note)).locator('[data-oa-status-flow]').evaluate(async (element) => {
     const [light] = element.getAnimations({ subtree: true })
+    // A pause or a play asked for takes effect in the next frame.
+    await light?.ready
     return { transform: getComputedStyle(element, '::before').transform, playState: light?.playState ?? 'none' }
   })
   /** The line's turn twice, some frames apart. */
