@@ -46,7 +46,7 @@ const NOTES = [
 const TITLES: Readonly<Record<string, string>> = {
   focusRun: '修登录被踢出', running: '补会话过期的测试', approval: '迁移会话表', replied: '整理发版说明', error: '画布卡顿排查',
   viewing: '查限流顺序', creating: '新会话', failed: '新会话', archived: '换宫格图标', plugin: 'Git 面板', offline: '部署脚本',
-  missing: '整理周报', tabA: 'session.ts', tabB: 'pnpm test', tabC: 'CHANGELOG.md',
+  missing: '整理周报', tabA: 'session.ts', tabB: 'middleware.ts', tabC: '终端',
 }
 
 function selectorHook<T>(source: HostObservable<T>) {

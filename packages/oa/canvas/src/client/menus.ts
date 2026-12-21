@@ -10,7 +10,7 @@ import type { HostObservable, Translate } from '@deepseek-ai/dsh-client-ui-slots
 import type { BarControlsService, BarVisibility } from '@openatelier/shell/client/contract'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
 import {
-  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
+  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_MENU_TARGET, CANVAS_TAB_MENU_TARGET,
   KIND_MENU_ICON, type CanvasTabMenuItem, type CanvasTabMenuTarget, type TabStatus,
 } from '../contract.ts'
 import type { CardId } from '../types.ts'
@@ -235,23 +235,6 @@ function cardTabs(stage: StageController, cardId: CardId, t: Translate<CanvasLoc
   return [...rows, { id: 'collapse-strip', label: strip, separatorBefore: true, run: () => { stage.toggleTabStrip(cardId) } }]
 }
 
-/**
- * The header buttons a narrow card folds into 「⋯」 (卡片实现规格 5.1): pin or unpin, card links and a new tab. A
- * pinned card keeps its lit pin out beside 「⋯」, and a maximized one offers no pinning, so only card links and the new
- * tab are in it then.
- * @param stage - the canvas view.
- * @param cardId - the card.
- * @param t - the canvas's copy.
- * @returns the items.
- */
-function foldedHeadButtons(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): MenuAction[] {
-  const links = { id: 'link-card', label: t('link.menuCard'), run: () => { stage.model.links.showPanel({ cardId }) } }
-  const addTab = { id: 'add-tab', label: t('card.add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) }
-  // A lit pin stays out beside 「⋯」; maximized, there is no pinning at all (卡片实现规格 7).
-  if (stage.isPinned(cardId) || stage.isMaximized()) return [links, addTab]
-  return [{ id: 'pin', label: t('card.pin'), run: () => { stage.togglePin(cardId) } }, links, addTab]
-}
-
 /** The shell's bars, whose items the empty canvas's menu ends with. */
 export interface CanvasMenuBars {
   readonly controls: BarControlsService
@@ -311,12 +294,6 @@ export function registerCanvasMenus(
       target: CANVAS_CARD_TABS_MENU_TARGET,
       order: TAB_ORDER,
       resolve: ({ cardId }) => cardTabs(stage, cardId, t),
-    }),
-    menus.register({
-      id: 'openatelier.canvas.card-more',
-      target: CANVAS_CARD_MORE_MENU_TARGET,
-      order: TAB_ORDER,
-      resolve: ({ cardId }) => foldedHeadButtons(stage, cardId, t),
     }),
   ]
   return () => {

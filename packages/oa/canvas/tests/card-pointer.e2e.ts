@@ -401,6 +401,7 @@ describe('⇧⌘ + left drag pans the whole canvas (spec 1, owner 2026-12-18)', 
 
   it('pans from anywhere on a card with ⇧⌘: the bare header, the title, a pinned card\'s header and a resize edge', async () => {
     const { a, b } = await ids()
+    await head(b).hover()
     await page.locator(`[data-oa-card="${b}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(b))?.pinned).toBeDefined()
     const title = await boxOf(`[data-oa-card="${a}"] [data-oa-card-head] [class*="title"]`)
@@ -464,6 +465,7 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
 
   it('stays put on the screen while the canvas pans and zooms, moves on the screen, and lands where it is seen', async () => {
     const { a } = await ids()
+    await head(a).hover()
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
     const pinnedBox = await boxOf(a)
@@ -500,9 +502,11 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
 
   it('maximizes a pinned card and restores it to its pinned place, no pin offered meanwhile', async () => {
     const { a } = await ids()
+    await head(a).hover()
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
     const pinnedBox = await boxOf(a)
+    await head(a).hover()
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
     // Pinned stays what the card is; maximized, there is no pin to change it (卡片实现规格 6, 7).
@@ -517,7 +521,7 @@ describe('a card pinned to the screen (owner 2026-12-16)', () => {
 
 describe('a card header is as tall as the frozen spec, at its zoom (令牌.css --card-head-h, owner 2026-12-16)', () => {
   /** The header height at 100% (令牌.css --card-head-h). */
-  const HEAD_HEIGHT_PX = 36
+  const HEAD_HEIGHT_PX = 38
   /** The test note kind's least size (support/test-note.client.ts minSize; a client file the Host project cannot import). */
   const TEST_NOTE_LEAST = { w: 120, h: 80 }
   const headHeight = (id: string) => head(id).evaluate(element => element.getBoundingClientRect().height)
@@ -535,6 +539,7 @@ describe('a card header is as tall as the frozen spec, at its zoom (令牌.css -
     await expect.poll(zoom).toBeLessThan(before)
   }
   const pin = async (id: string) => {
+    await head(id).hover()
     await page.locator(`[data-oa-card="${id}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(id))?.pinned).toBeDefined()
   }
@@ -552,6 +557,7 @@ describe('a card header is as tall as the frozen spec, at its zoom (令牌.css -
     heights.push(await headHeight(a))
     await pin(c)
     heights.push(await headHeight(c))
+    await head(c).hover()
     await page.locator(`[data-oa-card="${c}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${c}"][data-maximized]`).waitFor()
     heights.push(await headHeight(c))
@@ -587,6 +593,7 @@ describe('a card header is as tall as the frozen spec, at its zoom (令牌.css -
     const before = await cardOf(a)
     await pin(a)
     const pinnedBox = await page.locator(`[data-oa-card="${a}"]`).boundingBox()
+    await head(a).hover()
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${a}"][data-maximized]`).waitFor()
     expect(await headHeight(a)).toBeCloseTo(HEAD_HEIGHT_PX, PIXEL_DIGITS)
@@ -722,6 +729,7 @@ describe('a moved card scrolls the canvas at the edge of the canvas area (owner 
   it('does not scroll for a pinned card, a maximized card or a resize', async () => {
     const { a, b } = await ids()
     const before = await camera()
+    await head(a).hover()
     await page.locator(`[data-oa-card="${a}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(a))?.pinned).toBeDefined()
     await pressHead(a)
@@ -729,6 +737,7 @@ describe('a moved card scrolls the canvas at the edge of the canvas area (owner 
     await page.waitForTimeout(FRAMES_MS)
     await page.mouse.up()
     expect(await camera()).toEqual(before)
+    await head(b).hover()
     await page.locator(`[data-oa-card="${b}"] button[aria-label="card.maximize"]`).click()
     await page.locator(`[data-oa-card="${b}"][data-maximized]`).waitFor()
     await bringHeadDown(b)
@@ -907,6 +916,7 @@ describe('a card dropped on another card\'s header merges into it as tabs (spec 
     await dragOntoHeader(a, p)
     await showsNoMerge()
     await page.mouse.up()
+    await head(b).hover()
     await page.locator(`[data-oa-card="${b}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(b))?.pinned).toBeDefined()
     await dragOntoHeader(a, b)
@@ -1050,6 +1060,7 @@ describe('a tab dragged along its strip, off its card or onto another card (卡�
 
   it('does not take a tab out of a pinned card', async () => {
     const { c } = await ids()
+    await head(c).hover()
     await page.locator(`[data-oa-card="${c}"] button[aria-label="card.pin"]`).click()
     await expect.poll(async () => (await cardOf(c))?.pinned).toBeDefined()
     const from = await tabCenter(c, 1)

@@ -2,7 +2,7 @@
  * Canvas and cards. Colors come from DSH's alias tokens, which the shell retints to the frozen spec's openIdea dark
  * palette (shell palette.ts); shapes follow the frozen spec (画布UI设计/README.md「令牌」, 整窗画布.html .canvas /
  * .card / .card-head / .tab): the 20 px dot grid that moves with the camera and shows while a card is moved or
- * resized, card radius 10, header 36 high, tabs 26 high, and the card shadows. The zoom chip is on the bars (Zoom.tsx).
+ * resized, card radius 10, header 38 high, tabs 32 high, and the card shadows. The zoom chip is on the bars (Zoom.tsx).
  */
 
 /* A typed color, so a switch to another canvas fades the glow to its color instead of jumping (S13 §3: 220ms). */
@@ -251,33 +251,28 @@
   opacity: 0.38;
 }
 
-.head {
-  font-size: var(--oa-shell-font-size);
-  position: relative;
-  flex: none;
+.head,
+.head * {
   box-sizing: border-box;
-  height: 36px;
+}
+
+.card > .head,
+.detachedTab > .head {
+  --actions-width: calc(4 * var(--v-head-button) + 3 * var(--v-head-gap));
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  border-bottom: 1px solid var(--oa-border);
+  flex: none;
+  height: var(--oa-head-height);
+  padding: 0 var(--v-head-inset);
   border-radius: var(--oa-radius-island) var(--oa-radius-island) 0 0;
   overflow: hidden;
-  background: var(--oa-card-head-bg);
-  /* The light falls over the whole header, its bottom line too: a transparent line would show the gradient's top again. */
-  background-origin: border-box;
+  background: var(--v-head-strip);
+  font: var(--oa-shell-font-size)/1.5 var(--dsh-font-family-text-default);
   cursor: default;
   user-select: none;
   touch-action: none;
-  /* A card narrower than 360 at the 13px type, wider as the type grows (卡片实现规格 4.4, 5.1), is a narrow card: its
-     header's content box is the card less the 6 on each side, hence the 12 off in the queries below. */
   container: card-head / inline-size;
-}
-
-/* A one-tab card's header is its title line (卡片实现规格 4.1, 4.2 单页签): no line under it until its content scrolls. */
-.head[data-title-line]:not([data-scrolled]) {
-  border-bottom-color: transparent;
 }
 
 .title {
@@ -287,37 +282,6 @@
   text-overflow: ellipsis;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
-}
-
-/* The title line's one tab: no ground or outline, its name bold, no ×; quieter on a card that is not focused. */
-.titleTab {
-  box-sizing: border-box;
-  min-width: 0;
-  height: 26px;
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 5px;
-  padding: 0 8px;
-  border-radius: 6px;
-  color: var(--dsw-alias-label-secondary);
-  white-space: nowrap;
-}
-
-.titleTab .title {
-  font-weight: 600;
-  color: inherit;
-}
-
-.card[data-focused] .titleTab,
-.card[data-maximized] .titleTab {
-  color: var(--dsw-alias-label-primary);
-}
-
-@media (hover: hover) {
-  .titleTab:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-  }
 }
 
 /* How many cards show this tab's content (S12 6.1): the sync icon and the count, in the secondary tone. */
@@ -345,6 +309,7 @@
 /* Tabs that no longer fit first narrow, then scroll sideways with no visible scrollbar (卡片实现规格 4.3). The ends fade
    where more tabs are out of sight: a mask, as the header's ground is not one flat color. */
 .tabs {
+  align-self: flex-end;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -372,70 +337,110 @@
   display: none;
 }
 
-/* The other tabs narrow together down to 112, a long name ending in an ellipsis; only then does the selected one narrow,
-   down to 112 as well, its × still inside, and below that the strip scrolls (卡片实现规格 4.3, 负责人 12-19). A flex
-   line takes the room it lacks from its items by their shrink factors, so the others' outweighs the selected tab's by so
-   much that it gives up less than a pixel while any other can still narrow. */
-.tab {
-  box-sizing: border-box;
-  height: 26px;
+.tab,
+.titleTab {
+  position: relative;
   display: inline-flex;
-  flex: 0 10000 auto;
-  min-width: 112px;
-  max-width: 220px;
+  align-self: flex-end;
   align-items: center;
-  gap: 5px;
-  padding: 0 4px 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--dsw-alias-label-secondary);
-  font: inherit;
-  white-space: nowrap;
-  cursor: default;
-}
-
-.tab .title {
-  /* The name's box is as wide as its words, so 「⌄ n」 counts what is drawn, not the room around it (卡片实现规格 4.3);
-     the × keeps to the tab's end by itself. */
   flex: 0 1 auto;
-  color: inherit;
-  font-weight: 400;
+  height: var(--v-head-tab);
+  gap: 7px;
+  padding: 0 10px 0 11px;
+  border-radius: var(--v-head-flare) var(--v-head-flare) 0 0;
+  color: var(--v-fg-muted);
+  white-space: nowrap;
 }
 
-/* The selected tab's least is a plain 112: a share of the strip would count as nothing while the strip sizes itself to
-   its tabs, and leave it a little too narrow for them. */
-.tab[aria-selected='true'] {
+.tab {
+  min-width: var(--selected-tab-least);
+  max-width: 220px;
   flex-shrink: 1;
-  min-width: 112px;
+}
+
+.tab[aria-selected='true'] {
+  flex-shrink: 0;
   max-width: min(220px, 100%);
 }
 
-/* A narrow card shows its other tabs as their icons alone, and its selected one at most 150 wide (卡片实现规格 4.4). */
-@container card-head (width < calc(27.6923em - 12px)) {
-  .tab[aria-selected='false'] {
-    flex: none;
-    min-width: 0;
-    padding: 0 7px;
-  }
+.titleTab {
+  min-width: 0;
+}
 
-  /* Everything after the glyph, named one by one: a bare :not() subject is tested on every restyled element. */
-  .tab[aria-selected='false'] > .title,
-  .tab[aria-selected='false'] > .tabNameField,
-  .tab[aria-selected='false'] > .syncBadge,
-  .tab[aria-selected='false'] > .tabClose {
-    display: none;
-  }
+.tab[data-icon-only] {
+  min-width: var(--icon-tab-width);
+  width: var(--icon-tab-width);
+  flex: none;
+}
 
-  .tab[aria-selected='true'] {
-    min-width: 0;
-    max-width: min(150px, 100%);
-  }
+.tabs[data-compact] .tab[aria-selected='true'] {
+  flex-shrink: 1;
+  max-width: min(150px, 100%);
+  gap: 3px;
+  padding: 0 5px;
+}
 
-  /* Once the strip scrolls, shrinking the selected tab further would push its icon and × into its neighbours. */
-  .tabs[data-fade] .tab[aria-selected='true'] {
-    min-width: var(--selected-tab-least);
-  }
+.tab .title,
+.titleTab .title {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.tab[aria-selected='true'],
+.titleTab {
+  font-weight: 600;
+  background: var(--v-head-body);
+  color: var(--dsw-alias-label-primary);
+  z-index: 1;
+}
+
+/* One decoration paints both concave corners, leaving ::after for the merge ring. */
+.tab[aria-selected='true']::before,
+.titleTab::before {
+  content: '';
+  position: absolute;
+  inset: auto calc(-1 * var(--v-head-flare)) 0;
+  height: var(--v-head-flare);
+  pointer-events: none;
+  --corner: transparent calc(var(--v-head-flare) - .5px), var(--v-head-body) var(--v-head-flare);
+  background: radial-gradient(circle at 0 0, var(--corner)) left / var(--v-head-flare) 100% no-repeat,
+    radial-gradient(circle at 100% 0, var(--corner)) right / var(--v-head-flare) 100% no-repeat;
+}
+
+.tab[aria-selected='true']:last-child::before {
+  right: 0;
+  background-size: var(--v-head-flare) 100%, 0 0;
+}
+
+/* A corner outside the last tab would add eight pixels to scrollWidth. */
+.tabs:has(> [aria-selected='true']:last-child) + [data-oa-add-tab]::before {
+  content: '';
+  position: absolute;
+  bottom: -3px;
+  left: -4px;
+  width: var(--v-head-flare);
+  height: var(--v-head-flare);
+  background: radial-gradient(circle at 100% 0, transparent calc(var(--v-head-flare) - .5px), var(--v-head-body) var(--v-head-flare));
+  pointer-events: none;
+}
+
+.tab[aria-selected='true']:first-child::before,
+.titleTab::before {
+  background-size: 0 0, var(--v-head-flare) 100%;
+}
+
+.tab[aria-selected='false']:not(:hover):has(+ .tab[aria-selected='false']:not(:hover)) {
+  background: linear-gradient(var(--oa-border), var(--oa-border)) right center / 1px 14px no-repeat;
+}
+
+.tab[data-icon-only] {
+  padding: 0;
+  justify-content: center;
+}
+
+.tab[data-icon-only] > .title,
+.tab[data-icon-only] > .tabClose {
+  display: none;
 }
 
 /* A tab out of its strip while it is dragged takes no room there; a copy of it closes where it was (drag-motion.ts
@@ -474,30 +479,11 @@
   }
 }
 
-/* A tab lights up under the pointer and darkens while pressed (卡片实现规格 4.2). */
 @media (hover: hover) {
-  .tab:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
-    color: var(--dsw-alias-label-primary);
+  .tab[aria-selected='false']:hover {
+    background: var(--v-wash-1);
+    color: var(--v-fg);
   }
-}
-
-.tab:active {
-  background: var(--dsw-alias-interactive-bg-active);
-}
-
-/* The selected tab is grey on other cards and blue on the focused or maximized one (令牌.css --bg-tab-inactive,
-   --bg-tab-selected). */
-.tab[aria-selected='true'] {
-  color: var(--dsw-alias-label-primary);
-  background: var(--oa-tab-inactive-fill);
-  box-shadow: inset 0 0 0 1px var(--oa-tab-inactive-stroke);
-}
-
-.card[data-focused] .tab[aria-selected='true'],
-.card[data-maximized] .tab[aria-selected='true'] {
-  background: var(--oa-tab-selected-fill);
-  box-shadow: inset 0 0 0 1px var(--oa-tab-selected-stroke);
 }
 
 /* The tab right-clicked is outlined in the primary color while its menu is open (卡片实现规格 4.2, 9.2); a one-tab card's
@@ -557,8 +543,8 @@
 .tabClose {
   flex: none;
   margin-left: auto;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   display: grid;
   place-items: center;
@@ -587,6 +573,7 @@
   font: inherit;
 }
 
+.titleTab .tabClose,
 .tabClose:focus-visible,
 .tab[aria-selected='true'] .tabClose {
   opacity: 1;
@@ -602,15 +589,11 @@
   }
 }
 
-/* The header's blank stays at least 40 wide whatever the card's width, to drag the card by and double-click
-   (卡片实现规格 4.1): the strip narrows first. The strip's measures read this least width from here. */
 .grow {
   flex: 1;
   align-self: stretch;
-  min-width: 40px;
 }
 
-/* The maximize button shows on the card under the pointer and on the focused card (整窗画布.html .hover-only). */
 /* A card pinned to the screen (卡片实现规格 6): a ring of the link line instead of the card's own, 3 more of it faint
    around the focused one; its pin solid in the link color. */
 .card[data-pinned] {
@@ -765,7 +748,7 @@
 /* View only (C5, 30%～50%): the body takes no pointer; a press anywhere on it moves the card, its head works as usual. */
 .viewCover {
   position: absolute;
-  inset: 36px 0 0;
+  inset: var(--oa-head-height) 0 0;
   z-index: 2;
   cursor: default;
 }
@@ -1025,23 +1008,105 @@
   line-height: 16px;
 }
 
-/* A place in the header's row for a button another part draws (the card link button, L1). */
-.headSlot {
-  display: contents;
-}
-
-/* The header's buttons on its right, in a fixed order, 2 apart; they never shrink (卡片实现规格 4.1, 5.1). */
+/* The revealed group floats over the drag space. Its maximum extent bounds the + button. */
 .headActions {
-  flex: none;
+  position: absolute;
+  right: var(--v-head-inset);
+  top: 0;
+  height: 100%;
+  z-index: 2;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: var(--v-head-gap);
+  padding-left: var(--v-head-fade);
+  background: linear-gradient(to right, transparent, var(--v-head-strip) var(--v-head-fade));
+  pointer-events: none;
+}
+
+.headActions > .headButton {
+  pointer-events: auto;
+  transition: opacity var(--v-head-reveal) var(--v-ease);
+}
+
+.card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
+.head:not([data-menu-open]):not(:has([aria-expanded='true'])) .headActions
+.headButton:not([data-oa-card-close]):not([aria-pressed='true']):not([data-linked]) {
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+}
+
+.head > [data-oa-add-tab] {
+  align-self: flex-end;
+  margin: 0 0 3px 4px;
+}
+
+.head .tabsMore { min-width: 34px; justify-content: center; }
+
+.head > .grow {
+  margin-right: var(--actions-width);
+  min-width: var(--v-head-blank);
+}
+
+/* The top band between the north resize handle and the tabs stays draggable. */
+@container card-head (width < 348px) {
+  .head > .grow {
+    margin-right: 0;
+    min-width: var(--actions-width);
+    align-self: flex-start;
+    margin-top: 4px;
+    height: 2px;
+  }
+  .head > [data-oa-add-tab] { margin-left: -2px; }
+  .tabs[data-float] { --floating: 1; }
+  .head > .tabs[data-float] + [data-oa-add-tab] {
+    margin-left: 6px;
+    z-index: 2;
+  }
+  .head > .tabs[data-float] ~ .grow {
+    min-width: calc(var(--v-head-blank) + var(--v-head-button) + var(--v-head-gap));
+  }
+  .tabs[data-float] .tab[aria-selected='true'] {
+    max-width: min(60cqi, calc(100cqi - var(--actions-width) - 32px));
+    padding: 0 10px 0 11px;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+  .tabs[data-float] .tab[aria-selected='false'] {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: var(--icon-tab-width);
+    overflow: hidden;
+    padding: 0 10px 0 11px;
+    justify-content: flex-start;
+  }
+  .tabs[data-float] .tab[aria-selected='false'] > .title,
+  .tabs[data-float] .tab[aria-selected='false'] > .tabClose { display: block; visibility: hidden; }
+  .tabs[data-float] .tab[aria-selected='false'] > .tabMark {
+    position: static;
+    width: 10px;
+    height: 10px;
+    background: none;
+    box-shadow: none;
+  }
+  .tabs[data-float] .tab[aria-selected='false'] > .tabMark + .tabClose { display: none; }
+  .card:is(:hover, :focus-within, [data-focused]) .tabs[data-float] + [data-oa-add-tab] {
+    translate: var(--add-offset) 0;
+    background: var(--v-head-strip);
+  }
+
+  .titleTab { gap: 3px; padding: 0 5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .headActions > .headButton { transition: none; }
 }
 
 .headButton {
   position: relative;
-  width: 24px;
-  height: 24px;
+  width: var(--v-head-button);
+  height: var(--v-head-button);
   display: grid;
   place-items: center;
   flex: none;
@@ -1067,22 +1132,6 @@
 .headButton:focus-visible {
   outline: none;
   box-shadow: 0 0 0 1px var(--oa-focus-ring), 0 0 0 4px color-mix(in srgb, var(--oa-focus-ring) 30%, transparent);
-}
-
-/* A narrow card keeps only 「⋯ · 放大/还原 · 关闭」: pin, link and new tab go into 「⋯」, but a lit pin stays out beside
-   it so the card still shows it is pinned (卡片实现规格 5.1). */
-.headButton[data-oa-head-more] {
-  display: none;
-}
-
-@container card-head (width < calc(27.6923em - 12px)) {
-  .headButton[data-oa-head-more] {
-    display: grid;
-  }
-
-  [data-oa-folds]:not([aria-pressed='true']) {
-    display: none;
-  }
 }
 
 /* The card's body; its content draws the canvas's thin scrollbar (QuietScroll.module.css). */
@@ -1411,7 +1460,7 @@
 .card[data-oa-status-light='glow'] .head,
 .card[data-oa-status-light='flow'] .head,
 .card[data-oa-status-light='lit'] .head {
-  background: radial-gradient(70% 140% at 18% 0%, color-mix(in srgb, var(--oa-st) 13%, transparent), transparent 70%), var(--oa-card-head-bg);
+  background: radial-gradient(70% 160% at 14% 0%, color-mix(in srgb, var(--oa-st) 10%, transparent), transparent 70%), var(--v-head-strip);
 }
 
 /*
@@ -1547,6 +1596,17 @@
   .statusChip .statusTime { display: none; }
 }
 
+.tabs .statusTime { display: none; }
+
+.tabs[data-compact] .statusChip {
+  width: 16px;
+  margin-left: 0;
+  padding: 0;
+  justify-content: center;
+}
+
+.tabs[data-compact] .statusWord { display: none; }
+
 /* 330 at the 13px type: the chip keeps its dot alone, its words in its tip. */
 @container card-head (width < calc(25.3846em - 12px)) {
   .statusChip,
@@ -1575,8 +1635,8 @@
 
 .tabMark {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   margin-left: auto;
   display: grid;
   place-items: center;
@@ -1606,8 +1666,7 @@
 }
 
 /* A tab shown as its icon alone carries its mark as a dot at the icon's corner; running is a dot too. */
-@container card-head (width < calc(27.6923em - 12px)) {
-  .tab[aria-selected='false'] > .tabMark {
+.tab[data-icon-only] > .tabMark {
     position: absolute;
     top: 3px;
     right: 2px;
@@ -1619,17 +1678,16 @@
     box-shadow: 0 0 0 1.5px var(--oa-notice-tail);
   }
 
-  .tab[aria-selected='false'] > .tabMark > .statusRing,
-  .tab[aria-selected='false'] > .tabMark > .statusDot {
+  .tab[data-icon-only] > .tabMark > .statusRing,
+  .tab[data-icon-only] > .tabMark > .statusDot {
     display: none;
   }
 
   /* An icon tab has no ×, so its dot stays under the pointer. */
   @media (hover: hover) {
-    .tab[aria-selected='false']:hover > .tabMark { display: block; }
-    .tab[aria-selected='false']:hover > .tabMark + .tabClose { display: none; }
+    .tab[data-icon-only]:hover > .tabMark { display: block; }
+    .tab[data-icon-only]:hover > .tabMark + .tabClose { display: none; }
   }
-}
 
 /* 「⌄ n」's dot: the most urgent state of the tabs out of sight. */
 .tabsMore:has(> .hiddenTabsMark) {

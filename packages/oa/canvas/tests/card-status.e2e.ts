@@ -195,15 +195,52 @@ describe('the frame and the chip (K9, G6)', () => {
     await dragWidth('running', 260)
     expect([await word.isVisible(), await time.isVisible()]).toEqual([false, false])
     expect(await card.locator('[data-oa-status-chip]').getAttribute('title')).toBe('执行中')
-    // The chip stays on the header, right of the title, inside the card.
+    // The chip and close button stay inside the selected tab.
     const chip = await card.locator('[data-oa-status-chip]').boundingBox()
     const title = await card.locator('[data-oa-title-tab]').boundingBox()
     const cardBox = await card.boundingBox()
     if (chip === null || title === null || cardBox === null) throw new Error('no layout')
-    expect(chip.x).toBeGreaterThanOrEqual(title.x + title.width - 1)
+    expect(chip.x).toBeGreaterThan(title.x)
+    expect(chip.x + chip.width).toBeLessThan(title.x + title.width)
     expect(chip.x + chip.width).toBeLessThan(cardBox.x + cardBox.width)
     await dragWidth('running', GRID_CARD_W)
   })
+})
+
+it('holds all six draft coordinates at 300, moving only add on hover and focus', async () => {
+  await fixture((canvas) => { canvas.pan(0, 1160) })
+  await page.evaluate("window.oaStatusFixture.setActivity('tabC',{kind:'running',since:Date.now()})")
+  const card = await cardOf('multi')
+  await card.getByRole('tab').first().click()
+  await dragWidth('multi', 300)
+  await page.mouse.click(1200, 700)
+  const header = card.locator('[data-oa-card-head]')
+  const geometry = () => header.evaluate((head) => {
+    const x = head.getBoundingClientRect().left
+    const boxes = [...head.querySelectorAll('[role=tab]')].map(tab => tab.getBoundingClientRect())
+    const add = head.querySelector('[data-oa-add-tab]')?.getBoundingClientRect()
+    const close = head.querySelector('[data-oa-card-close]')?.getBoundingClientRect()
+    const pin = head.querySelector('button[aria-pressed]')?.getBoundingClientRect()
+    const active = boxes[0]
+    if (!active || !add || !close || !pin) throw new Error('Missing header controls')
+    return {
+      positions: boxes.map(box => box.left - x), width: active.width, add: add.left - x, close: close.left - x,
+      clear: active.right <= add.left && add.right <= pin.left,
+    }
+  })
+  const expected = [6, 134.890625, 178.390625]
+  expect(await geometry()).toMatchObject({ positions: expected, width: 126.890625, add: 216, close: 268 })
+  const body = await card.boundingBox()
+  if (!body) throw new Error('Missing card')
+  await page.mouse.move(body.x + 90, body.y + 80)
+  const hover = await geometry()
+  expect(hover.positions).toEqual(expected)
+  expect(hover.add).toBeLessThan(216)
+  expect(hover.clear).toBe(true)
+  await page.mouse.click(body.x + 90, body.y + 80)
+  await page.mouse.move(1200, 700)
+  await expect.poll(() => card.getAttribute('data-focused')).toBe('')
+  expect(await geometry()).toEqual(hover)
 })
 
 describe('tabs (K9 多页签)', () => {
@@ -216,7 +253,8 @@ describe('tabs (K9 多页签)', () => {
     })()`)
     const card = await cardOf('multi')
     await expect.poll(() => card.getAttribute('data-oa-status')).toBe('approval')
-    // A multi-tab card has no chip; its tabs carry the marks.
+    // The selected third tab is idle. Give the other two room for their titles.
+    await dragWidth('multi', 560)
     expect(await card.locator('[data-oa-status-chip]').count()).toBe(0)
     const tabs = card.locator('[role="tab"]')
     expect(await tabs.nth(0).locator('[data-oa-tab-mark]').getAttribute('data-oa-tab-mark')).toBe('running')

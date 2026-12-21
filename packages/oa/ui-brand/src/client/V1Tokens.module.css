@@ -61,3 +61,17 @@
   --v-st-unseen: var(--oa-unread);
   font-family: var(--v-font-ui);
 }
+
+/* Card header only: the strip sits seven sRGB steps below the card surface. */
+.v1 {
+  --v-head-body: var(--dsw-alias-bg-layer-1);
+  --v-head-strip: rgb(from var(--v-head-body) calc(r - 7) calc(g - 7) calc(b - 7));
+  --v-head-tab: 32px;
+  --v-head-flare: 8px;
+  --v-head-gap: 2px;
+  --v-head-button: 26px;
+  --v-head-blank: 24px;
+  --v-head-inset: 6px;
+  --v-head-fade: 20px;
+  --v-head-reveal: 120ms;
+}

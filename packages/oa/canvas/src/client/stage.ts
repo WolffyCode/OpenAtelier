@@ -12,7 +12,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConfirmAnchor, ConfirmLine } from '@openatelier/shell/client/contract'
 import type { ContextMenus, ContextMenuTarget, MenuPoint } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import {
-  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_MORE_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
+  CANVAS_CARD_MENU_TARGET, CANVAS_CARD_TABS_MENU_TARGET, CANVAS_FILES_MENU_TARGET, CANVAS_MENU_TARGET,
   CANVAS_TAB_MENU_TARGET, type CanvasTabMenuItem, type UnfinishedTab,
 } from '../contract.ts'
 import { CHAT_KIND, type ChatState } from '@openatelier/component-chat/contract'
@@ -450,22 +450,6 @@ export class StageController {
    */
   openCardTabsMenu(cardId: CardId, anchor: Point): void {
     this.openMenu({ kind: CANVAS_CARD_TABS_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, anchor)
-  }
-
-  /**
-   * Open or close the header's 「⋯」 on a narrow card: the buttons folded into it (卡片实现规格 5.1), 4 below it and from
-   * its left edge across; a second press closes it, as the menu's own buttons do.
-   * @param cardId - the card.
-   * @param anchor - the button's bottom-left corner in viewport pixels.
-   * @param opener - the button's id, which the menu publishes while it is open.
-   */
-  openCardMoreMenu(cardId: CardId, anchor: Point, opener: string): void {
-    if (this.menus.opener.getSnapshot() === opener) {
-      this.menus.close()
-      return
-    }
-    this.focusCard(cardId, false)
-    this.menus.open({ kind: CANVAS_CARD_MORE_MENU_TARGET, value: { canvasId: this.canvasId, cardId } }, anchor, { opener })
   }
 
   /**
@@ -1149,15 +1133,6 @@ export class StageController {
     clearTimeout(this.landingTimer)
     this.landingTimer = setTimeout(() => { this.landingCard.set(undefined) }, DRAG_MS.tabInDelay + DRAG_MS.tint)
     this.expectArrivals(plan.moved, DRAG_MS.tabInDelay)
-    // A title line becomes a strip: the tab it was grows its tab look as the others open (卡片实现规格 11.2 并入). When
-    // every tab merges into what is there, no tab opens and a one-tab card keeps its title line.
-    const target = this.drawnCard(landing.targetId)
-    const [only] = target?.tabs ?? []
-    const isTitleLineGrowing = plan.moved.length > 0 && target?.tabs.length === 1
-    if (isTitleLineGrowing && only !== undefined) {
-      const tabId = only.kind === 'component' ? only.record.id : only.placeholder.id
-      this.arrivals.set(tabId, { at: performance.now() + DRAG_MS.tabInDelay, opens: false })
-    }
   }
 
   /**
@@ -1171,16 +1146,15 @@ export class StageController {
   }
 
   /**
-   * How a tab shows up in its strip when a release changed it (K5): one that arrived opens to its width, the one a title
-   * line was grows its tab look; each after a wait.
-   * @param tabId - the tab, as it is drawn for the first time.
-   * @returns the wait and whether it opens, the first time only; undefined for any other tab.
+   * Consume a tab's opening delay once, when it mounts after a drop.
+   * @param tabId - the arriving tab.
+   * @returns its delay or undefined if it did not arrive in this drop.
    */
-  arrivalOf(tabId: ComponentId): { readonly delay: number; readonly opens: boolean } | undefined {
+  arrivalOf(tabId: ComponentId): number | undefined {
     const arrival = this.arrivals.get(tabId)
     if (arrival === undefined) return undefined
     this.arrivals.delete(tabId)
-    return { delay: Math.max(0, arrival.at - performance.now()), opens: arrival.opens }
+    return Math.max(0, arrival - performance.now())
   }
 
   /**
@@ -1190,10 +1164,10 @@ export class StageController {
    */
   expectArrivals(tabIds: readonly ComponentId[], after: number): void {
     const now = performance.now()
-    for (const [index, tabId] of tabIds.entries()) this.arrivals.set(tabId, { at: now + after + index * DRAG_MS.tabStagger, opens: true })
+    for (const [index, tabId] of tabIds.entries()) this.arrivals.set(tabId, now + after + index * DRAG_MS.tabStagger)
   }
 
-  private readonly arrivals = new Map<ComponentId, { readonly at: number; readonly opens: boolean }>()
+  private readonly arrivals = new Map<ComponentId, number>()
 
   /** The merge a release makes now; undefined while the pointer has not rested on a header that takes the card. */
   readonly mergePreview = new ValueSource<MergePreview | undefined>(undefined)

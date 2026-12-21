@@ -9,6 +9,7 @@ import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuBindings } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { BoundsHit } from '../../layout/placement.ts'
 import type { SnapGuide } from '../../layout/snap.ts'
+import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { CARD_GAP, type Camera } from '../../layout/world.ts'
 import type { CardId, ComponentId } from '../../types.ts'
 import { cardFlightRole } from '../camera-controller.ts'
@@ -141,7 +142,7 @@ function DetachedTabCard({ card, detached, zIndex, context }: {
   }, [stage, detached.cardId, detached.tabId])
   const { x, y, w, h } = detached.rect
   return <div ref={element} className={css.detachedTab} data-oa-detached-tab='' style={{ translate: `${String(x)}px ${String(y)}px`, width: w, height: h, zIndex }}>
-    <div className={css.head}>{tab !== undefined && <TabLabel tab={tab} context={context} />}</div>
+    <div className={`${css.head} ${V1_TOKENS_CLASS}`}>{tab !== undefined && <TabLabel tab={tab} context={context} />}</div>
     <div ref={pictureHolder} className={css.detachedBody} />
   </div>
 }

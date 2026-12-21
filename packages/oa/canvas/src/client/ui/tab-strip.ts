@@ -15,6 +15,28 @@ const SEEN_TOLERANCE = 0.5
  * header and every tab goes into 「⌄ n」, as it does on the narrowest card, 260 wide (卡片实现规格 4.4).
  */
 export const SELECTED_TAB_LEAST_WIDTH = 90
+/** A glyph tab still has room for its status at the corner. */
+export const ICON_TAB_WIDTH = 30
+/** The gap between adjacent tabs. */
+export const TAB_GAP = 2
+const EXPAND_MARGIN = 1
+
+/**
+ * Measure against the empty row, independent of the previous scroll mask and count.
+ * @param room - space before placing the menu.
+ * @param count - number of tabs on this strip.
+ * @param compact - whether the others were icons at the last measurement.
+ * @returns whether to collapse the other titles and whether even icon tabs overflow.
+ */
+export function stripLayout(room: number, count: number, compact: boolean) {
+  const gaps = Math.max(0, count - 1) * TAB_GAP
+  const full = count * SELECTED_TAB_LEAST_WIDTH + gaps
+  const icons = SELECTED_TAB_LEAST_WIDTH + Math.max(0, count - 1) * ICON_TAB_WIDTH + gaps
+  return {
+    compact: count > 1 && room < full + (compact ? EXPAND_MARGIN : 0),
+    overflow: room < icons,
+  }
+}
 
 /** A strip's scroll position and width, and one tab's place in it. */
 export interface StripView {
