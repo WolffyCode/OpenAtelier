@@ -57,7 +57,10 @@ export interface EditorSnapshot {
 
 /** Options of {@link EditorService.open}. */
 export interface OpenFileOptions {
-  /** The file's absolute path. */
+  /**
+   * The file's absolute path. Repeated separators, `.` and `..` are settled first, so that two spellings of one path are
+   * one file; symbolic links are not followed.
+   */
   readonly path: string
   /** The line to show, counted from 1; a file already open goes to it. A file without lines ignores it. */
   readonly line?: number

@@ -41,7 +41,7 @@ if (opened.status !== 'rejected') {
 }
 ```
 
-- `path` is the file's absolute path. Any other is refused as `relative-path`. A file that does not exist still opens, and its tab says so.
+- `path` is the file's absolute path. Repeated separators, `.` and `..` are settled first, so two spellings of one path are one file. Any other path is refused as `relative-path`. A file that does not exist still opens, and its tab says so.
 - `line` counts from 1, and a file already open goes to it. Anything but a whole number from 1 is refused as `invalid-line`.
 - `cardId` names the open card, on the canvas shown, that takes a file not open yet. When the canvas takes no tab, the answer is `no-card`.
 - The answer's `status` is `opened` for a new tab and `revealed` for one that already showed the file.
@@ -68,7 +68,7 @@ Prompt content and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - Files are shown and not edited.
-- A path is compared as it was given: two spellings of one file, through a symbolic link for one, open two tabs.
+- Symbolic links are not followed: a file and a link to it open two tabs.
 - Files of other computers cannot be shown until cards can be on them.
 - The line asked for and the reading position do not outlast the application.
 - A path in a conversation does not open here yet. `@openatelier/dsh-open-bridge` is unchanged.

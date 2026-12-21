@@ -74,6 +74,21 @@ describe('opening a file', () => {
     expect(canvas.addComponent).not.toHaveBeenCalled()
   })
 
+  it.each(['/work//readme.md', '/work/./readme.md', '/work/src/../readme.md', '//work/readme.md/'])('knows %s for a file already open', async (path) => {
+    const { canvas, editor } = setup()
+    const opened = await editor.open({ path: README })
+    await expect(editor.open({ path })).resolves.toEqual({ ...opened, status: 'revealed' })
+    expect(canvas.components.getSnapshot()).toHaveLength(1)
+  })
+
+  it('keeps the settled path of a file first opened by another spelling', async () => {
+    const { editor } = setup()
+    const opened = await editor.open({ path: '/work/src//../readme.md' })
+    if (opened.status === 'rejected') throw new Error('It opens')
+    expect(editor.getSnapshot(opened.tabId)?.path).toBe(README)
+    await expect(editor.open({ path: README })).resolves.toMatchObject({ status: 'revealed' })
+  })
+
   it('opens one tab for a file clicked twice in a row', async () => {
     const { canvas, editor } = setup()
     const [first, second] = await Promise.all([editor.open({ path: README }), editor.open({ path: README })])

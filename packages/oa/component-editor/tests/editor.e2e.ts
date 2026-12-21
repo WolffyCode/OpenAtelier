@@ -62,6 +62,8 @@ it('is called without the interface: the card named, the line asked for, the fil
   const beside = await probe.openTree()
   await expect(probe.openFile({ path: main, line: 5, cardId: beside.cardId })).resolves.toEqual({ ...first, status: 'revealed' })
   await expect.poll(() => isInView(5), { timeout: ANSWER_TIMEOUT }).toBe(true)
+  // So does another spelling of its path.
+  await expect(probe.openFile({ path: `${project}//src/./main.ts` })).resolves.toEqual({ ...first, status: 'revealed' })
   // Another file goes to the card named.
   await expect(probe.openFile({ path: join(project, 'readme.md'), cardId: beside.cardId })).resolves.toMatchObject({ status: 'opened', cardId: beside.cardId })
   await expect(probe.openFile({ path: 'readme.md' })).resolves.toEqual({ status: 'rejected', reason: 'relative-path' })

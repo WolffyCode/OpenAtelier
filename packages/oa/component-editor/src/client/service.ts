@@ -11,6 +11,7 @@ import {
   EDITOR_KIND, type EditorService, type EditorSnapshot, type OpenFileOptions, type OpenFileRefusal, type OpenFileResult,
 } from '../contract.ts'
 import type { FileCards } from './file-cards.ts'
+import { settledPath } from './path.ts'
 import type { EditorSession } from './sessions.ts'
 import { editorStateSchema } from './state.ts'
 
@@ -106,7 +107,7 @@ export function createEditorService(canvas: CanvasOfFiles, sessions: TabSessions
   return {
     open(options) {
       const refusal = refusalOf(options)
-      return refusal === undefined ? inTurn(options) : Promise.resolve({ status: 'rejected', reason: refusal })
+      return refusal === undefined ? inTurn({ ...options, path: settledPath(options.path) }) : Promise.resolve({ status: 'rejected', reason: refusal })
     },
     getSnapshot: snapshotOf,
     subscribe: (tabId, listener) => follow(() => tabId, listener),
