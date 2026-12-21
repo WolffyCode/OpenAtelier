@@ -30,13 +30,14 @@ const GRADIENT_LIGHT_SHARE = '85%'
 export function CanvasSquare({ color, size }: { readonly color: ProjectColorName; readonly size: CanvasSquareSize }) {
   const { side, radius, icon } = SQUARE_SIZES[size]
   const canvasColor = projectColorVar(color)
-  const style: CSSProperties = {
+  const style: CSSProperties & { cornerShape: 'round' } = {
     display: 'grid',
     flex: 'none',
     placeItems: 'center',
     width: side,
     height: side,
     borderRadius: radius,
+    cornerShape: 'round',
     color: 'var(--dsw-alias-label-on-color)',
     background: `linear-gradient(135deg, color-mix(in srgb, ${canvasColor} ${GRADIENT_LIGHT_SHARE}, var(--dsw-alias-label-on-color)), ${canvasColor})`,
     ...size === 'naming' ? { transition: NAMING_FADE } : {},

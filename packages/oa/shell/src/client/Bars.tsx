@@ -12,7 +12,7 @@ import type { ContextMenuBindings, ContextMenuTarget, ContextMenuTriggerProps } 
 import type { PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
+import { V1_METRICS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import {
   BAR_ATTRIBUTE, BAR_BUTTON_IDS, BAR_BUTTON_SLOT, BAR_CANVAS_SLOT, towardCanvas,
   type BarEdge, type BarLayout, type BarRow, type BarSegment, type BarVisibility,
@@ -541,7 +541,7 @@ export function Bars({ placed: layout, visibility, isAside, reach, isCanvasButto
     {!isAside && <div className={css.windowDrag} data-window-drag='' aria-hidden='true' />}
     {drawn.map(edge => <div
       key={edge}
-      className={`${V1_TOKENS_CLASS} ${edge === 'top' ? css.topRow : `${css.bar} ${css[edge]}`}`}
+      className={`${V1_METRICS_CLASS} ${edge === 'top' ? css.topRow : `${css.bar} ${css[edge]}`}`}
       {...{ [BAR_ATTRIBUTE]: edge }}
       data-window-drag-controls={edge === 'top' ? '' : undefined}
       data-oa-drop-target={isDragging && drag.spot?.edge === edge ? '' : undefined}
