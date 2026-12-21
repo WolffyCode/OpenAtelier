@@ -2,12 +2,12 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { dirname } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/index.ts'
 import type { DaemonInstance } from '@getpaseo/server/daemon-control'
 import type { Owner } from '../src/storage.ts'
-import { fixture, readJson } from './fixture.ts'
+import { copySocket, fixture, readJson } from './fixture.ts'
 
 type Journal = { owner: Owner }
 
@@ -99,6 +99,28 @@ test('unsafe lock and socket paths are preserved', async (context) => {
   symlinkSync(record, socket)
   assert.deepEqual(await reopened.stop('update', deadline(), signal), conflict)
   assert.ok(existsSync(record))
+})
+
+test('a crash leaves two sockets, and only this home\'s are cleaned', async (context) => {
+  const { runtime, state, config, socket, channel, record } = fixture(context)
+  await runtime.acquire(signal)
+  assert.equal((readJson(record) as Journal).owner.ownerEndpoint, channel)
+  const foreign = join(dirname(channel), 'owner-0123456789abcdef.sock')
+  copySocket(channel, foreign)
+  state.lock = null
+  assert.deepEqual(await new PaseoRuntime(config).stop('update', deadline(), signal), stopped)
+  assert.equal(existsSync(socket), false)
+  assert.equal(existsSync(channel), false)
+  assert.ok(existsSync(foreign))
+})
+
+test('a private channel left after a normal stop blocks swap until cold cleanup', async (context) => {
+  const { runtime, config, channel, leftovers } = fixture(context)
+  await runtime.acquire(signal)
+  leftovers.channel = true
+  assert.deepEqual(await runtime.stop('update', deadline(), signal), unresolved)
+  assert.deepEqual(await new PaseoRuntime(config).stop('update', deadline(), signal), stopped)
+  assert.equal(existsSync(channel), false)
 })
 
 test('a live socket without a live supervisor lock is never unlinked', async (context) => {
@@ -204,8 +226,8 @@ test('the last ordinary lease release never schedules a stop', async (context) =
 })
 
 for (const field of ['uid', 'desktopManaged']) {
-  test('reject mismatched ' + field + ' before reading credentials', async (context) => {
-    const { runtime, state, tokens, config } = fixture(context)
+  test('reject mismatched ' + field + ' before connecting', async (context) => {
+    const { runtime, state, targets, config } = fixture(context)
     await runtime.acquire(signal)
     if (field === 'uid') {
       state.lock!.uid++
@@ -213,7 +235,7 @@ for (const field of ['uid', 'desktopManaged']) {
       state.lock!.desktopManaged = true
     }
     await assert.rejects(new PaseoRuntime(config).acquire(signal), /ownership/)
-    assert.equal(tokens.length, 1)
+    assert.equal(targets.length, 1)
   })
 }
 

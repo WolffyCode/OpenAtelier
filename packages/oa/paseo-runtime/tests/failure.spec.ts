@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { test, vi } from 'vitest'
 import { PaseoRuntime } from '../src/index.ts'
 import { endpoint, isLocal } from '../src/policy.ts'
 import type { Owner } from '../src/storage.ts'
-import { fixture, readJson } from './fixture.ts'
+import { copySocket, fixture, readJson } from './fixture.ts'
 
 type Journal = { identity: unknown; owner: Owner }
 
@@ -23,18 +23,41 @@ test('long multibyte socket names use an ephemeral loopback port', async (contex
   }
 })
 
-test('rejects stale credentials, a replaced client and a failed handshake', async (context) => {
-  const { state, config, runtime, close } = fixture(context)
-  state.token = null
-  await assert.rejects(runtime.acquire(signal), /credential/)
-  state.token = 'restored'
+test('rejects a daemon without a private channel, a replaced server and a changed endpoint', async (context) => {
+  const { state, config, runtime, close, targets, channel } = fixture(context)
+  await runtime.acquire(signal)
+  assert.deepEqual(targets, [channel])
+  const reopened = () => new PaseoRuntime(config)
+  delete state.lock!.ownerEndpoint
+  await assert.rejects(reopened().acquire(signal), /private channel/)
+  state.lock!.ownerEndpoint = channel
   state.serverId = 'changed'
-  await assert.rejects(runtime.acquire(signal), /handshake/)
+  await assert.rejects(reopened().acquire(signal), /handshake/)
   assert.equal(close.mock.calls.length, 1)
   state.serverId = 'fixture'
-  config.control.readLocalCredentialForTarget = () => { throw new Error('should not read') }
   state.lock!.listen = '127.0.0.1:6767'
-  await assert.rejects(runtime.acquire(signal), /endpoint/)
+  await assert.rejects(reopened().acquire(signal), /endpoint/)
+  assert.equal(targets.length, 2)
+})
+
+test('the private channel of another daemon of the same user is never opened', async (context) => {
+  const { state, config, runtime, targets, channel } = fixture(context)
+  await runtime.acquire(signal)
+  // The owner's own Paseo keeps its socket in the same directory, named after its own home.
+  const foreign = join(dirname(channel), 'owner-0123456789abcdef.sock')
+  copySocket(channel, foreign)
+  state.lock!.ownerEndpoint = foreign
+  await assert.rejects(new PaseoRuntime(config).acquire(signal), /Unsafe daemon channel/)
+  state.lock!.ownerEndpoint = channel
+  chmodSync(channel, 0o666)
+  await assert.rejects(new PaseoRuntime(config).acquire(signal), /Unsafe daemon channel/)
+  chmodSync(channel, 0o600)
+  chmodSync(dirname(channel), 0o755)
+  await assert.rejects(new PaseoRuntime(config).acquire(signal), /Unsafe daemon channel/)
+  chmodSync(dirname(channel), 0o700)
+  assert.equal(targets.length, 1)
+  await new PaseoRuntime(config).acquire(signal)
+  assert.ok(existsSync(foreign))
 })
 
 test('a competing launch cannot be adopted as this launch', async (context) => {
@@ -44,7 +67,7 @@ test('a competing launch cannot be adopted as this launch', async (context) => {
 })
 
 test('unowned directory, journal changes and policy drift prevent adoption', async (context) => {
-  const { env, config, runtime, configFile, record, tokens } = fixture(context)
+  const { env, config, runtime, configFile, record, targets } = fixture(context)
   await runtime.acquire(signal)
   const wrong = new PaseoRuntime({ ...config, installationId: 'other' })
   await assert.rejects(wrong.acquire(signal), /installation/)
@@ -57,7 +80,7 @@ test('unowned directory, journal changes and policy drift prevent adoption', asy
   await assert.rejects(same.acquire(signal), /record/)
   chmodSync(record, 0o644)
   await assert.rejects(same.acquire(signal), /metadata/)
-  assert.deepEqual(tokens, ['first'])
+  assert.equal(targets.length, 1)
   assert.throws(() => new PaseoRuntime({ ...config, installationId: ' ' }), /identity/)
   chmodSync(join(env.OA_DATA_ROOT, 'oa'), 0o755)
   assert.throws(() => new PaseoRuntime(config), /ownership directory/)
@@ -144,7 +167,7 @@ test('close and reconnect failures reach the Host reporter', async (context) => 
 })
 
 test('a normal status change is ignored and a frozen disconnect does not reconnect', async (context) => {
-  const { runtime, listeners, tokens } = fixture(context)
+  const { runtime, listeners, targets } = fixture(context)
   runtime.thaw()
   const lease = await runtime.acquire(signal)
   listeners[0]!({ status: 'connected' })
@@ -152,7 +175,7 @@ test('a normal status change is ignored and a frozen disconnect does not reconne
   await runtime.freeze(signal)
   listeners[0]!({ status: 'disconnected' })
   assert.ok(lease.lost.aborted)
-  assert.equal(tokens.length, 1)
+  assert.equal(targets.length, 1)
 })
 
 test('stop during launch cannot authorize replacement', async (context) => {
@@ -210,15 +233,17 @@ const malformedJournals: [string, (journal: Journal) => unknown, RegExp][] = [
   ['an empty start time', journal => ({ ...journal, owner: { ...journal.owner, startedAt: '' } }), /record/],
   ['a numeric version', journal => ({ ...journal, owner: { ...journal.owner, version: 21 } }), /record/],
   ['a non-text endpoint', journal => ({ ...journal, owner: { ...journal.owner, listen: 6767 } }), /record/],
+  ['a non-text channel', journal => ({ ...journal, owner: { ...journal.owner, ownerEndpoint: 7 } }), /record/],
+  ['a channel of another home', journal => ({ ...journal, owner: { ...journal.owner, ownerEndpoint: '/tmp/paseo-501/owner-0123456789abcdef.sock' } }), /installation/],
   ['a remote endpoint', journal => ({ ...journal, owner: { ...journal.owner, listen: '10.0.0.1:80' } }), /installation/],
 ]
 for (const [label, change, expected] of malformedJournals) {
   test(label + ' is never adopted', async (context) => {
-    const { runtime, config, record, tokens } = fixture(context)
+    const { runtime, config, record, targets } = fixture(context)
     await runtime.acquire(signal)
     writeFileSync(record, JSON.stringify(change(readJson(record) as Journal)))
     await assert.rejects(new PaseoRuntime(config).acquire(signal), expected)
-    assert.deepEqual(tokens, ['first'])
+    assert.equal(targets.length, 1)
   })
 }
 

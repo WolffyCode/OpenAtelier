@@ -6,6 +6,23 @@ import z from 'zod'
 import { git } from './check-dsh-ledger.ts'
 
 const lockPath = 'pnpm-lock.yaml'
+
+/**
+ * Paseo's release moved after the reviewed commit. Everything it depends on must still be exactly what was reviewed;
+ * only its own packages take the new version, with these published contents.
+ */
+const paseoMove = {
+  from: '0.21.4',
+  to: '0.22.2',
+  integrity: {
+    client: 'sha512-op48QaF8NQh0BX0EcEKxVKdZwcfOjc42T0IVhwQuCcs01RrT1bSPlvqnPOr3ub37yJOsxh+xd8pMPXnD5hpWNQ==',
+    highlight: 'sha512-OckicthR5Q99sB/Y0VpJg9itNcrkQbRLgPwNTj0YTWNbJzq3mvvYstORti+s4epMBrfo/d+euY1eagRK9jTOHQ==',
+    plugin: 'sha512-fGAniH9gyyrJUBoFee41fFSi9WHAUcYRlNwfvPQ82/ePbsTd3ePOa0FrrCKL7ZFPo0c6V9N7kKvanrBDPCdWJg==',
+    protocol: 'sha512-AOvBMAFBecDu9MdKiF3Sozb4JyT5ldSVbh09Pknl2w79yJ4+14nNC2Z6i7RXWB3BGPCWsWheeNealVwlkBYCCA==',
+    relay: 'sha512-8qaB3YVBCkoVsFw9BaoCZOJXb4ZDTafK0sIfpKEzUV9sO+U5OQbESI3XGMtPB8ASnvFhjf1c5VimEBtBHQhThw==',
+    server: 'sha512-UwkrMYLvz0RaEecjN4QIht54/18vClkHCaVviI4RJHBXmTMX7SQpPV4waJ4GHBcBl05wbrtchi+a4XddWFQeDg==',
+  },
+}
 const links = z.record(z.string(), z.string())
 const records = z.record(z.string(), z.unknown())
 const lockSchema = z.object({
@@ -24,6 +41,23 @@ function commitOf(ref: string): string {
 
 function baseline(commit: string): Lock {
   return lockSchema.parse(load(git('show', commit + ':' + lockPath)))
+}
+
+/** @returns The reviewed lock with Paseo's own packages at the release that replaced the reviewed one. */
+function reviewedLock(commit: string): Lock {
+  const { from, to, integrity } = paseoMove
+  const text = git('show', commit + ':' + lockPath).split('\n')
+    .map(line => (line.includes('@getpaseo/') ? line.replaceAll(from, to) : line)).join('\n')
+  const lock = lockSchema.parse(load(text))
+  for (const [name, hash] of Object.entries(integrity)) {
+    const key = `@getpaseo/${name}@${to}`
+    lock.packages[key] = { ...lock.packages[key], resolution: { integrity: hash } }
+    for (const importer of Object.values(lock.importers)) {
+      const link = z.object({ version: z.string() }).optional().parse(importer['dependencies']?.[`@getpaseo/${name}`])
+      if (link) importer['dependencies'] = { ...importer['dependencies'], [`@getpaseo/${name}`]: { ...link, version: link.version.replaceAll(from, to) } }
+    }
+  }
+  return lock
 }
 
 type Problems = string[]
@@ -202,7 +236,7 @@ export function checkResolutions(alphaRef: string, reviewedRef: string, lockText
   if (reference === commitOf('HEAD')) throw new Error('The reviewed reference is the checked commit itself')
   if (git('merge-base', alpha, reference) === alpha) throw new Error('The reviewed reference already contains ' + alpha)
   const base = baseline(alpha)
-  const reviewed = baseline(reference)
+  const reviewed = reviewedLock(reference)
   const candidate = lockSchema.parse(load(lockText))
   const problems: Problems = []
   checkImporters(problems, base, candidate)

@@ -91,15 +91,14 @@ test('retry launch once after a bind race', async (context) => {
   assert.equal(starts.length, 2)
 })
 
-test('disconnect aborts old leases and refreshes credentials without a second supervisor', async (context) => {
-  const { runtime, listeners, state, starts, tokens, unsubscribe } = fixture(context)
+test('disconnect aborts old leases and reconnects without a second supervisor', async (context) => {
+  const { runtime, listeners, starts, targets, unsubscribe } = fixture(context)
   const first = await runtime.acquire(signal)
-  state.token = 'second'
   listeners[0]!({ status: 'disconnected' })
   assert.ok(first.lost.aborted)
   assert.equal(unsubscribe.mock.calls.length, 1)
   const next = await runtime.acquire(signal)
-  assert.deepEqual(tokens, ['first', 'second'])
+  assert.equal(targets.length, 2)
   assert.equal(starts.length, 1)
   listeners[0]!({ status: 'disposed' })
   runtime.recordProbe('stale', first.generation, 'finish')
@@ -169,13 +168,13 @@ test('an unconfirmed stop forbids replacement and uses only the remaining budget
 })
 
 test('a reused PID is never stopped or reattached', async (context) => {
-  const { runtime, state, stops, tokens } = fixture(context)
+  const { runtime, state, stops, targets } = fixture(context)
   await runtime.acquire(signal)
   state.lock!.startedAt = 'different'
   assert.deepEqual(await runtime.stop('update', deadline(), signal), pending('identity'))
   await assert.rejects(runtime.acquire(signal), /ownership/)
   assert.deepEqual(stops, [])
-  assert.deepEqual(tokens, ['first'])
+  assert.equal(targets.length, 1)
 })
 
 test('leftover terminal markers block replacement', async (context) => {

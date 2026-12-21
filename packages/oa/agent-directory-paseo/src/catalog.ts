@@ -36,7 +36,7 @@ const officialLabel = 'Claude Code'
 // Plan mode stays out of the options and defaults: 0311 offers no plan approval flow.
 const excludedModes = new Set(['plan'])
 /** Claude Code's mode that asks before each tool use. It is the default here whatever the daemon's default is (Paseo
- * 0.21.4 defaults to auto, where a classifier approves on the user's behalf): every new request is asked anew, and
+ * 0.22.2 defaults to auto, where a classifier approves on the user's behalf): every new request is asked anew, and
  * nothing is approved for the user (design §1.3). The other offered modes stay choosable.
  */
 export const askEveryTime = 'default'

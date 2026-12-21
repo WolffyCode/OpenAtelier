@@ -7,7 +7,7 @@ import { supervisorEnvironment } from './environment.ts'
 import { endpoint, isLocal } from './policy.ts'
 import { IdentityConflict, ChannelFiles, type PaseoInstallation, type Owner } from './storage.ts'
 
-type Control = Pick<typeof Official, 'readDaemonInstance' | 'readLocalCredentialForTarget' | 'startDaemonInstance' | 'stopDaemonInstance'>
+type Control = Pick<typeof Official, 'readDaemonInstance' | 'startDaemonInstance' | 'stopDaemonInstance'>
 type Client = ReturnType<typeof createHostClient>
 type Lock = Official.DaemonInstance
 
@@ -30,6 +30,10 @@ export interface Deployment<C extends Connection> extends PaseoInstallation {
   retryDelayMs: number
 }
 
+/** @param owner Journal entry the lock must belong to.
+ * @param lock Lock of a daemon that is ready.
+ * @param version Pinned server version.
+ */
 function checkLock(owner: Owner | undefined, lock: Lock, version: string): asserts owner is Owner {
   const same = owner && owner.stage !== 'stopped' && owner.pid === lock.pid && owner.startedAt === lock.startedAt
   const privateLock = lock.uid === process.getuid?.() && !lock.desktopManaged && lock.pid > 1
@@ -56,7 +60,7 @@ export class Instance<C extends Connection> {
    */
   async open(signal: AbortSignal) {
     const { storage, config } = this
-    const { control, server, timeoutMs } = config
+    const { server, timeoutMs } = config
     let lock = await this.liveLock()
     let owner = storage.owner()
     const attached = !!lock
@@ -68,13 +72,15 @@ export class Instance<C extends Connection> {
       owner = storage.owner()
     }
     checkLock(owner, lock, server.version)
-    storage.verify(owner.listen)
-    const credential = control.readLocalCredentialForTarget(storage.home, owner.listen)
-    if (!credential) {
-      throw /* plain-error: The launch stops, whatever the cause. */ new Error('Private credential unavailable')
+    if (!lock.ownerEndpoint) {
+      throw new IdentityConflict('The daemon has no private channel')
     }
-    const client = config.client(owner.listen, {
-      clientId: randomUUID(), clientType: 'cli', localCredential: () => credential,
+    storage.verify(owner.listen)
+    // Only this socket makes the client the daemon's owner. Its name is bound to this home, so it is never the socket
+    // of another daemon of the same user, whose sockets share the directory.
+    const channel = storage.ownerChannel(lock.ownerEndpoint)
+    const client = config.client(channel, {
+      clientId: randomUUID(), clientType: 'cli',
       reconnect: { enabled: false }, connectTimeoutMs: timeoutMs,
     })
     try {
@@ -84,7 +90,7 @@ export class Instance<C extends Connection> {
       if (info?.serverId !== lock.serverId || info?.version !== server.version) {
         throw new IdentityConflict('Unexpected server handshake')
       }
-      const online: Owner = { ...owner, serverId: info.serverId, stage: 'online' }
+      const online: Owner = { ...owner, serverId: info.serverId, ownerEndpoint: channel, stage: 'online' }
       const recovering = owner.stage === 'pending'
       if (!recovering) {
         storage.save(online)
@@ -110,10 +116,13 @@ export class Instance<C extends Connection> {
       home, command, args: [server.supervisor], mode: 'managed',
       env: supervisorEnvironment(environment, home, executable), timeoutMs, signal,
       onAcquired: ({ pid, startedAt }) => {
-        storage.save({ pid, startedAt, version: server.version, serverId: null, listen, stage: 'acquired' })
+        storage.save({ pid, startedAt, version: server.version, serverId: null, listen, ownerEndpoint: null, stage: 'acquired' })
       },
       onReady: (lock) => {
-        checkLock(storage.owner(), lock, server.version)
+        const owner = storage.owner()
+        checkLock(owner, lock, server.version)
+        // Known before the first connection, so a crash from here on leaves no socket behind.
+        storage.save({ ...owner, ownerEndpoint: lock.ownerEndpoint ? storage.ownerChannel(lock.ownerEndpoint) : null })
       },
     })
     if (!result.spawned) {
@@ -153,7 +162,7 @@ export class Instance<C extends Connection> {
     if (result.action !== 'not_running' || await this.liveLock()) {
       return false
     }
-    await storage.retireSocket(owner, signal)
+    await storage.retireSockets(owner, signal)
     return storage.released(owner)
   }
 

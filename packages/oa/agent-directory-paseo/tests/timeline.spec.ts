@@ -24,6 +24,7 @@ type ToolCall = Extract<Item, { type: 'tool_call' }>
 const tool = (status: 'running' | 'completed', detail: ToolCall['detail']): ToolCall => (
   { type: 'tool_call', callId: 'call-1', name: 'Bash', status, error: null, detail }
 )
+const notice: Item = { type: 'notification', level: 'info', message: 'n' }
 /** A row the conversation does not show. */
 const hidden: Item = { type: 'plugin', id: 'x', pluginId: 'p', kind: 'k', version: 1, data: null }
 const entry = (seqStart: number, item: Item, turnId = 'turn-1', seqEnd = seqStart): TimelineEntry => ({ timestamp: recorded, seqStart, seqEnd, turnId, item })
@@ -42,13 +43,19 @@ test('chunks of one reply, and of one thought, merge into the row they continue 
   ])
 })
 
-test('a reply with its message id continues across user rows recorded in between, a reply without one does not', () => {
-  const rows = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, said('steer', 'm2'))], 2)
+test('a reply with its message id continues across notices recorded in between, but never across a user message', () => {
+  const rows = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, notice)], 2)
   assert.equal(rows.fold(3, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 1)
-  rows.fold(4, said('again', 'm3'), 'turn-1', recordedAt)
+  rows.fold(4, hidden, 'turn-1', recordedAt)
   assert.equal(rows.fold(5, reply('c'), 'turn-1', recordedAt).anchor, 5)
-  // A gap in what the user rows cover breaks the continuation.
-  const gapped = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, said('steer', 'm2'))], 2)
+  // A user message sent into the turn ends the reply before it.
+  const steered = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, said('steer', 'm2'))], 2)
+  assert.equal(steered.fold(3, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 3)
+  // Without an id on the earlier row, nothing shows they are one reply.
+  const anonymous = new TimelineRows('e', [entry(1, reply('a')), entry(2, notice)], 2)
+  assert.equal(anonymous.fold(3, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 3)
+  // A gap in what the notices cover breaks the continuation.
+  const gapped = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, notice)], 2)
   assert.equal(gapped.fold(4, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 4)
   assert.equal(new TimelineRows('e', [], -1).fold(0, reply('x', 'a1'), undefined, recordedAt).anchor, 0)
 })
@@ -125,6 +132,19 @@ test('a tool row carries what the tool gave back and why it failed', () => {
   assert.deepEqual(outputOf({ type: 'unknown', input: {}, output: 'raw' }), [plain('raw'), undefined])
   assert.deepEqual(outputOf({ type: 'unknown', input: {}, output: { a: 1 } }), [plain('{\n  "a": 1\n}'), undefined])
   assert.deepEqual(outputOf({ type: 'plan', text: 'p' }), [undefined, undefined])
+})
+
+test('a row the daemon merged has the time of its last event, so it ends then and its start is unknown', () => {
+  const done = tool('completed', { type: 'plan', text: 'p' })
+  const times = (item: Item, turnId: string, seqEnd: number) => {
+    const row = new TimelineRows('e', [entry(1, item, turnId, seqEnd)], 9, 'running').held()[0]
+    return [row?.startedAt, row?.endedAt]
+  }
+  assert.deepEqual(times(done, 'running', 1), [recordedAt, undefined])
+  assert.deepEqual(times(done, 'running', 4), [undefined, recordedAt])
+  assert.deepEqual(times(tool('running', { type: 'plan', text: 'p' }), 'running', 4), [undefined, undefined])
+  assert.deepEqual(times(reply('a'), 'running', 4), [undefined, undefined])
+  assert.deepEqual(times(reply('a'), 'earlier', 4), [undefined, recordedAt])
 })
 
 test('a finished call says when it ended, and the state names the running turn', async () => {
@@ -281,9 +301,9 @@ test('folding keeps what it cannot improve on: calls outside the retired range, 
   assert.deepEqual(unknown.item.type === 'tool_call' && [unknown.anchor, unknown.item.detail, 'metadata' in unknown.item], [1, { type: 'unknown', input: 2, output: null }, false])
   const known = rows.fold(6, tool('completed', { type: 'shell', command: 'ls', cwd: '/w' }), 'turn-1', recordedAt)
   assert.deepEqual(known.item.type === 'tool_call' && known.item.detail.type, 'shell')
-  // A reply with its id does not continue a different reply across user rows.
-  const steered = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, said('steer', 'm2'))], 2)
-  assert.equal(steered.fold(3, reply('b', 'a2'), 'turn-1', recordedAt).anchor, 3)
+  // A reply with its id does not continue a different reply across a notice.
+  const interrupted = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, notice)], 2)
+  assert.equal(interrupted.fold(3, reply('b', 'a2'), 'turn-1', recordedAt).anchor, 3)
   assert.equal(new TimelineRows('e', [entry(1, said('s', 'm1'))], 1).fold(2, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 2)
   const loose = new TimelineRows('e', [{ timestamp: recorded, seqStart: 1, seqEnd: 1, item: said('x', 'm1') }], 1).held()[0]!
   assert.equal(loose.turnId, undefined)

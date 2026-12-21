@@ -167,10 +167,10 @@ interface HeldRow {
   readonly anchor: number
   seqEnd: number
   readonly turnId: string | undefined
-  /** When its first event was recorded. */
-  readonly time: number
-  /** When it stopped changing, where this reader saw that. */
-  endedAt?: number
+  /** When its first event was recorded. Unknown for a row the daemon already merged. */
+  readonly startedAt: number | undefined
+  /** When it stopped changing. */
+  endedAt: number | undefined
   item: Item
 }
 
@@ -200,7 +200,7 @@ function continuesReply(previous: HeldRow, item: Item, turnId: string | undefine
 
 /**
  * The rows one reader holds, folded from source events the way the daemon folds its projected pages
- * (paseo@f2d79300 server/agent/timeline-projection.ts foldTimelineRow), so a live chunk lands in
+ * (paseo 0.22.2 server/agent/timeline-projection), so a live chunk lands in
  * the row a later page returns for it, under the same anchor.
  */
 export class TimelineRows {
@@ -210,11 +210,20 @@ export class TimelineRows {
   /** @param epoch Timeline the rows belong to.
    * @param entries Merged rows of the newest page.
    * @param endSeq Last source event the page covers.
+   * @param runningTurn The turn whose text rows may still grow.
    */
-  constructor(readonly epoch: string, entries: readonly TimelineEntry[], public endSeq: number) {
-    this.rows = entries.map(({ seqStart, seqEnd, turnId, timestamp, item }) => ({
-      anchor: seqStart, seqEnd, turnId, time: Date.parse(timestamp), item,
-    }))
+  constructor(readonly epoch: string, entries: readonly TimelineEntry[], public endSeq: number, runningTurn?: string) {
+    this.rows = entries.map(({ seqStart, seqEnd, turnId, timestamp, item }) => {
+      const recordedAt = Date.parse(timestamp)
+      // The daemon keeps the time of the last event it merged into a row.
+      const isMerged = seqEnd > seqStart
+      const isSettled = item.type === 'tool_call' ? item.status !== 'running' : turnId === undefined || turnId !== runningTurn
+      return {
+        anchor: seqStart, seqEnd, turnId, item,
+        startedAt: isMerged ? undefined : recordedAt,
+        endedAt: isMerged && isSettled ? recordedAt : undefined,
+      }
+    })
     for (const row of this.rows) {
       if (row.item.type === 'tool_call') {
         this.calls.set(row.item.callId, row)
@@ -251,7 +260,7 @@ export class TimelineRows {
       continued.seqEnd = Math.max(continued.seqEnd, seq)
       return continued
     }
-    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, time, item }
+    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, startedAt: time, endedAt: undefined, item }
     this.rows.push(row)
     if (item.type === 'tool_call') {
       this.calls.set(item.callId, row)
@@ -276,8 +285,9 @@ export class TimelineRows {
     return retired
   }
 
-  /** A chunk continues the text row right before it. A reply chunk with a message id also continues its reply across
-   * user rows recorded in between, as a steer is. Either way it must directly follow what that row covers.
+  /** A chunk continues the text row right before it. A reply chunk with a message id also continues the same reply
+   * across notices and plugin rows that arrived in between, but never across a user message or a tool call. Either way
+   * it must directly follow what the rows passed over cover.
    */
   private continued(seq: number, item: Item, turnId: string | undefined): HeldRow | undefined {
     const last = this.rows.at(-1)
@@ -292,14 +302,15 @@ export class TimelineRows {
     if (item.type !== 'assistant_message' || item.messageId === undefined) {
       return undefined
     }
-    const index = this.rows.findLastIndex(row => row.item.type !== 'user_message')
+    const index = this.rows.findLastIndex(row => row.item.type !== 'notification' && row.item.type !== 'plugin')
     const skipped = this.rows.slice(index + 1)
-    const coveredThrough = Math.max(last.seqEnd, ...skipped.map(row => row.seqEnd))
     const previous = this.rows[index]
-    if (!previous || skipped.length === 0 || coveredThrough + 1 !== seq) {
+    if (previous?.item.type !== 'assistant_message' || skipped.length === 0) {
       return undefined
     }
-    return continuesReply(previous, item, turnId) ? previous : undefined
+    const coveredThrough = Math.max(previous.seqEnd, ...skipped.map(row => row.seqEnd))
+    const isSameReply = previous.item.messageId === item.messageId && continuesReply(previous, item, turnId)
+    return isSameReply && coveredThrough + 1 === seq ? previous : undefined
   }
 }
 
@@ -311,7 +322,8 @@ function publicRow(epoch: string, row: HeldRow): Row | undefined {
   const id = `${epoch}:${String(row.anchor)}`
   const item = conversationItem(row.item, id)
   return item && {
-    id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), order: row.anchor, startedAt: row.time,
+    id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), order: row.anchor,
+    ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
     ...(row.endedAt === undefined ? {} : { endedAt: row.endedAt }), item,
   }
 }
@@ -396,7 +408,7 @@ export class ClaudeTimeline {
           throw new ProviderFailure('not-found', 'The daemon has no such agent')
         }
         const { agent } = page
-        const rows = new TimelineRows(page.epoch, page.entries, page.endCursor?.seq ?? -1)
+        const rows = new TimelineRows(page.epoch, page.entries, page.endCursor?.seq ?? -1, agent.activeTurn?.turnId)
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
         yield offerFrom<ConversationFrame>(guard, () => ({
           cursor: cursorOf(lease.generation, rows),
