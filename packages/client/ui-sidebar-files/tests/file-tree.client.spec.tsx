@@ -131,6 +131,23 @@ describe('FileTree', () => {
     expect(notes()).toEqual([['empty', labels.empty]])
   })
 
+  it('hands the selected files over in one call when a key opens them, so that the caller can ask first', () => {
+    const onOpen = vi.fn<FileTreeInput['onOpen']>()
+    const onOpenTogether = vi.fn<NonNullable<FileTreeInput['onOpenTogether']>>()
+    const entries = ['a', 'b', 'c'].map((name): TreeEntry => ({ path: name, name, meta: { kind: 'file' } }))
+    const { view, rerender } = draw({ root: '', entries, onOpen, onOpenTogether })
+    const first = row(view.container, 'a')
+    act(() => { first.focus() })
+    fireEvent.keyDown(first, { key: 'a', ctrlKey: true })
+    fireEvent.keyDown(first, { key: 'ArrowDown', ctrlKey: true })
+    expect(onOpenTogether.mock.calls.map(([opened]) => opened.map(entry => entry.path))).toEqual([['a', 'b', 'c']])
+    expect(onOpen).not.toHaveBeenCalled()
+    // A caller without it gets them one by one.
+    rerender({ onOpenTogether: undefined })
+    fireEvent.keyDown(row(view.container, 'a'), { key: 'ArrowDown', ctrlKey: true })
+    expect(onOpen).toHaveBeenCalledTimes(3)
+  })
+
   it('orders only drawn levels, and orders a drawn level again only when its names or directories change', () => {
     // Every ordering compares names through the collator, so its comparisons count the sorts.
     const compare = vi.spyOn(Intl.Collator.prototype, 'compare', 'get')

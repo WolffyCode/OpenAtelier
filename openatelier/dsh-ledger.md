@@ -1134,6 +1134,7 @@
 | 0321-D1208 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 说明跟上 |
 | 0321-D1208 | `packages/client/ui-sidebar-files/README.md` | 说明跟上 |
 | 0321-D1208 | `packages/client/ui-sidebar-files/README.zh.md` | 说明跟上 |
+| 0321-D1209 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 按键打开选中的几个文件时一次交给调用方 |
 
 ## 定制
 
