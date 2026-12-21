@@ -303,13 +303,18 @@ export class CanvasRecords {
     const batch = this.nextBatch++
     const sending: CanvasChange[] = []
     try {
-      for (const change of changes) {
+      const steps: CanvasChange[] = []
+      for (const [index, change] of changes.entries()) {
         const sent = this.asSent(change)
         sending.push(sent)
-        // Settled one by one against the view, which already shows the earlier changes of this write.
-        for (const settled of committedChanges([sent], this.shownRecords(), this.now())) {
+        steps.push(sent)
+        // A restored write can find its neighbour gone. Keep creation and initial placement in one settlement.
+        const next = changes[index + 1]
+        if (sent.type === 'component' && next?.type === 'move-tab' && next.id === sent.value.id) continue
+        for (const settled of committedChanges(steps, this.shownRecords(), this.now())) {
           this.apply(settled, (table, key, value) => { table.write(key, value, batch) })
         }
+        steps.length = 0
       }
     } catch (error) {
       this.revertBatch(batch)

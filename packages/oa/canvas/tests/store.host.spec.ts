@@ -302,6 +302,48 @@ describe('canvas store', () => {
     expect(strip).toEqual([kept, { ...dragged, cardId: targetId, order: 1 }])
   })
 
+  it.each(['closed', 'moved', 'present'])('places a new tab when the right neighbour is %s at settlement', async (state) => {
+    const { store } = await startHost(mkdtempSync(join(tmpdir(), 'oa-canvas-store-')))
+    const canvasId = await store.ensureCanvas('Canvas 1', 'blue')
+    const other = brandString<CardId>('other')
+    const tab = (key: string, order: number) => newComponentRecord({
+      id: brandString<ComponentId>(key), cardId, order, kind: 'test.note', state: key,
+    })
+    const left = tab('left', 0)
+    const right = tab('right', 1)
+    const created = tab('copy', 2)
+    const tail = tab('later', 3)
+    await store.write([
+      { type: 'card', value: cardOf(canvasId, { selected: left.id }) },
+      { type: 'card', value: cardOf(canvasId, { id: other }) },
+      { type: 'component', value: left }, { type: 'component', value: right },
+    ], nextTicket())
+    const insert: CanvasChange[] = [
+      { type: 'component', value: created },
+      { type: 'move-tab', id: created.id, sourceId: cardId, cardId, before: right.id },
+      { type: 'card-patch', id: cardId, fields: { selected: created.id } },
+    ]
+    // The other window has appended past the end seen by the creator.
+    const concurrent: CanvasChange[] = [{ type: 'component', value: tail }]
+    if (state === 'closed') concurrent.push({ type: 'close-tab', id: right.id, keepsCard: false })
+    if (state === 'moved') concurrent.push({ type: 'move-tab', id: right.id, sourceId: cardId, cardId: other, before: null })
+    await store.write(concurrent, { writer: 'other-window', seq: 1, answeredThrough: 0 })
+    const before = await baselineOf(store)
+    const invalid: CanvasChange = { type: 'move-tab', id: left.id, sourceId: other, cardId, before: null }
+    await expect(store.write([...insert, invalid], nextTicket())).rejects.toThrow('changed cards')
+    expect(await baselineOf(store)).toEqual(before)
+    await store.write(insert, nextTicket())
+    const result = await baselineOf(store)
+    const strip = result.components.filter(item => item.cardId === cardId).sort((a, b) => a.order - b.order)
+    const expected = state === 'present' ? [left, created, right, tail] : [left, tail, created]
+    expect(strip.map(item => item.id)).toEqual(expected.map(item => item.id))
+    expect(result.cards.find(item => item.id === cardId)?.selected).toBe(created.id)
+    if (state !== 'present') {
+      await expect(store.write([{ type: 'move-tab', id: left.id, sourceId: cardId, cardId, before: right.id }], nextTicket()))
+        .rejects.toThrow('has no other tab')
+    }
+  })
+
   it('rejects a whole renumbering when a second window has taken the final tab of the batch', async () => {
     const root = mkdtempSync(join(tmpdir(), 'oa-canvas-store-'))
     const { store, ctx } = await startHost(root)

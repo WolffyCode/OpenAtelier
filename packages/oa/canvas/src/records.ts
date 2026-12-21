@@ -266,6 +266,11 @@ class SettlingRecords {
     return this.components.has(id) ? this.components.get(id) : this.stored.component(id)
   }
 
+  /** Only the initial placement of a tab created in this write can lose its neighbour without losing the tab. */
+  createdHere(id: ComponentId): boolean {
+    return this.components.has(id) && this.stored.component(id) === undefined
+  }
+
   /** A card's components in tab strip order. */
   componentsOf(cardId: string): ComponentRecord[] {
     const byId = new Map<string, ComponentRecord>(this.stored.componentsOf(cardId).map(component => [component.id, component]))
@@ -309,7 +314,8 @@ export function selectionAfterClosing(components: readonly ComponentRecord[], cl
  * - closing a card needs it not closed; a pending card with no tab goes, any other is kept closed with its tabs;
  * - releasing a card deletes it while it is pending with no tab and leaves it alone otherwise, never refusing;
  * - moving a tab needs the tab in an open card and an open card to go to, and a `before` that is another tab of that
- *   card; it goes between its new neighbours without renumbering them, the card it leaves moves `selected` off it, and
+ *   card. A new tab placed in its own card goes last if its neighbour has gone. A full gap renumbers the strip
+ *   in this write. The card a tab leaves moves `selected` off it, and
  *   a card it leaves empty is deleted: nothing is left in it to open again (spec 4-09), and the card it went to takes
  *   its link groups;
  * - setting link rules needs the tab, and a picked card must be a card of the tab's canvas;
@@ -572,9 +578,12 @@ function settledTabMove(change: Extract<CanvasChange, { type: 'move-tab' }>, rec
   const source = openCard(sourceId, records)
   const target = openCard(cardId, records)
   const neighbours = records.componentsOf(target.id).filter(tab => tab.id !== id)
-  const beforeIndex = before === null ? neighbours.length : neighbours.findIndex(tab => tab.id === before)
-  if (beforeIndex < 0) throw new HarnessError(`canvas: card ${target.id} has no other tab ${String(before)}`, OA_CANVAS_WRITE_REFUSED)
-  const place = placeAmong(neighbours, beforeIndex)
+  const index = before === null ? neighbours.length : neighbours.findIndex(tab => tab.id === before)
+  if (index < 0) {
+    const isInitialPlacement = sourceId === cardId && before !== id && records.createdHere(id)
+    if (!isInitialPlacement) throw new HarnessError(`canvas: card ${target.id} has no other tab ${String(before)}`, OA_CANVAS_WRITE_REFUSED)
+  }
+  const place = placeAmong(neighbours, index < 0 ? neighbours.length : index)
   const moved: StoredChange[] = place.renumbered.map(value => ({ type: 'component', value }))
   moved.push({ type: 'component', value: { ...component, cardId: target.id, order: place.order } })
   if (source.id === target.id) return moved

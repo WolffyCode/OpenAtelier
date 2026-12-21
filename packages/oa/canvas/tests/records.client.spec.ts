@@ -33,6 +33,23 @@ function controlled() {
 const xOf = (records: CanvasRecords): number | undefined => records.getSnapshot().cards.get(cardId)?.x
 
 describe('browser canvas records', () => {
+  it('replays a creation even when the restored baseline lost its right neighbour', async () => {
+    const { records, sends } = controlled()
+    const last = newComponentRecord({ id: brandString<ComponentId>('last'), cardId, order: 4, kind: 'k', state: null })
+    const added = { ...last, id: brandString<ComponentId>('new'), order: 2 }
+    records.replace({ ...EMPTY, cards: [card(0, { selected: last.id })], components: [last] }, at(1))
+    const changes: CanvasChange[] = [
+      { type: 'component', value: added },
+      { type: 'move-tab', id: added.id, sourceId: cardId, cardId, before: brandString<ComponentId>('gone') },
+      { type: 'card-patch', id: cardId, fields: { selected: added.id } },
+    ]
+    records.restore([{ changes }])
+    expect(records.getSnapshot().components.get(added.id)?.order).toBeGreaterThan(last.order)
+    expect(sends[0]?.changes).toEqual(changes)
+    sends[0]?.answer.resolve(at(2))
+    await Promise.resolve()
+  })
+
   it('sends a write at once, without waiting for the one before it to be answered', () => {
     const { records, sends } = controlled()
     records.replace({ ...EMPTY, cards: [card(0)] }, at(1))
