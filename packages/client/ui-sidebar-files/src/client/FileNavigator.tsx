@@ -280,7 +280,7 @@ export function FileNavigator({
     [page, revealPath, contentId, sessionId],
   )
   const rows = useMemo((): NavigatorRows => ({
-    onOpen: (root, path) => { onOpen(fileAddressFor(sessionId, root, path)) },
+    onOpen: (root, paths) => { for (const path of paths) onOpen(fileAddressFor(sessionId, root, path)) },
     canOpen: (root, path) => canOpen(fileAddressFor(sessionId, root, path)),
     triggerProps: (path, kind) => getTriggerProps(kind === 'directory'
       ? { kind, value: { sessionId, path } }
@@ -295,12 +295,12 @@ export function FileNavigator({
 /** What a tree's rows do. Stable between renders, as the tree redraws when it changes. */
 export interface NavigatorRows {
   /**
-   * Open a file.
+   * Open files.
    * @param root - the tree's root.
-   * @param path - the file's absolute path.
-   * @param how - whether the keyboard stays in the tree, or the file opens beside what is open.
+   * @param paths - the files' absolute paths, more than one when a key opens the selection.
+   * @param how - whether the keyboard stays in the tree, or the files open beside what is open.
    */
-  readonly onOpen: (root: string, path: string, how?: Exclude<TreeOpening, 'open'>) => void
+  readonly onOpen: (root: string, paths: readonly string[], how?: Exclude<TreeOpening, 'open'>) => void
   /**
    * Whether a file can be opened.
    * @param root - the tree's root.
@@ -468,11 +468,10 @@ export function NavigatorView({
   }, [rows])
   const onCollapseAll = useCallback((): void => { collapseAll(paneId) }, [collapseAll, paneId])
   const canOpen = useCallback((entry: TreeEntry): boolean => root === undefined || rows.canOpen(root, entry.path), [rows, root])
-  const onOpen = useCallback<FileTreeInput['onOpen']>((entry, how) => {
-    if (root === undefined) return
-    if (how === undefined) rows.onOpen(root, entry.path)
-    else rows.onOpen(root, entry.path, how)
+  const onOpenTogether = useCallback<NonNullable<FileTreeInput['onOpenTogether']>>((entries, how) => {
+    if (root !== undefined) rows.onOpen(root, entries.map(entry => entry.path), how)
   }, [rows, root])
+  const onOpen = useCallback<FileTreeInput['onOpen']>((entry, how) => { onOpenTogether([entry], how) }, [onOpenTogether])
   const view = useMemo((): TreeViewInput | undefined => tree === undefined ? undefined : {
     root: treeRootOf(tree.root),
     expanded: tree.expanded,
@@ -482,13 +481,14 @@ export function NavigatorView({
     onSelect,
     onCollapseAll,
     onOpen,
+    onOpenTogether,
     canOpen,
     rowTriggerProps,
     onToggle: (entry: TreeEntry, _isExpanding: boolean, run: readonly TreeEntry[] = [entry]) => {
       const paths = run.map(each => each.path)
       toggle(paneId, parentOf(tree, paths[0] ?? entry.path), paths[0] ?? entry.path, tree.expanded, paths.slice(1))
     },
-  }, [tree, order, isCompact, selection, onSelect, onCollapseAll, onOpen, canOpen, rowTriggerProps, toggle, paneId])
+  }, [tree, order, isCompact, selection, onSelect, onCollapseAll, onOpen, onOpenTogether, canOpen, rowTriggerProps, toggle, paneId])
   // The results keep their own expansion; every other gesture acts as on the tree.
   const resultView = useMemo(() => view === undefined || resultTree === undefined ? undefined : {
     ...view,

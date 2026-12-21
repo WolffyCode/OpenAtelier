@@ -53,11 +53,11 @@ export interface FileBrowserInput {
   /** Absolute path of the file to mark, while its row is listed. */
   readonly current?: string | undefined
   /**
-   * Open a file; without it files are listed greyed. Keep it stable between renders.
-   * @param path - its absolute path.
-   * @param how - `keep` leaves the keyboard in the tree, and `beside` opens it next to what is open.
+   * Open files; without it files are listed greyed. Keep it stable between renders.
+   * @param paths - their absolute paths, more than one when a key opens the selection.
+   * @param how - `keep` leaves the keyboard in the tree, and `beside` opens them next to what is open.
    */
-  readonly onOpen?: ((path: string, how?: 'keep' | 'beside') => void) | undefined
+  readonly onOpen?: ((paths: readonly string[], how?: 'keep' | 'beside') => void) | undefined
   /** What stands above the tree. @param controls - what the header's controls and menus do. @returns the header. */
   readonly header: (controls: FileBrowserControls) => ReactNode
   /** The order of every directory; directories first, then by name, without it. Keep it stable between renders. */
@@ -132,10 +132,7 @@ export function FileBrowser({
     selected: () => selectedEntries(paneId).map(browserEntry),
   }), [isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, selectedEntries, paneId])
   const rows = useMemo((): NavigatorRows => ({
-    onOpen: (_root, path, how) => {
-      if (how === undefined) onOpen?.(path)
-      else onOpen?.(path, how)
-    },
+    onOpen: (_root, paths, how) => { onOpen?.(paths, how) },
     canOpen: () => onOpen !== undefined,
     ...menuTarget === undefined ? {} : {
       triggerProps: (_path, _kind, entries) => getTriggerProps(() => menuTarget(entries().map(browserEntry))),

@@ -14,7 +14,7 @@ const OTHER = '/work/other'
 afterEach(cleanup)
 
 /** A browser whose header is one search button. */
-function open(onOpen?: (path: string) => void) {
+function open(onOpen?: (paths: readonly string[]) => void) {
   const header = ({ isSearchOpen, toggleSearch }: FileBrowserControls) => <button type="button" aria-expanded={isSearchOpen} onClick={toggleSearch}>find</button>
   const h = mountBrowser({ directory: ROOT, header, ...onOpen === undefined ? {} : { onOpen } })
   const row = (path: string): HTMLElement => h.view.container.querySelector<HTMLElement>(`[data-files-path="${path}"] button, [data-files-path="${path}"] [aria-disabled]`)!
@@ -32,7 +32,7 @@ it('draws the directory below the owner\'s header and hands a file\'s path to th
   const h = open(onOpen)
   await list(h)
   fireEvent.click(h.row(`${ROOT}/README.md`))
-  expect(onOpen).toHaveBeenCalledExactlyOnceWith(`${ROOT}/README.md`)
+  expect(onOpen).toHaveBeenCalledExactlyOnceWith([`${ROOT}/README.md`], undefined)
   expect(h.view.container.querySelector('[data-files-navigator-resize]')).toBeNull()
 })
 

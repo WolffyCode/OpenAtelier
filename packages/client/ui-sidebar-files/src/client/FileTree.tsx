@@ -123,6 +123,12 @@ export interface FileTreeInput {
    */
   readonly onOpen: (entry: TreeEntry, how?: Exclude<TreeOpening, 'open'>) => void
   /**
+   * The selected files should open at once, by one key. {@link onOpen} is called for each without it.
+   * @param entries - the caller's entries, more than one.
+   * @param how - as for {@link onOpen}.
+   */
+  readonly onOpenTogether?: ((entries: readonly TreeEntry[], how?: Exclude<TreeOpening, 'open'>) => void) | undefined
+  /**
    * Whether a file opens; a file it refuses is dimmed and titled with the localized no-viewer message. Every file opens without it.
    * @param entry - the caller's entry.
    * @returns `false` to refuse it.
@@ -312,11 +318,10 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     else input.onToggle(row.entry, !row.isExpanded, row.run)
   }
   const open = (opened: readonly EntryRow[], how: TreeOpening): void => {
-    for (const { entry } of opened) {
-      if (canOpen?.(entry) === false) continue
-      if (how === 'open') input.onOpen(entry)
-      else input.onOpen(entry, how)
-    }
+    const entries = opened.map(row => row.entry).filter(entry => canOpen?.(entry) !== false)
+    const way = how === 'open' ? [] : [how] as const
+    if (entries.length > 1 && input.onOpenTogether !== undefined) input.onOpenTogether(entries, ...way)
+    else for (const entry of entries) input.onOpen(entry, ...way)
   }
   const perform = (action: TreeKeyAction): void => {
     switch (action.type) {

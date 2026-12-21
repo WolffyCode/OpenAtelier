@@ -1127,6 +1127,13 @@
 | 0321-D1206 | `packages/client/ui-sidebar-files/README.md` | 说明跟上 |
 | 0321-D1206 | `packages/client/ui-sidebar-files/README.zh.md` | 说明跟上 |
 | 0321-D1206 | `tsconfig.base.json` | 名单入口的源码路径映射 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 按键打开选中的几个文件只调用一次，调用方才能先问 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 按键打开选中的几个文件只调用一次，调用方才能先问 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 按键打开选中的几个文件只调用一次，调用方才能先问 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 用例跟上 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 说明跟上 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/README.md` | 说明跟上 |
+| 0321-D1208 | `packages/client/ui-sidebar-files/README.zh.md` | 说明跟上 |
 
 ## 定制
 
