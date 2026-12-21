@@ -2155,6 +2155,8 @@
 | 0311-P93 | `pnpm-lock.yaml` | 本地 CLI 对话包的工具依赖改为开发依赖 |
 | 0311-D95 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 gen-cordis-inspect-catalog 生成：会话来源、草稿发送者、批准和提问服务 |
 | 0311-D95 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示行和送达提示条 |
+| 0311-D102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：本地 CLI 对话的提示条改名 |
+| 0311-D102 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-api 生成：命令别名和可省的输入 |
 
 ## 迁走
 
