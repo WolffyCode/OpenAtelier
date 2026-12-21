@@ -8,12 +8,19 @@ import { RemoteError, remoteErrorOf, type RemoteResult, type RemoteStreamHandle,
 import type {} from '@deepseek-ai/dsh-api-terminal-controller/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  TerminalInput, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome,
+  TerminalCreateRequest, TerminalInput, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome,
   WebTerminalId, WebTerminalInfo,
 } from '../types.ts'
 
-/** The generated terminal namespace's browser-facing operations. */
-export type TerminalRemote = ClientRemote['terminal']
+/** The generated `terminal` namespace of the Remote. */
+export type TerminalNamespace = ClientRemote['terminal']
+
+/**
+ * The operations a terminal place goes through, as its views use them. A place that is a directory has the six of
+ * them that would resolve a Session answered by the Host's directory form instead.
+ */
+export type TerminalRemote = Pick<TerminalNamespace,
+  'attach' | 'close' | 'create' | 'environment' | 'handBack' | 'list' | 'rename' | 'retain' | 'shells' | 'watch'>
 
 /** Product error identifiers translated by the terminal UI. */
 export type TerminalViewIssue = 'missingTerminal' | 'inputFull' | 'attachmentEnded' | 'invalidOutput' | 'terminalLimit'
@@ -89,6 +96,7 @@ export class TerminalView {
    * @param createWhenMissing - allow allocation only for a new tab, never a listed terminal.
    * @param shellPath - explicit shell chosen at the guide; omission uses the remembered available shell.
    * @param retain - window hold acknowledgement required before output attachment.
+   * @param command - run in the shell as soon as the Host starts it; a directory place only, sent with the creation.
    */
   constructor(
     private readonly sessionId: SessionId,
@@ -99,6 +107,7 @@ export class TerminalView {
     private createWhenMissing = true,
     private readonly shellPath?: string,
     private readonly retain?: (signal: AbortSignal) => Promise<void>,
+    private readonly command?: string,
   ) {}
 
   /**
@@ -157,10 +166,12 @@ export class TerminalView {
   private async create(environment: TerminalEnvironment, shellPath?: string): Promise<void> {
     this.patch({ phase: 'creating', error: undefined, issue: undefined })
     this.creation = (async () => {
-      const info = valueOf(await this.remote.create(this.sessionId, {
+      const request: TerminalCreateRequest & { readonly command?: string } = {
         id: this.id, ...shellPath === undefined ? {} : { shellPath },
         cols: Math.min(80, environment.maxCols), rows: Math.min(24, environment.maxRows),
-      }, this.lifetime.signal))
+        ...this.command === undefined ? {} : { command: this.command },
+      }
+      const info = valueOf(await this.remote.create(this.sessionId, request, this.lifetime.signal))
       if (!this.lifetime.signal.aborted) {
         this.inventory.update(info)
         this.adopt(info)

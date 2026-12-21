@@ -5579,10 +5579,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the logged current directory and terminal limits; retained terminals keep their own process directories.',
       },
       {
+        signature: '@Remote environmentInDirectory(directory: string, signal: AbortSignal): TerminalEnvironment',
+        description: 'Read the terminal limits for a directory that belongs to no Session; a terminal there starts and works in it.',
+        parameters: [{ name: 'directory', description: 'an absolute directory, or `~` for the user\'s home directory.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'the directory and the terminal limits.',
+        throws: ['RemoteError `terminal/invalid-directory` for a directory that is neither.'],
+      },
+      {
         signature: '@Remote shells(agent: Agent, signal: AbortSignal): Promise<TerminalShell[]>',
         description: 'Discover installed shells in the Session\'s execution environment.',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'signal', description: 'request cancellation.' }],
         returns: 'verified profiles, with the configured or system default first.',
+      },
+      {
+        signature: '@Remote shellsInDirectory(directory: string, signal: AbortSignal): Promise<TerminalShell[]>',
+        description: 'Discover the shells a terminal may start in a directory that belongs to no Session: the Host\'s own.',
+        parameters: [{ name: 'directory', description: 'an absolute directory, or `~` for the user\'s home directory.' }, { name: 'signal', description: 'request cancellation.' }],
+        returns: 'verified profiles, with the configured or system default first.',
+        throws: ['RemoteError `terminal/invalid-directory` for a directory that is neither.'],
       },
       {
         signature: '@Remote list(sessionId: SessionId): WebTerminalInfo[]',
@@ -5595,6 +5609,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Allocate a user shell once for a caller-generated identity, without Agent sandbox or approval restrictions.',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'request', description: 'initial dimensions and idempotency identity.' }, { name: 'signal', description: 'allocation cancellation; committed terminals survive disconnection.' }],
         returns: 'the existing or newly committed terminal.',
+      },
+      {
+        signature: '@Remote async createInDirectory(directory: string, request: DirectoryTerminalCreateRequest, signal: AbortSignal): Promise<WebTerminalInfo>',
+        description: 'Allocate a user shell once for a caller-generated identity in a directory that belongs to no Session, without Agent sandbox or approval restrictions.',
+        parameters: [{ name: 'directory', description: 'an absolute directory the shell starts in, or `~` for the user\'s home directory.' }, { name: 'request', description: 'initial dimensions, idempotency identity, an optional shell and the command to run first.' }, { name: 'signal', description: 'allocation cancellation; committed terminals survive disconnection.' }],
+        returns: 'the existing or newly committed terminal.',
+        throws: ['RemoteError `terminal/invalid-directory` for a directory that is neither, and `terminal/limit-reached` when the directory keeps as many terminals as `maxTerminals`.'],
       },
       {
         signature: 'async openForAgent(agent: Agent, request: AgentTerminalRequest, signal: AbortSignal): Promise<AgentTerminal>',
@@ -5635,9 +5656,22 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'screen recovery, output, writable state and provider-acceptance acknowledgements.',
       },
       {
+        signature: '@Remote({ mode: \'stream\' }) attachInDirectory(directory: string, id: WebTerminalId, signal: AbortSignal): RemoteStream<TerminalFrame, TerminalInput>',
+        description: 'Attach the input and output of a terminal kept under a directory that belongs to no Session.',
+        parameters: [{ name: 'directory', description: 'the directory the terminal was created in, as it was given.' }, { name: 'id', description: 'terminal identity.' }, { name: 'signal', description: 'attachment cancellation; the process remains alive and input is never replayed.' }],
+        returns: 'screen recovery, output, writable state and provider-acceptance acknowledgements.',
+        throws: ['RemoteError `terminal/unavailable` when no such terminal is kept under the directory.'],
+      },
+      {
         signature: '@Remote rename(agent: Agent, id: WebTerminalId, title: string): void',
         description: 'Rename a terminal without changing its shell.',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'id', description: 'terminal identity.' }, { name: 'title', description: 'nonempty display title, at most 120 characters.' }],
+      },
+      {
+        signature: '@Remote renameInDirectory(directory: string, id: WebTerminalId, title: string): void',
+        description: 'Rename a terminal kept under a directory that belongs to no Session.',
+        parameters: [{ name: 'directory', description: 'the directory the terminal was created in, as it was given.' }, { name: 'id', description: 'terminal identity.' }, { name: 'title', description: 'nonempty display title, at most 120 characters.' }],
+        throws: ['RemoteError `terminal/unavailable` when no such terminal is kept under the directory.'],
       },
       {
         signature: '@Remote handBack(agent: Agent, id: WebTerminalId, confirmed: boolean): Promise<TerminalHandBackOutcome>',
@@ -5647,9 +5681,15 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError `terminal/unavailable` when the terminal is missing or closed.'],
       },
       {
-        signature: '@Remote async close(agent: Agent, id: WebTerminalId): Promise<void>',
+        signature: '@Remote close(agent: Agent, id: WebTerminalId): Promise<void>',
         description: 'Close an identity to future creation and kill its process range; repeated closes succeed.',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'id', description: 'terminal identity.' }],
+        returns: 'after provider cleanup succeeds. A failure retains the terminal for retry.',
+      },
+      {
+        signature: '@Remote closeInDirectory(directory: string, id: WebTerminalId): Promise<void>',
+        description: 'Close a terminal kept under a directory that belongs to no Session; repeated closes succeed.',
+        parameters: [{ name: 'directory', description: 'the directory the terminal was created in, as it was given.' }, { name: 'id', description: 'terminal identity.' }],
         returns: 'after provider cleanup succeeds. A failure retains the terminal for retry.',
       },
     ],
@@ -8944,6 +8984,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DirectoryRegistrationHandle',
     declaration: 'export interface DirectoryRegistrationHandle {\n    (): void;\n    replace(entries: readonly LlmConfigurableProvider[]): void;\n}',
+  },
+  {
+    name: 'DirectoryTerminalCreateRequest',
+    declaration: 'export interface DirectoryTerminalCreateRequest extends TerminalCreateRequest {\n    readonly command?: string;\n}',
   },
   {
     name: 'DocumentRenderer',

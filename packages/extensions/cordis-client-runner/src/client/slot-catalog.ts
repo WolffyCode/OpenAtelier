@@ -124,6 +124,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       '@openatelier/component-browser BrowserTab',
       '@openatelier/component-chat-tree ChatTreeTab',
       '@openatelier/component-chat ChatBody',
+      '@openatelier/component-terminal TerminalTab',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.body\', () => ctx.slots.register(\n      { name: \'canvas.component.body\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

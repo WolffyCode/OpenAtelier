@@ -881,12 +881,37 @@
 | 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 工作区浏览器入口提供只读归档订阅，纯查询由会话模块提供 |
 | 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
+| 0321-D1080 | `packages/api/terminal-controller/src/types.ts` | 终端可以不属于会话、按目录归属：加带首条命令的 DirectoryTerminalCreateRequest 和 terminal/invalid-directory 错误码 |
+| 0321-D1080 | `packages/api/terminal-controller/src/place.ts` | 目录归属的键：directory: 加目录，~ 表示用户主目录（新文件） |
+| 0321-D1080 | `packages/api/terminal-controller/src/index.ts` | 加 6 个按目录归属的 Remote（…InDirectory）：终端登记进原有的 owners、键是归属键、不挂会话卸载钩子，创建后可写首条命令；原有 attach、rename、close 转调共用的内部方法，行为不变 |
+| 0321-D1080 | `packages/api/terminal-controller/src/terminal.ts` | initialInput：建终端时写第一笔输入，不走输入控制权 |
+| 0321-D1080 | `packages/api/terminal-controller/tsconfig.host.json` | 宿主编译清单加 src/place.ts |
+| 0321-D1080 | `packages/api/terminal-controller/tests/directory.spec.ts` | 按目录归属的终端的 13 条用例（新文件） |
+| 0321-D1080 | `packages/api/terminal-controller/README.md` | 说明不属于会话、按目录归属的终端 |
+| 0321-D1080 | `packages/api/terminal-controller/README.zh.md` | 说明不属于会话、按目录归属的终端 |
+| 0321-D1080 | `packages/api/terminal-controller/README.i18n.yaml` | 同步上面说明的中英配对记录 |
+| 0321-D1081 | `packages/api/terminal-controller/src/client/index.ts` | webTerminals.start 按定好的身份新开终端并立刻起进程；按归属选 Remote（目录归属走宿主的 …InDirectory）；close 等清理做完后回答 ended 或 failed，不拒绝，原调用处不受影响 |
+| 0321-D1081 | `packages/api/terminal-controller/src/client/model.ts` | TerminalRemote 收成视图用到的十个操作（原有替身不用补新方法）；TerminalView 可带首条命令进创建请求 |
+| 0321-D1081 | `packages/api/terminal-controller/tsconfig.client.json` | 客户端编译清单加 src/place.ts |
+| 0321-D1081 | `packages/api/terminal-controller/tests/start.client.spec.ts` | start 和目录归属的 8 条用例（新文件） |
+| 0321-D1082 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 终端的 6 个新 Remote 端点记成 owner-only：分享的查看者用不了任何终端 |
+| 0321-D1085 | `tsconfig.base.json` | 终端页签组件包三个入口的源码路径映射：包入口、客户端入口、客户端契约 |
+| 0321-D1085 | `tsconfig.client.json` | 终端页签组件包登记进客户端类型检查 |
+| 0321-D1085 | `apps/desktop-host/package.json` | 桌面主机依赖终端页签组件包 |
+| 0321-D1085 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单带上终端页签组件包 |
+| 0321-D1085 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上终端页签组件包 |
+| 0321-D1085 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记终端页签组件包：只在浏览器里画 shell，内容不进模型请求 |
+| 0321-D1085 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.terminal 写进不投影的服务表（文档归终端包 README）；目录归属终端的创建请求类型登记文档归属 |
+| 0321-D1086 | `docs/subsystems/workspace.md` | 由 gen-cordis-catalog 生成：终端控制器按目录归属的 6 个端点写进工作区子系统文档 |
+| 0321-D1086 | `docs/subsystems/workspace.zh.md` | 由 gen-cordis-catalog 生成：同上的中文页 |
 | 0321-D1100 | `tsconfig.base.json` | 浏览器页签组件包三个入口的源码路径映射：包入口、客户端入口、客户端契约 |
 | 0321-D1100 | `tsconfig.client.json` | 浏览器页签组件包登记进客户端类型检查 |
 | 0321-D1100 | `apps/desktop-host/package.json` | 桌面主机依赖浏览器页签组件包 |
 | 0321-D1100 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单带上浏览器页签组件包 |
 | 0321-D1100 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上浏览器页签组件包 |
 | 0321-D1100 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记浏览器页签组件包：只做浏览器导航，访问的内容不进模型请求 |
+| 0321-D1087 | `packages/api/terminal-controller/tests/controller.spec.ts` | 会话与目录归属互不可达的用例挪到这里，复用现成的假 Agent |
+| 0321-D1087 | `packages/api/terminal-controller/tests/directory.spec.ts` | 上面那条用例移走，不再新增对 unknown 的硬转 |
 
 ## 定制
 
@@ -1369,6 +1394,7 @@
 | 0313-D328 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：DraftInitializationOptions 多了 releaseAttachments |
 | 0313-D331 | `packages/client/ui-theme/tests/app-region-styles.client.spec.ts` | 放大就是完全全屏（卡片实现规格 7）：OA 放大的单页签卡顶上那一行（canvas Canvas.module.css `.windowRow`，CardFrame.tsx 标 data-window-drag）登记进拖窗口行清单，高 40 |
 | 0313-D331 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的浏览器服务 barsAside（放大期间把栏拿掉）写进不投影的服务表，文档归外壳 README |
+| 0321-D1083 | `.jscpd.json` | 忽略已拷入终端页签组件的 4 个 DSH 终端原文件；删 DSH 的 ui-sidebar-terminal 包时连同这些豁免一起去掉 |
 | 0321-D1101 | `.jscpd.json` | 忽略已拷入浏览器页签组件的 14 个 DSH 浏览器原文件；删 DSH 的 ui-sidebar-browser 包时连同这些豁免一起去掉 |
 | 0321-D1103 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.browser 写进不投影的服务表，文档归浏览器包 README |
 
@@ -1624,6 +1650,12 @@
 | 0316-D824 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 生成工作区脱离记录查询 detachedRecord 的公开文档和宿主 API 目录 |
 | 0316-D830 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 生成 ISessions.applyDetachedSessions 客户端接口目录 |
 | 0316-D832 | `pnpm-lock.yaml` | 树模型从工作区服务改用会话纯函数的运行时依赖锁 |
+| 0321-D1086 | `pnpm-lock.yaml` | 终端页签组件包的依赖锁 |
+| 0321-D1086 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：登记终端页签组件包 |
+| 0321-D1086 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：登记终端页签组件包 |
+| 0321-D1086 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：终端页签组件包的正文 TerminalTab |
+| 0321-D1086 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：终端控制器按目录归属的端点 |
+| 0321-D1086 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记终端页签组件包 |
 | 0313-D420 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 外壳契约加入栏按钮分组、顺序和种类色，重新生成插槽出处 |
 | 0313-D1000 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新栏布局来源提供画布标识后的三个插槽行号 |
 | 0313-D1001 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新种类登记新卡命令后的画布插槽来源行号 |
@@ -1638,6 +1670,7 @@
 | 来源路径 | 迁法 | 去向 | 基线 | 拷了哪些文件 | 变更号 |
 |---|---|---|---|---|---|
 | `packages/client/ui-layout/src/client/theme-presenter.ts` | 重写接手 | `@openatelier/shell` | `05d72686` | `packages/client/ui-layout/src/client/theme-presenter.ts` | 0310-D6 |
+| `packages/client/ui-sidebar-terminal/src` | 局部迁出 | `@openatelier/component-terminal` | `5cbf6b8d` | packages/client/ui-sidebar-terminal/src/client/terminal.tsx, packages/client/ui-sidebar-terminal/src/client/terminal-theme.ts, packages/client/ui-sidebar-terminal/src/client/terminal-cursor.ts, packages/client/ui-sidebar-terminal/src/client/terminal-ime.ts | 0321-D1083 |
 | `packages/client/ui-sidebar-browser/src` | 局部迁出 | `@openatelier/component-browser` | `5cbf6b8d` | packages/client/ui-sidebar-browser/src/client/locales.ts, packages/client/ui-sidebar-browser/src/client/pages.ts, packages/client/ui-sidebar-browser/src/client/browser/BrowserFrame.ts, packages/client/ui-sidebar-browser/src/client/browser/BrowserNavigation.ts, packages/client/ui-sidebar-browser/src/client/browser/BrowserPage.ts, packages/client/ui-sidebar-browser/src/client/browser/BrowserPersistence.ts, packages/client/ui-sidebar-browser/src/client/browser/IframeImpl.ts, packages/client/ui-sidebar-browser/src/client/browser/url.ts, packages/client/ui-sidebar-browser/src/client/electron/ElectronWebViewImpl.ts, packages/client/ui-sidebar-browser/src/client/electron/ElectronWebviewPresentation.ts, packages/client/ui-sidebar-browser/src/client/electron/pages.ts, packages/client/ui-sidebar-browser/src/client/view/BrowserBody.tsx, packages/client/ui-sidebar-browser/src/client/view/BrowserPresentation.ts, packages/client/ui-sidebar-browser/src/client/view/IframePresentation.ts | 0321-D1101 |
 
 ## 暂缓（没改）

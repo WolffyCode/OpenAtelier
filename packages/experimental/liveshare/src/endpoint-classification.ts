@@ -136,14 +136,20 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'settings/replace': 'owner-only', // owner settings
   'settings/update': 'owner-only', // owner settings
   'terminal/attach': 'owner-only', // owner terminals
+  'terminal/attachInDirectory': 'owner-only', // owner terminals
   'terminal/close': 'owner-only', // owner terminals
+  'terminal/closeInDirectory': 'owner-only', // owner terminals
   'terminal/create': 'owner-only', // owner terminals
+  'terminal/createInDirectory': 'owner-only', // owner terminals
   'terminal/environment': 'owner-only', // owner terminals
+  'terminal/environmentInDirectory': 'owner-only', // owner terminals
   'terminal/handBack': 'owner-only', // owner terminals
   'terminal/list': 'owner-only', // owner terminals
   'terminal/rename': 'owner-only', // owner terminals
+  'terminal/renameInDirectory': 'owner-only', // owner terminals
   'terminal/retain': 'owner-only', // owner terminals
   'terminal/shells': 'owner-only', // owner terminals
+  'terminal/shellsInDirectory': 'owner-only', // owner terminals
   'terminal/watch': 'owner-only', // owner terminals
   'directoryPicker/createDirectory': 'owner-only', // owner filesystem picker
   'directoryPicker/list': 'owner-only', // owner filesystem picker

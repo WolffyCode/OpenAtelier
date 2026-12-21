@@ -224,6 +224,19 @@ export class BrowserTerminal {
   }
 
   /**
+   * Write the launch's first input in order with the input of every later attachment.
+   * @param data - text delivered without implicit newline conversion.
+   * @returns after the provider accepts the input; at once when the process has already ended.
+   */
+  initialInput(data: string): Promise<void> {
+    if (this.exited || this.closing !== undefined) return Promise.resolve()
+    return this.enqueue(async () => {
+      this.retention?.invalidate()
+      await this.handle.write(data)
+    })
+  }
+
+  /**
    * Write agent input in order with browser input and output.
    * @param data - text delivered without implicit newline conversion.
    * @returns after the provider accepts the input.

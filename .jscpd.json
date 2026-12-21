@@ -21,7 +21,11 @@
     "packages/client/ui-sidebar-browser/src/client/electron/pages.ts",
     "packages/client/ui-sidebar-browser/src/client/view/BrowserBody.tsx",
     "packages/client/ui-sidebar-browser/src/client/view/BrowserPresentation.ts",
-    "packages/client/ui-sidebar-browser/src/client/view/IframePresentation.ts"
+    "packages/client/ui-sidebar-browser/src/client/view/IframePresentation.ts",
+    "packages/client/ui-sidebar-terminal/src/client/terminal.tsx",
+    "packages/client/ui-sidebar-terminal/src/client/terminal-theme.ts",
+    "packages/client/ui-sidebar-terminal/src/client/terminal-cursor.ts",
+    "packages/client/ui-sidebar-terminal/src/client/terminal-ime.ts"
   ],
   "ignorePattern": [
     "(?s)/\\* jscpd:ignore-start \\*/.*?/\\* jscpd:ignore-end \\*/"

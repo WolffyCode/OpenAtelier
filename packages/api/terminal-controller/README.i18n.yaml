@@ -18,8 +18,11 @@
   en: d58b01bd0473b8fd
   zh: 02ce6a743f999ed9
 /deepseek-ai-dsh-api-terminal-controller/use-this-package/agent-terminals:
-  en: a031dc31b7785e33
-  zh: b596350270db3acf
+  en: ffe0ca923967f164
+  zh: bfcbf9adb8b6007c
+/deepseek-ai-dsh-api-terminal-controller/use-this-package/agent-terminals/terminals-kept-under-a-directory:
+  en: ea1551e0ba966ae9
+  zh: 360cd19fe6d1464c
 /deepseek-ai-dsh-api-terminal-controller/understand-the-implementation:
   en: a999243c0b908442
   zh: 8772eb61a32adeb0

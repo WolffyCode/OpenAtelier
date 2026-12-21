@@ -61,6 +61,10 @@
   disabled: true
 - id: entry-customization
   disabled: true
+# 画布上的终端默认都开在主目录这一个归属下；DSH 默认每个归属 8 个（已退出的也算），对整个软件太少（负责人 12-21 定 32）。
+- id: terminal-controller
+  config:
+    maxTerminals: 32
 - id: ui-workspace
   config:
     hostNavigation: true
@@ -83,6 +87,7 @@
       - '@openatelier/component-browser'
       - '@openatelier/component-chat'
       - '@openatelier/component-chat-tree'
+      - '@openatelier/component-terminal'
       - '@openatelier/chat-content-embedded'
       - '@openatelier/dsh-open-bridge'
       - '@openatelier/search'
@@ -102,6 +107,8 @@
       name: '@openatelier/component-chat'
     - id: oa-component-chat-tree
       name: '@openatelier/component-chat-tree'
+    - id: oa-component-terminal
+      name: '@openatelier/component-terminal'
     - id: oa-chat-content-embedded
       name: '@openatelier/chat-content-embedded'
     - id: oa-dsh-open-bridge

@@ -52,6 +52,10 @@ Host 代码通过 `openForAgent(agent, request, signal)` 为 Session 的 Agent �
 
 返回的 `AgentTerminal` 提供顶层进程 id，可以写入输入、把屏幕渲染为文本、标记屏幕位置以便之后渲染新输出、等待输出或状态变化、查询并向前台进程组发信号，以及关闭终端。它的读屏和标记是同步的，只看到已处理的输出；`drain` 会等到调用前收到的输出处理完。Agent 输入既不需要也不抢占 Web 的输入控制权。浏览器第一次发出标记为 `typed` 的写入后，控制权转给人；在人交还终端之前，写入、发信号和关闭都会以 `AgentTerminalError` 的 `user-control` 代码失败，读取不受影响。Remote 方法 `handBack` 按人的请求交还控制权，并返回 `returned`。如果前台不属于 shell 自己的进程组，或者无法观察前台，而调用没有说明人已确认，它返回 `needs-confirmation` 且不做任何改动；否则 Agent 的输入会发给人启动的程序，例如一次远程登录。对人自己打开的终端、未在运行的终端和 Agent 已放弃的终端，它返回 `unavailable`。Agent 用 `release()` 放弃终端：进程继续运行并归人控制，同时设置 `agentReleased`。控制器的 `readScreen` 会先等输出处理完再渲染；它和 `inspectActivity` 可读取 Agent 所在 Session 的任意终端，包括人自己打开的终端。终端不存在或在读取屏幕前关闭时，`readScreen` 以 `RemoteError` 失败，错误码为 `terminal/unavailable`。
 
+#### 不属于会话、按目录归属的终端
+
+终端可以不属于任何 Session：OpenAtelier 的画布这样保管它的终端。`environmentInDirectory`、`shellsInDirectory`、`createInDirectory`、`attachInDirectory`、`renameInDirectory` 和 `closeInDirectory` 的第一个参数是目录，取代上面各操作里的 Session Agent。`list`、`watch`、`retain` 不变，原来传 Session 标识的地方传 `directoryPlace(directory)` 生成的键（`directory:` 加上给定的目录）。目录必须是绝对路径，或者用 `~` 表示用户主目录；其余一律以 `terminal/invalid-directory` 拒绝。shell 由 Host 自己的 subprocess 提供者在该目录启动，不设 `DSH_SESSION_ID`。创建请求可以带 `command`，它作为第一笔输入交给 shell，且只在这个身份此前没有开着时才交。同一个目录的终端共用它的 `maxTerminals` 配额，直到被关闭或控制器卸载才结束；`~` 和主目录的绝对路径是两个归属。浏览器里 `webTerminals.start(place, id, { shellPath, command })` 按调用方定好的身份启动这样一个终端，不等它的任何视图挂上；`webTerminals.close(...)` 在它要求的清理做完后回答 `ended` 或 `failed`。
+
 <a id="understand-the-implementation"></a>
 ## 了解实现
 

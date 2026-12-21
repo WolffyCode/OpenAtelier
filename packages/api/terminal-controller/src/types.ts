@@ -10,6 +10,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'terminal/control-unavailable': { readonly reason: 'read-only' | 'not-running' }
     /** Retained screens and pending allocations consume the Session's terminal quota. */
     'terminal/limit-reached': { readonly limit: number }
+    /** A terminal kept under a directory was asked for a directory that is not absolute. */
+    'terminal/invalid-directory': { readonly directory: string }
   }
 }
 
@@ -119,6 +121,15 @@ export interface TerminalCreateRequest {
   readonly id: WebTerminalId
   readonly cols: number
   readonly rows: number
+}
+
+/**
+ * A terminal kept under a directory that belongs to no Session: OpenAtelier's canvas asks for it this way.
+ * `command` is not repeated when the identity is already open.
+ */
+export interface DirectoryTerminalCreateRequest extends TerminalCreateRequest {
+  /** Delivered to the shell as soon as it starts, as if the person had typed it and pressed Enter. */
+  readonly command?: string
 }
 
 /**

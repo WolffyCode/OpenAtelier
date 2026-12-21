@@ -296,12 +296,30 @@ Typed Remote control of transient Session-owned terminal processes.
 @Remote environment(agent: Agent, signal: AbortSignal): TerminalEnvironment
 
 /**
+ * Read the terminal limits for a directory that belongs to no Session; a terminal there starts and works in it.
+ * @param directory - an absolute directory, or `~` for the user's home directory.
+ * @param signal - request cancellation.
+ * @returns the directory and the terminal limits.
+ * @throws RemoteError `terminal/invalid-directory` for a directory that is neither.
+ */
+@Remote environmentInDirectory(directory: string, signal: AbortSignal): TerminalEnvironment
+
+/**
  * Discover installed shells in the Session's execution environment.
  * @param agent - Session owner supplied by the Gateway.
  * @param signal - request cancellation.
  * @returns verified profiles, with the configured or system default first.
  */
 @Remote shells(agent: Agent, signal: AbortSignal): Promise<TerminalShell[]>
+
+/**
+ * Discover the shells a terminal may start in a directory that belongs to no Session: the Host's own.
+ * @param directory - an absolute directory, or `~` for the user's home directory.
+ * @param signal - request cancellation.
+ * @returns verified profiles, with the configured or system default first.
+ * @throws RemoteError `terminal/invalid-directory` for a directory that is neither.
+ */
+@Remote shellsInDirectory(directory: string, signal: AbortSignal): Promise<TerminalShell[]>
 
 /**
  * List retained terminals without resolving or activating an Agent.
@@ -318,6 +336,18 @@ Typed Remote control of transient Session-owned terminal processes.
  * @returns the existing or newly committed terminal.
  */
 @Remote async create(agent: Agent, request: TerminalCreateRequest, signal: AbortSignal): Promise<WebTerminalInfo>
+
+/**
+ * Allocate a user shell once for a caller-generated identity in a directory that belongs to no Session, without
+ * Agent sandbox or approval restrictions.
+ * @param directory - an absolute directory the shell starts in, or `~` for the user's home directory.
+ * @param request - initial dimensions, idempotency identity, an optional shell and the command to run first.
+ * @param signal - allocation cancellation; committed terminals survive disconnection.
+ * @returns the existing or newly committed terminal.
+ * @throws RemoteError `terminal/invalid-directory` for a directory that is neither, and `terminal/limit-reached`
+ *   when the directory keeps as many terminals as `maxTerminals`.
+ */
+@Remote async createInDirectory(directory: string, request: DirectoryTerminalCreateRequest, signal: AbortSignal): Promise<WebTerminalInfo>
 
 /**
  * Open a terminal for the Session's Agent under a caller-resolved sandbox policy; it appears in every
@@ -377,12 +407,31 @@ inspectActivity(agent: Agent, id: WebTerminalId): Promise<'idle' | 'busy' | 'unk
 @Remote({ mode: 'stream' }) attach(agent: Agent, id: WebTerminalId, signal: AbortSignal): RemoteStream<TerminalFrame, TerminalInput>
 
 /**
+ * Attach the input and output of a terminal kept under a directory that belongs to no Session.
+ * @param directory - the directory the terminal was created in, as it was given.
+ * @param id - terminal identity.
+ * @param signal - attachment cancellation; the process remains alive and input is never replayed.
+ * @returns screen recovery, output, writable state and provider-acceptance acknowledgements.
+ * @throws RemoteError `terminal/unavailable` when no such terminal is kept under the directory.
+ */
+@Remote({ mode: 'stream' }) attachInDirectory(directory: string, id: WebTerminalId, signal: AbortSignal): RemoteStream<TerminalFrame, TerminalInput>
+
+/**
  * Rename a terminal without changing its shell.
  * @param agent - Session owner supplied by the Gateway.
  * @param id - terminal identity.
  * @param title - nonempty display title, at most 120 characters.
  */
 @Remote rename(agent: Agent, id: WebTerminalId, title: string): void
+
+/**
+ * Rename a terminal kept under a directory that belongs to no Session.
+ * @param directory - the directory the terminal was created in, as it was given.
+ * @param id - terminal identity.
+ * @param title - nonempty display title, at most 120 characters.
+ * @throws RemoteError `terminal/unavailable` when no such terminal is kept under the directory.
+ */
+@Remote renameInDirectory(directory: string, id: WebTerminalId, title: string): void
 
 /**
  * Return input control of an Agent terminal to its Agent at the person's request.
@@ -402,7 +451,15 @@ inspectActivity(agent: Agent, id: WebTerminalId): Promise<'idle' | 'busy' | 'unk
  * @param id - terminal identity.
  * @returns after provider cleanup succeeds. A failure retains the terminal for retry.
  */
-@Remote async close(agent: Agent, id: WebTerminalId): Promise<void>
+@Remote close(agent: Agent, id: WebTerminalId): Promise<void>
+
+/**
+ * Close a terminal kept under a directory that belongs to no Session; repeated closes succeed.
+ * @param directory - the directory the terminal was created in, as it was given.
+ * @param id - terminal identity.
+ * @returns after provider cleanup succeeds. A failure retains the terminal for retry.
+ */
+@Remote closeInDirectory(directory: string, id: WebTerminalId): Promise<void>
 ```
 
 Types: [Agent](core.md) · [RemoteStream](typert.md) · [SessionId](core.md)

@@ -1,0 +1,60 @@
+/**
+ * Canvas registration of the terminal tab, and the `ctx.terminal` service every caller opens terminals through: the
+ * grid, a tab's own 「新建终端」, and later a conversation's "open a terminal here".
+ * @module
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-api-terminal-controller/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { TERMINAL_KIND, TERMINAL_SERVICE, type TerminalService, type TerminalState } from './contract.ts'
+import { TERMINAL_IMPLEMENTATION, terminalKind } from './kind.ts'
+import { dictionaries, type TerminalLocaleKey } from './locales.ts'
+import { TerminalSessions } from './sessions.ts'
+import { TerminalTabs, type TerminalWords } from './tabs.ts'
+import { TerminalTab } from './view/TerminalTab.tsx'
+
+const locale = 'oaTerminal'
+
+declare module '@openatelier/canvas/client/contract' {
+  interface CanvasComponentStateMap {
+    [TERMINAL_KIND]: TerminalState
+  }
+}
+
+/** Services the terminal needs: the canvas and its list, the slots, the dictionary and the Host's terminal model. */
+export const inject = ['canvas', 'canvases', 'slots', 'locale', 'webTerminals', 'hosts']
+
+/**
+ * Offer terminals to the canvas and to other plugins.
+ * @param ctx - browser plugin scope.
+ */
+export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.locale.register(locale, dictionaries), 'component-terminal: locale')
+  const t = ctx.locale.bind(locale)
+  const sessions = new TerminalSessions(ctx.webTerminals)
+  const tabs = new TerminalTabs(sessions, ctx.canvas, ctx.canvases.trash, ctx.hosts.local, words(ctx, t))
+  const service: TerminalService = {
+    open: options => tabs.open(options),
+    getSnapshot: id => sessions.snapshotOf(id),
+    subscribe: (id, listener) => sessions.subscribe(id, listener),
+    close: id => tabs.close(id),
+  }
+  ctx.effect(() => tabs.watch(), 'component-terminal: tabs')
+  ctx.effect(() => ctx.reflect.provide(TERMINAL_SERVICE, service), 'component-terminal: service')
+  ctx.effect(() => ctx.canvas.registerType(terminalKind(tabs, () => t('kind'))), 'component-terminal: kind')
+  ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
+    name: 'canvas.component.body', key: TERMINAL_IMPLEMENTATION, locale, inject: () => ({ tabs }),
+  }, TerminalTab)), 'component-terminal: body')
+}
+
+/** What the terminal tabs say, in the window's language. */
+function words(ctx: Context, t: Translate<TerminalLocaleKey>): TerminalWords {
+  const refusal = (reason: Parameters<TerminalWords['refusal']>[0], directory: string | undefined): string => {
+    if (reason === 'relative-directory') return t('refused.directory', { directory: directory ?? '' })
+    if (reason === 'another-host') return t('refused.host')
+    return t('refused.card')
+  }
+  return { kind: () => t('kind'), refusal, revision: ctx.locale }
+}

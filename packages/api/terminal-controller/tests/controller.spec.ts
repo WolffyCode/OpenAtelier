@@ -11,6 +11,7 @@ import { SubprocessExecutableNotFoundError, type SubprocessRuntime, type Subproc
 import LocalSubprocessRuntime from '@deepseek-ai/dsh-subprocess-local'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TerminalController, type Config } from '../src/index.ts'
+import { directoryPlace } from '../src/place.ts'
 import { inputChannel } from './input.ts'
 import type { RemoteInvocation, PeerId } from '@deepseek-ai/dsh-typert-protocol'
 import { resolveShell } from '../src/shells.ts'
@@ -70,6 +71,17 @@ function fixture(overrides: Partial<Config> = {}) {
 }
 
 describe('TerminalController', () => {
+  it('keeps a Session and a directory apart: a Session path never reaches a directory’s terminal, nor the other way round', async () => {
+    const { controller, agent } = fixture()
+    const directory = directoryPlace('/users/me/project')
+    await controller.createInDirectory('/users/me/project', request, signal())
+    expect(() => { controller.rename(agent, id, 'elsewhere') }).toThrow(expect.objectContaining({ code: 'terminal/unavailable' }))
+    expect(() => { void controller.handBack(agent, id, false) }).toThrow(expect.objectContaining({ code: 'terminal/unavailable' }))
+    await controller.close(agent, id)
+    expect(controller.list(agent.id)).toEqual([])
+    expect(controller.list(directory)).toHaveLength(1)
+  })
+
   it('resolves execution services from an Agent plugin context without consumer injections', async () => {
     const { ctx, controller } = fixture()
     let agent: Agent | undefined
