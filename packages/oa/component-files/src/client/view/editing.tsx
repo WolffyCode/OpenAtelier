@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { FileTypeIcon } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { KEYCAPS } from '../editing-keys.ts'
 import type { FilesTranslate } from '../menu.ts'
 import { partsOf, stemLength } from '../names.ts'
 import type { EditingNotice, Job, Naming, TakenAnswer, TakenQuestion, TreeEditing } from '../tree-editing.ts'
@@ -41,7 +42,7 @@ export function NameField({ naming, editing, t }: NameFieldProps): ReactNode {
   const input = useRef<HTMLInputElement>(null)
   const original = naming.type === 'rename' ? naming.item.name : ''
   const [text, setText] = useState(original)
-  const [isTouched, setTouched] = useState(false)
+  const [timesAsked, setTimesAsked] = useState(0)
   const verdict = editing.check(naming, text)
   useEffect(() => {
     input.current?.focus({ preventScroll: true })
@@ -54,11 +55,12 @@ export function NameField({ naming, editing, t }: NameFieldProps): ReactNode {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Escape') finish(undefined, true)
     if (event.key !== 'Enter') return
-    setTouched(true)
-    if (verdict?.level !== 'error') finish(text, true)
+    // The folder may have been listed since the name was typed; drawn again, the field says what is wrong now.
+    if (editing.check(naming, text)?.level === 'error') setTimesAsked(timesAsked + 1)
+    else finish(text, true)
   }
   // An empty field is only wrong once something was asked of it.
-  const isSaid = verdict !== undefined && (isTouched || text !== original)
+  const isSaid = verdict !== undefined && (timesAsked > 0 || text !== original)
   const placeholder = naming.type === 'create' && naming.isFolder ? t('name.folder') : t('name.file')
   return (
     <>
@@ -67,7 +69,7 @@ export function NameField({ naming, editing, t }: NameFieldProps): ReactNode {
         <input ref={input} value={text} aria-label={t('name.label')} placeholder={placeholder} spellCheck={false} autoComplete="off"
           aria-invalid={isSaid && verdict.level === 'error'} data-oa-files-name
           onChange={(event) => { setText(event.currentTarget.value) }} onKeyDown={onKeyDown}
-          onBlur={() => { finish(verdict?.level === 'error' ? undefined : text, false) }} />
+          onBlur={() => { finish(text, false) }} />
         {isSaid && <span className={css.verdict} role="alert">{t(verdict.key, verdict.params)}</span>}
       </span>
     </>
@@ -143,7 +145,7 @@ function NoticeStrip({ notice, editing, t }: {
           <button type="button" className={css.stripButton} aria-expanded={isWhyShown} onClick={() => { setWhyShown(!isWhyShown) }}>{t('notice.why')}</button>
         )}
         {canUndo && (
-          <button type="button" className={css.stripButton} onClick={() => { void editing.travel('undo') }}>{t('notice.undo')}<kbd>⌘Z</kbd></button>
+          <button type="button" className={css.stripButton} onClick={() => { void editing.travel('undo') }}>{t('notice.undo')}<kbd>{KEYCAPS.undo}</kbd></button>
         )}
         <button type="button" className={css.close} aria-label={t('notice.close')} onClick={() => { editing.hush() }}>
           <Icon name="lucide/x" size={CLOSE_PX} />

@@ -83,13 +83,13 @@
     "react-dom": "^19.3.1",
     "vite": "8.2.2",
     "typescript": "^6.0.3",
-    "vite-tsconfig-paths": "^6.1.1",
-    "zod": "4.6.6"
+    "vite-tsconfig-paths": "^6.1.1"
   },
   "dependencies": {
     "@deepseek-ai/dsh-atomic-write": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@deepseek-ai/schemastery": "workspace:~",
+    "zod": "4.6.6"
   },
   "files": [
     "lib/index.js",

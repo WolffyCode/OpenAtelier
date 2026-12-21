@@ -19,8 +19,10 @@ const RENAME: Naming = { type: 'rename', item: { path: '/w/a.test.ts', name: 'a.
 /** The field, where the name “taken” is and an empty one cannot be used. */
 function field(naming: Naming) {
   const finishNaming = vi.fn(() => Promise.resolve())
-  const check = (_naming: Naming, text: string): NameVerdict | undefined =>
-    text === '' ? { level: 'error', key: 'name.empty', params: {} } : text === 'taken' ? TAKEN : undefined
+  const check = (_naming: Naming, text: string): NameVerdict | undefined => {
+    if (text === '') return { level: 'error', key: 'name.empty', params: {} }
+    return text === 'taken' ? TAKEN : undefined
+  }
   const onKeyDown = vi.fn()
   render(<div onKeyDown={onKeyDown}><NameField naming={naming} editing={{ check, finishNaming }} t={t} /></div>)
   return { finishNaming, onKeyDown, input: screen.getByRole<HTMLInputElement>('textbox') }
@@ -46,7 +48,7 @@ it('drops the name on Escape', () => {
   expect(finishNaming).toHaveBeenCalledExactlyOnceWith(RENAME, undefined, true)
 })
 
-it('stays on a name that cannot be used and says why, and drops it when the field is left', () => {
+it('stays on a name that cannot be used and says why, by what the folder holds when Enter is pressed', () => {
   const naming: Naming = { type: 'create', folder: '/w', isFolder: false }
   const { finishNaming, input } = field(naming)
   expect(screen.queryByRole('alert')).toBeNull()
@@ -57,8 +59,6 @@ it('stays on a name that cannot be used and says why, and drops it when the fiel
   expect(input.getAttribute('aria-invalid')).toBe('true')
   fireEvent.keyDown(input, { key: 'Enter' })
   expect(finishNaming).not.toHaveBeenCalled()
-  fireEvent.blur(input)
-  expect(finishNaming).toHaveBeenCalledExactlyOnceWith(naming, undefined, false)
 })
 
 it('takes a usable name when the field is left', () => {

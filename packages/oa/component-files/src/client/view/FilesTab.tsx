@@ -3,7 +3,7 @@
  * draws the tree below. An empty tab asks for a directory first. The rows look like the conversation tree's.
  * @module
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type {
   FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace,
 } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
@@ -102,6 +102,19 @@ function useKeptPlace(keep: (place: FileBrowserPlace) => void): (place: FileBrow
   }, [settle])
 }
 
+/** Gives the tab's menus and keys the controls of the tree that is drawn, for as long as it is. */
+function ControlsHeld({ lifetime, controls }: {
+  readonly lifetime: TreeLifetime | undefined
+  readonly controls: FileBrowserControls | undefined
+}): ReactNode {
+  useLayoutEffect(() => {
+    if (lifetime === undefined || controls === undefined) return undefined
+    lifetime.controls = controls
+    return () => { lifetime.controls = undefined }
+  }, [lifetime, controls])
+  return null
+}
+
 /**
  * Draw a file tree tab.
  * @param props - the canvas's hook for the tab, the Factories, the dictionary, the tabs' lifetimes and the services.
@@ -183,26 +196,24 @@ export function FilesTab({
   useEffect(() => search?.registerFind(tabId, () => { tabs.find(tabId) }), [search, tabs, tabId])
   useEffect(() => root.current === null ? undefined : followScrolling(root.current), [])
 
-  const header = useCallback((controls?: FileBrowserControls): ReactNode => {
-    if (lifetime !== undefined) lifetime.controls = controls
-    return (
-      <>
-        <div className={css.top} {...directoryMenu} tabIndex={undefined}>
-          <button type="button" className={directory === undefined ? css.folder : `${css.folder} ${css.chosen}`} data-oa-files-folder title={directory}
-            aria-label={directory === undefined ? undefined : t('change', { directory })} onClick={pick}>
-            <Icon name={directory === undefined ? 'lucide/folder' : 'lucide/folder-open'} size={ICON_PX} />
-            <span className={css.name}>{directory === undefined ? t('choose') : workspaceTitleOf(directory) || directory}</span>
-            {directory === undefined ? null : <Icon name="lucide/chevron-down" size={CHEVRON_PX} />}
-          </button>
-          <button type="button" className={css.barButton} data-oa-files-search title={t('search')} aria-label={t('search')}
-            disabled={controls === undefined} aria-expanded={controls?.isSearchOpen === true} onClick={controls?.toggleSearch}>
-            <Icon name="lucide/search" size={ICON_PX} />
-          </button>
-        </div>
-        {notice === undefined ? null : <p className={css.notice} role="alert">{notice}</p>}
-      </>
-    )
-  }, [lifetime, directoryMenu, directory, notice, pick, t])
+  const header = useCallback((controls?: FileBrowserControls): ReactNode => (
+    <>
+      <ControlsHeld lifetime={lifetime} controls={controls} />
+      <div className={css.top} {...directoryMenu} tabIndex={undefined}>
+        <button type="button" className={directory === undefined ? css.folder : `${css.folder} ${css.chosen}`} data-oa-files-folder title={directory}
+          aria-label={directory === undefined ? undefined : t('change', { directory })} onClick={pick}>
+          <Icon name={directory === undefined ? 'lucide/folder' : 'lucide/folder-open'} size={ICON_PX} />
+          <span className={css.name}>{directory === undefined ? t('choose') : workspaceTitleOf(directory) || directory}</span>
+          {directory === undefined ? null : <Icon name="lucide/chevron-down" size={CHEVRON_PX} />}
+        </button>
+        <button type="button" className={css.barButton} data-oa-files-search title={t('search')} aria-label={t('search')}
+          disabled={controls === undefined} aria-expanded={controls?.isSearchOpen === true} onClick={controls?.toggleSearch}>
+          <Icon name="lucide/search" size={ICON_PX} />
+        </button>
+      </div>
+      {notice === undefined ? null : <p className={css.notice} role="alert">{notice}</p>}
+    </>
+  ), [lifetime, directoryMenu, directory, notice, pick, t])
   // A closed tab may be drawn once more before the canvas takes its body away.
   if (lifetime === undefined) return null
   const drawTree = (shown: string): ReactNode => (

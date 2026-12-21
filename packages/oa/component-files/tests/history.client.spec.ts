@@ -3,7 +3,7 @@ import { expect, it } from 'vitest'
 import { editingKey, type EditingKeyEvent } from '../src/client/editing-keys.ts'
 import { History, type Step } from '../src/client/history.ts'
 
-const step = (label: string): Step => ({ label, changes: [{ type: 'added', at: { root: '/r', path: label } }] })
+const step = (label: string): Step => ({ label, changes: [{ type: 'added', at: { root: '/r', path: label }, mark: '' }] })
 
 it('goes back and forth, and drops what was taken back once something new is done', () => {
   const history = new History()

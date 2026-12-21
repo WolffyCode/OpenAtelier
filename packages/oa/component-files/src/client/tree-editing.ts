@@ -16,6 +16,7 @@ import type { ChangeFailure, Disk } from './disk.ts'
 import { History, type Change } from './history.ts'
 import type { FilesTranslate } from './menu.ts'
 import { checkNewName, checkOtherName, type NameVerdict } from './names.ts'
+import { folderPathOf, pathIn } from './paths.ts'
 
 /** An entry being named in the tree. */
 export type Naming =
@@ -109,12 +110,9 @@ interface Progress {
   isStopped: boolean
 }
 
-function folderPathOf(path: string): string {
-  return path.slice(0, path.lastIndexOf('/')) || '/'
-}
-
-function join(folder: string, name: string): string {
-  return folder.endsWith('/') ? `${folder}${name}` : `${folder}/${name}`
+/** Where a change left its item, or took it from when that went to the trash. */
+function placeAfter(change: Change): TreePlace {
+  return change.type === 'moved' ? change.to : change.at
 }
 
 /** The changes of one tree tab. */
@@ -259,14 +257,14 @@ export class TreeEditing {
       for (const change of step.changes.toReversed()) {
         const outcome = await this.ports.disk.turnAround(change)
         if (!outcome.ok) {
-          failure = { name: workspaceTitleOf(this.pathOf(change.type === 'moved' ? change.to : change.at)), reason: this.reasonOf(outcome.code) }
+          failure = { name: workspaceTitleOf(this.pathOf(placeAfter(change))), reason: this.reasonOf(outcome.code) }
           break
         }
         turned.push(outcome.value)
       }
       this.history.turned(way, { label: step.label, changes: turned })
-      const paths = turned.flatMap(change => change.type === 'trashed' ? [] : [this.pathOf(change.type === 'moved' ? change.to : change.at)])
-      this.ports.controls()?.select(paths, true)
+      const left = turned.filter(change => change.type !== 'trashed').map(change => this.pathOf(placeAfter(change)))
+      this.ports.controls()?.select(left, true)
       if (failure === undefined) this.tell(t(way === 'undo' ? 'did.undo' : 'did.redo', { label: step.label }))
       else this.tell(t(way === 'undo' ? 'undo.failed' : 'redo.failed', { label: step.label }), { isBad: true, failures: [failure] })
     })
@@ -296,8 +294,8 @@ export class TreeEditing {
       return
     }
     this.settle(this.ports.t('did.create', { name: path }), [outcome.value], [])
-    const made = join(folder, path)
-    for (let at = path.indexOf('/'); at >= 0; at = path.indexOf('/', at + 1)) this.ports.controls()?.openDirectory(join(folder, path.slice(0, at)))
+    const made = pathIn(folder, path)
+    for (let at = path.indexOf('/'); at >= 0; at = path.indexOf('/', at + 1)) this.ports.controls()?.openDirectory(pathIn(folder, path.slice(0, at)))
     this.ports.controls()?.select([made], isFromKeyboard && asksForFolder)
     if (!asksForFolder) this.ports.openFile(made)
   }
@@ -314,13 +312,12 @@ export class TreeEditing {
       return
     }
     this.settle(this.ports.t('did.rename', { from: item.name, to: name }), outcome.value.changes, [])
-    this.ports.controls()?.select([join(folder, name)], isFromKeyboard)
+    this.ports.controls()?.select([pathIn(folder, name)], isFromKeyboard)
   }
 
   /** Move or copy items one after another. @returns whether any of them came. */
   private async bring(bringing: Bringing): Promise<boolean> {
     const { items, into, mode } = bringing
-    const { t } = this.ports
     const stopping = new AbortController()
     const signal = AbortSignal.any([stopping.signal, this.closing.signal])
     const progress: Progress = { changes: [], placed: [], failures: [], remembered: new Map(), isStopped: false }
@@ -347,16 +344,20 @@ export class TreeEditing {
       this.update({ job: undefined })
     }
     const { placed, failures, changes } = progress
-    const what = this.nameOf(placed.map(path => ({ name: workspaceTitleOf(path) })))
-    const label = into === undefined
-      ? t('did.duplicate', { what })
-      : t(mode === 'move' ? 'did.moveTo' : 'did.copyTo', { what, folder: workspaceTitleOf(into) || into })
+    const label = this.broughtLabel(mode, placed, into)
     const isCut = progress.isStopped || signal.aborted
     this.settle(placed.length === 0 ? undefined : label, changes, failures, isCut)
     if (placed.length === 0) return false
     if (into !== undefined) this.ports.controls()?.openDirectory(into)
     this.ports.controls()?.select(placed, true)
     return true
+  }
+
+  private broughtLabel(mode: Bringing['mode'], placed: readonly string[], into: string | undefined): string {
+    const { t } = this.ports
+    const what = this.nameOf(placed.map(path => ({ name: workspaceTitleOf(path) })))
+    if (into === undefined) return t('did.duplicate', { what })
+    return t(mode === 'move' ? 'did.moveTo' : 'did.copyTo', { what, folder: workspaceTitleOf(into) || into })
   }
 
   private async bringOne(
@@ -465,7 +466,7 @@ export class TreeEditing {
     const folder = folderPathOf(last.path)
     const gone = new Set(items.map(item => item.path))
     const entries = this.ports.controls()?.listedIn(folder) ?? []
-    const siblings = entries.toSorted(entryOrder(this.ports.order())).map(entry => join(folder, entry.name))
+    const siblings = entries.toSorted(entryOrder(this.ports.order())).map(entry => pathIn(folder, entry.name))
     const at = Math.max(siblings.indexOf(last.path), 0)
     const isLeft = (path: string): boolean => !gone.has(path)
     return siblings.slice(at).find(isLeft) ?? siblings.slice(0, at).findLast(isLeft)
@@ -477,7 +478,7 @@ export class TreeEditing {
   }
 
   private pathOf({ root, path }: TreePlace): string {
-    return path === '' ? root : join(root, path)
+    return path === '' ? root : pathIn(root, path)
   }
 
   private nameOf(items: readonly { readonly name: string }[]): string {

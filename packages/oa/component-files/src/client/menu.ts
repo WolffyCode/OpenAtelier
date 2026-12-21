@@ -7,7 +7,7 @@ import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { FileBrowserEntry } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { pathPartsOf, relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
+import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
 import { FIND_IN_TAB_COMMAND } from '@openatelier/search/client/contract'
 import { namedMenuIcon } from '@openatelier/ui-brand/client/icons'
@@ -17,6 +17,7 @@ import type { TreeItem } from './clipboard.ts'
 import { FILES_COMMANDS } from './commands.ts'
 import { KEYCAPS, type EditingKey } from './editing-keys.ts'
 import type { FilesLocaleKey } from './locales.ts'
+import { folderPathOf } from './paths.ts'
 import type { TreeEditing } from './tree-editing.ts'
 
 /** The target family of the tree's menus. */
@@ -85,7 +86,7 @@ export function folderFor(entries: readonly FileBrowserEntry[], directory: strin
   const [first] = entries
   if (first === undefined) return directory
   if (entries.length === 1 && first.type === 'directory') return first.path
-  return pathPartsOf(first.path).directory
+  return folderPathOf(first.path)
 }
 
 /** Why a row cannot be run, on its right. */
