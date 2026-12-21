@@ -12,6 +12,12 @@ import { snapshotKey } from '../src/snapshot-watch.ts'
 import { imageLimits } from '../src/message.ts'
 import { fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
 
+/** What can be done with a Session that exists. */
+const onceCreated = [
+  'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt',
+  'follow-task', 'stop-task', 'archive-task',
+]
+
 const cwd = '/work/project'
 const query = { hostId, cwd }
 const globalKey = snapshotKey(undefined)
@@ -91,7 +97,7 @@ test('a ready, signed-in agent offers selectable models and modes, and marks the
     modes: [{ id: 'plan', label: 'Plan Mode', description: '', unattended: false, planning: true }, { id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
     defaults: { supplierId: 'official', modeId: 'default' },
     inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
-    capabilities: ['create', 'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt'],
+    capabilities: ['create', ...onceCreated],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])
   assert.deepEqual(calls.inspectProviderInstallation.mock.calls, [['scripted', { refresh: true }]])
@@ -146,7 +152,7 @@ for (const login of ['authenticated', 'required', 'unknown'] as const) {
     await next(stream)
     const entry = entryOf(await next(stream))
     assert.equal(entry.login, login)
-    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', 'send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt'])
+    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', ...onceCreated])
   })
 }
 
@@ -502,7 +508,7 @@ test('a snapshot without models, modes or a default offers none', async () => {
     state.entries = [providerSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
   })
   const entry = await until(stream, candidate => candidate.login === 'authenticated')
-  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, ['send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt']])
+  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, onceCreated])
 })
 
 test('a listener that cannot be added releases the lease and leaves nothing behind', async () => {

@@ -25,6 +25,8 @@ export interface PluginPackage {
 const manifestFile = '.claude-plugin/plugin.json'
 const skillFile = 'SKILL.md'
 const markdown = '.md'
+/** A file a command writes to, such as its log, changes as it runs. */
+const redirection = />\s*\\?["']?$/u
 const packageRoot = /\$\{?CLAUDE_PLUGIN_ROOT\}?\/([^\s"'\\`;|&)]+)/gu
 const handlers: Readonly<Record<string, HookHandler>> = {
   command: 'command', http: 'http', mcp_tool: 'mcp-tool', prompt: 'prompt', agent: 'agent',
@@ -183,7 +185,8 @@ function hookList(events: Fields): PluginHook[] {
 
 /** The files of the package its commands name, by content, so a script changed behind the same command shows. */
 async function namedFiles(root: string, declarations: string): Promise<string[]> {
-  const paths = [...new Set([...declarations.matchAll(packageRoot)].map(match => match[1] ?? ''))].sort()
+  const read = [...declarations.matchAll(packageRoot)].filter(({ index }) => !redirection.test(declarations.slice(0, index)))
+  const paths = [...new Set(read.map(match => match[1] ?? ''))].sort()
   return Promise.all(paths.map(async (path) => {
     const content = await readFile(inside(root, path)).catch(() => undefined)
     return JSON.stringify([path, content === undefined ? null : createHash('sha256').update(content).digest('hex')])

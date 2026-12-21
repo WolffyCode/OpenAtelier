@@ -27,10 +27,10 @@ const sources = fileURLToPath(new URL('../src', import.meta.url))
 const guardFile = 'leases.ts'
 /** The account is the one place that writes a turn, through its permit, and reads its own cache. */
 const accountFile = 'account.ts'
-/** Answers, stops, the mark of a stopped turn and settings are writes too, made where they are decided. None of them
- * starts a turn of its own.
+/** Answers, stops, the mark of a stopped turn, settings and what is done to a task are writes too, made where they are decided. None
+ * of them starts a turn of its own.
  */
-const decidingFiles = ['interactions.ts', 'options.ts', 'timeline.ts']
+const decidingFiles = ['interactions.ts', 'options.ts', 'tasks.ts', 'timeline.ts']
 
 interface Rule {
   readonly pattern: RegExp
@@ -70,6 +70,7 @@ const rules: readonly Rule[] = [
 const outlets: readonly [string, RegExp][] = [
   ['catalog.ts', /follow\(query: CatalogQuery, signal: AbortSignal\): AsyncIterableIterator<ReportFrame> \{\n\s*return outlet\(this\.frames\(query, signal\)\)/],
   ['sessions.ts', /follow\(signal: AbortSignal\): AsyncIterableIterator<NativeFrame> \{\n\s*return outlet\(this\.frames\(signal\)\)/],
+  ['tasks.ts', /follow\(native: NativeRef, taskId: TaskId, signal: AbortSignal\): AsyncIterableIterator<ConversationFrame> \{\n\s*return outlet\(this\.frames\(native, taskId, signal\)\)/],
   ['timeline.ts', /follow\(native: NativeRef, _from: Cursor \| undefined, signal: AbortSignal\): AsyncIterableIterator<ConversationFrame> \{\n\s*return outlet\(this\.frames\(native, signal\)\)/],
 ]
 

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { inspect } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
@@ -186,7 +187,7 @@ export function follow(host: DirectoryHost, ref: SessionRef, run: Run) {
     try {
       for await (const frame of host.follow(ref, undefined, controller.signal)) apply(frame)
     } catch (error) {
-      if (!controller.signal.aborted) state.failure = run.redact(String(error))
+      if (!controller.signal.aborted) state.failure = run.redact(inspect(error))
     }
   })()
   const ordered = () => [...rows.values()].sort((a, b) => sequence(a) - sequence(b))

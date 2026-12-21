@@ -7,7 +7,10 @@ import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentId, Question } from '@openatelier/agent-contracts/public'
 import type { PaseoAccount } from '../src/account.ts'
 import { type LastingApproval, type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
-import type { AgentSnapshot, AgentsPage, AgentsQuery, Controls, CreateRequest, Draft, PaseoClient, ProviderSnapshot, QueuedItem, SlashCommand, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery } from '../src/client.ts'
+import type {
+  AgentSnapshot, AgentsPage, AgentsQuery, BackgroundItem, Controls, CreateRequest, Draft, ObservedEvent, PaseoClient, ProviderSnapshot,
+  QueuedItem, SlashCommand, Subagent, SubagentPage, TimelineMatches, TimelineObservation, TimelinePage, TimelineQuery,
+} from '../src/client.ts'
 import { PaseoLaunches } from '../src/launches.ts'
 import { Guard } from '../src/leases.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
@@ -104,6 +107,9 @@ export function fakePaseo() {
     acknowledged: true,
     queue: { items: [] as readonly QueuedItem[], held: false },
     controls: [] as Controls,
+    subagents: [] as Subagent[],
+    subagentPages: new Map<string, SubagentPage>(),
+    background: [] as BackgroundItem[],
     controlsError: null as string | null,
     commands: [] as SlashCommand[],
     commandsError: null as string | null,
@@ -124,6 +130,7 @@ export function fakePaseo() {
   }
   const observers = new Set<AgentObserver>()
   const timelineObservers = new Set<TimelineObserver>()
+  const eventObservers = new Set<TimelineObserver>()
   const releasedTimeline = vi.fn(async () => {})
   const releasedAgents = vi.fn(async () => {})
   const page = (cursor: string | undefined): AgentsPage => {
@@ -151,11 +158,15 @@ export function fakePaseo() {
     })),
     getProviderDiagnostic: vi.fn(async () => ({ diagnostic: state.diagnostic })),
     // Like the official client: the signal releases the interest, and releasing twice releases once.
-    observeEvents: vi.fn((_events: ['providers_snapshot_update'], options: { signal: AbortSignal }) => {
+    observeEvents: vi.fn((_events: ObservedEvent[], options: { signal: AbortSignal }) => {
       let releasing: Promise<void> | undefined
       const release = () => (releasing ??= released())
       options.signal.addEventListener('abort', () => { void release() }, { once: true })
-      return { ready: Promise.resolve(), release }
+      const subscribe = (observer: TimelineObserver) => {
+        eventObservers.add(observer)
+        return () => { eventObservers.delete(observer) }
+      }
+      return { ready: Promise.resolve(), release, subscribe }
     }),
     subscribe: vi.fn((listener: Listener) => {
       listeners.add(listener)
@@ -256,6 +267,21 @@ export function fakePaseo() {
   }
   const isWaiting = (messageId: string) => state.queue.items.some(({ id }) => id === messageId)
   const agentCalls = {
+    listProviderSubagents: vi.fn(async (_agentId: string) => ({ subagents: state.subagents })),
+    fetchProviderSubagentTimeline: vi.fn(async (_agentId: string, subagentId: string, _options: { direction: 'tail'; limit: number }) => {
+      const page = state.subagentPages.get(subagentId)
+      if (!page) throw new Error('Provider subagent not found')
+      return page
+    }),
+    archiveProviderSubagents: vi.fn(async (_agentId: string, { subagentIds }: { subagentIds: string[] }) => ({
+      archived: state.subagents.filter(({ id, status }) => subagentIds.includes(id) && status !== 'running'),
+    })),
+    listAgentBackgroundWork: vi.fn(async (agentId: string) => {
+      // As the daemon answers for an agent whose process reported nothing yet, or ended.
+      if (!state.agents.find(({ id }) => id === agentId)?.backgroundWork) throw new Error('Background work inventory is unavailable')
+      return state.background
+    }),
+    stopAgentBackgroundWork: vi.fn(async (_agentId: string, _item: BackgroundItem) => {}),
     agentQueue: vi.fn((_agentId: string) => ({
       read: async () => queueState(),
       getSnapshot: () => ({ status: 'ready' as const, data: queueState(), hasOlder: false, loadingOlder: false, error: null, pending: new Set<string>() }),
@@ -300,6 +326,10 @@ export function fakePaseo() {
       listener({ type: 'providers_snapshot_update', payload: { entries, generatedAt, ...(cwd === undefined ? {} : { cwd }) } })
     }
   }
+  /** @param message Event the daemon pushes to whoever asked for its kind. */
+  const announce = (message: Parameters<TimelineObserver['update']>[0]) => {
+    for (const observer of eventObservers) observer.update(message)
+  }
   /** @param payload Directory change delivered to every agent subscription. */
   const publish = (payload: Extract<Parameters<AgentObserver['update']>[0], { type: 'agent_update' }>['payload']) => {
     for (const observer of observers) observer.update({ type: 'agent_update', payload })
@@ -313,7 +343,8 @@ export function fakePaseo() {
     for (const observer of timelineObservers) observer.error(error)
   }
   return {
-    client, calls: { ...calls, ...sessionCalls, ...agentCalls }, queue, queueListeners, state, push, listeners, released, observers,
+    client, calls: { ...calls, ...sessionCalls, ...agentCalls }, queue, queueListeners, state, push, announce, listeners, released,
+    observers,
     releasedAgents, publish, now,
     timelineObservers, releasedTimeline, stream, failTimeline,
   }

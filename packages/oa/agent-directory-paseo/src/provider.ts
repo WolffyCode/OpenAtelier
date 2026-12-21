@@ -12,6 +12,7 @@ import { PaseoInteractions } from './interactions.ts'
 import { PaseoLaunches } from './launches.ts'
 import { PaseoOptions } from './options.ts'
 import { PaseoSessions } from './sessions.ts'
+import { PaseoTasks } from './tasks.ts'
 import { PaseoTimeline, type TimelineLimits } from './timeline.ts'
 
 /** What a provider is built from, so tests can build it without Cordis. */
@@ -40,8 +41,9 @@ export function agentProvider(
   const commands = new PaseoCommands(runtime, agent, usable, launches)
   const notes = new CallNotes(agent)
   const sessions = new PaseoSessions(runtime, instance, agent, account, settings, launches)
+  const tasks = new PaseoTasks(runtime, instance, agent, options)
   const timeline = new PaseoTimeline(runtime, instance, agent, {
-    limits: options, options: settings, commands, notes, launches, report,
+    limits: options, options: settings, commands, notes, launches, tasks, report,
   })
   const interactions = new PaseoInteractions(runtime, instance, agent, {
     answerTimeoutMs: options.answerTimeoutMs, notes, options: settings, report,
@@ -62,6 +64,9 @@ export function agentProvider(
       cancel: (native, signal) => interactions.cancel(native, signal),
       configure: (native, change, signal) => settings.configure(native, change, signal),
       withdraw: (native, id, signal) => sessions.withdraw(native, id, signal),
+      followTask: (native, task, _from, signal) => tasks.follow(native, task, signal),
+      stopTask: (native, task, signal) => tasks.stop(native, task, signal),
+      archiveTask: (native, task, signal) => tasks.archive(native, task, signal),
       promote: (native, id, how, signal) => sessions.promote(native, id, how, signal),
     },
     catalog: (query, signal) => catalog.follow(query, signal),
