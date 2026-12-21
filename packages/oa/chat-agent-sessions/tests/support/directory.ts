@@ -51,9 +51,10 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
   }
   const done = () => vi.fn(() => succeeded(undefined))
   const index = { rename: done(), archive: done(), unarchive: done() }
+  const catalog = { trust: vi.fn(), trustDirectory: done() }
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
-  ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index } as never)
+  ctx.provide('remote', { oaConversation: conversation, oaSessionIndex: index, oaAgentCatalog: catalog } as never)
   for (const [name, service] of Object.entries(services)) ctx.provide(name as never, service as never)
-  return { ctx, conversation, index }
+  return { ctx, conversation, index, catalog }
 }

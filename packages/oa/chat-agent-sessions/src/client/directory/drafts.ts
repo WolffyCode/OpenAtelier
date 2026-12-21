@@ -4,14 +4,16 @@
  */
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ComposerMessage, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { CreateInput, HostId, OperationId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentId, CreateInput, HostId, OperationId, SessionRef } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, ShowStarted } from '../service.ts'
 import type { AgentSessions } from '../source.ts'
 import { explain, type Translate } from '../errors.ts'
+import { askTrust } from './trust.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -19,6 +21,9 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
     oaAgentDraft: unknown
   }
 }
+
+/** The directory's answer to starting where the user has not agreed to yet. */
+const UNTRUSTED = 'oa/untrusted'
 
 const STORAGE_KEY = 'oa.agent-choices'
 
@@ -46,10 +51,11 @@ export class AgentDrafts {
    * @param hostId - Host the Sessions are made on.
    * @param sessions - receives each Session made here before the index lists it.
    * @param translate - copy of this package.
+   * @param nameOf - an agent's name in the interface.
    */
   constructor(
     private readonly ctx: Context, private readonly hostId: HostId, private readonly sessions: AgentSessions,
-    private readonly translate: Translate,
+    private readonly translate: Translate, private readonly nameOf: (agent: AgentId) => string,
   ) {
     for (const draft of this.choices.getSnapshot().keys()) this.takeMessages(draft)
   }
@@ -111,8 +117,21 @@ export class AgentDrafts {
     const known = this.attempts.get(draft)
     const attempt = known?.key === key ? known : { key, operationId: brandString<OperationId>(randomUUID()) }
     this.attempts.set(draft, attempt)
-    const result = await this.ctx.remote.oaConversation.create({ ...input, operationId: attempt.operationId }, signal)
-    return result.ok ? result.value : { kind: 'error', text: explain(result.error, this.translate) }
+    const { oaConversation } = this.ctx.remote
+    const request = { ...input, operationId: attempt.operationId }
+    const first = await oaConversation.create(request, signal)
+    if (first.ok) return first.value
+    const failure: string = first.error.code
+    if (failure !== UNTRUSTED) return { kind: 'error', text: explain(first.error, this.translate) }
+    const { hostId, agentId, cwd } = input
+    try {
+      const isTrusted = await askTrust(this.ctx, draft, { hostId, agentId, cwd }, this.nameOf(agentId), this.translate, signal)
+      if (!isTrusted) return { kind: 'error', text: this.translate('trust.refused') }
+    } catch (error) {
+      return { kind: 'error', text: errorMessage(error) }
+    }
+    const second = await oaConversation.create(request, signal)
+    return second.ok ? second.value : { kind: 'error', text: explain(second.error, this.translate) }
   }
 
   /** The message leaves from the Session's own composer, which keeps it as its draft should the agent refuse it. */

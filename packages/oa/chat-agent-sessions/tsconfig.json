@@ -18,6 +18,9 @@
       "path": "../../util/values"
     },
     {
+      "path": "../../util/error"
+    },
+    {
       "path": "../../llm/llm"
     },
     {

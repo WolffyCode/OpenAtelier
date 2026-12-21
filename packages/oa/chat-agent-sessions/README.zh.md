@@ -31,6 +31,8 @@ kind: "package-reference"
 
 `AgentSessions`（`source.ts`）登记到 `ctx.sessionSources`：把目录里的会话列进 `ctx.sessions`，并回答关于它们的调用。它还按目录报的动作告诉 `ctx.remoteAccess` 每个会话接受哪些端点，其余功能的按钮界面就不画。`AgentDrafts`（`directory/drafts.ts`）通过 `ctx.conversation.senders` 接管空白对话输入框的发送。`AgentRequests`（`requests.ts`）用 DSH 自己的批准卡和提问面板显示请求。
 
+用户还没同意目录自带的东西自动运行时，agent 目录会拒绝在那里开始。这时 `askTrust`（`directory/trust.ts`）在草稿的输入框位置询问，列出 hooks、MCP 服务和读不出来的设置文件，用户信任后用同一个创建请求再试一次。
+
 `RowTranscript`（`transcript/transcript.ts`）把行读成 DSH 会话事件。DSH 只往日志后面追加，而一行可以原地变化，所以后续事件说不清的变化会重开窗口，编号接着被替换的窗口往下排。有内容的窗口从很大的编号开始，给之后加载的更早轮次留出位置。
 
 失败用用户看得懂的话说（`errors.ts`），Host 自己的消息只进日志。文案有界面的八种语言。

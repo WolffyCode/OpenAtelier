@@ -171,7 +171,8 @@ class Conversation {
   }
 }
 
-export function apply(ctx) {
+/** @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there. */
+export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
   const conversation = new Conversation()
   const agent = {
@@ -185,6 +186,9 @@ export function apply(ctx) {
   const provider = {
     key, instance, agentIds: [agentId], presentation: 'public',
     refresh: () => Promise.resolve(),
+    ...config?.untrusted === true ? { inspectDirectory: () => Promise.resolve({
+      trusted: [], runs: [{ kind: 'hook', name: 'PreToolUse', command: './check.sh' }], unreadable: ['.fixture/broken.json'],
+    }) } : {},
     catalog: (_query, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [agent] }]),
     sessions: signal => conversation.sessions.read(signal, [{ kind: 'baseline', entries: conversation.announced ? [conversation.entry()] : [] }]),
     create: ({ input, proposedId }) => {

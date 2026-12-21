@@ -26,17 +26,19 @@ export interface Asker {
 /** Where a command runs, or that the agent may have left the directory the conversation started in. */
 function describeDirectory(
   cwd: string | undefined, isUnknown: boolean, asker: Asker, translate: Translate,
-): Pick<ApprovalPresentationRequest, 'description'> {
-  if (cwd !== undefined) return { description: translate('permission.runsIn', { path: cwd }) }
+): Pick<ApprovalPresentationRequest, 'directory' | 'description'> {
+  if (cwd !== undefined) return { directory: { label: translate('permission.runsIn'), path: cwd } }
   if (!isUnknown) return {}
-  const startedIn = translate('permission.startedIn', { path: asker.directory })
-  return { description: `${startedIn}\n${translate('permission.mayHaveMoved', { agent: asker.agent })}` }
+  return {
+    directory: { label: translate('permission.startedIn'), path: asker.directory },
+    description: translate('permission.mayHaveMoved', { agent: asker.agent }),
+  }
 }
 
 /** What the card says a request is about: a command as a command, anything else in words. */
 function subjectOf(
   { detail, directoryUnknown }: PermissionRequest, asker: Asker, translate: Translate,
-): Pick<ApprovalPresentationRequest, 'command' | 'description'> {
+): Pick<ApprovalPresentationRequest, 'command' | 'directory' | 'description'> {
   switch (detail.kind) {
     case 'exec': return { command: detail.command, ...describeDirectory(detail.cwd, directoryUnknown === true, asker, translate) }
     case 'read': return { description: detail.path }

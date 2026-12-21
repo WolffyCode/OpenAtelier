@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** A blank conversation started by an agent: chosen, made with the first message, shown, and written to. */
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { ComposerMessage, ComposerSender } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentId } from '@openatelier/agent-contracts/public'
@@ -15,7 +16,9 @@ const choice = { agentId: brandString<AgentId>('agent'), modelId: 'small' }
 function setup() {
   const senders = new Map<SessionId, ComposerSender>()
   const input = { setDraft: vi.fn(), submit: vi.fn() }
-  const { ctx, conversation } = scopeWith({
+  const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<'allowed-once' | 'rejected'>('allowed-once'))
+  const { ctx, conversation, catalog } = scopeWith({
+    approvalRequests: { ask: approve },
     sessions: {
       list: { getSnapshot: () => ({ byId: { [draft]: { cwd: '/work' } } }) },
       using: (_id: SessionId, _options: unknown, use: (reference: unknown) => unknown) => Promise.resolve(use({ binding: { ctx: {} } })),
@@ -26,13 +29,13 @@ function setup() {
     },
   })
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate)
-  const drafts = new AgentDrafts(ctx, hostId, sessions, translate)
+  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => 'Fixture')
   const send = (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
     return sender({ text: 'hello', attachmentIds: [], mode: 'queue', signal: new AbortController().signal, ...changes })
   }
-  return { drafts, sessions, conversation, senders, input, send }
+  return { drafts, sessions, conversation, catalog, approve, senders, input, send }
 }
 
 beforeEach(() => { localStorage.clear() })
@@ -75,4 +78,37 @@ it('keeps the choice across a reload, gives the draft back to DSH, and refuses a
   drafts.choose(draft, undefined)
   expect(senders.has(draft)).toBe(false)
   expect(setup().drafts.choices.getSnapshot().size).toBe(0)
+})
+
+it('asks before an agent starts in a directory the user has not trusted, naming what would run, and starts the same Session', async () => {
+  const { drafts, conversation, catalog, approve, send } = setup()
+  drafts.choose(draft, choice)
+  conversation.create.mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(succeeded(ref))
+  catalog.trust.mockReturnValueOnce(succeeded({
+    trusted: false, runs: [{ kind: 'hook', name: 'PreToolUse', command: './check.sh' }], unreadable: ['.claude/settings.json'],
+  }))
+  expect(await send()).toEqual({ kind: 'success' })
+  expect(catalog.trust.mock.lastCall?.[0]).toEqual({ hostId, agentId: 'agent', cwd: '/work' })
+  const [asked, question] = approve.mock.lastCall ?? []
+  expect(asked).toBe(draft)
+  expect(question).toMatchObject({ reason: 'Trust this directory?', allowLabel: 'Trust', command: 'hook PreToolUse: ./check.sh' })
+  expect(question?.directory).toEqual({ label: 'Directory:', path: '/work' })
+  expect(question?.description).toContain('.claude/settings.json')
+  expect(catalog.trustDirectory.mock.lastCall?.[0]).toEqual({ hostId, cwd: '/work' })
+  const [first, second] = conversation.create.mock.calls
+  expect(second?.[0]).toEqual(first?.[0])
+})
+
+it('starts nothing and keeps the message when the user does not trust the directory', async () => {
+  const { drafts, conversation, catalog, approve, input, send } = setup()
+  drafts.choose(draft, choice)
+  conversation.create.mockReturnValueOnce(refused('oa/untrusted'))
+  catalog.trust.mockReturnValueOnce(succeeded({ trusted: false, runs: [], unreadable: [] }))
+  approve.mockResolvedValueOnce('rejected')
+  expect(await send()).toEqual({ kind: 'error', text: 'The directory was not trusted, so the conversation did not start' })
+  expect(approve.mock.lastCall?.[1].command).toBeUndefined()
+  expect(catalog.trustDirectory).not.toHaveBeenCalled()
+  expect(conversation.create).toHaveBeenCalledOnce()
+  expect(input.submit).not.toHaveBeenCalled()
+  expect(drafts.choices.getSnapshot().has(draft)).toBe(true)
 })

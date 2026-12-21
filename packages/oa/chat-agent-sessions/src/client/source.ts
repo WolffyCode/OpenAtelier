@@ -160,7 +160,10 @@ export class AgentSessions implements SessionSource {
     return this.entries.getSnapshot().has(sessionId)
   }
 
-  readonly commands: SessionSource['commands'] = { execute: () => Promise.resolve(unsupported()) }
+  /** None is known yet, so a line that starts with `/` reaches the agent as it was written. */
+  readonly commands: SessionSource['commands'] = {
+    list: () => Promise.resolve({ ok: true, value: [] }), execute: () => Promise.resolve(unsupported()),
+  }
 
   readonly session: SessionSourceCalls = {
     follow: ({ address }, signal) => this.follow(address.kind === 'session' ? address.sessionId : address.childSessionId, signal),

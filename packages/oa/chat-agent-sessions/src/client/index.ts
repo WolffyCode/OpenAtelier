@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
-import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
@@ -39,14 +39,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
     let listed: readonly SessionEntry[] = []
     const translate = scope.locale.bind(NS)
+    const nameOf = (id: AgentId): string => agents.getSnapshot().find(agent => agent.id === id)?.label ?? id
     const askerOf = (id: SessionId): Asker => {
       const entry = sessions.entries.getSnapshot().get(id)
-      const agent = agents.getSnapshot().find(candidate => candidate.id === entry?.agentId)
-      return { directory: entry?.cwd ?? '', agent: agent?.label ?? '' }
+      return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId) }
     }
     const requests = new AgentRequests(scope, translate, askerOf)
     const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate)
-    const drafts = new AgentDrafts(scope, hostId, sessions, translate)
+    const drafts = new AgentDrafts(scope, hostId, sessions, translate, nameOf)
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
     const update = (): void => {
       const embedded = new Set(agents.getSnapshot().filter(agent => agent.embedded === true).map(agent => agent.id))

@@ -32,24 +32,25 @@ function setup() {
 it('shows where a command runs only when the agent says so', async () => {
   const { approve, conversation, show } = setup()
   show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }))
-  expect(approve.mock.lastCall?.[1]).toMatchObject({ command: 'ls', description: 'Runs in: /there' })
+  expect(approve.mock.lastCall?.[1]).toMatchObject({ command: 'ls', directory: { label: 'Runs in:', path: '/there' } })
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'yes' }) })
   show()
   show(permission({ kind: 'exec', command: 'ls' }, { directoryUnknown: true }))
   expect(approve.mock.lastCall?.[1]).toMatchObject({
-    command: 'ls', description: 'Conversation started in: /started\nFixture may have changed directory',
+    command: 'ls', directory: { label: 'Conversation started in:', path: '/started' }, description: 'Fixture may have changed directory',
   })
   expect(approve.mock.lastCall?.[1].rejectOnly).toBeUndefined()
   show()
   show(permission({ kind: 'exec', command: 'ls' }))
-  expect(approve.mock.lastCall?.[1].description).toBeUndefined()
+  expect(approve.mock.lastCall?.[1]).not.toHaveProperty('directory')
+  expect(approve.mock.lastCall?.[1]).not.toHaveProperty('description')
 })
 
 it('offers refusal alone for a request that cannot be shown whole', async () => {
   const { approve, conversation, show } = setup()
   approve.mockResolvedValueOnce('rejected')
   show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }, { unclear: 'Runs outside the sandbox' }))
-  expect(approve.mock.lastCall?.[1]).toMatchObject({ rejectOnly: true, description: 'Runs outside the sandbox\nRuns in: /there' })
+  expect(approve.mock.lastCall?.[1]).toMatchObject({ rejectOnly: true, directory: { path: '/there' }, description: 'Runs outside the sandbox' })
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no' }) })
 })
 

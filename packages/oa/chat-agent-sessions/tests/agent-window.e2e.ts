@@ -12,11 +12,10 @@ const hostPlugins = [
     { id: 'builtin:deepseek', label: 'Own', enabled: true }, { id: 'fixture-agent', label: 'Fixture', enabled: true },
   ] } },
   { id: 'oa-agent-directory-builtin', name: '@openatelier/agent-directory-builtin' },
-  { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs') },
-  { id: 'oa-chat-agent-sessions', name: '@openatelier/chat-agent-sessions' },
 ]
 
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
+type Locator = ReturnType<Page['locator']>
 
 async function shoot(page: Page, name: string): Promise<void> {
   if (shots === undefined) return
@@ -24,9 +23,22 @@ async function shoot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: join(shots, `${name}.png`) })
 }
 
+/** Whether nothing cuts an element off: no scrolled or clipping ancestor, no other element over it. */
+function shownWhole(part: Locator): Promise<boolean> {
+  return part.evaluate((element) => {
+    const { left, top, right, bottom } = element.getBoundingClientRect()
+    const middle = { x: (left + right) / 2, y: (top + bottom) / 2 }
+    const edges = [[middle.x, top + 2], [middle.x, bottom - 2], [left + 2, middle.y], [right - 2, middle.y]] as const
+    return right > left && element.scrollWidth <= element.clientWidth + 1
+      && edges.every(([x, y]) => element.contains(document.elementFromPoint(x, y)))
+  })
+}
+
 /** A window with a new conversation left to the scripted agent. */
-async function agentDraft() {
-  const window = await openCanvas('script', 'dark', hostPlugins)
+async function agentDraft(agent: object = {}) {
+  const window = await openCanvas('script', 'dark', [
+    ...hostPlugins, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
+  ])
   const { page } = window
   await newChat(page)
   const card = page.locator(cards).last()
@@ -55,7 +67,7 @@ it('starts the chosen agent with the first message, streams, asks before a comma
   await card.getByText('I will write the note first.').waitFor()
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
-  expect(await card.locator('[data-approval-scroll]').innerText()).toContain('echo canvas > note.txt && cat note.txt')
+  expect(await card.locator('[data-approval-command]').innerText()).toBe('echo canvas > note.txt && cat note.txt')
   await shoot(page, '2-approval')
   await allow.click()
   await card.locator('strong', { hasText: 'canvas' }).waitFor()
@@ -73,30 +85,51 @@ it('starts the chosen agent with the first message, streams, asks before a comma
   await shoot(page, '4-rejected')
 })
 
-it('lets a command run whose directory the agent cannot tell, showing all of it and where the conversation started', async () => {
+/** The size the smallest card of a conversation has, and the one a new card gets. */
+const CARD_SIZES = [{ width: 440, height: 360 }, { width: 260, height: 180 }]
+
+/** Drag a card's corner until it has the wanted size. */
+async function resizeCard(page: Page, card: Locator, size: { width: number; height: number }) {
+  const box = await card.boundingBox()
+  if (box === null) throw new Error('The card is not drawn')
+  const corner = { x: box.x + box.width - 3, y: box.y + box.height - 3 }
+  await page.mouse.move(corner.x, corner.y)
+  await page.mouse.down()
+  await page.mouse.move(box.x + size.width - 3, box.y + size.height - 3, { steps: 8 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.round((await card.boundingBox())?.width ?? 0)).toBe(size.width)
+}
+
+it('lets a command run whose directory the agent cannot tell, with everything the decision needs in sight', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('move the lines')
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
-  const body = card.locator('[data-approval-scroll]')
-  expect(await body.innerText()).toMatch(/Conversation started in: \/.+\nFixture may have changed directory/u)
-  await shoot(page, '10-unknown-directory')
-  // The question and the start of the command are in sight before anything is scrolled.
   const command = card.locator('[data-approval-command]')
-  const [frame, title, line] = await Promise.all([body, card.getByText('Run this command?'), command].map(part => part.boundingBox()))
-  if (!frame || !title || !line) throw new Error('The approval card is not drawn')
-  expect(title.y).toBeGreaterThanOrEqual(frame.y)
-  expect(line.y + 40).toBeLessThan(frame.y + frame.height)
-  // The whole command is there once, and its end can be scrolled into view.
-  const last = "printf '%s\\n' 'line 30' >> moved.txt"
-  expect((await body.innerText()).split(last)).toHaveLength(2)
-  const reach = await command.evaluate((element) => {
-    element.scrollTop = element.scrollHeight
-    return { scrolled: element.scrollTop, isWide: element.scrollWidth > element.clientWidth }
-  })
-  expect(reach.scrolled).toBeGreaterThan(0)
-  expect(reach.isWide).toBe(false)
-  await shoot(page, '11-unknown-directory-end')
+  const directory = card.locator('[data-approval-directory]')
+  for (const size of CARD_SIZES) {
+    await resizeCard(page, card, size)
+    // Nothing is scrolled yet: the start of the command, the directory's last segment, the warning and both answers show.
+    const parts = [command, directory.getByText('/default-workspace'), card.getByText('Fixture may have changed directory'),
+      card.getByRole('button', { name: 'Reject' }), allow]
+    await shoot(page, `10-unknown-directory-${String(size.width)}`)
+    for (const part of parts) await expect.poll(() => shownWhole(part)).toBe(true)
+    // The whole command is there once, and its end can be scrolled into view without moving the rest.
+    const last = "printf '%s\\n' 'line 30' >> moved.txt"
+    expect((await command.innerText()).split(last)).toHaveLength(2)
+    expect(await command.evaluate((element) => {
+      element.scrollTop = element.scrollHeight
+      return { isAtEnd: element.scrollTop > 0, isWide: element.scrollWidth > element.clientWidth }
+    })).toEqual({ isAtEnd: true, isWide: false })
+    for (const part of parts) await expect.poll(() => shownWhole(part)).toBe(true)
+    await shoot(page, `11-unknown-directory-end-${String(size.width)}`)
+    await command.evaluate((element) => { element.scrollTop = 0 })
+  }
+  await directory.hover()
+  const whole = page.getByRole('tooltip')
+  await whole.waitFor()
+  expect(await whole.innerText()).toMatch(/^Conversation started in: \/.+\/default-workspace$/u)
+  await shoot(page, '14-directory-whole')
   await allow.click()
   await card.getByText('The lines are written.').waitFor()
   await settled()
@@ -148,4 +181,22 @@ it('has the conversation again after a reload and after its card was closed', as
   await expect.poll(() => card.getByText('The note now says card.').count()).toBe(2)
   await settled()
   await shoot(page, '9-reloaded')
+})
+
+it('asks before starting in a directory that runs things of its own', async () => {
+  const { page, card, say, settled } = await agentDraft({ untrusted: true })
+  await say('edit the note')
+  await card.getByText('Trust this directory?').waitFor()
+  const body = card.locator('[data-approval-scroll]')
+  expect(await body.innerText()).toContain('hook PreToolUse: ./check.sh')
+  await shoot(page, '12-trust')
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await card.getByText('The directory was not trusted, so the conversation did not start').waitFor()
+  await shoot(page, '13-not-trusted')
+  // The message is still there to be sent once the user agrees.
+  await card.locator(editor).click()
+  await page.keyboard.press('Enter')
+  await card.getByRole('button', { name: 'Trust', exact: true }).click()
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
 })

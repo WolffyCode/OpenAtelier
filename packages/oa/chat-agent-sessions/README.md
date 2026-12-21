@@ -29,6 +29,8 @@ An agent whose catalog entry says `embedded` brings its own conversations, so it
 
 `AgentSessions` (`source.ts`) registers with `ctx.sessionSources`: it lists the directory's Sessions in `ctx.sessions` and answers the calls about them. It also tells `ctx.remoteAccess` which endpoints each Session takes, from the actions the directory reports, so the interface leaves out the controls of everything else. `AgentDrafts` (`directory/drafts.ts`) replaces the delivery of a blank conversation's composer through `ctx.conversation.senders`. `AgentRequests` (`requests.ts`) shows approvals and questions on DSH's own card and panel.
 
+The directory refuses to start an agent where the user has not agreed to what the directory runs on its own. `askTrust` (`directory/trust.ts`) then asks in the draft's composer place, names the hooks, MCP servers and unreadable settings files, and the same creation is asked for again once the user trusts it.
+
 `RowTranscript` (`transcript/transcript.ts`) reads rows as DSH Session events. DSH appends to a log while a row can change in place, so a change that further events cannot tell opens the window again, numbered on from the one it replaces. A window with rows starts at a high number, which leaves room below it for the turns loaded later.
 
 Failures are said in the user's words (`errors.ts`); the Host's own messages are for logs. Copy exists in the eight languages of the interface.
