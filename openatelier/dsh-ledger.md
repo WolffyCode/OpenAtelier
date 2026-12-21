@@ -1282,6 +1282,11 @@
 | 0311-D93 | `packages/client/ui-approval/README.md` | 说明 location 和 changes |
 | 0311-D93 | `packages/client/ui-approval/README.zh.md` | 说明 location 和 changes |
 | 0311-D93 | `packages/client/ui-approval/README.i18n.yaml` | 同步 location 和 changes 说明的翻译记录 |
+| 0311-D94 | `packages/api/session-controller/src/types.ts` | 会话来源拒绝调用的错误码 session/source-refused |
+| 0311-D94 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 来源写给用户的话原样显示，不带错误码 |
+| 0311-D94 | `packages/api/session-controller/README.md` | 说明 session/source-refused |
+| 0311-D94 | `packages/api/session-controller/README.zh.md` | 说明 session/source-refused |
+| 0311-D94 | `packages/api/session-controller/README.i18n.yaml` | 同步 session/source-refused 说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
