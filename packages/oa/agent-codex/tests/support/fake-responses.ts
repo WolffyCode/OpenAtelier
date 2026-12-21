@@ -121,7 +121,7 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
   const asked = input.findLastIndex(item => item.type === 'message' && item.role === 'user')
   const outputs = input.slice(asked + 1).filter(item => item.type === 'function_call_output' || item.type === 'custom_tool_call_output')
   const output = outputs.at(-1)
-  const [command = '', ...rest] = prompt.trim().split(' ')
+  const [command = '', ...rest] = prompt.trim().split(/\s+/u)
   const argument = rest.join(' ')
   const [namespace = '', tool = '', toolArguments = '{}', times = '1'] = rest
   const mcpCall = (serial: number) => ({
