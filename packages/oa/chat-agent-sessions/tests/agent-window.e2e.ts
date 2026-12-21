@@ -362,6 +362,14 @@ it('lets a command through from now on with the rule in sight, and carries out o
       await expect.poll(() => shownWhole(card.getByRole('button', { name: button, exact: true }))).toBe(true)
     }
   }
+  await card.getByRole('button', { name: 'Enlarge' }).click()
+  const whole = page.getByRole('dialog', { name: 'Go ahead with this plan?' })
+  await expect.poll(() => shownWhole(whole.getByText('Step 12 of the plan'))).toBe(true)
+  await whole.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
+  await shoot(page, '41-plan-whole')
+  await page.keyboard.press('Escape')
+  await whole.waitFor({ state: 'hidden' })
+  await card.getByRole('button', { name: /say what to change/u }).click()
   await card.getByPlaceholder(/say what to change/u).fill('Smaller steps')
   await card.getByRole('button', { name: 'Reject' }).click()
   await card.getByText('To change: Smaller steps.').waitFor()
