@@ -5,6 +5,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionEntry, SessionRef, SessionState, Task, TaskId } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
+import { storedMap, storeMap } from '../stored.ts'
 
 /** Stands between a conversation's id and the task's in the id of a task's own conversation. */
 const SEPARATOR = '/task/'
@@ -19,17 +20,6 @@ export interface OpenedTask {
 
 type Opened = ReadonlyMap<SessionId, OpenedTask>
 
-/** Opened conversations outlive a reload, as the tabs on them do. */
-function storedTasks(): Opened {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
-    return new Map(Array.isArray(stored) ? stored as [SessionId, OpenedTask][] : [])
-  } catch (error) {
-    console.warn('[agent-sessions] opened subagents could not be read', error)
-    return new Map()
-  }
-}
-
 /**
  * Tell a subagent's conversation from the others.
  * @param session - any conversation.
@@ -41,8 +31,8 @@ export function isTaskSession(session: SessionId): boolean {
 
 /** What the user does with the tasks of a conversation. */
 export class AgentTasks {
-  /** Subagents looked at, by the id their conversation has in `ctx.sessions`. */
-  readonly opened = createSnapshotStore<Opened>(storedTasks())
+  /** Subagents looked at, by the id their conversation has in `ctx.sessions`. They outlive a reload, as the tabs on them do. */
+  readonly opened = createSnapshotStore<Opened>(storedMap(STORAGE_KEY))
   /** Conversations whose list of tasks is unfolded. */
   readonly unfolded = createSnapshotStore<ReadonlySet<SessionId>>(new Set())
 
@@ -111,6 +101,6 @@ export class AgentTasks {
 
   private keep(opened: Opened): void {
     this.opened.set(opened)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...opened]))
+    storeMap(STORAGE_KEY, opened)
   }
 }

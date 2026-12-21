@@ -74,6 +74,19 @@ it('asks for the same Session again after a failure, and for another one after a
   expect(input.submit).not.toHaveBeenCalled()
 })
 
+it('asks for the same Session after a reload that lost the answer', async () => {
+  const before = setup()
+  before.drafts.choose(draft, choice)
+  before.conversation.create.mockReturnValue(refused('oa/timeout'))
+  await before.send()
+  const after = setup()
+  after.conversation.create.mockReturnValue(succeeded(ref))
+  expect(await after.send()).toEqual({ kind: 'success' })
+  const operationOf = (call: readonly unknown[] | undefined) => (call?.[0] as { operationId: string }).operationId
+  expect(operationOf(after.conversation.create.mock.lastCall)).toBe(operationOf(before.conversation.create.mock.lastCall))
+  expect(localStorage).toHaveLength(0)
+})
+
 it('sends the first message once when it is pressed again before the Session is there', async () => {
   const { drafts, conversation, input, send } = setup()
   drafts.choose(draft, choice)
