@@ -80,6 +80,9 @@
 | 0311-D28 | `apps/desktop/tests/host-update-tasks.spec.ts` | 改从子路径取登记表 |
 | 0311-D28 | `tsconfig.base.json` | 登记上面那个子路径和 `@openatelier/paseo-runtime/supplier-names` 的源码路径 |
 | 0311-D28 | `tsconfig.host.json` | 私有守护进程编译的那份插件源码放进 Host 编译面，类型和弃用检查才看得到它 |
+| 0311-D35 | `tsconfig.base.json` | 设置读取的子路径从 Paseo 适配挪到 agent 目录，加读插件包的子路径 |
+| 0311-D35 | `scripts/gen-cordis-catalog.ts` | 登记会话带的扩展两个服务归目录包的说明管 |
+| 0311-D35 | `scripts/gen-cordis-catalog-partition.spec.ts` | 同上，核对说明里写了它们 |
 | 0311-D30 | `tsconfig.base.json` | 登记各家模块共用的解析件 `@openatelier/agent-directory-paseo/parsing` 的源码路径 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
@@ -1976,6 +1979,7 @@
 | 0311-D24 | `pnpm-lock.yaml` | Claude 模块依赖凭据库和配置校验 |
 | 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
 | 0311-D28 | `pnpm-lock.yaml` | 守护进程插件的类型包、主机包引协议和目录改成 `workspace:~` |
+| 0311-D35 | `pnpm-lock.yaml` | agent 目录读技能说明用 yaml、存 MCP 密钥用凭据库，Claude 模块和 Paseo 适配引目录包 |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 | 0311-D86 | `pnpm-lock.yaml` | 本地 CLI 对话包和引用它的四个包的依赖锁 |
 | 0311-D86 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
