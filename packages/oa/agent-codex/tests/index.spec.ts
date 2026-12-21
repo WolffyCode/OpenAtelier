@@ -1,0 +1,25 @@
+/** The module: Codex is registered while it is loaded, and nothing else depends on it. */
+import assert from 'node:assert/strict'
+import { test, vi } from 'vitest'
+import type { PaseoAgent } from '@openatelier/agent-directory-paseo'
+import { apply, Config, inject, name } from '../src/index.ts'
+
+test('Codex is registered for as long as the module lives', async () => {
+  assert.deepEqual([name, inject], ['oaAgentCodex', ['oaPaseoAgents']])
+  const registered: PaseoAgent[] = []
+  const unregister = vi.fn()
+  const effects: (() => () => void)[] = []
+  const host = {
+    oaPaseoAgents: { register: (agent: PaseoAgent) => { registered.push(agent); return unregister } },
+    effect: (register: () => () => void) => { effects.push(register) },
+  }
+  apply(host, Config({ configDirectory: '/none' }))
+  assert.equal(registered.length, 0)
+  const dispose = effects[0]!()
+  const [agent] = registered
+  assert.deepEqual([agent?.id, agent?.provider, agent?.defaultModeId, agent?.hiddenModeIds], ['codex', 'codex', 'auto', []])
+  assert.equal(agent?.loginOf('Codex\n  Version: 0.177.4'), 'unknown')
+  assert.deepEqual(await agent?.inspectDirectory?.('/none/repo'), { trusted: [], runs: [], plugins: [], unreadable: [] })
+  dispose()
+  assert.equal(unregister.mock.calls.length, 1)
+})

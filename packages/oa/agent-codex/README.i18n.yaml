@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/agent-codex/README.md
+/:
+  en: 32d92272c7ea75a6
+  zh: e68c493dca7db64e
+/openatelier-agent-codex:
+  en: 36523a1d1cb1e198
+  zh: 65fcc96aa6286e23
+/openatelier-agent-codex/summary:
+  en: f7740f9542895e6c
+  zh: 6cb6694450fe928e
+/openatelier-agent-codex/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: a72979f9d00d7009
+/openatelier-agent-codex/use-this-package:
+  en: 0f0072195c7956c7
+  zh: 89c5734d8778cfd4
+/openatelier-agent-codex/understand-the-implementation:
+  en: 741a7f5140809166
+  zh: 3e6db410e73e75a2
+/openatelier-agent-codex/model-experience:
+  en: 6dfb7886955271c7
+  zh: 79b5c95a4b2b4636
+/openatelier-agent-codex/model-experience/kv-cache-effect:
+  en: 059d27eb73652e1e
+  zh: 9e33cad62fd03ce3
+/openatelier-agent-codex/known-limitations-and-deferred-work:
+  en: 79eee3e89d82bdca
+  zh: c2195f5fc9766c65
+/openatelier-agent-codex/known-limitations-and-deferred-work/dev-note:
+  en: 3af690f7ce8eba26
+  zh: 51fd2222ed3e988c

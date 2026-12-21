@@ -97,7 +97,7 @@ function checkTypescriptPeer(problems: Problems, path: string, actual: Importer,
 
 const desktopHost = 'apps/desktop-host'
 /** The 0311 Host plugins and what they need at run time may ship with the Desktop Host, only as workspace links. */
-const hostPackages = ['agent-claude', 'agent-contracts', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'identity', 'paseo-runtime']
+const hostPackages = ['agent-claude', 'agent-codex', 'agent-contracts', 'agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'identity', 'paseo-runtime']
 
 function checkDesktopHost(problems: Problems, actual: Importer, original: Importer): void {
   const dependencies = { ...actual['dependencies'] }

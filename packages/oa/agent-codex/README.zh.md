@@ -1,0 +1,58 @@
+---
+description: "OpenAtelier agent 目录里的 Codex。"
+kind: "package-reference"
+---
+
+# @openatelier/agent-codex
+
+[English](README.md) | 中文
+
+## 概述
+
+这个模块把 Codex 加进 Host 的 agent 清单。它向 `@openatelier/agent-directory-paseo` 描述 Codex，由后者运行。
+
+## 目录
+
+- [使用这个包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用这个包
+
+在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `codex`，并在 Paseo 运行时里启用 `codex` 提供方。运行时给 Codex 单独设了 `CODEX_HOME` 时，把同一个目录写进 `configDirectory`。去掉模块后，已有的 Codex 会话仍列在那里，并写明为什么用不了。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+新会话用 `auto`，也就是 Codex 自己的批准流程，由用户批准。Paseo 自己的默认是 Codex 支持时用 `auto-review`，会把用户的批准交给一个审核 agent。账号状态是未知：守护进程的 Codex 诊断信息只写命令和版本。
+
+Codex 0.177.4 读从项目根到会话目录每一级的 `.codex/`。项目根是往上最近一个带根标记的目录（默认 `.git`，用户配置里可以用 `project_root_markers` 改）；没有标记时只算会话目录本身。项目没被信任时，它照样启动这些目录里的 MCP 服务器，所以先问用户。模块列出这些服务器、`config.toml` 和 `hooks.json` 里的 hooks，以及这些目录启用的插件（只列名字）。Codex 自己的配置里把会话目录或它的项目根标为信任的，算作已信任。这些文件都只读不写。
+
+命令的批准显示 Codex 为它报的执行目录；不这样，守护进程会显示会话目录。改动只有整份 diff 都显示出来才能批准；守护进程会把超过 12000 字的截断。MCP 的请求只能拒绝，因为守护进程只留了服务器的表单，没留调用的入参。
+
+问题按 id 作键，带标题和保密标记。守护进程按标题取答案，所以两道题标题相同时只能拒绝。每道题都必须答，否则守护进程会拿每道题的第一个选项代答。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无。模块只向适配层描述 Codex。
+
+<a id="kv-cache-effect"></a>
+#### KV Cache 影响
+
+提示词和缓存键保持不变。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
+
+- 保密提问的答案会原样写进守护进程的历史和 Codex 自己的会话文件。对话里显示成遮住的。
+- 项目的 hooks 只在 Codex 配置信任了这个项目、也信任了那一条时才运行。清单照样全列出来，但不包括链接 worktree 时 Codex 从主检出读的 hooks。
+- Codex 0.177.4 在默认模式下提问，要打开 `default_mode_request_user_input` 这个功能；否则只在计划模式里提问。
+
+<a id="dev-note"></a>
+### 开发备注
+
+`tests/real-codex.host.spec.ts` 经私有守护进程用真实的 `codex` 命令跑完整流程，模型是 127.0.0.1 上按脚本回复的 Responses 端点。守护进程 `PATH` 最前面放一个 `codex` 脚本，用 `sandbox-exec` 运行真实命令，只让它连这个端点。不花钱，不用账号，只有设了 `OA_REAL_CODEX=1`、且 `PATH` 或 `OA_CODEX_COMMAND` 里有 `codex` 时才运行。先清掉 shell 里的代理变量。约三分钟，跑完删掉自己的目录。

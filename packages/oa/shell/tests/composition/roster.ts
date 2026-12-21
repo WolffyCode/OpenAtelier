@@ -7,7 +7,7 @@ export const additions = [
 ].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
 /** Added to the Host only, so no page loads them. */
 export const hostAdditions = [
-  'agent-directory', 'agent-directory-builtin', 'paseo-runtime', 'agent-directory-paseo', 'agent-claude',
+  'agent-directory', 'agent-directory-builtin', 'paseo-runtime', 'agent-directory-paseo', 'agent-claude', 'agent-codex',
 ].map(name => ({ id: 'oa-' + name, name: '@openatelier/' + name }))
 export const required = [
   ...['client-modules', 'api-session-controller', 'client-ui-renderer', 'client-ui-session',
