@@ -3,6 +3,7 @@
  * any other plugin would.
  * @module
  */
+import { isAbsoluteWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { CanvasService, ComponentId, NewComponent, OpenResult } from '@openatelier/canvas/client/contract'
 import { derived } from '@openatelier/canvas/client/observable'
 import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
@@ -11,7 +12,7 @@ import {
 } from '../contract.ts'
 import type { FileCards } from './file-cards.ts'
 import type { EditorSession } from './sessions.ts'
-import { editorStateSchema, isAbsolutePath } from './state.ts'
+import { editorStateSchema } from './state.ts'
 
 /** What the service asks of the canvas. */
 export type CanvasOfFiles = Pick<CanvasService, 'cards' | 'components' | 'focused' | 'addComponent' | 'createCard' | 'reveal'>
@@ -20,7 +21,7 @@ export type CanvasOfFiles = Pick<CanvasService, 'cards' | 'components' | 'focuse
 const TO_THE_USER = { userInitiated: true } as const
 
 function refusalOf({ path, line }: OpenFileOptions): OpenFileRefusal | undefined {
-  if (!isAbsolutePath(path)) return 'relative-path'
+  if (!isAbsoluteWorkspacePath(path)) return 'relative-path'
   const isLine = line === undefined || (Number.isSafeInteger(line) && line >= 1)
   return isLine ? undefined : 'invalid-line'
 }

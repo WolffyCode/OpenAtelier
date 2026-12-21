@@ -475,6 +475,15 @@ export interface CanvasService {
   createCard(options: CreateCardOptions): Promise<OpenResult>
   addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult>
   reveal(target: CardId | ComponentId, options: RevealOptions): Promise<OpenResult>
+  /**
+   * Replace the state of a tab of the caller's own kind, drawn or not. A tab's body has the same as
+   * `actions.setState`; a service that changes its tabs has no body to go through.
+   * @param componentId - a tab on the canvas shown.
+   * @param next - the replacement state.
+   * @returns `written` once the Host accepted it, or why the change did not land.
+   * @throws for a state the tab's kind does not take.
+   */
+  setState(componentId: ComponentId, next: unknown): Promise<ComponentWriteResult>
   /** 1a: closing a card marks it closed and keeps its record; closing a tab deletes the component. */
   close(target: CardId | ComponentId): Promise<boolean>
   readonly cards: HostObservable<readonly CardSummary[]>

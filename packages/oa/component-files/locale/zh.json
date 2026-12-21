@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "目录树",
+    "description": "在画布页签里浏览本机任意目录，并提供 ctx.files 服务。"
+  }
+}

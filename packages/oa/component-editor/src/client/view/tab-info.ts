@@ -11,7 +11,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasComponentInfo } from '@openatelier/canvas/client/contract'
 import { EDITOR_KIND, type EditorKind } from '../../contract.ts'
 import type { EditorSession } from '../sessions.ts'
-import { useObserved } from './useObserved.ts'
+import { useObserved } from '@openatelier/canvas/client/use-observed'
 
 /** What stands around the preview in the Sidebar, where it is always unfolded beside the conversation. */
 const SURROUNDINGS: SidebarRightTabInfo['sidebar'] = { expanded: true, fullscreen: false }
