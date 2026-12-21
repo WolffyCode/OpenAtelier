@@ -44,10 +44,11 @@ function summary(sessionId: SessionId, over: SummaryOver = {}) {
 function makeManager(
   mock: RemoteMock,
   remote: ClientTestFixtures['remote'],
+  isKeptElsewhere?: (id: SessionId) => boolean,
 ): SessionManager {
   mock.load(sessionWorld)
   // Cases using this helper never open a Session, so they do not need the broader Client Remote's $stream member.
-  return new SessionManager(remote as unknown as SessionRemotes)
+  return new SessionManager(remote as unknown as SessionRemotes, isKeptElsewhere)
 }
 
 describe('SessionManager instances', () => {
@@ -193,9 +194,9 @@ describe('SessionManager instances', () => {
     expect(manager.get(S1).getSnapshot().blank).toBe(true)
   })
 
-  it('reads a subagent another source keeps as a Session of its own, and drops it with its row', ({ remote }) => {
+  it('reads a subagent another source keeps as a Session of its own, and drops it with its row', ({ mock, remote }) => {
     const kept = new Set([S2])
-    const manager = new SessionManager(remote as unknown as SessionRemotes, id => kept.has(id))
+    const manager = makeManager(mock, remote, id => kept.has(id))
     onTestFinished(() => manager.dispose())
     const child = summary(S2, { origin: 'subagent', parentSessionId: S1 })
     manager.handleSessionAdded(summary(S1))
