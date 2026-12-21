@@ -20,7 +20,7 @@ const facts: ViewerAccessFacts = {
   offeredEndpoints: () => [],
 }
 
-it('refuses a share reader every change of a file tree', async () => {
+it('refuses a share reader every change of a file tree, and what it tells of any file on the disk', async () => {
   const ctx = new Context()
   try {
     await ctx.plugin(TypertRegistry)
@@ -34,8 +34,9 @@ it('refuses a share reader every change of a file tree', async () => {
     expect([decide('session/list', { kind: 'global' }), decide('session/page', shared)]).toEqual(['allow', 'allow'])
     const endpoints = Object.keys(remote.methods)
     expect(endpoints.toSorted()).toEqual([
-      'contents', 'create', 'offer', 'restore', 'transfer', 'trash', 'writePicture',
-    ].map(name => `fileChanges/${name}`))
+      ...['contents', 'create', 'offer', 'restore', 'transfer', 'trash', 'writePicture'].map(name => `fileChanges/${name}`),
+      ...['describe', 'followGit', 'measure'].map(name => `fileFacts/${name}`),
+    ])
     for (const endpoint of endpoints) {
       expect([endpoint, decide(endpoint, { kind: 'global' }), decide(endpoint, shared)]).toEqual([endpoint, 'deny', 'deny'])
     }

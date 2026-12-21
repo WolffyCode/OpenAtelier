@@ -4,6 +4,7 @@
  * @module
  */
 import type { FileBrowserControls } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
+import type { GitStates } from './git-view.ts'
 import type { TreeEditing } from './tree-editing.ts'
 import type { TabSession } from '@openatelier/canvas/client/tab-sessions'
 
@@ -11,6 +12,7 @@ import type { TabSession } from '@openatelier/canvas/client/tab-sessions'
 export interface TreeLifetimeOptions {
   /** The tab's changes of files, made with what reads the tree's controls while it is drawn. */
   readonly edit: (controls: () => FileBrowserControls | undefined) => TreeEditing
+  readonly git: GitStates
 }
 
 /** One tab's lifetime. */
@@ -24,13 +26,18 @@ export class TreeLifetime implements TabSession {
   anchor: (() => DOMRect) | undefined
   /** Opens the folder picker while the tab is drawn. */
   chooseFolder: (() => void) | undefined
+  /** Tells of an entry, or of the directory, while the tab is drawn. @param path - its absolute path. */
+  tellAbout: ((path: string) => void) | undefined
   /** Stops opening everything in a folder, while that is going on. */
   stopExpanding: (() => void) | undefined
+  /** How what is in the directory differs from the last commit. */
+  readonly git: GitStates
   /** The tab's changes of files; a copy goes on while the tab is out of sight. */
   readonly editing: TreeEditing
 
   /** @param options - what the lifetime is made of. */
-  constructor({ edit }: TreeLifetimeOptions) {
+  constructor({ edit, git }: TreeLifetimeOptions) {
+    this.git = git
     this.editing = edit(() => this.controls)
   }
 

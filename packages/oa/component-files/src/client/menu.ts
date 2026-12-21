@@ -53,6 +53,14 @@ export interface MenuTree {
   readonly directory: string
   readonly view: FilesView
   readonly isShowingHidden: boolean
+  /** Whether the directory is in a Git repository, whose states the tree can show. */
+  readonly isInRepository: boolean
+  /** Tell of an entry, or of the directory. */
+  tellAbout(path: string): void
+  /** Show what the tree neither lists nor searches. */
+  showRules(): void
+  /** Open the settings of every tree; undefined while the application has none. */
+  readonly openSettings: (() => void) | undefined
   setView(change: Partial<FilesView>): void
   /** The application's file icon themes, one of them in force. */
   readonly iconThemes: readonly (FileIconThemeName & { readonly isInForce: boolean })[]
@@ -235,7 +243,12 @@ function placeRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: File
       isOne ? t('said.copied', { what: relativePaths[0] ?? '' }) : saidPaths, tree, t),
     copyRow('copy-name', t('menu.copyName'), names.join('\n'), saidNames, tree, t),
     revealRow(first, tree, t),
+    ...isOne ? [aboutRow(first, tree, t)] : [],
   ]
+}
+
+function aboutRow(path: string, tree: MenuTree, t: FilesTranslate): MenuAction {
+  return { id: 'about', label: t('menu.about'), run: () => { tree.tellAbout(path) } }
 }
 
 function revealRow(path: string, tree: MenuTree, t: FilesTranslate): MenuAction {
@@ -329,9 +342,18 @@ function iconRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
   }]
 }
 
+/** What a repository's files are shown by. */
+function gitRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
+  const { isGitShown, isIgnoredShown } = tree.view
+  return [
+    { id: 'ignored', label: t('menu.showIgnored'), checked: isIgnoredShown, run: () => { tree.setView({ isIgnoredShown: !isIgnoredShown }) } },
+    { id: 'git', label: t('menu.showGit'), checked: isGitShown, run: () => { tree.setView({ isGitShown: !isGitShown }) } },
+  ]
+}
+
 /** How the directory is shown, for its menu and the tab's: side by side, as the menus open one level deep. */
 function viewRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
-  const { view, isShowingHidden } = tree
+  const { view, isShowingHidden, openSettings } = tree
   return [
     { id: 'sort', label: t('menu.sort'), children: sortRows(tree, t), separatorBefore: true },
     ...iconRows(tree, t),
@@ -339,7 +361,14 @@ function viewRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
       id: 'view', label: t('menu.view'), icon: namedMenuIcon('general/show'),
       children: [
         { id: 'hidden', label: t('menu.showHidden'), checked: isShowingHidden, run: () => { tree.showHidden(!isShowingHidden) } },
-        { id: 'compact', label: t('menu.compact'), checked: view.isCompact, run: () => { tree.setView({ isCompact: !view.isCompact }) } },
+        ...tree.isInRepository ? gitRows(tree, t) : [],
+        {
+          id: 'compact', label: t('menu.compact'), checked: view.isCompact, separatorBefore: true,
+          run: () => { tree.setView({ isCompact: !view.isCompact }) },
+        },
+        { id: 'nested', label: t('menu.nested'), checked: view.isNested, run: () => { tree.setView({ isNested: !view.isNested }) } },
+        { id: 'rules', label: t('menu.rules'), separatorBefore: true, run: () => { tree.showRules() } },
+        ...openSettings === undefined ? [] : [{ id: 'settings', label: t('menu.settings'), run: openSettings }],
       ],
     },
   ]
@@ -381,6 +410,7 @@ export function filesMenu(entries: readonly FileBrowserEntry[], tree: MenuTree, 
     ...find === undefined ? [] : [{ ...find, separatorBefore: true }], ...others,
     { ...copyRow('copy-path', t('menu.copyPath'), directory, t('said.copied', { what: directory }), tree, t), separatorBefore: true },
     revealRow(directory, tree, t),
+    aboutRow(directory, tree, t),
     { id: 'change', label: t('menu.change'), separatorBefore: true, commandId: FILES_COMMANDS.chooseFolder, run: () => { tree.chooseFolder() } },
   ]
 }

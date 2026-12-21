@@ -12,6 +12,8 @@
   --files-row-drop: var(--v-selected-focus);
   --files-row-drop-line: var(--v-focus-line);
   --files-row-drop-inside: var(--v-hover);
+  --files-match: var(--oa-bg-list-match);
+  --files-match-ink: var(--oa-fg-list-match);
   --files-guide: color-mix(in srgb, var(--v-fg) 13%, transparent);
   --files-guide-lit: color-mix(in srgb, var(--v-fg) 38%, transparent);
   --files-stuck: var(--dsw-alias-bg-layer-1);

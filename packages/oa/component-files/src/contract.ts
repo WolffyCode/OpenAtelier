@@ -18,7 +18,7 @@ export const FILES_SERVICE = 'files'
 export interface FilesTabState {
   /** The directory's absolute path on the computer the application runs on; absent until one is chosen. */
   readonly directory?: string
-  /** What of {@link DEFAULT_VIEW} the user changed for this tab. */
+  /** What the user changed for this tab. */
   readonly view?: Partial<FilesView>
   /** The folders open in {@link directory}, by absolute path; at most {@link EXPANDED_KEPT}. */
   readonly expanded?: readonly string[]
@@ -36,11 +36,22 @@ export interface FilesView {
   readonly letterCase: 'mixed' | 'upper' | 'lower'
   /** Whether folders that hold nothing but the next are one row. */
   readonly isCompact: boolean
+  /** Whether files are listed under others, as a test under what it tests. */
+  readonly isNested: boolean
+  /** Whether names are colored by how they differ from the last Git commit. */
+  readonly isGitShown: boolean
+  /** Whether what a `.gitignore` leaves out is listed. */
+  readonly isIgnoredShown: boolean
+  /** Whether a search leaves only what it found, or marks it in the tree. */
+  readonly findsBy: 'filter' | 'mark'
+  /** Whether a search takes only letters in a row. */
+  readonly isFindExact: boolean
 }
 
-/** What a tab shows its folders like until the user changes it. */
+/** What a tab shows its folders like until the user changes it, there or for every tab in the settings. */
 export const DEFAULT_VIEW: FilesView = {
-  sortBy: 'name', isReversed: false, foldersFirst: true, letterCase: 'mixed', isCompact: true,
+  sortBy: 'name', isReversed: false, foldersFirst: true, letterCase: 'mixed', isCompact: true, isNested: false, isGitShown: true,
+  isIgnoredShown: true, findsBy: 'filter', isFindExact: false,
 }
 /** How many open folders a tab remembers over a restart. */
 export const EXPANDED_KEPT = 500

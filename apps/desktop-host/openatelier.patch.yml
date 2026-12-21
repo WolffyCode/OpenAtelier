@@ -50,6 +50,12 @@
   config:
     sidebar: false
     showHidden: true
+# 目录树的查找最多列 500 个（目录树规格 3.9），四十万个文件以内都找得全。
+- id: workspace-files
+  config:
+    search:
+      maxResults: 500
+      maxEntries: 400000
 - id: ui-sidebar-documentpreview
   config:
     sidebar: false

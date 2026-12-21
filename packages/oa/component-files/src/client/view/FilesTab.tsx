@@ -5,9 +5,8 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type {
-  FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace,
+  FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace, TreeFinding,
 } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
-import { VERSION_CONTROL_NAMES } from '@deepseek-ai/dsh-api-workspace-files/never-listed'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { HostObservable, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-host-directory-picker-auto/client'
@@ -20,7 +19,7 @@ import type { SearchService } from '@openatelier/search/client/contract'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
-import { DEFAULT_VIEW, type FilesKind, type FilesService, type FilesView } from '../../contract.ts'
+import type { FilesKind, FilesService, FilesView } from '../../contract.ts'
 import type { TreeLifetime } from '../lifetime.ts'
 import { COPYING_FOLDER } from '../../copying-folder.ts'
 import type { FilesClipboard } from '../clipboard.ts'
@@ -31,8 +30,12 @@ import { incomingFiles } from '../host-files.ts'
 import type { KeptThings } from '../kept.ts'
 import { FILES_MENU_TARGET, folderFor, runEditingKey } from '../menu.ts'
 import type { EditingView } from '../tree-editing.ts'
-import { orderOf } from '../state.ts'
+import type { FileFactsRemote, GitView } from '../git-view.ts'
+import { nestBy } from '../nesting.ts'
+import { rowLooks } from '../row-looks.ts'
+import { orderOf, viewOf } from '../state.ts'
 import { reportFailedOpening, type FileOpening, type FileTrees } from '../trees.ts'
+import { About, type AboutItem } from './About.tsx'
 import { useTreeDropping } from './dropping.tsx'
 import { EditingDock, NameField, TakenCard } from './editing.tsx'
 import { EmptyTab } from './EmptyTab.tsx'
@@ -42,11 +45,13 @@ import css from './files.module.css'
 export interface FilesInjected {
   readonly files: Pick<FilesService, 'setDirectory'>
   readonly trees: Pick<TabSessions<TreeLifetime>, 'get'>
-  readonly tabs: Pick<FileTrees, 'keepPlace' | 'open' | 'find' | 'menuTree' | 'selectedIn' | 'expandAll'>
+  readonly tabs: Pick<FileTrees, 'keepPlace' | 'open' | 'find' | 'menuTree' | 'selectedIn' | 'expandAll' | 'setView'>
   /** The files held to be pasted. */
   readonly clipboard: Pick<FilesClipboard, 'held'>
-  /** The folders with a color, and the directories opened last. */
-  readonly kept: Pick<KeptThings, 'colors' | 'recent' | 'forget'>
+  /** The folders with a color, the directories opened last, and what every tree shows. */
+  readonly kept: Pick<KeptThings, 'colors' | 'recent' | 'forget' | 'settings'>
+  /** What the Host tells of files, while it is there. */
+  readonly facts: HostObservable<FileFactsRemote | undefined>
   /** What is dragged from a tree of this window. */
   readonly drag: TreeDrag
   /** The file plugin's service while it is there. */
@@ -77,8 +82,31 @@ function useOrder({ sortBy, isReversed, foldersFirst, letterCase }: FilesView) {
   )
 }
 
-/** What is no file of anybody's: version control's own directories, and what the operating system writes into every one. */
-const LEFT_OUT: ReadonlySet<string> = new Set([...VERSION_CONTROL_NAMES, '.DS_Store', 'Thumbs.db', COPYING_FOLDER])
+/** What is no file of anybody's, whatever the rules say. */
+const LEFT_OUT: ReadonlySet<string> = new Set([COPYING_FOLDER])
+/** What others wrote, thousands at a time: listed, and never searched. */
+const NEVER_SEARCHED: readonly string[] = ['node_modules']
+const NO_STATES = new ValueSource<GitView | undefined>(undefined)
+
+/** How the tab's search finds, and what changes that. */
+function useFinding({ findsBy, isFindExact }: FilesView, setView: (change: Partial<FilesView>) => void): TreeFinding {
+  return useMemo(() => ({
+    shows: findsBy, isExact: isFindExact, skips: NEVER_SEARCHED,
+    onChange: ({ shows, isExact }) => {
+      setView({ ...shows === undefined ? {} : { findsBy: shows }, ...isExact === undefined ? {} : { isFindExact: isExact } })
+    },
+  }), [findsBy, isFindExact, setView])
+}
+
+/** The Git states of the directory, followed while they are of use to the tree. */
+function useGitView(lifetime: TreeLifetime | undefined, directory: string | undefined, isUsed: boolean): GitView | undefined {
+  const states = lifetime?.git
+  useEffect(
+    () => states === undefined || directory === undefined || !isUsed ? undefined : states.follow(directory), [states, directory, isUsed],
+  )
+  const view = useObserved(states?.view ?? NO_STATES)
+  return isUsed ? view : undefined
+}
 
 const NOTHING_EDITED = new ValueSource<EditingView>({ naming: undefined, job: undefined, question: undefined, notice: undefined })
 
@@ -93,6 +121,16 @@ function questionAnchor(root: HTMLElement | null): DOMRect {
   const active = document.activeElement
   const row = root?.contains(active) === true ? active : root?.firstElementChild
   return row?.getBoundingClientRect() ?? new DOMRect()
+}
+
+/** Where the space below a row begins, in the pixels of the tree it is in; its top for an item without a row. */
+function rowBelow(root: HTMLElement | null, path: string): number {
+  const row = [...root?.querySelectorAll<HTMLElement>('[data-files-path]') ?? []].find(each => each.dataset.filesPath === path)
+  const tree = row?.closest<HTMLElement>(`.${css.tree ?? ''}`)
+  if (row === undefined || tree === null || tree === undefined) return 0
+  // The canvas may draw the card at another scale.
+  const scale = tree.getBoundingClientRect().width / tree.offsetWidth || 1
+  return (row.getBoundingClientRect().bottom - tree.getBoundingClientRect().top) / scale
 }
 
 /** Record where the tree is once it rests, and at the latest when it is no longer drawn. */
@@ -132,14 +170,26 @@ function ControlsHeld({ lifetime, controls }: {
  */
 export function FilesTab({
   useComponentInfo, useContextMenu, renderFactorySlot, t, files, trees, tabs, clipboard, kept, drag, editor: editorSource,
-  search: searchSource,
+  search: searchSource, facts,
 }: Props): ReactNode {
   const { component } = useComponentInfo<FilesKind>()
   const { id: tabId, state } = component
   const { directory } = state
-  const view = { ...DEFAULT_VIEW, ...state.view }
+  const settings = useObserved(kept.settings)
+  const view = viewOf(state, settings.view)
+  const setView = useCallback((change: Partial<FilesView>): void => { tabs.setView(tabId, change) }, [tabs, tabId])
+  const finding = useFinding(view, setView)
   const order = useOrder(view)
   const lifetime = trees.get(tabId)
+  const git = useGitView(lifetime, directory, view.isGitShown || !view.isIgnoredShown)
+  const decorate = useMemo(() => rowLooks(view.isGitShown ? git : undefined, t), [git, view.isGitShown, t])
+  const isLeftOut = useMemo(
+    () => view.isIgnoredShown || git === undefined ? undefined : (_name: string, path: string) => git.stateOf(path) === 'ignored',
+    [git, view.isIgnoredShown],
+  )
+  const nest = useMemo(() => view.isNested ? nestBy(settings.nesting) : undefined, [view.isNested, settings.nesting])
+  const defaults = useMemo(() => ({ showHidden: settings.isShowingHidden, excluded: settings.excluded }), [settings])
+  const [about, setAbout] = useState<AboutItem>()
   const editor = useObserved(editorSource)
   const search = useObserved(searchSource)
   const current = useObserved(useMemo(() => currentPathOf(editor), [editor]))
@@ -223,14 +273,20 @@ export function FilesTab({
     if (lifetime === undefined) return undefined
     lifetime.chooseFolder = pick
     lifetime.anchor = () => questionAnchor(root.current)
+    lifetime.tellAbout = (path) => { setAbout({ path, top: rowBelow(root.current, path) }) }
     return () => {
       lifetime.chooseFolder = undefined
+      lifetime.tellAbout = undefined
       lifetime.anchor = undefined
     }
   }, [lifetime, pick])
   useEffect(() => search?.registerFind(tabId, () => { tabs.find(tabId) }), [search, tabs, tabId])
   useEffect(() => root.current === null ? undefined : followScrolling(root.current), [])
 
+  const closeAbout = useCallback((isFromKeyboard: boolean): void => {
+    setAbout(undefined)
+    if (isFromKeyboard && about !== undefined) lifetime?.controls?.select([about.path], true)
+  }, [about, lifetime])
   const header = useCallback((controls?: FileBrowserControls): ReactNode => (
     <>
       <ControlsHeld lifetime={lifetime} controls={controls} />
@@ -257,6 +313,7 @@ export function FilesTab({
       data-drop={dropping.into === shown ? 'all' : undefined} data-docked={job !== undefined || editingNotice !== undefined || undefined}>
       {renderFactorySlot('files.browser', {
         id: tabId, signal: lifetime.signal, directory: shown, current, header, order, isCompact: view.isCompact, leftOut: LEFT_OUT,
+        isLeftOut, finding, defaults, decorate, nest, label: workspaceTitleOf(shown) || shown,
         naming: namingField, dimmed, onRename, colors, isDraggable: true, dropInto: dropping.into, onExpandAll,
         startAt: { expanded: state.expanded ?? [], scrollTop: state.scrollTop ?? 0 }, onPlace, menuTarget,
         onOpen: editor === undefined ? undefined : openFiles,
@@ -264,6 +321,7 @@ export function FilesTab({
       {editing !== undefined && <EditingDock job={job} notice={editingNotice} editing={editing} t={t} />}
       {question !== undefined && <TakenCard question={question} t={t} />}
       {dropping.words}
+      {about !== undefined && <About item={about} facts={facts} state={git?.stateOf(about.path)} onClose={closeAbout} t={t} />}
     </div>
   )
   return (

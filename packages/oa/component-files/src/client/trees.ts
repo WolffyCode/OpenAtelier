@@ -24,7 +24,9 @@ export interface TreePorts {
   readonly icons: () => FileIconsService | undefined
   readonly reveal: (path: string) => Promise<void>
   readonly say: (words: string) => void
-  readonly kept: Pick<KeptThings, 'colors' | 'setColor'>
+  readonly kept: Pick<KeptThings, 'colors' | 'setColor' | 'settings'>
+  /** Open the application's settings where the trees' are; undefined while there are none. */
+  readonly openSettings: () => (() => void) | undefined
   readonly programs: Pick<OpenWith, 'applicationsFor' | 'open'>
   /** Ask whether so many files should open. */
   readonly mayOpenMany: (count: number, tabId: ComponentId) => Promise<boolean>
@@ -64,7 +66,7 @@ export class FileTrees {
    * @param change - the choices.
    */
   setView(tabId: ComponentId, change: Partial<FilesView>): void {
-    this.write(tabId, state => withView(state, change))
+    this.write(tabId, state => withView(state, change, this.ports.kept.settings.getSnapshot().view))
   }
 
   /**
@@ -115,7 +117,11 @@ export class FileTrees {
     const themeInForce = icons?.current.getSnapshot()
     return {
       directory: state.directory,
-      view: viewOf(state),
+      view: viewOf(state, this.ports.kept.settings.getSnapshot().view),
+      isInRepository: lifetime.git.view.getSnapshot() !== undefined,
+      tellAbout: (path) => { lifetime.tellAbout?.(path) },
+      showRules: controls.showRules,
+      openSettings: this.ports.openSettings(),
       isShowingHidden: controls.isShowingHidden,
       setView: (change) => { this.setView(tabId, change) },
       iconThemes: (icons?.themes.getSnapshot() ?? []).map(theme => ({ ...theme, isInForce: theme.id === themeInForce })),
@@ -149,7 +155,7 @@ export class FileTrees {
   }
 
   /**
-   * Open everything in a folder, but for what is hidden or installed; a large folder is not opened to its end, and the tab
+   * Open everything in a folder, but for what is hidden, installed or ignored by Git; a large folder is not opened to its end, and the tab
    * says so. One folder at a time: asked for again, it goes on with the new one alone.
    * @param tabId - the tab.
    * @param path - the folder's absolute path.
@@ -159,7 +165,10 @@ export class FileTrees {
     const controls = lifetime?.controls
     if (lifetime === undefined || controls === undefined) return
     const startedAt = performance.now()
-    const skips = (_path: string, name: string): boolean => name === INSTALLED_FOLDER || (!controls.isShowingHidden && name.startsWith('.'))
+    const git = lifetime.git.view.getSnapshot()
+    const skips = (each: string, name: string): boolean => (
+      name === INSTALLED_FOLDER || (!controls.isShowingHidden && name.startsWith('.')) || git?.stateOf(each) === 'ignored'
+    )
     lifetime.stopExpanding?.()
     const stopping = new AbortController()
     const stop = (): void => { stopping.abort() }
