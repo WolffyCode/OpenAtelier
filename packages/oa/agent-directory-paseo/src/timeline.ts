@@ -390,7 +390,8 @@ export class PaseoTimeline {
    */
   private async keepEnd(guard: Guard<Client>, agentId: string, turnId: string): Promise<void> {
     try {
-      const marking = guard.write(client => client.setAgentMetadata(agentId, stoppedTurn(turnId)))
+      const { metadata } = (await guard.run(client => client.fetchAgent(agentId))).take()?.agent ?? {}
+      const marking = guard.write(client => client.setAgentMetadata(agentId, stoppedTurn(metadata, turnId)))
       await marking
     } catch (error) {
       this.parts.report(error)

@@ -67,6 +67,9 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     'Local Host identity and OA_DATA_ROOT are required',
   )
   const store = await IndexStore.open(root, owner.id, config.writerWaitMs)
+  if (store.isRecovered) {
+    ctx.logger.warn('The Session index was damaged. The one before its last change is in use, and the damaged one is kept beside it')
+  }
   const extensionStore = await ExtensionStore.open(root)
   const copies = new PluginCopies(join(root, 'oa', 'plugins'))
   await copies.clean(extensionStore.state.plugins)

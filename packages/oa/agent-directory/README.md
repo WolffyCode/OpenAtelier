@@ -67,7 +67,7 @@ Prompt content and cache keys stay unchanged.
 
 - The protocol is ahead of the implementation. Methods and fields without a capability behind them reject with `oa/unsupported`: importing a Session or continuing an earlier conversation, for example.
 - A provider with embedded presentation owns its conversation. Public conversation calls return `oa/unsupported` for these Sessions.
-- The Host waits up to `writerWaitMs` for the previous writer to release the lock (8 seconds by default). A lock left by a crash is taken over, also when another process has its PID by then. A damaged index blocks startup and remains intact. A read-only recovery workflow is pending.
+- The Host waits up to `writerWaitMs` for the previous writer to release the lock (8 seconds by default). A lock left by a crash is taken over, also when another process has its PID by then. When the index is damaged, the one before its last change is used and the damaged one is kept beside it. Without a sound one startup is blocked and both remain intact.
 - Operation records have no expiry. The index stores SHA-256 digests rather than prompt bodies. A reader of the private file can still guess short prompts by comparing digests.
 
 ### Dev Note

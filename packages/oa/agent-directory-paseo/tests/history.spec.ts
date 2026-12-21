@@ -1,5 +1,6 @@
 /** Going back in a conversation, going on with it in another Session, and taking over one made in a terminal. */
 import assert from 'node:assert/strict'
+import { isDeepStrictEqual } from 'node:util'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeOrigin, NativeRef } from '@openatelier/agent-contracts/host'
@@ -8,6 +9,7 @@ import type { MessageId, OperationId, SupplierId } from '@openatelier/agent-cont
 import type { PaseoAgent } from '../src/agent.ts'
 import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { marked } from '../src/marks.ts'
 import { agentProvider } from '../src/provider.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, scripted, scriptedKey } from './fake-paseo.ts'
@@ -50,13 +52,20 @@ test('goes back only between turns, starts a closed agent for it, and says in th
   await channel.rewind!(native, { to: message('m1'), scope: 'both' }, signal)
   assert.deepEqual([calls.rewindAgent.mock.calls, calls.refreshAgent.mock.calls], [[['agent-1', 'm1', 'both']], []])
   state.agents = [agentSnapshot({ status: 'closed', persistence: { provider: 'scripted', sessionId: 's' } })]
-  calls.rewindAgent.mockRejectedValueOnce(new Error('No file checkpoint'))
-  await assert.rejects(channel.rewind!(native, { to: message('m1'), scope: 'files' }, signal), failsWith('unknown-result', 'No file checkpoint'))
-  assert.equal(calls.refreshAgent.mock.calls.length, 1)
+  const refused = async (words: string, code: string) => {
+    calls.rewindAgent.mockRejectedValueOnce(new Error(words))
+    await assert.rejects(channel.rewind!(native, { to: message('m1'), scope: 'files' }, signal), failsWith(code, words))
+  }
+  await refused('The daemon went away', 'unknown-result')
+  // Nothing was done, so nothing has to be checked.
+  await refused('No file checkpoint found for message m1', 'invalid')
+  await refused('The message to rewind to is no longer in the conversation', 'not-found')
+  await refused('Another rewind of this conversation has not settled', 'busy')
+  assert.equal(calls.refreshAgent.mock.calls.length, 4)
   state.agents = [agentSnapshot({ status: 'running' })]
   assert.ok(!(await actions()).includes('rewind-files'))
   await assert.rejects(channel.rewind!(native, { to: message('m1'), scope: 'files' }, signal), failsWith('busy'))
-  assert.equal(calls.rewindAgent.mock.calls.length, 2)
+  assert.equal(calls.rewindAgent.mock.calls.length, 5)
   assert.ok(!setup(scripted).channel.rewind)
 })
 
@@ -74,34 +83,45 @@ test('a new Session gets the earlier conversation up to a message, once, before 
     const isTail = direction === 'tail'
     return { epoch: 'e', agent: null, entries: isTail ? newest : older, endCursor: { seq: 6 }, hasOlder: isTail, staleCursor: false }
   })
-  const until = async (id: string) => {
-    calls.buildAgentForkContext.mockClear()
-    await create({ kind: 'session', native: earlier, until: message(id) }, id)
-    return calls.buildAgentForkContext.mock.calls[0]
+  const text = { type: 'text', mimeType: 'text/plain', contextKind: 'chat_history', title: 'Chat history', text: '[User] earlier' }
+  let current = ''
+  const start = async (id: string, until?: string) => {
+    const created = await create({ kind: 'session', native: earlier, ...until === undefined ? {} : { until: message(until) } }, id)
+    current = created.native.id
+    return state.agents.find(agent => agent.id === current)!
   }
-  assert.deepEqual(await until('m1'), ['earlier', { boundaryCursor: { epoch: 'e', seq: 2 } }])
-  assert.deepEqual(await until('m2'), ['earlier', { boundaryCursor: { epoch: 'e', seq: 4 } }])
-  assert.deepEqual(await until('m3'), ['earlier', {}])
-  await assert.rejects(until('gone'), failsWith('not-found'))
+  const send = async (id: string) => {
+    state.agents.find(agent => agent.id === current)!.status = 'idle'
+    calls.buildAgentForkContext.mockClear()
+    const target = { ...native, id: brandString<NativeId>(current) }
+    await channel.send(target, { operationId, prompt: [{ type: 'text', text: id }] }, message(id), signal)
+    return [calls.sendAgentMessage.mock.lastCall?.[2].attachments, calls.buildAgentForkContext.mock.calls]
+  }
+  for (const [until, seq] of [['m1', 2], ['m2', 4]] as const) {
+    const agent = await start(until, until)
+    // Every list of the daemon's agents has the metadata, so the conversation itself is not in it.
+    assert.deepEqual(agent.metadata?.['oa.origin'], { agentId: 'earlier', until })
+    assert.deepEqual(await send(`to ${until}`), [[text], [['earlier', { boundaryCursor: { epoch: 'e', seq } }]]])
+  }
+  await assert.rejects(start('none', 'gone'), failsWith('not-found'))
   const foreign = { ...native, instance: brandString<InstanceId>('elsewhere') }
   await assert.rejects(create({ kind: 'session', native: foreign }), failsWith('unsupported'))
-  const created = await create({ kind: 'session', native: earlier })
-  const target = state.agents.find(({ id }) => id === created.native.id)!
-  const send = async (id: string) => {
-    target.status = 'idle'
-    await channel.send(created.native, { operationId, prompt: [{ type: 'text', text: id }] }, message(id), signal)
-    return calls.sendAgentMessage.mock.lastCall?.[2]
-  }
+  // All of it means all of it at that time: what is said there later does not go along.
+  await start('all')
+  newest.push(entry(7, user('m4'), 't4'), entry(8, reply('four'), 't4'))
   calls.setAgentMetadata.mockRejectedValueOnce(new Error('not saved'))
-  const text = { type: 'text', mimeType: 'text/plain', contextKind: 'chat_history', title: 'Chat history', text: '[User] earlier' }
-  assert.deepEqual(await send('first'), { messageId: 'first', activeTurnBehavior: 'interrupt', attachments: [text] })
+  const whole = [[text], [['earlier', { boundaryCursor: { epoch: 'e', seq: 6 } }]]]
+  assert.deepEqual(await send('first'), whole)
   assert.equal(report.mock.calls.length, 1)
-  assert.deepEqual(await send('again'), { messageId: 'again', activeTurnBehavior: 'interrupt', attachments: [text] })
-  assert.deepEqual(await send('second'), { messageId: 'second', activeTurnBehavior: 'interrupt' })
+  assert.deepEqual(await send('again'), whole)
+  assert.deepEqual(await send('second'), [undefined, []])
+  await start('lost', 'm3')
+  newest.length = 0
+  await assert.rejects(send('too late'), failsWith('not-found', 'The earlier conversation was taken back'))
 })
 
 test('Sessions made elsewhere are listed until they are here, and one taken over asks before each tool like a new one', async () => {
-  const { provider, create, calls, state } = setup()
+  const { provider, create, calls, state } = setup({ ...able, openSessions: () => Promise.resolve(new Set(['s2', 'other'])) })
   const recent = (providerHandleId: string, title: string | null) => (
     { providerHandleId, cwd: '/work', title, firstPromptPreview: 'Fix it', lastActivityAt: '2026-12-22T00:00:00.000Z' }
   )
@@ -110,9 +130,16 @@ test('Sessions made elsewhere are listed until they are here, and one taken over
   const listed = await provider.importable!({ hostId, cwd: '/work' }, signal)
   const updatedAt = Date.parse('2026-12-22T00:00:00.000Z')
   assert.deepEqual(listed, [
-    { agentId: 'scripted', key: 's1', title: 'Fix it', cwd: '/work', updatedAt }, { agentId: 'scripted', key: 's2', title: 'Named', cwd: '/work', updatedAt },
+    { agentId: 'scripted', key: 's1', title: 'Fix it', cwd: '/work', updatedAt }, { agentId: 'scripted', key: 's2', title: 'Named', cwd: '/work', updatedAt, isOpen: true },
   ])
   assert.deepEqual(calls.fetchRecentProviderSessions.mock.calls[0], [{ providers: ['scripted'], limit: 200, cwd: '/work' }])
+  // Two requests at once, each with its own Session: only one takes it over.
+  const both = await Promise.allSettled([create({ kind: 'import', key: 's1' }, 'oa-2'), create({ kind: 'import', key: 's1' }, 'oa-3')])
+  assert.deepEqual(both.map(({ status }) => status), ['fulfilled', 'rejected'])
+  assert.equal(calls.importAgent.mock.calls.length, 1)
+  state.agents = state.agents.filter(({ id }) => id !== 'imported-s1')
+  calls.importAgent.mockClear()
+  calls.setAgentMode.mockClear()
   const taken = await create({ kind: 'import', key: 's1' })
   assert.deepEqual([taken.claimedId, taken.modeId, taken.supplierId], ['oa-1', 'default', 'official'])
   assert.deepEqual(calls.setAgentMode.mock.calls, [['imported-s1', 'default']])
@@ -136,6 +163,11 @@ test('a directory is given to a Session by starting its agent anew, and taken ba
   calls.refreshAgent.mockRejectedValueOnce(new Error('no start'))
   await assert.rejects(channel.addDirectory!(native, '/other', signal), failsWith('unknown-result'))
   assert.deepEqual([kept(), calls.refreshAgent.mock.calls.length], [['/more'], 3])
+  const failures = [new Error('no start'), new Error('no way back')]
+  for (const failure of failures) calls.refreshAgent.mockRejectedValueOnce(failure)
+  await assert.rejects(channel.addDirectory!(native, '/other', signal), ({ cause }: { cause: { cause: Error }[] }) => (
+    isDeepStrictEqual(cause.map(each => each.cause), failures)
+  ))
   state.agents[0]!.status = 'running'
   await assert.rejects(channel.addDirectory!(native, '/third', signal), failsWith('busy'))
 })
@@ -156,4 +188,11 @@ test('allowances come from a Session that runs on the account, and there are non
   state.agents[0]!.metadata = { 'oa.supplierId': 'relay' }
   assert.deepEqual(await provider.limits!(query, signal), [])
   assert.equal(calls.listUsageReports.mock.calls.length, 1)
+})
+
+test('marks of one kind do not pile up: the oldest go, and what is marked again stays once', () => {
+  const metadata = { 'oa.sessionId': 's', ...Object.fromEntries(Array.from({ length: 201 }, (_, index) => [`m.${String(index)}`, true])) }
+  assert.deepEqual(marked(metadata, 'm.', 'new', true), { 'm.0': null, 'm.1': null, 'm.new': true })
+  assert.deepEqual(marked(metadata, 'm.', '200', true), { 'm.0': null, 'm.200': true })
+  assert.deepEqual(marked(undefined, 'm.', 'a', { refused: true }), { 'm.a': { refused: true } })
 })

@@ -1,10 +1,12 @@
 /** What Claude Code would run in a directory, read from its real file layout. */
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { claudeFiles, inspectDirectory } from '../src/directory-report.ts'
+import { openSessions } from '../src/open-sessions.ts'
 
 function setup(context: TestContext) {
   const root = realpathSync(isolation(context).root)
@@ -15,7 +17,7 @@ function setup(context: TestContext) {
     return file
   }
   const state = write('state/.claude.json', { projects: { '/yes': { hasTrustDialogAccepted: true }, '/no': { hasTrustDialogAccepted: false }, '/odd': 1 } })
-  const files = { state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins') }
+  const files = { state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins'), sessions: '/none' }
   return { root, repo: join(root, 'repo/app'), write, files }
 }
 
@@ -140,6 +142,18 @@ test('a plugin that is not on this machine, or whose files cannot be read, is st
 })
 
 test('Claude Code keeps its state beside its directory, or inside one set for it', () => {
-  assert.deepEqual(claudeFiles('/set'), { state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins' })
+  assert.deepEqual(claudeFiles('/set'), { state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins', sessions: '/set/sessions' })
   assert.ok(claudeFiles(undefined).plugins.endsWith('/.claude/plugins'))
+})
+
+test('a Session counts as open while the process that has it runs', async (context) => {
+  const root = realpathSync(isolation(context).root)
+  const gone = spawnSync(process.execPath, ['--version']).pid
+  const files = {
+    mine: { pid: process.pid, sessionId: 'open' }, old: { pid: gone, sessionId: 'closed' }, odd: { pid: '1', sessionId: 'odd' }, bare: { pid: process.pid },
+  }
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(root, `${name}.json`), JSON.stringify(content))
+  writeFileSync(join(root, 'torn.json'), '{')
+  assert.deepEqual([...await openSessions(root)], ['open'])
+  assert.deepEqual([...await openSessions(join(root, 'none'))], [])
 })

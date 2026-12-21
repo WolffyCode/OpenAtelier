@@ -8,7 +8,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { ShutdownReason } from '@deepseek-ai/dsh-workspace'
 import { preparePaseoHome } from './environment.ts'
 import { isObject, parseObject } from './json.ts'
-import { installPlugin, pluginDirectory } from './suppliers.ts'
+import { installPlugin, isPluginIntact, pluginDirectory } from './suppliers.ts'
 import { checkedProviders, isLocal, privateConfig, type ProviderSettings } from './policy.ts'
 
 const formatVersion = 1
@@ -198,6 +198,9 @@ export class ChannelFiles {
   verify(listen: string): void {
     if (!isDeepStrictEqual(read(this.config), this.policy(listen))) {
       throw new IdentityConflict('Private daemon policy changed')
+    }
+    if (!isPluginIntact(this.home)) {
+      throw new IdentityConflict('Private daemon plugin changed')
     }
   }
 
