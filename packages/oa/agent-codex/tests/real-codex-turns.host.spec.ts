@@ -38,14 +38,21 @@ test.skipIf(!isEnabled)('a Codex Session goes back, goes on in another, and one 
     const conversation = follow(host, ref)
     assert.equal(await answered(ref, conversation, 'SAY heron'), 'heron')
     assert.equal(await answered(ref, conversation, 'SAY badger'), 'badger')
-    const [earlier, later] = conversation.messageIds()
-    assert.ok(earlier && later, JSON.stringify(conversation.messageIds()))
-    // 1. The conversation goes back to before the later message; the files cannot.
+    assert.equal(await answered(ref, conversation, 'SAY crane'), 'crane')
+    const [earlier, middle, later] = conversation.messageIds()
+    assert.ok(earlier && middle && later, JSON.stringify(conversation.messageIds()))
+    // 1. The conversation goes back to before the latest message; the files cannot.
     await assert.rejects(host.rewind(ref, { to: later, scope: 'files' }, signal))
     await host.rewind(ref, { to: later, scope: 'conversation' }, signal)
-    await until(() => conversation.messageIds().length === 1, replyMs, 'the later message to be taken back')
+    await until(() => conversation.messageIds().length === 2, replyMs, 'the latest message to be taken back')
+    // Codex goes on in a new thread, and goes back again in that one, to a message from before the first time.
+    await host.rewind(ref, { to: middle, scope: 'conversation' }, signal)
+    await until(() => conversation.messageIds().length === 1, replyMs, 'the middle message to be taken back')
     assert.equal(await answered(ref, conversation, 'RECALL'), 'heron')
-    assert.ok(!fake.seen.at(-1)?.users.some(text => text.includes('badger')), 'the model no longer sees the later message')
+    const seen = fake.seen.at(-1)?.users ?? []
+    assert.ok(!seen.some(text => text.includes('badger') || text.includes('crane')), JSON.stringify(seen))
+    // The threads left behind are not offered as Sessions made elsewhere.
+    assert.deepEqual(await host.importable({ hostId, agentId }, signal), [])
     // 2. Another Session goes on from the earlier message, with the conversation so far as text.
     const fork = await host.create({ operationId: operation('fork'), hostId, agentId, cwd: paths.work, ...model, origin: { ref, until: earlier } }, signal)
     const other = follow(host, fork)
