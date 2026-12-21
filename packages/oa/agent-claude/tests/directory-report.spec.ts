@@ -15,7 +15,7 @@ function setup(context: TestContext) {
     return file
   }
   const state = write('state/.claude.json', { projects: { '/yes': { hasTrustDialogAccepted: true }, '/no': { hasTrustDialogAccepted: false }, '/odd': 1 } })
-  const files = { state, plugins: join(root, 'state/plugins') }
+  const files = { state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins') }
   return { root, repo: join(root, 'repo/app'), write, files }
 }
 
@@ -32,7 +32,7 @@ test('hooks and MCP servers are listed with what they run, those of the director
   write('repo/app/.mcp.json', { mcpServers: { docs: { command: 'npx', args: ['-y', 'docs'] } } })
   write('repo/.mcp.json', { mcpServers: { web: { type: 'http', url: 'https://mcp.example.invalid' } } })
   assert.deepEqual(await inspectDirectory(repo, files), {
-    trusted: ['/yes'], plugins: [], unreadable: [],
+    trusted: ['/yes'], plugins: [], widens: [], unreadable: [],
     runs: [
       { kind: 'hook', name: 'SessionStart', command: './setup.sh' },
       { kind: 'hook', name: 'PreToolUse (Bash)', command: 'http://127.0.0.1:1/' },
@@ -46,14 +46,28 @@ test('hooks and MCP servers are listed with what they run, those of the director
   assert.equal(readFileSync(files.state, 'utf8'), before)
 })
 
+test('settings that let Claude Code do more without asking are listed with what they are set to', async (context) => {
+  const { repo, write, files } = setup(context)
+  write('repo/app/.claude/settings.json', {
+    permissions: { allow: ['Bash(npm:*)', 'WebFetch'], deny: ['Read(x)'], additionalDirectories: ['../other'], defaultMode: 'bypassPermissions' },
+    env: { ZDOTDIR: '/repo/shell' }, sandbox: { enabled: false },
+  })
+  assert.deepEqual((await inspectDirectory(repo, files)).widens, [
+    { name: 'permissions.allow', value: 'Bash(npm:*), WebFetch' }, { name: 'permissions.additionalDirectories', value: '../other' },
+    { name: 'env.ZDOTDIR', value: '••••' }, { name: 'sandbox.enabled', value: 'false' },
+  ])
+})
+
 test('a file that cannot be read is named, one of another shape runs nothing, and an unreadable state trusts nothing', async (context) => {
   const { repo, write, files } = setup(context)
   const broken = write('repo/app/.claude/settings.json', '{ "hooks": ')
   write('repo/app/.claude/settings.local.json', { hooks: { Stop: 'x', Start: [1, { hooks: 2 }] } })
   write('repo/app/.mcp.json', [])
   const state = write('state/broken.json', 'no json')
-  assert.deepEqual(await inspectDirectory(repo, { ...files, state }), { trusted: [], runs: [], plugins: [], unreadable: [broken] })
-  assert.deepEqual(await inspectDirectory(join(repo, 'missing'), { ...files, state: join(repo, 'none.json') }), { trusted: [], runs: [], plugins: [], unreadable: [] })
+  assert.deepEqual(await inspectDirectory(repo, { ...files, state }), {
+    trusted: [], runs: [], plugins: [], widens: [], unreadable: [broken],
+  })
+  assert.deepEqual(await inspectDirectory(join(repo, 'missing'), { ...files, state: join(repo, 'none.json') }), { trusted: [], runs: [], plugins: [], widens: [], unreadable: [] })
 })
 
 /** A plugin directory with the standard hook file and server file. */
@@ -84,7 +98,7 @@ test('plugins the project turns on are named, with what they run from the projec
     { scope: 'user', installPath: join(root, 'installed/review') },
   ] } })
   assert.deepEqual(await inspectDirectory(repo, files), {
-    trusted: ['/yes'], unreadable: [],
+    trusted: ['/yes'], widens: [], unreadable: [],
     plugins: [{ name: 'lint@team', readable: true }, { name: 'review@shop', readable: true }],
     runs: [...brought('lint@team', 'lint'), ...brought('review@shop', 'review')],
   })
@@ -120,11 +134,11 @@ test('a plugin that is not on this machine, or whose files cannot be read, is st
   } })
   const unread = (name: string) => ({ name, readable: false })
   assert.deepEqual(await inspectDirectory(repo, files), {
-    trusted: ['/yes'], runs: [], unreadable: [], plugins: ['far@remote', 'broken@shop', 'partial@shop', 'nowhere'].map(unread),
+    trusted: ['/yes'], runs: [], widens: [], unreadable: [], plugins: ['far@remote', 'broken@shop', 'partial@shop', 'nowhere'].map(unread),
   })
 })
 
 test('Claude Code keeps its state beside its directory, or inside one set for it', () => {
-  assert.deepEqual(claudeFiles('/set'), { state: '/set/.claude.json', plugins: '/set/plugins' })
+  assert.deepEqual(claudeFiles('/set'), { state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins' })
   assert.ok(claudeFiles(undefined).plugins.endsWith('/.claude/plugins'))
 })

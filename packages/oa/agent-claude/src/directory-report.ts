@@ -2,19 +2,21 @@
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
+import { type Fields, fieldsOf, hooksOf, listOf, readFields, type Run, serversOf, variablesOf, withoutKeys } from '@openatelier/agent-directory-paseo/parsing'
 import { inspectPlugins } from './directory-plugins.ts'
-import { type Fields, fieldsOf } from './fields.ts'
-import { hooksOf, readFields, type Run, serversOf } from './settings-files.ts'
+import { mcpSettings, projectSettings } from './settings-files.ts'
 
-const projectSettings = ['.claude/settings.json', '.claude/settings.local.json']
-const mcpSettings = '.mcp.json'
 /** Settings that hold a command Claude Code runs without asking once the directory is trusted (2.1.353). */
 const commandSettings = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport', 'gcpAuthRefresh', 'otelHeadersHelper', 'proxyAuthHelper']
+
+type Widening = DirectoryReport['widens'][number]
 
 /** Claude Code's own files. */
 export interface ClaudeFiles {
   /** Its state file, which remembers the directories the user trusted. */
   readonly state: string
+  /** The user's settings. */
+  readonly settings: string
   /** Its plugins and their marketplaces. */
   readonly plugins: string
 }
@@ -23,10 +25,8 @@ export interface ClaudeFiles {
  * @returns Where its files are. Without one the state file is beside `~/.claude`, not in it.
  */
 export function claudeFiles(configDirectory: string | undefined): ClaudeFiles {
-  return {
-    state: join(configDirectory ?? homedir(), '.claude.json'),
-    plugins: join(configDirectory ?? join(homedir(), '.claude'), 'plugins'),
-  }
+  const own = configDirectory ?? join(homedir(), '.claude')
+  return { state: join(configDirectory ?? homedir(), '.claude.json'), settings: join(own, 'settings.json'), plugins: join(own, 'plugins') }
 }
 
 /** @param settings A project's settings.
@@ -35,8 +35,22 @@ export function claudeFiles(configDirectory: string | undefined): ClaudeFiles {
 function commandsOf(settings: Fields): Run[] {
   return commandSettings.flatMap((name) => {
     const command = settings[name]
-    return typeof command === 'string' ? [{ kind: 'command' as const, name, command }] : []
+    return typeof command === 'string' ? [{ kind: 'command' as const, name, command: withoutKeys(command) }] : []
   })
+}
+
+/** Claude Code takes these from a trusted project (2.1.353). The mode is left out: the daemon always sets it itself.
+ * @param settings A project's settings.
+ * @returns Those that let it do more without asking, or change what its commands run in.
+ */
+function widensOf(settings: Fields): Widening[] {
+  const permissions = fieldsOf(settings.permissions)
+  const lists = ['allow', 'additionalDirectories'].filter(name => listOf(permissions[name]).length > 0)
+  return [
+    ...lists.map(name => ({ name: `permissions.${name}`, value: listOf(permissions[name]).join(', ') })),
+    ...variablesOf(settings.env, 'env'),
+    ...Object.entries(fieldsOf(settings.sandbox)).map(([name, value]) => ({ name: `sandbox.${name}`, value: withoutKeys(JSON.stringify(value)) })),
+  ]
 }
 
 /** @param directory Directory a Session would start in.
@@ -72,10 +86,12 @@ export async function inspectDirectory(directory: string, files: ClaudeFiles): P
     }
   }
   const runs: Run[] = []
+  const widens: Widening[] = []
   const settings: Record<string, unknown> = {}
   for (const name of projectSettings) {
     const file = await readable(join(directory, name))
-    runs.push(...hooksOf(file), ...commandsOf(file))
+    runs.push(...hooksOf(file.hooks), ...commandsOf(file))
+    widens.push(...widensOf(file))
     // The local file goes over the shared one, key by key in both of these.
     for (const key of ['enabledPlugins', 'extraKnownMarketplaces']) {
       settings[key] = { ...fieldsOf(settings[key]), ...fieldsOf(file[key]) }
@@ -85,5 +101,5 @@ export async function inspectDirectory(directory: string, files: ClaudeFiles): P
     runs.push(...serversOf((await readable(join(path, mcpSettings))).mcpServers))
   }
   const found = await inspectPlugins(directory, settings, files.plugins)
-  return { trusted: await trustedIn(files.state), runs: [...runs, ...found.runs], plugins: found.plugins, unreadable }
+  return { trusted: await trustedIn(files.state), runs: [...runs, ...found.runs], plugins: found.plugins, widens, unreadable }
 }

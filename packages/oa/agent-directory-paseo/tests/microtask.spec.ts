@@ -14,6 +14,7 @@ import { PaseoAccount } from '../src/account.ts'
 import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
+import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -57,7 +58,7 @@ function setup() {
   }
   return {
     ...paseo, ...doubles, caller, account, flags, staleCalls, raw,
-    sessions: new PaseoSessions(doubles.runtime, instance, scripted, account),
+    sessions: new PaseoSessions(doubles.runtime, instance, scripted, account, new PaseoOptions(doubles.runtime, instance, scripted)),
     catalog: new PaseoCatalog(doubles.runtime, scripted, account, () => {}),
   }
 }

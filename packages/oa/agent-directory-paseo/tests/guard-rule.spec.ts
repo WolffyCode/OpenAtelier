@@ -27,8 +27,10 @@ const sources = fileURLToPath(new URL('../src', import.meta.url))
 const guardFile = 'leases.ts'
 /** The account is the one place that writes a turn, through its permit, and reads its own cache. */
 const accountFile = 'account.ts'
-/** Answers and stops are writes too, made where they are decided. */
-const interactionsFile = 'interactions.ts'
+/** Answers, stops, the mark of a stopped turn and settings are writes too, made where they are decided. None of them
+ * starts a turn of its own.
+ */
+const decidingFiles = ['interactions.ts', 'options.ts', 'timeline.ts']
 
 interface Rule {
   readonly pattern: RegExp
@@ -52,7 +54,7 @@ const rules: readonly Rule[] = [
     pattern: /\b(use|run|write|permit|interpret)\(\s*(guard,\s*)?async\b/,
     reason: 'awaits inside a guarded call, after its check', sample: 'guard.run(async client => { await x; return client.y() })', owners: [],
   },
-  { pattern: /\bguard\.write\(/, reason: 'writes around the account permit', sample: 'const sent = guard.write(call)', owners: [accountFile, interactionsFile] },
+  { pattern: /\bguard\.write\(/, reason: 'writes around the account permit', sample: 'const sent = guard.write(call)', owners: [accountFile, ...decidingFiles] },
   { pattern: /\baccount\.known\(/, reason: 'reads the account cache without a moment', sample: 'const login = this.account.known(generation)', owners: [] },
   { pattern: /\bthis\.known\(/, reason: 'reads the account cache without a moment', sample: 'return this.known(moment.generation)', owners: [accountFile] },
   { pattern: /\basync\s*\(?\s*moment\b/, reason: 'awaits while it holds a moment', sample: 'offer(async moment => frame)', owners: [] },

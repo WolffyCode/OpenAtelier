@@ -10,6 +10,7 @@ import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { Guard } from '../src/leases.ts'
 import { PaseoAccount } from '../src/account.ts'
+import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions, nativeSession } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, next, providerSnapshot, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
 
@@ -37,7 +38,9 @@ function setup() {
   const doubles = fakeRuntime(paseo.client)
   const report = vi.fn()
   const account = new PaseoAccount(doubles.runtime, scripted, report)
-  return { ...paseo, ...doubles, report, account, sessions: new PaseoSessions(doubles.runtime, instance, scripted, account) }
+  const options = new PaseoOptions(doubles.runtime, instance, scripted)
+  const sessions = new PaseoSessions(doubles.runtime, instance, scripted, account, options)
+  return { ...paseo, ...doubles, report, account, sessions }
 }
 
 function failsWith(code: string) {
@@ -58,14 +61,15 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
 })
 
 const reads = ['follow', 'earlier', 'search']
-const writes = ['send', 'cancel', 'respond', 'reconcile']
+const writes = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
+const intoTurn = ['steer', 'interrupt']
 const manages = ['rename', 'archive']
 
 const states = [
-  [{ status: 'initializing' }, 'running', 'ready', [...reads, ...writes, ...manages]],
-  [{ status: 'running' }, 'running', 'ready', [...reads, ...writes, ...manages]],
+  [{ status: 'initializing' }, 'running', 'ready', [...reads, ...writes, ...intoTurn, ...manages]],
+  [{ status: 'running' }, 'running', 'ready', [...reads, ...writes, ...intoTurn, ...manages]],
   [{ status: 'error' }, 'error', 'ready', [...reads, ...writes, ...manages]],
-  [{ pendingPermissions: [{ id: 'p', provider: scripted.provider, name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', [...reads, ...writes, ...manages]],
+  [{ pendingPermissions: [{ id: 'p', provider: scripted.provider, name: 'Bash', kind: 'tool' }] }, 'needs-input', 'ready', [...reads, ...writes, ...intoTurn, ...manages]],
   [{ status: 'closed', persistence: { provider: scripted.provider, sessionId: 's' } }, 'closed', 'requires-resume', [...reads, ...writes, ...manages]],
   [{ status: 'closed' }, 'closed', 'history-only', [...reads, ...manages]],
   [{ providerUnavailable: true }, 'idle', 'ready', [...reads, ...manages]],
@@ -228,7 +232,7 @@ test('creation asks before each tool use whatever the daemon defaults to, takes 
 })
 
 const refusals = [
-  ['plan mode', { modeId: 'plan' }, () => {}, 'invalid'],
+  ['an unknown mode', { modeId: 'nope' }, () => {}, 'invalid'],
   ['an unknown model', { modelId: 'gpt', modeId: 'default' }, () => {}, 'invalid'],
   ['a non-selectable model', { modelId: 'hidden', modeId: 'default' }, () => {}, 'invalid'],
   ['a disabled source', { modeId: 'default' }, (state: ReturnType<typeof fakePaseo>['state']) => {
@@ -894,10 +898,36 @@ test('a message of unknown outcome is found in the history, stays unknown while 
   state.deliveryFailure = new Error('socket closed')
   await assert.rejects(sessions.send(ref('agent-1'), prompt('hi'), messageId, signal), failsWith('unknown-result'))
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'unknown')
-  const restarted = new PaseoSessions(runtime, instance, scripted, new PaseoAccount(runtime, scripted, () => {}))
+  const account = new PaseoAccount(runtime, scripted, () => {})
+  const restarted = new PaseoSessions(runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted))
   assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
   state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId } }])
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')
   assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
   await assert.rejects(sessions.reconcile(ref('agent-1', brandString<InstanceId>('other')), messageId, signal), failsWith('not-found'))
+})
+
+test('a message for a busy agent waits, joins or replaces the turn as asked, and one that waits can be taken back or sent now', async () => {
+  const { sessions, state, calls, account } = setup()
+  state.agents = [agentSnapshot({ status: 'running' })]
+  for (const whenBusy of ['queue', 'steer', 'interrupt'] as const) {
+    const id = brandString<MessageId>(whenBusy)
+    assert.equal((await sessions.send(ref('agent-1'), { ...prompt(whenBusy), whenBusy }, id, signal)).status, 'accepted')
+    assert.deepEqual(calls.sendAgentMessage.mock.lastCall?.[2], { messageId: whenBusy, activeTurnBehavior: whenBusy })
+  }
+  await assert.rejects(sessions.withdraw(ref('agent-1'), messageId, signal), failsWith('stale'))
+  state.queue = { items: [{ id: messageId, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: false }
+  await sessions.withdraw(ref('agent-1'), messageId, signal)
+  await sessions.promote(ref('agent-1'), messageId, 'steer', signal)
+  assert.deepEqual(calls.promoteAgentQueueItem.mock.calls, [['agent-1', messageId, 'steer']])
+  // Seen in the queue, a message whose receipt was lost has arrived.
+  assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')
+  calls.withdrawAgentQueueItem.mockRejectedValueOnce(new Error('socket closed'))
+  await assert.rejects(sessions.withdraw(ref('agent-1'), messageId, signal), failsWith('unknown-result'))
+  // Taking a message back starts nothing, so only sending it now needs the account.
+  state.diagnostic = signedOut
+  forgetAccount(account)
+  await sessions.withdraw(ref('agent-1'), messageId, signal)
+  await assert.rejects(sessions.promote(ref('agent-1'), messageId, 'steer', signal), failsWith('login-required'))
+  await assert.rejects(sessions.promote(ref('agent-1', brandString<InstanceId>('other')), messageId, 'steer', signal), failsWith('not-found'))
 })

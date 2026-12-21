@@ -22,6 +22,8 @@ export interface Check {
   readonly login: CheckedLogin
   /** Connections without a stored key. */
   readonly keyless: ReadonlySet<SupplierId>
+  /** Settings files the command leaves out. */
+  readonly settingsProblems: NonNullable<AgentReport['settingsProblems']>
 }
 
 /** A live view that an explicit refresh of the same Host, directory and connection asks to check again. */
@@ -31,18 +33,11 @@ interface View {
   readonly watch: SnapshotWatch
 }
 
-const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search']
-const usable: readonly Capability[] = ['create', ...sendOnly]
+const sendOnly: readonly Capability[] = ['send', 'follow', 'cancel', 'respond', 'reconcile', 'earlier', 'search', 'configure', 'steer', 'queue', 'interrupt']
+/** Everything the provider can do for an agent that can be used. */
+export const usable: readonly Capability[] = ['create', ...sendOnly]
 const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
-}
-
-/** @param agent The agent described.
- * @param snapshot Its daemon entry.
- * @returns Modes offered to the user.
- */
-export function offeredModes(agent: PaseoAgent, snapshot: ProviderSnapshot) {
-  return (snapshot.modes ?? []).filter(mode => !agent.hiddenModeIds.includes(mode.id))
 }
 
 /** Build the public entry from the daemon's view. Unknown or missing information never reads as ready.
@@ -70,7 +65,7 @@ export function agentEntry(
     return { ...entry, availability: installation.availability }
   }
   const availability = states[snapshot.status]
-  const modes = offeredModes(agent, snapshot)
+  const modes = snapshot.modes ?? []
   const defaultMode = modes.find(mode => mode.id === agent.defaultModeId)
   const suppliers = supplierEntries(agent, snapshot, login, check.keyless)
   // Unknown is a wrapper or an older command that does not report the account; only a confirmed sign-out blocks. A
@@ -86,11 +81,15 @@ export function agentEntry(
     ...(installation.version === undefined ? {} : { version: installation.version }),
     login,
     suppliers,
-    modes: modes.map(mode => ({ ...choice(mode.id, mode.label, mode.description), unattended: mode.isUnattended === true })),
+    modes: modes.map(mode => ({
+      ...choice(mode.id, mode.label, mode.description), unattended: mode.isUnattended === true,
+      ...(mode.id === agent.planningModeId ? { planning: true } : {}),
+    })),
     defaults: {
       ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
+    ...(check.settingsProblems.length > 0 ? { settingsProblems: check.settingsProblems } : {}),
     capabilities: isUsable ? offered : [],
   }
 }
@@ -246,7 +245,7 @@ export class PaseoCatalog {
           enablements = watch.enablements
           this.account.forget(guard)
         }
-        for await (const stage of this.check(guard, isCurrent)) {
+        for await (const stage of this.check(guard, query, isCurrent)) {
           if (!isCurrent()) {
             break
           }
@@ -279,10 +278,11 @@ export class PaseoCatalog {
   /** Inspection comes first. The account is read only for an installed command. No command starts once the check is
    * late, including when the reader resumes after a frame.
    * @param guard The check's request on its connection.
+   * @param query Directory checked for.
    * @param isCurrent Whether the check is still wanted.
    * @yields The installation, then the account.
    */
-  private async *check(guard: Guard<Client>, isCurrent: () => boolean): AsyncGenerator<Check> {
+  private async *check(guard: Guard<Client>, query: CatalogQuery, isCurrent: () => boolean): AsyncGenerator<Check> {
     if (!isCurrent()) {
       return
     }
@@ -298,14 +298,15 @@ export class PaseoCatalog {
       installation = { availability: 'error' }
     }
     if (installation.availability !== 'installed') {
-      yield { installation, login: 'not-applicable', keyless: new Set() }
+      yield { installation, login: 'not-applicable', keyless: new Set(), settingsProblems: [] }
       return
     }
     const keyless = this.agent.suppliers.length === 0 ? new Set<SupplierId>() : await keylessSuppliers(this.agent)
-    yield { installation, login: 'checking', keyless }
+    const settingsProblems = await this.agent.settingsProblems?.(query.cwd) ?? []
+    yield { installation, login: 'checking', keyless, settingsProblems }
     if (!isCurrent()) {
       return
     }
-    yield { installation, login: await this.account.login(guard), keyless }
+    yield { installation, login: await this.account.login(guard), keyless, settingsProblems }
   }
 }

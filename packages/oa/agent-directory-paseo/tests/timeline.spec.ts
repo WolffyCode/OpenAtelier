@@ -1,11 +1,14 @@
 /** The conversation window: daemon folding rules, the public projection of rows, and one reader's live stream. */
 import assert from 'node:assert/strict'
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { ConversationFrame, ItemId } from '@openatelier/agent-contracts/public'
 import { CallNotes } from '../src/call-notes.ts'
-import type { TimelineEntry } from '../src/client.ts'
+import { usable } from '../src/catalog.ts'
+import { PaseoCommands } from '../src/commands.ts'
+import { PaseoOptions } from '../src/options.ts'
+import type { QueuedItem, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { stoppedTurn } from '../src/sessions.ts'
 import { PaseoTimeline, conversationItem as itemOf, TimelineRows } from '../src/timeline.ts'
@@ -158,11 +161,11 @@ test('a finished call says when it ended, and the state names the running turn',
     state.agents = [agentSnapshot({ status: 'running', activeTurn: { turnId: 'turn-1', startedAt } })]
     const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
     const baseline = await next(frames)
-    assert.deepEqual(baseline.kind === 'baseline' && [baseline.page.state, baseline.page.rows[0]?.order, baseline.page.rows[0]?.startedAt], [{ turn: expected }, 1, recordedAt])
+    assert.deepEqual(baseline.kind === 'baseline' && [baseline.page.state.turn, baseline.page.rows[0]?.order, baseline.page.rows[0]?.startedAt], [expected, 1, recordedAt])
     stream(turnEvent({ type: 'turn_completed', provider: scripted.provider, turnId: 'turn-1' }))
-    assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: null })
+    assert.deepEqual(await nextShown(frames).then(frame => frame.kind === 'state' && frame.state), { turn: null })
     stream(turnEvent({ type: 'turn_started', provider: scripted.provider, turnId: 'turn-2' }))
-    assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { turn: { id: 'turn-2', startedAt: recordedAt } })
+    assert.deepEqual(await nextShown(frames).then(frame => frame.kind === 'state' && frame.state), { turn: { id: 'turn-2', startedAt: recordedAt } })
     await frames.return?.(undefined)
   }
 })
@@ -173,8 +176,23 @@ function setup(windowRows = 50, backlogLimit = 100) {
   paseo.state.agents = [agentSnapshot()]
   paseo.state.pages.set('agent-1', { epoch: 'e', entries: [entry(1, said('hi', 'm1')), entry(2, reply('Hel', 'a1'))], endSeq: 2, hasOlder: true })
   const notes = new CallNotes(scripted)
-  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, { windowRows, backlogLimit }, notes)
-  return { ...paseo, ...doubles, timeline, notes }
+  const options = new PaseoOptions(doubles.runtime, instance, scripted)
+  const commands = new PaseoCommands(doubles.runtime, scripted, usable)
+  const reported: unknown[] = []
+  const report = (error: unknown) => { reported.push(error) }
+  const parts = { limits: { windowRows, backlogLimit }, options, commands, notes, report }
+  const timeline = new PaseoTimeline(doubles.runtime, instance, scripted, parts)
+  // Most tests watch the history alone. The one about commands opens a Session whose agent runs.
+  paseo.state.agents[0]!.status = 'closed'
+  return { ...paseo, ...doubles, timeline, notes, options, reported }
+}
+
+/** @param frames Followed conversation.
+ * @returns Its next frame that is not the agent's commands, which arrive when it has answered.
+ */
+async function nextShown(frames: AsyncIterator<ConversationFrame>): Promise<ConversationFrame> {
+  const frame = await next(frames)
+  return frame.kind === 'state' && frame.state.commands ? next(frames) : frame
 }
 
 type StreamEvent = Extract<Parameters<ReturnType<typeof setup>['stream']>[0], { type: 'agent_stream' }>['payload']['event']
@@ -251,8 +269,7 @@ test('open requests come with the window, follow requests and resolutions, and e
   assert.deepEqual(requests(await next(frames)), ['p1', 'p2'])
   stream(event({ type: 'permission_resolved', requestId: 'unknown', resolution: { behavior: 'deny' } }))
   stream(event({ type: 'permission_resolved', requestId: 'p1', resolution: { behavior: 'deny' } }))
-  assert.deepEqual(requests(await next(frames)), ['p2'])
-  stream(event({ type: 'usage_updated', usage: {} }))
+  assert.deepEqual(requests(await nextShown(frames)), ['p2'])
   stream(event({ type: 'turn_canceled', reason: 'stopped' }))
   assert.equal((await next(frames)).kind, 'upsert')
   assert.deepEqual(requests(await next(frames)), [])
@@ -410,7 +427,7 @@ test('a failed tool shows its own words, not the envelope they came in', () => {
 })
 
 test('a stopped turn ends with a row before the turn is over, and later readers find it in the same place', async () => {
-  const { timeline, stream, state } = setup()
+  const { timeline, stream, state, calls } = setup()
   const reader = new AbortController()
   const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
   await next(frames)
@@ -418,6 +435,8 @@ test('a stopped turn ends with a row before the turn is over, and later readers 
   stream(turnEvent({ type: 'turn_canceled', provider: scripted.provider, reason: 'interrupted' }))
   assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'upsert', row: end })
   assert.deepEqual(await next(frames), { cursor: '1:e:2', kind: 'state', state: { turn: null } })
+  // Whoever stopped it, the turn is marked, so that a later reader sees the same.
+  assert.deepEqual(calls.setAgentMetadata.mock.calls, [['agent-1', stoppedTurn('turn-1')]])
   // Going back to before the turn takes its end away with it.
   stream({ type: 'agent.timeline.rewind', payload: { agentId: 'agent-1', epoch: 'e', seq: 3, retireFromSeq: 1 } })
   const retired = [await next(frames), await next(frames), await next(frames)]
@@ -495,4 +514,107 @@ test('a search that asked says where it looks, for the reader watching and for l
   }
   const command: Item = { type: 'tool_call', callId: 'c', name: 'Bash', status: 'running', error: null, detail: { type: 'shell', command: 'ls', cwd: '/made/up' } }
   assert.deepEqual(detailOf({ item: itemOf(command, 'r', { namesCommandDirectory: false, notes: new Map() }) }), { kind: 'exec', command: 'ls' })
+})
+
+test('the queue, the settings and the context in use follow the daemon, and nothing is sent for a hint that changes nothing', async () => {
+  const { timeline, state, listeners, queue, calls } = setup()
+  const item = (id: string, kind: 'user' | 'agent') => ({ id, text: id, enqueuedAt: recorded, sender: { kind } }) as unknown as QueuedItem
+  state.queue = { items: [item('m1', 'user'), item('report', 'agent')], held: true }
+  state.agents[0]!.lastUsage = { contextWindowUsedTokens: 10, contextWindowMaxTokens: 200, totalCostUsd: 0.5 }
+  const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+  const baseline = await next(frames)
+  assert.ok(baseline.kind === 'baseline')
+  const { queue: waiting, queueHeld, usage, config } = baseline.page.state
+  assert.deepEqual([waiting, queueHeld], [[{ messageId: 'm1', prompt: [{ type: 'text', text: 'm1' }], queuedAt: recordedAt }], true])
+  assert.deepEqual(usage, { used: 10, size: 200, cost: { amount: 0.5, currency: 'USD' } })
+  assert.deepEqual(config?.map(({ id, currentValue }) => [id, currentValue]), [['mode', 'default'], ['model', 'opus']])
+  queue([])
+  assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { queue: [], queueHeld: false })
+  const update = { type: 'agent_update', agentId: 'agent-1' } as unknown as Parameters<Parameters<typeof calls.subscribe>[0]>[0]
+  const later = next(frames)
+  for (const listener of listeners) listener(update)
+  await vi.waitFor(() => { assert.equal(calls.fetchAgent.mock.calls.length, 1) })
+  state.agents[0]!.currentModeId = 'plan'
+  for (const listener of listeners) listener(update)
+  const changed = await later
+  assert.deepEqual(changed.kind === 'state' && changed.state.config?.[0]?.currentValue, 'plan')
+  await frames.return?.(undefined)
+})
+
+test('commands come once the running agent answers, and one that cannot is only reported', async () => {
+  const command = { name: 'review', description: 'Review', argumentHint: '<pr>', kind: 'skill' as const }
+  const { timeline, state } = setup()
+  Object.assign(state, { commands: [command] })
+  state.agents[0]!.status = 'idle'
+  const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+  await next(frames)
+  assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), {
+    commands: [{ name: 'review', aliases: [], description: 'Review', input: { hint: '<pr>' }, kind: 'skill', runner: 'agent' }],
+  })
+  await frames.return?.(undefined)
+  const failing = setup()
+  failing.state.agents[0]!.status = 'idle'
+  failing.state.commandsError = 'no process'
+  const leaving = new AbortController()
+  const silent = failing.timeline.follow(native, undefined, leaving.signal)[Symbol.asyncIterator]()
+  await next(silent)
+  const ended = silent.next()
+  await vi.waitFor(() => { assert.equal(failing.reported.length, 1) })
+  leaving.abort()
+  assert.equal((await ended).done, true)
+})
+
+test('a message that joins a running turn says so, and an answer typed hidden is never shown', () => {
+  const rows = new TimelineRows('e', [entry(1, said('go', 'm1')), entry(2, reply('on it', 'a1')), entry(3, said('also this', 'm2'))], 3)
+  assert.deepEqual(rows.held().map(({ isSteered }) => isSteered), [false, false, true])
+  const answered = {
+    ...tool('completed', { type: 'plain_text', text: 'token: s3cret\nname: Ada' }),
+    metadata: { questions: [{ id: 'token', isSecret: true }, { id: 'name', isSecret: false }], answers: { token: ['s3cret'], name: ['Ada'] } },
+  } as Item
+  const shown = conversationItem(answered, 'e:1')
+  assert.ok(!JSON.stringify(shown).includes('s3cret'))
+  assert.ok(JSON.stringify(shown).includes('name: Ada'))
+})
+
+test('what a stopped turn still writes goes before its end, and a mark that cannot be kept is reported', async () => {
+  const { timeline, stream, calls, reported } = setup()
+  calls.setAgentMetadata.mockRejectedValueOnce(new Error('disk full'))
+  const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+  await next(frames)
+  stream(turnEvent({ type: 'turn_canceled', provider: scripted.provider, reason: 'interrupted' }))
+  await next(frames)
+  await next(frames)
+  stream(timelineEvent(3, tool('completed', { type: 'plan', text: 'p' })))
+  const rows = [await next(frames), await next(frames)]
+  assert.deepEqual(rows.map(frame => frame.kind === 'upsert' && [frame.row.id, frame.row.order]), [['e:3', 3], ['e:turn-1:end', 3.5]])
+  assert.equal(reported.length, 1)
+  await frames.return?.(undefined)
+})
+
+test('the start and the end of a compaction are one row, live and in the history', () => {
+  const start: Item = { type: 'compaction', status: 'loading' }
+  const end: Item = { type: 'compaction', status: 'completed', trigger: 'manual', preTokens: 900 }
+  const live = new TimelineRows('e', [entry(1, start)], 1)
+  assert.equal(live.fold(2, end, 'turn-1', recordedAt).anchor, 1)
+  const reopened = new TimelineRows('e', [entry(1, start), entry(2, end)], 2)
+  for (const rows of [live, reopened]) {
+    assert.deepEqual(rows.held().map(({ anchor, item }) => [anchor, item]), [[1, end]])
+  }
+  // A second one is a row of its own, and so is an end whose start is not held.
+  assert.equal(live.fold(3, start, 'turn-2', recordedAt).anchor, 3)
+  assert.equal(new TimelineRows('e', [entry(5, end)], 5).held().length, 1)
+})
+
+test('a compaction cut short by a stop no longer runs', async () => {
+  const { timeline, stream } = setup()
+  const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
+  await next(frames)
+  stream(timelineEvent(3, { type: 'compaction', status: 'loading' }))
+  const statusOf = (frame: ConversationFrame) => (
+    frame.kind === 'upsert' && frame.row.item.kind === 'update' && 'compactionId' in frame.row.item.update && frame.row.item.update.status
+  )
+  assert.equal(statusOf(await next(frames)), 'in_progress')
+  stream(turnEvent({ type: 'turn_canceled', provider: scripted.provider, reason: 'interrupted' }))
+  assert.equal(statusOf(await next(frames)), 'cancelled')
+  await frames.return?.(undefined)
 })

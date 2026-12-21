@@ -5,9 +5,9 @@ import type { Answer } from '@openatelier/agent-contracts/public'
 import type { PermissionRequest } from '@openatelier/agent-directory-paseo'
 import { nativeResponse, pendingOf } from '../../agent-directory-paseo/src/interactions.ts'
 import { claudeCode } from '../src/agent.ts'
-import { unshownIn } from '../src/requests.ts'
+import { lastingIn, modesAfter, unshownIn } from '../src/requests.ts'
 
-const claude = claudeCode({ state: '/none/.claude.json', plugins: '/none/plugins' })
+const claude = claudeCode({ state: '/none/.claude.json', settings: '/none/settings.json', plugins: '/none/plugins' })
 const request = (patch: Partial<PermissionRequest> = {}): PermissionRequest => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
 const question = (questions: unknown) => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
 const decisions = (asked: PermissionRequest) => {
@@ -88,7 +88,7 @@ test('questions keep their full text, choices and free-text answer, and answers 
     { questionId: 'Which sizes?', choiceIds: ['1', '0'], text: ' XL ' }, { questionId: 'Which colour?', choiceIds: [], text: 'Green' },
   ] }
   const answers = { 'Which colour?': 'Green', 'Which sizes?': 'M, S, XL' }
-  assert.deepEqual(nativeResponse(claude, question(asked), answer), { behavior: 'allow', updatedInput: { answers } })
+  assert.deepEqual(nativeResponse(claude, question(asked), answer).response, { behavior: 'allow', updatedInput: { answers } })
 })
 
 test('questions that cannot be shown faithfully fall back to a request that can only be refused', () => {
@@ -98,4 +98,26 @@ test('questions that cannot be shown faithfully fall back to a request that can 
   ]) {
     assert.deepEqual(decisions(question(unclear)), ['reject_once'], JSON.stringify(unclear))
   }
+})
+
+test('the rules Claude Code suggests can be approved from then on, for good only when it would save them', () => {
+  const rules = [{ toolName: 'Bash', ruleContent: 'npm test:*' }, { toolName: 'WebFetch' }]
+  const suggest = (destination: string, extra: object = {}) => request({
+    suggestions: [{ type: 'addRules', behavior: 'allow', destination, rules, ...extra }],
+  })
+  const saved = lastingIn(suggest('localSettings'))
+  assert.deepEqual(saved.map(({ scope, rule }) => [scope, rule]), [['session', 'Bash(npm test:*)\nWebFetch'], ['project', 'Bash(npm test:*)\nWebFetch']])
+  // A rule without content covers whatever the tool does.
+  assert.deepEqual(saved.map(({ wholeTools }) => wholeTools), [['WebFetch'], ['WebFetch']])
+  assert.ok(!('wholeTools' in lastingIn(suggest('session', { rules: rules.slice(0, 1) }))[0]!))
+  assert.deepEqual(saved[1]?.updatedPermissions, [{ type: 'addRules', rules, behavior: 'allow', destination: 'localSettings' }])
+  assert.deepEqual(lastingIn(suggest('session')).map(({ scope }) => scope), ['session'])
+  assert.deepEqual(lastingIn(suggest('localSettings', { behavior: 'deny' })), [])
+  assert.deepEqual(lastingIn(suggest('localSettings', { rules: [...rules, { ruleContent: 'x' }] })), [])
+})
+
+test('a plan goes on with edits allowed or asking each time, and an edit may let the next ones through', () => {
+  assert.deepEqual(modesAfter(request({ name: 'ExitPlanMode', kind: 'plan' })), ['acceptEdits', 'default'])
+  const edit = request({ name: 'Edit', suggestions: [{ type: 'setMode', mode: 'acceptEdits', destination: 'session' }] })
+  assert.deepEqual([modesAfter(edit), modesAfter({ ...edit, suggestions: [] })], [['acceptEdits'], []])
 })

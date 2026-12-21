@@ -8,6 +8,7 @@ import type { CreateInput, MessageId, OperationId, SupplierId } from '@openateli
 import { PaseoAccount } from '../src/account.ts'
 import type { PaseoAgent, PaseoSupplier } from '../src/agent.ts'
 import { agentEntry } from '../src/catalog.ts'
+import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
 import { keylessSuppliers } from '../src/suppliers.ts'
 import { fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
@@ -35,7 +36,8 @@ function setup(login = 'authenticated') {
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
   const sessionsOf = (definition: PaseoAgent) => {
     const account = new PaseoAccount(doubles.runtime, definition, vi.fn())
-    return new PaseoSessions(doubles.runtime, brandString<InstanceId>('installation-1'), definition, account)
+    const instance = brandString<InstanceId>('installation-1')
+    return new PaseoSessions(doubles.runtime, instance, definition, account, new PaseoOptions(doubles.runtime, instance, definition))
   }
   const create = (choices: Partial<CreateInput> = {}) => sessionsOf(agent).create({
     resources: { plugins: [], mcpServers: [], instructions: '' }, proposedId: brandString<OaSessionId>('oa-1'),
@@ -100,7 +102,7 @@ test('the catalog lists the account first, says what is missing, and offers crea
   const key: { value: string | undefined } = { value: 'secret' }
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
   const shown = async (login: 'authenticated' | 'required', snapshot = providerSnapshot()) => {
-    const check = { installation: { availability: 'installed' as const }, login, keyless: await keylessSuppliers(agent) }
+    const check = { installation: { availability: 'installed' as const }, login, keyless: await keylessSuppliers(agent), settingsProblems: [] }
     const { suppliers, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
     return [suppliers.map(({ id, official, status, problem }) => [id, official, status, problem]), defaults.supplierId, capabilities.includes('create')]
   }

@@ -14,6 +14,7 @@ import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { PaseoAccount } from '../src/account.ts'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
 
@@ -120,7 +121,7 @@ function world(options: Options) {
     observe: vi.fn(), recordProbe: () => {}, inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }
   const account = new PaseoAccount(runtime, scripted, () => {})
-  const sessions = new PaseoSessions(runtime, instance, scripted, account)
+  const sessions = new PaseoSessions(runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted))
   return {
     gates, receipts, answered, interrupts, staleCalls, account, sessions, daemon,
     generation: () => generation,

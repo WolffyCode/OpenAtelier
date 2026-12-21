@@ -12,6 +12,10 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
+    "./parsing": {
+      "types": "./lib/types/parsing.d.ts",
+      "default": "./lib/types/parsing.js"
+    },
     "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json"
   },

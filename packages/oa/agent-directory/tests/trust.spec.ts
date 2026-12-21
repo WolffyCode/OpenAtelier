@@ -28,7 +28,7 @@ async function start() {
   host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn())
   ctx = new Context()
   catalog = new Catalog(ctx, host)
-  host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve({ trusted: own, runs, plugins, unreadable: [] }) })
+  host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve({ trusted: own, runs, plugins, widens: [], unreadable: [] }) })
 }
 async function stop() {
   await host.close()
@@ -54,7 +54,7 @@ afterEach(stop)
 
 it('refuses to start in an untrusted directory without asking the provider, and starts once it is trusted', async () => {
   const cwd = directory('repo')
-  expect(await catalog.trust(asked(cwd), live)).toEqual({ trusted: false, runs, plugins, unreadable: [] })
+  expect(await catalog.trust(asked(cwd), live)).toEqual({ trusted: false, runs, plugins, widens: [], unreadable: [] })
   await expect(create(cwd, 'first')).rejects.toMatchObject({ code: 'oa/untrusted' })
   expect(fake.adapter.create).not.toHaveBeenCalled()
   await catalog.trustDirectory({ hostId, cwd }, live)
@@ -88,7 +88,7 @@ it('needs no trust for an agent that runs nothing a directory brings', async () 
   const other = provider('other')
   host.register(other.adapter)
   const query = { ...asked(directory('repo')), agentId: other.input.agentId }
-  expect(await catalog.trust(query, live)).toEqual({ trusted: true, runs: [], plugins: [], unreadable: [] })
+  expect(await catalog.trust(query, live)).toEqual({ trusted: true, runs: [], plugins: [], widens: [], unreadable: [] })
 })
 
 it('refuses what is no directory of this Host, and agents it does not offer', async () => {
@@ -110,4 +110,18 @@ it('does not spread trust from the home directory or the root', () => {
     expect(isTrusted('/Users/me/code/repo', ['/Users/me/code'])).toBe(true)
     expect(isTrusted('/Users/me/code-2', ['/Users/me/code'])).toBe(false)
   } finally { vi.unstubAllEnvs() }
+})
+
+it('lists commands only in a trusted directory, and gives the provider its real path', async () => {
+  const cwd = directory('repo')
+  const link = join(root, 'to-repo')
+  symlinkSync(cwd, link)
+  const commands = vi.fn(() => Promise.resolve([]))
+  await stop()
+  Object.assign(fake.adapter, { commands })
+  await start()
+  await expect(host.commands(asked(link), live)).rejects.toMatchObject({ code: 'oa/untrusted' })
+  await catalog.trustDirectory({ hostId, cwd }, live)
+  await expect(host.commands(asked(link), live)).resolves.toEqual([])
+  expect(commands).toHaveBeenCalledExactlyOnceWith(asked(cwd), expect.anything())
 })
