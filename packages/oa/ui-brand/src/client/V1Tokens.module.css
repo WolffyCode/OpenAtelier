@@ -79,6 +79,7 @@
 
 /* Card header only: the strip sits seven sRGB steps below the card surface. */
 .metrics {
+  --v-head-muted: var(--dsw-alias-label-tertiary);
   --v-head-body: var(--dsw-alias-bg-layer-1);
   --v-head-strip: var(--oa-card-strip);
   --v-head-tab: 32px;

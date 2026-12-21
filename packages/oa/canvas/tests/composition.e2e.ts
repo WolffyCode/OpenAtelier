@@ -665,14 +665,16 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   // The buttons: 26 square, rounded 6, their icons 16 in the icon color, the right drawings.
   const buttons = head.locator('button[data-control]:not([data-oa-tab-close]):visible')
   expect(await buttons.evaluateAll(all => all.map(button => button.querySelector('svg')?.dataset.oaIcon)))
-    .toEqual(['lucide/plus', 'lucide/pin', 'link-chain', 'max-arrows', 'lucide/x'])
+    .toEqual(['general/add', 'general/pin', 'link-chain', 'max-arrows', 'general/close'])
   for (const button of await buttons.all()) {
-    expect(await styleOf(button, 'width', 'height', 'border-radius', 'color')).toEqual(['26px', '26px', '6px', 'rgb(206, 208, 214)'])
+    expect(await styleOf(button, 'width', 'height', 'border-radius', 'color')).toEqual(['26px', '26px', '6px', 'rgb(140, 143, 149)'])
     expect(await button.locator('svg').getAttribute('width')).toBe('16')
   }
   // A tip below the maximize button, 6 under it, after the pointer rests there, with its keys.
   const maximize = head.getByRole('button', { name: 'Maximize', exact: true })
+  expect(await styleOf(title.locator('[data-oa-tab-close]'), 'color')).toEqual(['rgb(140, 143, 149)'])
   await maximize.hover()
+  expect(await styleOf(maximize, 'color')).toEqual(['rgb(206, 208, 214)'])
   const tip = page.getByRole('tooltip')
   await tip.waitFor()
   const [buttonBox, tipBox] = await Promise.all([maximize.boundingBox(), tip.boundingBox()])

@@ -24,7 +24,7 @@ export function CloseTab({ id, context }: { readonly id: ComponentId; readonly c
         event.stopPropagation()
         context.stage.closeTab(id)
       }}
-    ><Icon name='lucide/x' size={14} /></button>
+    ><Icon name='general/close' size={14} /></button>
   </Tooltip>
 }
 
@@ -40,7 +40,7 @@ export function AddTab({ cardId, context: { stage, t } }: HeaderProps) {
         event.stopPropagation()
         stage.addTab(cardId)
       }}
-    ><Icon name='lucide/plus' size={16} /></button>
+    ><Icon name='general/add' size={16} /></button>
   </Tooltip>
 }
 
@@ -60,7 +60,7 @@ export function CardActions({ cardId, context, pinned, maximized }: HeaderProps 
     {!maximized && <Tooltip label={pinLabel} detail={pinned ? t('card.unpinDetail') : t('card.pinDetail')} portal>
       <button type='button' className={css.headButton} data-control='' aria-label={pinLabel}
         aria-pressed={pinned} onClick={() => { stage.togglePin(cardId) }}>
-        <Icon name={pinned ? 'pin-filled' : 'lucide/pin'} size={16} />
+        <Icon name={pinned ? 'pin-filled' : 'general/pin'} size={16} />
       </button>
     </Tooltip>}
     <LinkButton cardId={cardId} context={context} />
@@ -74,7 +74,7 @@ export function CardActions({ cardId, context, pinned, maximized }: HeaderProps 
     {!maximized && <Tooltip label={t('card.close')} shortcutKeys={keys.close} portal>
       <button type='button' className={css.headButton} data-control='' data-oa-card-close='' aria-label={t('card.close')}
         onClick={() => { stage.closeCard(cardId) }}>
-        <Icon name='lucide/x' size={16} />
+        <Icon name='general/close' size={16} />
       </button>
     </Tooltip>}
   </div>
