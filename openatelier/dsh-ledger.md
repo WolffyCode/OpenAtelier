@@ -1261,6 +1261,38 @@
 | 0321-D1229 | `packages/api/workspace-files/tests/search.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
 | 0321-D1229 | `packages/api/workspace-files/tsconfig.host.json` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
 | 0321-D1229 | `tsconfig.base.json` | 新的子路径导出指到源码 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/README.md` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/README.zh.md` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/package.json` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FindBar.module.css` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/SearchSettings.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/face.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/index.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/locales.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/search-preferences.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/search-tree.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/search-workspace.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/store.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/search-fixture.client.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/store.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
+| 0321-D1230 | `packages/client/ui-sidebar-files/tsconfig.json` | 目录树自己的查找条和高亮、直接打字定位、排除规则管整棵树、文件嵌套、按行上色和角标的口子、树的读屏标记；DSH 自己的侧栏不给这些就照旧 |
 
 ## 定制
 

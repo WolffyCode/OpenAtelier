@@ -19,12 +19,16 @@ export interface WorkspaceSearchRequest {
   readonly includeHidden: boolean
   /** Whether entries the workspace's `.gitignore` files ignore are left out. */
   readonly respectGitignore: boolean
+  /** How names are found, as the Host defines it; the query is one run of characters without it. */
+  readonly matching?: 'words' | 'loose'
 }
 
 /** One settled search's matches. */
 export interface WorkspaceSearchAnswer {
   /** The matches, in the Host's order. */
   readonly matches: readonly SearchMatch[]
+  /** How many matched, those the Host does not return included. */
+  readonly total: number
   /** The Host returned only its first matches because more matched than it returns. */
   readonly truncated: boolean
   /**

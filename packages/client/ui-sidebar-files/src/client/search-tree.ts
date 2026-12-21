@@ -15,7 +15,12 @@ export interface SearchMatch {
   readonly path: string
   /** Whether the entry is a file, a directory, or something else. */
   readonly type: DirLevel['entries'][number]['type']
+  /** What of its name matched, when the Host says so. */
+  readonly ranges?: NameRanges
 }
+
+/** Pieces of a name, `[start, end)` in UTF-16 units, from left to right and apart. */
+export type NameRanges = readonly (readonly [number, number])[]
 
 /**
  * Draw search results as a fully expanded tree.
@@ -67,7 +72,7 @@ export function buildSearchTree(root: string, entries: readonly SearchMatch[]): 
  * @param query - the search text.
  * @returns non-overlapping `[start, end)` UTF-16 ranges, left to right.
  */
-export function matchRanges(name: string, query: string): readonly (readonly [number, number])[] {
+export function matchRanges(name: string, query: string): NameRanges {
   if (query === '') return []
   const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
   return [...name.matchAll(pattern)].map(match => [match.index, match.index + match[0].length] as const)

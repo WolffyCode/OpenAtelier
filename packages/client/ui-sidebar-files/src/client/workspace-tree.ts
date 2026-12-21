@@ -64,9 +64,9 @@ export interface ShownEntries {
   /** Whether hidden entries are. */
   readonly showHidden: boolean
   /**
-   * Names left out even then. Keep it the same between draws.
+   * Whether an entry is left out even then, by its name and its key. Keep it the same between draws.
    */
-  readonly leftOut?: ReadonlySet<string> | undefined
+  readonly isLeftOut?: ((name: string, path: string) => boolean) | undefined
 }
 
 /** One listing's entries as the tree draws them, for one choice of what is shown. */
@@ -77,18 +77,18 @@ interface DrawnLevel extends ShownEntries {
 /** What each listing was last drawn as, given again while the choice is the same. */
 const drawnLevels = new WeakMap<DirLevel, DrawnLevel>()
 
-function levelShown(path: string, level: DirLevel, { showHidden, leftOut }: ShownEntries, asked: ReadonlySet<string>): TreeLevel {
+function levelShown(path: string, level: DirLevel, { showHidden, isLeftOut }: ShownEntries, asked: ReadonlySet<string>): TreeLevel {
   const known = drawnLevels.get(level)
-  const isKnown = known !== undefined && known.showHidden === showHidden && known.leftOut === leftOut
+  const isKnown = known !== undefined && known.showHidden === showHidden && known.isLeftOut === isLeftOut
   if (isKnown && asked.size === 0) return known.level
   const entries: TreeEntry[] = []
   for (const { name, type, ...facts } of level.entries) {
-    if (leftOut?.has(name) === true) continue
     const entry: TreeEntry = { path: childPath(path, name), name, meta: { kind: type, ...facts } }
+    if (isLeftOut?.(name, entry.path) === true) continue
     if (showHidden || !isHiddenEntry(entry) || asked.has(entry.path)) entries.push(entry)
   }
   const drawn: TreeLevel = { entries, order: level.order }
-  if (asked.size === 0) drawnLevels.set(level, { showHidden, leftOut, level: drawn })
+  if (asked.size === 0) drawnLevels.set(level, { showHidden, isLeftOut, level: drawn })
   return drawn
 }
 

@@ -3,7 +3,7 @@
  * Sidebar's, of a directory its owner names instead of a Session's. The owner draws what stands above the tree, keeps
  * the search control there, and decides what opening a file does.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
@@ -14,7 +14,11 @@ import type { ExpandingEnd, FilesInjected } from './face.ts'
 import { NavigatorView, type NavigatorLook, type NavigatorRows } from './FileNavigator.tsx'
 import type { TreeEntry, TreeEntryKind } from './FileTree.tsx'
 import type {} from './locales.ts'
+import type { TreeFinding } from './FindBar.tsx'
+import { defaultRules, defaultSearchPreferences } from './search-rules.ts'
 import type { createFilesStore } from './store.ts'
+import type { RowDecoration } from './tree-row-view.tsx'
+import type { NestFiles } from './tree-rows.ts'
 import { treeRootOf } from './workspace-tree.ts'
 import css from './FilesBody.module.css'
 
@@ -34,6 +38,8 @@ export interface FileBrowserControls {
   readonly collapseAll: () => void
   /** Clear the search and hide its bar, which shows the tree again. */
   readonly endSearch: () => void
+  /** Show the search bar with the exclusion rules open. */
+  readonly showRules: () => void
   /** @returns the selected entries, without those in a selected directory. */
   readonly selected: () => readonly FileBrowserEntry[]
   /**
@@ -92,6 +98,21 @@ export interface FileBrowserInput {
   readonly isCompact?: boolean | undefined
   /** Names the tree leaves out even while hidden entries are shown. Keep it stable between renders. */
   readonly leftOut?: ReadonlySet<string> | undefined
+  /** Whether the tree leaves an entry out, by its name and its absolute path. Keep it stable between renders. */
+  readonly isLeftOut?: ((name: string, path: string) => boolean) | undefined
+  /**
+   * How the search finds: by name, in a bar of its own, with the exclusion rules also saying what the tree lists. Without
+   * it the search matches one run of characters and the rules are the search's alone. Keep it stable between renders.
+   */
+  readonly finding?: TreeFinding | undefined
+  /** What a directory whose reader never chose lists and searches. Keep it stable between renders. */
+  readonly defaults?: { readonly showHidden: boolean; readonly excluded: readonly string[] } | undefined
+  /** What else to show of an entry. Keep it stable between renders. */
+  readonly decorate?: ((entry: DecoratedEntry) => RowDecoration | undefined) | undefined
+  /** Which files of a directory are listed under others of it. Keep it stable between renders. */
+  readonly nest?: NestFiles | undefined
+  /** The tree's name for a screen reader, which hears a list of buttons without it. */
+  readonly label?: string | undefined
   /**
    * An entry being named, in a field of the owner's: `rename` puts it over the entry of that absolute path, `create` in a
    * new row at the top of that directory. Keep it stable between renders.
@@ -123,6 +144,15 @@ export interface FileBrowserInput {
    * @returns the menu's target.
    */
   readonly menuTarget?: ((entries: readonly FileBrowserEntry[]) => ContextMenuTarget) | undefined
+}
+
+/** An entry as its decoration is asked for. */
+export interface DecoratedEntry {
+  /** Its absolute path. */
+  readonly path: string
+  readonly isDirectory: boolean
+  /** Where a link leads, as it is written in it. */
+  readonly linkTarget?: string
 }
 
 /** An entry a command is for. */
@@ -157,22 +187,29 @@ const NOTHING_TO_REVEAL = ''
  */
 export function FileBrowser({
   id, signal, directory, current, onOpen, header, order, isCompact, leftOut, naming, dimmed, onRename, startAt, onPlace, menuTarget,
-  colors, dropInto, isDraggable, onExpandAll,
+  colors, dropInto, isDraggable, onExpandAll, isLeftOut, finding, defaults, decorate, nest, label,
   focus, refresh, scrolled, useContextMenu,
   ...pane
 }: FactoryComponentPropsOf<'files.browser'>): ReactNode {
   const paneId = id as PaneId
   const {
     actions, useStore, collapseAll, selectedEntries, selectEntries, openDirectory, expandAll, listedIn, setQuery,
-    setSearchPreferences, useSearchPreferences,
+    setSearchPreferences, useSearchPreferences, setPreferenceDefaults, leaveSearch, openRules,
   } = pane
+  useLayoutEffect(() => {
+    if (defaults === undefined) return
+    const { showHidden, excluded } = defaults
+    setPreferenceDefaults({ ...defaultSearchPreferences(), showHidden, rules: defaultRules(excluded) })
+  }, [defaults, setPreferenceDefaults])
+  const isFinding = finding !== undefined
   const { getTriggerProps } = useContextMenu()
   const isSearchOpen = useStore(store => store.byPane[paneId]?.searchBarOpen) === true
   const isShowingHidden = useSearchPreferences(directory)?.showHidden === true
   const toggleSearch = useCallback((): void => {
-    if (isSearchOpen) actions.searchBarShown(paneId, false)
-    else focus(paneId)
-  }, [actions, focus, isSearchOpen, paneId])
+    if (!isSearchOpen) focus(paneId)
+    else if (isFinding) leaveSearch(paneId, { takesKeyboard: true })
+    else actions.searchBarShown(paneId, false)
+  }, [actions, focus, isFinding, isSearchOpen, leaveSearch, paneId])
   const controls = useMemo((): FileBrowserControls => ({
     isSearchOpen,
     toggleSearch,
@@ -184,6 +221,7 @@ export function FileBrowser({
       setQuery(paneId, directory, '')
       actions.searchBarShown(paneId, false)
     },
+    showRules: () => { openRules(paneId) },
     selected: () => selectedEntries(paneId).map(browserEntry),
     select: (paths, takesKeyboard) => { selectEntries(paneId, paths, takesKeyboard) },
     openDirectory: (path) => { openDirectory(paneId, path) },
@@ -191,7 +229,7 @@ export function FileBrowser({
     listedIn: path => listedIn(paneId, path),
   }), [
     isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, selectedEntries, selectEntries,
-    openDirectory, expandAll, listedIn, actions, setQuery, paneId,
+    openDirectory, expandAll, listedIn, actions, setQuery, openRules, paneId,
   ])
   const rows = useMemo((): NavigatorRows => ({
     onOpen: (_root, paths, how) => { onOpen?.(paths, how) },
@@ -212,10 +250,18 @@ export function FileBrowser({
     // The tree knows its root without the separator a file system's own root ends with.
     return { type, level: path === directory ? treeRootOf(path) : path, field }
   }, [naming, directory])
+  const treeDecorate = useMemo((): NavigatorLook['decorate'] => (
+    decorate === undefined ? undefined : ({ path, meta }, isDirectory) => (
+      decorate({ path, isDirectory, ...meta?.link === undefined ? {} : { linkTarget: meta.link.target } })
+    )
+  ), [decorate])
   const look = useMemo((): NavigatorLook => ({
-    order, isCompact, leftOut, dimmed, colors, dropInto, isDraggable, naming: treeNaming,
+    order, isCompact, leftOut, isLeftOut, finding, decorate: treeDecorate, nest, label,
+    dimmed, colors, dropInto, isDraggable, naming: treeNaming,
     expanded: place?.expanded, scrollTop: place?.scrollTop,
-  }), [order, isCompact, leftOut, dimmed, colors, dropInto, isDraggable, treeNaming, place])
+  }), [
+    order, isCompact, leftOut, isLeftOut, finding, treeDecorate, nest, label, dimmed, colors, dropInto, isDraggable, treeNaming, place,
+  ])
   const markedIn = useCallback((root: string): string | undefined => relativeDirectoryUnder(root, current), [current])
 
   const expanded = useStore(store => store.byPane[paneId]?.tree?.root === directory ? store.byPane[paneId].tree.expanded : undefined)

@@ -30,7 +30,8 @@ export interface AnswerFlags {
  * @returns the answer.
  */
 export function answer(paths: readonly string[], flags: AnswerFlags = {}): RemoteResult<WorkspaceSearchAnswer> {
-  return { ok: true, value: { matches: found(paths), truncated: flags.truncated ?? false, incomplete: flags.incomplete ?? false } }
+  const { truncated = false, incomplete = false } = flags
+  return { ok: true, value: { matches: found(paths), total: paths.length, truncated, incomplete } }
 }
 
 /** One search the face started. */

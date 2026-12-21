@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeEntry, TreeEntryMeta } from '../src/client/FileTree.tsx'
-import { levelsOf, TreeRowBuilder, withNaming, type TreeRow, type TreeRowsInput } from '../src/client/tree-rows.ts'
+import { levelsOf, TreeRowBuilder, withNaming, type NestFiles, type TreeRow, type TreeRowsInput } from '../src/client/tree-rows.ts'
 
 const directory = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'directory', ...meta } })
 const file = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'file', ...meta } })
@@ -170,5 +170,26 @@ describe('withNaming', () => {
 
   it('changes nothing for a place that is not drawn', () => {
     expect(withNaming(rows, { type: 'rename', key: '/r/gone' }, '/r')).toBe(rows)
+  })
+})
+
+describe('files under others', () => {
+  const nest: NestFiles = names => new Map(names.filter(name => name.endsWith('.test.ts')).flatMap((name) => {
+    const holder = name.replace('.test.ts', '.ts')
+    return names.includes(holder) ? [[name, holder] as const] : []
+  }))
+  const listed = levels({ '/r': [file('/r/a.test.ts'), file('/r/b.test.ts'), file('/r/a.ts'), directory('/r/c.test.ts')] })
+
+  it('are shown below them once those are open, and stay where they are without one', () => {
+    const builder = new TreeRowBuilder()
+    const closed = builder.rows(input({ levels: listed, nest }))
+    expect(drawn(closed)).toEqual(['c.test.ts', 'a.ts', 'b.test.ts'])
+    expect(closed.map(row => row.type === 'entry' && [row.isExpandable, row.isExpanded, row.place])).toEqual([[true, false, 1], [true, false, 2], [false, false, 3]])
+    expect([builder.sizeOf('/r'), builder.holderOf('/r/a.test.ts'), builder.holderOf('/r/b.test.ts')]).toEqual([3, '/r/a.ts', undefined])
+    const open = builder.rows(input({ levels: listed, nest, openNests: new Set(['/r/a.ts']) }))
+    expect(drawn(open)).toEqual(['c.test.ts', 'a.ts', '  a.test.ts', 'b.test.ts'])
+    // What did not change is the same row.
+    expect(open.at(-1)).toBe(closed.at(-1))
+    expect(drawn(builder.rows(input({ levels: listed })))).toEqual(['c.test.ts', 'a.test.ts', 'a.ts', 'b.test.ts'])
   })
 })

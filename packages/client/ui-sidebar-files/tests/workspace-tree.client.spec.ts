@@ -154,11 +154,11 @@ describe('hidden entries', () => {
     const listed = (refreshing?: true) => ({ root: '/r', levels: { '/r': { kind: 'ready' as const, level, ...refreshing === undefined ? {} : { refreshing } } } })
     // The files page names none, so the reader who shows hidden entries finds .git there.
     expect(workspaceLevels(listed(), { showHidden: true }).get('/r')?.entries.map(entry => entry.name)).toEqual(['.git', '.env'])
-    const leftOut = new Set(['.git'])
-    const first = workspaceLevels(listed(), { showHidden: true, leftOut }).get('/r')
+    const isLeftOut = (name: string, path: string): boolean => name === '.git' && path === '/r/.git'
+    const first = workspaceLevels(listed(), { showHidden: true, isLeftOut }).get('/r')
     expect(first?.entries.map(entry => entry.name)).toEqual(['.env'])
     expect(first?.order).toBe(DEFAULT_DIRECTORY_ORDER)
-    expect(workspaceLevels(listed(true), { showHidden: true, leftOut }).get('/r')).toBe(first)
+    expect(workspaceLevels(listed(true), { showHidden: true, isLeftOut }).get('/r')).toBe(first)
   })
 
   it('tells what is selected, without what is in a selected directory', () => {

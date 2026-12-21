@@ -26,7 +26,11 @@ export interface EntryRow {
   readonly level: string
   /** The run of only directories the row stands for, from the first to {@link entry}; just the entry for any other row. */
   readonly run: readonly TreeEntry[]
+  /** The row opens: a directory, or a file that others are listed under. */
+  readonly isExpandable: boolean
   readonly isExpanded: boolean
+  /** Which row of its level it is, from 1. */
+  readonly place: number
 }
 
 /** What a directory says in place of entries, or beside them. */
@@ -54,6 +58,13 @@ export interface NamingRow {
 /** One row of the tree. */
 export type TreeRow = EntryRow | NoteRow | NamingRow
 
+/**
+ * Tells which files of a level are listed under another of them.
+ * @param names - the names of the level's files.
+ * @returns for each file listed under another, that one's name.
+ */
+export type NestFiles = (names: readonly string[]) => ReadonlyMap<string, string>
+
 /** What the rows are made from. */
 export interface TreeRowsInput {
   readonly root: string
@@ -66,6 +77,18 @@ export interface TreeRowsInput {
   readonly isCompact: boolean
   /** Directories that keep a row of their own then; the same set while it does not change. */
   readonly apart?: ReadonlySet<string> | undefined
+  /** List files under others; the same function while it tells the same. */
+  readonly nest?: NestFiles | undefined
+  /** Keys of the files whose own files are shown. */
+  readonly openNests?: ReadonlySet<string> | undefined
+}
+
+/** A level without the files listed under others, which make a level of their own for each of those. */
+interface NestedLevel {
+  readonly nest: NestFiles
+  readonly kept: TreeLevel
+  /** By the key of the file they are under. */
+  readonly under: ReadonlyMap<string, TreeLevel>
 }
 
 /** A level put in order. */
@@ -199,6 +222,9 @@ export function withNaming(rows: readonly TreeRow[], naming: TreeNaming, root: s
 export class TreeRowBuilder {
   private readonly ordered = new Map<string, OrderedLevel>()
   private readonly blocks = new Map<string, Block>()
+  private readonly nested = new WeakMap<TreeLevel, NestedLevel>()
+  /** The files listed under a file, by its key. */
+  private nests = new Map<string, TreeLevel>()
 
   /**
    * The rows of the tree as it is now.
@@ -206,13 +232,60 @@ export class TreeRowBuilder {
    * @returns the rows from the top; the same list when nothing drawn changed.
    */
   rows(input: TreeRowsInput): readonly TreeRow[] {
+    this.listNests(input)
     this.forgetGone(input)
     return this.blockOf(input.root, 0, input).rows
   }
 
+  /**
+   * How many rows are beside a row, itself included.
+   * @param level - the key of the level it is in.
+   * @returns the count.
+   */
+  sizeOf(level: string): number {
+    return this.blocks.get(level)?.own.rows.length ?? 0
+  }
+
+  /**
+   * The file an entry is listed under.
+   * @param key - the entry's key.
+   * @returns that file's key; undefined for an entry with a row in its directory.
+   */
+  holderOf(key: string): string | undefined {
+    for (const [holder, { entries }] of this.nests) if (entries.some(entry => entry.path === key)) return holder
+    return undefined
+  }
+
+  private listNests({ levels, nest }: TreeRowsInput): void {
+    if (nest === undefined) {
+      if (this.nests.size > 0) this.nests = new Map()
+      return
+    }
+    this.nests = new Map([...levels.values()].flatMap(level => [...this.nestedLevel(level, nest).under]))
+  }
+
+  private nestedLevel(source: TreeLevel, nest: NestFiles): NestedLevel {
+    const known = this.nested.get(source)
+    if (known?.nest === nest) return known
+    const files = new Map(source.entries.filter(entry => entry.meta?.kind === 'file').map(entry => [entry.name, entry]))
+    const holders = nest([...files.keys()])
+    const under = new Map<string, TreeEntry[]>()
+    for (const [name, holder] of holders) {
+      const [entry, holding] = [files.get(name), files.get(holder)]
+      if (entry === undefined || holding === undefined) continue
+      const others = under.get(holding.path)
+      if (others === undefined) under.set(holding.path, [entry])
+      else others.push(entry)
+    }
+    const kept = under.size === 0 ? source : { ...source, entries: source.entries.filter(entry => entry.meta?.kind !== 'file' || !holders.has(entry.name)) }
+    const made: NestedLevel = { nest, kept, under: new Map([...under].map(([key, entries]) => [key, { entries }])) }
+    this.nested.set(source, made)
+    return made
+  }
+
   private forgetGone({ root, levels }: TreeRowsInput): void {
     for (const path of this.blocks.keys()) {
-      if (path === root || levels.has(path)) continue
+      if (path === root || levels.has(path) || this.nests.has(path)) continue
       this.blocks.delete(path)
       this.ordered.delete(path)
     }
@@ -232,17 +305,24 @@ export class TreeRowBuilder {
   }
 
   private ownRows(path: string, depth: number, input: TreeRowsInput, known: Block | undefined): OwnRows {
-    const level = this.orderedLevel(path, input.levels.get(path) ?? NO_LEVEL, input)
+    const level = this.orderedLevel(path, this.sourceOf(path, input), input)
     // Opening, closing and listing elsewhere change what a directory's row says and never a file's.
-    if (known?.own.level === level && known.depth === depth) return withDirectories(known.own, input)
+    if (known?.own.level === level && known.depth === depth) return withExpandable(known.own, input, this.nests)
     const before = known?.own.rows ?? []
     const rows = level.source.entries.map((_, at) => {
       const position = level.positions?.[at] ?? at
-      const row = entryRow(level.source.entries[position] as TreeEntry, level.kinds[position] as TreeEntryKind, path, depth, input)
+      const [entry, kind] = [level.source.entries[position] as TreeEntry, level.kinds[position] as TreeEntryKind]
+      const row = entryRow({ entry, kind, level: path, depth, place: at + 1 }, input, this.nests)
       const previous = before[at]
       return previous !== undefined && isSameRow(row, previous) ? previous : row
     })
     return { level, rows }
+  }
+
+  private sourceOf(path: string, { levels, nest }: TreeRowsInput): TreeLevel {
+    const listed = levels.get(path)
+    if (listed === undefined) return this.nests.get(path) ?? NO_LEVEL
+    return nest === undefined ? listed : this.nestedLevel(listed, nest).kept
   }
 
   private orderedLevel(path: string, source: TreeLevel, { levels, order = DEFAULT_DIRECTORY_ORDER }: TreeRowsInput): OrderedLevel {
@@ -255,12 +335,13 @@ export class TreeRowBuilder {
   }
 }
 
-/** A level's rows with those of its directories brought up to date; the same when none of them changed. */
-function withDirectories(own: OwnRows, input: TreeRowsInput): OwnRows {
+/** A level's rows with those that open brought up to date; the same when none of them changed. */
+function withExpandable(own: OwnRows, input: TreeRowsInput, nests: ReadonlyMap<string, TreeLevel>): OwnRows {
   let rows: EntryRow[] | undefined
   for (const [at, row] of own.rows.entries()) {
-    if (row.kind !== 'directory') continue
-    const now = entryRow(row.run[0] as TreeEntry, row.kind, row.level, row.depth, input)
+    const mayChange = row.kind === 'directory' || row.isExpandable || (row.kind === 'file' && nests.has(row.key))
+    if (!mayChange) continue
+    const now = entryRow({ ...row, entry: row.run[0] as TreeEntry }, input, nests)
     if (isSameRow(now, row)) continue
     rows ??= [...own.rows]
     rows[at] = now
@@ -270,24 +351,25 @@ function withDirectories(own: OwnRows, input: TreeRowsInput): OwnRows {
 
 function isSameRow(row: EntryRow, before: EntryRow): boolean {
   return row.entry === before.entry && row.kind === before.kind && row.depth === before.depth && row.isExpanded === before.isExpanded
+    && row.isExpandable === before.isExpandable && row.place === before.place
     && row.run.length === before.run.length && row.run.every((entry, at) => entry === before.run[at])
 }
 
-function entryRow(entry: TreeEntry, kind: TreeEntryKind, level: string, depth: number, input: TreeRowsInput): EntryRow {
-  if (kind !== 'directory') return { type: 'entry', key: entry.path, depth, entry, kind, level, run: [entry], isExpanded: false }
+/** What a row is made from; for a run of only directories, its first. */
+type RowOf = Pick<EntryRow, 'entry' | 'kind' | 'level' | 'depth' | 'place'>
+
+function entryRow({ entry, kind, level, depth, place }: RowOf, input: TreeRowsInput, nests: ReadonlyMap<string, TreeLevel>): EntryRow {
+  if (kind !== 'directory') {
+    const isExpandable = kind === 'file' && nests.has(entry.path)
+    const isExpanded = isExpandable && input.openNests?.has(entry.path) === true
+    return { type: 'entry', key: entry.path, depth, entry, kind, level, run: [entry], isExpandable, isExpanded, place }
+  }
   const run = input.isCompact ? runFrom(entry, input) : [entry]
   const last = run.at(-1) as TreeEntry
-  const isExpanded = canExpand(last) && input.expanded.has(last.path)
-  return { type: 'entry', key: last.path, depth, entry: last, kind, level, run, isExpanded }
-}
-
-/**
- * Whether a directory opens: a link to a directory that contains it never ends.
- * @param entry - a directory.
- * @returns false for such a link.
- */
-export function canExpand(entry: TreeEntry): boolean {
-  return entry.meta?.link?.isLoop !== true
+  // A link to a directory that contains it never ends.
+  const isExpandable = last.meta?.link?.isLoop !== true
+  const isExpanded = isExpandable && input.expanded.has(last.path)
+  return { type: 'entry', key: last.path, depth, entry: last, kind, level, run, isExpandable, isExpanded, place }
 }
 
 /** The only entry of a listed level when that is a directory of its own, not a link to one. */

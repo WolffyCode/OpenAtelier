@@ -5,17 +5,20 @@
  * there are. A row is drawn again only when something about that row changes. Given a query to highlight, it marks each
  * occurrence of the query inside a name.
  */
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from './locales.ts'
-import { treeKeyAction, TypedName, type TreeKeyAction, type TreeOpening } from './tree-keys.ts'
-import { Entry, joinLineColors, Naming, Note, StuckRow, type DropPart, type RowActions } from './tree-row-view.tsx'
+import type { NameRanges } from './search-tree.ts'
+import { nextEntry, treeKeyAction, typedRange, TYPING_ENDS_MS, TypedName, type TreeKeyAction, type TreeOpening, type TypedFound } from './tree-keys.ts'
 import {
-  canExpand, lastRowUpTo, levelsOf, TreeRowBuilder, withNaming, type EntryRow, type TreeLevel, type TreeNaming, type TreeRow,
+  Entry, joinLineColors, Naming, Note, StuckRow, type DropPart, type Highlighted, type RowActions, type RowDecoration,
+} from './tree-row-view.tsx'
+import {
+  lastRowUpTo, levelsOf, TreeRowBuilder, withNaming, type EntryRow, type NestFiles, type TreeLevel, type TreeNaming, type TreeRow,
 } from './tree-rows.ts'
 import { commandRows, NO_SELECTION, pickAlso, pickOnly, pickThrough, type TreeSelection } from './tree-selection.ts'
 import css from './FileTree.module.css'
@@ -79,6 +82,12 @@ export interface TreeReveal {
   readonly takesKeyboard: boolean
 }
 
+/** Moves the selection from outside the tree. */
+export interface TreeMover {
+  /** Select the next or the row before, and bring it into sight; the keyboard stays where it is. @param step - which way. */
+  readonly move: (step: 1 | -1) => void
+}
+
 /** The `sidebar.files.tree` Factory's input: data and callbacks only. */
 export interface FileTreeInput {
   /** The root's key; the root itself has no row and its entries are always shown. */
@@ -112,6 +121,27 @@ export interface FileTreeInput {
   readonly directories?: Readonly<Record<string, TreeDirectoryState>> | undefined
   /** Text whose occurrences inside each name are highlighted, ignoring case; nothing is highlighted without it. */
   readonly highlight?: string | undefined
+  /** What to highlight in names by their entries' keys. Keep it stable between renders. */
+  readonly marks?: ReadonlyMap<string, NameRanges> | undefined
+  /** How many marked entries are in a directory, by its key, shown while it is closed. Keep it stable between renders. */
+  readonly markedInside?: ReadonlyMap<string, number> | undefined
+  /**
+   * What else to show of an entry. Keep it stable between renders; another function draws the rows in sight anew.
+   * @param entry - the entry.
+   * @param isDirectory - whether it is a directory.
+   * @returns the decoration; undefined for none.
+   */
+  readonly decorate?: ((entry: TreeEntry, isDirectory: boolean) => RowDecoration | undefined) | undefined
+  /** List files under others of their directory. Keep it stable between renders. */
+  readonly nest?: NestFiles | undefined
+  /** Keys of the files whose own files are shown. */
+  readonly openNests?: readonly string[] | undefined
+  /** The files listed under a file should be shown or put away. @param entry - the file. @param isOpening - which. */
+  readonly onToggleNest?: ((entry: TreeEntry, isOpening: boolean) => void) | undefined
+  /** The tree's name for a screen reader, which then hears it as a tree; a list of buttons without it. */
+  readonly label?: string | undefined
+  /** Set while the tree is drawn, for a field that moves the selection without giving up the keyboard. */
+  readonly mover?: RefObject<TreeMover | null> | undefined
   /** Key of the row to mark as current, when it is drawn: a file a tab shows, or a directory it revealed. */
   readonly current?: string | undefined
   /** Receives the current row's main button while drawn. @param row - the button, or `null` once it goes. */
@@ -291,6 +321,8 @@ function lineColorsFor(key: string, lines: readonly ColoredLine[]): string {
   return joinLineColors(Array.from(colors))
 }
 
+const PLAIN: Highlighted = {}
+
 /** Whether something dragged would go into the directory a row stands for, or into one the row is in. */
 function dropPartOf(row: EntryRow, dropInto: string | undefined): DropPart {
   if (dropInto === undefined) return undefined
@@ -311,9 +343,11 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const [builder] = useState(() => new TreeRowBuilder())
   const { naming, dimmed, reveal, colors, dropInto, isDraggable = false } = input
   const apart = useMemo(() => colors === undefined || colors.size === 0 ? undefined : new Set(colors.keys()), [colors])
+  const { nest, marks, markedInside, decorate, label } = input
+  const openNests = useMemo(() => new Set(input.openNests), [input.openNests])
   const entryRows = useMemo(
-    () => builder.rows({ root, levels, expanded, directories, order, isCompact, apart }),
-    [builder, root, levels, expanded, directories, order, isCompact, apart],
+    () => builder.rows({ root, levels, expanded, directories, order, isCompact, apart, nest, openNests }),
+    [builder, root, levels, expanded, directories, order, isCompact, apart, nest, openNests],
   )
   const rows = useMemo(() => naming === undefined ? entryRows : withNaming(entryRows, naming, root), [entryRows, naming, root])
   const [ownSelection, setOwnSelection] = useState(NO_SELECTION)
@@ -377,7 +411,12 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   useLayoutEffect(() => { pendingReveal.current = reveal }, [reveal])
   useLayoutEffect(() => {
     const asked = pendingReveal.current
-    if (asked === undefined || scroller === undefined || !rows.some(row => row.key === asked.key)) return
+    if (asked === undefined || scroller === undefined) return
+    if (!rows.some(row => row.key === asked.key)) {
+      const holder = rows.find(row => row.key === builder.holderOf(asked.key))
+      if (holder?.type === 'entry' && !holder.isExpanded) input.onToggleNest?.(holder.entry, true)
+      return
+    }
     pendingReveal.current = undefined
     showRow(asked.key)
     if (asked.takesKeyboard) pendingFocus.current = asked.key
@@ -398,8 +437,9 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   }
 
   const toggle = (row: EntryRow): void => {
-    if (!canExpand(row.entry)) return
-    if (row.run.length === 1) input.onToggle(row.entry, !row.isExpanded)
+    if (!row.isExpandable) return
+    if (row.kind === 'file') input.onToggleNest?.(row.entry, !row.isExpanded)
+    else if (row.run.length === 1) input.onToggle(row.entry, !row.isExpanded)
     else input.onToggle(row.entry, !row.isExpanded, row.run)
   }
   const open = (opened: readonly EntryRow[], how: TreeOpening): void => {
@@ -438,6 +478,10 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
       return
     }
     select(pickOnly(row.key))
+    if (row.kind === 'file' && row.isExpandable && (event.target as Element).closest('[data-files-arrow]') !== null) {
+      toggle(row)
+      return
+    }
     if (row.kind === 'directory' && event.altKey && !row.isExpanded && input.onExpandAll !== undefined) input.onExpandAll(row.entry)
     else if (row.kind === 'directory') toggle(row)
     else open([row], event.altKey ? 'beside' : 'open')
@@ -461,7 +505,22 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     triggerProps: (entry, kind) => rowTriggerProps?.(entry, kind, () => latest.current.commandEntries(entry)),
   }), [rowTriggerProps])
 
+  useImperativeHandle(input.mover, () => ({
+    move: (step) => {
+      const next = nextEntry(rows, focusAt < 0 ? 0 : focusAt + step, step)
+      if (next === undefined) return
+      select(pickOnly(next.key))
+      showRow(next.key)
+    },
+  }))
+
   const [typed] = useState(() => new TypedName())
+  const [typedFound, setTypedFound] = useState<TypedFound>()
+  useEffect(() => {
+    if (typedFound === undefined) return undefined
+    const ending = setTimeout(() => { setTypedFound(undefined) }, TYPING_ENDS_MS)
+    return () => { clearTimeout(ending) }
+  }, [typedFound])
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || !(event.target as Element).matches(`${ROW_BUTTON}, ${SCROLLER}`)) return
     // When the key was pressed, as a busy page may get to it late.
@@ -470,7 +529,8 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     if (isLetter && (event.key !== ' ' || typed.isTyping(now))) {
       event.preventDefault()
       const found = typed.type(event.key, now, rows, selection.focus)
-      if (found !== undefined) moveTo(pickOnly(found.key))
+      setTypedFound(found)
+      if (found.row !== undefined) moveTo(pickOnly(found.row.key))
       return
     }
     const pageRows = Math.max(1, Math.floor((scroller?.clientHeight ?? 0) / rowHeight) - 1)
@@ -490,12 +550,22 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     const row = rows[at]
     return row?.type === 'entry' && picked.has(row.key)
   }
+  const textHighlighted = useMemo((): Highlighted => ({ text: highlight, marks }), [highlight, marks])
+  const highlightedIn = (row: EntryRow): Highlighted => {
+    if (typedFound !== undefined) {
+      const range = typedRange(row.entry.name, typedFound.text)
+      return range === undefined ? PLAIN : { marks: new Map([[row.key, [range]]]) }
+    }
+    const isMarked = highlight !== undefined || (marks !== undefined && row.run.some(entry => marks.has(entry.path)))
+    return isMarked ? textHighlighted : PLAIN
+  }
   const drawRow = (at: number, top: number | undefined): ReactNode => {
     const row = rows[at]
     if (row === undefined) return null
     if (row.type === 'note') return <Note key={row.key} row={row} top={top} t={t} />
     if (row.type === 'naming') return <Naming key={row.key} row={row} top={top} field={naming?.field} />
     const isPicked = isPickedAt(at)
+    const decoration = decorate?.(row.entry, row.kind === 'directory')
     return (
       <Entry key={row.key} row={row} top={top} isOpenable={row.kind === 'file' && canOpen?.(row.entry) !== false}
         isCurrent={at === currentAt} isPicked={isPicked} isDimmed={dimmed?.has(row.key) === true}
@@ -503,7 +573,10 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
         dropPart={dropPartOf(row, dropInto)}
         isJoinedAbove={isPicked && isPickedAt(at - 1)} isJoinedBelow={isPicked && isPickedAt(at + 1)} isStop={at === Math.max(focusAt, 0)}
         litGuide={lit !== undefined && at >= lit.from && at < lit.to ? lit.guide : undefined}
-        highlight={highlight} currentRef={at === currentAt ? currentRef : undefined} actions={actions} Accessory={Accessory} t={t} />
+        tone={decoration?.color} letter={decoration?.letter} words={decoration?.words} isFaint={decoration?.isFaint === true}
+        title={decoration?.title} badge={markedInside?.get(row.key)} levelSize={label === undefined ? undefined : builder.sizeOf(row.level)}
+        highlight={highlightedIn(row)} currentRef={at === currentAt ? currentRef : undefined}
+        actions={actions} Accessory={Accessory} t={t} />
     )
   }
   return (
@@ -515,7 +588,15 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
           </div>
         </div>
       )}
-      <ul ref={list} className={css.level} style={drawsAll ? undefined : { height: rows.length * rowHeight }}>
+      {typedFound !== undefined && (
+        <div className={css.typed} role="status">
+          <span className={typedFound.count === 0 ? css.missed : undefined} data-files-typed>
+            <b>{typedFound.text}</b>{typedFound.count === 0 ? t('typed.none') : t('find.count', { count: String(typedFound.count) })}
+          </span>
+        </div>
+      )}
+      <ul ref={list} {...label === undefined ? {} : { 'role': 'tree', 'aria-label': label, 'aria-multiselectable': true }}
+        className={css.level} style={drawsAll ? undefined : { height: rows.length * rowHeight }}>
         {drawsAll
           ? rows.slice(0, drawnAtMost).map((_, at) => drawRow(at, undefined))
           : virtualizer.getVirtualItems().map(item => drawRow(item.index, item.start - offset))}

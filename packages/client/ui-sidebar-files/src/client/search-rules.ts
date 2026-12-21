@@ -81,11 +81,12 @@ export function normalizeRulePath(input: string): RulePathResult {
 }
 
 /**
- * The default rule list, every rule enabled.
- * @returns a new list in default order.
+ * A rule list with every rule enabled.
+ * @param paths - the rules' normalized paths; those a search leaves out by default without them.
+ * @returns a new list in their order.
  */
-export function defaultRules(): ExclusionRule[] {
-  return DEFAULT_EXCLUDED_PATHS.map(path => ({ path, enabled: true }))
+export function defaultRules(paths: readonly string[] = DEFAULT_EXCLUDED_PATHS): ExclusionRule[] {
+  return paths.map(path => ({ path, enabled: true }))
 }
 
 /**
@@ -146,14 +147,14 @@ export function enabledPaths(rules: readonly ExclusionRule[]): string[] {
 }
 
 /**
- * Whether a rule list equals the default list: the same paths in the same
- * order, every rule enabled.
+ * Whether two rule lists are the same: the same paths in the same order, and the same of them enabled.
  * @param rules - the current list.
- * @returns `true` when nothing differs from {@link defaultRules}.
+ * @param defaults - the list it is compared with, {@link defaultRules} without it.
+ * @returns `true` when nothing differs.
  */
-export function isDefaultRules(rules: readonly ExclusionRule[]): boolean {
-  return rules.length === DEFAULT_EXCLUDED_PATHS.length
-    && rules.every((rule, index) => rule.path === DEFAULT_EXCLUDED_PATHS[index] && rule.enabled)
+export function isDefaultRules(rules: readonly ExclusionRule[], defaults: readonly ExclusionRule[] = defaultRules()): boolean {
+  return rules.length === defaults.length
+    && rules.every((rule, index) => rule.path === defaults[index]?.path && rule.enabled === defaults[index].enabled)
 }
 
 /**
@@ -215,10 +216,24 @@ export function changedSearchPreferences(
   preferences: WorkspaceSearchPreferences, defaults = defaultSearchPreferences(),
 ): Partial<WorkspaceSearchPreferences> | undefined {
   const changed: { -readonly [K in keyof WorkspaceSearchPreferences]?: WorkspaceSearchPreferences[K] } = {}
-  if (!isDefaultRules(preferences.rules)) changed.rules = preferences.rules.map(rule => ({ path: rule.path, enabled: rule.enabled }))
+  if (!isDefaultRules(preferences.rules, defaults.rules)) {
+    changed.rules = preferences.rules.map(rule => ({ path: rule.path, enabled: rule.enabled }))
+  }
   if (preferences.showHidden !== defaults.showHidden) changed.showHidden = preferences.showHidden
   if (preferences.respectGitignore !== defaults.respectGitignore) changed.respectGitignore = preferences.respectGitignore
   return Object.keys(changed).length === 0 ? undefined : changed
+}
+
+/**
+ * Which entries a rule list leaves out.
+ * @param rules - the current list.
+ * @returns tells it of an entry, by its name and its `/`-joined path below the root.
+ */
+export function excludedBy(rules: readonly ExclusionRule[]): (name: string, relativePath: () => string) => boolean {
+  const paths = enabledPaths(rules)
+  const names = new Set(paths.filter(path => !path.includes('/')))
+  const places = new Set(paths.filter(path => path.includes('/')))
+  return (name, relativePath) => names.has(name) || (places.size > 0 && places.has(relativePath()))
 }
 
 /**

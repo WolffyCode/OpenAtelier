@@ -1,7 +1,7 @@
 /** Selecting rows and what the keys do with them. */
 import { describe, expect, it } from 'vitest'
 import type { TreeEntryKind } from '../src/client/FileTree.tsx'
-import { treeKeyAction, TypedName, type TreeKeyContext, type TreeKeyEvent } from '../src/client/tree-keys.ts'
+import { treeKeyAction, typedRange, TypedName, type TreeKeyContext, type TreeKeyEvent } from '../src/client/tree-keys.ts'
 import type { EntryRow, TreeRow } from '../src/client/tree-rows.ts'
 import {
   commandRows, NO_SELECTION, pickAll, pickAlso, pickFocusOnly, pickOnly, pickThrough, type TreeSelection,
@@ -10,7 +10,7 @@ import {
 function row(key: string, kind: TreeEntryKind = 'file', isExpanded = false): EntryRow {
   const depth = key.split('/').length - 1
   const entry = { path: key, name: key.slice(key.lastIndexOf('/') + 1), meta: { kind } }
-  return { type: 'entry', key, depth, entry, kind, level: depth === 0 ? '' : key.slice(0, key.lastIndexOf('/')), run: [entry], isExpanded }
+  return { type: 'entry', key, depth, entry, kind, level: depth === 0 ? '' : key.slice(0, key.lastIndexOf('/')), run: [entry], isExpandable: kind === 'directory', isExpanded, place: 1 }
 }
 
 const NOTE: TreeRow = { type: 'note', key: 'docs\0empty', depth: 1, note: 'empty' }
@@ -134,7 +134,7 @@ describe('the keys', () => {
 describe('typing a name', () => {
   it('goes to the next row it begins, round the end, and on with more letters', () => {
     const typed = new TypedName()
-    const type = (letter: string, now: number, focus?: string) => typed.type(letter, now, ROWS, focus)?.key
+    const type = (letter: string, now: number, focus?: string) => typed.type(letter, now, ROWS, focus).row?.key
     expect(type('s', 0, 'docs')).toBe('src')
     expect(type('r', 100, 'src')).toBe('src')
     expect(type('x', 200, 'src')).toBeUndefined()
@@ -143,5 +143,19 @@ describe('typing a name', () => {
     expect(typed.isTyping(1400)).toBe(false)
     expect(type('d', 5000, 'zoo.ts')).toBe('docs')
     expect(type('D', 9000, undefined)).toBe('docs')
+  })
+
+  it('goes to a name that has the letters when none begins with them, by its pinyin too, and counts them all', () => {
+    const rows = [row('my-app.ts'), row('app.ts'), row('登录流程.md'), row('读我.md')]
+    const type = (letters: string) => {
+      const typed = new TypedName()
+      const found = Array.from(letters).map((letter, at) => typed.type(letter, at, rows, undefined)).at(-1)
+      return [found?.row?.key, found?.count]
+    }
+    expect(type('app')).toEqual(['app.ts', 2])
+    expect(type('y-a')).toEqual(['my-app.ts', 1])
+    expect(type('dl')).toEqual(['登录流程.md', 1])
+    expect(type('q')).toEqual([undefined, 0])
+    expect(typedRange('我的登录流程', 'dl')).toEqual([2, 4])
   })
 })
