@@ -881,6 +881,12 @@
 | 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 工作区浏览器入口提供只读归档订阅，纯查询由会话模块提供 |
 | 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
+| 0321-D1100 | `tsconfig.base.json` | 浏览器页签组件包三个入口的源码路径映射：包入口、客户端入口、客户端契约 |
+| 0321-D1100 | `tsconfig.client.json` | 浏览器页签组件包登记进客户端类型检查 |
+| 0321-D1100 | `apps/desktop-host/package.json` | 桌面主机依赖浏览器页签组件包 |
+| 0321-D1100 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单带上浏览器页签组件包 |
+| 0321-D1100 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上浏览器页签组件包 |
+| 0321-D1100 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记浏览器页签组件包：只做浏览器导航，访问的内容不进模型请求 |
 
 ## 定制
 
@@ -1363,6 +1369,8 @@
 | 0313-D328 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 由 `gen-cordis-inspect-catalog` 生成：DraftInitializationOptions 多了 releaseAttachments |
 | 0313-D331 | `packages/client/ui-theme/tests/app-region-styles.client.spec.ts` | 放大就是完全全屏（卡片实现规格 7）：OA 放大的单页签卡顶上那一行（canvas Canvas.module.css `.windowRow`，CardFrame.tsx 标 data-window-drag）登记进拖窗口行清单，高 40 |
 | 0313-D331 | `scripts/gen-cordis-catalog.ts` | OA 外壳新的浏览器服务 barsAside（放大期间把栏拿掉）写进不投影的服务表，文档归外壳 README |
+| 0321-D1101 | `.jscpd.json` | 忽略已拷入浏览器页签组件的 14 个 DSH 浏览器原文件；删 DSH 的 ui-sidebar-browser 包时连同这些豁免一起去掉 |
+| 0321-D1103 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.browser 写进不投影的服务表，文档归浏览器包 README |
 
 ## 删除
 
@@ -1619,12 +1627,18 @@
 | 0313-D420 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 外壳契约加入栏按钮分组、顺序和种类色，重新生成插槽出处 |
 | 0313-D1000 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新栏布局来源提供画布标识后的三个插槽行号 |
 | 0313-D1001 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新种类登记新卡命令后的画布插槽来源行号 |
+| 0321-D1102 | `pnpm-lock.yaml` | 浏览器页签组件包的依赖锁 |
+| 0321-D1102 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：登记浏览器页签组件包 |
+| 0321-D1102 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：登记浏览器页签组件包 |
+| 0321-D1102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：浏览器页签组件包的正文 BrowserTab |
+| 0321-D1102 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记浏览器页签组件包 |
 
 ## 迁走
 
 | 来源路径 | 迁法 | 去向 | 基线 | 拷了哪些文件 | 变更号 |
 |---|---|---|---|---|---|
 | `packages/client/ui-layout/src/client/theme-presenter.ts` | 重写接手 | `@openatelier/shell` | `05d72686` | `packages/client/ui-layout/src/client/theme-presenter.ts` | 0310-D6 |
+| `packages/client/ui-sidebar-browser/src` | 局部迁出 | `@openatelier/component-browser` | `5cbf6b8d` | packages/client/ui-sidebar-browser/src/client/locales.ts, packages/client/ui-sidebar-browser/src/client/pages.ts, packages/client/ui-sidebar-browser/src/client/browser/BrowserFrame.ts, packages/client/ui-sidebar-browser/src/client/browser/BrowserNavigation.ts, packages/client/ui-sidebar-browser/src/client/browser/BrowserPage.ts, packages/client/ui-sidebar-browser/src/client/browser/BrowserPersistence.ts, packages/client/ui-sidebar-browser/src/client/browser/IframeImpl.ts, packages/client/ui-sidebar-browser/src/client/browser/url.ts, packages/client/ui-sidebar-browser/src/client/electron/ElectronWebViewImpl.ts, packages/client/ui-sidebar-browser/src/client/electron/ElectronWebviewPresentation.ts, packages/client/ui-sidebar-browser/src/client/electron/pages.ts, packages/client/ui-sidebar-browser/src/client/view/BrowserBody.tsx, packages/client/ui-sidebar-browser/src/client/view/BrowserPresentation.ts, packages/client/ui-sidebar-browser/src/client/view/IframePresentation.ts | 0321-D1101 |
 
 ## 暂缓（没改）
 

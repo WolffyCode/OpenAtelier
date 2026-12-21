@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Navegador",
+    "description": "Exibe páginas da web em abas da tela e fornece o serviço ctx.browser."
+  }
+}

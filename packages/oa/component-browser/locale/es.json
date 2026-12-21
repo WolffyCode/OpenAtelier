@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Navegador",
+    "description": "Muestra páginas web en pestañas del lienzo y proporciona el servicio ctx.browser."
+  }
+}

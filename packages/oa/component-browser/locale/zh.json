@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "浏览器",
+    "description": "在画布页签里浏览网页，并提供 ctx.browser 服务。"
+  }
+}

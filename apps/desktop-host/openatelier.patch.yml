@@ -80,6 +80,7 @@
       - '@openatelier/canvas'
       - '@openatelier/hosts'
       - '@openatelier/settings'
+      - '@openatelier/component-browser'
       - '@openatelier/component-chat'
       - '@openatelier/component-chat-tree'
       - '@openatelier/chat-content-embedded'
@@ -95,6 +96,8 @@
       name: '@openatelier/canvas'
     - id: oa-settings
       name: '@openatelier/settings'
+    - id: oa-component-browser
+      name: '@openatelier/component-browser'
     - id: oa-component-chat
       name: '@openatelier/component-chat'
     - id: oa-component-chat-tree
