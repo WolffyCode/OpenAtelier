@@ -11,6 +11,7 @@
     "src/client/provider.ts",
     "src/client/remote.ts",
     "src/client/types.ts",
+    "src/excluded-paths.ts",
     "src/never-listed.ts",
     "src/order.ts",
     "src/types.ts"

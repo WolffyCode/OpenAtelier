@@ -40,6 +40,28 @@ it('ends a listing a moment after the last caller gave up, and not while another
   expect(under[0]?.aborted).toBe(true)
 })
 
+it('lists a directory anew once its files were changed, and ends what nobody can come for again', async () => {
+  const listings = new KeptListings()
+  const make = vi.fn(() => Promise.resolve(LISTING))
+  await listings.get(FILTERS, make, until())
+  await listings.get({ ...FILTERS, cwd: '/other' }, make, until())
+  listings.forget('/work')
+  await listings.get(FILTERS, make, until())
+  await listings.get({ ...FILTERS, cwd: '/other' }, make, until())
+  expect(make).toHaveBeenCalledTimes(3)
+  let under: AbortSignal | undefined
+  const leaving = new AbortController()
+  const waiting = listings.get({ ...FILTERS, includeHidden: false }, (signal) => {
+    under = signal
+    return new Promise(() => {})
+  }, leaving.signal).catch(String)
+  listings.forget('/work')
+  expect(under?.aborted).toBe(false)
+  leaving.abort('closed')
+  expect(await waiting).toBe('closed')
+  expect(under?.aborted).toBe(true)
+})
+
 it('does not keep a listing that failed', async () => {
   const listings = new KeptListings()
   const make = vi.fn(() => Promise.reject(new Error('no such directory')))

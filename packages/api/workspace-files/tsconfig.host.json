@@ -11,6 +11,7 @@
     "src/types.ts",
     "src/changes.ts",
     "src/listing.ts",
+    "src/excluded-paths.ts",
     "src/never-listed.ts",
     "src/order.ts",
     "src/descent.ts",

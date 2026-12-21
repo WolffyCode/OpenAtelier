@@ -139,6 +139,8 @@ const KEPT_MS = 5000
 const UNWANTED_MS = 1000
 
 interface KeptListing {
+  /** The directory listed. */
+  readonly cwd: string
   readonly listing: Promise<FileListing>
   readonly controller: AbortController
   waiting: number
@@ -155,6 +157,18 @@ export class KeptListings {
   }
 
   /**
+   * Give a directory's listings to nobody else, as its files were changed. Who waits for one still gets it.
+   * @param cwd - the directory.
+   */
+  forget(cwd: string): void {
+    for (const [key, kept] of this.kept) {
+      if (kept.cwd !== cwd) continue
+      if (kept.waiting === 0) this.end(key)
+      else this.kept.delete(key)
+    }
+  }
+
+  /**
    * A listing made a moment ago, or a new one.
    * @param filters - which files of which directory.
    * @param make - lists them; its signal ends when nobody has waited for a while.
@@ -165,7 +179,7 @@ export class KeptListings {
     signal.throwIfAborted()
     const { cwd, excludedPaths, includeHidden, respectGitignore } = filters
     const key = JSON.stringify([cwd, excludedPaths, includeHidden, respectGitignore])
-    const kept = this.kept.get(key) ?? this.start(key, make)
+    const kept = this.kept.get(key) ?? this.start(key, cwd, make)
     kept.waiting += 1
     const stopped = Promise.withResolvers<never>()
     const stop = (): void => { stopped.reject(signal.reason) }
@@ -179,9 +193,9 @@ export class KeptListings {
     }
   }
 
-  private start(key: string, make: (signal: AbortSignal) => Promise<FileListing>): KeptListing {
+  private start(key: string, cwd: string, make: (signal: AbortSignal) => Promise<FileListing>): KeptListing {
     const controller = new AbortController()
-    const kept: KeptListing = { listing: make(controller.signal), controller, waiting: 0, ending: undefined }
+    const kept: KeptListing = { cwd, listing: make(controller.signal), controller, waiting: 0, ending: undefined }
     this.kept.set(key, kept)
     const forget = (): void => { if (this.kept.get(key) === kept) this.kept.delete(key) }
     kept.listing.then(() => { kept.ending = this.after(KEPT_MS, forget, kept) }, forget)
@@ -191,6 +205,11 @@ export class KeptListings {
   /** A listing that is done is kept for its time; one under way ends unless somebody comes for it again. */
   private endUnwanted(key: string, kept: KeptListing): void {
     if (kept.waiting > 0 || kept.ending !== undefined) return
+    if (this.kept.get(key) !== kept) {
+      // Forgotten meanwhile, and nobody can come for it again.
+      kept.controller.abort()
+      return
+    }
     const look = (): void => {
       kept.ending = undefined
       if (kept.waiting === 0 && this.kept.get(key) === kept) this.end(key)

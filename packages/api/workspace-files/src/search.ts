@@ -10,6 +10,8 @@ export interface SearchSpec extends ListingFilters, SearchLimits {
   readonly query: string
   /** How names are found; the query is one run of characters without it. */
   readonly matching?: FileNameMatching | undefined
+  /** Whether the last listing of the root no longer does. */
+  readonly isListedAnew?: boolean | undefined
 }
 
 /** A match with its place among the others. */
@@ -60,8 +62,9 @@ export async function searchWorkspace(
   subprocess: Pick<SubprocessRuntime, 'spawn'>,
   spec: SearchSpec,
   signal: AbortSignal,
-  listings?: Pick<KeptListings, 'get'>,
+  listings?: Pick<KeptListings, 'get' | 'forget'>,
 ): Promise<WorkspaceFileSearchResult> {
+  if (spec.isListedAnew === true) listings?.forget(spec.cwd)
   const list = (until: AbortSignal) => listFiles(subprocess, spec, until)
   const { files, directories, isIncomplete } = await (listings === undefined ? list(signal) : listings.get(spec, list, signal))
   const matchPath = matcherOf(spec)

@@ -178,6 +178,11 @@ export interface WorkspaceFileSearchRequest {
    * is one run of characters, and matches come in path order.
    */
   readonly matching?: 'words' | 'loose'
+  /**
+   * List the files anew for a search by {@link matching}, whose listing is otherwise kept for a few seconds. For a caller
+   * that just changed some of them.
+   */
+  readonly isListedAnew?: boolean
 }
 
 /** One entry a workspace search found. */

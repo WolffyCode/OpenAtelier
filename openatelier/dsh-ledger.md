@@ -1307,6 +1307,20 @@
 | 0321-D1232 | `docs/subsystems/workspace.zh.md` | `ctx.fileFacts` 进子系统说明和能力清单 |
 | 0321-D1233 | `docs/capability-seams.i18n.yaml` | `ctx.fileFacts` 进中文的能力清单 |
 | 0321-D1233 | `docs/capability-seams.zh.md` | `ctx.fileFacts` 进中文的能力清单 |
+| 0321-D1234 | `packages/api/workspace-files/README.i18n.yaml` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/README.md` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/README.zh.md` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/package.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/excluded-paths.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/index.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/search-listing.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/search.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/src/types.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/tests/search-listing.spec.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/tsconfig.client.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/api/workspace-files/tsconfig.host.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
+| 0321-D1234 | `packages/client/tsdown.client.ts` | `./excluded-paths` 跟 `./never-listed` 一样可以内联进插件 |
+| 0321-D1234 | `tsconfig.base.json` | 新的子路径导出指到源码 |
 
 ## 定制
 

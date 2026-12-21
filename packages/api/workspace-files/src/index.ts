@@ -435,6 +435,7 @@ export class WorkspaceFiles extends TypertRemoteService {
       includeHidden: request.includeHidden,
       respectGitignore: request.respectGitignore,
       matching: request.matching,
+      isListedAnew: request.isListedAnew,
       ...this.config.search,
       // A query by `matching` is typed letter by letter; any other caller searches once.
     }, signal, request.matching === undefined ? undefined : this.listings)

@@ -611,6 +611,7 @@
       "@deepseek-ai/dsh-experimental-liveshare-protocol": ["./packages/experimental/liveshare-protocol/src"],
       "@deepseek-ai/dsh-util-crypto": ["./packages/util/crypto/src"],
       "@deepseek-ai/dsh-util-text-search/file-names": ["./packages/util/text-search/src/file-names.ts"],
+      "@deepseek-ai/dsh-api-workspace-files/excluded-paths": ["./packages/api/workspace-files/src/excluded-paths.ts"],
       "@deepseek-ai/dsh-util-text-search/pinyin": ["./packages/util/text-search/src/pinyin.ts"],
       "@deepseek-ai/dsh-util-text-search": ["./packages/util/text-search/src"],
       "@deepseek-ai/dsh-util-values": ["./packages/util/values/src"],

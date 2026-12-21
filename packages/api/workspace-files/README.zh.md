@@ -35,7 +35,7 @@ Remote 方法传 Session 身份的地方，也可以传 `directoryPlace(director
 | `read(path, { offset?, limit? })` | `WorkspaceFileText` = stat + `{ offset, text, lines, eof }` | UTF-8 文本文件的一个行窗口；`lines` 计行数，使单个空行与越过文件末尾的页可区分 |
 | `readBytes(path, { range?, baseFile? })` | `WorkspaceFileBytes` = stat + `{ offset, data, eof }` | 以 `Uint8Array` 返回完整文件或有界字节范围；可从另一个文件所在目录解析目标 |
 | `list(path, order)` | 逐页的流 `WorkspaceDirectoryPage { path, entries, total, isLast }` | 一个目录的直接子项，按要求的顺序 |
-| `search({ query, excludedPaths, includeHidden, respectGitignore, matching? })` | `WorkspaceFileSearchResult { matches, total, truncated, incomplete }` | 工作区任意位置中名称或相对路径包含查询的条目 |
+| `search({ query, excludedPaths, includeHidden, respectGitignore, matching?, isListedAnew? })` | `WorkspaceFileSearchResult { matches, total, truncated, incomplete }` | 工作区任意位置中名称或相对路径包含查询的条目 |
 | `changes(path)` | `WorkspaceFileWatchFrame` 流 | 订阅就绪确认，随后为单个文件或目录直接子项的失效通知 |
 
 Host 的 `ctx.desktopFiles.hostDesktop()` 返回桌面名称、文件管理器和可用性。客户端通过 `desktopFiles.canOpen()` 查询可用性，通过 `desktopFiles.applications({ path })` 查询关联应用。 `desktopFiles.open({ path, action: "reveal" })` 将文件管理器导航委托给原生适配器；省略 `action` 时按文件类型关联打开，包括 HTML 和 SVG。两种操作都要求当前文件系统将请求的 Host 路径映射到同一个规范进程路径；无法映射的远端路径会在执行原生命令之前被拒绝。
@@ -61,7 +61,7 @@ Host 的 `ctx.desktopFiles.hostDesktop()` 返回桌面名称、文件管理器�
 <a id="search"></a>
 ### 搜索
 
-`search` 对 `query` 做 trim，结果为空时以 `gateway/bad-request` 拒绝。不含 `/` 的查询按名称匹配，含 `/` 的查询按以 `/` 连接的工作区相对路径匹配；两者都为不区分大小写的子串匹配。给出 `matching` 时，查询按空格分成几段，每段都要找到，其中至少一段在名称里：`words` 找连续的字符和中文的拼音首字母，`loose` 还认名称的驼峰（`fpm` 找到 `FilePickerMenu`）；最合适的排在前面，每项带上名称里对上的 `ranges`。这种查询是一个字一个字打出来的，所以它用的文件清单保留五秒，没人再等的列举一秒后结束。匹配包含文件与从文件推导并去重的祖先目录；空目录不出现。`excludedPaths` 不含 `/` 的值按任意深度的名称排除，含 `/` 的值只排除根下的精确相对路径；所有 glob 元字符均按字面处理。`includeHidden` 为 false 时跳过隐藏文件与目录；VCS 元数据始终排除。
+`search` 对 `query` 做 trim，结果为空时以 `gateway/bad-request` 拒绝。不含 `/` 的查询按名称匹配，含 `/` 的查询按以 `/` 连接的工作区相对路径匹配；两者都为不区分大小写的子串匹配。给出 `matching` 时，查询按空格分成几段，每段都要找到，其中至少一段在名称里：`words` 找连续的字符和中文的拼音首字母，`loose` 还认名称的驼峰（`fpm` 找到 `FilePickerMenu`）；最合适的排在前面，每项带上名称里对上的 `ranges`。这种查询是一个字一个字打出来的，所以它用的文件清单保留五秒，没人再等的列举一秒后结束；刚改过文件的调用方用 `isListedAnew` 重新列一遍。匹配包含文件与从文件推导并去重的祖先目录；空目录不出现。`excludedPaths` 不含 `/` 的值按任意深度的名称排除，含 `/` 的值只排除根下的精确相对路径；所有 glob 元字符均按字面处理。`includeHidden` 为 false 时跳过隐藏文件与目录；VCS 元数据始终排除。
 
 `respectGitignore` 使用 ripgrep 原生忽略规则，包括其仓库检测、嵌套与祖先 `.gitignore`、`.git/info/exclude`、全局 Git 排除文件及 `.ignore`。关闭时传入 `--no-ignore`。本服务不解析 Git 配置，也不把 `core.ignorecase` 用于忽略匹配。`maxFileBytes` 不限制忽略文件；读取错误沿用 rg 的退出语义。
 
