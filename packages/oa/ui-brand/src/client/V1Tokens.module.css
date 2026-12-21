@@ -116,6 +116,7 @@
 
 /* Maximized card window bar only. */
 .metrics {
+  /* Keep equal to .windowRow in Canvas.module.css, pinned to 40px by the drag-region manifest. */
   --v-window-row: 40px;
   --v-window-end: 8px;
 }

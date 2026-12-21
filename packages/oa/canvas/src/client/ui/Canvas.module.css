@@ -177,6 +177,7 @@
 }
 
 .card[data-maximized] > .head {
+  /* A window always reserves its three actions. The narrow card-controls rules only float ordinary card buttons. */
   container-name: card-head;
   border-radius: 0;
   --actions-width: calc(3 * var(--v-head-button) + 2 * var(--v-head-gap));
@@ -222,6 +223,13 @@
 .windowRow {
   flex: none;
   height: 40px;
+  pointer-events: none;
+}
+
+/* The permanent tab bar already reserves these 40 pixels. Only a tucked head needs a row in normal flow. */
+.card:not([data-oa-head-tucked]) > .windowRow {
+  position: absolute;
+  inset: 0 0 auto;
 }
 
 :global(html[data-fullscreen]) .windowRow {

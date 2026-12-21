@@ -973,8 +973,11 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     <LinkArrival cardId={cardId} context={context} />
     <LinkPickChip mark={linkMark} context={context} />
     {faceTier !== undefined && <SummaryFace card={card} tier={faceTier} isFocused={isFocused} context={context} gestures={farGestures} />}
+    {/* Electron collects regions in document order. The row precedes the controls that subtract their boxes. */}
+    {isMaximized && <div className={css.windowRow} data-window-drag='' aria-hidden='true' />}
     <div
       ref={head}
+      data-window-drag-controls={isMaximized ? '' : undefined}
       className={`${css.head} ${V1_METRICS_CLASS}`}
       data-oa-card-head={faceTier === undefined ? '' : undefined}
       style={{
@@ -1041,6 +1044,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       {!hasTabStrip && shown !== undefined && <span
         className={css.titleTab}
         data-oa-title-tab=''
+        data-window-drag-exclude={isMaximized ? '' : undefined}
         data-menu-open={menuOpenOn(shown)}
         data-oa-tab-merging={keptOnRelease.has(tabIdOf(shown)) ? '' : undefined}
         data-oa-tab-merged={keptOnLanding.includes(tabIdOf(shown)) ? '' : undefined}
@@ -1079,9 +1083,6 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       <span ref={grow} className={css.grow} data-oa-head-blank='' />
       <CardActions cardId={cardId} context={context} pinned={pinned !== undefined} maximized={isMaximized} />
     </div>
-    {/* In a window the system's buttons stay at the top left of a maximized card: a row is kept for them and for moving
-        the window (卡片实现规格 7). */}
-    {isHeadTucked && <div className={css.windowRow} data-window-drag='' aria-hidden='true' />}
     {/* The content stays mounted while the card is view only, so nothing half typed is lost; it takes no input then. */}
     <div className={css.contentSlot} inert={isViewOnly}>
       {contentTab?.kind === 'component' && contentTab.record.kind === GRID_KIND && <GridContent key={contentTab.record.id} record={contentTab.record} context={context} />}
