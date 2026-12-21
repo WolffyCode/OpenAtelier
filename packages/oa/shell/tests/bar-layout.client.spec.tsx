@@ -58,7 +58,7 @@ afterEach(cleanup)
 it('keeps a missing kind in the saved row and puts it back between its neighbours on registration', () => {
   const id = 'kind:fixture:note'
   const layout = { ...TOP_ONLY, top: { start: [sessions, id, search], end: [] } }
-  const registered = new Map([[sessions, 'Sessions'], [search, 'Search']])
+  const registered = new Map<string, string>([[sessions, 'Sessions'], [search, 'Search']])
   expect(placedLayout(layout, registered).top.start).toEqual([sessions, search])
   registered.set(id, 'Note')
   expect(placedLayout(layout, registered).top.start).toEqual([sessions, id, search])
