@@ -74,6 +74,12 @@
 | 0311-D27 | `packages/util/atomic-write/README.md` | 写明上一条的用法 |
 | 0311-D27 | `packages/util/atomic-write/README.zh.md` | 写明上一条的用法 |
 | 0311-D27 | `packages/util/atomic-write/README.i18n.yaml` | 中英说明的配对记录 |
+| 0311-D28 | `packages/workspace/workspace/src/index.ts` | 插件入口只留加载器要读的导出，可中断活动登记表改从子路径取，入口只导出它的类型 |
+| 0311-D28 | `packages/workspace/workspace/package.json` | 加 `./interruptible-activity` 子路径 |
+| 0311-D28 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 改从子路径取登记表 |
+| 0311-D28 | `apps/desktop/tests/host-update-tasks.spec.ts` | 改从子路径取登记表 |
+| 0311-D28 | `tsconfig.base.json` | 登记上面那个子路径和 `@openatelier/paseo-runtime/supplier-names` 的源码路径 |
+| 0311-D28 | `tsconfig.host.json` | 私有守护进程编译的那份插件源码放进 Host 编译面，类型和弃用检查才看得到它 |
 | 0307-D2 | `apps/cli/tests/resolved-profile-boot.spec.ts` | 启动夹具从快照传入遥测开关 |
 | 0307-D4 | `apps/desktop/src/client/WelcomePage.tsx` | 产品文案、欢迎页及账号能力开关 |
 | 0307-D4 | `apps/desktop/src/locale.ts` | 产品文案、欢迎页及账号能力开关 |
@@ -1873,6 +1879,7 @@
 | 0311-D23 | `pnpm-lock.yaml` | Claude 模块的导入项，第三方依赖不变 |
 | 0311-D24 | `pnpm-lock.yaml` | Claude 模块依赖凭据库和配置校验 |
 | 0311-D25 | `pnpm-lock.yaml` | 主机身份包依赖协议和目录，Paseo 适配依赖配置校验 |
+| 0311-D28 | `pnpm-lock.yaml` | 守护进程插件的类型包、主机包引协议和目录改成 `workspace:~` |
 | 0321-D1152 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成，跟上源码位置 |
 
 ## 迁走
