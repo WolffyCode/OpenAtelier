@@ -1,0 +1,51 @@
+---
+description: "隔离本机 Paseo 守护进程。"
+kind: "package-reference"
+---
+
+# @openatelier/paseo-runtime
+
+[English](README.md) | 中文
+
+## 概述
+
+桌面 Host 管理一个共享的守护进程，向提供方发放客户端租约。
+
+## 目录
+
+- [使用这个包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用这个包
+
+传入规范化数据根、渠道、稳定的安装标识和部署根目录。可选的 `claude` 设置原样写进私有守护进程的 Claude Code 提供方，比如 Anthropic 兼容端点的环境变量和它提供的模型。提供方始终启用；换了设置重开会按「策略已变」拒绝。先登记运行时，再登记提供方。插件卸载时先冻结、停止运行时，再把停止结果交给它的活动登记，停净的确认让登记处知道运行时已销毁。订阅者离开时释放租约，连接失效时丢弃旧租约。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+运行时检查目录归属、标记权限和服务端入口文件。子进程继承命令搜索路径、语言环境、临时目录、用户目录和代理设置。宿主凭据和预加载选项留在 Host。渠道根下的 `paseo/` 保存运行策略，`oa/contract/paseo-instance.json` 记录最近的守护进程身份和停服阶段，供重启后核对。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无。运行时只管理本地进程，不发送提示词。
+
+<a id="kv-cache-effect"></a>
+#### KV Cache 影响
+
+检查不会改变提示词或缓存键。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
+
+- 第一次获取租约时启动或重新连接私有实例。已知探测结束后保护 65 秒。重连后提供方须报告第一份稳定基线。没有可观察事件的后台刷新无法延长窗口。探测开始 65 秒后仍未结束时，向 Host 告警一次。停服待确认时禁止换包。
+- 探测仍在保护期内时要求停机，会因刷新返回 pending，守护进程留给下次启动接管；之后同一个运行时再停只会报 unconfirmed，因为回收只接管锁已不在的守护进程。必须马上停的调用方先等检查报 idle 再停。退出和重启要处理这一点（C 包）。
+
+<a id="dev-note"></a>
+### 开发备注
+
+在 macOS 上运行 `pnpm exec vitest run packages/oa/paseo-runtime/tests`。

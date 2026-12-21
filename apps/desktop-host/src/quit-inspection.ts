@@ -3,11 +3,16 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-schedule'
-import { hasDesktopActiveTasks } from './update-tasks.ts'
+import { inspectDesktopTasks, runTaskCheck } from './update-tasks.ts'
+
+const QUIT_CHECK_MS = 1_800
 
 /** What quitting the Host now would affect. */
 export interface DesktopQuitInspection {
-  /** Work the shared update-restart check also counts: running agents, queued messages, live jobs. */
+  /**
+   * Work the shared update-restart check also counts: running agents, queued messages, live jobs,
+   * and registered interruptible work that is active or cannot confirm it is idle.
+   */
   readonly activeTasks: boolean
   /** A loaded session holds a scheduled reminder whose timer is armed in this process. */
   readonly scheduledTasks: boolean
@@ -15,26 +20,28 @@ export interface DesktopQuitInspection {
 
 /**
  * Register the quit inspector on the owning Host context.
- * @param ctx - Booted Desktop profile context; disposal makes the inspector reject.
+ * @param ctx - Booted Desktop profile context; disposal makes the inspector reject and abandons running inspections.
  * @returns Inspector reporting active tasks together with armed reminders of the loaded sessions
  *   (the `schedule` family of `workspace/session-activity`); reminders in sessions that were never
  *   loaded during this run cannot fire and are not counted.
  */
 export function installDesktopQuitInspection(ctx: Context): () => Promise<DesktopQuitInspection> {
-  let stopped = false
-  ctx.effect(() => () => { stopped = true })
+  const lifetime = new AbortController()
+  ctx.effect(() => () => { lifetime.abort(new Error('desktop quit: Host is stopping')) })
   return async () => {
-    if (stopped) throw new Error('desktop quit: Host is stopping')
-    const agents = ctx.get('agents')
-    const jobs = ctx.get('jobs')
-    if (agents === undefined || jobs === undefined) throw new Error('desktop quit: task services are unavailable')
-    const liveAgents = agents.list()
-    const activeTasks = hasDesktopActiveTasks(liveAgents, jobs)
-    let scheduledTasks = false
-    for (const agent of liveAgents) {
-      const activity = await ctx.waterfall('workspace/session-activity', { sessionId: agent.id }, () => Promise.resolve([]))
-      if (activity.some(entry => entry.kind === 'schedule')) { scheduledTasks = true; break }
+    try {
+      return await runTaskCheck(lifetime.signal, QUIT_CHECK_MS, async (signal) => {
+        const { roster, busy, activity } = await inspectDesktopTasks(ctx, signal)
+        const activeTasks = busy || activity !== 'idle'
+        for (const agent of roster) {
+          signal.throwIfAborted()
+          const reminders = await ctx.waterfall('workspace/session-activity', { sessionId: agent.id }, () => Promise.resolve([]))
+          if (reminders.some(entry => entry.kind === 'schedule')) return { activeTasks, scheduledTasks: true }
+        }
+        return { activeTasks, scheduledTasks: false }
+      })
+    } catch (error) {
+      throw new Error(`desktop quit: ${String(error)}`, { cause: error })
     }
-    return { activeTasks, scheduledTasks }
   }
 }

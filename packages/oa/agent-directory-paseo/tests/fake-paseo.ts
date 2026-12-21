@@ -1,0 +1,295 @@
+/** Structural doubles at the official client and runtime boundaries. They prove mapping and ordering, not a released daemon. */
+import { vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { HostId } from '@openatelier/agent-contracts/public'
+import type { Health } from '@openatelier/agent-contracts/host'
+import type { Lease, Runtime } from '@openatelier/paseo-runtime'
+import type { ClaudeAccount } from '../src/account.ts'
+import type { AgentSnapshot, AgentsPage, AgentsQuery, CreateRequest, PaseoClient, ProviderSnapshot, TimelineObservation, TimelinePage } from '../src/client.ts'
+import { Guard } from '../src/leases.ts'
+import { UpdateBuffer } from '../src/update-buffer.ts'
+
+type Listener = Parameters<PaseoClient['subscribe']>[0]
+type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation']>>['installation']
+
+/** Host every catalog query uses. */
+export const hostId = brandString<HostId>('host-1')
+
+/** @param patch Fields that differ from a ready Claude entry.
+ * @returns A Claude snapshot entry.
+ */
+export function claudeSnapshot(patch: Partial<ProviderSnapshot> = {}): ProviderSnapshot {
+  return {
+    provider: 'claude', status: 'ready', enabled: true, defaultModeId: 'plan',
+    models: [
+      { provider: 'claude', id: 'opus', label: 'Opus', isDefault: true },
+      { provider: 'claude', id: 'sonnet', label: 'Sonnet', description: 'Fast' },
+      { provider: 'claude', id: 'hidden', label: 'Hidden', isSelectable: false },
+    ],
+    modes: [
+      { id: 'plan', label: 'Plan Mode' },
+      { id: 'default', label: 'Always Ask', description: 'Ask first' },
+    ],
+    ...patch,
+  }
+}
+
+/** @param patch Fields that differ from an idle Claude agent.
+ * @returns A daemon agent.
+ */
+export function agentSnapshot(patch: Partial<AgentSnapshot> = {}): AgentSnapshot {
+  return {
+    id: 'agent-1', provider: 'claude', cwd: '/work/project', model: 'opus', createdAt: '2026-12-15T00:00:00.000Z',
+    updatedAt: '2026-12-15T00:00:01.000Z', lastUserMessageAt: null, status: 'idle',
+    capabilities: {
+      supportsStreaming: true, supportsSessionPersistence: true, supportsDynamicModes: true,
+      supportsMcpServers: true, supportsReasoningStream: true, supportsToolInvocations: true,
+    },
+    currentModeId: 'default', availableModes: [], pendingPermissions: [], persistence: null, title: null, labels: {},
+    ...patch,
+  }
+}
+
+/** @param auth What `claude auth status` printed, or undefined when the command is missing.
+ * @returns The daemon's diagnostic in its released shape: Claude's rows, then the two rows the daemon appends.
+ */
+export function diagnosticOf(auth: string | undefined): string {
+  // Command resolution rows may run over several unindented lines, as in the released daemon.
+  const rows = [
+    'Claude Code', '  Command source: default', '  which -a claude: Command failed: /usr/bin/which -a claude\nexit code: 1',
+    '  Resolved path: /private/bin/claude', '  Version: 2.1.326 (Claude Code)',
+  ]
+  if (auth !== undefined) rows.push(`  Auth: ${auth}`)
+  return [...rows, '  Models: 2', '  Status: Ready'].join('\n')
+}
+
+/** A row of the newest turn as a test states it; the fake numbers its source events. */
+export interface TurnRow { readonly item: TimelinePage['entries'][number]['item'] }
+
+/** @param rows The newest turn.
+ * @returns The daemon's one-turn page for it.
+ */
+export function turnPage(rows: readonly TurnRow[]): TimelinePage {
+  return {
+    epoch: 'epoch-1', agent: null, hasOlder: false,
+    entries: rows.map((row, index) => ({ ...row, seqStart: index, seqEnd: index })),
+    endCursor: rows.length === 0 ? null : { seq: rows.length - 1 },
+  }
+}
+
+type AgentObserver = Parameters<ReturnType<PaseoClient['observeAgents']>['subscribe']>[0]
+type TimelineObserver = Parameters<TimelineObservation['subscribe']>[0]
+
+/** A daemon whose answers each test can change, with a record of every call. */
+export function fakePaseo() {
+  const state = {
+    entries: [claudeSnapshot()] as ProviderSnapshot[],
+    installation: { inspection: { status: 'installed', version: '2.1.326' } } as Installation,
+    inspectionError: null as string | null,
+    diagnostic: diagnosticOf('{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}'),
+    acknowledged: true,
+    snapshotFailure: undefined as Error | undefined,
+    agents: [] as AgentSnapshot[],
+    pageLimit: 200,
+    workspace: { id: 'workspace-1' } as { id: string } | null,
+    openError: null as { error: string; errorCode?: 'directory_not_found' } | null,
+    // Creation and delivery receipts keyed like the daemon's: same key, same request.
+    creations: new Map<string, { request: string; agent: AgentSnapshot }>(),
+    deliveries: new Map<string, string>(),
+    deliveryFailure: undefined as Error | undefined,
+    // The newest whole turn per agent, as the daemon's timeline returns it.
+    turns: new Map<string, readonly TurnRow[]>(),
+    // A reader's window per agent: rows merged by the daemon and the last source event they cover.
+    pages: new Map<string, { epoch: string; entries: TimelinePage['entries']; endSeq: number; hasOlder: boolean }>(),
+  }
+  const observers = new Set<AgentObserver>()
+  const timelineObservers = new Set<TimelineObserver>()
+  const releasedTimeline = vi.fn(async () => {})
+  const releasedAgents = vi.fn(async () => {})
+  const page = (cursor: string | undefined): AgentsPage => {
+    const start = Number(cursor ?? 0)
+    const end = start + state.pageLimit
+    const hasMore = end < state.agents.length
+    return {
+      entries: state.agents.slice(start, end).map(agent => ({ agent })),
+      pageInfo: { nextCursor: hasMore ? String(end) : null, hasMore },
+    }
+  }
+  const listeners = new Set<Listener>()
+  const released = vi.fn(async () => {})
+  // The daemon stamps every read and push. Tests that reorder them pass their own stamps.
+  let tick = 0
+  const now = () => new Date(Date.UTC(2026, 11, 15) + ++tick).toISOString()
+  const calls = {
+    getProvidersSnapshot: vi.fn(async (_options: { cwd?: string }) => {
+      if (state.snapshotFailure) throw state.snapshotFailure
+      return { entries: state.entries, generatedAt: now() }
+    }),
+    refreshProvidersSnapshot: vi.fn(async (_options: { cwd?: string; providers: ['claude'] }) => ({ acknowledged: state.acknowledged })),
+    inspectProviderInstallation: vi.fn(async () => ({
+      provider: 'claude', installation: state.installation, error: state.inspectionError,
+    })),
+    getProviderDiagnostic: vi.fn(async () => ({ diagnostic: state.diagnostic })),
+    // Like the official client: the signal releases the interest, and releasing twice releases once.
+    observeEvents: vi.fn((_events: ['providers_snapshot_update'], options: { signal: AbortSignal }) => {
+      let releasing: Promise<void> | undefined
+      const release = () => (releasing ??= released())
+      options.signal.addEventListener('abort', () => { void release() }, { once: true })
+      return { ready: Promise.resolve(), release }
+    }),
+    subscribe: vi.fn((listener: Listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    }),
+  }
+  const sessionCalls = {
+    observeAgents: vi.fn((_query: AgentsQuery & { signal: AbortSignal }) => ({
+      ready: Promise.resolve(page(undefined)),
+      subscribe: (observer: AgentObserver) => {
+        observers.add(observer)
+        observer.snapshot()
+        return () => { observers.delete(observer) }
+      },
+      release: releasedAgents,
+    })),
+    fetchAgents: vi.fn(async (query: AgentsQuery) => page(query.page.cursor)),
+    fetchAgent: vi.fn(async (agentId: string) => {
+      const agent = state.agents.find(candidate => candidate.id === agentId)
+      return agent ? { agent } : null
+    }),
+    openProject: vi.fn(async (_cwd: string) => ({
+      workspace: state.workspace, error: state.openError?.error ?? null, errorCode: state.openError?.errorCode ?? null,
+    })),
+    // A one-row tail is the delivery check of the newest turn. A longer one is a reader's window.
+    fetchAgentTimeline: vi.fn(async (agentId: string, options: { direction: 'tail'; limit: number; wholeTurns: true }) => {
+      const page = state.pages.get(agentId)
+      const isTurnCheck = options.limit === 1 && page === undefined
+      return {
+        epoch: page?.epoch ?? 'epoch-1',
+        agent: state.agents.find(candidate => candidate.id === agentId) ?? null,
+        entries: isTurnCheck ? turnPage(state.turns.get(agentId) ?? []).entries : (page?.entries ?? []),
+        endCursor: page && page.endSeq >= 0 ? { seq: page.endSeq } : null,
+        hasOlder: page?.hasOlder ?? false,
+      }
+    }),
+    observeTimeline: vi.fn((_agentIds: [string], _options: { signal: AbortSignal }) => ({
+      ready: Promise.resolve(),
+      subscribe: (observer: TimelineObserver) => {
+        timelineObservers.add(observer)
+        observer.snapshot()
+        return () => { timelineObservers.delete(observer) }
+      },
+      release: releasedTimeline,
+    })),
+    respondToPermissionAndWait: vi.fn(async (agentId: string, requestId: string, _response: unknown, _timeout: number) => {
+      const agent = state.agents.find(candidate => candidate.id === agentId)
+      if (agent) agent.pendingPermissions = agent.pendingPermissions.filter(request => request.id !== requestId)
+      return {}
+    }),
+    cancelAgent: vi.fn(async (_agentId: string) => {}),
+    createAgent: vi.fn(async (request: CreateRequest) => {
+      const { idempotencyKey, ...rest } = request
+      const fingerprint = JSON.stringify(rest)
+      const prior = state.creations.get(idempotencyKey)
+      if (prior) {
+        if (prior.request !== fingerprint) throw new Error('agent_request_key_conflict')
+        return prior.agent
+      }
+      const agent = agentSnapshot({
+        id: `agent-${String(state.creations.size + 1)}`, cwd: request.cwd, model: request.model,
+        currentModeId: request.modeId, metadata: request.metadata,
+      })
+      state.creations.set(idempotencyKey, { request: fingerprint, agent })
+      state.agents.push(agent)
+      return agent
+    }),
+    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: { messageId: string }) => {
+      if (state.deliveryFailure) throw state.deliveryFailure
+      const key = `${agentId}:${options.messageId}`
+      const prior = state.deliveries.get(key)
+      if (prior !== undefined) {
+        if (prior !== text) throw new Error('agent_request_key_conflict')
+        return {}
+      }
+      state.deliveries.set(key, text)
+      // A delivered message starts a turn that begins with it.
+      const agent = state.agents.find(candidate => candidate.id === agentId)
+      if (agent) agent.status = 'running'
+      state.turns.set(agentId, [{ item: { type: 'user_message', text, messageId: options.messageId } }])
+      return {}
+    }),
+  }
+  const client: PaseoClient = { ...calls, ...sessionCalls }
+  /** @param entries ProviderSnapshot pushed for a directory, or the global one.
+   * @param generatedAt When the daemon produced it, defaulting to now.
+   */
+  const push = (entries: ProviderSnapshot[], cwd?: string, generatedAt = now()) => {
+    for (const listener of listeners) {
+      listener({ type: 'providers_snapshot_update', payload: { entries, generatedAt, ...(cwd === undefined ? {} : { cwd }) } })
+    }
+  }
+  /** @param payload Directory change delivered to every agent subscription. */
+  const publish = (payload: Extract<Parameters<AgentObserver['update']>[0], { type: 'agent_update' }>['payload']) => {
+    for (const observer of observers) observer.update({ type: 'agent_update', payload })
+  }
+  /** @param message Timeline change delivered to every timeline subscription. */
+  const stream = (message: Parameters<TimelineObserver['update']>[0]) => {
+    for (const observer of timelineObservers) observer.update(message)
+  }
+  /** @param error Failure of every timeline subscription. */
+  const failTimeline = (error: unknown) => {
+    for (const observer of timelineObservers) observer.error(error)
+  }
+  return {
+    client, calls: { ...calls, ...sessionCalls }, state, push, listeners, released, observers, releasedAgents, publish, now,
+    timelineObservers, releasedTimeline, stream, failTimeline,
+  }
+}
+
+/** A runtime that hands out leases on demand and records every probe report. */
+export function fakeRuntime(client: PaseoClient) {
+  const probes: [string, number, 'start' | 'finish'][] = []
+  const leases: { lost: AbortController; released: number; generation: number }[] = []
+  const health = new UpdateBuffer<Health>()
+  const failures: unknown[] = []
+  // Leases share one connection, and its generation, until a test aborts its `lost`.
+  let connection = { generation: 0, lost: new AbortController() }
+  connection.lost.abort()
+  const acquire = vi.fn(async (signal: AbortSignal): Promise<Lease<PaseoClient>> => {
+    signal.throwIfAborted()
+    const failure = failures.shift()
+    if (failure) throw failure
+    if (connection.lost.signal.aborted) {
+      connection = { generation: connection.generation + 1, lost: new AbortController() }
+    }
+    const record = { lost: connection.lost, released: 0, generation: connection.generation }
+    leases.push(record)
+    return { generation: record.generation, client, lost: record.lost.signal, release: () => { record.released++ } }
+  })
+  const runtime: Runtime<PaseoClient> = {
+    installationId: 'installation-1',
+    acquire,
+    observe: (signal: AbortSignal) => health.drain(signal),
+    recordProbe: (key, leaseGeneration, phase) => { probes.push([key, leaseGeneration, phase]) },
+    inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
+  }
+  return { runtime, acquire, probes, leases, health, failures }
+}
+
+/** @param iterator Stream under test.
+ * @returns The next value, failing the test if the stream ended.
+ */
+export async function next<T>(iterator: AsyncIterator<T>): Promise<T> {
+  const result = await iterator.next()
+  if (result.done) throw new Error('stream ended')
+  return result.value
+}
+
+/** Forgets the account's read as an explicit refresh on a live connection does, without taking a lease from the run.
+ * @param account Account under test.
+ * @param generation Connection generation whose read is forgotten; the first lease a run hands out is on 1.
+ */
+export function forgetAccount(account: ClaudeAccount, generation = 1): void {
+  const { client } = fakePaseo()
+  account.forget(new Guard({ generation, client, lost: new AbortController().signal, release: () => {} }, new AbortController().signal))
+}

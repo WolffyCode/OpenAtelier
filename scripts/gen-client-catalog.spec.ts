@@ -280,6 +280,9 @@ describe('the real workspace surface', () => {
       expect(entries.find(entry => entry.key === key)?.declaredBy)
         .toContain("an entry in 'conversation.composer.bar' (client-ui-conversation)")
     }
+    for (const key of ['conversation.chat.assistant-actions', 'conversation.chat.user-actions']) {
+      expect(entries.find(entry => entry.key === key)?.ownerPropsReferences).toEqual(['MessageId'])
+    }
     const tool = entries.find(entry => entry.key === 'tool.call.toolview')!
     const owner = tool.ownerProps.join('\n')
     for (const field of ['callId', 'toolName', 'useDisclosure', 'cwd', 'home', 'openFile', 'loadImage', 'inspect']) {

@@ -143,6 +143,28 @@
 | 0309-D9 | `packages/client/ui-settings-general/tests/components.client.spec.tsx` | 验证设置的产品版本与内核版本可以不同 |
 | 0309-D9 | `packages/client/ui-sidebar/src/client/SidebarRoot.tsx` | 本地构建徽标使用产品版本并保留提交后缀 |
 | 0309-D9 | `packages/client/ui-sidebar/tests/sidebar-root.client.spec.tsx` | 验证徽标的版本选择和提交后缀 |
+| 0311-D1 | `packages/workspace/workspace/src/types.ts` | 声明活动登记和停止结果，撤销句柄可接收本代销毁确认 |
+| 0311-D1 | `packages/workspace/workspace/src/interruptible-activity.ts` | 按登记代次冻结和逆序停止，拒绝逾期确认，撤销后解冻失败须由所有者确认销毁 |
+| 0311-D1 | `packages/workspace/workspace/src/index.ts` | 工作区注册表提供活动登记表并导出类型 |
+| 0311-D1 | `packages/workspace/workspace/tests/interruptible-activity.spec.ts` | 验证登记变化、逆序停止、截止、解冻重试和销毁确认的代次隔离 |
+| 0311-D1 | `packages/workspace/workspace/README.md` | 说明活动登记、复查、解冻重试、销毁确认和关停截止 |
+| 0311-D1 | `packages/workspace/workspace/README.zh.md` | 说明活动登记、复查、解冻重试、销毁确认和关停截止 |
+| 0311-D1 | `packages/workspace/workspace/README.i18n.yaml` | 同步登记和销毁责任移交的双语记录 |
+| 0311-D1 | `apps/desktop-host/src/update-tasks.ts` | 按时限冻结复查，拒绝忙、未知或失效的锁，解锁失败后仅在全部恢复或确认销毁时恢复准入 |
+| 0311-D1 | `apps/desktop-host/src/quit-inspection.ts` | 限时检查可打断活动，同一份会话清单核对提醒 |
+| 0311-D1 | `apps/desktop-host/src/authentication.ts` | 显式关停按锁状态决定更新或退出，只有认证终止或断连才触发销毁 |
+| 0311-D1 | `apps/desktop-host/src/index.ts` | 经认证通道统一分派关停原因，校验更新动作并拒绝未停净更新的确认 |
+| 0311-D1 | `apps/desktop-host/tests/quit-inspection.spec.ts` | 验证退出检查计入忙和未知的活动，限制无应答请求的生命周期 |
+| 0311-D1 | `apps/desktop/tests/host-update-tasks.spec.ts` | 验证认证与关停顺序、锁代次、解冻重试和撤销来源销毁后重新加锁 |
+| 0311-D1 | `apps/desktop/tests/fixtures/host-update-qualification.mjs` | 适配更新准入的新接口 |
+| 0311-D4 | `packages/typert/generator/src/cordis-catalog.ts` | 目录按每个服务和事件的声明来源选取类型，区分跨编译面引用、命名空间与泛型形参，歧义标记未解析，逐项登记同名引用的来源或排除决定，输出遵守箭头函数的参数括号规则 |
+| 0311-D4 | `packages/typert/generator/tests/cordis-catalog-runtime-types.spec.ts` | 覆盖同名来源、文本误收、跨编译面、歧义、声明与方法的泛型形参和命名空间成员 |
+| 0311-D4 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 实查 sessions 与 uiWorkspace 的队列消息类型来自 DSH LLM |
+| 0311-D4 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 客户端目录生成物，@deepseek-ai/dsh-llm / MessageId → sessions、uiWorkspace。@deepseek-ai/dsh-llm / TextBlock → sessions、uiWorkspace，补全 ConnectionHandle、ConnectionInteractions、Session 的来源 |
+| 0311-D4 | `scripts/slot-walk.ts` | 沿插槽所有者的导入和转导出找同名字段类型，区分值声明和类型声明，导入别名按声明原名登记 |
+| 0311-D4 | `scripts/gen-client-catalog.ts` | 在插槽引用列表中保留来源可确定的同名类型 |
+| 0311-D4 | `scripts/slot-walk.spec.ts` | 验证两包同名、转导出、同名函数、形参遮蔽、别名、索引外声明和可见来源冲突 |
+| 0311-D4 | `scripts/gen-client-catalog.spec.ts` | 核对聊天助手与用户操作插槽均引用 MessageId |
 | 0310-D1 | `packages/account/deepseek-chat-import/package.json` | 依赖 ui-session（会话界面登记） |
 | 0310-D1 | `packages/account/deepseek-chat-import/src/client/ImportSessions.tsx` | 默认工作区改读命令对象 |
 | 0310-D1 | `packages/account/deepseek-chat-import/src/client/mount.ts` | 注入 uiSession，给导入对话框命令对象 |
@@ -1056,6 +1078,25 @@
 | 0309-C1 | `apps/desktop/tests/packaged-runtime-verification.spec.ts` | 对照验证产品号、测试构建号和内核运行时版本 |
 | 0309-C1 | `apps/desktop/tests/smoke-runtime.spec.ts` | 验证冒烟对 Host 产品版本的检查 |
 | 0309-C1 | `apps/desktop/tests/welcome-startup.spec.ts` | 欢迎窗口测试注入应用版本 |
+| 0311-D3 | `pnpm-workspace.yaml` | 放行同版 Paseo 六包，仅排除 0.3.326 的 Claude SDK 平台依赖，按父包版本限定 DSH 可选 peer，防止模型、测试和文档站跟随 Paseo 改版 |
+| 0311-D3 | `tsconfig.base.json` | 登记协议的公共、Host 子路径、四个 Host 包源码入口与目录远程游标请求类型 |
+| 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
+| 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
+| 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
+| 0311-D3 | `scripts/gen-cordis-catalog.ts` | 为目录的七个私有服务登记文档归属，公开服务目录保持原边界 |
+| 0311-D3 | `scripts/gen-cordis-catalog-partition.spec.ts` | 逐项检查七个私有服务的说明和漏登报错 |
+| 0311-D3 | `apps/desktop/scripts/runtime-overrides.ts` | 从源码工作区取出按父包精确版本删除的可选包（Paseo 带来的 Claude SDK 0.3.326 八个原生平台包），并核运行时锁里没有它们 |
+| 0311-D3 | `apps/desktop/tests/runtime-overrides.spec.ts` | 验证只取精确父版本的删除项、不带版本改写，锁里还解析被删的包时拒绝 |
+| 0311-D3 | `apps/desktop/src/project-manager.ts` | 运行时工作区配置带上构建传入的可选包删除项，Paseo 带来的 esbuild、msgpackr-extract 安装脚本不放行 |
+| 0311-D3 | `apps/desktop/scripts/prepare-dsh.ts` | 构建运行时时传入源码工作区的删除项，生成锁后核对 |
+| 0311-D2 | `apps/desktop/scripts/runtime-file-policy.ts` | 桌面运行时不带 Paseo 随包插件（其中有的会读本机凭据、连厂商服务），私有守护进程不靠它们也能启动；不拷应用归档不收的 .gitkeep 占位文件 |
+| 0311-D2 | `apps/desktop/tests/runtime-file-policy.spec.ts` | 验证只去掉 Paseo server 的随包插件目录，server 其余文件和别的包同名目录都保留；.gitkeep 不拷 |
+| 0311-D2 | `apps/desktop-host/package.json` | 桌面宿主依赖 0311 的四个 Host 插件及运行时要用的 agent-contracts、identity，随包但默认不启用 |
+| 0311-D2 | `apps/desktop/scripts/prepare-package-set.ts` | 私有包清单加上 0311 的六个包，逐个核在生产闭包里 |
+| 0311-D2 | `apps/desktop/tests/prepare-package-set.spec.ts` | 夹具直接用私有包清单，不再抄一份 |
+| 0311-D2 | `scripts/gen-third-party-notices.ts` | 把单个运行时包的许可判定（宽松许可、项目方授权、LibreOffice Kit 的 MPL-2.0）导出成 isAcceptedRuntimeLicense，供成品闭包逐包复用，原断言改用它 |
+| 0311-D2 | `scripts/gen-third-party-notices.spec.ts` | 验证单包判定与断言用同一套政策 |
+| 0311-D2 | `THIRD_PARTY_NOTICES.md` | 重生成：paseo-runtime 运行时依赖的 @getpaseo/client、protocol、server 三个 Apache-2.0 包补进第三方声明 |
 | 0310-D7 | `tsconfig.base.json` | agent-contracts 和画布七个包按导出子路径加编译路径 |
 | 0310-D7 | `tsconfig.host.json` | agent-contracts、hosts / canvas 的 Host 项目、会话 id 转换子项目进根 Host 项目；隔离样例不进 Host 汇总 |
 | 0310-D7 | `tsconfig.client.json` | 画布七个包的 Client 项目进根 Client 项目 |
@@ -1444,6 +1485,23 @@
 | 0307-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有品牌插件清单 |
 | 0307-D6 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 桌面组合检查和身份选项的 Host 服务目录 |
 | 0307-D6 | `pnpm-lock.yaml` | 桌面组合和启动身份检查 |
+| 0311-P1 | `pnpm-lock.yaml` | 五个私有包的依赖、ACP 类型和 Paseo 发布包 |
+| 0311-P1 | `docs/config-catalog.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
+| 0311-P1 | `docs/config-catalog.zh.md` | 目录、两家提供方和私有运行时的源入口，私有运行时的部署配置 |
+| 0311-D3 | `pnpm-lock.yaml` | 排除 Claude SDK 0.3.326 平台包，恢复模型适配和 OAR 的 MCP SDK 1.31.0、ws 8.21.3，测试的 yaml 2.9.0 及文档站不加载 qrcode 的解析 |
+| 0311-P1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 私有 Paseo 运行时列入可加载插件 |
+| 0311-D4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | Host 目录生成物，@deepseek-ai/dsh-workspace / activities → workspaceRegistry。@deepseek-ai/dsh-workspace / Activity → workspaceRegistry。@deepseek-ai/dsh-workspace / ActivityRegistry → workspaceRegistry。@deepseek-ai/dsh-workspace / ActivitySource → workspaceRegistry。@deepseek-ai/dsh-cordis-host-runner / ApprovalRequestId → event/cordis/request-run、event/cordis/request-run-resolved。@deepseek-ai/dsh-agent-loop / Config → agentLoop。@deepseek-ai/dsh-mcp-client / Config → mcpClientHost。@deepseek-ai/dsh-client-ui-im-connector / ImBotId → imConnectorController。@deepseek-ai/dsh-im-connector / ImBotId → imConnector。@deepseek-ai/dsh-workspace / InterruptibleActivityLogger → workspaceRegistry。@deepseek-ai/dsh-workspace / InterruptibleActivityRegistry → workspaceRegistry。@deepseek-ai/dsh-agent / ModelSelection → agentDefaultModel、subagents、event/agent/pre-step、event/subagent/end、event/subagent/start。@deepseek-ai/dsh-api-session-controller / PromptContentPart → sessionController。@deepseek-ai/dsh-attachment / PromptContentPart → attachments、subagents。@deepseek-ai/dsh-api-session-controller / SessionSearchRequest → sessionController。@deepseek-ai/dsh-session-query / SessionSearchRequest → sessionQuery。@deepseek-ai/dsh-session-title / SessionTitleProviderId → sessionQuery。@deepseek-ai/dsh-workspace / ShutdownReason → workspaceRegistry。@deepseek-ai/dsh-mcp-client / StdioConfig → mcpClientHost。@deepseek-ai/dsh-workspace / StopResult → workspaceRegistry。@deepseek-ai/dsh-tools / ToolCallResult → tools、event/tools/execute、event/tools/post-execute、event/tools/pre-execute、event/tools/ptc-dispatch-log、event/tools/result。@deepseek-ai/dsh-experimental-claude-code-mods / ToolCallResult → claudeCodeMods。@deepseek-ai/dsh-workspace / WorkspaceId → sessionController、workspaceController |
+| 0311-P2 | `pnpm-lock.yaml` | 仅更新 agent-directory 的导入项，登记写锁、校验、Typert 及无头客户端夹具所需依赖 |
+| 0311-P2 | `docs/config-catalog.md` | 目录插件的注入项、首帧时限和写锁交接等待时限 |
+| 0311-P2 | `docs/config-catalog.zh.md` | 目录插件的注入项、首帧时限和写锁交接等待时限 |
+| 0311-P2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 将目录列入可加载插件 |
+| 0311-P3 | `docs/config-catalog.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P3 | `docs/config-catalog.zh.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P3 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 内置 DeepSeek 提供方列入可加载插件，登记 Host 服务依赖 |
+| 0311-P4 | `docs/config-catalog.md` | Paseo 的 Claude 提供方列入可加载插件，登记会话窗口、积压和答复确认时限 |
+| 0311-P4 | `docs/config-catalog.zh.md` | Paseo 的 Claude 提供方列入可加载插件，登记会话窗口、积压和答复确认时限 |
+| 0311-P4 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | Paseo 的 Claude 提供方列入可加载插件 |
+| 0311-D1 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 活动登记的销毁确认参数和恢复状态 |
 | 0310-P1 | `pnpm-lock.yaml` | agent 协议标识和画布七个私有包 |
 | 0310-D1 | `pnpm-lock.yaml` | 三个包依赖 ui-session |
 | 0310-D1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 右栏三处对话插槽加 onScreen |
@@ -1666,6 +1724,8 @@
 | 0321-D1102 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：登记浏览器页签组件包 |
 | 0321-D1102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：浏览器页签组件包的正文 BrowserTab |
 | 0321-D1102 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记浏览器页签组件包 |
+| 0311-P5 | `pnpm-lock.yaml` | 0310 画布补声明 typescript，vite-tsconfig-paths 的对等依赖回到 6.0.3 |
+| 0311-D2 | `pnpm-lock.yaml` | 桌面宿主链接 0311 的六个工作区包 |
 
 ## 迁走
 

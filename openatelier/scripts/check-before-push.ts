@@ -1,6 +1,7 @@
 /** Inspect the imported snapshot and every newly published product commit. */
 import assert from 'node:assert/strict'
 import { checkLedger, git, historyJoin } from './check-dsh-ledger.ts'
+import { checkResolutions, resolutionBaseline } from './check-dsh-resolutions.ts'
 
 const upstream = '5cbf6b8d614020bb10f4c1343b0f26c61a40767f'
 const snapshot = '7c1883ac0f4910512b76c20df72e9cf0e755e107'
@@ -53,4 +54,6 @@ for (const commit of commits) {
   }
 }
 checkLedger()
-console.log(`Checked snapshot, history, ${commits.length} product commits and ledger`)
+const { problems } = checkResolutions(resolutionBaseline.alpha, resolutionBaseline.reviewed)
+if (problems.length > 0) throw new Error(`Lock resolutions drifted:\n${problems.join('\n')}`)
+console.log(`Checked snapshot, history, ${commits.length} product commits, ledger and lock resolutions`)

@@ -412,6 +412,9 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
+| `@openatelier/agent-directory` | yes | OpenAtelier agent catalog, Session index and conversation routing |
+| `@openatelier/agent-directory-builtin` | no | OpenAtelier built-in DeepSeek Session provider |
+| `@openatelier/agent-directory-paseo` | yes | OpenAtelier Session provider for Paseo agents |
 | `@openatelier/canvas` | no | OpenAtelier infinite canvas, cards and the component contract |
 | `@openatelier/chat-content-embedded` | no | Embedded DSH conversation content for the OpenAtelier conversation component |
 | `@openatelier/component-browser` | no | Web browser tabs for OpenAtelier canvas tabs, with the ctx.browser service |
@@ -421,6 +424,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/dsh-open-bridge` | no | OpenAtelier handler of DSH right-sidebar open requests |
 | `@openatelier/hosts` | no | OpenAtelier host list and host identity |
 | `@openatelier/notices` | no | OpenAtelier notices: one way to tell the user something, and the center, rolling line and edge dots drawn from it |
+| `@openatelier/paseo-runtime` | yes | Private Paseo process and client lifecycle for OpenAtelier |
 | `@openatelier/search` | no | OpenAtelier search panel: one tab per provider over the canvas shown |
 | `@openatelier/settings` | no | OpenAtelier settings panel over the canvas |
 | `@openatelier/shell` | no | OpenAtelier window shell around the canvas |

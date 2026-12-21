@@ -1,0 +1,67 @@
+---
+description: "OpenAtelier agent 目录。"
+kind: "package-reference"
+---
+
+# @openatelier/agent-directory
+
+[English](README.md) | 中文
+
+## 概述
+
+Host 列出可用的 agent，分配会话引用，把会话操作交给拥有该会话的提供方。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用本包
+
+部署时通过 `ctx.oaHostSource` 提供本地主机身份，同时注入工作区注册表和 Typert。用 `OA_DATA_ROOT` 指定桌面应用的私有数据根目录。
+
+Host 通过 `ctx.oaAgentDirectory` 汇集服务。提供方在 `ctx.oaProviderRegistry` 登记，调用 `ctx.effect(() => ctx.oaProviderRegistry.register(provider))`。内嵌视图通过 `ctx.oaEmbeddedClaim` 确认正文归属。
+
+客户端挂载 `@openatelier/agent-directory/remote`，通过 `ctx.oaAgentCatalog` 查找 agent，通过 `ctx.oaSessionIndex` 读取会话摘要和操作会话，通过 `ctx.oaConversation` 新建会话和使用公共正文。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+目录在创建或发送前先将操作预留记录写入磁盘。重试时必须使用同一个操作号和相同输入。索引在 `oa/contract` 下保存会话摘要、绑定、输入摘要和回执。发送回执丢失时，投递状态保持未知，直到在对话中核对到同一消息。关闭订阅不会重发提示词。
+
+同一会话串行发送到回执落盘。投递结果未知时，即使提供方重新登记或 Host 重启，其他操作也会收到 `oa/busy`。调用方用相同操作号和输入明确重试时，目录把原消息标识交给提供方查回执。目录不自动重发。Paseo 首次发送返回 `busy` 表示预检拒绝，目录撤回预留，允许原操作重试或执行新操作。重交时遇到 `busy` 仍返回未知，其他预检拒绝将原错误码返回调用方，均保留原未决记录。匹配的用户消息或回执可以确认投递，即使此前记过失败。
+
+各提供方独立等待首帧。慢来源的 agent 显示加载中，缓存会话暂时不可达，恢复后更新。创建会等待发现与登录检查结束。会话流中缺少认领标识的记录不能建立绑定。提供方注销时，正在读取的正文流以 `oa/offline` 结束。
+
+重试尚未确认的创建时，Host 向原安装实例重新请求会话基线。之后收到匹配预留号的会话时，实际绑定取代先前的创建失败。取消操作表示结果尚未确认。处理拒绝原因后，先用同一操作号和相同输入重试。若目录原样重放确定失败，再换新操作号。正文和标题保留原文的空白，拒绝纯空白与空字符。
+
+未知提供方错误和索引写盘失败的原因保留在 Host，诊断只记录提供方、操作和错误类别。注销时的预期中止不记日志。
+
+提供方实现 `configure` 时，Host 先将实际绑定以 `bound` 阶段落盘，再设置模型和模式。提前到达的基线只能确认身份。Host 核实返回的身份和请求的选择后才发布就绪会话。设置失败保留绑定，错误带有 `stage: 'configure'` 和 `retryable: true`。重启后也可以用同一操作号继续设置，不重复创建。只有确定未创建会话的拒绝结果才写入创建失败缓存。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无，目录分派用户请求，不组装模型输入。
+
+#### KV Cache 影响
+
+提示词和缓存键保持不变。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
+
+- 内嵌正文由对应的提供方持有。对这些会话调用公共正文操作时返回 `oa/unsupported`。
+- Host 用 `writerWaitMs` 限制等待旧写者释放锁的时间，默认 8 秒。索引损坏时目录无法启动，原件保留，待补只读恢复流程。
+- 操作记录尚未设置清理期限。索引只存提示词的 SHA-256 摘要，能读到私有文件的人仍可以通过比对摘要猜测短提示词。
+
+<a id="dev-note"></a>
+### 开发备注
+
+用 `ctx.oaEmbeddedClaim.resolve` 确认正文归属。Host 按完整会话引用查询，不按标题或标识前缀推断归属。
+
+运行网关客户端测试前，用 `pnpm run typecheck` 生成 Host 描述符。

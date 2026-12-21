@@ -1,0 +1,45 @@
+---
+description: "Isolate the local Paseo supervisor."
+kind: "package-reference"
+---
+
+# @openatelier/paseo-runtime
+
+English | [中文](README.zh.md)
+
+## Summary
+
+The desktop Host shares one managed supervisor and leases the connected client to providers.
+
+## Table of Contents
+
+- [Use this package](#use-this-package)
+- [Understand the implementation](#understand-the-implementation)
+- [Model Experience](#model-experience)
+- [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
+- [Dev Note](#dev-note)
+
+## Use this package
+
+Supply the canonical desktop root, channel, stable installation ID and deployment root. Optional `claude` settings are written into the private daemon's Claude Code provider as given, such as the environment of an Anthropic-compatible endpoint and the models it offers. The provider stays enabled, and a reopen with other settings is refused as a changed policy. Register the runtime before its provider. On disposal the plugin freezes and stops the runtime, then ends its activity registration with the stop result, so a confirmed stop tells the registry the runtime is destroyed. Release each lease when its subscriber leaves and discard it when its loss signal fires.
+
+## Understand the implementation
+
+The runtime checks storage ownership, marker permissions and the server entry files before use. It forwards the command path, locale, temporary directory, home and proxy settings. Host credentials and preload options stay in the Host. The channel stores the policy under `paseo/` and the ownership journal in `oa/contract/paseo-instance.json`. The journal records the last supervisor identity and shutdown phase across restarts.
+
+## Model Experience
+
+None, as the runtime manages local processes without submitting prompts.
+
+#### KV Cache effect
+
+The checks do not change prompts or cache keys.
+
+## Known Limitations and Deferred Work
+
+- The first acquisition starts or reattaches to the private daemon. The runtime protects known discovery operations for 65 seconds after completion. A provider must report its first stable baseline after reattachment. Background refreshes without observable events cannot extend the window. A discovery that has not finished 65 seconds after it started is reported once as a Host warning. A pending shutdown blocks replacement.
+- A stop asked while a discovery is still protected returns pending for the refresh and leaves the daemon to the next launch. Any later stop by the same runtime then reports unconfirmed, because recovery only reclaims a daemon whose lock is gone. A caller that must stop now waits until inspection reports idle first. Quit and restart are to handle this (C package).
+
+### Dev Note
+
+Run `pnpm exec vitest run packages/oa/paseo-runtime/tests` on macOS.

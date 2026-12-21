@@ -47,6 +47,25 @@ function baseline(): { input: WalkPartitionInput; maps: WalkPartitionMaps } {
 
 describe('walkPartitionProblems', () => {
   it.each([
+    ['oaHostSource', 'index'], ['oaAgentDirectory', 'index'], ['oaProviderRegistry', 'index'],
+    ['oaEmbeddedClaim', 'index'], ['oaAgentCatalog', 'remote'], ['oaSessionIndex', 'remote'],
+    ['oaConversation', 'remote'],
+  ])('requires a documented owner for the private service ctx.%s', (key, file) => {
+    const { input, maps } = baseline()
+    const source = `packages/oa/agent-directory/src/${file}.ts`
+    const readme = 'packages/oa/agent-directory/README.md'
+    const reason = SERVICE_WALK_EXEMPTIONS[key]!
+    expect(reason).toContain(readme)
+    expect(readFileSync(join(import.meta.dirname, '..', readme), 'utf8')).toContain('`ctx.' + key + '`')
+    const declaredKeys = new Map(input.declaredKeys).set(key, source)
+    const serviceWalkExemptions = { ...maps.serviceWalkExemptions, [key]: reason }
+    expect(walkPartitionProblems({ ...input, declaredKeys }, { ...maps, serviceWalkExemptions })).toEqual([])
+    expect(walkPartitionProblems({ ...input, declaredKeys }, maps)).toEqual([
+      expect.stringContaining(`ctx.${key} (${source}) is declared in a Context merge but invisible`),
+    ])
+  })
+
+  it.each([
     ['canvas', 'canvas'], ['chatComponent', 'component-chat'], ['hosts', 'hosts'],
   ] as const)('requires the browser service ctx.%s to name its documentation owner', (key, pkg) => {
     const { input, maps } = baseline()

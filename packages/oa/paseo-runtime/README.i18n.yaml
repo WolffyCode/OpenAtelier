@@ -1,0 +1,34 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/oa/paseo-runtime/README.md
+/:
+  en: 514824275935d817
+  zh: 44c9ddc41aeee297
+/openatelier-paseo-runtime:
+  en: d3abf81d45db908a
+  zh: 93426aafb51f4eb7
+/openatelier-paseo-runtime/summary:
+  en: 58a5f2e02d380360
+  zh: 0584356b6d50fde0
+/openatelier-paseo-runtime/table-of-contents:
+  en: cbfb676bb9a7a2de
+  zh: a72979f9d00d7009
+/openatelier-paseo-runtime/use-this-package:
+  en: f8eed2026ebac976
+  zh: 0b9ff890ba559c22
+/openatelier-paseo-runtime/understand-the-implementation:
+  en: e2569d7501aaaf8d
+  zh: 0fb3adcab868cb50
+/openatelier-paseo-runtime/model-experience:
+  en: 96a5628e7b95980e
+  zh: 806190a95294dc33
+/openatelier-paseo-runtime/model-experience/kv-cache-effect:
+  en: a26d4dad3b1dddc6
+  zh: 6ccbddf8a5a43646
+/openatelier-paseo-runtime/known-limitations-and-deferred-work:
+  en: d57f83448e9b0b8c
+  zh: 84585b49fb6033a7
+/openatelier-paseo-runtime/known-limitations-and-deferred-work/dev-note:
+  en: ea609e0948dee91f
+  zh: c4056dc52823ab64
