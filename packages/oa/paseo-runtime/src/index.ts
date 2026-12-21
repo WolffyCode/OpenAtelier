@@ -76,7 +76,8 @@ export async function apply(ctx: Host, config: Config): Promise<void> {
       const signal = AbortSignal.timeout(stopBudgetMs + shutdownReserveMs)
       let result: StopResult | undefined
       try {
-        await runtime.freeze(signal)
+        // Only refuses new leases here: stopping gives up an opening that this would wait for.
+        void runtime.freeze(signal).catch(() => {})
         result = await runtime.stop('dispose', performance.now() + stopBudgetMs, signal)
       } finally {
         // Only a confirmed stop tells the registry this source is destroyed. Without it, a source whose thaw failed

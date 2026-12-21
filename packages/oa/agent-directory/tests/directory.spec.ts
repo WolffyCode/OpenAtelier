@@ -191,6 +191,7 @@ it('stops before dispatch on invalid paths, unavailable choices, bad targets and
   for (const input of [
     { ...fake.input, cwd: 'relative' }, { ...fake.input, cwd: '/a/../b' },
     { ...fake.input, modeId: 'plan' }, { ...fake.input, modelId: 'missing' },
+    { ...fake.input, personaId: 'nobody' }, { ...fake.input, fallbackModelIds: ['selected'] },
   ]) await expect(chat.create(input, live)).rejects.toMatchObject({ code: 'oa/invalid' })
   await expect(catalog.list({ hostId: brandString<HostId>('wrong') }, live)).rejects.toMatchObject({ code: 'oa/not-found' })
   await expect(chat.cancel({ hostId, id: brandString<OaSessionId>('missing') }, live)).rejects.toMatchObject({ code: 'oa/not-found' })

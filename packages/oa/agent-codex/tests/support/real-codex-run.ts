@@ -13,6 +13,7 @@ import type {
   AgentId, ConversationFrame, HostId, OperationId, Pending, Row, SessionRef, SessionState, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import { DirectoryHost } from '../../../agent-directory/src/directory.ts'
+import { EarlierTexts } from '../../../agent-directory/src/earlier-texts.ts'
 import { ExtensionStore } from '../../../agent-directory/src/extension-store.ts'
 import { Extensions } from '../../../agent-directory/src/extensions.ts'
 import { PluginCopies } from '../../../agent-directory/src/plugin-copies.ts'
@@ -89,7 +90,8 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
     timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
     providers: { codex: { env: { CODEX_HOME: paths.codex, [keyName]: key, NO_PROXY: local, no_proxy: local } } },
   })
-  const extensions = new Extensions(await ExtensionStore.open(paths.index), memorySecrets(), new PluginCopies(join(paths.index, 'plugins')))
+  const earlier = new EarlierTexts(join(paths.index, 'earlier'))
+  const extensions = new Extensions(await ExtensionStore.open(paths.index), memorySecrets(), new PluginCopies(join(paths.index, 'plugins')), earlier)
   const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, resources: extensions }
   const relay = {
     id: supplierId, label: 'Relay', baseUrl: `http://127.0.0.1:${port}/v1`, credential: 'RELAY_KEY',

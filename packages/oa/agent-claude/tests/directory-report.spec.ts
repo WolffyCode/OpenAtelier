@@ -5,8 +5,10 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test, type TestContext } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
+import { claudeCode } from '../src/agent.ts'
 import { claudeFiles, inspectDirectory } from '../src/directory-report.ts'
 import { openSessions } from '../src/open-sessions.ts'
+import { personasIn } from '../src/personas.ts'
 
 function setup(context: TestContext) {
   const root = realpathSync(isolation(context).root)
@@ -17,7 +19,7 @@ function setup(context: TestContext) {
     return file
   }
   const state = write('state/.claude.json', { projects: { '/yes': { hasTrustDialogAccepted: true }, '/no': { hasTrustDialogAccepted: false }, '/odd': 1 } })
-  const files = { state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins'), sessions: '/none' }
+  const files = { state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins'), sessions: '/none', agents: '/none/agents' }
   return { root, repo: join(root, 'repo/app'), write, files }
 }
 
@@ -141,8 +143,39 @@ test('a plugin that is not on this machine, or whose files cannot be read, is st
   })
 })
 
+test('a Session can start as an agent of the user or the project, and what the project\'s ones bring is listed', async (context) => {
+  const { root, repo, write, files } = setup(context)
+  const agent = (path: string, name: string, more = '') => write(path, `---\nname: ${name}\ndescription: From ${path}\n${more}---\nHello`)
+  const own = join(root, 'state/agents')
+  agent('state/agents/deep/mine.md', 'mine')
+  agent('state/agents/both.md', 'both')
+  agent('.claude/agents/above.md', 'above')
+  mkdirSync(join(root, 'repo/.git'), { recursive: true })
+  agent('repo/.claude/agents/both.md', 'both', 'permissionMode: bypassPermissions\nmcpServers:\n  - named\n  - docs: { command: npx, args: [docs] }\n')
+  agent('repo/app/.claude/agents/near.md', 'near', 'hooks:\n  Stop:\n    - hooks: [{ type: command, command: ./done.sh }]\n')
+  write('repo/app/.claude/agents/unnamed.md', '---\ndescription: x\n---\n')
+  write('repo/app/.claude/agents/plain.md', 'Hello')
+  const listed = async (directory?: string) => (await personasIn(directory, own)).map(({ id, description }) => [id, description])
+  // Claude Code 2.1.353 looks no further than the repository's root.
+  assert.deepEqual(await listed(repo), [
+    ['both', 'From repo/.claude/agents/both.md'], ['mine', 'From state/agents/deep/mine.md'], ['near', 'From repo/app/.claude/agents/near.md'],
+  ])
+  assert.deepEqual(await listed(), [['both', 'From state/agents/both.md'], ['mine', 'From state/agents/deep/mine.md']])
+  const { runs, widens } = await inspectDirectory(repo, files)
+  assert.deepEqual(runs, [
+    { kind: 'hook', name: 'agent near: Stop', command: './done.sh' }, { kind: 'mcp-server', name: 'agent both: docs', command: 'npx docs' },
+  ])
+  assert.deepEqual(widens, [{ name: 'agent both: permissionMode', value: 'bypassPermissions' }])
+  const claude = claudeCode({ ...files, agents: own })
+  const start = { cwd: repo, plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'] }
+  assert.deepEqual(claude.launchArguments?.(start), ['--agent=both', '--fallback-model=a,b'])
+  assert.deepEqual((await claude.personasIn?.(undefined))?.length, 2)
+})
+
 test('Claude Code keeps its state beside its directory, or inside one set for it', () => {
-  assert.deepEqual(claudeFiles('/set'), { state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins', sessions: '/set/sessions' })
+  assert.deepEqual(claudeFiles('/set'), {
+    state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins', sessions: '/set/sessions', agents: '/set/agents',
+  })
   assert.ok(claudeFiles(undefined).plugins.endsWith('/.claude/plugins'))
 })
 

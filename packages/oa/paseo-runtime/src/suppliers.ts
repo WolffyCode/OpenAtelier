@@ -1,5 +1,5 @@
 /** The plugin inside the private daemon that gives an agent another connection's environment (`plugin/`). */
-import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { supplierPlugin } from './supplier-names.ts'
@@ -40,7 +40,11 @@ export function installPlugin(home: string): void {
  */
 export function isPluginIntact(home: string): boolean {
   const directory = pluginDirectory(home)
+  if (!existsSync(directory)) {
+    return false
+  }
   const names = readdirSync(shipped)
+  const files = readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isFile()).map(({ name }) => name)
   const isSame = (name: string) => readFileSync(join(directory, name)).equals(readFileSync(join(shipped, name)))
-  return isDeepStrictEqual(readdirSync(directory).sort(), names.sort()) && names.every(isSame)
+  return readdirSync(directory).length === files.length && isDeepStrictEqual(files.sort(), names.sort()) && names.every(isSame)
 }

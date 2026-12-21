@@ -11,7 +11,7 @@ import type { TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { marked } from '../src/marks.ts'
 import { agentProvider } from '../src/provider.ts'
-import { noResources } from '../../agent-directory/tests/support/extensions.ts'
+import { memoryEarlier, noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, scripted, scriptedKey } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
@@ -27,12 +27,12 @@ const able: PaseoAgent = {
   launchArguments: ({ directories }) => directories.map(path => `--dir=${path}`),
 }
 
-function setup(agent = able) {
+function setup(agent = able, resources = noResources) {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
   paseo.state.agents = [agentSnapshot()]
   const report = vi.fn()
-  const provider = agentProvider(agent, runtime, { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: noResources }, report)
+  const provider = agentProvider(agent, runtime, { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources }, report)
   const create = (origin: NativeOrigin, id = 'oa-1') => provider.create({
     proposedId: brandString<OaSessionId>(id), resources: { carried: { pluginIds: [], mcpServerIds: [] }, origin },
     input: { operationId, hostId, agentId: scripted.id, cwd: '/work' },
@@ -52,20 +52,23 @@ test('goes back only between turns, starts a closed agent for it, and says in th
   await channel.rewind!(native, { to: message('m1'), scope: 'both' }, signal)
   assert.deepEqual([calls.rewindAgent.mock.calls, calls.refreshAgent.mock.calls], [[['agent-1', 'm1', 'both']], []])
   state.agents = [agentSnapshot({ status: 'closed', persistence: { provider: 'scripted', sessionId: 's' } })]
-  const refused = async (words: string, code: string) => {
+  const refused = async (words: string, code: string, scope: 'files' | 'conversation' | 'both' = 'files') => {
     calls.rewindAgent.mockRejectedValueOnce(new Error(words))
-    await assert.rejects(channel.rewind!(native, { to: message('m1'), scope: 'files' }, signal), failsWith(code, words))
+    await assert.rejects(channel.rewind!(native, { to: message('m1'), scope }, signal), failsWith(code, words))
   }
   await refused('The daemon went away', 'unknown-result')
   // Nothing was done, so nothing has to be checked.
   await refused('No file checkpoint found for message m1', 'invalid')
   await refused('The message to rewind to is no longer in the conversation', 'not-found')
   await refused('Another rewind of this conversation has not settled', 'busy')
-  assert.equal(calls.refreshAgent.mock.calls.length, 4)
+  // With the files as well, they may have gone back already.
+  await refused('Claude rewind target m1 is not in the tracked conversation', 'unknown-result', 'both')
+  await refused('Claude rewind target m1 is not in the tracked conversation', 'unsupported', 'conversation')
+  assert.equal(calls.refreshAgent.mock.calls.length, 6)
   state.agents = [agentSnapshot({ status: 'running' })]
   assert.ok(!(await actions()).includes('rewind-files'))
   await assert.rejects(channel.rewind!(native, { to: message('m1'), scope: 'files' }, signal), failsWith('busy'))
-  assert.equal(calls.rewindAgent.mock.calls.length, 5)
+  assert.equal(calls.rewindAgent.mock.calls.length, 7)
   assert.ok(!setup(scripted).channel.rewind)
 })
 
@@ -74,7 +77,8 @@ const user = (id: string): TimelineEntry['item'] => ({ type: 'user_message', tex
 const reply = (text: string): TimelineEntry['item'] => ({ type: 'assistant_message', text })
 
 test('a new Session gets the earlier conversation up to a message, once, before its own first message', async () => {
-  const { create, channel, calls, state, report } = setup()
+  const texts = new Map<string, string>()
+  const { create, channel, calls, state, report } = setup(able, { ...noResources, earlier: memoryEarlier(texts) })
   const earlier = { ...native, id: brandString<NativeId>('earlier') }
   state.agents = [agentSnapshot({ id: 'earlier' })]
   const newest = [entry(5, user('m3'), 't3'), entry(6, reply('three'), 't3')]
@@ -83,41 +87,72 @@ test('a new Session gets the earlier conversation up to a message, once, before 
     const isTail = direction === 'tail'
     return { epoch: 'e', agent: null, entries: isTail ? newest : older, endCursor: { seq: 6 }, hasOlder: isTail, staleCursor: false }
   })
-  const text = { type: 'text', mimeType: 'text/plain', contextKind: 'chat_history', title: 'Chat history', text: '[User] earlier' }
+  const attachment = { type: 'text', mimeType: 'text/plain', contextKind: 'chat_history', title: 'Chat history', text: '[User] earlier' }
   let current = ''
+  const target = () => state.agents.find(agent => agent.id === current)!
   const start = async (id: string, until?: string) => {
+    calls.buildAgentForkContext.mockClear()
     const created = await create({ kind: 'session', native: earlier, ...until === undefined ? {} : { until: message(until) } }, id)
     current = created.native.id
-    return state.agents.find(agent => agent.id === current)!
+    return calls.buildAgentForkContext.mock.calls
   }
   const send = async (id: string) => {
-    state.agents.find(agent => agent.id === current)!.status = 'idle'
-    calls.buildAgentForkContext.mockClear()
-    const target = { ...native, id: brandString<NativeId>(current) }
-    await channel.send(target, { operationId, prompt: [{ type: 'text', text: id }] }, message(id), signal)
-    return [calls.sendAgentMessage.mock.lastCall?.[2].attachments, calls.buildAgentForkContext.mock.calls]
+    target().status = 'idle'
+    const ref = { ...native, id: brandString<NativeId>(current) }
+    const receipt = await channel.send(ref, { operationId, prompt: [{ type: 'text', text: id }] }, message(id), signal)
+    return [calls.sendAgentMessage.mock.lastCall?.[2].attachments, receipt.withoutOrigin]
   }
-  for (const [until, seq] of [['m1', 2], ['m2', 4]] as const) {
-    const agent = await start(until, until)
-    // Every list of the daemon's agents has the metadata, so the conversation itself is not in it.
-    assert.deepEqual(agent.metadata?.['oa.origin'], { agentId: 'earlier', until })
-    assert.deepEqual(await send(`to ${until}`), [[text], [['earlier', { boundaryCursor: { epoch: 'e', seq } }]]])
-  }
+  assert.deepEqual(await start('one', 'm1'), [['earlier', { boundaryCursor: { epoch: 'e', seq: 2 } }]])
+  assert.deepEqual(await start('two', 'm2'), [['earlier', { boundaryCursor: { epoch: 'e', seq: 4 } }]])
+  assert.deepEqual(await start('three', 'm3'), [['earlier', {}]])
   await assert.rejects(start('none', 'gone'), failsWith('not-found'))
   const foreign = { ...native, instance: brandString<InstanceId>('elsewhere') }
   await assert.rejects(create({ kind: 'session', native: foreign }), failsWith('unsupported'))
-  // All of it means all of it at that time: what is said there later does not go along.
   await start('all')
-  newest.push(entry(7, user('m4'), 't4'), entry(8, reply('four'), 't4'))
-  calls.setAgentMetadata.mockRejectedValueOnce(new Error('not saved'))
-  const whole = [[text], [['earlier', { boundaryCursor: { epoch: 'e', seq: 6 } }]]]
-  assert.deepEqual(await send('first'), whole)
-  assert.equal(report.mock.calls.length, 1)
-  assert.deepEqual(await send('again'), whole)
-  assert.deepEqual(await send('second'), [undefined, []])
-  await start('lost', 'm3')
+  // Every list of the daemon's agents has the metadata, so the conversation itself is not in it.
+  assert.equal(target().metadata?.['oa.origin'], true)
+  // The earlier Session is taken back before that point, and then gone. What was settled at creation still goes along.
   newest.length = 0
-  await assert.rejects(send('too late'), failsWith('not-found', 'The earlier conversation was taken back'))
+  older.length = 0
+  state.agents = state.agents.filter(({ id }) => id !== 'earlier')
+  calls.buildAgentForkContext.mockRejectedValue(new Error('Unknown agent'))
+  calls.setAgentMetadata.mockRejectedValueOnce(new Error('not saved'))
+  assert.deepEqual(await send('first'), [[attachment], undefined])
+  assert.deepEqual([report.mock.calls.length, texts.has('all')], [1, true])
+  assert.deepEqual(await send('again'), [[attachment], undefined])
+  assert.deepEqual([await send('second'), texts.has('all')], [[undefined, undefined], false])
+})
+
+test('a first message goes out without an earlier conversation that is lost, says so once, and later ones go on', async () => {
+  const texts = new Map<string, string>()
+  const { create, channel, calls, state } = setup(able, { ...noResources, earlier: memoryEarlier(texts) })
+  state.agents = [agentSnapshot({ id: 'earlier' })]
+  const created = await create({ kind: 'session', native: { ...native, id: brandString<NativeId>('earlier') } })
+  texts.clear()
+  const send = async (id: string) => {
+    state.agents.at(-1)!.status = 'idle'
+    return channel.send(created.native, { operationId, prompt: [{ type: 'text', text: id }] }, message(id), signal)
+  }
+  assert.deepEqual(await send('first'), { operationId, messageId: 'first', status: 'accepted', withoutOrigin: true })
+  assert.deepEqual(await send('second'), { operationId, messageId: 'second', status: 'accepted' })
+  assert.ok(calls.sendAgentMessage.mock.calls.every(([, , options]) => options.attachments === undefined))
+})
+
+test('the history an agent leaves behind when it goes back is not listed as a Session made elsewhere', async () => {
+  const { channel, provider, state, calls } = setup()
+  const persisted = (sessionId: string) => ({ persistence: { provider: 'scripted', sessionId } })
+  state.agents = [agentSnapshot(persisted('old'))]
+  state.recent = ['old', 'new', 'other'].map(providerHandleId => (
+    { providerHandleId, cwd: '/work', title: providerHandleId, firstPromptPreview: null, lastActivityAt: '2026-12-22T00:00:00.000Z' }
+  ))
+  calls.rewindAgent.mockImplementation(async () => { Object.assign(state.agents[0]!, persisted('new')) })
+  await channel.rewind!(native, { to: message('m1'), scope: 'conversation' }, signal)
+  const listed = async () => (await provider.importable!({ hostId }, signal)).map(({ key }) => key)
+  assert.deepEqual(await listed(), ['other'])
+  // Files go back in place.
+  calls.setAgentMetadata.mockClear()
+  await channel.rewind!(native, { to: message('m1'), scope: 'files' }, signal)
+  assert.equal(calls.setAgentMetadata.mock.calls.length, 0)
 })
 
 test('Sessions made elsewhere are listed until they are here, and one taken over asks before each tool like a new one', async () => {

@@ -97,6 +97,8 @@ export interface AgentInputs {
   readonly mcp: { readonly stdio?: boolean; readonly http?: boolean; readonly sse?: boolean }
   /** Parts of an agent plugin the agent takes, with the reason for each one it does not. */
   readonly plugins: readonly PartSupport[]
+  /** Whether a new Session can be given models to go on with while its own is busy or unavailable. */
+  readonly fallbackModels?: true
 }
 
 /** Options and capabilities currently available for creation. */
@@ -119,6 +121,11 @@ export interface AgentEntry {
   readonly modes: readonly ModeEntry[]
   readonly defaults: { readonly supplierId?: SupplierId; readonly modeId?: string }
   readonly inputs: AgentInputs
+  /**
+   * Definitions of the user and the directory that a new Session can start as, with instructions and tools of their own.
+   * Absent when there are none. A refresh reads them again.
+   */
+  readonly personas?: readonly Choice[]
   /** Settings files the agent could not read, whose settings do not apply. */
   readonly settingsProblems?: readonly { readonly path: string; readonly message: string }[]
   readonly capabilities: readonly Capability[]
@@ -393,6 +400,10 @@ export interface CreateInput {
   readonly modelId?: string
   readonly strengthId?: string
   readonly modeId?: string
+  /** One of the agent's `personas`. The Session stays with it. */
+  readonly personaId?: string
+  /** Other models of the same connection, tried in this order while the chosen one is busy or unavailable. */
+  readonly fallbackModelIds?: readonly string[]
   /** The agent's own switches, from `AgentCatalog.options`. */
   readonly config?: readonly ConfigChange[]
   /**
@@ -458,6 +469,11 @@ export interface SendReceipt {
   readonly operationId: OperationId
   readonly messageId: MessageId
   readonly status: 'accepted' | 'unknown'
+  /**
+   * The conversation the Session was to go on from is not there any more, so this first message went without it. The user
+   * should be told.
+   */
+  readonly withoutOrigin?: true
 }
 
 /**
@@ -704,6 +720,10 @@ export interface SessionState {
   /** The agent's own servers are not among them. */
   readonly mcpServers?: readonly SessionMcpServer[]
   readonly directories?: readonly string[]
+  /** The definition it was started as, absent for the agent as it is. */
+  readonly personaId?: string
+  /** Absent as well while the Session is on another connection than the one it was created on. */
+  readonly fallbackModelIds?: readonly string[]
 }
 
 /** The current history window and all outstanding requests. */

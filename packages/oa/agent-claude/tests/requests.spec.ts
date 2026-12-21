@@ -10,7 +10,7 @@ import { claudeCode } from '../src/agent.ts'
 import { appCommands } from '../src/commands.ts'
 import { lastingIn, modesAfter, unshownIn } from '../src/requests.ts'
 
-const claude = claudeCode({ state: '/none/.claude.json', settings: '/none/settings.json', plugins: '/none/plugins', sessions: '/none' })
+const claude = claudeCode({ state: '/none/.claude.json', settings: '/none/settings.json', plugins: '/none/plugins', sessions: '/none', agents: '/none/agents' })
 const request = (patch: Partial<PermissionRequest> = {}): PermissionRequest => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
 const question = (questions: unknown) => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
 const modes = [{ id: 'default', label: 'Default' }, { id: 'acceptEdits', label: 'Accept edits' }]

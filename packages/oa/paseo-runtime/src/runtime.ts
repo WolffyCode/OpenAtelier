@@ -69,6 +69,8 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   private generation = 0
   private current: Session<C> | undefined
   private opening: Promise<Session<C>> | undefined
+  /** Ends the opening under way once the Host stops. */
+  private giveUp = new AbortController()
   private stopping: Promise<StopResult> | undefined
   private frozen = false
   private timer: NodeJS.Timeout | undefined
@@ -135,10 +137,11 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
 
   private async connect(): Promise<Session<C>> {
     this.publish({ state: 'starting' })
+    const given = this.giveUp = new AbortController()
     const { retries, timeoutMs, retryDelayMs } = this.config
     for (let attempt = 0; ; attempt++) {
       try {
-        const opened = await this.instance.open(AbortSignal.timeout(timeoutMs))
+        const opened = await this.instance.open(AbortSignal.any([given.signal, AbortSignal.timeout(timeoutMs)]))
         const session: Session<C> = {
           ...opened, generation: ++this.generation, lost: new AbortController(),
           probes: new ProbeWindow(opened.attached), stalls: new Map(), leases: 0,
@@ -153,7 +156,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
         return session
       } catch (error) {
         const conflict = error instanceof IdentityConflict
-        if (conflict || attempt >= retries || this.frozen) {
+        if (conflict || attempt >= retries || this.frozen || given.signal.aborted) {
           this.publish({ state: 'offline', reason: conflict ? 'identity' : 'connection' })
           throw error
         }
@@ -271,16 +274,23 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
   }
 
   private async shutdown(reason: ShutdownReason, deadlineMs: number, signal: AbortSignal): Promise<StopResult> {
-    const session = this.current
-    if (this.opening) {
-      return this.pending('unconfirmed')
-    }
     const deadline = Math.min(deadlineMs, performance.now() + stopBudgetMs)
     const { storage } = this.instance
+    const { opening } = this
+    if (opening) {
+      // A daemon that is starting is told to end at once, so it goes even if the Host does not live to see it.
+      this.giveUp.abort(/* plain-error: Everyone waiting for the daemon is refused alike. */ new Error('The Host is stopping'))
+      const wait = AbortSignal.any([signal, AbortSignal.timeout(Math.max(0, Math.floor(deadline - performance.now())))])
+      // How it ended shows in what is left: a session, a journal or neither.
+      await until(opening, wait).catch(() => {})
+    }
+    const session = this.current
     const owner = session?.owner ?? storage.owner()
     if (!owner) {
       return { kind: 'stopped' }
     }
+    // Never reached by a client, so it runs no discovery that has to be waited for.
+    const isUnused = opening !== undefined && owner.stage === 'acquired'
     if (session) {
       if (!storage.markPending(owner, reason)) {
         this.detach(session)
@@ -295,12 +305,23 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       }
     }
     const remaining = Math.floor(deadline - performance.now())
-    if (remaining <= 0 || signal.aborted) {
+    const isLate = remaining <= 0 || signal.aborted
+    const isLeft = opening !== undefined && !session && owner.stage !== 'stopped' && (isLate || !isUnused)
+    if (isLeft && !storage.markPending(owner, reason)) {
+      return this.pending('identity')
+    }
+    if (isLeft || (session && isLate)) {
+      this.config.stopLater(storage.home, storage.record, session || isUnused ? 0 : protectionMs)
+    }
+    if (isLate) {
       return this.pending('timeout')
+    }
+    if (isLeft) {
+      return this.pending('refresh')
     }
     const cutoff = AbortSignal.any([signal, AbortSignal.timeout(remaining)])
     try {
-      const operation = session
+      const operation = session || isUnused
         ? this.instance.stop(owner, deadline, cutoff)
         : this.instance.recover(owner, deadline, cutoff)
       const stopped = await until(operation, cutoff)

@@ -77,8 +77,21 @@ export interface Resources {
   readonly instructions: string
 }
 
+/**
+ * Keeps on this Host the conversation a new Session goes on from, as text, from creation until its first message takes it
+ * along. The earlier Session may be taken back or be gone by then.
+ */
+export interface EarlierConversations {
+  keep(id: OaSessionId, text: string): Promise<void>
+  read(id: OaSessionId): Promise<string | undefined>
+  drop(id: OaSessionId): Promise<void>
+}
+
 /** Resolves what a Session carries, before each start of its agent. An id that was removed is left out. */
-export interface ResourceSource { resolve(carried: Carried): Promise<Resources> }
+export interface ResourceSource {
+  resolve(carried: Carried): Promise<Resources>
+  readonly earlier: EarlierConversations
+}
 
 /** What the directory settled for a new Session. */
 export interface SessionResources {

@@ -122,7 +122,8 @@ test('the catalog lists the account first, says what is missing, and offers crea
   const key: { value: string | undefined } = { value: 'secret' }
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
   const shown = async (login: 'authenticated' | 'required', snapshot = providerSnapshot()) => {
-    const check = { installation: { availability: 'installed' as const }, login, keyless: await keylessSuppliers(agent), settingsProblems: [] }
+    const keyless = await keylessSuppliers(agent)
+    const check = { installation: { availability: 'installed' as const }, login, keyless, personas: [], settingsProblems: [] }
     const { suppliers, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
     return [suppliers.map(({ id, official, status, problem }) => [id, official, status, problem]), defaults.supplierId, capabilities.includes('create')]
   }

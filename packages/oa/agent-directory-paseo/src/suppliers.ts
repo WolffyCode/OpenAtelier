@@ -3,7 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
 import type { PaseoAgent, PaseoSupplier } from './agent.ts'
-import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
+import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
 
@@ -95,7 +95,7 @@ export function chosenModel(agent: PaseoAgent, snapshot: ProviderSnapshot, input
 /** @param snapshot Daemon agent.
  * @returns The connection its Session was created with.
  */
-export function supplierIdOf(snapshot: AgentSnapshot): SupplierId {
+export function supplierIdOf(snapshot: { readonly metadata?: Readonly<Record<string, unknown>> | undefined }): SupplierId {
   const id = snapshot.metadata?.[supplierMetadataKey]
   return typeof id === 'string' ? brandString<SupplierId>(id) : officialSupplier
 }
