@@ -491,7 +491,6 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
   const contentTab = faceTier === undefined ? shown : undefined
   // The card's state is its most urgent tab's, from the model (K9): a one-tab card's chip and every card's frame.
   const cardStatus = useCardStatus(stage, cardId)
-  const frameStatus = isMaximized ? undefined : cardStatus
 
   // A pinned card stays put on the screen whatever the camera does, so it follows the camera outside React, as the
   // world itself does (CanvasStage), drawn at the zoom it was pinned at and kept inside the canvas area.
@@ -967,10 +966,10 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     data-file-drop-target={fileDropLabel === undefined ? undefined : ''}
     data-oa-link-mark={linkMark?.kind}
     data-oa-face={tier === 'normal' ? undefined : tier}
-    {...frameStatusAttributes(frameStatus)}
+    {...frameStatusAttributes(cardStatus)}
     style={cardStyle}
   >
-    <StatusFlow cardId={cardId} status={frameStatus} />
+    {!isMaximized && <StatusFlow cardId={cardId} status={cardStatus} />}
     <LinkArrival cardId={cardId} context={context} />
     <LinkPickChip mark={linkMark} context={context} />
     {faceTier !== undefined && <SummaryFace card={card} tier={faceTier} isFocused={isFocused} context={context} gestures={farGestures} />}

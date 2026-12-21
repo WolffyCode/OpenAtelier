@@ -1535,9 +1535,9 @@
 .card[data-oa-status='running'],
 .card[data-oa-status='creating'] { --oa-st: var(--oa-status-running); }
 
-.card[data-oa-status-light='glow']::after,
-.card[data-oa-status-light='flow']::after,
-.card[data-oa-status-light='lit']::after {
+.card:where(:not([data-maximized]))[data-oa-status-light='glow']::after,
+.card:where(:not([data-maximized]))[data-oa-status-light='flow']::after,
+.card:where(:not([data-maximized]))[data-oa-status-light='lit']::after {
   box-shadow:
     inset 0 1px 0 color-mix(in srgb, var(--oa-st) 72%, var(--dsw-alias-label-on-color)),
     inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 34%, transparent),
@@ -1545,12 +1545,12 @@
 }
 
 /* :where() so the rule says only when it applies and weighs what .card[data-…] does: a link mark after it wins. */
-.card[data-oa-status-light='flow']:where(:not([data-focused])),
-.card[data-oa-status-light='lit']:where(:not([data-focused])) {
+.card[data-oa-status-light='flow']:where(:not([data-focused], [data-maximized])),
+.card[data-oa-status-light='lit']:where(:not([data-focused], [data-maximized])) {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-st) 42%, #000), var(--oa-card-shadow);
 }
 
-.card[data-oa-status-light='glow']:where(:not([data-focused])) {
+.card[data-oa-status-light='glow']:where(:not([data-focused], [data-maximized])) {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--oa-st) 62%, #000),
     0 0 0 4px color-mix(in srgb, var(--oa-st) 11%, transparent),
@@ -1558,9 +1558,9 @@
     var(--oa-card-shadow);
 }
 
-.card[data-oa-status-light='glow'] .head,
-.card[data-oa-status-light='flow'] .head,
-.card[data-oa-status-light='lit'] .head {
+.card:where(:not([data-maximized]))[data-oa-status-light='glow'] .head,
+.card:where(:not([data-maximized]))[data-oa-status-light='flow'] .head,
+.card:where(:not([data-maximized]))[data-oa-status-light='lit'] .head {
   background: radial-gradient(70% 160% at 14% 0%, color-mix(in srgb, var(--oa-st) 10%, transparent), transparent 70%), var(--v-head-strip);
 }
 
