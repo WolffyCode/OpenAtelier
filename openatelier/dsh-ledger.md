@@ -1625,6 +1625,11 @@
 | 0313-D420 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 外壳契约加入栏按钮分组、顺序和种类色，重新生成插槽出处 |
 | 0313-D1000 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新栏布局来源提供画布标识后的三个插槽行号 |
 | 0313-D1001 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 更新种类登记新卡命令后的画布插槽来源行号 |
+| 0321-D1102 | `pnpm-lock.yaml` | 浏览器页签组件包的依赖锁 |
+| 0321-D1102 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：登记浏览器页签组件包 |
+| 0321-D1102 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：登记浏览器页签组件包 |
+| 0321-D1102 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：浏览器页签组件包的正文 BrowserTab |
+| 0321-D1102 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：登记浏览器页签组件包 |
 
 ## 迁走
 
