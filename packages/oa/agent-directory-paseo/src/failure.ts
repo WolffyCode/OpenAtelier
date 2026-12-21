@@ -10,7 +10,7 @@ export interface FailureOptions extends ErrorOptions {
 }
 
 /** A provider failure with a stable public category. */
-export class ProviderFailure extends Error {
+export class ProviderFailure extends /* plain-error: The directory maps these codes to typed Remote errors. */ Error {
   readonly code: FailureCode
   readonly isOutdated: () => boolean
 

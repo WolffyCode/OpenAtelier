@@ -88,7 +88,9 @@ export function apply(ctx: Host, config: Config): void {
     answerTimeoutMs: config.answerTimeoutMs ?? defaultAnswerTimeoutMs,
   }, (error) => {
     // Like the runtime: a failed check has no caller to reject, and the catalog already shows it.
-    process.emitWarning(error instanceof Error ? error : new Error('Claude Code check failure', { cause: error }))
+    process.emitWarning(error instanceof Error ? error : /* plain-error: Wraps a thrown non-Error value. */ new Error(
+      'Claude Code check failure', { cause: error },
+    ))
   })
   ctx.effect(() => ctx.oaProviderRegistry.register(provider))
 }

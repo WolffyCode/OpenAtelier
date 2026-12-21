@@ -26,6 +26,6 @@ export function toDshSessionId(id: OaSessionId): SessionId {
   return brandString<SessionId>(id)
 }
 
-export class BuiltinFailure extends Error {
+export class BuiltinFailure extends /* plain-error: The directory maps these codes to typed Remote errors. */ Error {
   constructor(readonly code: FailureCode, cause?: unknown) { super(code, { cause }) }
 }
