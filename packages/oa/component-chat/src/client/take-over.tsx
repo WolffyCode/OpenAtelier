@@ -25,6 +25,8 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
   const [failure, setFailure] = useState<string>()
   const [question, setQuestion] = useState<Question>()
   const [isBusy, setBusy] = useState(false)
+  /** A conversation a terminal still has open is taken over at the second press, once that was said. */
+  const [warned, setWarned] = useState<ImportableSession>()
   const [text, setText] = useState('')
   // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
   const agents = useSyncExternalStore(recent.agents.subscribe, recent.agents.getSnapshot)
@@ -41,6 +43,8 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
   const query = text.trim()
   const shown = query === '' ? found ?? [] : index.search(query)
   const take = async (picked: ImportableSession) => {
+    setWarned(picked)
+    if (picked.isOpen === true && warned !== picked) return
     setBusy(true)
     setFailure(undefined)
     try {
@@ -83,6 +87,7 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
         title={row.cwd} onClick={() => { void take(row) }}>
         <span className={css.label}>{row.title === '' ? t('takeOver.untitled') : row.title}</span>
         <span className={css.meta}>{timeText(t, row.updatedAt, now)}</span>
+        {row.isOpen === true && <span className={css.open}>{t(warned === row ? 'takeOver.openStill' : 'takeOver.isOpen')}</span>}
         <span className={css.hint}>{agents.find(agent => agent.id === row.agentId)?.label ?? row.agentId} · {row.cwd}</span>
       </button>)}
     </div>}

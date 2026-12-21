@@ -118,6 +118,13 @@
 
 .found > .hint { grid-column: 1 / -1; }
 
+.open {
+  grid-column: 1 / -1;
+  color: var(--dsw-alias-state-warn-primary);
+  font-size: 12px;
+  white-space: normal;
+}
+
 .trust {
   display: flex;
   flex: 1;

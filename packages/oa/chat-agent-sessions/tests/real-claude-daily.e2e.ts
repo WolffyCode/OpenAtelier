@@ -3,7 +3,7 @@
  * messages that wait or join, an approval that lasts, a plan, a compaction, and what is added in the
  * settings. Runs with OA_REAL_CLAUDE_GLM=1.
  */
-import { cpSync, mkdirSync, mkdtempSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
@@ -230,4 +230,48 @@ it.skipIf(!entry)('shows a subagent and a background command, and how full the c
   await card.locator('[data-context-ring]').click()
   await card.locator('[data-context-panel]').getByText(/of the context used/u).waitFor()
   await shoot('15-context')
+})
+
+it.skipIf(!entry)('goes back with the files, goes on in a new conversation and works in a further directory', { timeout: 6 * TURN_MS }, async () => {
+  const { page, card: last, write, say, settled, shoot } = await startedChat()
+  await say('Use the Write tool to create the file hello.txt with the text one. Then reply with the single word: written')
+  await last.getByRole('button', { name: 'Allow once' }).click({ timeout: TURN_MS })
+  await last.getByText(/^written\.?$/iu).waitFor({ timeout: TURN_MS })
+  await settled()
+  await write('/rewind')
+  const dialog = page.getByRole('dialog', { name: 'Go back' })
+  await dialog.getByRole('radio', { name: /^The conversation and the files/u }).check()
+  await shoot('16-rewind')
+  await dialog.getByRole('button', { name: 'Go back' }).last().click()
+  await dialog.waitFor({ state: 'hidden', timeout: HOST_MS })
+  await last.getByText(/^written\.?$/iu).waitFor({ state: 'hidden', timeout: HOST_MS })
+  await expect.poll(() => last.locator(editor).innerText(), { timeout: HOST_MS }).toContain('Use the Write tool')
+  await shoot('17-went-back')
+  await last.locator(editor).click()
+  await page.keyboard.press('Meta+A')
+  await page.keyboard.press('Backspace')
+  await say('Use the Bash tool to run exactly: ls hello.txt — then reply with the single word gone if it does not exist, or there if it does.')
+  await last.getByText(/^gone\.?$/iu).waitFor({ timeout: TURN_MS })
+  await settled()
+
+  const further = realpathSync(mkdtempSync(join(tmpdir(), 'further-')))
+  writeFileSync(join(further, 'word.txt'), 'pelican')
+  await write(`/add-dir ${further}`)
+  await last.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: HOST_MS })
+  await last.getByText(`${further} was added`).waitFor({ timeout: TURN_MS })
+  await say(`Read ${further}/word.txt with the Read tool and reply with exactly the word in it.`)
+  await last.getByText(/^pelican\.?$/iu).waitFor({ timeout: TURN_MS })
+  await settled()
+  await shoot('18-directory')
+
+  await last.getByRole('button', { name: 'Go on from here in a new conversation' }).last().click()
+  const next = page.locator(cards).filter({ hasText: 'Goes on from' })
+  await next.getByText('sends the conversation up to that point to Claude · GLM as text').waitFor({ timeout: HOST_MS })
+  await shoot('19-goes-on')
+  await next.locator(editor).click()
+  await page.keyboard.insertText('Without any tool: which word was in the file you read? Reply with that word only.')
+  await page.keyboard.press('Enter')
+  await next.getByText(/^pelican\.?$/iu).waitFor({ timeout: TURN_MS })
+  await next.getByRole('button', { name: /^Goes on from/u }).waitFor()
+  await shoot('20-went-on')
 })

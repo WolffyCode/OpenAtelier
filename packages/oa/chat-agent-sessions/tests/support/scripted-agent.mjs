@@ -481,7 +481,7 @@ export function apply(ctx, config) {
     sessions: signal => conversation.sessions.read(signal, [{ kind: 'baseline', entries: [conversation, second].filter(({ announced }) => announced).map(told => told.entry()) }]),
     importable: () => Promise.resolve([
       { agentId, key: 'terminal', title: 'Started in the terminal', cwd: tmpdir(), updatedAt: Date.now() - 3_600_000 },
-      { agentId, key: 'older', title: '', cwd: '/', updatedAt: Date.now() - 3 * 86_400_000 },
+      { agentId, key: 'older', title: '', cwd: '/', updatedAt: Date.now() - 3 * 86_400_000, isOpen: true },
     ]),
     create: async ({ input, proposedId, resources: { origin } }) => {
       await delay(config?.slow ?? 0)

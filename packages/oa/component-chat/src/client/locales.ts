@@ -38,6 +38,8 @@ export const zh = {
   'takeOver.back': '返回',
   'takeOver.loading': '正在找…',
   'takeOver.none': '没有能接手的对话',
+  'takeOver.isOpen': '终端里还开着',
+  'takeOver.openStill': '终端里还开着它。先在那边关掉，两边一起聊会把历史混在一起；还是要接手就再点一次',
   'takeOver.untitled': '没有标题的对话',
   'takeOver.cancel': '取消',
 } satisfies Record<string, string>
@@ -83,6 +85,8 @@ export const en = {
   'takeOver.back': 'Back',
   'takeOver.loading': 'Looking…',
   'takeOver.none': 'There is nothing to take over',
+  'takeOver.isOpen': 'Open in a terminal',
+  'takeOver.openStill': 'A terminal still has it open. Close it there first, or both mix into one history. Press again to take it over anyway',
   'takeOver.untitled': 'Untitled conversation',
   'takeOver.cancel': 'Cancel',
 } satisfies Record<ChatLocaleKey, string>
@@ -125,6 +129,8 @@ export const ja = {
   'takeOver.back': '戻る',
   'takeOver.loading': '検索中…',
   'takeOver.none': '引き継げる会話はありません',
+  'takeOver.isOpen': 'ターミナルで開いています',
+  'takeOver.openStill': 'まだターミナルで開いています。両方で続けると履歴が混ざるため、先に閉じてください。それでも引き継ぐ場合はもう一度押してください',
   'takeOver.untitled': '無題の会話',
   'takeOver.cancel': 'キャンセル',
 } satisfies Record<ChatLocaleKey, string>
@@ -167,6 +173,8 @@ export const es = {
   'takeOver.back': 'Atrás',
   'takeOver.loading': 'Buscando…',
   'takeOver.none': 'No hay nada que retomar',
+  'takeOver.isOpen': 'Abierta en una terminal',
+  'takeOver.openStill': 'Una terminal aún la tiene abierta. Ciérrala allí primero o ambas se mezclarán en un historial. Pulsa otra vez para retomarla igualmente',
   'takeOver.untitled': 'Conversación sin título',
   'takeOver.cancel': 'Cancelar',
 } satisfies Record<ChatLocaleKey, string>
@@ -209,6 +217,8 @@ export const fr = {
   'takeOver.back': 'Retour',
   'takeOver.loading': 'Recherche…',
   'takeOver.none': 'Rien à reprendre',
+  'takeOver.isOpen': 'Ouverte dans un terminal',
+  'takeOver.openStill': 'Un terminal l’a encore ouverte. Fermez-la d’abord, sinon les deux se mêleront. Appuyez encore pour la reprendre quand même',
   'takeOver.untitled': 'Conversation sans titre',
   'takeOver.cancel': 'Annuler',
 } satisfies Record<ChatLocaleKey, string>
@@ -251,6 +261,8 @@ export const de = {
   'takeOver.back': 'Zurück',
   'takeOver.loading': 'Suche…',
   'takeOver.none': 'Es gibt nichts zu übernehmen',
+  'takeOver.isOpen': 'In einem Terminal geöffnet',
+  'takeOver.openStill': 'Ein Terminal hat sie noch offen. Schließe sie dort zuerst, sonst vermischt sich beides. Zum Übernehmen noch einmal drücken',
   'takeOver.untitled': 'Unterhaltung ohne Titel',
   'takeOver.cancel': 'Abbrechen',
 } satisfies Record<ChatLocaleKey, string>
@@ -293,6 +305,8 @@ export const ru = {
   'takeOver.back': 'Назад',
   'takeOver.loading': 'Поиск…',
   'takeOver.none': 'Продолжать нечего',
+  'takeOver.isOpen': 'Открыт в терминале',
+  'takeOver.openStill': 'Он ещё открыт в терминале. Сначала закройте его там, иначе история смешается. Нажмите ещё раз, чтобы всё равно продолжить здесь',
   'takeOver.untitled': 'Диалог без названия',
   'takeOver.cancel': 'Отмена',
 } satisfies Record<ChatLocaleKey, string>
@@ -335,6 +349,8 @@ export const pt = {
   'takeOver.back': 'Voltar',
   'takeOver.loading': 'Procurando…',
   'takeOver.none': 'Não há nada para assumir',
+  'takeOver.isOpen': 'Aberta em um terminal',
+  'takeOver.openStill': 'Um terminal ainda a tem aberta. Feche-a lá primeiro, ou as duas se misturam. Pressione de novo para assumir mesmo assim',
   'takeOver.untitled': 'Conversa sem título',
   'takeOver.cancel': 'Cancelar',
 } satisfies Record<ChatLocaleKey, string>
