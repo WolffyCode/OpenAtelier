@@ -447,6 +447,27 @@ describe('apply', () => {
     expect(b.pending.getSnapshot()).toEqual([])
   })
 
+  it('asks for another agent on the same panel: answered, given up and withdrawn', async () => {
+    const b = await bench()
+    const ask = (signal = new AbortController().signal) =>
+      b.ctx.questionRequests.ask(SESSION_ID, { questions: [...QUESTIONS], signal })
+    const answered = ask()
+    expect(b.pending.getSnapshot()).toHaveLength(1)
+    await b.pending.getSnapshot()[0]!.answer(ANSWER)
+    await expect(answered).resolves.toEqual(ANSWER)
+    expect(b.pending.getSnapshot()).toEqual([])
+
+    const givenUp = expect(ask()).rejects.toMatchObject({ code: 'ASK_CANCELLED' })
+    await b.pending.getSnapshot()[0]!.dismiss()
+    await givenUp
+
+    const controller = new AbortController()
+    const withdrawn = expect(ask(controller.signal)).rejects.toMatchObject({ code: 'ASK_ABORTED' })
+    controller.abort()
+    await withdrawn
+    expect(b.pending.getSnapshot()).toEqual([])
+  })
+
   it('removes an aborted blocking request while preserving the stable composer', async () => {
     const b = await bench()
     const controller = new AbortController()

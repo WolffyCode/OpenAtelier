@@ -1215,6 +1215,11 @@
 | 0311-D82 | `packages/client/ui-approval/README.md` | 说明 ctx.approvalRequests |
 | 0311-D82 | `packages/client/ui-approval/README.zh.md` | 说明 ctx.approvalRequests |
 | 0311-D82 | `packages/client/ui-approval/README.i18n.yaml` | 同步批准请求说明的翻译记录 |
+| 0311-D83 | `packages/client/ui-user-questions/src/client/index.ts` | 提供 ctx.questionRequests，别的来源也用同一个提问面板 |
+| 0311-D83 | `packages/client/ui-user-questions/tests/browser-plugin.client.spec.ts` | 核对别的来源提问的回答、放弃和撤回 |
+| 0311-D83 | `packages/client/ui-user-questions/README.md` | 说明 ctx.questionRequests |
+| 0311-D83 | `packages/client/ui-user-questions/README.zh.md` | 说明 ctx.questionRequests |
+| 0311-D83 | `packages/client/ui-user-questions/README.i18n.yaml` | 同步提问请求说明的翻译记录 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
