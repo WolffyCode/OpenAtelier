@@ -57,8 +57,6 @@ async function open(context: TestContext) {
   const restart = async (session: typeof ref) => {
     await current.host.close()
     await current.runtime.freeze(signal)
-    // Within the protection of a discovery the daemon would be left to a process this run does not start.
-    await new Promise(resolve => setTimeout(resolve, 66_000))
     run.record('quit', await current.runtime.stop('quit', performance.now() + 15_000, signal))
     current = await start(run, entry)
     const again = follow(current.host, session, run)
@@ -200,7 +198,7 @@ test.skipIf(!isEnabled)('a Session goes on from its history on another connectio
 
 test.skipIf(!isEnabled)('a message that joins a turn waiting for an approval, and what waits when the daemon goes', { timeout: caseMs }, real(async (setup) => {
   const { run, ref, signal, conversation, session, send, settled, asked, status, restart } = setup
-  let before = conversation.users()
+  const before = conversation.users()
   await send('Use the Bash tool to run: touch waiting.txt')
   const waiting = await asked()
   const joined = await send('Do not run anything. Reply with the single word: JOINED', 'steer')
@@ -210,8 +208,9 @@ test.skipIf(!isEnabled)('a message that joins a turn waiting for an approval, an
   const call = conversation.ordered().find(({ item }) => item.kind === 'update' && 'toolCallId' in item.update && item.update.toolCallId === waiting.toolCallId)
   run.record('steered-into-approval', { call, steered, reply: conversation.reply(), ran: existsSync(join(run.paths.work, 'waiting.txt')) })
   assert.ok(!existsSync(join(run.paths.work, 'waiting.txt')), 'the unanswered command did not run')
-  // The queue outlives the daemon.
-  before = conversation.users()
+  // The queue outlives the daemon. Within the protection of a discovery (65 seconds) a quit would leave the daemon to a
+  // process this run does not start.
+  await new Promise(resolve => setTimeout(resolve, 66_000))
   await send(countSlowly)
   await until(() => conversation.reply().includes('\n5'), replyMs, 'the count')
   const kept = await send('Reply with the single word: KEPT', 'queue')
@@ -222,6 +221,7 @@ test.skipIf(!isEnabled)('a message that joins a turn waiting for an approval, an
   const after = async () => (await next.listSessions({ hostId }, signal)).find(row => row.ref.id === ref.id)?.status
   await new Promise(resolve => setTimeout(resolve, 15_000))
   run.record('after-restart', { status: await after(), queue: reopened.state.session, tail: reopened.ordered().slice(-4) })
+  assert.ok(!conversation.text('agent_message_chunk').includes('KEPT'), 'the daemon went before the message was sent on')
   const isWaiting = reopened.state.session.queue?.some(({ messageId }) => messageId === kept) === true
   assert.ok(isWaiting || reopened.text('agent_message_chunk').includes('KEPT'), 'the message was neither kept nor answered')
   await reopened.close()
