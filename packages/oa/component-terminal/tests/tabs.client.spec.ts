@@ -15,7 +15,7 @@ import { TERMINAL_KIND } from '../src/client/contract.ts'
 import { OA_TERMINAL_CANNOT_OPEN } from '../src/client/error-codes.ts'
 import { TerminalSessions } from '../src/client/sessions.ts'
 import { TerminalTabs, type TerminalWords } from '../src/client/tabs.ts'
-import { FakeCanvas, FakeTerminalModels, infoOf, runningState, type FakeView } from './support/fakes.ts'
+import { FakeCanvas, FakeTerminalModels, infoOf, runningState, type FakeView } from './support/fakes.client.ts'
 
 const home = directoryPlace(HOME_DIRECTORY)
 const project = directoryPlace('/users/me/project')
@@ -393,6 +393,30 @@ describe('TerminalTabs.watch', () => {
     expect(models.ended).toEqual([])
     trash.set([{ id: canvasId }])
     expect(models.ended).toEqual([{ place: home, id: opened.id }])
+    release()
+  })
+
+  it('keeps a terminal whose canvas was left while the Host had not answered for its tab yet', async () => {
+    const { models, canvas, tabs } = rig()
+    const release = tabs.watch()
+    const show = canvas.createCard.getMockImplementation()
+    if (show === undefined) throw new Error('The fake canvas makes no cards')
+    // As the canvas writes: the tab shows at once, the answer comes later.
+    let answer = (): void => {}
+    const answered = new Promise<void>((resolve) => { answer = resolve })
+    canvas.createCard.mockImplementationOnce(async (options) => {
+      const result = await show(options)
+      await answered
+      return result
+    })
+    const opening = openTerminal(tabs)
+    await vi.waitFor(() => { expect(canvas.components.getSnapshot()).toHaveLength(1) })
+    canvas.currentCanvas.set(otherCanvasId)
+    canvas.components.set([])
+    answer()
+    await opening
+    canvas.components.set([])
+    expect(models.ended).toEqual([])
     release()
   })
 })

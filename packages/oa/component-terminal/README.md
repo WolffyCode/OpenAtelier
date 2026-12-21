@@ -50,7 +50,7 @@ if (opened.status === 'opened') {
 - `cwd` is an absolute directory. Without it the shell starts in the user's home directory. A path that is not absolute is refused as `relative-directory`.
 - `shell` is the path of an executable or the name of an installed shell, such as `bash`. Without it the user's login shell starts. A shell that is not installed is refused as `shell-unavailable`.
 - `command` runs in the shell as soon as it starts, as if the user had typed it and pressed Enter.
-- `cardId` names the card whose new tab shows the terminal. Without it a new card opens beside the focused one. When the canvas takes no tab, the answer is `no-card`.
+- `cardId` names the card whose new tab shows the terminal; it must be on the canvas shown. Without it a new card opens beside the focused one. When the canvas takes no tab, the answer is `no-card`.
 - `open` answers once the tab is placed, and the terminal may still be `starting` then. A refusal starts nothing and adds no tab.
 - A snapshot tells `id`, `title`, `cwd`, `status`, `isRunning`, `exitCode` and, when the terminal cannot be used, `error`. `cwd` is the directory the terminal was opened in and does not follow `cd`.
 - `subscribe` calls its listener after each change of the snapshot, not at once.

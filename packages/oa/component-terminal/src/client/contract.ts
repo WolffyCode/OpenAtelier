@@ -43,7 +43,10 @@ export interface OpenTerminalOptions {
   readonly shell?: string
   /** Run in the shell as soon as it starts, as if the user had typed it and pressed Enter. */
   readonly command?: string
-  /** The card whose new tab shows the terminal. Without it a new card opens beside the focused one. */
+  /**
+   * The card, on the canvas shown, whose new tab shows the terminal. Without it a new card opens beside the focused
+   * one.
+   */
   readonly cardId?: CardId
 }
 
@@ -60,7 +63,7 @@ export type OpenTerminalRefusal =
   | 'relative-directory'
   /** `shell` names no shell installed on this computer. */
   | 'shell-unavailable'
-  /** The canvas did not take the tab: there is no card to show it in, or `cardId` names no open card. */
+  /** The canvas did not take the tab: there is no card to show it in, or `cardId` names no open card of the canvas shown. */
   | 'no-card'
 
 /** The outcome of {@link TerminalService.open}. */

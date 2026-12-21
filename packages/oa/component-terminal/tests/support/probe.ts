@@ -8,7 +8,7 @@ import { TERMINAL_PROBE } from './terminal-window.ts'
 /** The probe's browser half. It waits until every plugin is up, as the canvas probe does. */
 export const TERMINAL_PROBE_SOURCE = `
 window.__ModuleLoader__.load({id:'@fixture/oa-terminal-probe',factory:require=>({
-  inject:['terminal','webTerminals','canvas'],
+  inject:['terminal','webTerminals','canvas','canvases'],
   apply(ctx){
     void ctx.loader.await().then(()=>{
       const tabOf=(id)=>ctx.canvas.components.getSnapshot().find(component=>component.kind==='openatelier.terminal'&&component.state.terminalId===id)
@@ -27,6 +27,8 @@ window.__ModuleLoader__.load({id:'@fixture/oa-terminal-probe',factory:require=>(
         watch:(id)=>{window.__oaWatched=[];return ctx.terminal.subscribe(id,()=>window.__oaWatched.push(ctx.terminal.getSnapshot(id)))},
         watched:()=>window.__oaWatched,
         focused:()=>ctx.canvas.focused.getSnapshot()??null,
+        currentCanvas:()=>ctx.canvases.current.getSnapshot(),
+        showCanvas:async(id)=>{ctx.canvases.openSwitcher();ctx.canvases.pick(id);await ctx.canvases.confirmPick()},
       }
     })
   }
@@ -105,6 +107,16 @@ export class TerminalProbe {
   /** The snapshots collected since {@link watch}; null for a terminal this window forgot. */
   watched(): Promise<(Snapshot | null)[]> {
     return this.page.evaluate(`window.${TERMINAL_PROBE}.watched()`) as Promise<(Snapshot | null)[]>
+  }
+
+  /** The canvas this window shows. */
+  currentCanvas(): Promise<string> {
+    return this.page.evaluate(`window.${TERMINAL_PROBE}.currentCanvas()`) as Promise<string>
+  }
+
+  /** Show another canvas, as picking it in the canvas menu does. */
+  showCanvas(id: string): Promise<void> {
+    return this.page.evaluate(`window.${TERMINAL_PROBE}.showCanvas(${JSON.stringify(id)})`) as Promise<void>
   }
 
   /** The canvas's focused component, if any. */

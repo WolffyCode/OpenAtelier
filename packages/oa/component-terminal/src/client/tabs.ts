@@ -311,7 +311,9 @@ export class TerminalTabs {
     if (!isShown) return undefined
     session.isAwaitingTab = false
     session.componentId = result.componentId
-    session.canvasId = this.canvas.currentCanvas.getSnapshot()
+    // The canvas shows the tab before the write is answered, so the terminal's canvas may be known already, and another
+    // canvas may be shown by now.
+    session.canvasId ??= this.canvas.currentCanvas.getSnapshot()
     return { status: 'opened', id: session.id, cardId: result.cardId, componentId: result.componentId }
   }
 

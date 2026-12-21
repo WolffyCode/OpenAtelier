@@ -355,6 +355,30 @@ it('keeps the shell while its card is out of sight, and the screen back in view 
   await showing(page, 'back-again')
 })
 
+it('keeps the shell of a canvas that is not shown, and opens nothing into a card there', { timeout: 180_000 }, async () => {
+  const { page, probe } = await session()
+  await newTerminalCard(page)
+  const [first] = await probe.tabs()
+  if (first === undefined) throw new Error('No terminal tab')
+  const pid = await shellPid(page)
+  const firstCanvas = await probe.currentCanvas()
+  await page.keyboard.press('Shift+Meta+KeyE')
+  await expect.poll(() => probe.currentCanvas()).not.toBe(firstCanvas)
+  await expect.poll(() => page.locator(TERMINAL).count()).toBe(0)
+  // The canvas takes tabs only into cards of the canvas shown: nothing is started for a card of the canvas left.
+  expect(await probe.open({ cardId: first.cardId })).toEqual({ status: 'rejected', reason: 'no-card' })
+  // Something changes on the canvas shown, which the terminals are brought in step with.
+  await newCardAt(page, BLANK)
+  expect(isAlive(pid)).toBe(true)
+  await probe.showCanvas(firstCanvas)
+  await expect.poll(async () => (await probe.tabs()).map(tab => tab.terminalId)).toEqual([first.terminalId])
+  await readyIn(page, first.cardId)
+  expect((await probe.snapshot(first.terminalId))?.isRunning).toBe(true)
+  await run(page, 'echo still-the-same')
+  await showing(page, 'still-the-same')
+  expect(isAlive(pid)).toBe(true)
+})
+
 it('shows a terminal the application was restarted without as gone, and opens a new one in its place', { timeout: 240_000 }, async () => {
   const { page, restart } = await session()
   await newTerminalCard(page)

@@ -54,7 +54,7 @@ if (opened.status === 'opened') {
 - `cwd` 是绝对目录。不给时 shell 在用户的主目录里启动。不是绝对路径的会被拒绝，原因是 `relative-directory`。
 - `shell` 是可执行文件的路径，或已装 shell 的名字（如 `bash`）。不给时启动用户的登录 shell。没装的 shell 会被拒绝，原因是 `shell-unavailable`。
 - `command` 在 shell 一起来时就执行，跟用户敲了它再按回车一样。
-- `cardId` 指定在哪张卡的新页签里显示终端。不给时在焦点卡片旁新开一张卡。画布放不下页签时，返回 `no-card`。
+- `cardId` 指定在哪张卡的新页签里显示终端，这张卡要在当前显示的画布上。不给时在焦点卡片旁新开一张卡。画布放不下页签时，返回 `no-card`。
 - `open` 在页签落位时就返回，这时终端可能还是 `starting`。被拒绝时什么都没启动，也没加页签。
 - 快照里有 `id`、`title`、`cwd`、`status`、`isRunning`、`exitCode`，终端用不了时还有 `error`。`cwd` 是打开终端时的目录，不跟随 `cd`。
 - `subscribe` 在快照每次变化之后调用回调，订阅时不调用。
