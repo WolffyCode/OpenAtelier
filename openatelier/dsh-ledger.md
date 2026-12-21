@@ -1892,6 +1892,7 @@
 | 0321-D1204 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：去掉 maxEntries，加 showHidden |
 | 0321-D1204 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：文件图标设置行和目录树的位置 |
 | 0321-D1204 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：文件系统两个新方法、逐页的 list |
+| 0321-D1207 | `pnpm-lock.yaml` | 目录树组件用快捷键、外壳和工作区文件包的依赖锁 |
 
 ## 迁走
 
