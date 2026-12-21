@@ -1,5 +1,6 @@
 /** Inert sample cards for the bar editor. There is no second set of live components. @module */
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
+import { CARD_HEAD_CLASS, CARD_TAB_CLASS, SHOWN_CARD_TAB_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { paletteVar, type PaletteName } from '@openatelier/ui-brand/client/palette'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShellLocaleKey } from './locales.ts'
@@ -30,20 +31,20 @@ const CODE = [
 ]
 
 function Heading({ title, t, editor, linked }: { title: string; t: Copy; editor?: boolean; linked?: boolean }) {
-  return <div className={css.head}>
-    <span className={css.tab}>
+  return <div className={`${css.head} ${CARD_HEAD_CLASS}`}>
+    <span className={`${css.tab} ${CARD_TAB_CLASS} ${SHOWN_CARD_TAB_CLASS}`}>
       <span style={{ color: paletteVar(editor ? 'lime' : 'sky') }}><Icon name={editor ? 'g-code' : 'g-chat'} size={16} /></span>
       <span className={css.name}>{title}</span>
       {linked && <span className={css.sync}><Icon name="sync-cards" size={11} />2</span>}
       <Icon name="general/close" size={14} />
     </span>
     {editor && <>
-      <span className={css.other} data-preview-file="">
+      <span className={`${css.other} ${CARD_TAB_CLASS}`} data-preview-file="">
         <span style={{ color: paletteVar('lime') }}><Icon name="g-code" size={16} /></span>
         <span className={css.name}>{MIDDLEWARE}</span>
         <Icon name="general/close" size={14} />
       </span>
-      <span className={css.other} data-preview-terminal="">
+      <span className={`${css.other} ${CARD_TAB_CLASS}`} data-preview-terminal="">
         <span style={{ color: paletteVar('graphite') }}><Icon name="g-term" size={16} /></span>
         <span className={css.name}>{t('preview.terminal')}</span>
         <i className={css.running} />
@@ -90,7 +91,7 @@ function Chat({ t }: { t: Copy }) {
 }
 
 function Editor({ t }: { t: Copy }) {
-  return <div className={css.editor}>
+  return <div className={css.editor} data-focused="">
     <Heading title={SESSION} editor t={t} />
     <div className={css.path}>
       {PATH.map((name, i) => <span key={name}>

@@ -1,6 +1,7 @@
 /**
  * A card drawn from far away (画布交互规格 2, S6 6, C1): below 30% its summary face, the kind's color as a strip on top,
- * its icon, the card's name and a line under it; below 15% only a block of the kind's color. The face is drawn in screen
+ * its icon, the card's name and a line under it; below 15% only a block of the kind's color. Either carries the mark of
+ * the card's state, which the card's own edge does not show from there. The face is drawn in screen
  * pixels whatever the zoom, so its words stay readable, and it stands for the card's head: it is pressed to move the
  * card, clicked to focus it, right-clicked for the card menu; a double click flies back to 100% with the card in the
  * middle.
@@ -12,6 +13,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { paletteVar } from '@openatelier/ui-brand/client/palette'
 import type { DrawnCard } from '../canvas-model.ts'
 import type { CardContext } from './CardContent.tsx'
+import { StatusMark, useCardStatus } from './CardStatus.tsx'
 import css from './SummaryFace.module.css'
 import { useObserved } from './use-observed.ts'
 
@@ -52,6 +54,7 @@ export function SummaryFace({ card, tier, isFocused, context, gestures }: {
   const titleSource = useMemo(() => (shownId === undefined ? undefined : stage.model.titleOf(shownId)) ?? NO_TITLE, [stage, shownId])
   useObserved(titleSource)
   const name = stage.model.cardNameOf(card.record.id)?.name ?? ''
+  const status = useCardStatus(stage, card.record.id)?.status
 
   // The world scales the card by the zoom; the face undoes it, so it is laid out and drawn in screen pixels.
   useLayoutEffect(() => {
@@ -89,8 +92,10 @@ export function SummaryFace({ card, tier, isFocused, context, gestures }: {
           ? <Icon name='status/warning' size={TITLE_ICON_SIZE} />
           : <span className={css.icon} style={{ color: kindColor }}><Icon name={type.glyph} size={TITLE_ICON_SIZE} /></span>}
         <span className={css.name} data-oa-summary-name=''>{name}</span>
+        <StatusMark status={status} t={context.t} />
       </div>
       <div className={css.line} data-oa-summary-line=''>{type?.label() ?? kind}</div>
     </>}
+    {tier === 'block' && <span className={css.corner}><StatusMark status={status} t={context.t} /></span>}
   </div>
 }

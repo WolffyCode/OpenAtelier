@@ -20,21 +20,40 @@ export interface ComponentSignals {
   readonly focused: HostObservable<boolean>
 }
 
+/** The elements that hold a page of their own: with the focus in one, the window hears nothing of it going elsewhere. */
+const EMBEDDED_PAGES: ReadonlySet<string> = new Set(['iframe', 'webview'])
+/** How often the focus is read again while an embedded page has it. */
+const EMBEDDED_FOCUS_CHECK_MS = 1000
+
 /**
- * Whether the window is in front: the page is visible and has focus. Follows the window until disposed.
+ * Whether the window is in front: the page is visible and has focus. Follows the window until disposed. The window's
+ * blur comes when the focus goes into an embedded page; switching to another application from there, and back into it,
+ * sends the window nothing, so meanwhile the focus is read again every second.
  * @param target - the window.
  * @returns the observable and its disposer.
  */
 export function windowForeground(target: Window): { readonly source: HostObservable<boolean>; readonly dispose: () => void } {
   const read = (): boolean => target.document.visibilityState === 'visible' && target.document.hasFocus()
   const source = new ValueSource(read())
-  const update = (): void => { source.set(read()) }
+  let checking: number | undefined
+  const stopChecking = (): void => {
+    target.clearInterval(checking)
+    checking = undefined
+  }
+  const update = (): void => {
+    source.set(read())
+    const isInEmbeddedPage = EMBEDDED_PAGES.has(target.document.activeElement?.localName ?? '')
+    if (!isInEmbeddedPage) stopChecking()
+    else checking ??= target.setInterval(update, EMBEDDED_FOCUS_CHECK_MS)
+  }
+  update()
   target.addEventListener('focus', update)
   target.addEventListener('blur', update)
   target.document.addEventListener('visibilitychange', update)
   return {
     source,
     dispose: () => {
+      stopChecking()
       target.removeEventListener('focus', update)
       target.removeEventListener('blur', update)
       target.document.removeEventListener('visibilitychange', update)

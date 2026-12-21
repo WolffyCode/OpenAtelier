@@ -1,8 +1,8 @@
 /*
- * Canvas and cards. Colors come from DSH's alias tokens, which the shell retints to the frozen spec's openIdea dark
- * palette (shell palette.ts); shapes follow the frozen spec (画布UI设计/README.md「令牌」, 整窗画布.html .canvas /
- * .card / .card-head / .tab): the 20 px dot grid that moves with the camera and shows while a card is moved or
- * resized, card radius 10, header 38 high, tabs 32 high, and the card shadows. The zoom chip is on the bars (Zoom.tsx).
+ * Canvas and cards. Colors come from DSH's alias tokens and OpenAtelier's own, which the shell's theme sets
+ * (shell theme-tokens.ts): the 20 px dot grid that moves with the camera and shows while a card is moved or resized, card
+ * radius 10, header 38 high and the card shadows. The header's surface and the tabs' look are ui-brand's
+ * (V1Tokens.module.css .cardHead, .cardTab). The zoom chip is on the bars (Zoom.tsx).
  */
 
 /* A typed color, so a switch to another canvas fades the glow to its color instead of jumping (S13 §3: 220ms). */
@@ -13,12 +13,13 @@
 }
 
 .stage {
-  /* The window glows in the shown canvas's color from its top-left corner (S1, owner 12-17): drawn on the stage, so
-     panning, zooming and moving cards leave it where it is. Put together here, where the canvas color is set. */
-  --oa-canvas-glow: linear-gradient(
-    var(--oa-canvas-glow-angle),
-    color-mix(in srgb, var(--oa-canvas-color) var(--oa-canvas-glow-strength), transparent) 0%,
-    transparent var(--oa-canvas-glow-reach)
+  /* The shown canvas's color glows around the canvas button's icon, or from the top-left corner without the shell's top
+     row (owner 12-21): drawn on the stage, so panning, zooming and moving cards leave it where it is. Put together
+     here, where the canvas color is set. */
+  --oa-canvas-glow: radial-gradient(
+    var(--oa-canvas-glow-size) at var(--oa-canvas-icon-x, 0px) 0,
+    color-mix(in srgb, var(--oa-canvas-color) var(--oa-canvas-glow-strength), transparent),
+    transparent
   );
 
   position: absolute;
@@ -119,15 +120,17 @@
   pointer-events: auto;
 }
 
-/* A card is an island lit from above (S2 卡片立体感 方案二 · 边缘光 · 强一档): its ring and shadow outside, a rim of
-   light drawn over its edge inside, brighter on the focused card. */
+/* A card is one step lighter than the canvas, with a dark edge and a shadow outside and a faint light along its top. The
+   focused card and one with a state to show have a line of light round the edge instead (.statusFlow). */
 .card {
+  /* DSH's parts take the page's ground for their own; in a card the ground is the card's surface. */
+  --dsw-alias-bg-base: var(--dsw-alias-bg-layer-1);
   position: absolute;
   display: flex;
   flex-direction: column;
   border-radius: var(--oa-radius-island);
   background: var(--dsw-alias-bg-layer-1);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1px var(--oa-card-ring), var(--oa-card-shadow);
   /* The card keeps what is inside it in, yet leaves room around it for the paired ring; its header and body round
      their own corners. */
   overflow: clip;
@@ -147,10 +150,13 @@
 }
 
 .card[data-focused] {
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-focus);
+  box-shadow: 0 0 0 1px var(--oa-card-ring-focused), var(--oa-card-shadow-focus);
 }
 
-.card[data-focused]::after,
+.card[data-focused]::after {
+  box-shadow: none;
+}
+
 .card[data-dragging]::after {
   box-shadow: var(--oa-card-rim-focus);
 }
@@ -192,11 +198,6 @@
 
 .card[data-maximized] .tabs {
   overflow: clip;
-}
-
-.card[data-maximized] .tab,
-.card[data-maximized] .titleTab {
-  height: calc(var(--v-window-row) - var(--v-head-inset));
 }
 
 .card[data-maximized] .tab[aria-selected='true'] {
@@ -274,11 +275,26 @@
 }
 
 .card[data-oa-flight='arriving'] {
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1px var(--oa-card-ring), var(--oa-card-shadow);
+}
+
+.card[data-oa-flight] > .statusFlow {
+  transition: opacity 260ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.card[data-oa-flight='arriving'] > .statusFlow {
+  opacity: 0;
 }
 
 .card[data-oa-flight='dimmed'] {
   opacity: 0.38;
+}
+
+/* The header takes the keyboard for its menu. A solid ring, because Chromium paints the default `auto` one dark even in
+   the transparent color ui-theme gives a header focused by the pointer. */
+.card > .head:focus-visible {
+  outline-style: solid;
+  outline-offset: calc(-1 * var(--dsw-focus-ring-width));
 }
 
 .head,
@@ -289,7 +305,6 @@
 .card > .head,
 .detachedTab > .head {
   --actions-width: calc(4 * var(--v-head-button) + 3 * var(--v-head-gap));
-  position: relative;
   display: flex;
   align-items: center;
   flex: none;
@@ -297,7 +312,6 @@
   padding: 0 var(--v-head-inset);
   border-radius: var(--oa-radius-island) var(--oa-radius-island) 0 0;
   overflow: hidden;
-  background: var(--v-head-strip);
   font-size: var(--oa-shell-font-size);
   line-height: 1.5;
   cursor: default;
@@ -340,9 +354,9 @@
 }
 
 /* Tabs that no longer fit first narrow, then scroll sideways with no visible scrollbar (卡片实现规格 4.3). The ends fade
-   where more tabs are out of sight: a mask, as the header's ground is not one flat color. */
+   where more tabs are out of sight. */
 .tabs {
-  align-self: flex-end;
+  align-self: center;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -375,14 +389,10 @@
 .titleTab {
   position: relative;
   display: inline-flex;
-  align-self: flex-end;
   align-items: center;
   flex: 0 1 auto;
-  height: var(--v-head-tab);
   gap: 7px;
   padding: 0 10px 0 11px;
-  border-radius: var(--v-head-flare) var(--v-head-flare) 0 0;
-  color: var(--v-fg-muted);
   white-space: nowrap;
 }
 
@@ -390,6 +400,10 @@
   min-width: var(--icon-tab-width);
   max-width: 220px;
   flex-shrink: 1;
+}
+
+.tab[aria-selected='false'] {
+  color: var(--v-fg-muted);
 }
 
 .tab[aria-selected='true'] {
@@ -437,49 +451,6 @@
 .titleTab .title {
   color: inherit;
   font-weight: inherit;
-}
-
-.tab[aria-selected='true'],
-.titleTab {
-  font-weight: 600;
-  background: var(--v-head-body);
-  color: var(--dsw-alias-label-primary);
-  z-index: 1;
-}
-
-/* One decoration paints both concave corners, leaving ::after for the merge ring. */
-.tab[aria-selected='true']::before,
-.titleTab::before {
-  content: '';
-  position: absolute;
-  inset: auto calc(-1 * var(--v-head-flare)) 0;
-  height: var(--v-head-flare);
-  pointer-events: none;
-  --corner: transparent calc(var(--v-head-flare) - .5px), var(--v-head-body) var(--v-head-flare);
-  background: radial-gradient(circle at 0 0, var(--corner)) left / var(--v-head-flare) 100% no-repeat,
-    radial-gradient(circle at 100% 0, var(--corner)) right / var(--v-head-flare) 100% no-repeat;
-}
-
-.tab[aria-selected='true']:last-child::before {
-  right: 0;
-  background-size: var(--v-head-flare) 100%, 0 0;
-}
-
-/* A corner outside the last tab would add eight pixels to scrollWidth. */
-.tabs[data-last-selected] + [data-oa-add-tab]::before {
-  content: '';
-  position: absolute;
-  bottom: calc(-1 * var(--v-head-add-bottom));
-  left: calc(-1 * var(--v-head-add-gap));
-  width: var(--v-head-flare);
-  height: var(--v-head-flare);
-  background: radial-gradient(circle at 100% 0, transparent calc(var(--v-head-flare) - .5px), var(--v-head-body) var(--v-head-flare));
-  pointer-events: none;
-}
-
-.tab[aria-selected='true']:first-child::before,
-.titleTab::before {
-  background-size: 0 0, var(--v-head-flare) 100%;
 }
 
 @media (hover: hover) {
@@ -650,15 +621,10 @@
   align-self: stretch;
 }
 
-/* A card pinned to the screen (卡片实现规格 6): a ring of the link line instead of the card's own, 3 more of it faint
-   around the focused one; its pin solid in the link color. */
+/* A card pinned to the screen (卡片实现规格 6): a lighter ring than the card's own, focused or not; its pin solid in the
+   link color. */
 .card[data-pinned] {
   box-shadow: var(--oa-card-shadow-pinned);
-}
-
-.card[data-pinned][data-focused] {
-  box-shadow: 0 0 0 1px var(--oa-pinned-ring), 0 0 0 4px color-mix(in srgb, var(--oa-pinned-ring) 16%, transparent),
-    var(--oa-card-shadow-pinned);
 }
 
 .headButton[aria-pressed='true'] {
@@ -673,10 +639,10 @@
 }
 
 .card[data-merge-target] {
-  box-shadow: 0 0 0 1.5px var(--oa-merge), 0 0 0 4px color-mix(in srgb, var(--oa-merge) 16%, transparent), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow);
 }
 
-/* The tint lies over the header's light as an inset shadow, which can fade where a gradient cannot (卡片设计稿 .merge-target). */
+/* The tint lies over the header's surface as an inset shadow, which fades with the outline (卡片设计稿 .merge-target). */
 .card[data-merge-target] .head {
   box-shadow: inset 0 0 0 999px var(--oa-merge-bg);
 }
@@ -779,8 +745,6 @@
   pointer-events: none;
 }
 
-/* Files dragged in from the system (S9 L6): the card they would go into lights in the merge tone, with the halo and glow
-   of 联动 S9 .droptarget, and says at its foot what letting go does (.droplbl). */
 /* Seen from far away (画布交互规格 2, S6 6): a summary face or a block of color stands for the card, drawn in screen
    pixels by SummaryFace.module.css; the card's own surface, ring and light give way to it. */
 .card[data-oa-face='summary'],
@@ -808,12 +772,11 @@
   z-index: 2;
   cursor: default;
 }
+
+/* Files dragged in from the system (S9 L6): the card they would go into is outlined in the merge tone and says at its foot
+   what letting go does (.fileDropLabel). */
 .card[data-file-drop-target] {
-  box-shadow:
-    0 0 0 1.5px var(--oa-merge),
-    0 0 0 5px color-mix(in srgb, var(--oa-merge) 18%, transparent),
-    0 0 36px -6px color-mix(in srgb, var(--oa-merge) 50%, transparent),
-    var(--oa-card-shadow);
+  box-shadow: 0 0 0 1.5px var(--oa-merge), var(--oa-card-shadow);
 }
 
 .fileDropLabel {
@@ -873,7 +836,7 @@
   width: 2px;
   margin-left: -1px;
   border-radius: 1px;
-  background: var(--dsw-alias-border-selected);
+  background: var(--oa-tone-primary);
   pointer-events: none;
 }
 
@@ -892,8 +855,9 @@
   display: flex;
   flex-direction: column;
   border-radius: var(--oa-radius-island);
+  --dsw-alias-bg-base: var(--dsw-alias-bg-layer-1);
   background: var(--dsw-alias-bg-layer-1);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), 0 16px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--oa-card-shadow-drag);
   pointer-events: none;
 }
 
@@ -926,7 +890,7 @@
   padding: 0 34px 0 10px;
   overflow: hidden;
   border-radius: 6px;
-  background: var(--oa-card-head-bg), var(--dsw-alias-bg-layer-1);
+  background: var(--oa-card-head-bg);
   box-shadow: 0 0 0 1px var(--oa-merge), var(--oa-shadow-drag-chip);
   font-size: var(--oa-shell-font-size);
   color: var(--dsw-alias-label-primary);
@@ -1113,8 +1077,7 @@
 }
 
 .head > [data-oa-add-tab] {
-  align-self: flex-end;
-  margin: 0 0 var(--v-head-add-bottom) var(--v-head-add-gap);
+  margin-left: var(--v-head-add-gap);
 }
 
 .head .tabsMore { min-width: 34px; justify-content: center; }
@@ -1162,6 +1125,12 @@
     overflow: hidden;
     padding: 0 10px 0 11px;
     justify-content: flex-start;
+  }
+  /* Its hidden name keeps the tab's width; the icon stands in the middle of whatever width is left, past the tab's own
+     padding, 11 on its left and 10 on its right. */
+  .tabs[data-float] .tab[aria-selected='false'] > .icon {
+    position: relative;
+    left: calc(50% - (var(--tab-glyph-size) + 1px) / 2);
   }
   .tabs[data-float] .tab[aria-selected='false'] > .title,
   .tabs[data-float] .tab[aria-selected='false'] > .tabClose { display: block; visibility: hidden; }
@@ -1505,7 +1474,7 @@
   padding: 0 4px;
   border-radius: 8px;
   background: var(--dsw-alias-bg-layer-1);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1px var(--oa-card-ring), var(--oa-card-shadow);
   z-index: 2;
 }
 
@@ -1533,9 +1502,9 @@
 }
 
 /* ============ The card's state (K9, K7; S7 第八节, S16 三) ============
-   The state lights the card's inner ring and top highlight, and its header; what wants the user's hands adds an outer
-   glow of its color; running sends a run of light round the edge. The outer ring and glow stay the focus's (主色), the
-   inner ring and top edge are the state's, so the two never fight. Grey states light nothing. */
+   A state to show quiets the card's edge and draws a line of light on it in its color (.statusFlow, owner 12-21: no
+   ring all round, no glow). Grey states light nothing; a card seen from far away carries the state's mark on its face
+   (SummaryFace.tsx). */
 .card[data-oa-status='error'],
 .card[data-oa-status='failed'] { --oa-st: var(--dsw-alias-state-error-primary); }
 .card[data-oa-status='approval'] { --oa-st: var(--oa-attention); }
@@ -1543,33 +1512,13 @@
 .card[data-oa-status='running'],
 .card[data-oa-status='creating'] { --oa-st: var(--oa-status-running); }
 
-.card:where(:not([data-maximized]))[data-oa-status-light='glow']::after,
-.card:where(:not([data-maximized]))[data-oa-status-light='flow']::after,
-.card:where(:not([data-maximized]))[data-oa-status-light='lit']::after {
-  box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--oa-st) 72%, var(--dsw-alias-label-on-color)),
-    inset 0 0 0 1px color-mix(in srgb, var(--oa-st) 34%, transparent),
-    inset 0 -1px 0 rgba(0, 0, 0, .6);
-}
-
 /* :where() so the rule says only when it applies and weighs what .card[data-…] does: a link mark after it wins. */
-.card[data-oa-status-light='flow']:where(:not([data-focused], [data-maximized])),
-.card[data-oa-status-light='lit']:where(:not([data-focused], [data-maximized])) {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--oa-st) 42%, #000), var(--oa-card-shadow);
+.card[data-oa-status-light]:where(:not([data-focused], [data-maximized], [data-oa-status-light='quiet'], [data-oa-face='summary'], [data-oa-face='block'])) {
+  box-shadow: 0 0 0 1px var(--oa-card-ring-status), var(--oa-card-shadow);
 }
 
-.card[data-oa-status-light='glow']:where(:not([data-focused], [data-maximized])) {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--oa-st) 62%, #000),
-    0 0 0 4px color-mix(in srgb, var(--oa-st) 11%, transparent),
-    0 0 40px -6px color-mix(in srgb, var(--oa-st) 40%, transparent),
-    var(--oa-card-shadow);
-}
-
-.card:where(:not([data-maximized]))[data-oa-status-light='glow'] .head,
-.card:where(:not([data-maximized]))[data-oa-status-light='flow'] .head,
-.card:where(:not([data-maximized]))[data-oa-status-light='lit'] .head {
-  background: radial-gradient(70% 160% at 14% 0%, color-mix(in srgb, var(--oa-st) 10%, transparent), transparent 70%), var(--v-head-strip);
+.card[data-oa-status-light]:where(:not([data-oa-status-light='quiet']))::after {
+  box-shadow: none;
 }
 
 /*
@@ -1579,13 +1528,11 @@
  * carries --link-color in its style; a maximized card carries no mark (LinkCardMark.tsx).
  */
 .card[data-oa-link-mark='panel-target'] {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, #000),
-    0 0 0 3px color-mix(in srgb, var(--link-color) 16%, transparent), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--link-color) 70%, #000), var(--oa-card-shadow);
 }
 
 .card[data-oa-link-mark='pick-target'] {
-  box-shadow: 0 0 0 1.5px var(--link-color), 0 0 0 5px color-mix(in srgb, var(--link-color) 18%, transparent),
-    0 0 36px -6px color-mix(in srgb, var(--link-color) 45%, transparent), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1.5px var(--link-color), var(--oa-card-shadow);
 }
 
 .card[data-oa-link-mark='pick-dim'] {
@@ -1604,12 +1551,18 @@
 }
 
 /*
- * A run of light going round a running card's edge, once in 4.8 s; the card sets where in the round it starts
- * (--oa-flow-delay). The ring is masked once; inside it the light stands still in a square wide enough to reach the
- * card's corners and turns by transform, which the compositor plays without the card being painted again each frame
- * (审查 1.9: an animated custom property repainted every running card, and the canvas under it, at 60 fps).
+ * The line of light on a card's edge (owner 12-21): 1.5 wide and half the round long, bright at its head and gone at its
+ * tail, in shades of one color, never whiter than that color's lighter shade. The focused card's is the canvas's color
+ * and what waits for the user is amber, once round in 8 s; running goes in 4.8 s; an error and a reply stay at the top.
+ * The card sets where in the round it starts (--oa-flow-start), and says when it stands still: the window out of front or
+ * the card out of the viewport (StatusFlow). The ring is masked once; inside it the light stands still in a square wide
+ * enough to reach the card's corners and turns by transform, which the compositor plays without the card being painted
+ * again each frame (审查 1.9: an animated custom property repainted every running card, and the canvas under it, at 60 fps).
  */
 .statusFlow {
+  --oa-flow-color: var(--oa-st);
+  --oa-flow-round: 8s;
+
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -1622,6 +1575,9 @@
   mask-composite: exclude;
 }
 
+.statusFlow[data-oa-status-flow='focused'] { --oa-flow-color: var(--oa-canvas-tone); }
+.statusFlow[data-oa-status-flow='running'] { --oa-flow-round: 4.8s; }
+
 .statusFlow::before {
   position: absolute;
   top: 50%;
@@ -1630,16 +1586,25 @@
   aspect-ratio: 1;
   content: '';
   background: conic-gradient(
-    transparent 0 70%,
-    color-mix(in srgb, var(--oa-st) 30%, transparent) 84%,
-    var(--oa-st) 96%,
-    color-mix(in srgb, var(--oa-st) 40%, var(--dsw-alias-label-on-color)) 99%,
+    from 75deg,
+    transparent 0 50%,
+    color-mix(in srgb, oklch(from var(--oa-flow-color) calc(l - .16) calc(c * .8) calc(h - 16)) 60%, transparent) 64%,
+    oklch(from var(--oa-flow-color) calc(l - .08) calc(c * .85) calc(h - 8)) 78%,
+    oklch(from var(--oa-flow-color) l calc(c * .85) h) 88%,
+    oklch(from var(--oa-flow-color) min(l + .08, .73) calc(c * .75) calc(h + 14)) 95%,
     transparent 100%
   );
   transform: translate(-50%, -50%);
+}
+
+.statusFlow:not([data-oa-status-flow='still'])::before {
   will-change: transform;
-  animation: statusFlow 4.8s linear infinite;
-  animation-delay: var(--oa-flow-delay, 0ms);
+  animation: statusFlow var(--oa-flow-round) linear infinite;
+  animation-delay: calc(var(--oa-flow-start, 0) * -1 * var(--oa-flow-round));
+}
+
+.statusFlow[data-oa-flow-paused]::before {
+  animation-play-state: paused;
 }
 
 @keyframes statusRing {
@@ -2032,7 +1997,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .statusFlow::before,
+  .statusFlow:not([data-oa-status-flow='still'])::before,
   .statusRing,
   .skeleton > i {
     animation: none;

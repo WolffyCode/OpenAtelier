@@ -19,11 +19,15 @@ const EXEMPT_PROPERTIES = /^(-webkit-)?mask(-image)?$|^box-shadow$/
 
 /**
  * Hex, color-function, and `white`/`black` literals; other CSS named colors are outside this check. `light-dark()` over
- * theme variables is the feature-CSS form of a palette difference; a literal among its arguments still matches here.
+ * theme variables is the feature-CSS form of a palette difference; a literal among its arguments still matches here. A
+ * color function that starts from a theme variable (`oklch(from var(--tone) …)`) derives its color from the palette,
+ * unless its three channels are all numbers: the variable then decides nothing.
  */
 const LITERAL_COLOR = new RegExp([
   String.raw`#[0-9a-f]{3,8}\b`,
-  String.raw`\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)`,
+  String.raw`\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\((?!from var\()[^)]*\)`,
+  String.raw`\b(rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(from var\([^)]*\)(\s+[-+]?[\d.]+(%|deg|grad|rad|turn)?){3}`,
+  String.raw`\bcolor\(from var\([^)]*\)\s+[\w-]+(\s+[-+]?[\d.]+%?){3}`,
   String.raw`(?<![\w-])(white|black)(?![\w-])`,
 ].join('|'), 'gi')
 
@@ -80,6 +84,10 @@ it('rejects static palette steps and literal colors outside box shadows, masks a
     .f { fill: white; }
     .g { color: oklch(70% 0.1 250); }
     .h { color: light-dark(#0f1115, var(--dsw-alias-label-primary)); }
+    .i { color: oklch(from #528bff l c h); }
+    .j { color: oklch(from var(--a) .7 .2 30); }
+    .k { color: rgb(from var(--a) 224 108 117); }
+    .l { color: color(from var(--a) srgb 88% 42% 46%); }
   `)).toEqual([
     '.a { color: var(--dsw-static-blue-500) }',
     '.b { background: #2C2C2E }',
@@ -89,6 +97,10 @@ it('rejects static palette steps and literal colors outside box shadows, masks a
     '.f { fill: white }',
     '.g { color: oklch(70% 0.1 250) }',
     '.h { color: light-dark(#0f1115, var(--dsw-alias-label-primary)) }',
+    '.i { color: oklch(from #528bff l c h) }',
+    '.j { color: oklch(from var(--a) .7 .2 30) }',
+    '.k { color: rgb(from var(--a) 224 108 117) }',
+    '.l { color: color(from var(--a) srgb 88% 42% 46%) }',
   ])
   expect(colorViolations(`
     .a { color: var(--dsw-alias-label-primary); }
@@ -97,6 +109,8 @@ it('rejects static palette steps and literal colors outside box shadows, masks a
     .d { border-left: 3px solid rgb(255 255 255 / 0); }
     .e { border-color: rgba(0, 0, 0, 0); transition: var(--white-space, none); }
     .f { --stroke: light-dark(var(--dsw-alias-border-l2), var(--dsw-alias-border-l3)); }
+    .g { background: linear-gradient(oklch(from var(--dsw-alias-link) calc(l - .08) c h), transparent); }
+    .h { color: oklch(from var(--dsw-alias-link) l .1 30); }
   `)).toEqual([])
 })
 

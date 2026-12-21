@@ -2,7 +2,7 @@
  * The canvas and the shell in the whole window (开发员乙): boot, the Host link, the canvas list, settings and theme, the
  * bars, the camera's keys and gestures, and the Sessions panel. The cards' own suite is composition.e2e.ts.
  */
-import { expectedAccent } from './support/expected-accent.ts'
+import { CANVAS_COLOR, FIXED_ACCENT, lineColorOf } from './support/theme-probe.ts'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
@@ -236,19 +236,21 @@ it('loads bundled canvas fonts and keeps custom fonts ahead of them', async () =
   expect(await head.evaluate(element => getComputedStyle(element).fontSize)).toBe('13px')
 })
 
-it('paints the G1 palette, glows in the canvas color, and shows the camera-bound dot grid only while a card is arranged', async () => {
+it('paints the dark palette, glows in the canvas color around the canvas button\'s icon, and shows the camera-bound dot grid only while a card is arranged', async () => {
   const { page } = await openCanvas()
   const stage = page.locator('[data-oa-canvas]')
   // The grid is a layer of its own under the cards, shown by its opacity (0313 审查 1.3).
   const dots = page.locator('[data-oa-dots]')
   const dotSpacing = () => dots.evaluate((element: HTMLElement) => element.style.backgroundSize.split(' ')[0] ?? '')
   const dotsShown = () => dots.evaluate(element => getComputedStyle(element).opacity)
-  expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(38, 40, 44)')
-  // The window glows from its top-left corner in the first canvas's purple (S1, owner 12-17).
+  expect(await stage.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(33, 37, 43)')
+  // The canvas glows in the first canvas's purple, in an ellipse around the canvas button's icon (owner 12-21).
   expect(await stage.evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))).toBe('rgb(149, 90, 224)')
   const layers = () => stage.evaluate(element => getComputedStyle(element).backgroundImage)
-  expect(await layers()).toContain('linear-gradient(135deg')
-  expect(await layers()).not.toContain('radial-gradient')
+  const icon = await page.locator('[data-oa-canvas-button] [data-oa-canvas-square="button"]').boundingBox()
+  if (icon === null) throw new Error('no canvas icon')
+  const glow = `radial-gradient(600px 300px at ${String(icon.x + icon.width / 2)}px 0px`
+  expect(await layers()).toContain(glow)
   expect(await dotsShown()).toBe('0')
   expect(await dotSpacing()).toBe('20px')
   await newChat(page)
@@ -262,12 +264,14 @@ it('paints the G1 palette, glows in the canvas color, and shows the camera-bound
   // The dots show over the glow while a card is moved; the stage itself keeps only the glow.
   expect(await dotsShown()).toBe('1')
   expect(await dots.evaluate(element => getComputedStyle(element).backgroundImage))
-    .toBe('radial-gradient(circle, rgba(255, 255, 255, 0.09) 1px, rgba(0, 0, 0, 0) 1.2px)')
-  expect(await layers()).not.toContain('radial-gradient')
+    .toBe('radial-gradient(circle, rgba(171, 178, 191, 0.12) 1px, rgba(0, 0, 0, 0) 1.2px)')
+  expect((await layers()).match(/gradient/gu)).toHaveLength(1)
   await page.mouse.up()
   expect(await dotsShown()).toBe('0')
-  expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(25, 26, 28)')
-  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain((await expectedAccent(page, 'purple')).ring)
+  expect(await card.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(40, 44, 52)')
+  // The focused card: a grey edge, and a line of light in the canvas's color.
+  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain('rgb(58, 64, 75) 0px 0px 0px 1px')
+  expect(await lineColorOf(card)).toBe(CANVAS_COLOR.purple)
   const box = await stage.boundingBox()
   if (!box) throw new Error('canvas stage has no box')
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
@@ -477,7 +481,7 @@ it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip
     }
   })
   const { shadow, ...surface } = look
-  expect(surface).toEqual({ padding: '5px 9px', radius: '6px', size: '12px', fill: 'rgb(51, 53, 59)', text: 'rgb(209, 211, 217)' })
+  expect(surface).toEqual({ padding: '5px 9px', radius: '6px', size: '12px', fill: 'rgb(24, 26, 31)', text: 'rgb(199, 204, 214)' })
   expect(shadow).toContain('rgba(0, 0, 0, 0.4) 0px 4px 12px')
   const [anchorBox, tipBox] = [await sessions.boundingBox(), await tip.boundingBox()]
   expect(anchorBox === null || tipBox === null ? undefined : Math.round(tipBox.y - anchorBox.y - anchorBox.height)).toBe(6)
@@ -490,12 +494,12 @@ it('names a top-row button after the pointer rests 0.5 s, below it as the S6 tip
     const style = getComputedStyle(element)
     return { text: style.color, fill: style.backgroundColor }
   })
-  expect(key).toEqual({ text: 'rgb(111, 115, 122)', fill: 'rgba(0, 0, 0, 0)' })
+  expect(key).toEqual({ text: 'rgb(142, 147, 157)', fill: 'rgba(0, 0, 0, 0)' })
   await page.mouse.move(700, 400)
   await expect.poll(() => tip.count()).toBe(0)
 })
 
-it('draws the zoom chip as a round pill with no frame: a faint fill, a lighter one under the pointer, the pressed one while its menu is open (S11 1.2 丁, 主人 12-19)', async () => {
+it('draws the zoom chip as a round pill with no frame: a faint fill, a lighter one under the pointer, the strongest while its menu is open (S11 1.2 丁, 主人 12-19)', async () => {
   const { page } = await openCanvas()
   const chip = page.locator('[data-oa-zoom-chip]')
   await chip.waitFor()
@@ -507,12 +511,12 @@ it('draws the zoom chip as a round pill with no frame: a faint fill, a lighter o
   await page.mouse.move(700, 400)
   const box = await chip.boundingBox()
   expect(box && box.width).toBeGreaterThanOrEqual(40)
-  expect(await look()).toEqual({ height: 24, radius: '12px', padding: '0px 9px', fill: 'rgba(255, 255, 255, 0.06)', line: 'none' })
+  expect(await look()).toEqual({ height: 24, radius: '12px', padding: '0px 9px', fill: 'rgba(171, 178, 191, 0.08)', line: 'none' })
   await chip.hover()
-  await expect.poll(async () => (await look()).fill).toBe('rgba(255, 255, 255, 0.11)')
+  await expect.poll(async () => (await look()).fill).toBe('rgba(171, 178, 191, 0.15)')
   await chip.click()
   await expect.poll(() => chip.getAttribute('aria-expanded')).toBe('true')
-  expect(await look()).toMatchObject({ fill: 'rgba(255, 255, 255, 0.16)', line: 'none' })
+  expect(await look()).toMatchObject({ fill: 'rgba(171, 178, 191, 0.18)', line: 'none' })
   await page.keyboard.press('Escape')
 })
 
@@ -883,7 +887,7 @@ it('grows the confirmation from its anchor with the keyboard on Cancel when it d
   expect(await answer()).toBe(true)
 })
 
-it('draws the snap guides in the secondary teal with its glow while a card is moved (G7)', async () => {
+it('draws the snap guides in the secondary teal, without a glow, while a card is moved (G7)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const { second } = await addSecondCard(page)
@@ -898,7 +902,7 @@ it('draws the snap guides in the secondary teal with its glow while a card is mo
     return { background: style.backgroundColor, glow: style.boxShadow }
   })
   await page.mouse.up()
-  expect(look).toEqual({ background: 'rgb(61, 214, 195)', glow: 'rgba(61, 214, 195, 0.55) 0px 0px 6px 0px' })
+  expect(look).toEqual({ background: 'rgb(86, 182, 194)', glow: 'none' })
 })
 
 it('opens the search panel with ⇧⌘F at the top centre, matches pinyin first letters, turns tabs with Tab and opens a row (E4)', async () => {
@@ -1176,7 +1180,7 @@ it('opens the Sessions panel off the top row against the left edge, in a card\'s
   })
   // S11 1.5: hangs off the top row (40 + 4), 8 from the window edge on the button's side, down to 12 from the bottom.
   expect([geometry.left, geometry.top, geometry.width, geometry.bottom]).toEqual([8, 44, 392, 12])
-  expect(geometry.shadow).toContain('0px 32px 64px -14px')
+  expect(geometry.shadow).toContain('0px 6px 20px')
   expect(geometry.besideCanvas).toBe(true)
   expect(await sessions.getAttribute('aria-pressed')).toBe('true')
   // One workspace group holding the conversation; the state tabs count it.
@@ -1548,16 +1552,24 @@ it('keeps the chosen canvas color between previews and saves it only on Done', a
   const field = naming.getByRole('textbox')
   const done = naming.getByRole('button', { name: /^Done/u })
   const orange = naming.getByRole('radio', { name: 'Orange' })
-  const teal = { canvas: 'rgb(36, 163, 148)', accent: '#24a394' }
-  const chosen = { canvas: 'rgb(224, 136, 85)', accent: '#e08855' }
-  const rose = { canvas: 'rgb(200, 77, 143)', accent: '#ba4083' }
-  const expectWindowColor = async ({ canvas, accent }: typeof teal) => {
+  const teal = 'rgb(36, 163, 148)'
+  const chosen = 'rgb(224, 136, 85)'
+  const rose = 'rgb(200, 77, 143)'
+  const expectWindowColor = async (canvas: string) => {
     const glow = () => stage.evaluate(element => getComputedStyle(element).getPropertyValue('--oa-canvas-color'))
     await expect.poll(glow).toBe(canvas)
     expect(await square.evaluate(element => getComputedStyle(element).backgroundImage)).toContain(canvas)
-    expect(await page.evaluate(() => document.body.style.getPropertyValue('--oa-accent-fill'))).toBe(accent)
+    // The color the focused card's line is drawn from, which every window color goes through.
+    expect(await page.evaluate(() => {
+      const probe = document.createElement('i')
+      probe.style.color = 'var(--oa-canvas-tone)'
+      document.body.append(probe)
+      const { color } = getComputedStyle(probe)
+      probe.remove()
+      return color
+    })).toBe(canvas)
   }
-  const expectClosedWith = async (color: typeof teal) => {
+  const expectClosedWith = async (color: string) => {
     await naming.waitFor({ state: 'detached' })
     await expectWindowColor(color)
   }
@@ -1597,7 +1609,7 @@ it('keeps the chosen canvas color between previews and saves it only on Done', a
   await expectWindowColor(chosen)
 })
 
-it('follows the canvas accent through recoloring, preview, cancellation and canvas switches without replacing card nodes', async () => {
+it('draws the focused card\'s line in the canvas color through recoloring, preview, cancellation and canvas switches, and nothing else in it', async () => {
   const { page } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)
@@ -1607,16 +1619,13 @@ it('follows the canvas accent through recoloring, preview, cancellation and canv
   const naming = await openRecoloring(page)
   const field = naming.getByRole('textbox')
   const done = naming.getByRole('button', { name: /^Done/u })
-  const teal = await expectedAccent(page, 'teal')
-  const rose = await expectedAccent(page, 'rose')
-  const buttonColors = () => done.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return [style.backgroundColor, style.color]
+  const line = () => lineColorOf(card)
+  // Buttons, the shown tab and the field's focus ring keep the accent's blue whatever the canvas's color is.
+  const accented = async () => ({
+    button: await done.evaluate(element => [getComputedStyle(element).backgroundColor, getComputedStyle(element).color]),
+    shownTab: await tab.evaluate(element => [getComputedStyle(element).backgroundColor, getComputedStyle(element).boxShadow]),
   })
-  const selected = () => tab.evaluate((element) => {
-    const style = getComputedStyle(element)
-    return [style.backgroundColor, style.boxShadow]
-  })
+  const fieldRing = () => field.evaluate(element => getComputedStyle(element).boxShadow)
   const changes = await page.locator('[data-oa-canvas]').evaluateHandle((stage) => {
     let count = 0
     const observer = new MutationObserver((records) => { count += records.length })
@@ -1626,57 +1635,49 @@ it('follows the canvas accent through recoloring, preview, cancellation and canv
       return count
     }
   })
+  await expect.poll(accented).toEqual(FIXED_ACCENT)
   await naming.getByRole('radio', { name: 'Teal' }).click()
   await done.click()
   await naming.waitFor({ state: 'detached' })
   await openRecoloring(page)
-  await expect.poll(buttonColors).toEqual([teal.fill, teal.words])
-  await expect.poll(selected).toEqual([teal.tab, teal.stroke])
-  expect(await card.evaluate(element => getComputedStyle(element).boxShadow)).toContain(teal.ring)
-  const fieldShadow = () => field.evaluate(element => getComputedStyle(element).boxShadow)
-  await expect.poll(fieldShadow).toBe(teal.focus)
+  await expect.poll(line).toBe(CANVAS_COLOR.teal)
+  await expect.poll(accented).toEqual(FIXED_ACCENT)
+  await expect.poll(fieldRing).toContain('rgb(82, 139, 255) 0px 0px 0px 1px inset')
   const swatch = naming.getByRole('radio', { name: 'Rose' })
   await swatch.hover()
-  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
-  await expect.poll(fieldShadow).toBe(rose.focus)
-  await expect.poll(selected).toEqual([rose.tab, rose.stroke])
+  await expect.poll(line).toBe(CANVAS_COLOR.rose)
+  await expect.poll(accented).toEqual(FIXED_ACCENT)
+  await expect.poll(fieldRing).toContain('rgb(82, 139, 255) 0px 0px 0px 1px inset')
   await field.hover()
-  await expect.poll(buttonColors).toEqual([teal.fill, teal.words])
+  await expect.poll(line).toBe(CANVAS_COLOR.teal)
   await swatch.hover()
-  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
+  await expect.poll(line).toBe(CANVAS_COLOR.rose)
   await page.keyboard.press('Escape')
   await naming.waitFor({ state: 'detached' })
-  await expect.poll(selected).toEqual([teal.tab, teal.stroke])
+  await expect.poll(line).toBe(CANVAS_COLOR.teal)
   expect(await changes.evaluate(read => read())).toBe(0)
   await changes.dispose()
 
+  // The color of a canvas not shown, new or previewed, does not reach the shown canvas's card.
   const button = page.locator('[data-oa-canvas-button]')
   await button.click()
   await page.getByRole('option', { name: /^New canvas/u }).click()
   await swatch.click()
   await field.hover()
-  await expect.poll(selected).toEqual([teal.tab, teal.stroke])
-  await naming.getByRole('radio', { name: 'Orange' }).hover()
-  await expect.poll(selected).toEqual([teal.tab, teal.stroke])
+  await expect.poll(line).toBe(CANVAS_COLOR.teal)
   await page.keyboard.press('Enter')
   await button.filter({ hasText: 'Canvas 2' }).waitFor()
+  await newChat(page)
+  await expect.poll(line).toBe(CANVAS_COLOR.rose)
   await openRecoloring(page, 'Canvas 1')
-  await naming.getByRole('radio', { name: 'Orange' }).click()
-  await field.hover()
-  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
-  await naming.getByRole('radio', { name: 'Teal' }).hover()
-  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
-  await page.keyboard.press('Escape')
-  await naming.waitFor({ state: 'detached' })
-  await openRecoloring(page, 'Canvas 2')
-  await expect.poll(buttonColors).toEqual([rose.fill, rose.words])
+  await naming.getByRole('radio', { name: 'Orange' }).hover()
+  await expect.poll(line).toBe(CANVAS_COLOR.rose)
   await page.keyboard.press('Escape')
   await naming.waitFor({ state: 'detached' })
   await button.click()
   await page.locator('[data-oa-canvas-row]').filter({ hasText: 'Canvas 1' }).click()
   await button.filter({ hasText: 'Canvas 1' }).waitFor()
-  await openRecoloring(page)
-  await expect.poll(buttonColors).toEqual([teal.fill, teal.words])
+  await expect.poll(line).toBe(CANVAS_COLOR.teal)
 })
 
 it('names a new canvas in the card, previews a color while recoloring, and brings a deleted canvas back from the second page (C7, S13 四、五、七)', async () => {

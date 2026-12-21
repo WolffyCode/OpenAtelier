@@ -1,16 +1,62 @@
-/** DSH defaults and application OSC colors for one xterm screen. */
+/** The application's colors, and the ones programs set by OSC, for one xterm screen. */
 import type { IDisposable, ITheme, Terminal } from '@xterm/xterm'
 
 /* oxlint-disable typescript/no-non-null-assertion -- OSC widths/indices are checked; DSH defaults precede cursor reads. */
 const ansiKeys = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white', 'brightBlack', 'brightRed', 'brightGreen', 'brightYellow', 'brightBlue', 'brightMagenta', 'brightCyan', 'brightWhite'] as const
+type AnsiKey = typeof ansiKeys[number]
+
+/** The variable the application theme gives an ANSI color in. */
+const ANSI_TOKENS: Readonly<Record<AnsiKey, string>> = {
+  black: '--oa-ansi-black',
+  red: '--oa-ansi-red',
+  green: '--oa-ansi-green',
+  yellow: '--oa-ansi-yellow',
+  blue: '--oa-ansi-blue',
+  magenta: '--oa-ansi-magenta',
+  cyan: '--oa-ansi-cyan',
+  white: '--oa-ansi-white',
+  brightBlack: '--oa-ansi-bright-black',
+  brightRed: '--oa-ansi-bright-red',
+  brightGreen: '--oa-ansi-bright-green',
+  brightYellow: '--oa-ansi-bright-yellow',
+  brightBlue: '--oa-ansi-bright-blue',
+  brightMagenta: '--oa-ansi-bright-magenta',
+  brightCyan: '--oa-ansi-bright-cyan',
+  brightWhite: '--oa-ansi-bright-white',
+}
+
+/** The application's colors for the emulator. */
+export interface TerminalColors {
+  /** Opaque ground of the screen. */
+  readonly background: string
+  readonly foreground: string
+  /** The sixteen ANSI colors; one the theme does not give keeps xterm's own. */
+  readonly ansi: Readonly<Partial<Record<AnsiKey, string>>>
+}
+
+/**
+ * The application's colors where the screen is drawn.
+ * @param screen - the element the emulator is in.
+ * @returns the colors it resolves to.
+ */
+export function terminalColorsOf(screen: Element): TerminalColors {
+  const style = getComputedStyle(screen)
+  const given = ansiKeys
+    .map(key => [key, style.getPropertyValue(ANSI_TOKENS[key]).trim()] as const)
+    .filter(([, color]) => color !== '')
+  return { background: style.backgroundColor, foreground: style.color, ansi: Object.fromEntries(given) }
+}
+
 const specialKeys = ['foreground', 'background', 'cursor'] as const
 
 /** What the theme needs of an emulator: its options and a way to hear the program's color sequences. */
 type ThemedTerminal = Pick<Terminal, 'options'> & { readonly parser: Pick<Terminal['parser'], 'registerOscHandler'> }
 
-/** Keep program color overrides separate from the DSH defaults used by OSC resets. */
+/** Keep the colors a program sets separate from the application's, which OSC resets go back to. */
 export class TerminalTheme implements IDisposable {
   private defaults: ITheme = {}
+  /** The application's colors as last applied, to tell a change. */
+  private applied = ''
   private readonly indexed = new Map<number, string>()
   private readonly special = new Map<(typeof specialKeys)[number], string>()
   private readonly subscriptions: IDisposable[]
@@ -53,13 +99,16 @@ export class TerminalTheme implements IDisposable {
   }
 
   /**
-   * Apply changed DSH colors without replacing application-defined palette entries.
-   * @param background - resolved opaque DSH background.
-   * @param foreground - resolved DSH text color.
+   * Apply changed application colors without replacing palette entries the program set.
+   * @param colors - the application's colors.
    */
-  update(background: string, foreground: string): void {
-    if (this.defaults.background === background && this.defaults.foreground === foreground) return
+  update(colors: TerminalColors): void {
+    const next = JSON.stringify(colors)
+    if (next === this.applied) return
+    this.applied = next
+    const { background, foreground, ansi } = colors
     this.defaults = {
+      ...ansi,
       background, foreground, cursor: foreground, cursorAccent: background,
       selectionBackground: foreground, selectionForeground: background, selectionInactiveBackground: foreground,
     }

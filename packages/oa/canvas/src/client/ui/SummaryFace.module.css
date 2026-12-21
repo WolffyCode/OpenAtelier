@@ -23,7 +23,7 @@
   padding: 12px 10px 8px;
   border-radius: 6px;
   background: var(--dsw-alias-bg-layer-1);
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-l1), var(--oa-card-shadow);
+  box-shadow: 0 0 0 1px var(--oa-card-ring), var(--oa-card-shadow);
 }
 /* The kind's color on top. */
 .face::before {
@@ -42,7 +42,7 @@
   pointer-events: none;
 }
 .face[data-focused] {
-  box-shadow: 0 0 0 1px var(--dsw-alias-border-selected), var(--oa-card-shadow-focus);
+  box-shadow: 0 0 0 1px var(--oa-canvas-edge), var(--oa-card-shadow-focus);
 }
 .face[data-focused]::after {
   box-shadow: var(--oa-card-rim-focus);
@@ -82,5 +82,16 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--oa-face-kind-or-neutral) 55%, transparent);
 }
 .block[data-focused] {
-  box-shadow: 0 0 0 1.5px var(--oa-tone-primary), 0 0 12px -2px color-mix(in srgb, var(--oa-tone-primary) 50%, transparent);
+  box-shadow: 0 0 0 1.5px var(--oa-canvas-edge);
+}
+/* The state's mark, 4 in from the block's top right corner: its box takes the ring's or the dot's own size, so the
+   smallest block (a card of the least size at the farthest zoom, 26 × 18) holds it. */
+.corner {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.block > .corner > * {
+  width: auto;
+  height: auto;
 }

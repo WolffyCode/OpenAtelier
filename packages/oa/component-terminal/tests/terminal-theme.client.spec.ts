@@ -5,7 +5,7 @@
  */
 import { expect, it, vi } from 'vitest'
 import type { Terminal } from '@xterm/xterm'
-import { TerminalTheme } from '../src/client/view/terminal-theme.ts'
+import { TerminalTheme, terminalColorsOf } from '../src/client/view/terminal-theme.ts'
 
 function harness() {
   const handlers = new Map<number, (data: string) => boolean>()
@@ -20,7 +20,7 @@ function harness() {
   }
   const theme = new TerminalTheme(terminal)
   const send = (code: number, data = '') => { expect(handlers.get(code)!(data)).toBe(false) }
-  theme.update('#ffffff', '#0f1115')
+  theme.update({ background: '#ffffff', foreground: '#0f1115', ansi: {} })
   return { theme, options, send, dispose }
 }
 
@@ -29,7 +29,7 @@ it('preserves indexed, extended and default application colors while updating th
   h.send(4, '1;#00ff00;16;rgb:f/0/0;255;#123456')
   h.send(10, '#abcdef;#123456;#aa0000;#999999')
   expect(h.theme.cursor).toBe('#aa0000')
-  h.theme.update('#151517', '#f9fafb')
+  h.theme.update({ background: '#151517', foreground: '#f9fafb', ansi: {} })
   expect(h.options.theme).toMatchObject({
     red: '#00ff00', foreground: '#abcdef', background: '#123456', cursor: '#aa0000',
     selectionBackground: '#f9fafb', selectionForeground: '#151517',
@@ -37,7 +37,7 @@ it('preserves indexed, extended and default application colors while updating th
   expect(h.options.theme?.extendedAnsi?.[0]).toBe('#ff0000')
   expect(h.options.theme?.extendedAnsi?.[239]).toBe('#123456')
   const previous = h.options.theme
-  h.theme.update('#151517', '#f9fafb')
+  h.theme.update({ background: '#151517', foreground: '#f9fafb', ansi: {} })
   expect(h.options.theme).toBe(previous)
   h.theme.dispose()
   expect(h.dispose).toHaveBeenCalledTimes(8)
@@ -48,7 +48,7 @@ it('restores selected entries, all indexed colors and special colors to the curr
   h.send(4, '1;#00ff00;2;#ff0000;255;#fedcba')
   h.send(11, '#111111;#222222')
   h.send(10, '#333333')
-  h.theme.update('#151517', '#f9fafb')
+  h.theme.update({ background: '#151517', foreground: '#f9fafb', ansi: {} })
   h.send(104, '1;255;bad;-1;256')
   expect(h.options.theme).not.toHaveProperty('red')
   expect(h.options.theme).not.toHaveProperty('extendedAnsi')
@@ -67,7 +67,7 @@ it.each([
 ])('retains the xterm interpretation of %s', (source, expected) => {
   const h = harness()
   h.send(12, source)
-  h.theme.update('#000000', '#ffffff')
+  h.theme.update({ background: '#000000', foreground: '#ffffff', ansi: {} })
   expect(h.options.theme?.cursor).toBe(expected)
 })
 
@@ -75,7 +75,7 @@ it.each(['?', 'red', '#12', '#zzzzzz', '#12345g', 'rgb:f/00/000', 'rgb:fffff/000
   const h = harness()
   h.send(4, `1;#00ff00;1;${color};dangling`)
   h.send(10, color)
-  h.theme.update('#000000', '#ffffff')
+  h.theme.update({ background: '#000000', foreground: '#ffffff', ansi: {} })
   expect(h.options.theme?.red).toBe('#00ff00')
   expect(h.options.theme?.foreground).toBe('#ffffff')
 })
@@ -83,7 +83,28 @@ it.each(['?', 'red', '#12', '#zzzzzz', '#12345g', 'rgb:f/00/000', 'rgb:fffff/000
 it('ignores invalid palette indices without losing valid pairs in the same command', () => {
   const h = harness()
   h.send(4, '-1;#ffffff;256;#ffffff;x;#ffffff;1.5;#ffffff;;#ffffff;01;#010203')
-  h.theme.update('#000000', '#ffffff')
+  h.theme.update({ background: '#000000', foreground: '#ffffff', ansi: {} })
   expect(h.options.theme?.red).toBe('#010203')
   expect(Object.keys(h.options.theme!)).toHaveLength(8)
+})
+
+it('draws with the application\'s ANSI colors, under the ones a program sets and back to them on a reset', () => {
+  const h = harness()
+  h.send(4, '1;#00ff00')
+  h.theme.update({ background: '#282c34', foreground: '#c7ccd6', ansi: { red: '#e05561', blue: '#4aa5f0' } })
+  expect(h.options.theme).toMatchObject({ red: '#00ff00', blue: '#4aa5f0' })
+  h.send(104)
+  expect(h.options.theme).toMatchObject({ red: '#e05561', blue: '#4aa5f0' })
+  // The ground and the text the same, one ANSI color changed: applied too.
+  h.theme.update({ background: '#282c34', foreground: '#c7ccd6', ansi: { red: '#ca1243', blue: '#4aa5f0' } })
+  expect(h.options.theme?.red).toBe('#ca1243')
+})
+
+it('reads the ANSI colors the theme gives where the screen is, leaving out the ones it does not', () => {
+  const screen = document.createElement('div')
+  screen.style.setProperty('--oa-ansi-red', '#e05561')
+  screen.style.setProperty('--oa-ansi-bright-white', ' #e6e6e6')
+  document.body.append(screen)
+  expect(terminalColorsOf(screen).ansi).toEqual({ red: '#e05561', brightWhite: '#e6e6e6' })
+  screen.remove()
 })

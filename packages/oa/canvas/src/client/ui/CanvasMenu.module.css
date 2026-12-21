@@ -111,6 +111,7 @@
   box-sizing: border-box;
   padding: 4px;
   outline: none;
+  box-shadow: var(--dsw-alias-menu-shadow);
   font-size: 13px;
 }
 

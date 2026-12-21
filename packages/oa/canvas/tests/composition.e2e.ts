@@ -11,6 +11,7 @@ import {
   VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
+import { FIXED_ACCENT } from './support/theme-probe.ts'
 
 /** Where the top row starts in a window, after the window buttons (S15 一, Bars.module.css --oa-top-row-start). */
 const TOP_ROW_START_IN_A_WINDOW = 84
@@ -69,11 +70,11 @@ it('opens an untitled chat at 440 by 360 without showing its workspace name', as
 })
 
 /** The thumb of a card's content: the l2 scrollbar colour while shown, none at rest. */
-const SHOWN_THUMB = 'rgba(255, 255, 255, 0.18)'
+const SHOWN_THUMB = 'rgba(78, 86, 102, 0.55)'
 const HIDDEN_THUMB = 'rgba(0, 0, 0, 0)'
 /** The thumb's hover colour. Chromium's computed style matches the thumb's :hover against the scroller's own hover, so
     a pointer anywhere over the scroller reads it; the thumb is painted in it only under the pointer. */
-const SHOWN_THUMB_HOVER = 'rgba(255, 255, 255, 0.34)'
+const SHOWN_THUMB_HOVER = 'rgba(90, 99, 117, 0.85)'
 /** A chat long enough that restyling all of it shows: 80 messages. */
 const LONG_CHAT_TURNS = 40
 /** How many times the pointer goes over the chat and away. */
@@ -168,7 +169,7 @@ it('keeps the header buttons in one fixed order, 26 square and 2 apart, with one
   if (!strip || !pin || !add) throw new Error('Missing header parts')
   expect(add.x - strip.x - strip.width).toBeCloseTo(6, 0)
   expect(add.x + add.width + 24).toBeLessThanOrEqual(pin.x)
-  expect(pin.y + pin.height / 2).toBe(strip.y + strip.height / 2 - 3)
+  expect(pin.y + pin.height / 2).toBe(strip.y + strip.height / 2)
   await head.getByRole('tab').last().getByRole('button', { name: 'Close tab' }).click()
   await head.getByRole('tablist').waitFor({ state: 'hidden' })
   await buttonsInOrder()
@@ -653,9 +654,13 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
     const style = getComputedStyle(element)
     return names.map(name => style.getPropertyValue(name))
   }, properties)
-  // The tab joins the body without a divider.
+  // The card's own surface, with a line at its foot over the buttons (owner 12-21).
   expect(await styleOf(head, 'height', 'padding-left', 'padding-right', 'background-color', 'border-bottom-width'))
-    .toEqual(['38px', '6px', '6px', 'color(srgb 0.0705882 0.0745098 0.0823529)', '0px'])
+    .toEqual(['38px', '6px', '6px', 'rgb(40, 44, 52)', '0px'])
+  expect(await head.evaluate((element) => {
+    const line = getComputedStyle(element, '::after')
+    return [line.height, line.bottom, line.width, line.backgroundColor]
+  })).toEqual(['1px', '0px', `${String(await head.evaluate(element => element.clientWidth))}px`, 'rgb(52, 58, 69)'])
   expect((await head.locator('[data-oa-head-blank]').boundingBox())?.width).toBeGreaterThanOrEqual(24)
   // A single tab still offers its own close command.
   const title = head.locator('[data-oa-title-tab]')
@@ -666,14 +671,14 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   expect(await buttons.evaluateAll(all => all.map(button => button.querySelector('svg')?.dataset.oaIcon)))
     .toEqual(['general/add', 'general/pin', 'link-chain', 'max-arrows', 'general/close'])
   for (const button of await buttons.all()) {
-    expect(await styleOf(button, 'width', 'height', 'border-radius', 'color')).toEqual(['26px', '26px', '6px', 'rgb(140, 143, 149)'])
+    expect(await styleOf(button, 'width', 'height', 'border-radius', 'color')).toEqual(['26px', '26px', '6px', 'rgb(142, 147, 157)'])
     expect(await button.locator('svg').getAttribute('width')).toBe('16')
   }
   // A tip below the maximize button, 6 under it, after the pointer rests there, with its keys.
   const maximize = head.getByRole('button', { name: 'Maximize', exact: true })
-  expect(await styleOf(title.locator('[data-oa-tab-close]'), 'color')).toEqual(['rgb(140, 143, 149)'])
+  expect(await styleOf(title.locator('[data-oa-tab-close]'), 'color')).toEqual(['rgb(142, 147, 157)'])
   await maximize.hover()
-  expect(await styleOf(maximize, 'color')).toEqual(['rgb(206, 208, 214)'])
+  expect(await styleOf(maximize, 'color')).toEqual(['rgb(171, 178, 191)'])
   const tip = page.getByRole('tooltip')
   await tip.waitFor()
   const [buttonBox, tipBox] = await Promise.all([maximize.boundingBox(), tip.boundingBox()])
@@ -688,13 +693,16 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   await head.getByRole('button', { name: 'Close card', exact: true }).hover()
   await expect.poll(async () => (await tip.innerText()).replace(/\s/gu, '')).toBe(`Closecard${closeKeys}`)
   await page.mouse.move(10, 10)
-  // Tabs have only their top corners rounded.
+  // Tabs are blocks rounded all round, in the middle of the header; the focused card's shown one is blue.
   await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
   await head.getByRole('tablist').waitFor()
   expect(await styleOf(head, 'border-bottom-width', 'border-bottom-color')).not.toEqual(['1px', 'rgba(0, 0, 0, 0)'])
   const tab = head.getByRole('tab').first()
   expect(await styleOf(tab, 'height', 'padding-left', 'padding-right', 'border-radius', 'font-size'))
-    .toEqual(['32px', '11px', '10px', '8px 8px 0px 0px', '13px'])
+    .toEqual(['28px', '11px', '10px', '6px', '13px'])
+  const [tabBox, headBox] = [await tab.boundingBox(), await head.boundingBox()]
+  expect((tabBox?.y ?? 0) - (headBox?.y ?? 0)).toBe(5)
+  expect(await styleOf(head.getByRole('tab', { selected: true }), 'background-color', 'box-shadow')).toEqual(FIXED_ACCENT.shownTab)
   // The × of a tab not shown is clear until the tab is pointed at.
   const close = tab.getByRole('button', { name: 'Close tab' })
   expect(await styleOf(close, 'opacity', 'width')).toEqual(['0', '14px'])
@@ -704,7 +712,7 @@ it('measures the header as the spec says: its box, buttons, icons, tip, tabs and
   await head.getByRole('button', { name: 'Pin to screen', exact: true }).click()
   const unpin = head.getByRole('button', { name: 'Unpin', exact: true })
   expect(await unpin.locator('svg').getAttribute('data-oa-icon')).toBe('pin-filled')
-  expect(await styleOf(unpin, 'color')).toEqual(['rgb(113, 161, 254)'])
+  expect(await styleOf(unpin, 'color')).toEqual(['rgb(97, 175, 239)'])
   await unpin.click()
   // Maximized, with its tabs: the whole window, so no pin and no closing the card; links, a new tab and 还原 stay, and
   // each tab keeps its own × (卡片实现规格 7, owner 2026-12-19).
@@ -1413,7 +1421,7 @@ it('keeps the tab strip of a maximized card with tabs at the window\'s top, afte
   expect((await head.boundingBox())?.y).toBe(0)
   const stripStart = async () => (await head.getByRole('tablist').boundingBox())?.x ?? 0
   expect((await head.boundingBox())?.height).toBe(40)
-  expect((await head.getByRole('tab').first().boundingBox())?.height).toBe(34)
+  expect((await head.getByRole('tab').first().boundingBox())?.height).toBe(28)
   expect(await stripStart()).toBe(TOP_ROW_START_IN_A_WINDOW)
   expect(await shownOnBars(page)).toBe(0)
   // Full screen takes the window buttons away: the strip moves to the left.

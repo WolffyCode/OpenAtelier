@@ -22,10 +22,10 @@
   position: absolute;
   inset: 0;
   background-color: var(--dsw-alias-bg-base);
-  background-image: linear-gradient(
-    var(--oa-canvas-glow-angle),
-    color-mix(in srgb, var(--oa-canvas-color) var(--oa-canvas-glow-strength), transparent) 0%,
-    transparent var(--oa-canvas-glow-reach)
+  background-image: radial-gradient(
+    var(--oa-canvas-glow-size) at var(--oa-canvas-icon-x, 0px) 0,
+    color-mix(in srgb, var(--oa-canvas-color) var(--oa-canvas-glow-strength), transparent),
+    transparent
   );
 }
 

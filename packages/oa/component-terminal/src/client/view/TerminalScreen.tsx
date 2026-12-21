@@ -14,7 +14,7 @@ import type { FocusRequest } from '@openatelier/canvas/client/contract'
 import type { TerminalModel } from '../sessions.ts'
 import '@xterm/xterm/css/xterm.css'
 import css from './terminal.module.css'
-import { TerminalTheme } from './terminal-theme.ts'
+import { TerminalTheme, terminalColorsOf } from './terminal-theme.ts'
 import { observeTerminalCursor } from './terminal-cursor.ts'
 import { observeImeCommits } from './terminal-ime.ts'
 
@@ -114,8 +114,7 @@ export function TerminalScreen(
   }, [model])
 
   useLayoutEffect(() => {
-    const style = getComputedStyle(element.current!)
-    colors.current!.update(style.backgroundColor, style.color)
+    colors.current!.update(terminalColorsOf(element.current!))
   }, [theme, model])
 
   useLayoutEffect(() => {

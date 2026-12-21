@@ -1,5 +1,5 @@
 /* The zoom chip (S11 1.2 丁 圆胶囊, 主人 12-19; 全局入口.html .zpill): 24 high, at least 40 wide, round ends, 9 in from each
-   side, 11.5px tabular digits in --fg on a faint white fill, no frame; the pressed fill while its menu is open. */
+   side, 11.5px tabular digits in --fg on a faint white fill, no frame; the strongest while its menu is open. */
 .chip {
   flex: none;
   min-width: 40px;
@@ -17,7 +17,7 @@
 }
 
 .chip[aria-expanded='true'] {
-  background: var(--dsw-alias-interactive-bg-active);
+  background: var(--oa-zoom-pill-bg-open);
 }
 
 /* Where only the unlimited canvas zooms, a lock before the zoom (S14 四, S8 zoom-locked),

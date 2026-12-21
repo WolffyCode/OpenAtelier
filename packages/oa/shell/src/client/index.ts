@@ -7,7 +7,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import {
-  ACCENT_COLOR_SERVICE, BAR_ARRANGEMENT_SERVICE, BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE,
+  CANVAS_TONE_SERVICE, BAR_ARRANGEMENT_SERVICE, BAR_BUTTONS_SERVICE, BAR_CONTROLS_SERVICE, BAR_INSETS_SERVICE, BAR_VISIBILITY_SERVICE,
   BARS_ASIDE_SERVICE, CONFIRM_SERVICE, TOASTS_SERVICE, barMenuPoint, type BarEdge, type ConfirmService, type ToastService,
 } from '../contract.ts'
 import type { ContextMenus } from '@deepseek-ai/dsh-client-ui-context-menu/client'
@@ -30,7 +30,7 @@ import { dictionaries, type ShellLocaleKey } from './locales.ts'
 import { ConfirmModel, ToastModel } from './overlay-models.ts'
 import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from './theme-tokens.ts'
 import { ShellFrame, type BarControl } from './ShellFrame.tsx'
-import { AccentPresenter } from './accent.ts'
+import { CanvasTonePresenter } from './canvas-tone.ts'
 import { ThemePresenter } from './theme-presenter.ts'
 
 /** The shell's copy namespace. */
@@ -173,8 +173,8 @@ export function apply(ctx: Context): void {
     }
   }, 'shell: frame')
   ctx.effect(() => {
-    const presenter = new AccentPresenter(document.body)
-    const release = ctx.reflect.provide(ACCENT_COLOR_SERVICE, presenter)
+    const presenter = new CanvasTonePresenter(document.body)
+    const release = ctx.reflect.provide(CANVAS_TONE_SERVICE, presenter)
     return async () => {
       try {
         await release()
@@ -182,7 +182,7 @@ export function apply(ctx: Context): void {
         presenter.dispose()
       }
     }
-  }, 'shell: accent')
+  }, 'shell: canvas tone')
 
   // The replacement shell owns theme presentation when the original layout is disabled.
   /* jscpd:ignore-start */

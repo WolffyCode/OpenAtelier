@@ -912,6 +912,7 @@
 | 0321-D1100 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记浏览器页签组件包：只做浏览器导航，访问的内容不进模型请求 |
 | 0321-D1087 | `packages/api/terminal-controller/tests/controller.spec.ts` | 会话与目录归属互不可达的用例挪到这里，复用现成的假 Agent |
 | 0321-D1087 | `packages/api/terminal-controller/tests/directory.spec.ts` | 上面那条用例移走，不再新增对 unknown 的硬转 |
+| 0321-D1120 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 从主题变量推出来的颜色（`oklch(from var(…) …)`）不算写死的颜色，三个通道全是数字的除外，那样变量不起作用；卡片边框流动线的五个色标都从一个令牌推 |
 
 ## 定制
 
@@ -1397,6 +1398,7 @@
 | 0321-D1083 | `.jscpd.json` | 忽略已拷入终端页签组件的 4 个 DSH 终端原文件；删 DSH 的 ui-sidebar-terminal 包时连同这些豁免一起去掉 |
 | 0321-D1101 | `.jscpd.json` | 忽略已拷入浏览器页签组件的 14 个 DSH 浏览器原文件；删 DSH 的 ui-sidebar-browser 包时连同这些豁免一起去掉 |
 | 0321-D1103 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.browser 写进不投影的服务表，文档归浏览器包 README |
+| 0321-D1121 | `scripts/gen-cordis-catalog.ts` | 不投影的服务表里，外壳的画布颜色服务改名为 canvasTone（0313-D360 登记的那一项） |
 
 ## 删除
 

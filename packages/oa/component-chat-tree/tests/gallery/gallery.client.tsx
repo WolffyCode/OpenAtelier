@@ -12,7 +12,7 @@ import { createRoot } from 'react-dom/client'
 import { createTreeModel, type Catalog, type Ports, type TreeModel, type TreeState } from '@openatelier/chat-tree-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { CARD_HEAD_HEIGHT } from '../../../canvas/src/layout/world.ts'
-import { writeAccent } from '../../../shell/src/client/accent.ts'
+import { writeCanvasTone } from '../../../shell/src/client/canvas-tone.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { TreeView, type TreeViewProps } from '../../src/client/view/ChatTreeTab.tsx'
 import { zh } from '../../src/client/view/locales.ts'
@@ -140,7 +140,7 @@ function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly mo
 async function start(): Promise<void> {
   for (const [token, modes] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modes.dark)
   document.body.classList.add(V1_TOKENS_CLASS)
-  writeAccent(document.body, 'purple')
+  writeCanvasTone(document.body, 'purple')
   const scene = sceneNamed(window.__TREE_SCENE__)
   const root = document.getElementById('root')
   if (root === null) throw new Error('no root')

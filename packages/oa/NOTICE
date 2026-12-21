@@ -30,5 +30,10 @@ IntelliJ and IntelliJ IDEA are trademarks of JetBrains s.r.o.
 Inter and JetBrains Mono are distributed under the SIL Open Font License 1.1.
 See shell/src/client/assets/fonts/Inter-OFL.txt and JetBrainsMono-OFL.txt.
 
+The dark colors of the interface, the code highlighting and the terminal are One Dark Pro's
+(https://github.com/Binaryify/OneDark-Pro), some of them lightened or darkened for contrast,
+as ported to OpenIDEA in One Dark Pro for OpenIDEA 0.0.3 by ffgenius, which carries the same notice.
+Copyright (c) 2013-2022 Binaryify. It is licensed under the MIT License. See LICENSE-one-dark-pro-MIT.txt.
+
 The search panel bundles pinyin-pro (https://github.com/zh-lx/pinyin-pro) to match Chinese by pinyin first letters.
 Copyright (c) 2022-present zh-lx. It is licensed under the MIT License.
