@@ -380,7 +380,7 @@ export async function installCanvas(ctx: Context, store: CanvasStoreRemote, envi
     registry.register(gridType(() => t('grid.name'))),
     ctx.reflect.provide(CANVAS_SERVICE, serviceOf(model)),
     ctx.reflect.provide(CANVASES_SERVICE, serviceOfCanvases(canvases, modes)),
-    ctx.accentColor.provide(canvasColor),
+    ctx.canvasTone.provide(canvasColor),
     // The shown canvas's bars, kept with the canvas; the shell draws them (S11 1.4 第 6 条).
     ctx.barArrangement.provide(new CanvasBars(records, canvases.current)),
     // A maximized card is the whole window: no bar while it is (卡片实现规格 7).

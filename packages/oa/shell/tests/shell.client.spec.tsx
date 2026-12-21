@@ -6,8 +6,8 @@ import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { ProjectColorName } from '@openatelier/ui-brand/client/palette'
-import { ACCENT_TOKENS, accentPropertiesOf } from '../src/client/accent.ts'
+import { projectColorVar, type ProjectColorName } from '@openatelier/ui-brand/client/palette'
+import { CANVAS_TONE_TOKEN } from '../src/client/canvas-tone.ts'
 import { ShellLayout } from '../src/client/layout.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { OPENATELIER_THEME_TOKENS, THEME_SOURCE } from '../src/client/theme-tokens.ts'
@@ -73,27 +73,25 @@ it('lays the OpenAtelier theme tokens over the theme while mounted and removes i
   expect(releasePalette).toHaveBeenCalledOnce()
 })
 
-it('changes only the body accent while previewing a canvas color and preserves it through a theme refresh', async () => {
+it('writes only the canvas tone on the body while previewing a canvas color and preserves it through a theme refresh', async () => {
   const { runtime, shell, overrideTokens } = await mountShell()
   const changed = vi.fn()
   const stop = runtime.ctx.on('theme/change', changed)
   const source = createSnapshotStore<ProjectColorName | undefined>('teal')
-  const release = runtime.ctx.accentColor.provide(source)
-  const bodyAccent = () => Object.fromEntries(Object.values(ACCENT_TOKENS).map(token => [
-    token, document.body.style.getPropertyValue(token),
-  ]))
-  expect(bodyAccent()).toEqual(accentPropertiesOf('teal'))
+  const release = runtime.ctx.canvasTone.provide(source)
+  const bodyTone = () => document.body.style.getPropertyValue(CANVAS_TONE_TOKEN)
+  expect(bodyTone()).toBe(projectColorVar('teal'))
   source.set('rose')
-  expect(bodyAccent()).toEqual(accentPropertiesOf('rose'))
+  expect(bodyTone()).toBe(projectColorVar('rose'))
   expect(changed).not.toHaveBeenCalled()
   expect(overrideTokens).toHaveBeenCalledOnce()
   stop()
   runtime.ctx.emit('theme/change', themeSnapshot({ colorScheme: 'dark' }))
-  expect(bodyAccent()).toEqual(accentPropertiesOf('rose'))
+  expect(bodyTone()).toBe(projectColorVar('rose'))
   release()
-  expect(bodyAccent()).toEqual(accentPropertiesOf('purple'))
+  expect(bodyTone()).toBe(projectColorVar('purple'))
   await shell.dispose()
-  expect(Object.values(bodyAccent()).every(value => value === '')).toBe(true)
+  expect(bodyTone()).toBe('')
 })
 
 it('tracks theme changes only while the shell owns the document', async () => {

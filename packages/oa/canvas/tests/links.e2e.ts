@@ -349,10 +349,16 @@ async function zoomOutToSummary(page: Page) {
   await expect.poll(() => page.locator('[data-oa-canvas]').getAttribute('data-oa-tier')).toBe('summary')
 }
 
+/** The middle of the head's stretch without a tab or a button: a press there takes the card, not a tab's × or the +. */
+async function headGrip(card: Locator) {
+  const box = await card.locator('[data-oa-head-blank]').boundingBox()
+  if (box === null) throw new Error('no blank in the head')
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
 async function hoverHead(page: Page, card: Locator) {
-  const box = await card.locator('[data-oa-card-head]').boundingBox()
-  if (box === null) throw new Error('no head')
-  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2, { steps: 4 })
+  const grip = await headGrip(card)
+  await page.mouse.move(grip.x, grip.y, { steps: 4 })
 }
 
 it('draws no line unless asked: on the target\'s head, with ⌥ held, and while the source\'s panel is open (L2)', async () => {
@@ -749,9 +755,7 @@ async function lineFramesDuring(page: Page, lineSelector: string, cardId: string
 
 /** A card's header held and moved by a distance in steps, one frame each, then let go. */
 async function dragHeadBy(page: Page, card: Locator, by: { readonly x: number; readonly y: number }) {
-  const box = await card.locator('[data-oa-card-head]').boundingBox()
-  if (box === null) throw new Error('no head')
-  const from = { x: box.x + box.width * 0.3, y: box.y + box.height / 2 }
+  const from = await headGrip(card)
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
   // ⌘ moves the card freely: no snapping to the other card in between.
@@ -907,15 +911,8 @@ it('shows a line on the card that covers it, fainter, and only there: one line i
 })
 
 const MARK_SHOTS = process.env.OA_LINK_MARK_SHOTS
-/** The square around a point compared before and after a mark shows: wide enough for the outline's 3px glow. */
+/** The square around a point compared before and after a mark shows: the outline is well inside it. */
 const MARK_PROBE_PX = 8
-/**
- * How far out from the lit card's edge its light still shows: past the 8px its own overflow keeps (Canvas.module.css
- * .card overflow-clip-margin), inside the 36px glow (联动.html .card.pickhot).
- */
-const PICK_GLOW_REACH_PX = 16
-/** The square read at that distance: small, so it stays clear of the card's corner and the other card. */
-const GLOW_PROBE_PX = 2
 
 async function markShot(page: Page, name: string): Promise<void> {
   if (MARK_SHOTS === undefined) return
@@ -945,12 +942,7 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   const coveredY = Math.min(source.y + source.height, behind.y + behind.height) - 40
   const covered = { x: behind.x - MARK_PROBE_PX / 2, y: coveredY, width: MARK_PROBE_PX, height: MARK_PROBE_PX }
   const shown = { x: behind.x + behind.width - MARK_PROBE_PX / 2, y: coveredY, width: MARK_PROBE_PX, height: MARK_PROBE_PX }
-  // Out from the target's right side, where nothing covers it, level with the middle of the stretch it shows.
-  const glowAt = {
-    x: behind.x + behind.width + PICK_GLOW_REACH_PX, y: behind.y + behind.height / 2, width: GLOW_PROBE_PX, height: GLOW_PROBE_PX,
-  }
   const [coveredBefore, shownBefore] = [await page.screenshot({ clip: covered }), await page.screenshot({ clip: shown })]
-  const glowBefore = await page.screenshot({ clip: glowAt })
   await markShot(page, '01-overlapping')
 
   await openCardPanel(page, card)
@@ -966,11 +958,14 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   // status light's rule and weighs as much (审查 0313 link-target-layer 复审).
   const shadowOf = () => outline.evaluate(element => getComputedStyle(element).boxShadow)
   const outlined = await shadowOf()
+  // One line over the card's own shadow's two layers: no halo, no glow (主人 12-21).
+  expect(outlined).toContain('0px 0px 0px 1px')
+  expect(outlined.split('px, ')).toHaveLength(3)
   await outline.evaluate((element) => {
     element.setAttribute('data-oa-status', 'error')
     element.setAttribute('data-oa-status-light', 'glow')
   })
-  expect(await shadowOf(), 'a glowing target keeps its outline').toBe(outlined)
+  expect(await shadowOf(), 'a target with a state keeps its outline').toBe(outlined)
   await outline.evaluate((element) => {
     element.removeAttribute('data-oa-status')
     element.removeAttribute('data-oa-status-light')
@@ -986,8 +981,8 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   expect(await page.locator(`[data-oa-card="${cardId}"]`).getAttribute('data-oa-link-mark')).toBeNull()
   expect((await page.screenshot({ clip: covered })).equals(coveredBefore), 'the shade shows through the card in front').toBe(true)
 
-  // The pointer on the part of the target the source leaves: the target lights. Its light is its own shadow, so the
-  // source still covers it, and it reaches out past the 8px the card's overflow keeps (审查 0313 link-target-layer).
+  // The pointer on the part of the target the source leaves: the target is outlined. The line is its own shadow, so
+  // the source still covers it (审查 0313 link-target-layer).
   await page.mouse.move((source.x + source.width + behind.x + behind.width) / 2, behind.y + behind.height / 2, { steps: 6 })
   const lit = page.locator(`[data-oa-card="${targetId}"][data-oa-link-mark="pick-target"]`)
   await lit.waitFor()
@@ -995,8 +990,11 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   // The mark is drawn in the frame after the attribute lands; two frames on, the picture is the one that stays.
   await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve) }) }))
   await markShot(page, '05-picking-edge')
-  expect((await page.screenshot({ clip: covered })).equals(coveredBefore), 'the light shows through the card in front').toBe(true)
-  expect((await page.screenshot({ clip: glowAt })).equals(glowBefore), 'the light stops at the card\'s overflow').toBe(false)
+  expect((await page.screenshot({ clip: covered })).equals(coveredBefore), 'the outline shows through the card in front').toBe(true)
+  expect((await page.screenshot({ clip: shown })).equals(shownBefore), 'the target picked is outlined').toBe(false)
+  const picked = await lit.evaluate(element => getComputedStyle(element).boxShadow)
+  expect(picked).toContain('0px 0px 0px 1.5px')
+  expect(picked.split('px, ')).toHaveLength(3)
   await page.keyboard.press('Escape')
   await expect.poll(() => page.locator(`[data-oa-card="${targetId}"][data-oa-link-mark]`).count()).toBe(0)
   // The other way round: the target focused by the part of its head the source leaves, now in front over the overlap;

@@ -36,7 +36,7 @@ import { useObserved } from './use-observed.ts'
 import { showMergeTab, useMergeReveal, useTabStrip, type TabStripFit } from './use-tab-strip.ts'
 import { KindGlyph } from './KindGlyph.tsx'
 import { SummaryFace, type FaceGestures } from './SummaryFace.tsx'
-import { V1_METRICS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
+import { CARD_HEAD_CLASS, CARD_TAB_CLASS, SHOWN_CARD_TAB_CLASS, V1_METRICS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { AddTab, CardActions, CloseTab } from './CardHeader.tsx'
 import { holdsCanvasChord } from './canvas-chord.ts'
 import { LinkArrival } from './LinkArrival.tsx'
@@ -584,7 +584,6 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     visibleTabs = windowTabs
   }
   const firstTab = visibleTabs[0]
-  const lastTab = visibleTabs.at(-1)
   const firstSelected = firstTab !== undefined && tabIdOf(firstTab) === headerSelection
   const canFloatAdd = firstSelected && fit.compact && !isMaximized && keptActions === 1 && unseen === 0
   const unseenTabIds = tabs.filter((tab) => {
@@ -969,7 +968,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     {...frameStatusAttributes(cardStatus)}
     style={cardStyle}
   >
-    {!isMaximized && <StatusFlow cardId={cardId} status={cardStatus} />}
+    {!isMaximized && faceTier === undefined && <StatusFlow cardId={cardId} status={cardStatus} isFocused={isFocused} stage={stage} />}
     <LinkArrival cardId={cardId} context={context} />
     <LinkPickChip mark={linkMark} context={context} />
     {faceTier !== undefined && <SummaryFace card={card} tier={faceTier} isFocused={isFocused} context={context} gestures={farGestures} />}
@@ -978,7 +977,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
     <div
       ref={head}
       data-window-drag-controls={isMaximized ? '' : undefined}
-      className={`${css.head} ${V1_METRICS_CLASS}`}
+      className={`${css.head} ${V1_METRICS_CLASS} ${CARD_HEAD_CLASS}`}
       data-oa-card-head={faceTier === undefined ? '' : undefined}
       style={{
         '--kept-actions': keptActions,
@@ -1001,7 +1000,6 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       {hasTabStrip && !isRenamingCard && <div
         ref={strip}
         className={css.tabs}
-        data-last-selected={lastTab && tabIdOf(lastTab) === headerSelection ? '' : undefined}
         data-fill-last={fit.fillLast ? '' : undefined}
         data-fit-icons={fit.compact && !canFloatAdd && (isMaximized || unseen === 0) ? '' : undefined}
         data-compact={fit.compact ? '' : undefined}
@@ -1015,7 +1013,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         {visibleTabs.map(tab => <div
           key={tabIdOf(tab)}
           ref={openIfArriving(tabIdOf(tab))}
-          className={css.tab}
+          className={tabIdOf(tab) === headerSelection ? `${css.tab} ${CARD_TAB_CLASS} ${SHOWN_CARD_TAB_CLASS}` : `${css.tab} ${CARD_TAB_CLASS}`}
           role='tab'
           aria-selected={tabIdOf(tab) === headerSelection}
           data-icon-only={fit.compact && tabIdOf(tab) !== headerSelection ? '' : undefined}
@@ -1042,7 +1040,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         </div>)}
       </div>}
       {!hasTabStrip && shown !== undefined && <span
-        className={css.titleTab}
+        className={`${css.titleTab} ${CARD_TAB_CLASS} ${SHOWN_CARD_TAB_CLASS}`}
         data-oa-title-tab=''
         data-window-drag-exclude={isMaximized ? '' : undefined}
         data-menu-open={menuOpenOn(shown)}

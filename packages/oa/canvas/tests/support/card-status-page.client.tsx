@@ -23,7 +23,7 @@ import { recordingShell } from './stage-services.client.ts'
 import { CanvasStage } from '../../src/client/ui/CanvasStage.tsx'
 import type { CanvasLabel } from '../../src/client/ui/CanvasMenu.tsx'
 import { DEFAULT_PROJECT_COLOR } from '@openatelier/ui-brand/client/palette'
-import { writeAccent } from '../../../shell/src/client/accent.ts'
+import { writeCanvasTone } from '../../../shell/src/client/canvas-tone.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
 import { LOCAL_HOST, memoryCanvas } from './memory-canvas.client.ts'
 import { TEST_NOTE_KIND, testNoteType } from './test-note.client.ts'
@@ -99,7 +99,7 @@ async function start(): Promise<void> {
   // The isolated page has no design-platform stylesheet. Both palettes map on-color to white.
   document.body.style.setProperty('--dsw-alias-label-on-color', 'white')
   document.body.style.fontFamily = 'var(--dsh-font-family-text-default)'
-  writeAccent(document.body, DEFAULT_PROJECT_COLOR)
+  writeCanvasTone(document.body, DEFAULT_PROJECT_COLOR)
   const links = new Map<HostId, ValueSource<HostLinkStatus>>([
     [LOCAL_HOST, new ValueSource<HostLinkStatus>({ state: 'connected', since: 0 })],
     [SECOND_HOST, new ValueSource<HostLinkStatus>({ state: 'connected', since: 0 })],
@@ -167,7 +167,10 @@ async function start(): Promise<void> {
   await model.addComponent(multi.cardId, note('tabC'), { userInitiated: false })
   await model.moveCard(multi.cardId, { w: 440, h: 250 })
   cards.set('multi', multi.cardId)
-  const stage = new StageController(model, registry, cameraControl, new ValueSource(true), {
+  // The page lives as long as its canvas: nothing lets the camera's tier go.
+  cameraControl.followZoomTier()
+  const foreground = new ValueSource(true)
+  const stage = new StageController(model, registry, cameraControl, foreground, {
     open: () => {}, close: () => {}, opener: new ValueSource<string | null>(null),
   }, recordingShell().services)
   window.oaStatusFixture = {
@@ -204,6 +207,13 @@ async function start(): Promise<void> {
     focus: (cardId: string) => {
       const drawn = model.drawn.getSnapshot().find(card => card.record.id === cardId)
       if (drawn?.selected !== undefined) model.focus({ cardId: drawn.record.id, componentId: drawn.selected }, false)
+    },
+    setForeground: (isInFront: boolean) => { foreground.set(isInFront) },
+    zoomTo: (zoom: number) => { camera.set({ x: 0, y: 0, zoom }) },
+    resize: async (noteName: string, w: number, h: number) => {
+      const card = model.drawn.getSnapshot().find(item => item.record.id === cards.get(noteName))
+      if (card === undefined) throw new Error(`No card for ${noteName}`)
+      await model.moveCard(card.record.id, { w, h })
     },
     pan: (x: number, y: number) => { camera.set({ x, y, zoom: 1 }) },
     sends: () => ({ ...sends }),

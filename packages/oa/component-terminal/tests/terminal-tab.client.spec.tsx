@@ -510,8 +510,8 @@ describe('the screen', () => {
   })
 
   it('updates screen, cursor and selection colors without replacing the terminal or clearing output', async () => {
-    const colors = { ...lightColors }
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(() => colors as CSSStyleDeclaration)
+    const colors = Object.assign(document.createElement('div').style, lightColors)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(() => colors)
     const h = mountTab(running)
     const terminal = await h.screenOf()
     expect(terminal.options.theme).toMatchObject({
@@ -562,13 +562,13 @@ describe('the screen', () => {
   })
 
   it('reads the current theme when the emulator renders, and releases the cursor listener on unmounting', async () => {
-    const colors = { ...lightColors }
+    const colors = Object.assign(document.createElement('div').style, lightColors)
     const cursor = document.createElement('span')
     cursor.className = 'xterm-cursor'
     cursor.style.backgroundColor = 'black'
     cursor.style.color = 'cyan'
     const readStyle = window.getComputedStyle.bind(window)
-    vi.spyOn(window, 'getComputedStyle').mockImplementation(element => element === cursor ? readStyle(element) : colors as CSSStyleDeclaration)
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(element => element === cursor ? readStyle(element) : colors)
     const h = mountTab(running)
     const terminal = await h.screenOf()
     const screen = textareaOf(terminal).parentElement

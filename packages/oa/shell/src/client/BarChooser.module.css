@@ -60,7 +60,7 @@
   max-height: max(110px, 100vh - 710px);
   overflow: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--v-wash-4) transparent;
+  scrollbar-color: var(--v-scrollbar) transparent;
   font-size: var(--tray-font);
 }
 .group[data-group='plugins'] { max-width: 194px; }

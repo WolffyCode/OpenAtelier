@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
@@ -529,6 +529,66 @@ describe('component signals', () => {
     expect(source.getSnapshot()).toBe(false)
     hasFocus.mockRestore()
     hidden.mockRestore()
+  })
+
+  describe('with the focus in an embedded page, which sends the window nothing when it goes', () => {
+    const CHECK_MS = 1000
+
+    /** The focus goes into an element holding a page: the window blurs, the document keeps the focus. */
+    function focusEmbedded(name: 'iframe' | 'webview') {
+      vi.useFakeTimers()
+      const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+      const active = vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body)
+      const { source, dispose } = windowForeground(window)
+      expect(vi.getTimerCount()).toBe(0)
+      active.mockReturnValue(document.createElement(name))
+      window.dispatchEvent(new Event('blur'))
+      onTestFinished(() => {
+        dispose()
+        hasFocus.mockRestore()
+        active.mockRestore()
+        vi.useRealTimers()
+      })
+      return { source, dispose, hasFocus, active }
+    }
+
+    it.each(['iframe', 'webview'] as const)('sees the window go from an %s and come straight back into it', (name) => {
+      const { source, hasFocus } = focusEmbedded(name)
+      expect(source.getSnapshot()).toBe(true)
+      hasFocus.mockReturnValue(false)
+      vi.advanceTimersByTime(CHECK_MS)
+      expect(source.getSnapshot()).toBe(false)
+      hasFocus.mockReturnValue(true)
+      vi.advanceTimersByTime(CHECK_MS)
+      expect(source.getSnapshot()).toBe(true)
+    })
+
+    it('stops reading once the focus is back in the page itself', () => {
+      const { active, hasFocus } = focusEmbedded('iframe')
+      expect(vi.getTimerCount()).toBe(1)
+      active.mockReturnValue(document.body)
+      window.dispatchEvent(new Event('focus'))
+      expect(vi.getTimerCount()).toBe(0)
+      hasFocus.mockClear()
+      vi.advanceTimersByTime(3 * CHECK_MS)
+      expect(hasFocus).not.toHaveBeenCalled()
+    })
+
+    it('stops reading once the element is gone, though no event says so', () => {
+      const { active } = focusEmbedded('iframe')
+      active.mockReturnValue(document.body)
+      vi.advanceTimersByTime(CHECK_MS)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('reads no more after it is disposed', () => {
+      const { source, dispose, hasFocus } = focusEmbedded('iframe')
+      dispose()
+      expect(vi.getTimerCount()).toBe(0)
+      hasFocus.mockReturnValue(false)
+      vi.advanceTimersByTime(3 * CHECK_MS)
+      expect(source.getSnapshot()).toBe(true)
+    })
   })
 })
 
