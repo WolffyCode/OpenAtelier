@@ -1535,6 +1535,7 @@
 | 0311-D109 | `packages/api/session-controller/tests/manager.client.spec.ts` | 假远端按文件里别处的写法标类型 |
 | 0311-D109 | `packages/client/ui-commands/tests/service.client.spec.ts` | 假的会话来源标明参数类型 |
 | 0311-D110 | `packages/api/session-controller/tests/manager.client.spec.ts` | 新用例改用文件里已有的建管理器函数 |
+| 0311-D111 | `packages/client/ui-conversation/src/client/service.ts` | 把文件登记成草稿附件的方法列进接口，回退时图片能放回输入框 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |

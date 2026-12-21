@@ -73,6 +73,14 @@ export interface IConversation {
    */
   loadOlder(): Promise<void>
   /**
+   * Register files as draft attachments, which {@link takeAttachments} then puts into a Session's draft.
+   * @param sessionId - Session they are for.
+   * @param files - browser files.
+   * @param uploadImages - whether its images are uploaded beforehand rather than sent with the prompt.
+   * @returns the attachments, in the order of the files.
+   */
+  createDrafts(sessionId: SessionId, files: readonly File[], uploadImages: boolean): readonly ComposerAttachment[]
+  /**
    * Put attachments that left another composer into a Session's draft, as when the Session takes over from it.
    * @param binding - the Session that takes them.
    * @param attachments - live draft attachments, in their order.
