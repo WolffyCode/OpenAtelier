@@ -13,7 +13,7 @@
   z-index: 4;
   user-select: none;
   -webkit-app-region: no-drag;
-  font-size: var(--v-text-md);
+  font-size: var(--v-bar-text-size);
   line-height: 1.4;
   color: var(--v-fg);
 }
@@ -153,12 +153,7 @@
 .sample pre span:nth-child(3n+1) { color: var(--v-warning); }
 .sample pre span:nth-child(even) { color: var(--v-fg); }
 .sample .chat p { margin-block: .8cqw; }
-.sample .bubble { margin-left: 5cqw; background: var(--v-island); }
-.bubble, .compose { margin: 1.2cqw; }
-.sample pre { font: 1cqw/1.9 var(--v-font-code); color: var(--v-glow-1); }
-.chat { grid-row: span 2; position: relative; }
-.sample .code { grid-column: span 2; box-shadow: 0 0 0 1px var(--highlight),var(--v-bar-shadow); }
-.lines { height: 6cqw; margin: 1cqw; background: repeating-linear-gradient(var(--v-wash-3) 0 .5cqw, transparent .5cqw 1.5cqw); }
+.sample .bubble { margin-left: 5cqw; }
 .bubble, .compose { background: var(--v-island); padding: 1cqw; border-radius: .6cqw; }
 .compose { position: absolute; inset: auto 0 0; height: 6cqw; }
 .grid { display: grid; grid-template-columns: repeat(3,1fr); padding: 1.3cqw; }
