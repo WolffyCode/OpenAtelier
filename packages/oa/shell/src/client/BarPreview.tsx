@@ -1,5 +1,5 @@
 /** A scaled, inert illustration framed by the actual editable bars. @module */
-import type { MouseEvent, ReactNode } from 'react'
+import { Fragment, type MouseEvent, type ReactNode } from 'react'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BarEdge, BarLayout, BarSegment } from '../contract.ts'
 import { BAR_SEGMENTS, hasButtons, spotOf } from './bar-layout.ts'
@@ -101,7 +101,10 @@ export function BarPreview({ layout, model, active, line, button, t }: PreviewPr
         </button>
         <div className={css.run} data-run="" onClick={(event) => { place(event, edge, segment, empty) }}>
           {parts.map(part => <div className={css.part} key={part} data-end={part === 'end' || undefined}>
-            {row[part].map(id => button(id, part))}
+            {row[part].map((id, index) => <Fragment key={id}>
+              {index > 0 && <span className={css.space} />}
+              {button(id, part)}
+            </Fragment>)}
           </div>)}
         </div>
         {hot && <span data-line="" className={css.line} style={vertical ? { top: line } : { left: line }} />}
