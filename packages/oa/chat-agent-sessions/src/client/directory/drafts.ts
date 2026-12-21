@@ -29,6 +29,14 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 /** The directory's answer to starting where the user has not agreed to yet. */
 const UNTRUSTED = 'oa/untrusted'
 
+/** Answers that settle that no Session was made; after any other one there may be one. */
+const NEVER_MADE: ReadonlySet<string> = new Set([
+  'oa/invalid', 'oa/unsupported', 'oa/not-found', 'oa/login-required', 'oa/busy',
+])
+
+/** A creation whose answer has not come: what was asked for, and the id that keeps it one Session. */
+interface Attempt { readonly key: string; readonly operationId: OperationId }
+
 const CHOICES_KEY = 'oa.agent-choices'
 const ATTEMPTS_KEY = 'oa.agent-attempts'
 
@@ -44,7 +52,7 @@ export class AgentDrafts implements DraftSpeaker {
    * A creation that did not come back is asked for again under its own id, so it never makes two
    * Sessions, not even when the page was reloaded meanwhile.
    */
-  private readonly attempts = storedMap<SessionId, { readonly key: string; readonly operationId: OperationId }>(ATTEMPTS_KEY)
+  private readonly attempts = storedMap<SessionId, Attempt>(ATTEMPTS_KEY)
 
   /** First messages whose Session is being made. */
   private readonly starting = new Map<SessionId, { readonly signal: AbortSignal; readonly outcome: Promise<SubmitOutcome> }>()
@@ -142,8 +150,7 @@ export class AgentDrafts implements DraftSpeaker {
     await this.show?.(draft, session)
     this.choose(draft, undefined)
     this.origins.set(draft, undefined)
-    this.attempts.delete(draft)
-    storeMap(ATTEMPTS_KEY, this.attempts)
+    this.forget(draft)
     await this.send(session, message)
     return { kind: 'success' }
   }
@@ -163,6 +170,7 @@ export class AgentDrafts implements DraftSpeaker {
   ): Promise<SessionRef | (SubmitOutcome & { readonly text: string })> {
     const key = JSON.stringify(input)
     const known = this.attempts.get(draft)
+    if (known !== undefined && known.key !== key) void this.putAway(known)
     const attempt = known?.key === key ? known : { key, operationId: brandString<OperationId>(randomUUID()) }
     this.attempts.set(draft, attempt)
     storeMap(ATTEMPTS_KEY, this.attempts)
@@ -171,18 +179,40 @@ export class AgentDrafts implements DraftSpeaker {
     const first = await oaConversation.create(request, signal)
     if (first.ok) return first.value
     const failure: string = first.error.code
-    if (failure !== UNTRUSTED) return { kind: 'error', text: explain(first.error, this.translate) }
+    if (failure !== UNTRUSTED) {
+      if (NEVER_MADE.has(failure)) this.forget(draft)
+      return { kind: 'error', text: explain(first.error, this.translate) }
+    }
     const { hostId, agentId, cwd } = input
     try {
       const subject = { query: { hostId, agentId, cwd }, agent: this.agentOf(agentId)?.label ?? agentId }
       const ask = inConversation(this.ctx, draft, this.translate, signal)
       const isTrusted = await askTrust(this.ctx, subject, ask, this.translate, signal)
-      if (!isTrusted) return { kind: 'error', text: this.translate('trust.refused') }
+      if (!isTrusted) {
+        this.forget(draft)
+        return { kind: 'error', text: this.translate('trust.refused') }
+      }
     } catch (error) {
       return { kind: 'error', text: errorMessage(error) }
     }
     const second = await oaConversation.create(request, signal)
     return second.ok ? second.value : { kind: 'error', text: explain(second.error, this.translate) }
+  }
+
+  private forget(draft: SessionId): void {
+    this.attempts.delete(draft)
+    storeMap(ATTEMPTS_KEY, this.attempts)
+  }
+
+  /**
+   * An earlier try with other settings may have made a Session nobody saw. Asking once more under its id finds it, and
+   * it goes to the archive rather than staying in the list without a message.
+   */
+  private async putAway({ key, operationId }: Attempt): Promise<void> {
+    const { oaConversation, oaSessionIndex } = this.ctx.remote
+    const made = await oaConversation.create({ ...JSON.parse(key) as Omit<CreateInput, 'operationId'>, operationId })
+    const archived = made.ok ? await oaSessionIndex.archive(made.value) : made
+    if (!archived.ok) console.warn('[agent-sessions] an earlier try could not be put away', archived.error)
   }
 
   /** The message leaves from the Session's own composer, which keeps it as its draft should the agent refuse it. */

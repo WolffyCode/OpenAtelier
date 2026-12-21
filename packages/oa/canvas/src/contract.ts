@@ -707,6 +707,19 @@ export const CANVAS_CARD_TABS_MENU_TARGET = 'canvas-card-tabs'
 export const KIND_MENU_ICON = 'openatelier.canvas.kind'
 /** Context menu target of files let go on the empty canvas. */
 export const CANVAS_FILES_MENU_TARGET = 'canvas-files'
+/** Context menu target of part of a file selected in a card. */
+export const CANVAS_EXCERPT_MENU_TARGET = 'canvas-excerpt'
+
+/** Part of a file selected in a card. */
+export interface CanvasExcerptMenuTarget {
+  /** Absolute path on the card's Host. */
+  readonly path: string
+  /** The lines: `12`, or `12-20`, counted from 1. */
+  readonly lines: string
+  readonly text: string
+  /** The file's name with the lines, as `main.ts:12-20`. */
+  readonly label: string
+}
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -747,5 +760,6 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
     'canvas-tab': CanvasTabMenuTarget
     'canvas-card-tabs': CanvasCardMenuTarget
     'canvas-files': CanvasFilesMenuTarget
+    'canvas-excerpt': CanvasExcerptMenuTarget
   }
 }

@@ -15,6 +15,9 @@ const key = 'fixture'
 const instance = 'fixture'
 const agentId = 'fixture-agent'
 
+/** An image of one red pixel. */
+const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+
 const uploads = mkdtempSync(join(tmpdir(), 'scripted-agent-'))
 let uploaded = 0
 
@@ -350,6 +353,13 @@ class Conversation {
     },
     look: async (id, attachments) => {
       await this.write(`${id}-after`, 'agent_message_chunk', `It came with ${attachments.map(({ name }) => name).join(' and ') || 'nothing'}.`)
+    },
+    // An image it made, and one from the server named after the word.
+    picture: async (id, _attachments, text) => {
+      const [file] = kept([{ type: 'image', data: pixel, mimeType: 'image/png' }])
+      const content = { ...file, name: 'made.png' }
+      this.put(`${id}-made`, { kind: 'update', update: { sessionUpdate: 'agent_message_chunk', messageId: `${id}-made`, content } })
+      await this.write(`${id}-after`, 'agent_message_chunk', `Here it is.\n\n![chart](${text.split(' ')[1]})`)
     },
     fill: async (id, _attachments, text) => {
       this.used = Number(text.split(' ')[1])

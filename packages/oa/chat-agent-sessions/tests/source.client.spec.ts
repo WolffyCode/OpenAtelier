@@ -176,6 +176,11 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   expect((await windowOf(follow)).records).not.toHaveLength(0)
   expect(conversation.followTask.mock.lastCall?.slice(0, 2)).toEqual([ref, 'finder'])
   expect(sessions.rows.getSnapshot().at(-1)?.running).toBe(true)
+  // Its images are its conversation's.
+  conversation.image.mockReturnValueOnce(succeeded({ type: 'image', data: 'AQID', mimeType: 'image/png' }))
+  const attachment = { attachmentId: brandString<AttachmentId>('file:///a.png'), mediaType: 'image/png' as const, bytes: 0, width: 0, height: 0 }
+  expect(await sessions.session.attachment({ sessionId: child, attachment })).toMatchObject({ ok: true })
+  expect(conversation.image).toHaveBeenCalledWith(ref, 'file:///a.png')
   leaving.abort()
   // Another window lists it again, as the tab on it is still there.
   const again = setup().sessions

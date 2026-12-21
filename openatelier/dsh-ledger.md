@@ -2282,6 +2282,7 @@
 | 0311-D112 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 | 0311-P108 | `pnpm-lock.yaml` | chat-agent-sessions 加界面框架的开发依赖 |
 | 0311-D113 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
+| 0311-P109 | `pnpm-lock.yaml` | component-editor 加右键菜单的开发依赖 |
 
 ## 迁走
 

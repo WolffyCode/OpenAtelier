@@ -25,8 +25,12 @@ export function isImageLink(block: PromptBlock): block is LinkBlock & { readonly
   return block.type === 'resource_link' && block.mimeType?.startsWith(IMAGE) === true
 }
 
-/** The Host path of a `file:` address, or the address as it is. */
-function pathOf(uri: string): string {
+/**
+ * Read an address as a path.
+ * @param uri - an address.
+ * @returns the Host path of a `file:` address, or the address as it is.
+ */
+export function pathOf(uri: string): string {
   if (!URL.canParse(uri)) return uri
   const { protocol, pathname } = new URL(uri)
   // A Windows path follows the slash of its address.

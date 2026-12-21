@@ -13,7 +13,7 @@ import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
-import { jsonOf, messageContent } from './message.ts'
+import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
 import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
 
 /** What a live change adds to the window; undefined asks for the whole window again. */
@@ -88,9 +88,10 @@ const RUNNING = 'running'
 const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 
-/** The text a reply row shows; a file the agent made reads as a link to it. */
+/** The text a reply row shows; a file the agent made reads as a link to it, and an image is shown. */
 function replyText({ content }: TextUpdate): string {
-  return content.type === 'text' ? content.text : `[${content.name}](${content.uri})`
+  if (content.type === 'text') return content.text
+  return isImageLink(content) ? `![${content.name}](<${encodeURI(pathOf(content.uri))}>)` : `[${content.name}](${content.uri})`
 }
 
 /** Incremental translation of one followed conversation. */

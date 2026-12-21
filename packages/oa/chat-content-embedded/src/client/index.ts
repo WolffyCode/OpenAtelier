@@ -57,6 +57,8 @@ export function apply(ctx: Context): void {
     },
     canAttach: target => inputOf(target)?.canInsertReferences() ?? false,
     attach: (target, _host, references) => inputOf(target)?.addReferences(references) ?? false,
+    quote: (target, _host, { path, lines, text, label }) =>
+      inputOf(target)?.insertQuote(`${path}:${lines}\n${text}`, { label, title: path, detail: lines, body: text }) ?? false,
   }
   const input = {
     composers,

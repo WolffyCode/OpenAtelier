@@ -18,7 +18,7 @@ function setup() {
   const input = { setDraft: vi.fn(), submit: vi.fn() }
   const takeAttachments = vi.fn(() => true)
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
-  const { ctx, conversation, catalog } = scopeWith({
+  const { ctx, conversation, catalog, index } = scopeWith({
     approvalRequests: { ask: approve },
     sessions: {
       list: { getSnapshot: () => ({ byId: { [draft]: { cwd: '/work' } } }) },
@@ -38,7 +38,7 @@ function setup() {
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
     return sender({ text: 'hello', attachments: [], mode: 'queue', signal: new AbortController().signal, ...changes })
   }
-  return { drafts, sessions, conversation, catalog, approve, senders, input, takeAttachments, send }
+  return { drafts, sessions, conversation, catalog, index, approve, senders, input, takeAttachments, send }
 }
 
 beforeEach(() => { localStorage.clear() })
@@ -68,10 +68,30 @@ it('asks for the same Session again after a failure, and for another one after a
   await send()
   drafts.choose(draft, { ...choice, modelId: 'large' })
   await send()
-  const [first, second, third] = conversation.create.mock.calls.map(([made]) => (made as { operationId: string }).operationId)
-  expect(second).toBe(first)
-  expect(third).not.toBe(first)
+  const made = conversation.create.mock.calls.map(([asked]) => asked as { operationId: string; modelId: string })
+  const idsOf = (model: string) => new Set(made.filter(({ modelId }) => modelId === model).map(({ operationId }) => operationId))
+  expect(idsOf('small').size).toBe(1)
+  expect(idsOf('large').size).toBe(1)
+  expect(idsOf('large')).not.toEqual(idsOf('small'))
   expect(input.submit).not.toHaveBeenCalled()
+})
+
+it('puts away the Session of an earlier try once other settings are chosen, unless the Host said there is none', async () => {
+  const { drafts, conversation, index, send } = setup()
+  drafts.choose(draft, choice)
+  conversation.create.mockReturnValueOnce(refused('oa/timeout'))
+  await send()
+  drafts.choose(draft, { ...choice, modelId: 'large' })
+  const other = { ...ref, id: 'found' }
+  conversation.create.mockImplementation((input: unknown) => succeeded((input as { modelId: string }).modelId === 'small' ? other : ref))
+  expect(await send()).toEqual({ kind: 'success' })
+  await vi.waitFor(() => { expect(index.archive).toHaveBeenCalledExactlyOnceWith(other) })
+  drafts.choose(draft, choice)
+  conversation.create.mockReturnValueOnce(refused('oa/invalid'))
+  await send()
+  drafts.choose(draft, { ...choice, modelId: 'large' })
+  await send()
+  expect(index.archive).toHaveBeenCalledOnce()
 })
 
 it('asks for the same Session after a reload that lost the answer', async () => {

@@ -6,9 +6,10 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-resources/client'
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/canvas/client/canvases-contract'
-import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
+import { CANVAS_EXCERPT_MENU_TARGET, type CanvasComponentType } from '@openatelier/canvas/client/contract'
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import {
@@ -19,7 +20,7 @@ import { dictionaries } from './locales.ts'
 import { createEditorService } from './service.ts'
 import { EditorSession } from './sessions.ts'
 import { editorStateSchema } from './state.ts'
-import { EditorTab } from './view/EditorTab.tsx'
+import { EditorTab, type EditorInjected } from './view/EditorTab.tsx'
 
 /** The copy namespace of the file tab. */
 const LOCALE = 'oaEditor'
@@ -35,7 +36,7 @@ declare module '@openatelier/canvas/client/contract' {
 }
 
 /** Services required to show files and to offer them as `ctx.editor`. */
-export const inject = ['canvas', 'canvases', 'slots', 'locale', 'resources']
+export const inject = ['canvas', 'canvases', 'contextMenus', 'slots', 'locale', 'resources']
 
 /**
  * Offer files to the canvas and to other plugins.
@@ -77,6 +78,15 @@ export function apply(ctx: Context): void {
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-editor: kind')
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
-    name: 'canvas.component.body', key: EDITOR_IMPLEMENTATION, locale: LOCALE, inject: () => ({ sessions }),
+    name: 'canvas.component.body', key: EDITOR_IMPLEMENTATION, locale: LOCALE, inject: (): EditorInjected => ({
+      sessions,
+      // Whoever takes excerpts lists where they can go; without one the selection offers nothing.
+      offerExcerpt: (excerpt, point) => {
+        const { registeredKinds } = ctx.contextMenus
+        if (!registeredKinds.getSnapshot().includes(CANVAS_EXCERPT_MENU_TARGET)) return false
+        ctx.contextMenus.open({ kind: CANVAS_EXCERPT_MENU_TARGET, value: excerpt }, point)
+        return true
+      },
+    }),
   }, EditorTab)), 'component-editor: body')
 }

@@ -1,8 +1,10 @@
 /** A directory agent's conversation in the card every conversation is shown in, in the whole canvas window. */
 import { mkdirSync, mkdtempSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
 import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
@@ -806,4 +808,30 @@ it('takes a conversation over from the terminal and shows it', async () => {
   await recent.getByRole('button', { name: 'Trust', exact: true }).click()
   await page.locator(cards).filter({ hasText: 'Started in the terminal' }).getByText('asked in the terminal').waitFor()
   await shoot(page, '78-terminal-open')
+})
+
+it('shows an image the agent made, and asks before it loads one from another server', async () => {
+  const asked: string[] = []
+  const server = createServer((request, response) => {
+    asked.push(request.url ?? '')
+    response.writeHead(200, { 'content-type': 'image/svg+xml' })
+    response.end('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="teal"/></svg>')
+  })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  onTestFinished(() => { server.close() })
+  const host = `127.0.0.1:${String((server.address() as AddressInfo).port)}`
+  const { page, card, say, settled } = await agentDraft()
+  await say(`picture http://${host}/chart.svg`)
+  await card.getByText('Here it is.').waitFor()
+  await settled()
+  const made = card.getByRole('img', { name: 'made.png' })
+  await expect.poll(() => made.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1)
+  const waiting = card.getByRole('button', { name: `Load the image from ${host}` })
+  await waiting.waitFor()
+  await waiting.scrollIntoViewIfNeeded()
+  await shoot(page, '80-remote-image')
+  expect(asked).toEqual([])
+  await waiting.click()
+  await expect.poll(() => card.getByRole('img', { name: 'chart' }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(120)
+  expect(asked).toEqual(['/chart.svg'])
 })
