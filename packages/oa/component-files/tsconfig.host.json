@@ -8,8 +8,10 @@
   "files": [
     "src/types.ts",
     "src/copying-folder.ts",
+    "src/host/clipboard.ts",
     "src/host/copy.ts",
     "src/host/failures.ts",
+    "src/host/mac-script.ts",
     "src/host/marks.ts",
     "src/host/file-changes.ts",
     "src/host/names.ts",

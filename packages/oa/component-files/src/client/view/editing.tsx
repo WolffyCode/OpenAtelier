@@ -10,7 +10,8 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { KEYCAPS } from '../editing-keys.ts'
 import type { FilesTranslate } from '../menu.ts'
 import { partsOf, stemLength } from '../names.ts'
-import type { EditingNotice, Job, Naming, TakenAnswer, TakenQuestion, TreeEditing } from '../tree-editing.ts'
+import type { TakenAnswer } from '../carrying.ts'
+import type { EditingNotice, Job, Naming, TakenQuestion, TreeEditing } from '../tree-editing.ts'
 import css from './editing.module.css'
 
 const ICON_PX = 16
@@ -55,6 +56,8 @@ export function NameField({ naming, editing, t }: NameFieldProps): ReactNode {
     if (event.nativeEvent.isComposing) return
     if (event.key === 'Escape') finish(undefined, true)
     if (event.key !== 'Enter') return
+    // The keyboard may be on a row by the time the browser acts on the key, which would press that row.
+    event.preventDefault()
     // The folder may have been listed since the name was typed; drawn again, the field says what is wrong now.
     if (editing.check(naming, text)?.level === 'error') setTimesAsked(timesAsked + 1)
     else finish(text, true)
@@ -77,6 +80,7 @@ export function NameField({ naming, editing, t }: NameFieldProps): ReactNode {
 }
 
 const ANSWERS = [
+  ['merge', 'taken.merge'],
   ['keep-both', 'taken.keepBoth'], ['replace', 'taken.replace'], ['skip', 'taken.skip'], ['stop', 'taken.stop'],
 ] as const satisfies readonly (readonly [TakenAnswer, string])[]
 
@@ -89,6 +93,8 @@ export function TakenCard({ question, t }: { readonly question: TakenQuestion; r
   const first = useRef<HTMLButtonElement>(null)
   const [isForAll, setForAll] = useState(false)
   useEffect(() => { first.current?.focus({ preventScroll: true }) }, [question])
+  // The first answer loses nothing.
+  const answers = ANSWERS.filter(([answer]) => answer !== 'merge' || question.canMerge)
   const title = t('taken.title', { folder: question.folder, name: question.name })
   return (
     <div className={css.veil}>
@@ -98,15 +104,15 @@ export function TakenCard({ question, t }: { readonly question: TakenQuestion; r
           if (event.key === 'Escape') question.answer('stop', false)
         }}>
         <h3>{title}</h3>
-        <p>{t('taken.body')}</p>
+        <p>{t(question.canMerge ? 'taken.bodyFolders' : 'taken.body')}</p>
         {question.hasMore && (
           <label>
             <input type="checkbox" checked={isForAll} onChange={(event) => { setForAll(event.currentTarget.checked) }} />
-            {t('taken.forAll')}
+            {t(question.canMerge ? 'taken.forAllFolders' : 'taken.forAll')}
           </label>
         )}
         <div className={css.answers}>
-          {ANSWERS.map(([answer, label], index) => (
+          {answers.map(([answer, label], index) => (
             <button key={answer} ref={index === 0 ? first : undefined} type="button" className={index === 0 ? css.main : css.answer}
               onClick={() => { question.answer(answer, isForAll) }}>{t(label)}</button>
           ))}

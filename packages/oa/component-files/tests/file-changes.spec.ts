@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { COPYING_FOLDER } from '../src/copying-folder.ts'
+import { noClipboard } from '../src/host/clipboard.ts'
 import { FileChanges } from '../src/host/file-changes.ts'
 import { folderTrash, type MoveToTrash } from '../src/host/trash.ts'
 import type { OnTaken, TransferFrame, TransferRequest, TreePlace } from '../src/types.ts'
@@ -20,7 +21,7 @@ let trash: string
 let changes: FileChanges
 
 function changesWith(over: { readonly moveToTrash?: MoveToTrash; readonly protectedFolders?: readonly string[] } = {}): FileChanges {
-  return new FileChanges({ moveToTrash: folderTrash(trash), protectedFolders: [], report: () => {}, ...over })
+  return new FileChanges({ putOnClipboard: noClipboard, moveToTrash: folderTrash(trash), protectedFolders: [], report: () => {}, ...over })
 }
 
 beforeEach(() => {
@@ -366,6 +367,51 @@ describe('copying', () => {
   })
 })
 
+describe('bringing two folders together', () => {
+  it('tells what has the name, and what is in a folder without what systems write there', async () => {
+    mkdirSync(join(root, 'a', 'sub'), { recursive: true })
+    mkdirSync(join(root, 'b', 'a'), { recursive: true })
+    write('a/x', '')
+    write('a/.DS_Store', '')
+    write('b/x', '')
+    symlinkSync(outside, join(root, 'a', 'way-out'))
+    const occupantOf = async (request: TransferRequest): Promise<unknown> =>
+      run(request).catch((error: unknown) => (Reflect.get(error as object, 'details') as { readonly occupant?: string }).occupant)
+    expect(await occupantOf(transfer('move', 'a', 'b', 'a'))).toBe('folder')
+    expect(await occupantOf(transfer('copy', 'a', 'b', 'x'))).toBe('other')
+    expect(await changes.contents(at('a'))).toEqual([{ name: 'sub', isFolder: true }, { name: 'way-out', isFolder: false }, { name: 'x', isFolder: false }])
+    expect(await codeOf(changes.contents(at('a/way-out')))).toBe('file-change/outside')
+    expect(await codeOf(changes.contents(at('a/x')))).toBe('file-change/not-a-folder')
+  })
+})
+
+describe('writing a picture', () => {
+  const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3])
+
+  it('makes a new file, beside one of that name, and takes nothing that is no picture', async () => {
+    const request = { folder: at(''), name: '截屏.png', data: PNG.toString('base64') }
+    expect([(await changes.writePicture(request)).name, (await changes.writePicture(request)).name]).toEqual(['截屏.png', '截屏 2.png'])
+    expect(readFileSync(join(root, '截屏 2.png')).equals(PNG)).toBe(true)
+    expect(await codeOf(changes.writePicture({ ...request, data: Buffer.from('#!/bin/sh').toString('base64') }))).toBe('file-change/unsupported')
+    expect(await codeOf(changes.writePicture({ ...request, name: '../out.png' }))).toBe('file-change/invalid-name')
+    expect(names()).toEqual(['截屏 2.png', '截屏.png'])
+  })
+})
+
+describe('offering files to other programs', () => {
+  it('puts what is in the tree on the clipboard, and nothing else', async () => {
+    write('a', '')
+    symlinkSync(outside, join(root, 'way-out'))
+    const putOnClipboard = vi.fn(() => Promise.resolve())
+    const offering = new FileChanges({ putOnClipboard, moveToTrash: folderTrash(trash), protectedFolders: [], report: () => {} })
+    await offering.offer([at('a'), at('way-out')])
+    expect(putOnClipboard).toHaveBeenCalledExactlyOnceWith([join(root, 'a'), join(root, 'way-out')])
+    expect(await codeOf(offering.offer([at('gone')]))).toBe('file-change/not-found')
+    expect(await codeOf(offering.offer([at('../outside')]))).toBe('file-change/outside')
+    expect(putOnClipboard).toHaveBeenCalledOnce()
+  })
+})
+
 describe('replacing', () => {
   it('puts what is in the way in the trash, from where it can come back', async () => {
     write('a', 'new')
@@ -403,6 +449,7 @@ it('hands over what it replaced when nothing could take its place and it could n
   const report = vi.fn()
   // As the old one goes, something else takes its name.
   const raced = new FileChanges({
+    putOnClipboard: noClipboard,
     protectedFolders: [], report, moveToTrash: async (paths) => {
       const moved = await folderTrash(trash)(paths)
       write('sub/a', 'theirs')
@@ -446,7 +493,7 @@ describe('the trash', () => {
   it('reports a trash that broke, and leaves the items', async () => {
     write('a', 'a')
     const report = vi.fn()
-    const broken = new FileChanges({ moveToTrash: () => Promise.reject(new Error('broke')), protectedFolders: [], report })
+    const broken = new FileChanges({ putOnClipboard: noClipboard, moveToTrash: () => Promise.reject(new Error('broke')), protectedFolders: [], report })
     expect(await broken.trash([at('a')])).toEqual([{ status: 'failed', code: 'file-change/failed' }])
     expect(report).toHaveBeenCalledOnce()
     expect(existsSync(join(root, 'a'))).toBe(true)

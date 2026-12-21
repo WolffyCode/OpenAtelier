@@ -5,13 +5,15 @@
  * @module
  */
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { COPYING_FOLDER } from '../copying-folder.ts'
 import type {
-  CreatedEntry, CreateRequest, ItemMark, MarkedPlace, OnTaken, RestoreResult, TransferFrame, TransferRequest, TrashReceipt,
-  TrashResult, TreePlace,
+  CreatedEntry, CreateRequest, FolderItem, ItemMark, MarkedPlace, OnTaken, PictureRequest, RestoreResult, TransferFrame, TransferRequest,
+  TrashReceipt, TrashResult, TreePlace, WrittenFile,
 } from '../types.ts'
+import type { PutOnClipboard } from './clipboard.ts'
 import { copyItem } from './copy.ts'
 import { failure, failureOf, systemCodeOf } from './failures.ts'
 import { assertMarked, isAmong, markOf, placeAndHolders, type MarkKind } from './marks.ts'
@@ -24,6 +26,7 @@ import type { MoveToTrash, TrashedItem } from './trash.ts'
 /** What the changes need of the computer. */
 export interface FileChangesOptions {
   readonly moveToTrash: MoveToTrash
+  readonly putOnClipboard: PutOnClipboard
   /** Folders that stay: they, and whatever holds them, are neither moved nor trashed. */
   readonly protectedFolders: readonly string[]
   /** Tells the Host's log of an error the browser is only given a code for. */
@@ -63,6 +66,11 @@ interface Settled {
 /** How often a name is chosen again when something else takes it in between. */
 const NAME_ATTEMPTS = 5
 const TAKEN_CODES: ReadonlySet<unknown> = new Set(['EEXIST', 'ENOTEMPTY', 'file-change/name-taken'])
+
+/** What systems write into the folders they show, and the application while it copies. */
+const OF_NOBODY: ReadonlySet<string> = new Set(['.DS_Store', 'Thumbs.db', COPYING_FOLDER])
+/** What every PNG begins with. */
+const PNG_START = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
 function isTaken(error: unknown): boolean {
   return TAKEN_CODES.has(systemCodeOf(error))
@@ -114,6 +122,61 @@ export class FileChanges {
       for (const folderMade of made.toReversed()) await rmdir(folderMade).catch(leaveWhenUsed)
       throw failureOf(error, path)
     }
+  }
+
+  /**
+   * What is in a folder, to bring it together with another one by one.
+   * @param place - the folder.
+   * @returns its items by name, without what the system writes into every folder.
+   */
+  async contents(place: TreePlace): Promise<readonly FolderItem[]> {
+    const folder = await folderToChange(place)
+    try {
+      const entries = await readdir(folder, { withFileTypes: true })
+      return entries.filter(entry => !OF_NOBODY.has(entry.name))
+        .map(entry => ({ name: entry.name, isFolder: entry.isDirectory() }))
+        .toSorted((first, second) => first.name < second.name ? -1 : 1)
+    } catch (error) {
+      throw failureOf(error, place.path)
+    }
+  }
+
+  /**
+   * Write a picture into a new file.
+   * @param request - the picture, and where it goes.
+   * @returns what the file is called.
+   */
+  async writePicture({ folder: place, name, data }: PictureRequest): Promise<WrittenFile> {
+    assertName(name)
+    const picture = Buffer.from(data, 'base64')
+    if (!picture.subarray(0, PNG_START.length).equals(PNG_START)) throw failure('file-change/unsupported', name)
+    const folder = await folderToChange(place)
+    const beside = namesBeside(name, false, undefined)
+    for (let attempt = 1, next = name; ; attempt += 1) {
+      const at = join(folder, next)
+      try {
+        await writeFile(at, picture, { flag: 'wx' })
+        return { name: next, mark: await markOf(at, 'content') }
+      } catch (error) {
+        if (!isTaken(error) || attempt === NAME_ATTEMPTS) throw failureOf(error, name)
+        next = await firstFree(folder, beside)
+      }
+    }
+  }
+
+  /**
+   * Offer items to other programs, which can paste them.
+   * @param places - the items.
+   * @throws `file-change/not-found` when one is gone, and `file-change/clipboard-unavailable`.
+   */
+  async offer(places: readonly TreePlace[]): Promise<void> {
+    const paths: string[] = []
+    for (const place of places) {
+      const { path } = await itemToChange(place)
+      if (!await isThere(path)) throw failure('file-change/not-found', path)
+      paths.push(path)
+    }
+    await this.options.putOnClipboard(paths)
   }
 
   /**
@@ -236,7 +299,8 @@ export class FileChanges {
     const { folder, name, onTaken } = planned
     if (onTaken.type === 'replace') return this.replace(planned, ready)
     if (onTaken.type === 'fail') {
-      await putInPlace(ready, join(folder, name))
+      const target = join(folder, name)
+      await putInPlace(ready, target).catch((error: unknown) => this.sayWhatIsThere(error, target))
       return { name }
     }
     const beside = namesBeside(name, planned.info.isDirectory(), onTaken.word)
@@ -249,6 +313,13 @@ export class FileChanges {
         next = await firstFree(folder, beside)
       }
     }
+  }
+
+  /** For `catch` on putting something in a place that may be taken. */
+  private async sayWhatIsThere(error: unknown, target: string): Promise<never> {
+    const occupant = isTaken(error) ? await lstat(target).catch(absentWhenMissing) : undefined
+    if (occupant === undefined) throw error
+    throw failure('file-change/name-taken', target, error, { occupant: occupant.isDirectory() ? 'folder' : 'other' })
   }
 
   private async replace({ source, folder, name }: PlannedTransfer, ready: string): Promise<Omit<Settled, 'mark'>> {
@@ -267,7 +338,7 @@ export class FileChanges {
     } catch (error) {
       await this.restoreOne(replaced.receipt).catch((restoring: unknown) => {
         this.options.report(restoring)
-        throw failure(failureOf(error, target).code, target, error, replaced.receipt)
+        throw failure(failureOf(error, target).code, target, error, { replaced: replaced.receipt })
       })
       throw error
     }

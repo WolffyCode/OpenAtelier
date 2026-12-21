@@ -29,9 +29,10 @@ export function stateBeside(canvas: Pick<CanvasService, 'components'>, near: Com
 /**
  * Make the service.
  * @param canvas - the canvas the trees go on.
+ * @param onOpened - told of each directory a tab was given.
  * @returns the service.
  */
-export function createFilesService(canvas: CanvasOfTrees): FilesService {
+export function createFilesService(canvas: CanvasOfTrees, onOpened: (directory: string) => void): FilesService {
   const tabOf = (tabId: ComponentId): ComponentSummary | undefined => canvas.components.getSnapshot()
     .find(tab => tab.id === tabId && tab.kind === FILES_KIND && tab.status === 'open')
   const snapshotOf = (tabId: ComponentId): FilesSnapshot | undefined => {
@@ -48,6 +49,7 @@ export function createFilesService(canvas: CanvasOfTrees): FilesService {
       const tab: NewComponent = { kind: FILES_KIND, mode: 'state', state: directory === undefined ? {} : { directory } }
       const result = cardId === undefined ? await inNewCard(tab) : await canvas.addComponent(cardId, tab, TO_THE_USER)
       if (result.status !== 'opened') return { status: 'rejected', reason: 'no-card' }
+      if (directory !== undefined) onOpened(directory)
       return { status: 'opened', tabId: result.componentId, cardId: result.cardId }
     },
     async setDirectory(tabId, directory) {
@@ -58,7 +60,9 @@ export function createFilesService(canvas: CanvasOfTrees): FilesService {
       // How it is shown stays; what was open in the other directory does not.
       const view = state.success && state.data.view !== undefined ? { view: state.data.view } : {}
       const written = await canvas.setState(tabId, { directory, ...view } satisfies FilesTabState)
-      return written.status === 'written' ? { status: 'changed' } : { status: 'rejected', reason: 'not-saved' }
+      if (written.status !== 'written') return { status: 'rejected', reason: 'not-saved' }
+      onOpened(directory)
+      return { status: 'changed' }
     },
     getSnapshot: snapshotOf,
     subscribe(tabId, listener) {

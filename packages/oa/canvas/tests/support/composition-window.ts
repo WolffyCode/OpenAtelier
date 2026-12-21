@@ -6,7 +6,7 @@
  */
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, onTestFinished } from 'vitest'
 import { isolatedEnvironment, startCanvasWeb, startKeyedModel } from '../../../shell/tests/composition/isolation.ts'
@@ -152,7 +152,7 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
   const changed = plugins.filter(row => row.name === undefined)
   if (scripted) insert.push({ id: 'canvas-script', name: join(import.meta.dirname, 'scripted-model.mjs') })
   // What a suite throws away goes to a folder of its own, never to the trash of whoever runs it.
-  const files: PluginRow = { id: 'oa-component-files', config: { trashFolder: join(home, 'trash') } }
+  const files: PluginRow = { id: 'oa-component-files', config: { trashFolder: join(home, 'trash'), clipboardName: `openatelier-test-${basename(home)}` } }
   writeFileSync(patch, JSON.stringify([{ insert }, files, ...changed]))
   return patch
 }

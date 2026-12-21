@@ -70,7 +70,7 @@ it('takes a usable name when the field is left', () => {
 
 it('asks what to do about a taken name, once or for all of them, and stops on Escape', () => {
   const answer = vi.fn()
-  const view = render(<TakenCard question={{ name: 'a', folder: 'work', hasMore: true, answer }} t={t} />)
+  const view = render(<TakenCard question={{ name: 'a', folder: 'work', canMerge: false, hasMore: true, answer }} t={t} />)
   expect(document.activeElement?.textContent).toBe(zh['taken.keepBoth'])
   fireEvent.click(screen.getByText(zh['taken.replace']))
   expect(answer).toHaveBeenLastCalledWith('replace', false)
@@ -79,8 +79,17 @@ it('asks what to do about a taken name, once or for all of them, and stops on Es
   expect(answer).toHaveBeenLastCalledWith('skip', true)
   fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
   expect(answer).toHaveBeenLastCalledWith('stop', false)
-  view.rerender(<TakenCard question={{ name: 'a', folder: 'work', hasMore: false, answer }} t={t} />)
+  view.rerender(<TakenCard question={{ name: 'a', folder: 'work', canMerge: false, hasMore: false, answer }} t={t} />)
   expect(screen.queryByRole('checkbox')).toBeNull()
+})
+
+it('offers to bring two folders together first, and only two folders', () => {
+  const answer = vi.fn()
+  render(<TakenCard question={{ name: 'src', folder: 'work', canMerge: true, hasMore: true, answer }} t={t} />)
+  expect(document.activeElement?.textContent).toBe(zh['taken.merge'])
+  expect(screen.getByText(zh['taken.forAllFolders'])).toBeDefined()
+  fireEvent.click(screen.getByText(zh['taken.merge']))
+  expect(answer).toHaveBeenLastCalledWith('merge', false)
 })
 
 it('tells how far a copy is and stops it, and afterwards what failed and why', () => {

@@ -75,6 +75,29 @@ export interface CreatedEntry {
   readonly mark: ItemMark
 }
 
+/** One thing in a folder, for bringing two folders together. */
+export interface FolderItem {
+  readonly name: string
+  /** A link to a folder is none. */
+  readonly isFolder: boolean
+}
+
+/** Write a picture into a new file. */
+export interface PictureRequest {
+  /** The folder it goes into. */
+  readonly folder: TreePlace
+  /** Its name; a number is put behind it when that is taken. */
+  readonly name: string
+  /** The PNG, in base64. */
+  readonly data: string
+}
+
+/** Where a new file is. */
+export interface WrittenFile {
+  readonly name: string
+  readonly mark: ItemMark
+}
+
 /** An item in the trash, as the Host remembers it for as long as it runs. */
 export type TrashReceipt = string
 
@@ -107,6 +130,8 @@ export type FileChangeErrorCode =
   | 'file-change/protected'
   /** Neither a file, a folder nor a link, so it cannot be copied. */
   | 'file-change/unsupported'
+  /** This computer's clipboard takes no files from the application. */
+  | 'file-change/clipboard-unavailable'
   | 'file-change/disk-full'
   /** This computer has no trash the application can use. */
   | 'file-change/trash-unavailable'
@@ -122,6 +147,8 @@ export type FileChangeErrorCode =
 /** What a failure is about. */
 export interface FileChangeErrorDetails {
   readonly path: string
+  /** What has the name, for `file-change/name-taken` of a transfer: two folders can be brought together. */
+  readonly occupant?: 'folder' | 'other'
   /** What a transfer moved to the trash to replace, when it could neither do that nor put it back. */
   readonly replaced?: TrashReceipt
 }

@@ -83,6 +83,8 @@ async function start() {
   ctx.provide('slots', {
     inject: (_slot: string, registerBody: () => () => void) => registerBody(),
     register: (definition: (typeof bodies)[number]['definition'], component: unknown) => {
+      // The icons of the menus are drawn by the menus.
+      if (definition.key !== FILES_IMPLEMENTATION) return () => {}
       const body = { definition, component }
       bodies.push(body)
       return () => { bodies.splice(bodies.indexOf(body), 1) }
@@ -102,7 +104,7 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const controls = {
     isSearchOpen: false, toggleSearch: vi.fn(), isShowingHidden: true, showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
     selected: vi.fn((): readonly FileBrowserEntry[] => []), select: vi.fn(), openDirectory: vi.fn(), endSearch: vi.fn(),
-    listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
+    expandAll: vi.fn(() => Promise.resolve(true)), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
   } satisfies FileBrowserControls
   const pickers: Picker[] = []
   const renderFactorySlot = (name: string, props: never, options?: { readonly fallback?: ReactNode }): ReactNode => {
@@ -485,7 +487,8 @@ async function drawOnDisk() {
   drawn.controls.listedIn.mockImplementation(path => listed(path))
   const tree = drawn.view.container.querySelector<HTMLElement>('[data-testid="tree"]')!
   const press = (init: KeyboardEventInit): boolean => fireEvent.keyDown(tree, { metaKey: true, ...init })
-  return { ...drawn, directory, press, notice: () => drawn.view.container.querySelector('[data-oa-files-notice]')?.textContent }
+  const paste = (): void => { fireEvent.paste(tree) }
+  return { ...drawn, directory, press, paste, notice: () => drawn.view.container.querySelector('[data-oa-files-notice]')?.textContent }
 }
 
 it('hands the tree a field to name a new file in, and makes and opens the file', async () => {
@@ -507,7 +510,7 @@ it('hands the tree a field to name a new file in, and makes and opens the file',
 
 it('takes the keys for files while the keyboard is in the tree, for what is selected', async () => {
   const drawn = await drawOnDisk()
-  const { directory, press, controls, browsers, notice, changes } = drawn
+  const { directory, press, paste, controls, browsers, notice, changes } = drawn
   writeFileSync(join(directory, 'a.ts'), '')
   mkdirSync(join(directory, 'src'))
   controls.selected.mockReturnValue([entry(join(directory, 'a.ts'))])
@@ -515,7 +518,7 @@ it('takes the keys for files while the keyboard is in the tree, for what is sele
   expect(notice()).toContain('已剪切「a.ts」')
   expect(browsers.at(-1)?.dimmed).toEqual(new Set([join(directory, 'a.ts')]))
   controls.selected.mockReturnValue([entry(join(directory, 'src'), 'directory')])
-  press({ code: 'KeyV' })
+  paste()
   await vi.waitFor(() => { expect(notice()).toContain('已移动「a.ts」到「src」') })
   expect(existsSync(join(directory, 'src/a.ts'))).toBe(true)
   expect(browsers.at(-1)?.dimmed).toBeUndefined()
@@ -549,10 +552,10 @@ it('offers to paste what is held in any tree, and what can be taken back in the 
   const drawn = await drawOnDisk()
   const { directory, kinds, tabId, press, controls, notice } = drawn
   writeFileSync(join(directory, 'a.ts'), '')
-  expect((await menuOf(drawn, [])).get('paste')).toMatchObject({ disabled: true, disabledReason: zh['menu.nothingHeld'], note: '⌘V' })
+  // What another program put on the clipboard is not known yet.
+  expect((await menuOf(drawn, [])).get('paste')).toMatchObject({ note: '⌘V' })
   const item = entry(join(directory, 'a.ts'))
   act(() => { void menuOf(drawn, [item]).then(menu => menu.get('copy')?.run?.()) })
-  await vi.waitFor(async () => { expect((await menuOf(drawn, [])).get('paste')?.disabled).toBeUndefined() })
   controls.selected.mockReturnValue([item])
   press({ code: 'Backspace' })
   await vi.waitFor(() => { expect(notice()).toContain('已将「a.ts」移到废纸篓') })

@@ -1,0 +1,114 @@
+.empty {
+  flex: 1;
+  min-height: 0;
+  margin: 0 8px 8px;
+  padding: 6px 0;
+  border-radius: 8px;
+  overflow-y: auto;
+}
+
+.empty[data-over] {
+  background: var(--v-selected-focus);
+  box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
+}
+
+/* The words start where the first row's do: the row's 10, the icon's 16 and the gap. */
+.empty > p {
+  margin: 0;
+  padding: 0 10px 0 36px;
+  color: var(--v-fg-xmuted);
+}
+
+.empty > h4 {
+  margin: 14px 0 4px;
+  padding: 0 10px;
+  color: var(--v-fg-xmuted);
+  font-size: var(--v-text-sm);
+  font-weight: 400;
+}
+
+.empty > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.empty li {
+  position: relative;
+}
+
+.empty li > button:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.empty li svg {
+  flex: none;
+  color: var(--v-icon);
+}
+
+.empty li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The start of a path says least, so it is what gives way. */
+.empty li small {
+  display: block;
+  direction: rtl;
+  text-align: left;
+  overflow: hidden;
+  color: var(--v-fg-xmuted);
+  font-size: var(--v-text-sm);
+  text-overflow: ellipsis;
+}
+
+.empty li time {
+  flex: none;
+  color: var(--v-fg-xmuted);
+  font-size: var(--v-text-sm);
+}
+
+.empty .forget {
+  position: absolute;
+  top: calc(50% - 12px);
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--v-popover);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.empty .forget:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .empty li:hover > button:first-child {
+    background: var(--v-hover);
+  }
+
+  .empty li:hover > .forget {
+    opacity: 1;
+  }
+}

@@ -29,7 +29,11 @@ The context menu depends on where it opens. On files and folders it opens them, 
 
 A file pressed opens through [`ctx.editor`](../component-editor/README.md), which decides the card. Opened with Space, a file leaves the keyboard in the tree. The row of the file in front is marked while it is listed. Without that service files are greyed and everything else works.
 
-Files change in the tree too. A new file (⌘N, ⌥⌘N on the web) or folder (⌥⌘N) is named in its own row, and the name may go through folders, as in `a/b/c.ts`; Return gives an entry another name; ⌘X, ⌘C, ⌘V and ⌥⌘V (**Move Here**) work between all the trees of the window; **Duplicate** is in the context menu; ⌘⌫ moves to the Trash, and nothing is deleted outright. When a name is taken, a question over that tree offers to keep both, replace (what is there goes to the Trash), skip or stop. ⌘Z and ⇧⌘Z take back and redo the tab's last 50 steps, which do not outlast the application. What was changed or replaced since is left alone, and the tree says why. A copy that takes longer than 0.3 seconds shows how far it is and can be stopped, which leaves no half-made file.
+Files change in the tree too. A new file (⌘N, ⌥⌘N on the web) or folder (⌥⌘N) is named in its own row, and the name may go through folders, as in `a/b/c.ts`; Return gives an entry another name; ⌘X, ⌘C, ⌘V and ⌥⌘V (**Move Here**) work between all the trees of the window; **Duplicate** is in the context menu; ⌘⌫ moves to the Trash, and nothing is deleted outright. When a name is taken, a question over that tree offers to keep both, replace (what is there goes to the Trash), skip or stop; two folders can also be merged, which brings their items together, asks again for each taken name, and moves a folder left empty to the Trash. ⌘Z and ⇧⌘Z take back and redo the tab's last 50 steps, which do not outlast the application. What was changed or replaced since is left alone, and the tree says why. A copy that takes longer than 0.3 seconds shows how far it is and can be stopped, which leaves no half-made file.
+
+Dragging within a tree and between trees moves, and copies with ⌥ held; the words beside the pointer say what letting go does, or why it does nothing. A closed folder opens after 0.7 seconds, the tree scrolls near its edges, and Escape cancels. In the desktop application files can be dragged in from the Finder, which copies them, and out to it, and files copied in either can be pasted in the other; a browser does not tell where another program's files are, and the tree says so. With a picture alone on the clipboard, ⌘V saves it as `Screenshot date time.png` and asks for its name at once.
+
+**Color** in a folder's menu has seven colors, drawn as a bar before its row and on the line of what is in it; they follow the folder when it is renamed or moved. **Expand All**, or ⌥ with a click on a folder, opens everything in it, stops at 1,000 rows and says so, and leaves links and `node_modules` closed. **Open With** in a file's menu lists the computer's applications for it. A tab without a folder lists the five opened last, and opens a folder let go over it.
 
 ### Open a file tree from a plugin
 
@@ -58,9 +62,11 @@ if (opened.status === 'opened') {
 
 `src/client/view/FilesTab.tsx` draws the first row and gives it to the `files.browser` Factory of `@deepseek-ai/dsh-client-ui-sidebar-files`, which lists, watches, searches and draws the directory. The picker is the `directory.browser` Factory, which the conversation tree's **Add project** also uses. `ctx.editor` is found when it comes and let go when it goes.
 
-`src/client/tree-editing.ts` is what a tab does to files: naming, the questions of a paste, the progress and undoing, one thing at a time. It asks the Host half through `src/client/disk.ts`, and `src/client/history.ts` keeps each step.
+`src/client/tree-editing.ts` is what a tab does to files: naming, the questions of a paste, the progress and undoing, one thing at a time. How items go into a folder one by one, with the questions and the merging, is `src/client/carrying.ts`. It asks the Host half through `src/client/disk.ts`, and `src/client/history.ts` keeps each step.
 
-The Host half is the service `ctx.fileChanges` (`src/index.ts`) with four Remote endpoints, `create`, `transfer`, `trash` and `restore`, apart from `workspaceFiles`, which only reads. A shared Session reaches none of them. Every request names the tree's directory and the way down from it. A way with `..`, or through a link out of that directory, is refused; a link is changed itself, never what it leads to.
+What letting go of a drag does is decided in `src/client/dragging.ts`; its events and drawing are in `src/client/view/dropping.tsx`. The three things only the desktop application offers, where a file is, dragging out and pasting for a menu, are reached through `src/client/host-files.ts` alone; a paste is the browser's `paste` event, and the computer's clipboard is never read. Folder colors and the directories opened last are in the browser's storage (`src/client/kept.ts`).
+
+The Host half is the service `ctx.fileChanges` (`src/index.ts`) with seven Remote endpoints, `create`, `transfer`, `trash`, `restore`, `contents`, `writePicture` and `offer`, apart from `workspaceFiles`, which only reads. A shared Session reaches none of them. Every request names the tree's directory and the way down from it. A way with `..`, or through a link out of that directory, is refused; a link is changed itself, never what it leads to.
 
 - Nothing is written over: a taken name fails, unless the request says to replace, and then what is there goes to the Trash first.
 - A copy is put together in `.openatelier-copying` in the folder it goes to and then put in its place; trees do not list that folder. What was cut off there is taken away by the next copy into the same folder. A move to another disk copies first and deletes the original after.
@@ -68,7 +74,7 @@ The Host half is the service `ctx.fileChanges` (`src/index.ts`) with four Remote
 - The home folder, its `Library` and `.ssh`, the application itself, its data and whatever holds one of these can be neither moved nor thrown away. They are told by their numbers on the disk, so another spelling of the name does not help.
 - Each change answers with a mark, which undoing sends back: another item, or one changed since, stops it with `file-change/changed-since`. Only the Host knows where an item is in the Trash; the browser holds a receipt.
 
-The setting `trashFolder` puts a folder in place of the computer's trash, for tests. Under the test runner nothing can be thrown away without it.
+The setting `trashFolder` puts a folder in place of the computer's trash, and `clipboardName` a clipboard of that name in place of everybody's, both for tests. Under the test runner, or with the application's data among the system's temporary files, nothing can be thrown away or put on a clipboard without them.
 
 ## Model Experience
 
@@ -86,6 +92,7 @@ Prompt content and cache keys stay unchanged.
 - The Host trusts the directory the browser names: any plugin of the window can change whatever is outside the protected folders of this computer.
 - When another program puts a link in place of a folder on the way between the check and the change, the change follows it; the system gives Node no way to work from a folder it holds.
 - Copies made outside macOS lose extended attributes, and only the trash of macOS can be used.
+- Files dragged out are handed to the system by the paths the page gives; only that they are there is checked.
 - Names that differ only in case count as taken in the browser, on a disk that tells them apart too.
 - Directories of other computers cannot be shown until cards can be on them.
 

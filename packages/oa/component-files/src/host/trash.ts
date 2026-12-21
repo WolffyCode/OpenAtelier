@@ -4,13 +4,13 @@
  * touched, as in every test.
  * @module
  */
-import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { FileChangeErrorCode } from '../types.ts'
 import { failureOf } from './failures.ts'
 import { putInPlace } from './put-in-place.ts'
+import { runMacScript, type RunScript } from './mac-script.ts'
 
 /** Where one item went, or why it did not. */
 export type TrashedItem = { readonly path: string } | { readonly code: FileChangeErrorCode }
@@ -22,7 +22,6 @@ export type TrashedItem = { readonly path: string } | { readonly code: FileChang
  */
 export type MoveToTrash = (paths: readonly string[]) => Promise<readonly TrashedItem[]>
 
-const SCRIPT_RUNNER = '/usr/bin/osascript'
 /** Prints a line per item as soon as it is done: its path in the trash, or the system's error number. */
 const TRASH_SCRIPT = `
 ObjC.import('Foundation');
@@ -41,7 +40,6 @@ function run(paths) {
 }`
 /** How many items one call takes, well within what a command line holds. */
 const ITEMS_AT_ONCE = 20
-const SCRIPT_TIMEOUT_MS = 60_000
 /** NSFileNoSuchFileError, NSFileReadNoSuchFileError, NSFileReadNoPermissionError, NSFileWriteNoPermissionError. */
 const CODE_OF_COCOA_ERROR: ReadonlyMap<unknown, FileChangeErrorCode> = new Map([
   [4, 'file-change/not-found'], [260, 'file-change/not-found'],
@@ -53,21 +51,6 @@ function readAnswer(line: string): TrashedItem {
   return typeof path === 'string' ? { path } : { code: CODE_OF_COCOA_ERROR.get(error) ?? 'file-change/failed' }
 }
 
-/** What a program printed, and why it did not come to its end. */
-export interface ProgramRun {
-  readonly printed: string
-  readonly failure?: unknown
-}
-
-/** Runs a program. @param file - the program. @param args - its arguments. @returns what came of it. */
-export type RunProgram = (file: string, args: readonly string[]) => Promise<ProgramRun>
-
-const runProgram: RunProgram = (file, args) => new Promise((resolve) => {
-  execFile(file, [...args], { timeout: SCRIPT_TIMEOUT_MS }, (error, printed) => {
-    resolve({ printed, ...error === null ? {} : { failure: error } })
-  })
-})
-
 /** Takes nothing, for a computer without a trash the application can use. @param paths - what stays. @returns that it stayed. */
 export const noTrash: MoveToTrash = paths => Promise.resolve(paths.map(() => ({ code: 'file-change/trash-unavailable' })))
 
@@ -78,13 +61,13 @@ export const noTrash: MoveToTrash = paths => Promise.resolve(paths.map(() => ({ 
  * @param run - runs the system's script runner.
  * @returns the function that moves items there.
  */
-export function systemTrash(platform: NodeJS.Platform, report: (error: unknown) => void, run: RunProgram = runProgram): MoveToTrash {
+export function systemTrash(platform: NodeJS.Platform, report: (error: unknown) => void, run: RunScript = runMacScript): MoveToTrash {
   if (platform !== 'darwin') return noTrash
   return async (paths) => {
     const moved: TrashedItem[] = []
     for (let from = 0; from < paths.length; from += ITEMS_AT_ONCE) {
       const batch = paths.slice(from, from + ITEMS_AT_ONCE)
-      const { printed, failure } = await run(SCRIPT_RUNNER, ['-l', 'JavaScript', '-e', TRASH_SCRIPT, ...batch])
+      const { printed, failure } = await run(TRASH_SCRIPT, batch)
       if (failure !== undefined) report(failure)
       // The last line may be cut short.
       const answers = printed.split('\n').slice(0, -1).map(readAnswer)

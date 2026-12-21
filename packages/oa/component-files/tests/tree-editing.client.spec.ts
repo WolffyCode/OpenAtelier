@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * What a tree tab does to files, over the Host half and real folders: naming, pasting with its questions, duplicating,
  * the trash, and taking each of them back and doing it again.
@@ -9,10 +10,13 @@ import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/or
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { FileBrowserControls } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { FilesClipboard, type TreeItem } from '../src/client/clipboard.ts'
 import { Disk } from '../src/client/disk.ts'
+import type { IncomingFiles } from '../src/client/host-files.ts'
 import { dictionaries, type FilesLocaleKey } from '../src/client/locales.ts'
-import { TreeEditing, type TakenAnswer, type TakenQuestion } from '../src/client/tree-editing.ts'
+import type { TakenAnswer } from '../src/client/carrying.ts'
+import { TreeEditing, type EditingPorts, type TakenQuestion } from '../src/client/tree-editing.ts'
 import { listed, realChanges } from './support/real-changes.client.ts'
 
 let base: string
@@ -47,16 +51,19 @@ function tab(directory = work, order: WorkspaceDirectoryOrder = DEFAULT_DIRECTOR
   const select = vi.fn<FileBrowserControls['select']>()
   const openDirectory = vi.fn<FileBrowserControls['openDirectory']>()
   const openFile = vi.fn<(path: string) => void>()
+  const onChanged = vi.fn<EditingPorts['onChanged']>()
   const controls = {
     isSearchOpen: false, isShowingHidden: true, toggleSearch: vi.fn(), showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
-    endSearch: vi.fn(), selected: () => [], select, openDirectory, listedIn: (path: string) => existsSync(path) ? listed(path) : undefined,
+    endSearch: vi.fn(), selected: () => [], select, openDirectory, expandAll: () => Promise.resolve(true),
+    listedIn: (path: string) => existsSync(path) ? listed(path) : undefined,
   } satisfies FileBrowserControls
   const editing = new TreeEditing({
-    directory: () => directory, order: () => order, controls: () => controls, disk: new Disk(() => remote), clipboard, openFile, t,
+    directory: () => directory, order: () => order, controls: () => controls, disk: new Disk(() => remote), clipboard,
+    openFile, t, onChanged,
   })
   open.push(editing)
   const said = () => editing.view.getSnapshot().notice
-  return { editing, select, openDirectory, openFile, said, controls }
+  return { editing, select, openDirectory, openFile, said, controls, onChanged }
 }
 
 const item = (path: string, isFolder = false): TreeItem => ({ path, name: path.slice(path.lastIndexOf('/') + 1), isFolder })
@@ -250,6 +257,117 @@ describe('cutting, copying and pasting', () => {
   })
 })
 
+describe('two folders of one name', () => {
+  /** `src` in both: `a` and `sub/deep` in each, `mine` here alone. */
+  const both = (): TreeItem => {
+    const mine = folderIn(work, 'src')
+    folderIn(mine.path, 'sub')
+    for (const each of ['a', 'mine', 'sub/deep']) write(mine.path, each, 'new')
+    const theirs = folderIn(other, 'src')
+    folderIn(theirs.path, 'sub')
+    for (const each of ['a', 'theirs', 'sub/deep']) write(theirs.path, each, 'old')
+    return mine
+  }
+
+  it('come together item by item, with a question for each taken name, and come apart again', async () => {
+    const it = tab(other)
+    clipboard.hold({ mode: 'cut', root: work, items: [both()] })
+    const pasting = it.editing.paste(other)
+    await vi.waitFor(() => { expect(it.editing.view.getSnapshot().question?.canMerge).toBe(true) })
+    const asked = await answering(it.editing, pasting, [['merge', true], ['replace', false], ['keep-both', false]])
+    // `sub` is a folder in both, and the answer for the rest does for it.
+    expect(asked).toEqual(['src', 'a', 'deep'])
+    expect([names(join(other, 'src')), names(join(other, 'src/sub')), names(work)]).toEqual([['a', 'mine', 'sub', 'theirs'], ['deep', 'deep 副本'], []])
+    expect([read(other, 'src/a'), read(other, 'src/sub/deep')]).toEqual(['new', 'old'])
+    await it.editing.travel('undo')
+    expect(it.said()?.isBad).toBe(false)
+    expect([names(join(work, 'src')), names(join(work, 'src/sub'))]).toEqual([['a', 'mine', 'sub'], ['deep']])
+    expect([names(join(other, 'src')), names(join(other, 'src/sub')), read(other, 'src/a')]).toEqual([['a', 'sub', 'theirs'], ['deep'], 'old'])
+    await it.editing.travel('redo')
+    expect([names(work), names(join(other, 'src/sub')), read(other, 'src/a')]).toEqual([[], ['deep', 'deep 副本'], 'new'])
+  })
+
+  it('leave in the first what was skipped, and all of it when copying', async () => {
+    const it = tab(other)
+    const items = [both()]
+    clipboard.hold({ mode: 'copy', root: work, items })
+    await answering(it.editing, it.editing.paste(other), [['merge', true], ['skip', true]])
+    expect([names(join(work, 'src')), names(join(other, 'src'))]).toEqual([['a', 'mine', 'sub'], ['a', 'mine', 'sub', 'theirs']])
+    clipboard.hold({ mode: 'cut', root: work, items })
+    await answering(it.editing, it.editing.paste(other), [['merge', true], ['skip', false], ['stop', false]])
+    // Stopped at the second taken name: what was not reached stays.
+    expect([names(join(work, 'src')), read(other, 'src/a')]).toEqual([['a', 'mine', 'sub'], 'old'])
+  })
+
+  it('are not offered to come together when one of them is a file', async () => {
+    const it = tab(other)
+    write(other, 'src')
+    clipboard.hold({ mode: 'copy', root: work, items: [folderIn(work, 'src')] })
+    const pasting = it.editing.paste(other)
+    await vi.waitFor(() => { expect(it.editing.view.getSnapshot().question?.canMerge).toBe(false) })
+    await answering(it.editing, pasting, [['skip', false]])
+  })
+})
+
+describe('what other programs bring', () => {
+  const NOTHING: IncomingFiles = { items: [], picture: undefined, hasUnplaced: false, isTold: true }
+
+  it('offers what is cut or copied to them, and knows its own files when they come back', async () => {
+    const it = tab()
+    const inside = folderIn(work, 'src')
+    const file = write(work, 'a')
+    it.editing.hold('cut', [file])
+    expect(remote.offer).toHaveBeenCalledExactlyOnceWith([{ root: work, path: 'a' }])
+    await it.editing.pasteIncoming({ ...NOTHING, items: [file] }, inside.path)
+    expect([names(work), names(inside.path)]).toEqual([['src'], ['a']])
+  })
+
+  it('copies their files, keeps held ones only while nothing else was put on the clipboard', async () => {
+    const it = tab()
+    const theirs = write(other, 'theirs')
+    it.editing.hold('copy', [write(work, 'a')])
+    await vi.waitFor(() => { expect(clipboard.leftWithout(true)).toBeUndefined() })
+    await it.editing.pasteIncoming({ ...NOTHING, items: [theirs] }, work)
+    expect([names(work), names(other)]).toEqual([['a', 'theirs'], ['theirs']])
+    await it.editing.pasteIncoming(NOTHING, work)
+    expect(it.said()?.text).toBe(zh['menu.nothingHeld'])
+    // A browser tells nothing of the computer's clipboard, so this window's files are all there is.
+    await it.editing.pasteIncoming({ ...NOTHING, isTold: false }, work)
+    expect(names(work)).toEqual(['a', 'a 副本', 'theirs'])
+    // What never got there is still this window's to paste.
+    remote.offer.mockResolvedValueOnce({ ok: false, error: new RemoteError('file-change/clipboard-unavailable', '', { path: '' }) })
+    it.editing.hold('copy', [write(work, 'b')])
+    await new Promise((resolve) => { setTimeout(resolve) })
+    await it.editing.pasteIncoming(NOTHING, work)
+    expect(names(work)).toEqual(['a', 'a 副本', 'b', 'b 副本', 'theirs'])
+  })
+
+  it('makes a file of a screenshot and names it at once', async () => {
+    const it = tab()
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7])
+    vi.useFakeTimers({ now: new Date(2026, 11, 21, 14, 40, 12), toFake: ['Date'] })
+    try {
+      await it.editing.pasteIncoming({ ...NOTHING, picture: new File([bytes], 'image.png', { type: 'image/png' }) }, work)
+    } finally { vi.useRealTimers() }
+    expect(names(work)).toEqual(['截屏 2026-12-21 14.40.12.png'])
+    expect(readFileSync(join(work, '截屏 2026-12-21 14.40.12.png'))).toEqual(Buffer.from(bytes))
+    expect(it.editing.view.getSnapshot().naming).toMatchObject({ type: 'rename', item: { name: '截屏 2026-12-21 14.40.12.png' } })
+  })
+
+  it('takes what is dropped as it was dragged, and tells what moved', async () => {
+    const it = tab()
+    const inside = folderIn(work, 'src')
+    const file = write(work, 'a')
+    await it.editing.drop({ root: work, items: [file] }, inside.path, 'move')
+    await it.editing.drop({ root: undefined, items: [write(other, 'b')] }, inside.path, 'copy')
+    expect([names(work), names(inside.path), names(other)]).toEqual([['src'], ['a', 'b'], ['b']])
+    expect(it.onChanged.mock.calls[0]?.[0]).toMatchObject([{ type: 'moved', from: { path: 'a' }, to: { path: 'src/a' } }])
+    await it.editing.travel('undo')
+    await it.editing.travel('undo')
+    expect(it.onChanged.mock.calls.at(-1)?.[0]).toMatchObject([{ type: 'moved', from: { path: 'src/a' }, to: { path: 'a' } }])
+  })
+})
+
 describe('the trash', () => {
   it('goes on to the next entry, and gives back what it took', async () => {
     const it = tab()
@@ -297,7 +415,7 @@ it('says that nothing could be asked while the Host half is not there', async ()
   const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const editing = new TreeEditing({
     directory: () => work, order: () => DEFAULT_DIRECTORY_ORDER, controls: () => undefined, disk: new Disk(() => undefined), clipboard,
-    openFile: () => {}, t,
+    openFile: () => {}, onChanged: () => {}, t,
   })
   open.push(editing)
   await editing.trash([write(work, 'a')])

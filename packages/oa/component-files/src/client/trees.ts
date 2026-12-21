@@ -9,9 +9,10 @@ import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import { FILES_KIND, type FilesTabState, type FilesView } from '../contract.ts'
-import type { FilesClipboard } from './clipboard.ts'
+import type { KeptThings } from './kept.ts'
 import type { TreeLifetime } from './lifetime.ts'
 import type { MenuTree } from './menu.ts'
+import type { OpenWith } from './open-with.ts'
 import type { CanvasOfTrees } from './service.ts'
 import { filesStateSchema, viewOf, withPlace, withView } from './state.ts'
 
@@ -23,13 +24,17 @@ export interface TreePorts {
   readonly icons: () => FileIconsService | undefined
   readonly reveal: (path: string) => Promise<void>
   readonly say: (words: string) => void
-  readonly clipboard: Pick<FilesClipboard, 'held'>
+  readonly kept: Pick<KeptThings, 'colors' | 'setColor'>
+  readonly programs: Pick<OpenWith, 'applicationsFor' | 'open'>
   /** Ask whether so many files should open. */
   readonly mayOpenMany: (count: number, tabId: ComponentId) => Promise<boolean>
 }
 
 /** Opening more files than this at once asks first (目录树规格 3.3). */
 const OPENS_UNASKED = 10
+
+/** Thousands of folders nobody means when they ask for everything. */
+const INSTALLED_FOLDER = 'node_modules'
 
 /** How a file is opened from the tree. */
 export type FileOpening = 'open' | 'keep' | 'beside'
@@ -118,7 +123,11 @@ export class FileTrees {
       refresh: controls.refresh,
       chooseFolder: () => { lifetime.chooseFolder?.() },
       editing: lifetime.editing,
-      hasHeld: this.ports.clipboard.held.getSnapshot() !== undefined,
+      colors: this.ports.kept.colors.getSnapshot(),
+      setColor: (paths, color) => { this.ports.kept.setColor(paths, color) },
+      expandAll: (path) => { this.expandAll(tabId, path) },
+      applicationsFor: path => this.ports.programs.applicationsFor(path),
+      openWith: (path, application) => this.ports.programs.open(path, application),
       open: this.ports.editor() === undefined
         ? undefined
         : (paths, isInNewCard) => { this.open(tabId, paths, isInNewCard ? 'beside' : 'open').catch(reportFailedOpening) },
@@ -134,6 +143,22 @@ export class FileTrees {
    */
   selectedIn(tabId: ComponentId): readonly FileBrowserEntry[] {
     return this.ports.trees.get(tabId)?.controls?.selected() ?? []
+  }
+
+  /**
+   * Open everything in a folder, but for what is hidden or installed; a large folder is not opened to its end, and the tab
+   * says so.
+   * @param tabId - the tab.
+   * @param path - the folder's absolute path.
+   */
+  expandAll(tabId: ComponentId, path: string): void {
+    const lifetime = this.ports.trees.get(tabId)
+    const controls = lifetime?.controls
+    if (lifetime === undefined || controls === undefined) return
+    const skips = (_path: string, name: string): boolean => name === INSTALLED_FOLDER || (!controls.isShowingHidden && name.startsWith('.'))
+    void controls.expandAll(path, skips).then((isWhole) => {
+      if (!isWhole && !lifetime.signal.aborted) lifetime.editing.say('expand.cut')
+    })
   }
 
   /**

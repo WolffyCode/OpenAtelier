@@ -12,12 +12,14 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import { noClipboard, systemClipboard, type PutOnClipboard } from './host/clipboard.ts'
 import { FileChanges } from './host/file-changes.ts'
-import { createRequest, requestIn, restoreRequest, transferRequest, trashRequest } from './host/requests.ts'
+import { createRequest, offerRequest, pictureRequest, placeRequest, requestIn, restoreRequest, transferRequest, trashRequest } from './host/requests.ts'
 import { isTestRun } from './host/test-run.ts'
 import { folderTrash, noTrash, systemTrash, type MoveToTrash } from './host/trash.ts'
 import type {
-  CreatedEntry, CreateRequest, MarkedPlace, RestoreResult, TransferFrame, TransferRequest, TrashReceipt, TrashResult,
+  CreatedEntry, CreateRequest, FolderItem, MarkedPlace, PictureRequest, RestoreResult, TransferFrame, TransferRequest, TrashReceipt,
+  TrashResult, TreePlace, WrittenFile,
 } from './types.ts'
 
 export type * from './types.ts'
@@ -36,6 +38,11 @@ export interface Config {
    * suite that starts the application gives one, so that no test puts anything in the user's trash.
    */
   trashFolder?: string
+  /**
+   * The name of a clipboard that stands for the computer's, which only who knows the name reads. Every suite that copies
+   * files gives one, so that no test puts anything on the user's clipboard.
+   */
+  clipboardName?: string
 }
 
 /** Folders of the application itself, by the variables that name them. */
@@ -59,9 +66,15 @@ function trashFor({ trashFolder }: Config, report: (error: unknown) => void): Mo
   return isTestRun(process.env) ? noTrash : systemTrash(process.platform, report)
 }
 
+/** The user's clipboard is as little a test's as the trash. */
+function clipboardFor({ clipboardName }: Config): PutOnClipboard {
+  if (clipboardName !== undefined) return systemClipboard(process.platform, clipboardName)
+  return isTestRun(process.env) ? noClipboard : systemClipboard(process.platform)
+}
+
 /** The changes as the browser calls them. */
 export default class FileChangesService extends TypertRemoteService {
-  static Config: z<Config> = z.object({ trashFolder: z.string() })
+  static Config: z<Config> = z.object({ trashFolder: z.string(), clipboardName: z.string() })
 
   private readonly changes: FileChanges
 
@@ -72,7 +85,9 @@ export default class FileChangesService extends TypertRemoteService {
   constructor(ctx: Context, config: Config) {
     super(ctx, 'fileChanges')
     const report = (error: unknown): void => { console.error('files: the trash could not be used', error) }
-    this.changes = new FileChanges({ moveToTrash: trashFor(config, report), protectedFolders: protectedFolders(), report })
+    this.changes = new FileChanges({
+      moveToTrash: trashFor(config, report), putOnClipboard: clipboardFor(config), protectedFolders: protectedFolders(), report,
+    })
   }
 
   /**
@@ -83,6 +98,35 @@ export default class FileChangesService extends TypertRemoteService {
   @Remote
   async create(request: CreateRequest): Promise<CreatedEntry> {
     return this.changes.create(requestIn(createRequest, request))
+  }
+
+  /**
+   * What is in a folder, for bringing two folders together.
+   * @param place - the folder.
+   * @returns its items by name.
+   */
+  @Remote
+  async contents(place: TreePlace): Promise<readonly FolderItem[]> {
+    return this.changes.contents(requestIn(placeRequest, place))
+  }
+
+  /**
+   * Write a picture into a new file; nothing is written over.
+   * @param request - the picture, and where it goes.
+   * @returns what the file is called.
+   */
+  @Remote
+  async writePicture(request: PictureRequest): Promise<WrittenFile> {
+    return this.changes.writePicture(requestIn(pictureRequest, request))
+  }
+
+  /**
+   * Put items on the computer's clipboard, for other programs to paste.
+   * @param places - the items.
+   */
+  @Remote
+  async offer(places: readonly TreePlace[]): Promise<void> {
+    await this.changes.offer(requestIn(offerRequest, places))
   }
 
   /**

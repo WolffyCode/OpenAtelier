@@ -29,7 +29,7 @@ it('keeps fifty steps', () => {
 const NO_KEYS: EditingKeyEvent = { code: '', metaKey: true, ctrlKey: false, altKey: false, shiftKey: false }
 
 it.each([
-  [{ code: 'KeyX' }, 'cut'], [{ code: 'KeyC' }, 'copy'], [{ code: 'KeyV' }, 'paste'], [{ code: 'KeyV', altKey: true }, 'move-here'],
+  [{ code: 'KeyX' }, 'cut'], [{ code: 'KeyC' }, 'copy'], [{ code: 'KeyV' }, undefined], [{ code: 'KeyV', altKey: true }, 'move-here'],
   [{ code: 'KeyZ' }, 'undo'], [{ code: 'KeyZ', shiftKey: true }, 'redo'], [{ code: 'Backspace' }, 'trash'],
   [{ code: 'Backspace', metaKey: false }, undefined], [{ code: 'KeyC', altKey: true }, undefined], [{ code: 'KeyC', shiftKey: true }, undefined],
   [{ code: 'KeyC', ctrlKey: true }, undefined], [{ code: 'KeyA' }, undefined],
