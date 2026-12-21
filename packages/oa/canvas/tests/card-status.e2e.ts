@@ -336,3 +336,37 @@ describe('tabs that cannot open (K7)', () => {
     await expect.poll(() => missing.count()).toBe(0)
   })
 })
+
+it('fades the three controls at their own positions while the card close stays clear', async () => {
+  const card = await cardOf('running')
+  const head = card.locator('[data-oa-card-head]')
+  const group = head.locator('[data-oa-head-actions]')
+  await page.mouse.click(20, 20)
+  await card.hover()
+  const controls = group.locator('button')
+  const positions = () => controls.evaluateAll(all => all.map(button => button.getBoundingClientRect().x))
+  await expect.poll(() => controls.first().evaluate(el => getComputedStyle(el).opacity)).toBe('1')
+  const before = await positions()
+  expect(before).toHaveLength(4)
+  await page.mouse.move(20, 20)
+  const transitions = await group.evaluateHandle(el => el.getAnimations({ subtree: true }).filter((motion) => {
+    if (!(motion instanceof CSSTransition) || motion.transitionProperty !== 'opacity') return false
+    motion.pause()
+    return true
+  }))
+  expect(await transitions.evaluate(list => list.map(motion => motion.effect?.getTiming().duration))).toEqual([120, 120, 120, 120])
+  let previous = 1
+  for (const ms of [0, 30, 60, 90, 120]) {
+    await transitions.evaluate((list, elapsed) => { for (const motion of list) motion.currentTime = elapsed }, ms)
+    expect(await positions()).toEqual(before)
+    const values = await controls.evaluateAll(all => all.map(button => Number(getComputedStyle(button).opacity)))
+    expect(values[3]).toBe(1)
+    const fading = values[0] ?? -1
+    expect(values.slice(0, 3)).toEqual([fading, fading, fading])
+    if (ms > 0) expect(fading).toBeLessThan(previous)
+    previous = fading
+    if (SHOTS) await head.screenshot({ path: join(SHOTS, `fade-${ms}.png`) })
+  }
+  expect(previous).toBe(0)
+  await transitions.dispose()
+})

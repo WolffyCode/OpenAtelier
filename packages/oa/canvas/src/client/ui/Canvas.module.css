@@ -1023,8 +1023,16 @@
   align-items: center;
   gap: var(--v-head-gap);
   padding-left: var(--v-head-fade);
-  background: linear-gradient(to right, transparent, var(--v-head-strip) var(--v-head-fade));
   pointer-events: none;
+}
+
+.headActions::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to right, transparent, var(--v-head-strip) var(--v-head-fade));
+  transition: opacity var(--v-head-reveal) var(--v-ease);
 }
 
 .headActions > .headButton {
@@ -1034,12 +1042,12 @@
 
 @media (hover: hover) {
   .card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
+  .head:not([data-menu-open]) .headActions::before,
+  .card:not([data-maximized]):not([data-focused]):not(:hover):not(:focus-within)
   .head:not([data-menu-open]) .headActions
   .headButton:not([data-oa-card-close]):not([aria-pressed='true']):not([data-linked]) {
     opacity: 0;
     pointer-events: none;
-    position: absolute;
-    right: 0;
   }
 }
 
@@ -1123,6 +1131,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .headActions::before,
   .headActions > .headButton { transition: none; }
 }
 
