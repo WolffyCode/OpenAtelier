@@ -409,10 +409,13 @@ describe('ApprovalPanel', () => {
   it('shows the whole command once with what it depends on, and can offer refusal alone', async () => {
     const command = 'printf \'%s\\n\' one\nprintf two'
     const pending = new PendingApproval(id('s1'), {
-      toolName: 'exec', reason: 'Run this?', description: 'Started in /repo', command, rejectOnly: true,
+      toolName: 'exec', reason: 'Run this?', command, rejectOnly: true,
+      directory: { label: 'Started in', path: '/deep/down/repo' }, description: 'May have moved',
     })
     render(<ApprovalPanel {...panelProps(pending)} />)
-    expect(screen.getByText('Started in /repo')).toBeTruthy()
+    expect(screen.getByLabelText('Started in /deep/down/repo').textContent).toBe('Started in/deep/down/repo')
+    expect(screen.getByText('/repo')).toBeTruthy()
+    expect(screen.getByText('May have moved')).toBeTruthy()
     expect(screen.getAllByText((_text, element) => element?.children.length === 0 && element.textContent === command)).toHaveLength(1)
     expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull()
     const settled = vi.fn()

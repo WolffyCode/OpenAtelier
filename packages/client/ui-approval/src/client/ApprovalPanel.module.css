@@ -160,13 +160,51 @@
   word-break: break-all;
 }
 
-/* A long command scrolls by itself, so what the decision depends on stays in sight below it. */
+/* A long command gives way and scrolls by itself, so what the decision depends on stays in sight below it. */
 .commandLine {
-  flex: none;
-  max-height: calc(var(--dsh-composer-text-max-height) * 0.45);
+  flex: 0 1 auto;
+  min-height: 20px;
   overflow-y: auto;
   color: var(--dsw-alias-label-primary);
   white-space: pre-wrap;
+}
+
+.directory {
+  display: flex;
+  flex: none;
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.directoryLabel,
+.directoryHead,
+.directoryTail {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.directoryLabel {
+  flex: none;
+  max-width: 62%;
+  margin-right: 4px;
+}
+
+/* The middle of the path gives way first; its last segment is cut only when it is wider than the line. */
+.directoryPath {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.directoryHead { flex: 0 1 auto; }
+
+.directoryTail {
+  flex: none;
+  max-width: 100%;
 }
 
 .actionRow {
@@ -240,3 +278,29 @@
 .withRemember .actionRow { justify-content: space-between; }
 .withSubject .actions,
 .withRemember .actions { flex-wrap: wrap; }
+
+/* A host hardly taller than the card's own frame: everything the decision depends on stays in sight without scrolling,
+   so the frame, the spacing and a title that only introduces the command go first. */
+@container (max-height: 240px) {
+  .root { padding: 4px 6px 6px; }
+  .strip { display: none; }
+
+  .body {
+    gap: 1px;
+    max-height: calc(100cqh - 52px);
+    padding: 4px 12px 0;
+  }
+
+  .body:has(.commandLine) .heading { display: none; }
+
+  .command,
+  .directory,
+  .description {
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .commandLine { min-height: 18px; }
+  .directoryLabel { display: none; }
+  .actionRow { padding: 4px 12px; }
+}

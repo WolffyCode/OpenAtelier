@@ -1251,6 +1251,14 @@
 | 0311-D88 | `packages/client/ui-commands/src/client/index.ts` | 依赖会话来源服务 |
 | 0311-D88 | `packages/client/ui-commands/tests/service.client.spec.ts` | 核对来源会话问自己的来源，不认识的命令当消息 |
 | 0311-D88 | `packages/client/ui-commands/tests/browser-plugin.client.spec.ts` | 补上会话来源服务的替身 |
+| 0311-D89 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求可以单独给出目录 |
+| 0311-D89 | `packages/client/ui-approval/src/client/index.ts` | 导出批准卡的目录类型 |
+| 0311-D89 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 目录单独一行，省略中间，指着看全 |
+| 0311-D89 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 命令让出高度自己滚，矮卡里决定所需的内容不滚动就能看到 |
+| 0311-D89 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对目录行的全文和最后一段 |
+| 0311-D89 | `packages/client/ui-approval/README.md` | 说明批准卡的目录行 |
+| 0311-D89 | `packages/client/ui-approval/README.zh.md` | 说明批准卡的目录行 |
+| 0311-D89 | `packages/client/ui-approval/README.i18n.yaml` | 说明批准卡的目录行 |
 | 0311-D3 | `tsconfig.host.json` | 将目录、两家提供方、私有运行时及 0311 共用测试替身纳入 Host 编译 |
 | 0311-D3 | `scripts/verify-package-readme-model-experience.ts` | 登记五包的模型体验说明归属 |
 | 0311-D3 | `tsconfig.client.json` | 客户端挂载目录描述符时引用公共协议工程 |
@@ -1910,6 +1918,7 @@
 | 0311-D86 | `docs/config-catalog.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
 | 0311-D86 | `docs/config-catalog.zh.md` | 由 gen-config-catalog 生成：本地 CLI 对话包 |
 | 0311-D86 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 由 gen-plugin-packages 生成：本地 CLI 对话包 |
+| 0311-D89 | `pnpm-lock.yaml` | 本地 CLI 对话包使用错误消息工具 |
 
 ## 迁走
 

@@ -58,6 +58,13 @@ export interface ApprovalDetailOwnerProps {
   callId: ToolCallId
 }
 
+/** A directory named on the approval card. */
+export interface ApprovalDirectory {
+  /** What it is to the request, such as where the command runs. */
+  readonly label: string
+  readonly path: string
+}
+
 /** Client-visible fields of an approval request projected through Remote Events. */
 export interface ApprovalPresentationRequest {
   /** Tool requesting the decision. */
@@ -72,6 +79,8 @@ export interface ApprovalPresentationRequest {
   readonly description?: string
   /** Command line asked about, for a request whose Tool call is not in the conversation. */
   readonly command?: string
+  /** Directory the decision is about, on a line of its own that keeps its last segment in sight. */
+  readonly directory?: ApprovalDirectory
   /** Offer refusal alone, as the requester cannot show everything an approval would cover. */
   readonly rejectOnly?: boolean
   /** What allowing is called when it is not a single run. */
@@ -114,7 +123,7 @@ export class PendingApproval {
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
   /** What the asker says about the request besides its reason. */
-  readonly presentation: Pick<ApprovalPresentationRequest, 'description' | 'command' | 'rejectOnly' | 'allowLabel'>
+  readonly presentation: Pick<ApprovalPresentationRequest, 'description' | 'command' | 'directory' | 'rejectOnly' | 'allowLabel'>
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -137,9 +146,10 @@ export class PendingApproval {
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
-    const { description, command, rejectOnly, allowLabel } = request
+    const { description, command, directory, rejectOnly, allowLabel } = request
     this.presentation = {
       ...description === undefined ? {} : { description }, ...command === undefined ? {} : { command },
+      ...directory === undefined ? {} : { directory },
       ...rejectOnly === undefined ? {} : { rejectOnly }, ...allowLabel === undefined ? {} : { allowLabel },
     }
     const completion = Promise.withResolvers<ApprovalDecision>()
@@ -243,6 +253,8 @@ export interface ApprovalCardInput {
   subject?: { name: string; icon?: string }
   /** Command line shown where the correlated Tool call's own would be. */
   command?: string
+  /** Directory the decision is about. */
+  directory?: ApprovalDirectory
   /** Leave out the allow action and the Enter key that takes it. */
   rejectOnly?: boolean
   /** Optional tool-owned detail rendered through the existing child slot. */

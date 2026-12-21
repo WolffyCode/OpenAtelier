@@ -1,8 +1,8 @@
 /** Shared approval presentation; each caller retains its decision policy and answer channel. */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Checkbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, Checkbox, StateDot, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type {} from './contract/slots.ts'
+import type { ApprovalDirectory } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
 import { ApprovalWarning } from './ApprovalWarning.tsx'
 
@@ -16,7 +16,7 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 }
 
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
-  const { requestKey, title, description, command, rejectOnly = false, subject, warning } = props
+  const { requestKey, title, description, command, directory, rejectOnly = false, subject, warning } = props
   const { allowLabel, canAnswer, onAllow, onReject, remember, t } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
   const Portal = props.useDocumentPortal()
@@ -83,6 +83,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           </div>
           {command !== undefined
             && <div className={`${css.command} ${css.commandLine}`} data-approval-command="" tabIndex={0}>{command}</div>}
+          {directory !== undefined && <DirectoryLine {...directory} />}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
         </div>
@@ -107,5 +108,21 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
         </div>
       </div>
     </div>
+  )
+}
+
+/** A path on one line: its middle gives way first, the last segment stays, and pointing at it shows it whole. */
+function DirectoryLine({ label, path }: ApprovalDirectory) {
+  const lastSegmentAt = Math.max(path.lastIndexOf('/', path.length - 2), path.lastIndexOf('\\', path.length - 2), 0)
+  return (
+    <Tooltip label={`${label} ${path}`} portal>
+      <div className={css.directory} data-approval-directory="" tabIndex={0} aria-label={`${label} ${path}`}>
+        <span className={css.directoryLabel}>{label}</span>
+        <span className={css.directoryPath}>
+          <span className={css.directoryHead}>{path.slice(0, lastSegmentAt)}</span>
+          <span className={css.directoryTail}>{path.slice(lastSegmentAt)}</span>
+        </span>
+      </div>
+    </Tooltip>
   )
 }
