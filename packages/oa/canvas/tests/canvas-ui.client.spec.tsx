@@ -310,7 +310,6 @@ describe('the header (K3)', () => {
     expect(head.hasAttribute('data-title-line')).toBe(true)
     const order = ['Add another tab', 'Pin to screen', 'Card links', 'Maximize', 'Close card']
     expect(labels(head)).toEqual(order)
-    expect(head.querySelector('[data-oa-head-more]')).toBeNull()
     expect(head.querySelector('[data-oa-tab-close]')).not.toBeNull()
     await opened(canvas.addComponent(first.cardId, { kind: TEST_NOTE_KIND, mode: 'state', state: { note: 'b' } }, { userInitiated: false }))
     await act(async () => { await runtime.flush() })

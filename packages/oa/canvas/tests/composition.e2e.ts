@@ -159,7 +159,6 @@ it('keeps the header buttons in one fixed order, 26 square and 2 apart, with one
     }
     return boxes
   }
-  // A title line has the same buttons; 「⋯」 is only for a narrow card, and the old ⋮ is gone.
   await buttonsInOrder()
   expect(await head.getByRole('button', { name: 'More', exact: true }).count()).toBe(0)
   await head.getByRole('button', { name: 'Add another tab', exact: true }).click()

@@ -2,7 +2,7 @@
  * The canvas's own menu items (0310 §6.2): on the empty canvas 新增卡片 (卡片实现规格 9.4); on a tab its two parts,
  * 「页签特有」 (the kind's own items, then the tab's own actions) over 「卡片公共」 (9.2); on a card header's blank
  * 「卡片公共」 alone (D6), which has no extension point (3.3 D7); in a card's 「⌄ n」 its tabs (4.3) and folding the strip
- * (21); in a narrow card's 「⋯」 the header buttons folded into it (5.1). The zoom chip's menu is in `zoom-menu.ts`.
+ * (21). The zoom chip's menu is in `zoom-menu.ts`.
  * @module
  */
 import type { ContextMenus, MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'

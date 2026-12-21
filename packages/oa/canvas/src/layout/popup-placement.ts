@@ -1,8 +1,8 @@
 /**
  * Where a popup from a card head or a tab opens and how tall it may grow (卡片实现规格 18, after 1.x's linkage panel
  * placement): below its anchor when it fits, else above, else on the roomier side capped to that room; on the preferred
- * side of the anchor when it fits, else the other side, else held inside the area. The linkage panel, the narrow card's
- * 「⋯」 and the close confirmation use it; menus go through the shared context menu, which places itself.
+ * side of the anchor when it fits, else the other side, else held inside the area. The linkage panel and the close
+ * confirmation use it. The shared context menu handles its own placement.
  * @module
  */
 
