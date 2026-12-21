@@ -105,6 +105,9 @@
       "path": "../settings"
     },
     {
+      "path": "../ui-brand"
+    },
+    {
       "path": "../../util/crypto"
     },
     {

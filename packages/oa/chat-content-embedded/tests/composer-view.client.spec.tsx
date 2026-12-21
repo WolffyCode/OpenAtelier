@@ -22,7 +22,7 @@ afterEach(() => {
 function registry() {
   const disposed = vi.fn()
   const snapshot: Partial<Snapshot> = {
-    readiness: 'ready', clis: [], phase: 'draft', picker: null,
+    readiness: 'ready', switches: [], clis: [], phase: 'draft', picker: null,
     location: { host: null, project: null, hosts: [], groups: [], canChange: false }, quickStarts: [] }
   const opened = vi.fn((_binding: SessionBinding, _instance: string): ComposerModel => ({
     onLocationRequest: () => () => {},
@@ -32,7 +32,7 @@ function registry() {
     setWorkspace: vi.fn(),
     selectMode: vi.fn(), showModes: vi.fn(), selectHost: vi.fn(), selectProject: vi.fn(),
     chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),
-    cancelSwitch: vi.fn(), refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]),
+    cancelSwitch: vi.fn(), refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]), setSwitch: vi.fn(),
   }))
   return { composers: { open: opened, dispose: vi.fn() } as ComposerRegistry, opened, disposed }
 }

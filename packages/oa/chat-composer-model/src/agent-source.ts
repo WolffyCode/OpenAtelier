@@ -2,9 +2,13 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
+import type { ConfigOption } from '@openatelier/agent-contracts/public'
 import { agentChoiceOf, runningChoice, runningCli } from './agent-catalog.ts'
 import type { Source } from './session.ts'
 import { surroundingsOf } from './surroundings.ts'
+
+/** Categories with a place of their own in the composer. */
+const PLACED: ReadonlySet<ConfigOption['category']> = new Set(['mode', 'model', 'thought_level', 'supplier'])
 
 /**
  * Show what a started conversation runs with.
@@ -25,6 +29,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       const pressure = usage?.size === undefined ? undefined : { projectedTokens: usage.used, contextWindow: usage.size }
       return {
         ...surroundings.read(entry?.cwd, directories), clis, current: entry === undefined ? null : runningChoice(entry, config, clis[0]),
+        switches: entry?.actions.includes('configure') === true ? config.filter(option => !PLACED.has(option.category)) : [],
         error: null, loading: false, saving: false, canSwitch: false,
         meter: {
           pressure, breakdown: undefined, usage: undefined, stats: undefined, ...usage?.cost === undefined ? {} : { cost: usage.cost },
@@ -37,6 +42,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
     },
     refresh: () => ctx.agentSessions.refresh(),
     configure: choice => ctx.agentSessions.configure(sessionId, agentChoiceOf(choice)),
+    setSwitch: (id, value) => ctx.agentSessions.change(sessionId, { configId: id, value }),
     allowances: () => ctx.agentSessions.limits(sessionId),
     setDraft: surroundings.setDraft.bind(surroundings),
   }

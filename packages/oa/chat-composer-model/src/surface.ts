@@ -122,6 +122,10 @@ export class Surface implements ComposerModel {
     return this.session.refresh()
   }
 
+  setSwitch(id: string, value: string | boolean) {
+    if (!this.closed && this.getSnapshot().switches.some(entry => entry.id === id)) void this.session.setSwitch(id, value)
+  }
+
   allowances(): Promise<readonly Allowance[] | undefined> {
     return this.session.source.allowances?.() ?? Promise.resolve(undefined)
   }

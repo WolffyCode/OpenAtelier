@@ -10,6 +10,7 @@ import { ContextRing } from './ContextRing.tsx'
 import { Segments } from './Picker.tsx'
 import type { ComposerModel, Snapshot, composerLayout } from '@openatelier/chat-composer-model'
 import { usePopup } from './popup.ts'
+import { Switches } from './Switches.tsx'
 
 const TOOL_SIZE = 15
 const STOP_SIZE = 12
@@ -76,9 +77,11 @@ export function Tools({ bar, model, snapshot, layout }: {
       {active && bar.renderChild('conversation.input.plan', { locked: bar.locked })}
       {active && bar.renderChild('conversation.input.left', {})}
       {active && bar.renderChild('conversation.input.right', {})}
-      <span title={t('unavailable')} className={css.advanced}>
-        <Icon name="lucide/sliders-horizontal" size={TOOL_SIZE} />{layout.showAdvancedName && t('advanced')}
-      </span>
+      {model && snapshot && snapshot.switches.length > 0
+        ? <Switches snapshot={snapshot} model={model} showName={layout.showAdvancedName} />
+        : <span title={t('unavailable')} className={css.advanced}>
+          <Icon name="lucide/sliders-horizontal" size={TOOL_SIZE} />{layout.showAdvancedName && t('advanced')}
+        </span>}
     </div>
     {active && bar.renderChild('conversation.input.activity', { locked: bar.locked, onActiveChange: bar.onActivityChange })}
     {model && snapshot?.context && <ContextRing usage={snapshot.context} model={model} />}

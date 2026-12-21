@@ -143,6 +143,16 @@ export type ContextUsage = {
   }
 }
 
+/** A switch or a list the conversation's agent describes itself; it is drawn by its type, never by its id. */
+export type AgentSwitch = {
+  readonly id: string
+  readonly name: string
+  readonly description: string
+} & (
+  | { readonly type: 'boolean'; readonly currentValue: boolean }
+  | { readonly type: 'select'; readonly currentValue: string; readonly options: readonly { readonly value: string; readonly name: string }[] }
+)
+
 /** One allowance of the account a conversation runs on. */
 export type Allowance = {
   readonly name: string
@@ -169,6 +179,8 @@ export type Snapshot = {
   readonly modes: readonly Mode[]
   readonly picker: Picker | null
   readonly isModeMenuOpen: boolean
+  /** What else the agent lets the user set about this conversation now. */
+  readonly switches: readonly AgentSwitch[]
   /** Includes drafts. False locks all four segments and the mode menu. */
   readonly canConfigure: boolean
   readonly canCarry: boolean
@@ -213,6 +225,12 @@ export interface ComposerModel {
   applyQuickStart(id: string): void
   cancelSwitch(): void
   refresh(): Promise<void>
+  /**
+   * Give one of the {@link Snapshot.switches} another value.
+   * @param id - the switch.
+   * @param value - a value of its own type.
+   */
+  setSwitch(id: string, value: string | boolean): void
   /**
    * Ask what is left of the account's allowances. Empty while no conversation runs on the account, undefined where there
    * is none to ask about.

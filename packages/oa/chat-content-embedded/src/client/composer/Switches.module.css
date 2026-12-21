@@ -1,0 +1,41 @@
+.button {
+  anchor-name: --oa-switches;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--tool-size);
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--v-fg-muted);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.button[aria-expanded='true'] { background: var(--v-wash-2); color: var(--v-fg); }
+@media (hover: hover) and (pointer: fine) {
+  .button:hover { background: var(--v-wash-2); color: var(--v-fg); }
+}
+/* Placed on the toolbar, not on the button: a small card has no room for it on either side of the button. */
+.panel {
+  --panel-width: 260px;
+  position-anchor: --oa-switches;
+  left: max(0px, min(anchor(left), 100% - var(--panel-width)));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  width: var(--panel-width);
+  max-width: 100%;
+  max-height: 240px;
+  padding: 12px 14px;
+  overflow: hidden auto;
+  font-size: var(--v-text-sm);
+}
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.row select { max-width: 120px; padding: 3px 6px; border: 1px solid var(--v-menu-border); border-radius: 7px; background: var(--v-popover); color: var(--v-fg); font: inherit; }
+.words { min-width: 0; overflow-wrap: anywhere; }
+.detail { display: block; color: var(--v-fg-xmuted); font-size: var(--v-text-xs); }
+.failure { margin: 0; color: var(--v-warning); overflow-wrap: anywhere; }

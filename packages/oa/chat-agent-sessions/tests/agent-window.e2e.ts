@@ -1,4 +1,5 @@
 /** A directory agent's conversation in the card every conversation is shown in, in the whole canvas window. */
+import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -265,6 +266,31 @@ it('says how full the context is, what the conversation has cost and what is lef
     await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'hidden' })
   }
+})
+
+it('sets the switches the agent describes itself, and has no place for them where it describes none', async () => {
+  const { page, card, say, settled } = await agentDraft({ tunable: true })
+  expect(await card.locator('[data-agent-switches]').count()).toBe(0)
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  await card.locator('[data-agent-switches]').click()
+  const quick = card.getByRole('switch', { name: 'Quick answers' })
+  await quick.click()
+  await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
+  const tone = card.getByRole('combobox', { name: 'Tone' })
+  await tone.selectOption('warm')
+  await expect.poll(() => tone.inputValue()).toBe('warm')
+  // A small card shows the whole panel.
+  const panel = await card.getByRole('dialog', { name: 'Advanced' }).boundingBox()
+  const shown = await card.boundingBox()
+  assert.ok(panel && shown)
+  expect(panel.x).toBeGreaterThanOrEqual(shown.x)
+  expect(panel.x + panel.width).toBeLessThanOrEqual(shown.x + shown.width)
+  await shoot(page, '81-switches')
+  await page.reload()
+  await card.locator('[data-agent-switches]').click()
+  await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
 })
 
 it('goes on over another connection of the agent, on its own model', async () => {

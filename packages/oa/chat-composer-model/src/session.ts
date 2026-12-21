@@ -4,7 +4,7 @@ import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
 import { roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
-import type { Allowance, Choice, Conversation, ComposerError, Phase, Snapshot } from './types.ts'
+import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Phase, Snapshot } from './types.ts'
 
 /** Current provider data and editor facts. */
 export interface Facts {
@@ -21,6 +21,8 @@ export interface Facts {
   busy: boolean
   blocked: boolean
   canSwitch: boolean
+  /** What else the agent lets the user set. */
+  switches?: readonly AgentSwitch[]
 }
 
 /** Operations over a retained session. */
@@ -29,6 +31,8 @@ export interface Source extends Pick<Conversation, 'configure'> {
   subscribe(listener: () => void): () => void
   refresh(): Promise<void>
   setDraft(text: string, instance: string): void
+  /** Gives one of the switches another value; the change arrives through {@link read}. */
+  setSwitch?(id: string, value: string | boolean): Promise<void>
   /** Absent for a conversation whose agent has no account to ask about. */
   allowances?(): Promise<readonly Allowance[] | undefined>
 }
@@ -91,7 +95,7 @@ export class ComposerSession {
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error,
-      isRefreshing: this.refreshing, isSaving,
+      isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
       error: this.error ?? facts.error,
     }
     return { base, browse, unassigned, facts }
@@ -129,6 +133,21 @@ export class ComposerSession {
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
     if (configure) void this.save(choice, configure, kind)
+  }
+
+  async setSwitch(id: string, value: string | boolean) {
+    if (this.disposed || this.saving) return
+    this.saving = true
+    this.error = null
+    this.publish()
+    try {
+      await this.source.setSwitch?.(id, value)
+    } catch (error) {
+      this.error = { kind: 'mode', message: errorMessage(error) }
+    } finally {
+      this.saving = false
+      this.publish()
+    }
   }
 
   cancelSwitch() {

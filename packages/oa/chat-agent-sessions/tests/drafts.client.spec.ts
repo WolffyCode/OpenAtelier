@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { ComposerMessage, ComposerSender } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId } from '@openatelier/agent-contracts/public'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { AgentDrafts } from '../src/client/directory/drafts.ts'
 import { AgentSessions } from '../src/client/source.ts'
@@ -32,7 +32,7 @@ function setup() {
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate, () => ({
     prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [],
   }))
-  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => 'Fixture')
+  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => ({ label: 'Fixture' }) as AgentEntry)
   const send = async (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)
     if (sender === undefined) throw new Error('The draft is not the agent\'s')

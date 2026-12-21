@@ -119,6 +119,10 @@ class Conversation {
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
         ...strengths.length === 0 ? [] : [select('thought_level', this.strengthId, strengths)],
+        ...this.isTunable ? [
+          { id: 'quick', name: 'Quick answers', description: 'Costs more', category: 'speed', type: 'boolean', currentValue: this.isQuick === true },
+          { ...select('tone', this.tone ?? 'plain', ['plain', 'warm']), name: 'Tone', category: undefined },
+        ] : [],
       ],
     }
   }
@@ -128,6 +132,8 @@ class Conversation {
     if (configId === 'supplier') Object.assign(this, { supplierId: value, modelId: value === 'relay' ? 'far' : 'large' })
     if (configId === 'model') this.modelId = value
     if (configId === 'thought_level') this.strengthId = value
+    if (configId === 'quick') this.isQuick = value
+    if (configId === 'tone') this.tone = value
     this.setStatus(this.status)
     this.emit({ kind: 'state', state: { config: this.state().config } })
     return this.state().config
@@ -433,13 +439,14 @@ const commands = [
 
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `tunable` gives it switches of its own; `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
   const isPaged = config?.paged === true
   const conversation = new Conversation(config?.store)
   conversation.isConnected = config?.connected === true
+  conversation.isTunable = config?.tunable === true
   conversation.isReversible = config?.reversible === true
   const second = new Conversation()
   second.native = { ...second.native, id: 'two' }

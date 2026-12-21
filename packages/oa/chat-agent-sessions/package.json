@@ -89,6 +89,7 @@
     "@openatelier/chat-content-embedded": "workspace:~",
     "@openatelier/hosts": "workspace:~",
     "@openatelier/settings": "workspace:~",
+    "@openatelier/ui-brand": "workspace:~",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "8.2.2",

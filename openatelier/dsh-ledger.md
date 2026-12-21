@@ -2319,6 +2319,8 @@
 | 0321-D1225 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的新接口 |
 | 0321-D1228 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的接口变了 |
 | 0311-P112 | `pnpm-lock.yaml` | chat-agent-sessions 加工具视图的开发依赖 |
+| 0311-P114 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：派子 agent 那一行登记进工具视图 |
+| 0311-P114 | `pnpm-lock.yaml` | chat-agent-sessions 加图标包的开发依赖 |
 
 ## 迁走
 

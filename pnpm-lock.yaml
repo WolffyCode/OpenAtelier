@@ -19707,6 +19707,9 @@ importers:
       '@openatelier/settings':
         specifier: workspace:~
         version: link:../settings
+      '@openatelier/ui-brand':
+        specifier: workspace:~
+        version: link:../ui-brand
       react:
         specifier: ^19.3.1
         version: 19.3.1

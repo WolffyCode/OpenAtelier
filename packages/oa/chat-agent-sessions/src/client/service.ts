@@ -5,7 +5,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AccountLimit, AgentEntry, AgentId, CommandAction, ImportableSession, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ImportableSession, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 
 /** What a new conversation is started with. */
 export interface AgentChoice {
@@ -83,6 +83,13 @@ export interface AgentSessionsService {
    * @returns its agent and settings, undefined for any other conversation.
    */
   settingsOf(session: SessionId): AgentChoice | undefined
+  /**
+   * Give one setting of an open conversation another value.
+   * @param session - one of {@link states}.
+   * @param change - the setting and a value of its type.
+   * @returns once the agent took it; rejects with the reason in the user's words.
+   */
+  change(session: SessionId, change: ConfigChange): Promise<void>
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**
