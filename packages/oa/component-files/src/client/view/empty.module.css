@@ -8,7 +8,7 @@
 }
 
 .empty[data-over] {
-  background: var(--v-selected-focus);
+  background: var(--v-hover);
   box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
 }
 
@@ -17,6 +17,10 @@
   margin: 0;
   padding: 0 10px 0 36px;
   color: var(--v-fg-xmuted);
+}
+
+.empty[data-over] > p {
+  color: var(--v-fg);
 }
 
 .empty > h4 {
