@@ -881,6 +881,12 @@
 | 0316-D833 | `packages/api/workspace-controller/src/client/index.ts` | 工作区浏览器入口提供只读归档订阅，纯查询由会话模块提供 |
 | 0316-D833 | `packages/api/workspace-controller/src/types.ts` | 归档判定只通过工作区浏览器模块导出，避免插件跨包引用协议实现 |
 | 0316-D833 | `packages/api/workspace-controller/tests/model.client.spec.ts` | 改名用例明确父行的来源和直属关系 |
+| 0321-D1100 | `tsconfig.base.json` | 浏览器页签组件包三个入口的源码路径映射：包入口、客户端入口、客户端契约 |
+| 0321-D1100 | `tsconfig.client.json` | 浏览器页签组件包登记进客户端类型检查 |
+| 0321-D1100 | `apps/desktop-host/package.json` | 桌面主机依赖浏览器页签组件包 |
+| 0321-D1100 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单带上浏览器页签组件包 |
+| 0321-D1100 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上浏览器页签组件包 |
+| 0321-D1100 | `scripts/verify-package-readme-model-experience.ts` | 包 README 的模型体验检查登记浏览器页签组件包：只做浏览器导航，访问的内容不进模型请求 |
 
 ## 定制
 
