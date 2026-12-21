@@ -1,0 +1,301 @@
+/**
+ * Conversations of the agent directory as a source of DSH Sessions: their catalog rows, and the calls the conversation
+ * interface makes, answered by the directory. Nothing here depends on which agent a Session belongs to.
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
+import type {
+  SessionFollowFrame, SessionHistoryRecord, SessionPage, SessionRequestId, SessionSummary, SessionWireEvent,
+} from '@deepseek-ai/dsh-api-session-controller/types'
+import type { SessionSource, SessionSourceCalls } from '@deepseek-ai/dsh-api-session-controller/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
+import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { Capability, HostId, ItemId, MessageId, Pending, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import { AgentDeliveries } from './directory/deliveries.ts'
+import { explained, type Translate } from './errors.ts'
+import type { AgentChoice } from './service.ts'
+import {
+  earlierTurns, FIRST_WINDOW, RowTranscript, type TranscriptChange, type TranscriptContext, type TranscriptStart,
+} from './transcript/transcript.ts'
+
+/** Open requests of one conversation, as the last frame of its stream listed them. */
+export type PendingSink = (session: SessionId, ref: SessionRef, requests: readonly Pending[]) => void
+
+/** The DSH endpoints an agent's Session answers here, by the action it has to report for each. Any other one is refused. */
+const ENDPOINTS: Partial<Record<Capability, string>> = { send: 'session/prompt', cancel: 'session/cancel', rename: 'session/rename' }
+
+const BUSY: ReadonlySet<SessionEntry['status']> = new Set(['running', 'needs-input'])
+
+/** A catalog row and what it was made from. */
+interface ToldRow {
+  readonly entry: SessionEntry
+  readonly todos: readonly TodoItem[] | undefined
+  readonly row: SessionSummary
+}
+
+/** What is shown of a conversation, in DSH's numbers and the directory's. */
+interface ConversationWindow {
+  /** Seq of the last event told. */
+  cursor: number
+  start: TranscriptStart
+  hasEarlier: boolean
+  oldest: ItemId | undefined
+}
+
+function oldestOf(rows: readonly Row[]): ItemId | undefined {
+  return rows.toSorted((left, right) => left.order - right.order)[0]?.id
+}
+
+function recordOf(event: SessionWireEvent): SessionHistoryRecord {
+  return { type: 'event', event }
+}
+
+function unsupported(): RemoteResult<never> {
+  return { ok: false, error: new RemoteError('gateway/internal', 'The agent does not offer this action', {}) }
+}
+
+/** The directory's Sessions that DSH does not hold, addressed by their OpenAtelier id. */
+export class AgentSessions implements SessionSource {
+  readonly rows = createSnapshotStore<readonly SessionSummary[]>([])
+  /** The directory's own description of each Session. */
+  readonly entries = createSnapshotStore<ReadonlyMap<SessionId, SessionEntry>>(new Map())
+  /** What each Session answers, as DSH's access checks ask it; its interface leaves out the controls of the rest. */
+  readonly grants = createSnapshotStore<ReadonlyMap<SessionId, ReadonlySet<string>>>(new Map())
+  /** Sessions made here that the index has not listed yet. */
+  private readonly adopted = new Map<SessionId, SessionEntry>()
+  private readonly plans = new Map<SessionId, readonly TodoItem[]>()
+  private readonly told = new Map<SessionId, ToldRow>()
+  private mark = Date.now()
+  /** Requests by the message they became, kept until the row that carries the message was told. */
+  private readonly requests = new Map<MessageId, SessionRequestId>()
+  /** Sends whose receipt has not come yet; rows wait for it, so a message never shows without its request. */
+  private readonly sending = new Map<SessionId, Promise<unknown>>()
+  /** Messages whose arrival is not certain. */
+  readonly deliveries: AgentDeliveries
+
+  /**
+   * @param ctx - scope with the directory's Remote namespaces mounted.
+   * @param hostId - Host the directory belongs to.
+   * @param publishPending - receives the open requests of each followed conversation.
+   * @param translate - copy of this package.
+   */
+  constructor(
+    private readonly ctx: Context, private readonly hostId: HostId, private readonly publishPending: PendingSink,
+    private readonly translate: Translate,
+  ) {
+    this.deliveries = new AgentDeliveries(ctx, id => this.refOf(id), translate)
+  }
+
+  /**
+   * Take in the directory's Sessions as they stand now.
+   * @param listed - every Session of the index that DSH does not open itself.
+   */
+  update(listed: readonly SessionEntry[]): void {
+    const entries = new Map(listed.map(entry => [toDshSessionId(entry.ref.id), entry]))
+    for (const [id, entry] of this.adopted) {
+      if (entries.has(id)) this.adopted.delete(id)
+      else entries.set(id, entry)
+    }
+    this.publish(entries)
+    for (const [id, { undelivered }] of entries) this.deliveries.listedAs(id, undelivered)
+  }
+
+  /**
+   * List a Session just made, so it can be opened before the index tells of it.
+   * @param ref - the Session.
+   * @param choice - what it was made with.
+   * @param cwd - its directory.
+   * @returns its id in `ctx.sessions`.
+   */
+  adopt(ref: SessionRef, choice: AgentChoice, cwd: string): SessionId {
+    const id = toDshSessionId(ref.id)
+    const known = this.entries.getSnapshot()
+    if (known.has(id)) return id
+    const entry: SessionEntry = {
+      ...choice, ref, cwd, title: '', updatedAt: Date.now(), archived: false, unread: false, reachable: true, status: 'idle',
+      recovery: 'ready', actions: ['follow', 'send'],
+    }
+    this.adopted.set(id, entry)
+    this.publish(new Map(known).set(id, entry))
+    return id
+  }
+
+  private publish(entries: ReadonlyMap<SessionId, SessionEntry>): void {
+    this.entries.set(entries)
+    this.grants.set(new Map([...entries].map(([id, { actions }]) =>
+      [id, new Set(actions.flatMap(action => ENDPOINTS[action] ?? []))])))
+    this.rows.set([...entries].map(([id, entry]) => this.rowOf(id, entry)))
+  }
+
+  /** The Session's row, the same object until something in it changed. */
+  private rowOf(sessionId: SessionId, entry: SessionEntry): SessionSummary {
+    const todos = this.plans.get(sessionId)
+    const known = this.told.get(sessionId)
+    if (known?.entry === entry && known.todos === todos) return known.row
+    const row: SessionSummary = {
+      sessionId, agentAvailable: entry.reachable, updatedAt: entry.updatedAt, running: BUSY.has(entry.status), blank: false, cwd: entry.cwd,
+      projections: {
+        kind: 'sequenced', asOfSeq: this.nextMark(),
+        values: { ...entry.title === '' ? {} : { title: entry.title }, ...todos === undefined ? {} : { todos } },
+      },
+    }
+    this.told.set(sessionId, { entry, todos, row })
+    return row
+  }
+
+  /** Projection values are ordered by a mark that only grows, across a reload of the window too. */
+  private nextMark(): number {
+    this.mark += 1
+    return this.mark
+  }
+
+  /** The agent's to-do list is the last one any row carries. */
+  private takePlan(sessionId: SessionId, rows: readonly Row[]): void {
+    const plan = rows.findLast(row => row.item.kind === 'update' && row.item.update.sessionUpdate === 'plan')
+    if (plan?.item.kind !== 'update' || plan.item.update.sessionUpdate !== 'plan') return
+    this.plans.set(sessionId, plan.item.update.entries.map(({ content, status }) => ({ content, status })))
+    this.publish(this.entries.getSnapshot())
+  }
+
+  owns(sessionId: SessionId): boolean {
+    return this.entries.getSnapshot().has(sessionId)
+  }
+
+  /** None is known yet, so a line that starts with `/` reaches the agent as it was written. */
+  readonly commands: SessionSource['commands'] = {
+    list: () => Promise.resolve({ ok: true, value: [] }), execute: () => Promise.resolve(unsupported()),
+  }
+
+  readonly session: SessionSourceCalls = {
+    follow: ({ address }, signal) => this.follow(address.kind === 'session' ? address.sessionId : address.childSessionId, signal),
+    page: ({ address }, signal) => this.earlier(address.kind === 'session' ? address.sessionId : address.childSessionId, signal),
+    projections: () => Promise.resolve({ ok: true, value: null }),
+    prompt: async ({ sessionId, requestId, content }, signal) => {
+      const text = content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+      const sent = this.deliveries.send(sessionId, requestId, text, signal).then((result) => {
+        if (result.ok) this.requests.set(result.value, requestId)
+        return result
+      })
+      this.sending.set(sessionId, sent)
+      try {
+        const result = await sent
+        return result.ok ? { ok: true, value: { accepted: true } } : result
+      } finally {
+        if (this.sending.get(sessionId) === sent) this.sending.delete(sessionId)
+      }
+    },
+    cancel: async ({ sessionId }) => {
+      const result = await this.ctx.remote.oaConversation.cancel(this.refOf(sessionId))
+      return result.ok ? { ok: true, value: { accepted: true } } : this.refused(result.error)
+    },
+    rename: async ({ sessionId, title }) => {
+      const result = await this.ctx.remote.oaSessionIndex.rename(this.refOf(sessionId), title)
+      return result.ok ? { ok: true, value: { title, seq: this.nextMark() } } : this.refused(result.error)
+    },
+    updateQueue: () => Promise.resolve(unsupported()),
+    attachment: () => Promise.resolve(unsupported()),
+  }
+
+  /** Put a Session away or bring it back; the index tells when it happened. */
+  async setArchived(sessionId: SessionId, archived: boolean): Promise<void> {
+    const { oaSessionIndex } = this.ctx.remote
+    const ref = this.refOf(sessionId)
+    const result = await (archived ? oaSessionIndex.archive(ref) : oaSessionIndex.unarchive(ref))
+    if (!result.ok) throw explained(result.error, this.translate)
+  }
+
+  private refused(error: RemoteFailure): RemoteResult<never> {
+    return { ok: false, error: explained(error, this.translate) }
+  }
+
+  private refOf(sessionId: SessionId): SessionRef {
+    return { hostId: this.hostId, id: toOaSessionId(sessionId) }
+  }
+
+  private contextOf(sessionId: SessionId): TranscriptContext {
+    const entry = this.entries.getSnapshot().get(sessionId)
+    return {
+      model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
+      requestOf: message => this.requests.get(message),
+      now: () => Date.now(),
+      words: {
+        truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
+      },
+    }
+  }
+
+  /** The open window of each conversation: its end, and its oldest row, before which earlier turns are loaded. */
+  private readonly windows = new Map<SessionId, ConversationWindow>()
+
+  private async earlier(sessionId: SessionId, signal: AbortSignal | undefined): Promise<RemoteResult<SessionPage>> {
+    const window = this.windows.get(sessionId)
+    if (window?.oldest === undefined || !window.hasEarlier) return { ok: true, value: { records: [], hasMore: false } }
+    const result = await this.ctx.remote.oaConversation.earlier(this.refOf(sessionId), window.oldest, signal)
+    if (!result.ok) return this.refused(result.error)
+    const { rows, hasEarlier } = result.value
+    const { events, start } = earlierTurns(this.contextOf(sessionId), rows, window.start)
+    Object.assign(window, { start, hasEarlier, oldest: oldestOf(rows) ?? window.oldest })
+    return { ok: true, value: { records: events.map(recordOf), hasMore: hasEarlier } }
+  }
+
+  private async *follow(sessionId: SessionId, signal: AbortSignal | undefined): AsyncGenerator<SessionFollowFrame> {
+    const ref = this.refOf(sessionId)
+    let transcript: RowTranscript | undefined
+    this.deliveries.opened(sessionId)
+    try {
+      for await (const frame of this.ctx.remote.oaConversation.follow(ref, {}, signal)) {
+        // Rows are told only once every message sent from here is known by its request.
+        await this.sending.get(sessionId)?.catch(() => undefined)
+        switch (frame.kind) {
+          case 'baseline': {
+            // A log opens once; the directory's later windows replace this one through a new opening.
+            if (transcript !== undefined) throw new RemoteStreamCarrierError('The conversation started a new window')
+            const { rows, hasEarlier } = frame.page
+            const next = (this.windows.get(sessionId)?.cursor ?? -1) + 1
+            // DSH takes a window without events only where a log begins; any other one leaves room for earlier turns.
+            const start = { ...FIRST_WINDOW, seq: rows.length === 0 ? next : Math.max(next, FIRST_WINDOW.seq) }
+            transcript = new RowTranscript(this.contextOf(sessionId), start)
+            const { events, cursor, assistantStream } = transcript.open(frame.page)
+            this.windows.set(sessionId, { cursor, start, hasEarlier, oldest: oldestOf(rows) })
+            this.publishPending(sessionId, ref, frame.page.pending)
+            this.takePlan(sessionId, rows)
+            yield {
+              type: 'snapshot', cursor, assistantStream, hasMore: hasEarlier,
+              header: { version: 0, id: sessionId, createdAt: 0, isSeeded: false },
+              records: events.map(recordOf),
+              projections: { asOfSeq: cursor, values: {} },
+            }
+            break
+          }
+          case 'upsert':
+            this.takePlan(sessionId, [frame.row])
+            if (transcript !== undefined) yield* this.tell(sessionId, transcript.upsert(frame.row))
+            break
+          case 'retire':
+            throw new RemoteStreamCarrierError('The conversation took rows back')
+          case 'pending':
+            this.publishPending(sessionId, ref, frame.requests)
+            break
+          case 'state':
+            if (transcript !== undefined) yield* this.tell(sessionId, transcript.state(frame.state))
+            break
+        }
+      }
+    } finally {
+      this.publishPending(sessionId, ref, [])
+    }
+  }
+
+  /** Pass on what changed, or have the conversation opened again when it cannot be told as further events. */
+  private *tell(sessionId: SessionId, change: TranscriptChange): Generator<SessionFollowFrame> {
+    if (change === undefined) throw new RemoteStreamCarrierError('The conversation changed behind its last row')
+    for (const frame of change) {
+      const window = this.windows.get(sessionId)
+      if (frame.type === 'event' && window !== undefined) window.cursor = frame.event.seq
+      yield frame
+    }
+  }
+}

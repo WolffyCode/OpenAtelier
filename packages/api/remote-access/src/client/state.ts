@@ -8,7 +8,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteAccessFrame, RemoteAccessGrant, RemoteAccessResource } from '../types.ts'
 
 /** Actions allowed per resource identity, for one declared resource kind. */
-type KindGrants = ReadonlyMap<string, ReadonlySet<string>>
+export type KindGrants = ReadonlyMap<string, ReadonlySet<string>>
 
 type AccessSnapshot =
   /** No baseline, or a non-owner snapshot stream failed: every answer is false. */
@@ -75,6 +75,8 @@ export class ClientAccessState {
   }
   private readonly listeners = new Set<() => void>()
   private readonly sources = new Map<string, HostObservable<boolean>>()
+  /** Resources the Host does not hold, by kind, as the plugins that own them answer for them. */
+  private readonly owned = new Map<string, Set<HostObservable<KindGrants>>>()
 
   /**
    * Answer for one action on the global resource.
@@ -94,6 +96,24 @@ export class ClientAccessState {
    */
   resource(kind: string, id: string, action: string): HostObservable<boolean> {
     return this.cached(kind, id, action)
+  }
+
+  /**
+   * Answer for resources the Host does not hold; the Peer's own grants say nothing about them.
+   * @param kind - declared resource kind.
+   * @param grants - every such resource with the actions it takes.
+   * @returns idempotent disposer that leaves those resources to the snapshot again.
+   */
+  grant(kind: string, grants: HostObservable<KindGrants>): () => void {
+    const owners = this.owned.get(kind) ?? new Set()
+    this.owned.set(kind, owners.add(grants))
+    const unsubscribe = grants.subscribe(() => { this.notify() })
+    this.notify()
+    return () => {
+      if (!owners.delete(grants)) return
+      unsubscribe()
+      this.notify()
+    }
   }
 
   /**
@@ -158,7 +178,7 @@ export class ClientAccessState {
     let source = this.sources.get(key)
     if (source === undefined) {
       source = {
-        getSnapshot: () => answer(this.snapshot, kind, id, action),
+        getSnapshot: () => this.ownedBy(kind, id)?.has(action) ?? answer(this.snapshot, kind, id, action),
         subscribe: (listener) => {
           this.listeners.add(listener)
           return () => { this.listeners.delete(listener) }
@@ -169,8 +189,20 @@ export class ClientAccessState {
     return source
   }
 
+  private ownedBy(kind: string, id: string): ReadonlySet<string> | undefined {
+    for (const grants of this.owned.get(kind) ?? []) {
+      const actions = grants.getSnapshot().get(id)
+      if (actions !== undefined) return actions
+    }
+    return undefined
+  }
+
   private publish(next: AccessSnapshot): void {
     this.snapshot = next
+    this.notify()
+  }
+
+  private notify(): void {
     for (const listener of [...this.listeners]) listener()
   }
 }

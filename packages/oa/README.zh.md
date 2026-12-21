@@ -21,8 +21,13 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 
 | 包 | 职责 |
 |---|---|
-| [`agent-contracts`](agent-contracts/README.zh.md) | 声明 agent 协议的标识类型。 |
+| [`agent-contracts`](agent-contracts/README.zh.md) | 声明公共 agent 服务和 Host 登记类型。 |
+| [`agent-directory`](agent-directory/README.zh.md) | 按已登记的提供方分派会话操作。 |
+| [`agent-directory-builtin`](agent-directory-builtin/README.zh.md) | 将内置会话接入目录。 |
+| [`agent-directory-paseo`](agent-directory-paseo/README.zh.md) | 将 Paseo agent 接入目录。 |
+| [`agent-claude`](agent-claude/README.zh.md) | 向 Paseo 适配层描述 Claude Code。 |
 | [`identity`](identity/README.zh.md) | 解析渠道名称、数据根目录和 Host 环境变量。 |
+| [`paseo-runtime`](paseo-runtime/README.zh.md) | 管理私有 Paseo 进程资源。 |
 | [`ui-brand`](ui-brand/README.zh.md) | 提供侧栏和空白对话页的图案与产品文案。 |
 | [`hosts`](hosts/README.zh.md) | 发布主机列表和主机身份类型。 |
 | [`shell`](shell/README.zh.md) | 占用窗口，声明舞台和浮岛插槽。 |
@@ -38,6 +43,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`component-files`](component-files/README.zh.md) | 登记目录树组件种类，提供 `ctx.files`。 |
 | [`component-terminal`](component-terminal/README.zh.md) | 登记终端组件种类，提供 `ctx.terminal`。 |
 | [`chat-composer-model`](chat-composer-model/README.zh.md) | 为嵌入对话提供模型选择、工作区选择和按键提示。 |
+| [`chat-agent-sessions`](chat-agent-sessions/README.zh.md) | 用同一套对话界面显示 agent 目录里的对话，提供 `ctx.agentSessions`。 |
 | [`chat-content-embedded`](chat-content-embedded/README.zh.md) | 画 DSH 对话正文，转换会话 id。 |
 | [`dsh-open-bridge`](dsh-open-bridge/README.zh.md) | 接住 DSH 右栏的打开请求。 |
 

@@ -20,6 +20,7 @@ export interface Facts {
   attachments: boolean
   busy: boolean
   blocked: boolean
+  canSwitch: boolean
 }
 
 /** Operations over a retained session. */
@@ -68,7 +69,7 @@ export class ComposerSession {
     const { cli } = resolvePath(clis, current)
     const canConfigure = draft || cli?.capabilities.includes('configure') === true
     const canCarry = cli?.capabilities.includes('carry') === true
-    const browse: Browse = { current, clis, draft, recall: this.recall, host: places.hostId, canCarry }
+    const browse: Browse = { current, clis, draft, recall: this.recall, host: places.hostId, canCarry, canSwitch: facts.canSwitch }
     const chosen = chosenOf(clis, selected, facts.loading)
     const { location, unassigned } = locationOf(places, draft)
     const modes = (resolvePath(clis, selected).cli?.modes ?? []).map(mode => ({
@@ -78,7 +79,8 @@ export class ComposerSession {
     const canEdit = !facts.busy && !facts.blocked && location.host?.online === true
     let readiness: Snapshot['readiness'] = 'none'
     if (facts.loading) readiness = 'loading'
-    else if (available(clis, selected)) readiness = 'ready'
+    // A conversation that cannot change what it runs with goes on with it, listed or not.
+    else if (available(clis, selected) || (!canConfigure && cli !== undefined)) readiness = 'ready'
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && location.project && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker'> = {

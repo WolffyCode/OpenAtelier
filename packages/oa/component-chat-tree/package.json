@@ -22,7 +22,9 @@
   "dsh": {
     "client": {
       "platform": "web",
-      "external": ["@deepseek-ai/dsh-api-workspace-controller/client"],
+      "external": [
+        "@deepseek-ai/dsh-api-workspace-controller/client"
+      ],
       "inject": [
         "@deepseek-ai/dsh-client-ui-renderer",
         "@deepseek-ai/dsh-client-ui-workspace",
@@ -36,7 +38,8 @@
         "@deepseek-ai/dsh-client-ui-session",
         "@deepseek-ai/dsh-client-ui-session-status",
         "@openatelier/hosts",
-        "@openatelier/search"
+        "@openatelier/search",
+        "@openatelier/chat-agent-sessions"
       ]
     }
   },
@@ -76,7 +79,9 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "8.2.2",
+    "typescript": "^6.0.3",
     "vite-tsconfig-paths": "^6.1.1",
-    "zod": "4.6.6"
+    "zod": "4.6.6",
+    "@openatelier/chat-agent-sessions": "workspace:~"
   }
 }

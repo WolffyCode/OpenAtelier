@@ -678,6 +678,17 @@ export class SessionManager {
   }
 
   /**
+   * Apply one catalog row of a {@link SessionSource}, whose rows are complete and always current.
+   * @param summary - the row as the source reports it now.
+   */
+  handleSourceRow(summary: SessionSummary): void {
+    const { sessionId, running, updatedAt } = summary
+    this.handleSessionAdded(summary)
+    this.handleSessionStatus(sessionId, running)
+    this.handleSessionActivity(sessionId, updatedAt)
+  }
+
+  /**
    * Merge one list-surface projection block by the sequence space it declares.
    * A `sequenced` block came from the Host's live registry for an attached
    * Session, so each key lands under higher-seq-wins against that Session's

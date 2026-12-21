@@ -10,6 +10,9 @@
   "references": [
     { "path": "../../client/ui-permission-presets" },
     { "path": "../../util/error" },
+    { "path": "../../util/brand" },
+    { "path": "../agent-contracts" },
+    { "path": "../chat-agent-sessions" },
     { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../../client/ui-session-status/tsconfig.client.json" },
     {

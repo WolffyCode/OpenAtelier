@@ -1,0 +1,81 @@
+/** Tool rows read as calls of the DSH tools whose views draw them. */
+import type { Detail } from '@openatelier/agent-contracts/public'
+import { expect, it } from 'vitest'
+import { translateTool, type ToolRow } from '../src/client/transcript/tool-call.ts'
+
+function call(detail: Detail, more: Partial<ToolRow> = {}) {
+  return translateTool({
+    sessionUpdate: 'tool_call', toolCallId: 'call', name: 'Tool', kind: 'other', status: 'completed', detail, ...more,
+  }, { truncated: 'cut', denied: 'refused', stopped: 'stopped' })
+}
+
+it('writes the exit code of a command that ran and failed where the terminal view reads it', () => {
+  const output = { text: 'boom', truncated: false, exitCode: 2, links: [] }
+  expect(call({ kind: 'exec', command: 'make\nmake test', cwd: '/work' }, { status: 'failed', output })).toEqual({
+    name: 'bash', args: { command: 'make\nmake test', description: 'make', workdir: '/work' },
+    result: { text: 'boom\n[exit code: 2]', isError: false, meta: { cwd: '/work' } },
+  })
+})
+
+it('gives no result before the call settled, and the reason once it failed without output', () => {
+  const detail: Detail = { kind: 'read', path: '/work/a.ts', fromLine: 3, lineCount: 2 }
+  expect(call(detail, { status: 'in_progress' })).toEqual({ name: 'read', args: { file_path: '/work/a.ts', offset: 3, limit: 2 } })
+  expect(call(detail, { status: 'failed', error: 'No such file' }).result).toMatchObject({ text: 'No such file', isError: true })
+})
+
+it('draws a new file as written, an edit as a diff and a patch from its hunks', () => {
+  expect(call({ kind: 'files', changes: [{ path: '/a', before: null, after: 'new' }] })).toMatchObject({ name: 'write', args: { file_path: '/a', content: 'new' } })
+  expect(call({ kind: 'files', changes: [{ path: '/a', before: 'old', after: 'new' }] })).toMatchObject({
+    name: 'edit', args: { file_path: '/a', old_string: 'old', new_string: 'new' }, result: { meta: { diffs: [{ path: '/a', oldText: 'old', newText: 'new' }] } },
+  })
+  const diff = '--- a\n+++ a\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n\\ No newline at end of file\n@@ -9 +9 @@\n-x\n+y'
+  expect(call({ kind: 'files', changes: [{ path: '/a', diff }] }).result?.meta).toEqual({
+    diffs: [{ path: '/a', oldText: 'same\nold', newText: 'same\nnew' }, { path: '/a', oldText: 'x', newText: 'y' }],
+  })
+})
+
+it('keeps the server, the tool and the whole input of a tool without a view', () => {
+  expect(call({ kind: 'call', server: 'linear', tool: 'search', input: '{"q":"a"}' })).toMatchObject({ name: 'linear · search', args: { q: 'a' } })
+  expect(call({ kind: 'call', tool: 'other', input: 'plain' })).toMatchObject({ name: 'other', args: { input: 'plain' } })
+})
+
+it('says a refused call was refused, and a stopped one keeps what it printed', () => {
+  const detail: Detail = { kind: 'exec', command: 'ls' }
+  const denied = call(detail, { status: 'failed', outcome: 'denied', error: 'The user does not want to proceed' }).result
+  expect(denied).toMatchObject({ text: 'refused', isError: true })
+  expect(denied?.error).toBeUndefined()
+  expect(call(detail, { status: 'failed', outcome: 'cancelled' }).result)
+    .toMatchObject({ text: 'stopped', error: { name: 'Interrupted', code: 'interrupted' } })
+  const output = { text: 'half', truncated: false, links: [] }
+  expect(call(detail, { status: 'failed', outcome: 'cancelled', output }).result?.text).toBe('half')
+})
+
+it('says that only the end of long output is left', () => {
+  const output = { text: '9000', truncated: true, exitCode: 0, links: [] }
+  expect(call({ kind: 'exec', command: 'seq 9000' }, { output }).result?.text).toBe('cut\n9000')
+})
+
+it('numbers the lines of a file as the agent did, from its first line when it did not, and not at all when that is unknown', () => {
+  const read = (text: string, truncated = false) => call({ kind: 'read', path: '/a', fromLine: 3 }, { name: 'Read', output: { text, truncated, links: [] } })
+  expect(read('one\ntwo')).toMatchObject({ name: 'read', result: { meta: {
+    path: '/a', offset: 3, totalLines: 4, lines: [{ number: 3, text: 'one' }, { number: 4, text: 'two' }],
+  } } })
+  expect(read('lf of 11\n    12→twelve\n    13→', true)).toMatchObject({ name: 'read', result: { meta: {
+    offset: 12, lines: [{ number: 12, text: 'twelve' }, { number: 13, text: '' }],
+  } } })
+  expect(read('half a line\nnext', true)).toEqual({
+    name: 'Read', args: { path: '/a' }, result: { text: 'cut\nhalf a line\nnext', isError: false, meta: {} },
+  })
+})
+
+it('says in the line of a search where it looked', () => {
+  expect(call({ kind: 'search', where: 'contents', query: 'token', path: '/home', glob: '*.json' })).toMatchObject({
+    name: 'grep', args: { pattern: 'token', path: '/home', glob: '*.json', description: 'token · /home · *.json' },
+  })
+})
+
+it('lists the pages a web search found', () => {
+  const links = [{ type: 'resource_link' as const, uri: 'https://example.com', name: 'Example' }]
+  expect(call({ kind: 'search', where: 'web', query: 'x' }, { output: { text: '', truncated: false, links } }).result?.meta)
+    .toEqual({ sources: [{ url: 'https://example.com', title: 'Example' }], truncated: false })
+})

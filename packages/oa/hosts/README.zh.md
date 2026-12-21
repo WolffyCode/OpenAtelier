@@ -33,7 +33,7 @@ Host 代码从 `@openatelier/hosts/types` 引 `HostId`，浏览器代码从 `./c
 
 Host 要求 `OA_DATA_ROOT` 是绝对路径。首次使用时，它在文件锁内把随机 UUID 和主机名原子写入 `<OA_DATA_ROOT>/oa/host.json`。文件损坏时先改名为 `host.json.bak-<时间戳>` 再重建。停机后移走该文件，下次启动会生成新身份。
 
-`ctx.localHostIdentity.describe()` 通过 Typert 把身份返回给已连接的浏览器。浏览器收到成功响应后才发布一条本机记录，卸载时撤销。读取失败会阻止激活。
+`ctx.localHostIdentity.describe()` 通过 Typert 把身份返回给已连接的浏览器。身份读出后，Host 里的其他插件用 `ctx.oaHostSource` 取它。浏览器收到成功响应后才发布一条本机记录，卸载时撤销。读取失败会阻止激活。
 
 本机连接跟着连接服务的状态走。连接服务从不放弃，最长约 10 秒重试一次，所以 `failed` 由这里判定：刚打开 60 秒还没连上（`FAILED_AT_START_MS`），或者断开以后 2 分钟没连回来（`FAILED_AFTER_DROP_MS`）。之后照样重试，一连上就回到 `connected`。从 `failed` 重试会重新计时。浏览器报离线也算没连上，照常计时。
 

@@ -1,5 +1,6 @@
 /** Approval composer and optional correlated-detail contracts. */
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import type { DiffHunk } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   PropsLocale, PropsRenderFactories, PropsRuntime,
@@ -58,6 +59,13 @@ export interface ApprovalDetailOwnerProps {
   callId: ToolCallId
 }
 
+/** A file or directory named on the approval card. */
+export interface ApprovalLocation {
+  /** What it is to the request, such as where the command runs. */
+  readonly label: string
+  readonly path: string
+}
+
 /** Client-visible fields of an approval request projected through Remote Events. */
 export interface ApprovalPresentationRequest {
   /** Tool requesting the decision. */
@@ -68,8 +76,31 @@ export interface ApprovalPresentationRequest {
   readonly reason?: string
   /** Localized presentation copy; the audit reason remains unchanged. */
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
+  /** Scope or consequence of the decision, below the question. */
+  readonly description?: string
+  /** Command line asked about, for a request whose Tool call is not in the conversation. */
+  readonly command?: string
+  /** File or directory the decision is about, on a line of its own that keeps its last segment in sight. */
+  readonly location?: ApprovalLocation
+  /** Changes to files asked about, shown as the lines that go and come. */
+  readonly changes?: DiffHunk[]
+  /** Offer refusal alone, as the requester cannot show everything an approval would cover. */
+  readonly rejectOnly?: boolean
+  /** What allowing is called when it is not a single run. */
+  readonly allowLabel?: string
   /** Cancellation projected from the Host waterfall. */
   readonly signal?: AbortSignal
+}
+
+/** `ctx.approvalRequests`: the approval card for a decision that does not come from this Host's Agent. */
+export interface ApprovalRequests {
+  /**
+   * Ask in the Session's composer place, as an Agent's own approval does.
+   * @param sessionId - Session whose user decides.
+   * @param request - what is asked; its signal withdraws the card.
+   * @returns the user's decision; rejects with the signal's reason, or when the card's plugin goes away.
+   */
+  ask(sessionId: SessionId, request: ApprovalPresentationRequest): Promise<ApprovalDecision>
 }
 
 /** Decisions this interactive Client presentation can return. */
@@ -94,6 +125,9 @@ export class PendingApproval {
   readonly reason: string | undefined
   /** Localized presentation copy, when supplied by the asker. */
   readonly displayReason: ApprovalPresentationRequest['displayReason']
+  /** What the asker says about the request besides its reason. */
+  readonly presentation: Pick<ApprovalPresentationRequest,
+    'description' | 'command' | 'location' | 'changes' | 'rejectOnly' | 'allowLabel'>
   /** Result returned by the Remote Event listener to the Host waterfall. */
   readonly result: Promise<ApprovalDecision>
 
@@ -116,6 +150,12 @@ export class PendingApproval {
     this.callId = request.callId
     this.reason = request.reason
     this.displayReason = request.displayReason
+    const { description, command, location, changes, rejectOnly, allowLabel } = request
+    this.presentation = {
+      ...description === undefined ? {} : { description }, ...command === undefined ? {} : { command },
+      ...location === undefined ? {} : { location }, ...changes === undefined ? {} : { changes },
+      ...rejectOnly === undefined ? {} : { rejectOnly }, ...allowLabel === undefined ? {} : { allowLabel },
+    }
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve
@@ -215,6 +255,14 @@ export interface ApprovalCardInput {
   warning?: { label: string; title: string; detail: string }
   /** Subject metadata for human recognition; the caller admits icon URLs. Never an authorization identity. */
   subject?: { name: string; icon?: string }
+  /** Command line shown where the correlated Tool call's own would be. */
+  command?: string
+  /** File or directory the decision is about. */
+  location?: ApprovalLocation
+  /** Changes to files the decision is about. */
+  changes?: DiffHunk[]
+  /** Leave out the allow action and the Enter key that takes it. */
+  rejectOnly?: boolean
   /** Optional tool-owned detail rendered through the existing child slot. */
   callId?: ToolCallId
   /** Caller-specific scope label; ordinary approvals use Allow once and rememberable approvals use Allow. */

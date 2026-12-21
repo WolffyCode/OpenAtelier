@@ -1,10 +1,21 @@
 /** Shared approval presentation; each caller retains its decision policy and answer channel. */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Checkbox, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Button, Checkbox, DiffBlock, StateDot, Tooltip, type DiffBlockLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type {} from './contract/slots.ts'
+import type { ApprovalLocation } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
 import { ApprovalWarning } from './ApprovalWarning.tsx'
+
+/** Lines of a change drawn at once; the middle of a longer one opens when asked for, and says how much it holds. */
+const CHANGES_MAX_LINES = 200
+
+function diffLabelsOf(t: FactoryComponentPropsOf<'conversation.approval.card'>['t']): DiffBlockLabels {
+  return {
+    codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap'), copy: t('copy'), copied: t('copied'),
+    collapse: t('collapse'), collapseAria: t('diff.collapseAria'), expandAria: count => t('diff.expandAria', { count }),
+    expand: count => t('diff.expandRest', { count }),
+  }
+}
 
 /**
  * Render one decision with caller-owned actions and an optional remember toggle.
@@ -16,8 +27,10 @@ export function ApprovalCard(props: FactoryComponentPropsOf<'conversation.approv
 }
 
 function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card'>) {
-  const { requestKey, title, description, subject, warning, allowLabel, canAnswer, onAllow, onReject, remember, t } = props
+  const { requestKey, title, description, command, location, changes, rejectOnly = false, subject, warning } = props
+  const { allowLabel, canAnswer, onAllow, onReject, remember, t } = props
   const detail = props.callId === undefined ? null : props.renderSlot('conversation.approval.detail', { callId: props.callId })
+  const diffLabels = useMemo(() => diffLabelsOf(t), [t])
   const Portal = props.useDocumentPortal()
   const [answered, setAnswered] = useState(false)
   const [remembered, setRemembered] = useState(false)
@@ -46,6 +59,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
     if (event.defaultPrevented || !event.currentTarget.contains(document.activeElement)
       || element.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !== null) return
     if (event.key !== 'Enter' && event.key !== 'Escape') return
+    if (event.key === 'Enter' && rejectOnly) return
     if (event.key === 'Enter' && element.closest('button, a[href], [role="button"]') !== null) return
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
@@ -75,10 +89,16 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             {subject.icon !== undefined && <img src={subject.icon} alt="" width={40} height={40} draggable={false} />}
             <strong>{subject.name}</strong>
           </div>}
-          <div className={css.heading}>
+          <div className={css.heading} data-introduces-subject={command === undefined && changes === undefined ? undefined : ''}>
             <div className={css.headline}>{title}</div>
             {warning !== undefined && <ApprovalWarning warning={warning} Portal={Portal} />}
           </div>
+          {command !== undefined
+            && <div className={`${css.command} ${css.commandLine}`} data-approval-command="" tabIndex={0}>{command}</div>}
+          {location !== undefined && <LocationLine {...location} />}
+          {changes !== undefined && <div className={css.changes} data-approval-changes="" tabIndex={0}>
+            <DiffBlock diffs={changes} labels={diffLabels} maxLines={CHANGES_MAX_LINES} compact />
+          </div>}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
         </div>
@@ -96,12 +116,28 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
               {t('reject')}
             </Button>
-            <Button variant="primary" disabled={answered} onClick={answerAllow}>
+            {!rejectOnly && <Button variant="primary" disabled={answered} onClick={answerAllow}>
               {allowLabel ?? t(remember === undefined ? 'allowOnce' : 'allow')}
-            </Button>
+            </Button>}
           </div>
         </div>
       </div>
     </div>
+  )
+}
+
+/** A path on one line: its middle gives way first, the last segment stays, and pointing at it shows it whole. */
+function LocationLine({ label, path }: ApprovalLocation) {
+  const lastSegmentAt = Math.max(path.lastIndexOf('/', path.length - 2), path.lastIndexOf('\\', path.length - 2), 0)
+  return (
+    <Tooltip label={`${label} ${path}`} portal>
+      <div className={css.location} data-approval-location="" tabIndex={0} aria-label={`${label} ${path}`}>
+        <span className={css.locationLabel}>{label}</span>
+        <span className={css.locationPath}>
+          <span className={css.locationHead}>{path.slice(0, lastSegmentAt)}</span>
+          <span className={css.locationTail}>{path.slice(lastSegmentAt)}</span>
+        </span>
+      </div>
+    </Tooltip>
   )
 }

@@ -13,6 +13,16 @@ const duplicateConfig = '.jscpd.json'
 const migrationMethods = new Set(['整包替换', '局部迁出', '重写接手'])
 const changeId = /^\d{4}-[\w-]+$/
 const sections = new Set(['口子', '定制', '删除', '生成物', moved])
+
+/**
+ * The integrated alpha-2.0 commit and a reviewed commit from before that integration. Move both when alpha-2.0 is
+ * merged again: the reference must be reviewed and independent of the lock being checked, or it would check itself.
+ */
+export const resolutionBaseline = {
+  alpha: 'cab0bf14bc561bf1cea08dc18aa6c6a95093d20e',
+  reviewed: '2cc4f6581bc2f0a4434722f96b64c9793c6bb637',
+}
+
 type Row = { id: string, path: string, section: string, line: string, lineNumber: number, copies?: string[] }
 type Edit = { path: string, status: string }
 
@@ -179,6 +189,31 @@ function isUpstreamMerge(commit: string): boolean {
   return git('show', '-s', '--format=%s', commit).startsWith(upstreamMergeSubject)
 }
 
+/** @returns Whether `ancestor` is reachable from `ref`. */
+function contains(ref: string, ancestor: string): boolean {
+  return git('merge-base', ancestor, ref) === git('rev-parse', ancestor)
+}
+
+/** @returns The upstream merges an OpenAtelier merge brings in, newest first. */
+function upstreamMergesIn(merge: string): string[] {
+  return git('log', '--merges', '--topo-order', '--format=%H', `--grep=^${upstreamMergeSubject}`, `${merge}^1..${merge}^2`).split('\n').filter(Boolean)
+}
+
+/**
+ * The upstream integrated after an OpenAtelier merge: the newer of the two sides, which must lie on one line.
+ * @param upstream - the upstream integrated on the first parent's side.
+ * @param merge - the merge commit.
+ * @returns the upstream commit the merged tree's ledger has to name.
+ */
+function upstreamAfterProductMerge(upstream: string, merge: string): string {
+  const [newest] = upstreamMergesIn(merge)
+  if (!newest) return upstream
+  const incoming = git('rev-parse', `${newest}^2`)
+  if (contains(upstream, incoming)) return upstream
+  if (!contains(incoming, upstream)) throw new Error(`Diverged upstream in ${newest}`)
+  return incoming
+}
+
 /**
  * An OpenAtelier merge may only resolve conflicts: every upstream path its combined diff touches must have a ledger
  * row at the merge, a generated one under 生成物, so a resolution cannot slip an unrecorded upstream edit in.
@@ -197,15 +232,21 @@ function checkResolution(merge: string) {
 /**
  * An OpenAtelier merge (the merge-commit flow, not an upstream merge): each commit it brings in, those its first
  * parent lacks, is checked as a commit of its own, a merge among them for its resolution; then its own resolution.
+ * An upstream merge among them is judged by the ledger of the merged tree, like one on the first parent, and the
+ * upstream commits behind it are not OpenAtelier's.
  * @param merge - the merge commit.
+ * @param join - the first integration, which every OpenAtelier line holds.
  * @param passed - the checks that need no second run.
  */
-function checkProductMerge(merge: string, passed: PassedChecks) {
-  const brought = git('rev-list', '--reverse', '--topo-order', `${merge}^1..${merge}^2`).split('\n').filter(Boolean)
+function checkProductMerge(merge: string, join: string, passed: PassedChecks) {
+  if (!contains(`${merge}^2`, join)) throw new Error(`Unexpected merge ${merge}`)
+  const upstreamMerges = upstreamMergesIn(merge)
+  const brought = git('rev-list', '--reverse', '--topo-order', `${merge}^1..${merge}^2`, ...upstreamMerges.map(commit => `^${commit}^2`))
+    .split('\n').filter(commit => commit && !upstreamMerges.includes(commit))
   for (const commit of brought) {
     const parents = parentsOf(commit)
     if (parents.length === 1) passed.once('commit', commit, checkCommit)
-    else if (parents.length === 2 && !isUpstreamMerge(commit)) passed.once('resolution', commit, checkResolution)
+    else if (parents.length === 2) passed.once('resolution', commit, checkResolution)
     else throw new Error(`Unexpected merge ${commit}`)
   }
   checkResolution(merge)
@@ -223,7 +264,7 @@ export function historyJoin(ref: string): string {
 
 /** Check the selected tree and all product commits since the first integration.
  * @param ref Revision to verify.
- * @param cached Inspect the index including a pending upstream merge.
+ * @param cached Inspect the index including a pending upstream or OpenAtelier merge.
  */
 export function checkLedger(ref = 'HEAD', cached = false): void {
   const join = historyJoin(ref)
@@ -238,12 +279,21 @@ export function checkLedger(ref = 'HEAD', cached = false): void {
     else if (isUpstreamMerge(commit)) {
       git('merge-base', '--is-ancestor', upstream, parents[1])
       upstream = parents[1]
-    } else passed.once('merge', commit, merge => { checkProductMerge(merge, passed) })
+    } else {
+      passed.once('merge', commit, merge => { checkProductMerge(merge, join, passed) })
+      upstream = upstreamAfterProductMerge(upstream, commit)
+    }
   }
   if (cached && existsSync(git('rev-parse', '--git-path', 'MERGE_HEAD'))) {
     const incoming = git('rev-parse', 'MERGE_HEAD')
-    git('merge-base', '--is-ancestor', upstream, incoming)
-    upstream = incoming
+    if (contains(incoming, join)) {
+      const pending = git('commit-tree', tree, '-p', 'HEAD', '-p', incoming, '-m', 'pending merge')
+      checkProductMerge(pending, join, passed)
+      upstream = upstreamAfterProductMerge(upstream, pending)
+    } else {
+      git('merge-base', '--is-ancestor', upstream, incoming)
+      upstream = incoming
+    }
   }
   const { base, rows } = readLedger(tree)
   if (base !== upstream) throw new Error(`Expected upstream parent ${upstream}`)

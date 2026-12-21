@@ -3,8 +3,8 @@ import { Recall, resolveCli, type Cli } from '../src/catalog.ts'
 import { ComposerSession, type Facts, type Source } from '../src/session.ts'
 import { Surface } from '../src/surface.ts'
 import { contextOf } from '../src/projections.ts'
-import { activeChoice, clisOf } from '../src/dsh-catalog.ts'
-import { DEFAULT_COMPOSER_CONFIG, type Choice } from '../src/index.ts'
+import { activeChoice, embeddedCli } from '../src/dsh-catalog.ts'
+import type { Choice } from '../src/index.ts'
 
 const low = { id: 'low', label: 'Low' }
 const high = { id: 'high', label: 'High' }
@@ -30,7 +30,7 @@ const offline: Cli = { ...other, id: 'offline', availability: 'unavailable' }
 
 function setup() {
   const facts: Facts = {
-    current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, error: null,
+    current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, canSwitch: true, error: null,
     clis: [local, offline, other], draft: 'test', attachments: false,
     meter: { pressure: undefined, breakdown: undefined, stats: undefined, usage: undefined },
     places: { sessionId: 'test' as never, hostId: 'host', hosts: [{ id: 'host', name: 'Device', isLocal: true, online: true }], workspaces: [] },
@@ -136,11 +136,11 @@ it('projects only advertised efforts and labels and preserves failures independe
     ] }],
     failures: [{ id: 'failed', name: 'Unavailable', message: 'failed to load' }],
   }
-  const clis = clisOf(DEFAULT_COMPOSER_CONFIG, routes)
-  expect(clis.map(cli => cli.availability)).toEqual(['ready', 'unavailable', 'unavailable'])
-  expect(clis[0]?.suppliers[1]).toMatchObject({ status: 'unavailable', problem: 'failed to load' })
-  expect(activeChoice(clis[0], { provider: 'p', model: 'm' })).toMatchObject({ supplierId: 'p', modelId: 'm', strengthId: 'low' })
-  expect(clisOf({ clis: [] }, routes)).toEqual([])
+  const cli = embeddedCli({ id: 'dsh', label: 'Own' }, routes)
+  expect(cli).toMatchObject({ id: 'dsh', label: 'Own', availability: 'ready' })
+  expect(cli.suppliers[1]).toMatchObject({ status: 'unavailable', problem: 'failed to load' })
+  expect(activeChoice(cli, { provider: 'p', model: 'm' })).toMatchObject({ supplierId: 'p', modelId: 'm', strengthId: 'low' })
+  expect(embeddedCli({ id: 'dsh', label: 'Own' }, { groups: [], failures: [] }).availability).toBe('unavailable')
 })
 
 it('derives occupancy and cumulative totals without charging reasoning twice or inventing cost', () => {

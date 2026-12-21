@@ -1,0 +1,50 @@
+{
+  "name": "@openatelier/paseo-runtime",
+  "description": "Private Paseo process and client lifecycle for OpenAtelier",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "types": "lib/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/types/index.d.ts",
+      "default": "./lib/index.js"
+    },
+    "./supplier-names": {
+      "types": "./lib/types/supplier-names.d.ts",
+      "default": "./lib/types/supplier-names.js"
+    },
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json"
+  },
+  "scripts": {
+    "bundle": "tsdown",
+    "watch": "tsdown --watch"
+  },
+  "dependencies": {
+    "@getpaseo/client": "0.22.2",
+    "@getpaseo/server": "0.22.2",
+    "@openatelier/agent-contracts": "workspace:*",
+    "@openatelier/identity": "workspace:*"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-workspace": "workspace:*"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "workspace:~",
+    "@deepseek-ai/dsh-workspace": "workspace:*",
+    "@getpaseo/plugin": "0.22.2",
+    "typescript": "5.9.3",
+    "zod": "4.6.7"
+  },
+  "files": [
+    "lib/index.js",
+    "lib/types",
+    "plugin",
+    "scripts",
+    "locale/*.json"
+  ]
+}

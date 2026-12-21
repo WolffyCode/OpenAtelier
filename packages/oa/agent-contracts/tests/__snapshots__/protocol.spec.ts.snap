@@ -1,0 +1,825 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`preserves the extensions declaration snapshot 1`] = `
+"import type { Branded } from '@deepseek-ai/dsh-brand';
+import type { AgentId, HostId } from './public.ts';
+export type PluginId = Branded<'openatelier.pluginId'>;
+export type McpServerId = Branded<'openatelier.mcpServerId'>;
+export type PluginPart = 'skills' | 'commands' | 'agents' | 'hooks' | 'mcp-servers' | 'lsp-servers' | 'output-styles' | 'programs';
+export type Support = 'native' | 'converted' | 'unsupported';
+export type HookHandler = 'command' | 'http' | 'mcp-tool' | 'prompt' | 'agent';
+export interface HookEventSupport {
+    readonly event: string;
+    readonly support: Support;
+    readonly handlers: readonly HookHandler[];
+    readonly reason?: string;
+}
+export interface PartSupport {
+    readonly part: PluginPart;
+    readonly support: Support;
+    readonly reason?: string;
+    readonly events?: readonly HookEventSupport[];
+}
+export interface PluginItem {
+    readonly name: string;
+    readonly description: string;
+}
+export interface PluginHook {
+    readonly event: string;
+    readonly matcher?: string;
+    readonly handler: HookHandler;
+}
+export interface PluginContents {
+    readonly skills: readonly PluginItem[];
+    readonly commands: readonly PluginItem[];
+    readonly agents: readonly PluginItem[];
+    readonly hooks: readonly PluginHook[];
+    readonly mcpServers: readonly PluginItem[];
+    readonly other: readonly PluginPart[];
+}
+export interface PluginReach {
+    readonly agentId: AgentId;
+    readonly parts: readonly PartSupport[];
+}
+export interface PluginEntry {
+    readonly id: PluginId;
+    readonly name: string;
+    readonly version?: string;
+    readonly description: string;
+    readonly path: string;
+    readonly enabled: boolean;
+    readonly status: 'ready' | 'invalid' | 'missing';
+    readonly problem?: string;
+    readonly contents: PluginContents;
+    readonly reach: readonly PluginReach[];
+}
+export type McpVariable = {
+    readonly name: string;
+    readonly secret: false;
+    readonly value: string;
+} | {
+    readonly name: string;
+    readonly secret: true;
+};
+export type McpTransport<V> = {
+    readonly type: 'stdio';
+    readonly command: string;
+    readonly args: readonly string[];
+    readonly variables: readonly V[];
+} | {
+    readonly type: 'http' | 'sse';
+    readonly url: string;
+    readonly variables: readonly V[];
+};
+export interface McpServerEntry {
+    readonly id: McpServerId;
+    readonly name: string;
+    readonly enabled: boolean;
+    readonly transport: McpTransport<McpVariable>;
+}
+export interface McpServerInput {
+    readonly id?: McpServerId;
+    readonly name: string;
+    readonly enabled: boolean;
+    readonly transport: McpTransport<{
+        readonly name: string;
+        readonly secret: boolean;
+        readonly value?: string;
+    }>;
+}
+export interface ExtensionState {
+    readonly plugins: readonly PluginEntry[];
+    readonly mcpServers: readonly McpServerEntry[];
+    readonly instructions: string;
+}
+export interface AgentExtensions {
+    follow(hostId: HostId, signal: AbortSignal): AsyncIterable<ExtensionState>;
+    addPlugin(hostId: HostId, path: string, signal: AbortSignal): Promise<PluginEntry>;
+    setPluginEnabled(hostId: HostId, id: PluginId, enabled: boolean, signal: AbortSignal): Promise<void>;
+    removePlugin(hostId: HostId, id: PluginId, signal: AbortSignal): Promise<void>;
+    saveMcpServer(hostId: HostId, input: McpServerInput, signal: AbortSignal): Promise<McpServerEntry>;
+    removeMcpServer(hostId: HostId, id: McpServerId, signal: AbortSignal): Promise<void>;
+    setInstructions(hostId: HostId, text: string, signal: AbortSignal): Promise<void>;
+}
+"
+`;
+
+exports[`preserves the host declaration snapshot 1`] = `
+"import type { Branded } from '@deepseek-ai/dsh-brand';
+import type * as ACP from '@agentclientprotocol/sdk';
+import type { PluginEntry } from './extensions.ts';
+import type * as OA from './public.ts';
+import type { OaSessionId } from './ids.ts';
+export type ProviderKey = Branded<'openatelier.providerKey'>;
+export type NativeId = Branded<'openatelier.nativeId'>;
+export type InstanceId = Branded<'openatelier.instanceId'>;
+export interface HostSource {
+    local(): OA.HostEntry;
+}
+export interface NativeRef {
+    readonly provider: ProviderKey;
+    readonly instance: InstanceId;
+    readonly id: NativeId;
+}
+export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origin' | 'problem'> & {
+    readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>;
+    readonly native: NativeRef;
+    readonly claimedId?: OaSessionId;
+};
+export type NativeFrame = OA.Change<NativeSession, NativeRef>;
+export type NativeOrigin = {
+    readonly kind: 'fork';
+    readonly native: NativeRef;
+    readonly until?: OA.MessageId;
+} | {
+    readonly kind: 'transcript';
+    readonly text: string;
+};
+export interface SessionResources {
+    readonly plugins: readonly PluginEntry[];
+    readonly mcpServers: readonly ACP.McpServer[];
+    readonly instructions: string;
+    readonly origin?: NativeOrigin;
+}
+export type AgentReport = Omit<OA.AgentEntry, 'label' | 'icon' | 'order' | 'embedded'>;
+export type ReportFrame = OA.Change<AgentReport, OA.AgentId>;
+export interface Reservation {
+    readonly input: OA.CreateInput;
+    readonly proposedId: OaSessionId;
+    readonly resources: SessionResources;
+}
+export interface SessionChannel {
+    follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
+    send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>;
+    respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<void>;
+    cancel(native: NativeRef, signal: AbortSignal): Promise<void>;
+    configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
+    withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<void>;
+    promote?(native: NativeRef, id: OA.MessageId, how: Exclude<OA.WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>;
+    reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>;
+    rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>;
+    addDirectory?(native: NativeRef, path: string, signal: AbortSignal): Promise<void>;
+    earlier?(native: NativeRef, before: OA.ItemId, signal: AbortSignal): Promise<OA.EarlierPage>;
+    search?(native: NativeRef, input: OA.SearchInput, signal: AbortSignal): Promise<OA.SearchPage>;
+    followTask?(native: NativeRef, task: OA.TaskId, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
+    stopTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>;
+    archiveTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>;
+}
+export type Mutation = {
+    kind: 'rename';
+    title: string;
+} | {
+    kind: 'archive' | 'unarchive' | 'mark-read';
+};
+export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'unreadable'> {
+    readonly trusted: readonly string[];
+}
+export interface AgentProvider {
+    readonly key: ProviderKey;
+    readonly instance: InstanceId;
+    readonly agentIds: readonly OA.AgentId[];
+    readonly presentation: 'embedded' | 'public';
+    readonly channel?: SessionChannel;
+    catalog(query: OA.CatalogQuery, signal: AbortSignal): AsyncIterable<ReportFrame>;
+    refresh(query: OA.CatalogQuery, signal: AbortSignal): Promise<void>;
+    sessions(signal: AbortSignal): AsyncIterable<NativeFrame>;
+    create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
+    configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>;
+    mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
+    inspectDirectory?(cwd: string, signal: AbortSignal): Promise<DirectoryReport>;
+    options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
+    commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
+    limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
+    importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>;
+    import?(input: OA.ImportInput, proposedId: OaSessionId, signal: AbortSignal): Promise<NativeSession>;
+}
+export interface ProviderRegistry {
+    register(provider: AgentProvider): () => void;
+}
+export interface EmbeddedClaim {
+    resolve(ref: OA.SessionRef, signal: AbortSignal): Promise<'mine' | 'not-mine'>;
+}
+export interface Directory {
+    readonly catalog: OA.AgentCatalog;
+    readonly index: OA.SessionIndex;
+    readonly conversation: OA.Conversation;
+    readonly registry: ProviderRegistry;
+    readonly claim: EmbeddedClaim;
+}
+export type { Activity, ActivityRegistry, ActivitySource, ShutdownReason, StopResult } from '@deepseek-ai/dsh-workspace';
+export type Health = {
+    state: 'idle' | 'starting' | 'stopping';
+} | {
+    state: 'online';
+    generation: number;
+} | {
+    state: 'offline' | 'pending-cleanup';
+    reason: string;
+};
+"
+`;
+
+exports[`preserves the ids declaration snapshot 1`] = `
+"import type { Branded } from '@deepseek-ai/dsh-brand';
+export type OaSessionId = Branded<'openatelier.sessionId'>;
+"
+`;
+
+exports[`preserves the public declaration snapshot 1`] = `
+"import type { Branded } from '@deepseek-ai/dsh-brand';
+import type * as ACP from '@agentclientprotocol/sdk';
+import type { McpServerId, PartSupport, PluginId } from './extensions.ts';
+import type { OaSessionId } from './ids.ts';
+export type HostId = Branded<'openatelier.hostId'>;
+export type AgentId = Branded<'openatelier.agentId'>;
+export type OperationId = Branded<'openatelier.operationId'>;
+export type Cursor = Branded<'openatelier.cursor'>;
+export type ItemId = Branded<'openatelier.itemId'>;
+export type MessageId = Branded<'openatelier.messageId'>;
+export type RequestId = Branded<'openatelier.requestId'>;
+export type TurnId = Branded<'openatelier.turnId'>;
+export type SupplierId = Branded<'openatelier.supplierId'>;
+export type TaskId = Branded<'openatelier.taskId'>;
+export interface SessionRef {
+    readonly hostId: HostId;
+    readonly id: OaSessionId;
+}
+export interface HostEntry {
+    readonly id: HostId;
+    readonly name: string;
+    readonly isLocal: boolean;
+    readonly online: boolean;
+}
+export interface Choice {
+    readonly id: string;
+    readonly label: string;
+    readonly description: string;
+}
+export type Availability = 'loading' | 'ready' | 'not-connected' | 'not-installed' | 'disabled' | 'unreachable' | 'error';
+export type Login = 'checking' | 'authenticated' | 'required' | 'unknown' | 'not-applicable';
+export interface ModelEntry extends Choice {
+    readonly strengths: readonly Choice[];
+    readonly defaultStrengthId?: string;
+}
+export interface ModeEntry extends Choice {
+    readonly unattended: boolean;
+}
+export interface SupplierEntry {
+    readonly id: SupplierId;
+    readonly label: string;
+    readonly official: boolean;
+    readonly status: 'ready' | 'unavailable';
+    readonly problem?: 'signed-out' | 'key-missing';
+    readonly models: readonly ModelEntry[];
+    readonly defaultModelId?: string;
+}
+export interface AgentInputs {
+    readonly prompt: {
+        readonly image?: boolean;
+        readonly embeddedContext?: boolean;
+    };
+    readonly mcp: {
+        readonly stdio?: boolean;
+        readonly http?: boolean;
+        readonly sse?: boolean;
+    };
+    readonly plugins: readonly PartSupport[];
+}
+export interface AgentEntry {
+    readonly hostId: HostId;
+    readonly id: AgentId;
+    readonly order: number;
+    readonly label: string;
+    readonly icon?: string;
+    readonly embedded?: true;
+    readonly availability: Availability;
+    readonly version?: string;
+    readonly login: Login;
+    readonly detail?: string;
+    readonly suppliers: readonly SupplierEntry[];
+    readonly modes: readonly ModeEntry[];
+    readonly defaults: {
+        readonly supplierId?: SupplierId;
+        readonly modeId?: string;
+    };
+    readonly inputs: AgentInputs;
+    readonly settingsProblems?: readonly {
+        readonly path: string;
+        readonly message: string;
+    }[];
+    readonly capabilities: readonly Capability[];
+}
+export type Capability = 'create' | 'send' | 'follow' | 'cancel' | 'respond' | 'rename' | 'archive' | 'unarchive' | 'mark-read' | 'configure' | 'steer' | 'queue' | 'interrupt' | 'reconcile' | 'add-directory' | 'rewind-conversation' | 'rewind-files' | 'fork' | 'carry-in' | 'import' | 'limits' | 'earlier' | 'search' | 'follow-task' | 'stop-task' | 'archive-task';
+export interface Origin {
+    readonly ref: SessionRef;
+    readonly until?: MessageId;
+}
+export interface SessionEntry {
+    readonly ref: SessionRef;
+    readonly agentId: AgentId;
+    readonly title: string;
+    readonly cwd: string;
+    readonly updatedAt: number;
+    readonly archived: boolean;
+    readonly unread: boolean;
+    readonly reachable: boolean;
+    readonly status: 'idle' | 'running' | 'needs-input' | 'error' | 'closed';
+    readonly supplierId?: SupplierId;
+    readonly modelId?: string;
+    readonly modeId?: string;
+    readonly origin?: Origin;
+    readonly undelivered?: OperationId;
+    readonly problem?: 'agent-disabled' | 'agent-not-connected' | 'supplier-removed';
+    readonly recovery: 'ready' | 'requires-resume' | 'history-only' | 'unknown';
+    readonly actions: readonly Capability[];
+    readonly detail?: string;
+}
+export type Change<T, K> = {
+    readonly kind: 'baseline';
+    readonly entries: readonly T[];
+} | {
+    readonly kind: 'upsert';
+    readonly entry: T;
+} | {
+    readonly kind: 'remove';
+    readonly key: K;
+};
+export interface CatalogQuery {
+    readonly hostId: HostId;
+    readonly cwd?: string;
+}
+export interface IndexQuery {
+    readonly hostId: HostId;
+    readonly cwd?: string;
+    readonly agentId?: AgentId;
+    readonly query?: string;
+    readonly archived?: boolean;
+}
+export type CatalogFrame = Change<AgentEntry, AgentId>;
+export type IndexFrame = Change<SessionEntry, SessionRef>;
+export interface ConfigValue {
+    readonly value: string;
+    readonly name: string;
+    readonly description: string;
+}
+export type ConfigOption = {
+    readonly id: string;
+    readonly name: string;
+    readonly description: string;
+    readonly category?: 'mode' | 'model' | 'thought_level' | 'speed' | 'supplier' | 'fallback_model' | 'main_agent';
+} & ({
+    readonly type: 'select';
+    readonly currentValue: string;
+    readonly options: readonly ConfigValue[];
+} | {
+    readonly type: 'boolean';
+    readonly currentValue: boolean;
+});
+export interface ConfigChange {
+    readonly configId: string;
+    readonly value: string | boolean;
+}
+export interface OptionsQuery extends CatalogQuery {
+    readonly agentId: AgentId;
+    readonly supplierId?: SupplierId;
+    readonly modelId?: string;
+}
+export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'model' | 'mode' | 'plan' | 'add-directory' | 'plugins' | 'skills' | 'memory' | 'tasks' | 'export' | 'diff';
+export type Command = {
+    readonly name: string;
+    readonly aliases: readonly string[];
+    readonly description: string;
+    readonly input?: {
+        readonly hint: string;
+    };
+    readonly kind: 'command' | 'skill' | 'mcp-prompt';
+    readonly pluginId?: PluginId;
+} & ({
+    readonly runner: 'agent';
+} | {
+    readonly runner: 'app';
+    readonly action: CommandAction;
+});
+export interface CommandsQuery extends CatalogQuery {
+    readonly agentId: AgentId;
+}
+export interface AccountLimit {
+    readonly name: string;
+    readonly usedPercent: number;
+    readonly resetsAt?: number;
+}
+export interface LimitsQuery extends CatalogQuery {
+    readonly agentId: AgentId;
+    readonly supplierId?: SupplierId;
+}
+export interface DirectoryTrust {
+    readonly trusted: boolean;
+    readonly runs: readonly {
+        readonly kind: 'hook' | 'mcp-server' | 'command';
+        readonly name: string;
+        readonly command: string;
+        readonly plugin?: string;
+    }[];
+    readonly plugins: readonly {
+        readonly name: string;
+        readonly readable: boolean;
+    }[];
+    readonly unreadable: readonly string[];
+}
+export interface TrustQuery {
+    readonly hostId: HostId;
+    readonly agentId: AgentId;
+    readonly cwd: string;
+}
+export interface DirectoryQuery {
+    readonly hostId: HostId;
+    readonly cwd: string;
+}
+export interface AgentCatalog {
+    list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
+    follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
+    refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
+    trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>;
+    trustDirectory(query: DirectoryQuery, signal: AbortSignal): Promise<void>;
+    options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>;
+    commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>;
+    limits(query: LimitsQuery, signal: AbortSignal): Promise<readonly AccountLimit[]>;
+}
+export interface ImportableSession {
+    readonly agentId: AgentId;
+    readonly key: string;
+    readonly title: string;
+    readonly cwd: string;
+    readonly updatedAt: number;
+}
+export interface ImportableQuery {
+    readonly hostId: HostId;
+    readonly cwd?: string;
+    readonly agentId?: AgentId;
+}
+export interface ImportInput {
+    readonly operationId: OperationId;
+    readonly hostId: HostId;
+    readonly agentId: AgentId;
+    readonly key: string;
+}
+export interface SessionIndex {
+    list(query: IndexQuery, signal: AbortSignal): Promise<readonly SessionEntry[]>;
+    follow(query: IndexQuery, signal: AbortSignal): AsyncIterable<IndexFrame>;
+    rename(ref: SessionRef, title: string, signal: AbortSignal): Promise<void>;
+    archive(ref: SessionRef, signal: AbortSignal): Promise<void>;
+    unarchive(ref: SessionRef, signal: AbortSignal): Promise<void>;
+    markRead(ref: SessionRef, signal: AbortSignal): Promise<void>;
+    importable(query: ImportableQuery, signal: AbortSignal): Promise<readonly ImportableSession[]>;
+    import(input: ImportInput, signal: AbortSignal): Promise<SessionRef>;
+}
+export interface CreateInput {
+    readonly operationId: OperationId;
+    readonly hostId: HostId;
+    readonly agentId: AgentId;
+    readonly cwd: string;
+    readonly supplierId?: SupplierId;
+    readonly modelId?: string;
+    readonly strengthId?: string;
+    readonly modeId?: string;
+    readonly config?: readonly ConfigChange[];
+    readonly directories?: readonly string[];
+    readonly pluginIds?: readonly PluginId[];
+    readonly mcpServerIds?: readonly McpServerId[];
+    readonly origin?: Origin;
+}
+export type TextBlock = Pick<Extract<ACP.ContentBlock, {
+    type: 'text';
+}>, 'type' | 'text'>;
+export type ImageBlock = Pick<Extract<ACP.ContentBlock, {
+    type: 'image';
+}>, 'type' | 'data' | 'mimeType'>;
+export type LinkBlock = Pick<Extract<ACP.ContentBlock, {
+    type: 'resource_link';
+}>, 'type' | 'uri' | 'name'> & {
+    readonly mimeType?: string;
+};
+export interface ExcerptBlock {
+    readonly type: 'resource';
+    readonly resource: {
+        readonly uri: string;
+        readonly text: string;
+        readonly mimeType?: string;
+    };
+}
+export type PromptBlock = TextBlock | ImageBlock | LinkBlock | ExcerptBlock;
+export type ReplyBlock = TextBlock | LinkBlock;
+export type WhenBusy = 'steer' | 'queue' | 'interrupt';
+export interface SendInput {
+    readonly operationId: OperationId;
+    readonly prompt: readonly PromptBlock[];
+    readonly whenBusy?: WhenBusy;
+}
+export interface SendReceipt {
+    readonly operationId: OperationId;
+    readonly messageId: MessageId;
+    readonly status: 'accepted' | 'unknown';
+}
+export type Reconciled = 'accepted' | 'not-delivered' | 'unknown';
+export type FileChange = {
+    readonly path: string;
+    readonly movedTo?: string;
+} & ({
+    readonly before: string | null;
+    readonly after: string | null;
+} | {
+    readonly diff: string;
+});
+export type Detail = {
+    kind: 'exec';
+    command: string;
+    cwd?: string;
+} | {
+    kind: 'read';
+    path: string;
+    fromLine?: number;
+    lineCount?: number;
+} | {
+    kind: 'search';
+    where: 'files' | 'contents' | 'web';
+    query: string;
+    path?: string;
+    glob?: string;
+    fileType?: string;
+} | {
+    kind: 'fetch';
+    url: string;
+    prompt?: string;
+} | {
+    kind: 'task';
+    agentName: string;
+    description: string;
+} | {
+    kind: 'files';
+    changes: readonly FileChange[];
+} | {
+    kind: 'plan';
+    markdown: string;
+} | {
+    kind: 'call';
+    tool: string;
+    server?: string;
+    input: string;
+} | {
+    kind: 'other';
+    description: string;
+};
+export interface ToolOutput {
+    readonly text: string;
+    readonly truncated: boolean;
+    readonly exitCode?: number;
+    readonly links: readonly LinkBlock[];
+}
+export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & ({
+    readonly kind: 'allow_once';
+    readonly modeId?: string;
+} | {
+    readonly kind: 'allow_always';
+    readonly scope: 'session' | 'project' | 'user';
+    readonly rule: string;
+} | {
+    readonly kind: 'reject_once';
+});
+export interface Question {
+    readonly id: string;
+    readonly header?: string;
+    readonly text: string;
+    readonly choices: readonly Choice[];
+    readonly multiple: boolean;
+    readonly allowText: boolean;
+    readonly secret: boolean;
+    readonly required: boolean;
+}
+export type Pending = {
+    kind: 'permission';
+    requestId: RequestId;
+    toolCallId: string;
+    detail: Detail;
+    unclear?: string;
+    directoryUnknown?: true;
+    options: readonly DecisionOption[];
+} | {
+    kind: 'question';
+    requestId: RequestId;
+    toolCallId?: string;
+    questions: readonly Question[];
+};
+export type Answer = {
+    kind: 'permission';
+    optionId: string;
+    note?: string;
+} | {
+    kind: 'question';
+    answers: readonly {
+        questionId: string;
+        choiceIds: readonly string[];
+        text?: string;
+    }[];
+} | {
+    kind: 'dismiss';
+};
+export type PublicUpdate = {
+    sessionUpdate: 'user_message_chunk';
+    content: PromptBlock;
+    messageId: MessageId;
+    steered?: true;
+} | {
+    sessionUpdate: 'agent_message_chunk';
+    content: ReplyBlock;
+    messageId: MessageId;
+    modelId?: string;
+} | {
+    sessionUpdate: 'agent_thought_chunk';
+    content: TextBlock;
+    messageId: MessageId;
+} | {
+    sessionUpdate: 'tool_call' | 'tool_call_update';
+    toolCallId: string;
+    name: string;
+    kind: ACP.ToolKind;
+    status: ACP.ToolCallStatus;
+    detail: Detail;
+    output?: ToolOutput;
+    error?: string;
+    outcome?: 'denied' | 'cancelled';
+    parentToolCallId?: string;
+    taskId?: TaskId;
+} | {
+    sessionUpdate: 'plan';
+    entries: readonly Pick<ACP.PlanEntry, 'content' | 'priority' | 'status'>[];
+} | {
+    sessionUpdate: 'compaction_update';
+    compactionId: string;
+    status: 'in_progress' | 'completed' | 'failed' | 'cancelled';
+    trigger?: 'auto' | 'manual';
+    tokensBefore?: number;
+    tokensAfter?: number;
+    summary?: string;
+    error?: string;
+} | {
+    sessionUpdate: 'command_run';
+    name: string;
+    input: string;
+    status: 'in_progress' | 'completed' | 'failed';
+    output?: string;
+} | {
+    sessionUpdate: 'model_retry';
+    attempt: number;
+    limit?: number;
+    retryAt?: number;
+    reason: string;
+} | ({
+    sessionUpdate: 'notice';
+    description?: string;
+} & Pick<ACP.Notice, 'title'> & {
+    severity: 'info' | 'warning' | 'error';
+});
+export type ConversationItem = Pending | {
+    kind: 'update';
+    update: PublicUpdate;
+} | {
+    kind: 'turn-end';
+    reason: ACP.StopReason;
+    durationMs?: number;
+    tokens?: {
+        input: number;
+        cached: number;
+        output: number;
+    };
+} | {
+    kind: 'error';
+    code: FailureCode;
+    message: string;
+};
+export interface Row {
+    readonly id: ItemId;
+    readonly turn: TurnId;
+    readonly order: number;
+    readonly startedAt?: number;
+    readonly endedAt?: number;
+    readonly item: ConversationItem;
+}
+export interface QueuedMessage {
+    readonly messageId: MessageId;
+    readonly prompt: readonly PromptBlock[];
+    readonly queuedAt: number;
+}
+export interface Usage {
+    readonly used: number;
+    readonly size?: number;
+    readonly cost?: {
+        readonly amount: number;
+        readonly currency: string;
+    };
+}
+export interface Task {
+    readonly id: TaskId;
+    readonly kind: 'subagent' | 'command';
+    readonly parentId?: TaskId;
+    readonly title: string;
+    readonly agentName: string;
+    readonly status: 'running' | 'completed' | 'failed' | 'stopped';
+    readonly startedAt?: number;
+    readonly endedAt?: number;
+    readonly actions: readonly Extract<Capability, 'follow-task' | 'stop-task' | 'archive-task'>[];
+}
+export interface SessionPlugin {
+    readonly id: PluginId;
+    readonly name: string;
+    readonly parts: readonly PartSupport[];
+}
+export interface SessionState {
+    readonly turn?: {
+        readonly id: TurnId;
+        readonly startedAt?: number;
+    } | null;
+    readonly config?: readonly ConfigOption[];
+    readonly commands?: readonly Command[];
+    readonly queue?: readonly QueuedMessage[];
+    readonly usage?: Usage;
+    readonly tasks?: readonly Task[];
+    readonly plugins?: readonly SessionPlugin[];
+    readonly directories?: readonly string[];
+}
+export interface Page {
+    readonly state: SessionState;
+    readonly rows: readonly Row[];
+    readonly pending: readonly Pending[];
+    readonly hasEarlier: boolean;
+}
+export interface EarlierPage {
+    readonly rows: readonly Row[];
+    readonly hasEarlier: boolean;
+}
+export interface SearchInput {
+    readonly query: string;
+    readonly from?: number;
+}
+export interface SearchPage {
+    readonly matches: readonly {
+        readonly order: number;
+        readonly role: 'user' | 'agent';
+    }[];
+    readonly next?: number;
+}
+export type ConversationFrame = {
+    readonly cursor: Cursor;
+} & ({
+    kind: 'baseline';
+    page: Page;
+} | {
+    kind: 'upsert';
+    row: Row;
+} | {
+    kind: 'retire';
+    id: ItemId;
+} | {
+    kind: 'pending';
+    requests: readonly Pending[];
+} | {
+    kind: 'state';
+    state: SessionState;
+});
+export interface RewindInput {
+    readonly to: MessageId;
+    readonly scope: 'conversation' | 'files' | 'both';
+}
+export interface Conversation {
+    create(input: CreateInput, signal: AbortSignal): Promise<SessionRef>;
+    follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
+    send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt>;
+    respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<void>;
+    cancel(ref: SessionRef, signal: AbortSignal): Promise<void>;
+    configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>;
+    withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>;
+    promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>;
+    reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>;
+    rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>;
+    addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>;
+    earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage>;
+    search(ref: SessionRef, input: SearchInput, signal: AbortSignal): Promise<SearchPage>;
+    followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame>;
+    stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
+    archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
+}
+export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed';
+export interface Failure {
+    readonly code: FailureCode;
+    readonly message: string;
+    readonly retryable: boolean;
+}
+"
+`;
+
+exports[`uses the installed ACP version reviewed for this projection 1`] = `
+{
+  "acp": "v1 schema-v1.38.0 (2326d480)",
+  "projection": "0.3.0",
+  "sdk": "2.15.0",
+}
+`;

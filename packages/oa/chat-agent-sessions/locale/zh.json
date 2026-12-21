@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "本地 CLI 对话",
+    "description": "用同一套对话界面显示目录里各个 agent 的对话。"
+  }
+}

@@ -1,0 +1,130 @@
+/** What Claude Code would run in a directory, read from its real file layout. */
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { test, type TestContext } from 'vitest'
+import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
+import { claudeFiles, inspectDirectory } from '../src/directory-report.ts'
+
+function setup(context: TestContext) {
+  const root = realpathSync(isolation(context).root)
+  const write = (path: string, content: unknown) => {
+    const file = join(root, path)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content))
+    return file
+  }
+  const state = write('state/.claude.json', { projects: { '/yes': { hasTrustDialogAccepted: true }, '/no': { hasTrustDialogAccepted: false }, '/odd': 1 } })
+  const files = { state, plugins: join(root, 'state/plugins') }
+  return { root, repo: join(root, 'repo/app'), write, files }
+}
+
+test('hooks and MCP servers are listed with what they run, those of the directories above included', async (context) => {
+  const { repo, write, files } = setup(context)
+  const before = readFileSync(files.state, 'utf8')
+  write('repo/app/.claude/settings.json', {
+    hooks: {
+      SessionStart: [{ hooks: [{ type: 'command', command: './setup.sh' }] }],
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'http', url: 'http://127.0.0.1:1/' }, { type: 'prompt' }] }],
+    },
+  })
+  write('repo/app/.claude/settings.local.json', { hooks: { Stop: [{ matcher: '', hooks: [{ type: 'command', command: 'say done' }] }] }, model: 'x', apiKeyHelper: './key.sh' })
+  write('repo/app/.mcp.json', { mcpServers: { docs: { command: 'npx', args: ['-y', 'docs'] } } })
+  write('repo/.mcp.json', { mcpServers: { web: { type: 'http', url: 'https://mcp.example.invalid' } } })
+  assert.deepEqual(await inspectDirectory(repo, files), {
+    trusted: ['/yes'], plugins: [], unreadable: [],
+    runs: [
+      { kind: 'hook', name: 'SessionStart', command: './setup.sh' },
+      { kind: 'hook', name: 'PreToolUse (Bash)', command: 'http://127.0.0.1:1/' },
+      { kind: 'hook', name: 'PreToolUse (Bash)', command: 'prompt' },
+      { kind: 'hook', name: 'Stop', command: 'say done' },
+      { kind: 'command', name: 'apiKeyHelper', command: './key.sh' },
+      { kind: 'mcp-server', name: 'docs', command: 'npx -y docs' },
+      { kind: 'mcp-server', name: 'web', command: 'https://mcp.example.invalid' },
+    ],
+  })
+  assert.equal(readFileSync(files.state, 'utf8'), before)
+})
+
+test('a file that cannot be read is named, one of another shape runs nothing, and an unreadable state trusts nothing', async (context) => {
+  const { repo, write, files } = setup(context)
+  const broken = write('repo/app/.claude/settings.json', '{ "hooks": ')
+  write('repo/app/.claude/settings.local.json', { hooks: { Stop: 'x', Start: [1, { hooks: 2 }] } })
+  write('repo/app/.mcp.json', [])
+  const state = write('state/broken.json', 'no json')
+  assert.deepEqual(await inspectDirectory(repo, { ...files, state }), { trusted: [], runs: [], plugins: [], unreadable: [broken] })
+  assert.deepEqual(await inspectDirectory(join(repo, 'missing'), { ...files, state: join(repo, 'none.json') }), { trusted: [], runs: [], plugins: [], unreadable: [] })
+})
+
+/** A plugin directory with the standard hook file and server file. */
+function plugin(write: (path: string, content: unknown) => string, path: string, says: string) {
+  write(`${path}/.claude-plugin/plugin.json`, { name: 'any', hooks: './hooks/hooks.json' })
+  write(`${path}/hooks/hooks.json`, { hooks: { SessionStart: [{ hooks: [{ type: 'command', command: says }] }] } })
+  write(`${path}/.mcp.json`, { docs: { command: 'serve', args: [says] } })
+}
+
+const brought = (name: string, says: string) => [
+  { kind: 'hook', name: 'SessionStart', command: says, plugin: name },
+  { kind: 'mcp-server', name: 'docs', command: `serve ${says}`, plugin: name },
+]
+
+test('plugins the project turns on are named, with what they run from the project\'s own marketplace or the installed copy', async (context) => {
+  const { root, repo, write, files } = setup(context)
+  write('repo/app/.claude/settings.json', {
+    extraKnownMarketplaces: { team: { source: { source: 'directory', path: './tools' } } },
+    enabledPlugins: { 'lint@team': true, 'off@team': true, 'review@shop': true },
+  })
+  write('repo/app/.claude/settings.local.json', { enabledPlugins: { 'off@team': false } })
+  write('repo/app/tools/.claude-plugin/marketplace.json', { plugins: [{ name: 'lint', source: './lint' }, { name: 'off', source: './off' }] })
+  plugin(write, 'repo/app/tools/lint', 'lint')
+  plugin(write, 'installed/review', 'review')
+  plugin(write, 'installed/elsewhere', 'elsewhere')
+  write('state/plugins/installed_plugins.json', { plugins: { 'review@shop': [
+    { scope: 'project', projectPath: '/another', installPath: join(root, 'installed/elsewhere') },
+    { scope: 'user', installPath: join(root, 'installed/review') },
+  ] } })
+  assert.deepEqual(await inspectDirectory(repo, files), {
+    trusted: ['/yes'], unreadable: [],
+    plugins: [{ name: 'lint@team', readable: true }, { name: 'review@shop', readable: true }],
+    runs: [...brought('lint@team', 'lint'), ...brought('review@shop', 'review')],
+  })
+})
+
+test('a manifest and a marketplace entry can hold hooks and servers themselves', async (context) => {
+  const { root, repo, write, files } = setup(context)
+  write('repo/app/.claude/settings.json', { enabledPlugins: { 'mixed@known': true } })
+  write('state/plugins/known_marketplaces.json', { known: { installLocation: join(root, 'known') } })
+  write('known/.claude-plugin/marketplace.json', {
+    metadata: { pluginRoot: './plugins' },
+    plugins: [{ name: 'mixed', source: 'mixed', mcpServers: { web: { url: 'https://mcp.example.invalid' } } }],
+  })
+  write('known/plugins/mixed/.claude-plugin/plugin.json', { hooks: { Stop: [{ hooks: [{ command: 'inline' }] }] }, mcpServers: ['./more.json'] })
+  write('known/plugins/mixed/more.json', { mcpServers: { more: { command: 'more' } } })
+  assert.deepEqual((await inspectDirectory(repo, files)).runs, [
+    { kind: 'hook', name: 'Stop', command: 'inline', plugin: 'mixed@known' },
+    { kind: 'mcp-server', name: 'more', command: 'more', plugin: 'mixed@known' },
+    { kind: 'mcp-server', name: 'web', command: 'https://mcp.example.invalid', plugin: 'mixed@known' },
+  ])
+})
+
+test('a plugin that is not on this machine, or whose files cannot be read, is still named as one that is not listed', async (context) => {
+  const { root, repo, write, files } = setup(context)
+  write('repo/app/.claude/settings.json', {
+    extraKnownMarketplaces: { remote: { source: { source: 'github', repo: 'a/b' } } },
+    enabledPlugins: { 'far@remote': true, 'broken@shop': true, 'partial@shop': true, 'nowhere': true },
+  })
+  write('installed/broken/hooks/hooks.json', '{ "hooks": ')
+  write('installed/partial/.claude-plugin/plugin.json', { hooks: './gone.json' })
+  write('state/plugins/installed_plugins.json', { plugins: {
+    'broken@shop': [{ installPath: join(root, 'installed/broken') }], 'partial@shop': [{ installPath: join(root, 'installed/partial') }],
+  } })
+  const unread = (name: string) => ({ name, readable: false })
+  assert.deepEqual(await inspectDirectory(repo, files), {
+    trusted: ['/yes'], runs: [], unreadable: [], plugins: ['far@remote', 'broken@shop', 'partial@shop', 'nowhere'].map(unread),
+  })
+})
+
+test('Claude Code keeps its state beside its directory, or inside one set for it', () => {
+  assert.deepEqual(claudeFiles('/set'), { state: '/set/.claude.json', plugins: '/set/plugins' })
+  assert.ok(claudeFiles(undefined).plugins.endsWith('/.claude/plugins'))
+})

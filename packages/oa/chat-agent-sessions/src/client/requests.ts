@@ -1,0 +1,186 @@
+/** The agent's open requests on the approval card and the question panel DSH shows for its own. */
+import type { Context } from '@deepseek-ai/cordis'
+import type { ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
+import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
+import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
+import type { Answer, Detail, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { Translate } from './errors.ts'
+import type { PendingSink } from './source.ts'
+import { diffsOf } from './transcript/tool-call.ts'
+
+type PermissionRequest = Extract<Pending, { kind: 'permission' }>
+/** How the question panel says the user closed it without an answer. */
+const GIVEN_UP = 'ASK_CANCELLED'
+
+type QuestionBatch = Extract<Pending, { kind: 'question' }>
+
+/** Who asks, for a request that does not say everything itself. */
+export interface Asker {
+  /** Directory the conversation was started in. */
+  readonly directory: string
+  /** The agent's name in the interface. */
+  readonly agent: string
+}
+
+/** What the card shows of a request. */
+type Subject = Pick<ApprovalPresentationRequest, 'command' | 'location' | 'changes' | 'description'>
+
+/** Where a command runs, or that the agent may have left the directory the conversation started in. */
+function describeDirectory(
+  cwd: string | undefined, isUnknown: boolean, asker: Asker, translate: Translate,
+): Pick<ApprovalPresentationRequest, 'location' | 'description'> {
+  if (cwd !== undefined) return { location: { label: translate('permission.runsIn'), path: cwd } }
+  if (!isUnknown) return {}
+  return {
+    location: { label: translate('permission.startedIn'), path: asker.directory },
+    description: translate('permission.mayHaveMoved', { agent: asker.agent }),
+  }
+}
+
+/** What is looked for and everything the agent says of where. */
+function describeSearch({ query, path, glob, fileType }: Extract<Detail, { kind: 'search' }>, translate: Translate): Subject {
+  const limits = [
+    ...glob === undefined ? [] : [translate('permission.searchGlob', { glob })],
+    ...fileType === undefined ? [] : [translate('permission.searchType', { type: fileType })],
+  ]
+  return {
+    command: query, ...path === undefined ? {} : { location: { label: translate('permission.searchIn'), path } },
+    ...limits.length === 0 ? {} : { description: limits.join('\n') },
+  }
+}
+
+/** The files a request changes and how; one file is named on a line of its own, several above their changes. */
+function describeChanges(changes: readonly FileChange[], translate: Translate): Subject {
+  const nameOf = ({ path, movedTo }: FileChange) => movedTo === undefined ? path : `${path} → ${movedTo}`
+  const [only] = changes
+  if (changes.length === 1 && only !== undefined) {
+    const path = nameOf(only)
+    const diffs = diffsOf(only, path.split(/[/\\]/u).at(-1))
+    return { location: { label: translate('permission.file'), path }, ...diffs.length === 0 ? {} : { changes: diffs } }
+  }
+  const diffs = changes.flatMap(change => diffsOf(change, nameOf(change)))
+  const unshown = changes.filter(change => diffsOf(change).length === 0).map(nameOf)
+  return {
+    ...diffs.length === 0 ? {} : { changes: diffs }, ...unshown.length === 0 ? {} : { description: unshown.join('\n') },
+  }
+}
+
+/** What the card says a request is about: a command as a command, changes as changes, anything else in words. */
+function subjectOf(
+  { detail, directoryUnknown }: PermissionRequest, asker: Asker, translate: Translate,
+): Subject {
+  switch (detail.kind) {
+    case 'exec': return { command: detail.command, ...describeDirectory(detail.cwd, directoryUnknown === true, asker, translate) }
+    case 'read': return { description: detail.path }
+    case 'search': return describeSearch(detail, translate)
+    case 'fetch': return { description: detail.url }
+    case 'task': return { description: detail.description }
+    case 'files': return describeChanges(detail.changes, translate)
+    case 'plan': return { description: detail.markdown }
+    case 'call': return {
+      description: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, command: detail.input,
+    }
+    case 'other': return { description: detail.description }
+  }
+}
+
+function optionOf(request: PermissionRequest, kind: 'allow_once' | 'reject_once'): string {
+  const option = request.options.find(candidate => candidate.kind === kind)
+  if (option === undefined) throw /* plain-error: The protocol lists both kinds for every permission request. */ new Error(`The agent offers no ${kind} option`)
+  return option.optionId
+}
+
+/**
+ * Read the answers of the question panel, which names choices by their label.
+ * @param batch - the questions as the agent asked them.
+ * @param answers - what the user picked and wrote.
+ * @returns the answer in the agent's own ids.
+ */
+export function questionAnswerOf(batch: QuestionBatch, { answers }: QuestionAnswer): Answer {
+  return {
+    kind: 'question',
+    answers: answers.map(({ id, selected, custom }) => {
+      const choices = batch.questions.find(question => question.id === id)?.choices ?? []
+      return {
+        questionId: id, choiceIds: choices.filter(choice => selected.includes(choice.label)).map(choice => choice.id),
+        ...custom === undefined ? {} : { text: custom },
+      }
+    }),
+  }
+}
+
+function questionItem({ id, header, text, choices, multiple }: QuestionBatch['questions'][number]): AskUserQuestionItem {
+  return {
+    id, question: text, ...header === undefined ? {} : { header }, multiSelect: multiple,
+    options: choices.map(({ label, description }) => ({ label, ...description === '' ? {} : { description } })),
+  }
+}
+
+/** Shows and withdraws the open requests of followed conversations. */
+export class AgentRequests {
+  private readonly shown = new Map<SessionId, Map<RequestId, AbortController>>()
+
+  /**
+   * @param ctx - scope with the directory's Remote namespaces mounted.
+   * @param translate - copy of this package.
+   * @param askerOf - who runs a Session.
+   */
+  constructor(
+    private readonly ctx: Context, private readonly translate: Translate, private readonly askerOf: (session: SessionId) => Asker,
+  ) {}
+
+  /** Take in the requests a conversation has open now; one that is gone was answered elsewhere or ended with its turn. */
+  readonly update: PendingSink = (session, ref, requests) => {
+    const current = this.shown.get(session) ?? new Map<RequestId, AbortController>()
+    const open = new Set(requests.map(request => request.requestId))
+    for (const [id, card] of current) {
+      if (open.has(id)) continue
+      current.delete(id)
+      card.abort()
+    }
+    for (const request of requests) {
+      if (current.has(request.requestId)) continue
+      const card = new AbortController()
+      current.set(request.requestId, card)
+      this.present(session, ref, request, card.signal).catch((error: unknown) => {
+        if (card.signal.aborted) return
+        // The agent still waits; the next frame of the conversation shows the request again.
+        current.delete(request.requestId)
+        console.error('[agent-sessions] a request could not be answered', error)
+      })
+    }
+    if (current.size === 0) this.shown.delete(session)
+    else this.shown.set(session, current)
+  }
+
+  private async present(session: SessionId, ref: SessionRef, request: Pending, signal: AbortSignal): Promise<void> {
+    const answer = await this.ask(session, request, signal)
+    const result = await this.ctx.remote.oaConversation.respond(ref, request.requestId, answer)
+    if (!result.ok) throw result.error
+  }
+
+  private async ask(session: SessionId, request: Pending, signal: AbortSignal): Promise<Answer> {
+    switch (request.kind) {
+      case 'permission': {
+        const { description, ...subject } = subjectOf(request, this.askerOf(session), this.translate)
+        const explained = [request.unclear, description].filter(line => line !== undefined).join('\n')
+        const decision = await this.ctx.approvalRequests.ask(session, {
+          toolName: request.detail.kind, reason: this.translate(`permission.${request.detail.kind}`), signal, ...subject,
+          ...explained === '' ? {} : { description: explained }, ...request.unclear === undefined ? {} : { rejectOnly: true },
+        })
+        return { kind: 'permission', optionId: optionOf(request, decision === 'allowed-once' ? 'allow_once' : 'reject_once') }
+      }
+      case 'question':
+        try {
+          return questionAnswerOf(request, await this.ctx.questionRequests.ask(session, {
+            questions: request.questions.map(questionItem), signal,
+          }))
+        } catch (error) {
+          if (error instanceof Error && 'code' in error && error.code === GIVEN_UP) return { kind: 'dismiss' }
+          throw error
+        }
+    }
+  }
+}

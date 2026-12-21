@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@openatelier/chat-agent-sessions/client/service'
 import { createComposerRegistry } from '@openatelier/chat-composer-model'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
@@ -14,7 +15,7 @@ const COMPOSER_VIEW_PRIORITY = -1
 
 /** Services used by the embedded DSH renderer. */
 export const inject = [
-  'locale', 'permissionOptions', 'chatComponent', 'canvas',
+  'agentSessions', 'locale', 'permissionOptions', 'chatComponent', 'canvas',
   'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
   'uiSession', 'uiSession.sessionStatus', 'remote', 'remote.models', 'remote.permissionPresets',
 ]

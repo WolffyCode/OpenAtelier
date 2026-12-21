@@ -1,14 +1,5 @@
-/** Configured CLI roster and resolution of provider-qualified selections. */
-import type { AgentEntry, Choice, Chosen, ComposerConfig, Item, ModelChoice, SupplierEntry } from './types.ts'
-
-/** Built-in deployment configuration. Alternate deployments supply the complete list. */
-export const DEFAULT_COMPOSER_CONFIG: ComposerConfig = {
-  clis: [
-    { id: 'builtin:deepseek', label: 'DeepSeek', icon: 'bot', enabled: true, order: 0, backend: { kind: 'dsh' } },
-    { id: 'claude-code', label: 'Claude', icon: 'claude', enabled: true, order: 1, backend: { kind: 'paseo', type: 'claude' } },
-    { id: 'codex', label: 'Codex', icon: 'codex', enabled: true, order: 2, backend: { kind: 'paseo', type: 'codex' } },
-  ],
-}
+/** CLI roster and resolution of provider-qualified selections. */
+import type { AgentEntry, Choice, Chosen, Item, ModelChoice, SupplierEntry } from './types.ts'
 
 /** A resolved runtime with the implicit official provider expanded. */
 export type Cli = AgentEntry & { readonly suppliers: readonly SupplierEntry[] }

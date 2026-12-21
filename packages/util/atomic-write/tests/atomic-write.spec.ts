@@ -357,6 +357,29 @@ describe('withFileLock', () => {
     expect(await readFile(`${target}.lock`, 'utf8')).toBe(held)
   })
 
+  // Windows states no start, so there the PID alone decides, as without the option.
+  it.skipIf(process.platform === 'win32')('records when a lasting holder started, and takes over once that PID belongs to another process', async () => {
+    const dir = await scratch()
+    const target = join(dir, 'document')
+    const lock = `${target}.lock`
+    let release = (): void => {}
+    const holder = withFileLock(target, () => new Promise<void>((resolve) => { release = resolve }), { recordsStart: true })
+    await waitForLock(lock)
+    const own = await readFile(lock, 'utf8')
+    expect(own).toMatch(new RegExp(`^${process.pid}\\n.+\\n$`))
+    await expect(withFileLock(target, async () => {}, { waitMs: 50 })).rejects.toThrow(/timed out waiting for the writer lock/)
+    release()
+    await holder
+    // The parent and this process are alive, but neither started when the record says its holder did.
+    for (const pid of [process.ppid, process.pid]) {
+      await writeFile(lock, `${pid}\nThu Jan  1 00:00:00 1970\n`)
+      expect(await withFileLock(target, async () => readFile(lock, 'utf8'))).toBe(record(process.pid))
+    }
+    // The start alone belongs to nobody: a live PID with its own start still holds the lock.
+    await writeFile(lock, own)
+    await expect(withFileLock(target, async () => {}, { waitMs: 50 })).rejects.toThrow(/timed out waiting for the writer lock/)
+  })
+
   it('waits for a holder whose process exists under another user', async () => {
     const dir = await scratch()
     const target = join(dir, 'document')

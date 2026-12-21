@@ -6,6 +6,8 @@ import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
+import type {} from '@openatelier/chat-agent-sessions/client/service'
+import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/canvas/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
@@ -19,6 +21,20 @@ function interaction(kind?: string): Pick<Status, 'pending'> {
   return {}
 }
 
+/** What the tree may do with a Session of a directory agent: what the agent offers for it now. */
+function agentCapabilities({ actions, archived }: SessionEntry): Capability[] {
+  const can: Capability[] = ['open', 'reveal']
+  if (actions.includes('rename')) can.push('rename')
+  if (actions.includes('cancel')) can.push('stop')
+  if (!archived && actions.includes('archive')) can.push('archive')
+  if (archived && actions.includes('unarchive')) can.push('restore')
+  return can
+}
+
+function cliOf(agent: AgentEntry | undefined): Pick<TreeSession, 'cli'> {
+  return agent === undefined ? {} : { cli: { id: agent.icon ?? agent.id, name: agent.label } }
+}
+
 type Permission = ReturnType<Context['remoteAccess']['source']>
 
 function project(ctx: Context, allows: (source: Permission) => boolean): Catalog {
@@ -28,8 +44,13 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const detached = new Map(workspaces.detached?.map(record => [record.sessionId, record]))
   const archived = new Set(workspaces.archivedSessionIds)
   const membership = new Map<Id, ProjectId>()
+  const projectAt = new Map<string, ProjectId>()
+  const agentSessions = ctx.agentSessions.sessions.getSnapshot()
+  const agents = ctx.agentSessions.agents.getSnapshot()
+  const embeddedAgent = agents.find(agent => agent.embedded === true)
   const projects = workspaces.items.map((workspace) => {
     const id = brandString<ProjectId>(workspace.workspaceId)
+    projectAt.set(workspace.path, id)
     for (const member of workspace.sessionIds) membership.set(toOaSessionId(member), id)
     const can: Capability[] = ['new', 'reveal']
     const allowed = (action: string) => allows(ctx.remoteAccess.source('workspace', workspace.workspaceId, action))
@@ -79,6 +100,19 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
       if (child.mode === 'external' || detached.has(child.id)) continue
       edges.push({ role: 'agent', parent: id, child: toOaSessionId(child.id), order: child.createdAt })
     }
+    const agentSession = agentSessions.get(summary.id)
+    if (agentSession !== undefined) {
+      const { cwd, archived: isArchived } = agentSession
+      sessions.push({
+        id, kind: 'ordinary', title: summary.title?.trim() || null, project: projectAt.get(cwd) ?? null,
+        archived: isArchived, cwd,
+        can: agentCapabilities(agentSession), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
+        status: {
+          running: flags?.running ?? summary.running, unread: false, failed: false, ...interaction(flags?.pendingInteraction?.kind),
+        },
+      })
+      continue
+    }
     const title = summary.origin === 'subagent' ? summary.displayTitle : summary.title
     const allowed = (action: string) => allows(ctx.remoteAccess.source('session', summary.id, action))
     const can: Capability[] = ['open']
@@ -101,7 +135,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
       ...(release ? { detached: { parent: toOaSessionId(release.parentId), at: release.detachedAt } } : {}),
       ...(archivedAt === undefined ? {} : { archivedAt }),
       ...(summary.createdAt === undefined ? {} : { createdAt: summary.createdAt }),
-      cli: { id: 'deepseek', name: 'DeepSeek' },
+      ...cliOf(embeddedAgent),
       status: {
         running: flags?.running ?? summary.running, unread: flags?.completionUnread ?? false,
         failed: flags?.completionFailed ?? false, ...interaction(flags?.pendingInteraction?.kind),
@@ -175,7 +209,7 @@ export function catalogSource(ctx: Context): Source<Catalog> {
   const sources = [
     ctx.sessions.list, ctx.workspaces.list, ctx.uiSession.sessionStatus, ctx.uiSession.sessionStatus.readingReady,
     ctx.canvas.components,
-    ctx.canvas.focused, ctx.hostStatus.local.status,
+    ctx.canvas.focused, ctx.hostStatus.local.status, ctx.agentSessions.sessions, ctx.agentSessions.agents,
   ]
   let stops: (() => void)[] = []
   return {

@@ -1,0 +1,55 @@
+/**
+ * Smoke the 0311 Host plugins inside a packaged desktop runtime. Packaging runs it (apps/desktop/scripts/smoke-daemon.ts)
+ * with the application's own executable, from an empty working directory, without NODE_PATH: every module comes from the
+ * runtime, and the private daemon starts through the runtime plugin's own entry, connects and stops.
+ * Usage: ELECTRON_RUN_AS_NODE=1 <application executable> smoke-paseo-runtime.mjs <application>/Contents/Resources/app.asar/dsh
+ */
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const hostPlugins = ['agent-directory', 'agent-directory-builtin', 'agent-directory-paseo', 'agent-claude', 'paseo-runtime']
+const shipped = [...hostPlugins, 'agent-contracts', 'identity'].map(name => '@openatelier/' + name)
+const startMs = 90_000
+const stopMs = 30_000
+
+const [deployment] = process.argv.slice(2)
+if (!deployment) throw new Error('Usage: node smoke-paseo-runtime.mjs <directory holding node_modules>')
+const deploymentRoot = realpathSync(deployment)
+const modules = join(deploymentRoot, 'node_modules')
+assert.equal(process.env.NODE_PATH, undefined, 'NODE_PATH must be unset')
+assert.equal(existsSync(join(process.cwd(), 'node_modules')), false, 'the working directory must not hold node_modules')
+
+const versionOf = name => JSON.parse(readFileSync(join(modules, name, 'package.json'), 'utf8')).version
+const versions = Object.fromEntries([...shipped, '@getpaseo/server', '@getpaseo/client'].map(name => [name, versionOf(name)]))
+assert.equal(existsSync(join(modules, '@getpaseo', 'server', 'dist', 'server', 'builtin-plugins')), false, 'bundled plugins shipped')
+
+// The OpenAtelier deployment patch must insert every Host plugin.
+const patch = readFileSync(join(modules, '@deepseek-ai', 'dsh-desktop-host', 'openatelier.patch.yml'), 'utf8')
+for (const name of hostPlugins) assert.ok(patch.includes(`name: '@openatelier/${name}'`), name + ' is not enabled')
+
+// Files the runtime starts by path, which no import would miss.
+for (const file of ['plugin', 'scripts/stop-later.mjs']) assert.ok(existsSync(join(modules, '@openatelier', 'paseo-runtime', file)), file + ' did not ship')
+
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-smoke-')))
+writeFileSync(join(root, 'oa-root.json'), JSON.stringify({ formatVersion: 1, channel: 'alpha' }), { mode: 0o600 })
+const { apply } = await import(pathToFileURL(join(modules, '@openatelier', 'paseo-runtime', 'lib', 'index.js')).href)
+let runtime
+const disposers = []
+await apply({
+  oaHostSource: { local: () => ({ id: 'packaged-smoke', name: 'smoke', isLocal: true, online: true }) },
+  workspaceRegistry: { activities: { register: () => () => {} } },
+  provide: (_name, service) => { runtime = service },
+  effect: (register) => { disposers.push(register()) },
+}, { root, channel: 'alpha', deploymentRoot, providers: { claude: {} }, timeoutMs: startMs })
+assert.ok(runtime, 'the runtime plugin provided no service')
+const lease = await runtime.acquire(AbortSignal.timeout(startMs))
+const generation = lease.generation
+assert.equal(lease.lost.aborted, false)
+lease.release()
+const stopped = await runtime.stop('quit', performance.now() + stopMs, AbortSignal.timeout(stopMs))
+assert.deepEqual(stopped, { kind: 'stopped' })
+for (const dispose of disposers) await dispose()
+console.log(JSON.stringify({ versions, generation, stopped, root }))

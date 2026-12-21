@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "entorno de ejecución de Paseo",
+    "description": "Inicia, conecta y detiene el servicio de Paseo en segundo plano propio de OpenAtelier."
+  }
+}

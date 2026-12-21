@@ -427,8 +427,9 @@
      takeover never grows the footer past the card it replaces. Declared on
      the seat because it is the chain's only shared ancestor — fallback and
      elected overlay are siblings — and custom properties inherit down to
-     whichever entry is mounted. */
-  --dsh-composer-text-max-height: 336px;
+     whichever entry is mounted. A host whose conversation can be shorter than
+     that publishes the room it has. */
+  --dsh-composer-text-max-height: min(336px, var(--dsh-composer-text-room, 336px));
   /* Nothing in the composer reads the scrollport's published heights or the
      end inset, so the seat stops their inheritance here: a seat that grows or
      shrinks restyles the floating chrome that measures itself against it, and

@@ -1,0 +1,65 @@
+---
+description: "用每个 OpenAtelier 对话都用的界面显示 agent 目录里的对话。"
+kind: "package-reference"
+---
+
+# @openatelier/chat-agent-sessions
+
+[English](README.md) | 中文
+
+## 概述
+
+这个私有浏览器插件用 DSH 对话的界面显示目录里每个 agent 的对话。公共 agent 协议和 DSH 之间的翻译只在这个包里，而且不依赖对话属于哪个 agent。
+
+## 目录
+
+- [使用本包](#use-this-package)
+- [理解实现](#understand-the-implementation)
+- [模型体验](#model-experience)
+- [已知限制与后续工作](#known-limitations-and-deferred-work)
+- [开发备注](#dev-note)
+
+<a id="use-this-package"></a>
+## 使用本包
+
+注入 `agentSessions`，类型从 `./client/service` 引。`agents` 列出 Host 提供的 agent，`sessions` 是目录对每个会话的描述，`choices` 是每个空白对话选中的 agent。`choose(draft, choice)` 选定由谁来开始空白对话，发出第一条消息时才建会话。管页签的界面用 `showStarted` 登记，让页签改为显示这个会话。`setArchived` 归档或恢复会话，`refresh` 重新查找 agent。
+
+目录条目标了 `embedded` 的 agent 自带对话，它的会话留给 DSH。
+
+<a id="understand-the-implementation"></a>
+## 理解实现
+
+`AgentSessions`（`source.ts`）登记到 `ctx.sessionSources`：把目录里的会话列进 `ctx.sessions`，并回答关于它们的调用。它还按目录报的动作告诉 `ctx.remoteAccess` 每个会话接受哪些端点，其余功能的按钮界面就不画。`AgentDrafts`（`directory/drafts.ts`）通过 `ctx.conversation.senders` 接管空白对话输入框的发送。`AgentRequests`（`requests.ts`）用 DSH 自己的批准卡和提问面板显示请求，改文件的批准会带上要改的内容。
+
+`AgentDeliveries`（`directory/deliveries.ts`）保留每条消息，直到确定它的结果，刷新页面也不丢。结果不明的消息会挡住同一会话后面的所有消息，所以发送返回时、索引列出它时、打开对话时都会去查。到了的从输入框里清掉；没到的放回输入框，用户正在写别的内容时就在输入框上方等着（`delivery/`）。谁也说不清时，用户可以用第一次的编号再发一次，目录不会送两遍。
+
+用户还没同意目录自带的东西自动运行时，agent 目录会拒绝在那里开始。这时 `askTrust`（`directory/trust.ts`）在草稿的输入框位置询问，列出 hooks、MCP 服务和读不出来的设置文件，用户信任后用同一个创建请求再试一次。
+
+`RowTranscript`（`transcript/transcript.ts`）把行读成 DSH 会话事件。DSH 只往日志后面追加，而一行可以原地变化，所以后续事件说不清的变化会重开窗口，编号接着被替换的窗口往下排。有内容的窗口从很大的编号开始，给之后加载的更早轮次留出位置。
+
+工具的返回按对应 DSH 视图要的形式给：命令带退出码，文件带 agent 给的行号，网页搜索带找到的页面。开头被截掉的输出会说明，被拒绝和被停止分开说。不经过模型就有回答的命令按 DSH 自己的命令来讲，agent 在回复之外的提示用本包的一种行（`notice/`）。
+
+失败用用户看得懂的话说（`errors.ts`），Host 自己的消息只进日志。文案有界面的八种语言。
+
+<a id="model-experience"></a>
+## 模型体验
+
+无。本包把用户输入原样交给 agent 目录，再画出返回的内容。
+
+#### KV Cache 影响
+
+提示词和缓存键保持不变。
+
+<a id="known-limitations-and-deferred-work"></a>
+## 已知限制与后续工作
+
+- 以 `/` 开头的一行照原样发给 agent，没有可选的命令清单。
+- 消息只能带文字，附件会被拒绝。
+- 一轮还在跑时发的消息要等 agent 收下，排队的消息不列出来。
+- 对话开始后不能再换模型、模式和强度。
+- 压缩还不画。
+
+<a id="dev-note"></a>
+### 开发备注
+
+整窗用例通过真实目录跑一个按脚本应答的 agent（`tests/support/scripted-agent.mjs`）。

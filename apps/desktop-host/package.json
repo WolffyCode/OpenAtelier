@@ -19,7 +19,13 @@
     "openatelier.patch.yml"
   ],
   "dependencies": {
+    "@openatelier/agent-contracts": "workspace:*",
+    "@openatelier/agent-claude": "workspace:*",
+    "@openatelier/agent-directory": "workspace:*",
+    "@openatelier/agent-directory-builtin": "workspace:*",
+    "@openatelier/agent-directory-paseo": "workspace:*",
     "@openatelier/canvas": "workspace:*",
+    "@openatelier/chat-agent-sessions": "workspace:*",
     "@openatelier/chat-content-embedded": "workspace:*",
     "@openatelier/component-browser": "workspace:*",
     "@openatelier/component-chat": "workspace:*",
@@ -29,7 +35,9 @@
     "@openatelier/component-terminal": "workspace:*",
     "@openatelier/dsh-open-bridge": "workspace:*",
     "@openatelier/hosts": "workspace:*",
+    "@openatelier/identity": "workspace:*",
     "@openatelier/notices": "workspace:*",
+    "@openatelier/paseo-runtime": "workspace:*",
     "@openatelier/settings": "workspace:*",
     "@openatelier/search": "workspace:*",
     "@openatelier/shell": "workspace:*",

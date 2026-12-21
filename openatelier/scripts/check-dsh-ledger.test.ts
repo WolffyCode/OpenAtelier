@@ -1,7 +1,7 @@
 /** Exercise the ledger using isolated Git objects and a temporary index. */
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
@@ -12,7 +12,7 @@ test('checks both cumulative changes and transient commits after the snapshot me
   const env = { ...process.env, GIT_ALTERNATE_OBJECT_DIRECTORIES: resolve(git('rev-parse', '--git-common-dir'), 'objects'),
     GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'test@example.org', GIT_COMMITTER_NAME: 'Fixture', GIT_COMMITTER_EMAIL: 'test@example.org' }
   const run = (...args: string[]) => execFileSync('git', args, { cwd: folder, env, encoding: 'utf8' }).trim()
-  const verify = () => execFileSync(process.execPath, [resolve('openatelier/scripts/check-dsh-ledger.ts')], { cwd: folder, env, stdio: 'pipe' })
+  const verify = (...flags: string[]) => execFileSync(process.execPath, [resolve('openatelier/scripts/check-dsh-ledger.ts'), ...flags], { cwd: folder, env, stdio: 'pipe' })
   const put = (name: string, value: string) => {
     const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], { cwd: folder, env, input: value, encoding: 'utf8' }).trim()
     run('update-index', '--add', '--cacheinfo', `100644,${blob},${name}`)
@@ -33,7 +33,7 @@ test('checks both cumulative changes and transient commits after the snapshot me
   run('read-tree', start)
   put(ledger, header)
   commit('chore: ledger')
-  assert.throws(verify, /Upstream CI/)
+  assert.throws(() => verify(), /Upstream CI/)
   for (const path of run('ls-files', '.github', '.gitlab-ci.yml').split('\n')) run('update-index', '--force-remove', path)
   let text = header + '## 删除\n| 0307-C1 | `.github/` | CI |\n| 0307-C1 | `.gitlab-ci.yml` | CI |\n'
   put(ledger, text)
@@ -57,8 +57,8 @@ test('checks both cumulative changes and transient commits after the snapshot me
   assert.equal(kept(), passed)
   put('packages/client/unlisted.ts', 'export {}')
   commit('feat: an upstream edit without its row')
-  assert.throws(verify, /expected dsh: for/u)
-  assert.throws(verify, /expected dsh: for/u)
+  assert.throws(() => verify(), /expected dsh: for/u)
+  assert.throws(() => verify(), /expected dsh: for/u)
   assert.equal(kept(), passed)
   run('update-ref', 'HEAD', good)
   run('update-index', '--force-remove', 'packages/client/unlisted.ts')
@@ -67,7 +67,7 @@ test('checks both cumulative changes and transient commits after the snapshot me
   put(ledger, text + lockRow)
   commit('feat: identity again 0307-P1')
   const lockLine = String((text + lockRow).split('\n').length - 1)
-  assert.throws(verify, new RegExp(`Duplicate ledger row at line ${lockLine} \\(first at line ${String(Number(lockLine) - 1)}\\)`, 'u'))
+  assert.throws(() => verify(), new RegExp(`Duplicate ledger row at line ${lockLine} \\(first at line ${String(Number(lockLine) - 1)}\\)`, 'u'))
   run('update-ref', 'HEAD', good)
   put(ledger, text)
   const source = 'packages/client/ui-layout/src/client/theme-presenter.ts'
@@ -93,7 +93,7 @@ test('checks both cumulative changes and transient commits after the snapshot me
   commit('feat: temporary')
   run('update-index', '--force-remove', 'unexpected.ts')
   commit('feat: undo')
-  assert.throws(verify, /expected dsh:/)
+  assert.throws(() => verify(), /expected dsh:/)
   run('update-ref', 'HEAD', good)
   const license = run('show', 'HEAD:LICENSE')
   run('update-index', '--force-remove', 'LICENSE')
@@ -101,7 +101,7 @@ test('checks both cumulative changes and transient commits after the snapshot me
   text += '## 删除\n| 0307-R1 | `LICENSE` | moved |\n'
   put(ledger, text)
   commit('dsh: rename 0307-R1')
-  assert.throws(verify, /missing ledger change for COPYING/)
+  assert.throws(() => verify(), /missing ledger change for COPYING/)
   run('update-ref', 'HEAD', good)
   text += '## 定制\n| 0307-R1 | `COPYING` | moved |\n'
   put(ledger, text)
@@ -115,12 +115,12 @@ test('checks both cumulative changes and transient commits after the snapshot me
   put(ledger, text)
   put('.github/workflows/new.yml', 'name: upstream')
   commit('dsh: 合并 DeepSeek Harness upstream', incoming)
-  assert.throws(verify, /Upstream CI/)
+  assert.throws(() => verify(), /Upstream CI/)
   run('update-ref', 'HEAD', renamed)
   run('update-index', '--force-remove', '.github/workflows/new.yml')
   put(ledger, text.slice(0, text.indexOf('## 定制')))
   commit('dsh: 合并 DeepSeek Harness upstream', incoming)
-  assert.throws(verify, /Unlisted A COPYING/)
+  assert.throws(() => verify(), /Unlisted A COPYING/)
   run('update-ref', 'HEAD', renamed)
   put(ledger, text)
   const merged = commit('dsh: 合并 DeepSeek Harness upstream', incoming)
@@ -146,8 +146,45 @@ test('checks both cumulative changes and transient commits after the snapshot me
   verify()
   const upstreamFile = 'packages/client/ui-layout/README.md'
   mergeWith(side, { [upstreamFile]: 'slipped in by the merge' })
-  assert.throws(verify, /merge resolution without ledger change for packages\/client\/ui-layout\/README\.md/)
+  assert.throws(() => verify(), /merge resolution without ledger change for packages\/client\/ui-layout\/README\.md/)
   const sideWithUpstream = branch(side, 'feat: side touches upstream', { [upstreamFile]: 'unrecorded' })
   mergeWith(sideWithUpstream, { [upstreamFile]: 'unrecorded' })
-  assert.throws(verify, /expected dsh: for packages\/client\/ui-layout\/README\.md/)
+  assert.throws(() => verify(), /expected dsh: for packages\/client\/ui-layout\/README\.md/)
+  // A merge not committed yet is checked the same way from the index.
+  const pendingMerge = (incomingSide: string) => {
+    run('update-ref', 'HEAD', main)
+    run('read-tree', main)
+    put('packages/oa/identity/side.ts', 'side')
+    writeFileSync(join(folder, '.git/MERGE_HEAD'), incomingSide + '\n')
+  }
+  pendingMerge(side)
+  verify('--cached')
+  put(upstreamFile, 'slipped in by the merge')
+  assert.throws(() => verify('--cached'), /merge resolution without ledger change for packages\/client\/ui-layout\/README\.md/)
+  pendingMerge(sideWithUpstream)
+  assert.throws(() => verify('--cached'), /expected dsh: for packages\/client\/ui-layout\/README\.md/)
+  rmSync(join(folder, '.git/MERGE_HEAD'))
+  // Two OpenAtelier lines keep the newer upstream, whichever side integrated it.
+  const mergeLines = (first: string, second: string, tree: string) => {
+    run('update-ref', 'HEAD', first)
+    run('read-tree', tree)
+    return commit('feat: merge the other line', second)
+  }
+  mergeLines(merged, side, side)
+  verify()
+  mergeLines(renamed, side, side)
+  verify()
+  // Lines that integrated upstreams of different histories cannot be reconciled by a merge.
+  run('read-tree', base)
+  const otherUpstream = run('commit-tree', run('write-tree'), '-p', base, '-m', 'another upstream')
+  run('update-ref', 'HEAD', renamed)
+  run('read-tree', renamed)
+  put(ledger, text.replace(incoming, otherUpstream))
+  const diverged = commit('dsh: 合并 DeepSeek Harness another upstream', otherUpstream)
+  verify()
+  mergeLines(merged, diverged, merged)
+  assert.throws(() => verify(), /Diverged upstream/)
+  // Anything else merged in still has to be an upstream merge.
+  mergeLines(merged, incoming, merged)
+  assert.throws(() => verify(), /Unexpected merge/)
 })

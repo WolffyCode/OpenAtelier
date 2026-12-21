@@ -1,5 +1,5 @@
 ---
-description: "Identifier types of the OpenAtelier agent protocol."
+description: "OpenAtelier agent protocol types."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This private package holds the identifier types of the OpenAtelier agent protocol. It has types only, so Host and browser programs both import it. The `./ids` entry defines `OaSessionId`.
+Agent catalog, Session index, conversation and provider types.
 
 ## Table of Contents
 
@@ -21,11 +21,21 @@ This private package holds the identifier types of the OpenAtelier agent protoco
 
 ## Use this package
 
-Import `OaSessionId` from `@openatelier/agent-contracts/ids` with `import type`. Other packages reference it and never define their own copy. A DSH `SessionId` and an `OaSessionId` carry different brands, so assigning one to the other fails to compile. Code that crosses between them calls the conversion functions of the package that owns the crossing.
+Import the three services from `@openatelier/agent-contracts/public` with `import type`. The browser addresses Sessions by Host and OpenAtelier id. Host plugins use `@openatelier/agent-contracts/host` for provider registration and native references. Agent plugins, MCP servers and shared instructions are declared in `@openatelier/agent-contracts/extensions`. Import `OaSessionId` from `@openatelier/agent-contracts/ids`. Its brand differs from the DSH Session id.
 
 ## Understand the implementation
 
-`OaSessionId` is a branded string from `@deepseek-ai/dsh-brand`. The package compiles as one project with no DOM types and no browser package references. The package root re-exports the same type because every workspace package has an entry module; consumers import `./ids`.
+The public entry projects selected ACP fields. Where ACP v1 has no shape for something, such as queued messages, a repeated model request or directory trust, the type says that it is OpenAtelier's own.
+
+An interface decides what to show from three things only: `capabilities` on an agent, `actions` on a Session, and the lists and options an agent reports. It never tests an agent's id. A provider reports a capability only when the method behind it works.
+
+`SessionState` holds what is true of a Session now, beside its rows. A `state` frame replaces the fields it carries. A row is final once `SessionState.turn` names another turn or none.
+
+A permission request always carries what is known about the call. `unclear` says what is missing, and then only refusals are offered. `directoryUnknown` says that nobody knows where a command will run, which the user may accept. The Host entry re-exports activity types from the workspace service.
+
+A conversation error item carries `turn-failed` when the model or provider ends a turn with an error. An individual operation reports its own failure code.
+
+Providers that apply model or permission choices after creation implement the optional Host method `AgentProvider.configure`. The directory persists the actual binding first. Each attempt reads current choices, applies only missing changes and returns the confirmed Session. A failed attempt leaves the operation bound for another attempt with the same id. Providers that create with all choices in one call omit the method.
 
 ## Model Experience
 
@@ -37,8 +47,8 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- Only `./ids` exists. Protocol message types arrive in later entries of this package.
+- HostId and HostEntry are local declarations until the hosts package supplies both types.
 
 ### Dev Note
 
-The package has no runtime code, so it is not a dependency of the desktop Host and is not packed.
+Review the public declaration snapshot whenever a service or the ACP baseline changes.

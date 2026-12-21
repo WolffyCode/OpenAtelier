@@ -743,14 +743,23 @@ export function isPermissive(license: string): boolean {
 }
 
 /**
+ * Whether the project may ship one runtime package under its declared license: a permissive license, the owner's
+ * identity-scoped authorization, or the LibreOffice Kit packages at MPL-2.0.
+ * @param name - exact npm package identity.
+ * @param license - the SPDX expression from the package manifest.
+ * @returns true when this policy accepts the package.
+ */
+export function isAcceptedRuntimeLicense(name: string, license: string): boolean {
+  return isPermissive(license) || isOwnerAuthorizedRuntime(name) || (LIBREOFFICE_PACKAGES.has(name) && license === 'MPL-2.0')
+}
+
+/**
  * Reject unapproved non-permissive licenses on installed or browser-bundled code.
  * @param dependencies - Disclosed runtime package identities and declared licenses.
  * @throws When a runtime package has no permissive license or exact owner authorization.
  */
 export function assertRuntimeLicenses(dependencies: readonly { name: string; license: string }[]): void {
-  const rejected = dependencies.filter(dep => !isPermissive(dep.license)
-    && !isOwnerAuthorizedRuntime(dep.name)
-    && !(LIBREOFFICE_PACKAGES.has(dep.name) && dep.license === 'MPL-2.0'))
+  const rejected = dependencies.filter(dep => !isAcceptedRuntimeLicense(dep.name, dep.license))
   if (rejected.length > 0) {
     throw new Error(`gen-third-party-notices: runtime ${rejected.map(dep => `${dep.name} (${dep.license})`).join(', ')} is not a permissive license; review the distribution terms and record the decision before regenerating.`)
   }
