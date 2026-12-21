@@ -42,8 +42,8 @@ export const MENU_POINT = { x: 350, y: 200 }
 export const SECOND_CARD_POINT = { x: 1100, y: 300 }
 /** Where the Host files the canvas's documents under a home. */
 const CANVAS_DOCUMENTS = 'openatelier_canvas'
-/** What a tab's record says once its page finished loading. */
-const NAVIGATION_KNOWN = 'known'
+/** What a tab's record says of its navigation once no request is waiting: the page arrived, or it moved on unreadable. */
+const NAVIGATION_AT_REST = ['known', 'unknown']
 /** Where a drag with ⇧⌘ starts and how far it goes at most: the canvas follows the pointer. */
 const PAN_FROM = { x: 1500, y: 900 }
 const PAN_STEP = 1200
@@ -476,13 +476,15 @@ function storedNavigationOf(home: string, tabId: string): string | undefined {
 }
 
 /**
- * Wait until the Host's own record of a tab says its page finished loading. The canvas writes a tab's state there in
- * its own time, so a suite that stops the Host reads it first.
+ * Wait until the Host's own record of a tab has no request waiting: the page arrived, or it moved on to an address the
+ * carrier cannot read. The canvas writes a tab's state there in its own time, so a suite that stops the Host reads it
+ * first, or the application would reopen from an older record.
  * @param home - the sandbox home the Host keeps its records in.
  * @param tabId - the tab.
  */
-export async function hostRecordSaysLoaded(home: string, tabId: string): Promise<void> {
-  await expect.poll(() => storedNavigationOf(home, tabId)).toBe(NAVIGATION_KNOWN)
+export async function hostRecordIsAtRest(home: string, tabId: string): Promise<void> {
+  const isAtRest = (): boolean => NAVIGATION_AT_REST.includes(storedNavigationOf(home, tabId) ?? '')
+  await expect.poll(isAtRest).toBe(true)
 }
 
 /** The ids of the tabs on the canvas shown, as the canvas's own probe lists them. */

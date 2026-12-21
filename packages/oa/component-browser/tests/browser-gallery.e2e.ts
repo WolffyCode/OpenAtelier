@@ -7,8 +7,9 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import {
-  CHINESE, addressBar, bodySays, browserBody, dragEdge, newBlankCard, openAnotherCanvasWindow, openBrowserCanvas,
-  pickBrowser, showsAddress, showsHeading, showsPage, startTestSite, tool, toolWorks, typeAddress,
+  CHINESE, addressBar, bodySays, browserBody, dragEdge, hostRecordIsAtRest, newBlankCard, openAnotherCanvasWindow,
+  openBrowserCanvas, pickBrowser, showsAddress, showsHeading, showsPage, startTestSite, tabsOnCanvas, tool, toolWorks,
+  typeAddress,
 } from './support/browser-window.ts'
 
 const OUTPUT = process.env.OA_BROWSER_SHOTS?.trim()
@@ -90,6 +91,10 @@ it('walks the scenes of a browser tab in a Chinese window', async () => {
   await shoot('6-页面内跳转后地址读不到')
 
   // 7. Reopened: the last address is offered, and nothing is loaded.
+  // What the application reopens from is the Host's record: wait until what the page came to is written there.
+  const [tabId] = await tabsOnCanvas(page)
+  if (tabId === undefined) throw new Error('the canvas lists no tab')
+  await hostRecordIsAtRest(first.home, tabId)
   await first.restart()
   await page.reload()
   await card.locator(browserBody).waitFor()

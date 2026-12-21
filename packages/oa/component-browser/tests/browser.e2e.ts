@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EN, ENGLISH, SECOND_CARD_POINT, type BrowserProbe, type CommandAnswer, type OpenAnswer, type OpenedTab, type TabSnapshot,
   addressBar, bodySays, browserBody, browserCard, browserProbe, closeTab, dragEdge, gridTile, hasAttribute,
-  hasKeyboardFocus, headSays, hostRecordSaysLoaded, newBlankCard, pageFrame, pageOf, openBrowserCanvas, panCanvas,
+  hasKeyboardFocus, headSays, hostRecordIsAtRest, newBlankCard, pageFrame, pageOf, openBrowserCanvas, panCanvas,
   pickBrowser, showsAddress, showsHeading, showsPage, tabsOnCanvas,
   startTestSite, tabIds, tool, toolWorks, typeAddress,
 } from './support/browser-window.ts'
@@ -366,7 +366,7 @@ describe('a browser tab on the canvas', () => {
     // What the application reopens from is the Host's record: wait until the page's arrival is written there.
     const [tabId] = await tabsOnCanvas(window.page)
     if (tabId === undefined) throw new Error('the canvas lists no tab')
-    await hostRecordSaysLoaded(window.home, tabId)
+    await hostRecordIsAtRest(window.home, tabId)
 
     await window.restart()
 
