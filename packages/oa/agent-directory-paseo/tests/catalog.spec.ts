@@ -97,7 +97,7 @@ test('a ready, signed-in agent offers selectable models and modes, and marks the
     modes: [{ id: 'plan', label: 'Plan Mode', description: '', unattended: false, planning: true }, { id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
     defaults: { supplierId: 'official', modeId: 'default' },
     inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
-    capabilities: ['create', ...onceCreated],
+    capabilities: ['create', 'fork', 'carry-in', ...onceCreated],
   })
   assert.deepEqual(calls.getProvidersSnapshot.mock.calls, [[{}], [{ cwd }]])
   assert.deepEqual(calls.inspectProviderInstallation.mock.calls, [['scripted', { refresh: true }]])
@@ -152,7 +152,7 @@ for (const login of ['authenticated', 'required', 'unknown'] as const) {
     await next(stream)
     const entry = entryOf(await next(stream))
     assert.equal(entry.login, login)
-    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', ...onceCreated])
+    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', 'fork', 'carry-in', ...onceCreated])
   })
 }
 

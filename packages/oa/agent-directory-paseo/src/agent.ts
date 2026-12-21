@@ -67,6 +67,12 @@ export interface PaseoAgent {
   readonly pluginParts: readonly PartSupport[]
   /** How MCP servers it is given may be reached. */
   readonly mcpTransports: AgentInputs['mcp']
+  /** What going back to an earlier message restores. Absent when it cannot go back. */
+  readonly rewinds?: readonly ('conversation' | 'files')[]
+  /** Set when Sessions it made elsewhere can be taken over. */
+  readonly importsSessions?: true
+  /** Set when the daemon knows how much of the allowances of its account is used. */
+  readonly reportsLimits?: true
   /** Set when it can work in further directories, through `launchArguments`. */
   readonly takesDirectories?: true
   /** @returns Arguments added to its command at each start in a directory the user trusts. */

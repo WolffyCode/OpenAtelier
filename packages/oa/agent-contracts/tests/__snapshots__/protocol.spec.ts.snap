@@ -148,12 +148,12 @@ export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origi
 };
 export type NativeFrame = OA.Change<NativeSession, NativeRef>;
 export type NativeOrigin = {
-    readonly kind: 'fork';
+    readonly kind: 'session';
     readonly native: NativeRef;
     readonly until?: OA.MessageId;
 } | {
-    readonly kind: 'transcript';
-    readonly text: string;
+    readonly kind: 'import';
+    readonly key: string;
 };
 export interface Carried {
     readonly pluginIds: readonly PluginId[];
@@ -235,7 +235,6 @@ export interface AgentProvider {
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
     limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
     importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>;
-    import?(input: OA.ImportInput, proposedId: OaSessionId, signal: AbortSignal): Promise<NativeSession>;
 }
 export interface ProviderRegistry {
     register(provider: AgentProvider): () => void;

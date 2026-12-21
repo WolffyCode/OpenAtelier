@@ -38,10 +38,10 @@ export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origi
 /** Provider changes before directory id resolution. */
 export type NativeFrame = OA.Change<NativeSession, NativeRef>
 
-/** The conversation a new Session continues: the provider's own Session to fork, or text from another agent. */
+/** What a new Session continues: another Session, possibly of another provider, or one the agent made elsewhere. */
 export type NativeOrigin =
-  | { readonly kind: 'fork'; readonly native: NativeRef; readonly until?: OA.MessageId }
-  | { readonly kind: 'transcript'; readonly text: string }
+  | { readonly kind: 'session'; readonly native: NativeRef; readonly until?: OA.MessageId }
+  | { readonly kind: 'import'; readonly key: string }
 
 /** What a Session was created to carry, by id. The provider keeps it with the Session. */
 export interface Carried {
@@ -165,9 +165,8 @@ export interface AgentProvider {
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
   limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>
+  /** Sessions the agent made elsewhere. One of them is taken over by `create`, with its key as the origin. */
   importable?(query: OA.ImportableQuery, signal: AbortSignal): Promise<readonly OA.ImportableSession[]>
-  /** Take over a Session made elsewhere, claiming the proposed id. */
-  import?(input: OA.ImportInput, proposedId: OaSessionId, signal: AbortSignal): Promise<NativeSession>
 }
 
 /** Registration returns a disposer scoped to that registration. */

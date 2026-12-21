@@ -243,6 +243,14 @@ function expanded(root: string, value: unknown): string {
     .replaceAll(/\$\{\w+:-([^}]*)\}/gu, (_whole, fallback: string) => fallback)
 }
 
+/** Agents take few characters in a server's name, and `_` separates the parts of one.
+ * @param name Name of a plugin or of one of its servers.
+ * @returns It as such a part.
+ */
+export function plainName(name: string): string {
+  return name.replaceAll(/[^a-z0-9-]/giu, '-')
+}
+
 /** Reads the MCP servers of a package on their own.
  * @param root Real path of the package.
  * @returns Its MCP servers by name, for an agent that cannot load the package itself.
@@ -281,6 +289,8 @@ export async function readPluginPackage(root: string, listed: Fields = {}): Prom
   const programs = await programsOf(root)
   const statusLine = textOf(fieldsOf((await settingsOf(root)).subagentStatusLine).command)
   const servers = declarations.servers.flatMap(serversOf)
+  const serverNames = servers.filter(({ kind }) => kind === 'mcp-server').map(({ name }) => plainName(name))
+  if (new Set(serverNames).size !== serverNames.length) throw new UnusablePackage('Two of its MCP servers have names that cannot be told apart')
   const languageServers = declarations.languageServers.flatMap(Object.entries)
   const has = (directory: string): Promise<boolean> => isDirectory(join(root, directory))
   const other: PluginPart[] = [

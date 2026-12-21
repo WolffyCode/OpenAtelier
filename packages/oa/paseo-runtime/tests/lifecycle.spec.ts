@@ -49,7 +49,7 @@ test('shared launch survives one cancelled waiter and publishes managed local se
   const config = readJson(configFile) as Settings
   const disabled = { enabled: false }
   assert.deepEqual(config.daemon, {
-    listen: join(env.PASEO_HOME, 'daemon.sock'), tools: disabled, usage: disabled, relay: disabled,
+    listen: join(env.PASEO_HOME, 'daemon.sock'), tools: disabled, usage: { enabled: true }, relay: disabled,
     enableTerminalAgentHooks: false, cors: { allowedOrigins: [] },
   })
   assert.deepEqual(config.features, { webUi: disabled, dictation: disabled, voiceMode: disabled })

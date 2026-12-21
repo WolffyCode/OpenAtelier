@@ -4,7 +4,7 @@ import type { McpServerId, PluginId, PluginItem } from '@openatelier/agent-contr
 import type { Carried, CarriedPlugin, CarriedServer, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Command, SessionState } from '@openatelier/agent-contracts/public'
 import { fieldsOf, listOf } from '@openatelier/agent-directory/parsing'
-import { reachOf, readPluginServers, type PluginServer } from '@openatelier/agent-directory/plugin-package'
+import { plainName, reachOf, readPluginServers, type PluginServer } from '@openatelier/agent-directory/plugin-package'
 import { launchMetadataKey, prepareMethod, sessionMetadataKey, supplierPlugin } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
@@ -140,7 +140,7 @@ export class PaseoLaunches {
     const isConverted = this.agent.pluginParts.some(({ part, support }) => part === 'mcp-servers' && support === 'converted')
     const servers = await Promise.all(plugins.map(async ({ name, directory }) => {
       const found = isConverted && directory !== undefined ? await readPluginServers(directory) : {}
-      return Object.entries(found).map(([server, how]) => [`plugin_${name}_${server}`.replaceAll(/[^\w-]/gu, '-'), how] as const)
+      return Object.entries(found).map(([server, how]) => [`plugin_${plainName(name)}_${plainName(server)}`, how] as const)
     }))
     return Object.fromEntries(servers.flat())
   }
