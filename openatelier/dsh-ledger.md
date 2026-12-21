@@ -1202,6 +1202,8 @@
 | 0321-D1217 | `docs/capability-seams.zh.md` | 写文件服务进关系图 |
 | 0321-D1217 | `docs/subsystems/workspace.md` | 写文件服务进工作区这一页 |
 | 0321-D1217 | `docs/subsystems/workspace.zh.md` | 写文件服务进工作区这一页 |
+| 0321-D1219 | `docs/subsystems/workspace.md` | 写文件服务的说明重新生成 |
+| 0321-D1219 | `docs/subsystems/workspace.zh.md` | 写文件服务的说明重新生成 |
 
 ## 定制
 

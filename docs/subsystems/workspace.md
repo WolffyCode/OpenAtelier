@@ -292,7 +292,7 @@ The changes as the browser calls them.
  * @param request - what, and where.
  * @returns how much of the way was there.
  */
-@Remote create(request: CreateRequest): Promise<CreatedEntry>
+@Remote async create(request: CreateRequest): Promise<CreatedEntry>
 
 /**
  * Move or copy one item, with all that is in it.
@@ -307,14 +307,14 @@ The changes as the browser calls them.
  * @param places - the items; one with a mark goes only while it is what the mark says.
  * @returns a receipt or a reason for each, in their order.
  */
-@Remote trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]>
+@Remote async trash(places: readonly MarkedPlace[]): Promise<readonly TrashResult[]>
 
 /**
  * Put items back from the trash to where they were.
  * @param receipts - what {@link trash} or {@link transfer} gave for them since the application started.
  * @returns what became of each, in their order.
  */
-@Remote restore(receipts: readonly TrashReceipt[]): Promise<readonly RestoreResult[]>
+@Remote async restore(receipts: readonly TrashReceipt[]): Promise<readonly RestoreResult[]>
 ```
 
 Source: [`packages/oa/component-files/src/index.ts`](../../packages/oa/component-files/src/index.ts)
