@@ -122,8 +122,8 @@ export class Surface implements ComposerModel {
     return this.session.refresh()
   }
 
-  allowances(): Promise<readonly Allowance[]> {
-    return this.session.source.allowances?.() ?? Promise.resolve([])
+  allowances(): Promise<readonly Allowance[] | undefined> {
+    return this.session.source.allowances?.() ?? Promise.resolve(undefined)
   }
 
   onLocationRequest(listener: (request: LocationRequest) => void) {

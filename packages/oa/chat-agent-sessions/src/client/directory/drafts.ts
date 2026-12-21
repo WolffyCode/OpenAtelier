@@ -10,13 +10,14 @@ import type { ComposerMessage, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentId, CommandsQuery, CreateInput, HostId, OperationId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, CommandsQuery, CreateInput, HostId, OperationId, Origin, SessionRef } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, ShowStarted } from '../service.ts'
 import type { AgentSessions, DraftSpeaker } from '../source.ts'
 import { explain, type Translate } from '../errors.ts'
 import { storedMap, storeMap } from '../stored.ts'
 import { refusalOf } from './images.ts'
-import { askTrust } from './trust.ts'
+import { canGoOnFrom, OriginStore, sessionOf } from './origins.ts'
+import { askTrust, inConversation } from './trust.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -37,6 +38,8 @@ type Choices = ReadonlyMap<SessionId, AgentChoice>
 export class AgentDrafts implements DraftSpeaker {
   /** Outlives a reload, as the text it was made for does. */
   readonly choices = createSnapshotStore<Choices>(storedMap(CHOICES_KEY))
+  /** The earlier conversations blank ones go on from. */
+  readonly origins = new OriginStore()
   /**
    * A creation that did not come back is asked for again under its own id, so it never makes two
    * Sessions, not even when the page was reloaded meanwhile.
@@ -51,11 +54,11 @@ export class AgentDrafts implements DraftSpeaker {
    * @param hostId - Host the Sessions are made on.
    * @param sessions - receives each Session made here before the index lists it.
    * @param translate - copy of this package.
-   * @param nameOf - an agent's name in the interface.
+   * @param agentOf - an agent of the catalog.
    */
   constructor(
     private readonly ctx: Context, private readonly hostId: HostId, private readonly sessions: AgentSessions,
-    private readonly translate: Translate, private readonly nameOf: (agent: AgentId) => string,
+    private readonly translate: Translate, private readonly agentOf: (agent: AgentId) => AgentEntry | undefined,
   ) {
     sessions.speakForDrafts(this)
     for (const draft of this.choices.getSnapshot().keys()) this.takeMessages(draft)
@@ -129,17 +132,30 @@ export class AgentDrafts implements DraftSpeaker {
     const images = message.attachments.map(({ file }) => ({ mediaType: file.type, bytes: file.size }))
     const refusal = refusalOf(images, this.sessions.inputsOf(choice.agentId), this.translate)
     if (refusal !== undefined) return { kind: 'error', text: refusal }
-    const created = await this.create(draft, { ...choice, hostId: this.hostId, cwd }, message.signal)
+    const origin = this.originOf(draft, choice.agentId)
+    const made = { ...choice, ...origin === undefined ? {} : { origin } }
+    const created = await this.create(draft, { ...made, hostId: this.hostId, cwd }, message.signal)
     if ('text' in created) return created
     // Taken back meanwhile; the Session waits for the message the user sends instead.
     if (message.signal.aborted) return { kind: 'error', text: this.translate('start.takenBack') }
-    const session = this.sessions.adopt(created, choice, cwd)
+    const session = this.sessions.adopt(created, made, cwd)
     await this.show?.(draft, session)
     this.choose(draft, undefined)
+    this.origins.set(draft, undefined)
     this.attempts.delete(draft)
     storeMap(ATTEMPTS_KEY, this.attempts)
     await this.send(session, message)
     return { kind: 'success' }
+  }
+
+  /** What the chosen agent takes along; one that cannot starts afresh, which the interface says beforehand. */
+  private originOf(draft: SessionId, agent: AgentId): Origin | undefined {
+    const origin = this.origins.current.getSnapshot().get(draft)
+    if (origin === undefined) return undefined
+    const source = this.sessions.entries.getSnapshot().get(sessionOf(origin.ref))
+    if (!canGoOnFrom(this.agentOf(agent), source)) return undefined
+    const { ref, until } = origin
+    return { ref, ...until === undefined ? {} : { until } }
   }
 
   private async create(
@@ -158,8 +174,9 @@ export class AgentDrafts implements DraftSpeaker {
     if (failure !== UNTRUSTED) return { kind: 'error', text: explain(first.error, this.translate) }
     const { hostId, agentId, cwd } = input
     try {
-      const question = { draft, query: { hostId, agentId, cwd }, agent: this.nameOf(agentId) }
-      const isTrusted = await askTrust(this.ctx, question, this.translate, signal)
+      const subject = { query: { hostId, agentId, cwd }, agent: this.agentOf(agentId)?.label ?? agentId }
+      const ask = inConversation(this.ctx, draft, this.translate, signal)
+      const isTrusted = await askTrust(this.ctx, subject, ask, this.translate, signal)
       if (!isTrusted) return { kind: 'error', text: this.translate('trust.refused') }
     } catch (error) {
       return { kind: 'error', text: errorMessage(error) }

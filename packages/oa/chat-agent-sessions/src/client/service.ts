@@ -5,7 +5,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AccountLimit, AgentEntry, AgentId, CommandAction, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, AgentEntry, AgentId, CommandAction, ImportableSession, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 
 /** What a new conversation is started with. */
 export interface AgentChoice {
@@ -19,8 +19,26 @@ export interface AgentChoice {
 /** Shows, in place of a draft, the Session made for it. */
 export type ShowStarted = (draft: SessionId, session: SessionId) => Promise<void>
 
-/** Brings the conversation of a subagent to the user. */
-export type ShowTask = (task: SessionId) => Promise<void>
+/** Brings a conversation of the directory to the user. */
+export type ShowSession = (session: SessionId) => Promise<void>
+
+/** Opens a blank conversation beside another one; undefined when there is no room for it. */
+export type OpenBlank = (near: SessionId) => Promise<SessionId | undefined>
+
+/** What an agent would do in a directory, for the user to decide whether to trust it. */
+export interface TrustPresentation {
+  readonly title: string
+  readonly directory: string
+  /** What would run there, one a line. Empty when it cannot be told. */
+  readonly runs: string
+  /** Which keys it hands to what, one a line. Empty when none. */
+  readonly handsOver: string
+  readonly consequences: string
+  readonly allowLabel: string
+}
+
+/** Has the user decide; resolves with whether the directory is trusted. */
+export type AskTrust = (question: TrustPresentation) => Promise<boolean>
 
 /** Carries out an action of the interface for a conversation; `input` is what followed the command. */
 export type RunAction = (session: SessionId, input: string) => Promise<void> | void
@@ -55,9 +73,10 @@ export interface AgentSessionsService {
   /**
    * Ask what is left of the allowances of the account a conversation runs on.
    * @param session - one of {@link sessions}.
-   * @returns the allowances, none when its agent cannot tell; rejects with the reason in the user's words.
+   * @returns the allowances, none while no conversation runs on the account, and undefined when its agent cannot tell or it
+   * runs on no account; rejects with the reason in the user's words.
    */
-  limits(session: SessionId): Promise<readonly AccountLimit[]>
+  limits(session: SessionId): Promise<readonly AccountLimit[] | undefined>
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**
@@ -73,11 +92,29 @@ export interface AgentSessionsService {
    */
   showStarted(show: ShowStarted): () => void
   /**
-   * Say how the interface shows a subagent's conversation.
-   * @param show - brings it to the user; its Session is in {@link sessions} already.
+   * Say how the interface brings a conversation to the user, such as a subagent's or the one another goes on from.
+   * @param show - its Session is in {@link sessions} already.
    * @returns the disposer.
    */
-  showTasks(show: ShowTask): () => void
+  showSessions(show: ShowSession): () => void
+  /**
+   * Say how the interface opens a blank conversation, for one that goes on from another.
+   * @param open - makes it and shows it.
+   * @returns the disposer.
+   */
+  openBlanks(open: OpenBlank): () => void
+  /**
+   * List the conversations the agents have from outside OpenAtelier, the latest first.
+   * @returns them; rejects with the reason in the user's words.
+   */
+  importable(): Promise<readonly ImportableSession[]>
+  /**
+   * Take one of them over.
+   * @param found - one of {@link importable}.
+   * @param ask - has the user decide about its directory when it is not trusted.
+   * @returns its Session, or undefined when the directory was not trusted; rejects with the reason in the user's words.
+   */
+  takeOver(found: ImportableSession, ask: AskTrust): Promise<SessionId | undefined>
   /**
    * Put one of these Sessions away, or bring it back.
    * @param session - one of {@link sessions}.

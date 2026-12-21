@@ -67,6 +67,8 @@ export const zh = {
   limits: '账号额度',
   resets: '{time} 重置',
   limitsFailed: '读不到额度',
+  limitsAgain: '刷新',
+  limitsLater: '开一个用官方账号的对话后可以看',
 } satisfies Record<string, string>
 
 /** en composer strings. */
@@ -135,6 +137,8 @@ export const en = {
   limits: 'Account limits',
   resets: 'Resets {time}',
   limitsFailed: 'The limits could not be read',
+  limitsAgain: 'Refresh',
+  limitsLater: 'Shown once a conversation on the official account runs',
 } satisfies Record<keyof typeof zh, string>
 
 /** ja composer strings. */
@@ -203,6 +207,8 @@ export const ja = {
   limits: 'アカウントの上限',
   resets: '{time} にリセット',
   limitsFailed: '上限を取得できません',
+  limitsAgain: '更新',
+  limitsLater: '公式アカウントの会話を開くと表示されます',
 } satisfies Record<keyof typeof zh, string>
 
 /** es composer strings. */
@@ -271,6 +277,8 @@ export const es = {
   limits: 'Límites de la cuenta',
   resets: 'Se restablece: {time}',
   limitsFailed: 'No se pudieron leer los límites',
+  limitsAgain: 'Actualizar',
+  limitsLater: 'Se muestran cuando hay una conversación en la cuenta oficial',
 } satisfies Record<keyof typeof zh, string>
 
 /** fr composer strings. */
@@ -339,6 +347,8 @@ export const fr = {
   limits: 'Limites du compte',
   resets: 'Réinitialisation : {time}',
   limitsFailed: 'Limites illisibles',
+  limitsAgain: 'Actualiser',
+  limitsLater: 'Affichées dès qu’une conversation utilise le compte officiel',
 } satisfies Record<keyof typeof zh, string>
 
 /** de composer strings. */
@@ -407,6 +417,8 @@ export const de = {
   limits: 'Kontolimits',
   resets: 'Zurückgesetzt: {time}',
   limitsFailed: 'Limits nicht lesbar',
+  limitsAgain: 'Aktualisieren',
+  limitsLater: 'Sichtbar, sobald eine Unterhaltung über das offizielle Konto läuft',
 } satisfies Record<keyof typeof zh, string>
 
 /** ru composer strings. */
@@ -475,6 +487,8 @@ export const ru = {
   limits: 'Лимиты аккаунта',
   resets: 'Сброс: {time}',
   limitsFailed: 'Не удалось прочитать лимиты',
+  limitsAgain: 'Обновить',
+  limitsLater: 'Появятся, когда запустится диалог с официальным аккаунтом',
 } satisfies Record<keyof typeof zh, string>
 
 /** pt composer strings. */
@@ -543,6 +557,8 @@ export const pt = {
   limits: 'Limites da conta',
   resets: 'Reinicia: {time}',
   limitsFailed: 'Não foi possível ler os limites',
+  limitsAgain: 'Atualizar',
+  limitsLater: 'Aparecem quando uma conversa usa a conta oficial',
 } satisfies Record<keyof typeof zh, string>
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {

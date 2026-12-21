@@ -1,6 +1,7 @@
 /** A remark the agent makes beside its reply, such as a limit coming close, as a row of the conversation. */
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { ConversationNodeDefinition } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
 /** What the agent says. */
 export interface AgentNotice {
@@ -13,6 +14,8 @@ export interface AgentNotice {
   readonly description: string
   /** Long text that opens under the line, such as what a compaction kept. */
   readonly detail?: string
+  /** The conversation it is about, which it leads to. */
+  readonly opens?: SessionId
 }
 
 /** Told only within the window, so it is no part of DSH's stored events. */

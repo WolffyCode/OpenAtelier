@@ -19,12 +19,12 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
   return {
     read() {
       const entry = sessions.getSnapshot().get(sessionId)
-      const { config = [], usage } = states.getSnapshot().get(sessionId) ?? {}
+      const { config = [], usage, directories } = states.getSnapshot().get(sessionId) ?? {}
       const agent = agents.getSnapshot().find(candidate => candidate.id === entry?.agentId)
       const clis = agent === undefined || entry === undefined ? [] : [runningCli(agent, entry, config, ctx.agentSessions)]
       const pressure = usage?.size === undefined ? undefined : { projectedTokens: usage.used, contextWindow: usage.size }
       return {
-        ...surroundings.read(entry?.cwd), clis, current: entry === undefined ? null : runningChoice(entry, config, clis[0]),
+        ...surroundings.read(entry?.cwd, directories), clis, current: entry === undefined ? null : runningChoice(entry, config, clis[0]),
         error: null, loading: false, saving: false, canSwitch: false,
         meter: {
           pressure, breakdown: undefined, usage: undefined, stats: undefined, ...usage?.cost === undefined ? {} : { cost: usage.cost },

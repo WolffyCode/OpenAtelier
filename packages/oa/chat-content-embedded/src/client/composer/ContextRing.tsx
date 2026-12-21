@@ -1,8 +1,9 @@
 /** How full the context is, with the conversation's totals and the account's allowances behind it. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MenuSurface } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { Allowance, ComposerModel, ContextUsage } from '@openatelier/chat-composer-model'
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import { useWords } from './locales.ts'
 import { usePopup } from './popup.ts'
 import css from './ContextRing.module.css'
@@ -58,25 +59,27 @@ function totalsOf({ session }: ContextUsage, t: Words, format: Formats): { name:
 }
 
 /** Read once each time the panel opens: allowances go down with every conversation of the account. */
-function useAllowances(model: ComposerModel): { allowances: readonly Allowance[]; problem?: string } {
-  const [state, setState] = useState<ReturnType<typeof useAllowances>>({ allowances: [] })
+function useAllowances(model: ComposerModel) {
+  const [state, setState] = useState<{ allowances?: readonly Allowance[] | undefined; problem?: string }>({})
+  const [asked, setAsked] = useState(0)
   useEffect(() => {
     let isShown = true
     const show = (next: typeof state) => { if (isShown) setState(next) }
     model.allowances().then(
       (allowances) => { show({ allowances }) },
-      (error: unknown) => { show({ allowances: [], problem: errorMessage(error) }) },
+      (error: unknown) => { show({ problem: errorMessage(error) }) },
     )
     return () => { isShown = false }
-  }, [model])
-  return state
+  }, [model, asked])
+  const askAgain = useCallback(() => { setAsked(count => count + 1) }, [])
+  return { ...state, askAgain }
 }
 
 function Panel({ usage, model }: { usage: ContextUsage; model: ComposerModel }) {
   const t = useWords()
   const format = formats()
   const totals = totalsOf(usage, t, format)
-  const { allowances, problem } = useAllowances(model)
+  const { allowances, problem, askAgain } = useAllowances(model)
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const panel = root.current
@@ -101,9 +104,15 @@ function Panel({ usage, model }: { usage: ContextUsage; model: ComposerModel }) 
         {totals.map(({ name, value, good }) => <div key={name}><dt>{name}</dt><dd data-good={good}>{value}</dd></div>)}
       </dl>
     </>}
-    {(allowances.length > 0 || problem !== undefined) && <div className={css.section}>{t('limits')}</div>}
+    {(allowances !== undefined || problem !== undefined) && <div className={css.section}>
+      <span>{t('limits')}</span>
+      <button type="button" className={css.again} aria-label={t('limitsAgain')} title={t('limitsAgain')} onClick={askAgain}>
+        <Icon name="lucide/rotate-ccw" size={12} />
+      </button>
+    </div>}
+    {allowances?.length === 0 && <div className={css.note}>{t('limitsLater')}</div>}
     {problem !== undefined && <div className={css.note} title={problem}>{t('limitsFailed')}</div>}
-    {allowances.map(({ name, usedPercent, resetsAt }) => <div key={name} className={css.allowance}
+    {allowances?.map(({ name, usedPercent, resetsAt }) => <div key={name} className={css.allowance}
       data-low={usedPercent >= ALLOWANCE_WARNING}>
       <div><span>{name}</span><span>{format.percent(usedPercent)}</span></div>
       <meter className={css.bar} min={0} max={FULL_PERCENT} value={usedPercent} aria-label={name} />

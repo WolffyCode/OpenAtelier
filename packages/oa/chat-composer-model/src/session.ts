@@ -30,7 +30,7 @@ export interface Source extends Pick<Conversation, 'configure'> {
   refresh(): Promise<void>
   setDraft(text: string, instance: string): void
   /** Absent for a conversation whose agent has no account to ask about. */
-  allowances?(): Promise<readonly Allowance[]>
+  allowances?(): Promise<readonly Allowance[] | undefined>
 }
 
 function available(clis: readonly Cli[], choice: Choice | null) {

@@ -15,7 +15,10 @@ import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { relativeTime } from '@openatelier/shell/client/relative-time'
+import type { AskTrust } from '@openatelier/chat-agent-sessions/client/service'
+import type { ImportableSession } from '@openatelier/agent-contracts/public'
 import type { CanvasSessions } from './sessions.ts'
+import { TakeOver } from './take-over.tsx'
 import { observe } from './targets.ts'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { ChatIcon } from './icons.tsx'
@@ -115,11 +118,18 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
     restore: (id: SessionId) => ctx.agentSessions.sessions.getSnapshot().has(id)
       ? ctx.agentSessions.setArchived(id, false) : ctx.uiWorkspace.unarchiveSession(id),
     open: sessions.openRecent.bind(sessions),
+    /** Whether an agent has conversations from outside this app that can go on here. */
+    canTakeOver: observe([ctx.agentSessions.agents], () =>
+      ctx.agentSessions.agents.getSnapshot().some(agent => agent.capabilities.includes('import'))),
+    agents: ctx.agentSessions.agents,
+    importable: () => ctx.agentSessions.importable(),
+    takeOver: (found: ImportableSession, ask: AskTrust) => ctx.agentSessions.takeOver(found, ask),
   }
 }
 
 type Copy = PropsLocale<'oaChat'>
-type Recent = ReturnType<typeof recentSessions>
+/** The catalog a list is drawn from. */
+export type Recent = ReturnType<typeof recentSessions>
 
 /** Workspace groups folded shut in one list; the Sessions panel keeps its own across closing and reopening. */
 export type GroupFolds = SnapshotStore<ReadonlySet<string>>
@@ -166,8 +176,18 @@ function twoDigits(value: number): string {
 
 /** The row's trailing text: "running" while busy, otherwise when it last changed. */
 function rowTime(t: Copy['t'], row: SessionRow, now: number): string {
-  if (row.running) return t('state.running')
-  const time = relativeTime(row.updatedAt, now)
+  return row.running ? t('state.running') : timeText(t, row.updatedAt, now)
+}
+
+/**
+ * Say when something last changed.
+ * @param t - copy of this package.
+ * @param at - the time.
+ * @param now - the present.
+ * @returns the words.
+ */
+export function timeText(t: Copy['t'], at: number, now: number): string {
+  const time = relativeTime(at, now)
   switch (time.kind) {
     case 'now': return t('time.now')
     case 'minutes': return t('time.minutes', { n: time.n })
@@ -216,6 +236,10 @@ export function RecentSessions({ t, recent, close, folds: keptFolds }: ListProps
   const folds = keptFolds ?? ownFolds
   // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
   const folded = useSyncExternalStore(folds.subscribe, folds.getSnapshot)
+  // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
+  const canTakeOver = useSyncExternalStore(recent.canTakeOver.subscribe, recent.canTakeOver.getSnapshot)
+  const [isTakingOver, setTakingOver] = useState(false)
+  const leaveTakeOver = useCallback(() => { setTakingOver(false) }, [])
   const query = text.trim()
   const change = useCallback((event: ChangeEvent<HTMLInputElement>) => { setText(event.currentTarget.value) }, [])
   const index = useMemo(() => new TextSearchIndex(rows, row => ({ fuzzy: [row.title, row.workspace] })), [rows])
@@ -240,6 +264,7 @@ export function RecentSessions({ t, recent, close, folds: keptFolds }: ListProps
   }
   const emptyNote = query ? t('noMatch', { query }) : t('emptyFilter')
 
+  if (isTakingOver) return <TakeOver t={t} recent={recent} close={close} back={leaveTakeOver} />
   return <section className={css.list} aria-label={t('recent')}>
     <label className={css.search}>
       <Icon name='general/search' size={14} />
@@ -251,6 +276,9 @@ export function RecentSessions({ t, recent, close, folds: keptFolds }: ListProps
         {key !== 'all' && <span className={css.filterCount}>{rows.filter(FILTER_TESTS[key]).length}</span>}
       </button>)}
     </div>
+    {canTakeOver && <button type="button" className={css.takeOver} onClick={() => { setTakingOver(true) }}>
+      <Icon name='lucide/terminal' size={14} />{t('takeOver.open')}
+    </button>}
     {failure && <div role="alert" className={css.note}>{failure}</div>}
     <div className={css.rows}>
       {groups.length === 0 && <div role="status" className={css.empty}>{emptyNote}</div>}

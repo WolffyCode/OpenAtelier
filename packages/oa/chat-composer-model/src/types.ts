@@ -85,6 +85,8 @@ export type Location = {
   readonly host: Computer | null
   readonly hosts: readonly Computer[]
   readonly project: Project | null
+  /** Further directories a running conversation may work in. */
+  readonly directories?: readonly string[]
   readonly groups: readonly { readonly parent: string; readonly projects: readonly Project[] }[]
   readonly canChange: boolean
 }
@@ -211,8 +213,11 @@ export interface ComposerModel {
   applyQuickStart(id: string): void
   cancelSwitch(): void
   refresh(): Promise<void>
-  /** Ask what is left of the account's allowances. Empty where the agent reports none. */
-  allowances(): Promise<readonly Allowance[]>
+  /**
+   * Ask what is left of the account's allowances. Empty while no conversation runs on the account, undefined where there
+   * is none to ask about.
+   */
+  allowances(): Promise<readonly Allowance[] | undefined>
   dispose(): void
 }
 

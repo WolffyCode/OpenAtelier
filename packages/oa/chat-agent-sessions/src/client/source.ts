@@ -19,6 +19,7 @@ import type { AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, M
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
+import { AgentHistory } from './directory/history.ts'
 import { imageLimitsOf, refusalOf } from './directory/images.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
@@ -108,6 +109,8 @@ export class AgentSessions implements SessionSource {
   /** What holds now for each followed conversation. */
   readonly states: AgentStates
   readonly reading: AgentReading
+  /** The user's messages, and going back to one. */
+  readonly history: AgentHistory
   /** Subagents and background commands, and the subagents looked at. */
   readonly tasks: AgentTasks
 
@@ -126,6 +129,7 @@ export class AgentSessions implements SessionSource {
     this.deliveries = new AgentDeliveries(ctx, refOf, translate)
     this.states = new AgentStates(ctx, refOf, translate)
     this.reading = new AgentReading(ctx, refOf)
+    this.history = new AgentHistory(ctx, refOf, translate)
     this.tasks = new AgentTasks(ctx, refOf, translate)
     this.commands = new AgentCommands(ctx, {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
@@ -156,7 +160,7 @@ export class AgentSessions implements SessionSource {
    * @param cwd - its directory.
    * @returns its id in `ctx.sessions`.
    */
-  adopt(ref: SessionRef, choice: AgentChoice, cwd: string): SessionId {
+  adopt(ref: SessionRef, choice: AgentChoice & Pick<SessionEntry, 'origin'>, cwd: string): SessionId {
     const id = toDshSessionId(ref.id)
     if (this.listed.has(id)) return id
     const entry: SessionEntry = {
@@ -345,8 +349,8 @@ export class AgentSessions implements SessionSource {
     return { ok: false, error: explained(error, this.translate) }
   }
 
-  private refOf(sessionId: SessionId): SessionRef {
-    // What a subagent shows belongs to its conversation.
+  /** The directory's reference of a conversation; a subagent's belongs to the conversation it works for. */
+  refOf(sessionId: SessionId): SessionRef {
     return { hostId: this.hostId, id: toOaSessionId(this.tasks.opened.getSnapshot().get(sessionId)?.owner ?? sessionId) }
   }
 
@@ -356,6 +360,7 @@ export class AgentSessions implements SessionSource {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
       requestOf: message => this.requests.get(message),
       now: () => Date.now(),
+      origin: this.originOf(entry),
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
@@ -369,6 +374,15 @@ export class AgentSessions implements SessionSource {
     }
   }
 
+  /** The line below the first message of a conversation that goes on from another one. */
+  private originOf(entry: SessionEntry | undefined): TranscriptContext['origin'] {
+    if (entry?.origin === undefined) return undefined
+    const session = toDshSessionId(entry.origin.ref.id)
+    const title = this.listed.get(session)?.title
+    if (title === undefined) return { title: this.translate('origin.gone') }
+    return { title: this.translate('origin.line', { title: title === '' ? this.translate('origin.untitled') : title }), session }
+  }
+
   /** The open window of each conversation: its end, and its oldest row, before which earlier turns are loaded. */
   private readonly windows = new Map<SessionId, ConversationWindow>()
 
@@ -378,7 +392,8 @@ export class AgentSessions implements SessionSource {
     const result = await this.ctx.remote.oaConversation.earlier(this.refOf(sessionId), window.oldest, signal)
     if (!result.ok) return this.refused(result.error)
     const { rows, hasEarlier } = result.value
-    const { events, start } = earlierTurns(this.contextOf(sessionId), rows, window.start)
+    this.history.take(sessionId, rows)
+    const { events, start } = earlierTurns(this.contextOf(sessionId), rows, window.start, !hasEarlier)
     Object.assign(window, { start, hasEarlier, oldest: oldestOf(rows) ?? window.oldest })
     return { ok: true, value: { records: events.map(recordOf), hasMore: hasEarlier } }
   }
@@ -402,12 +417,13 @@ export class AgentSessions implements SessionSource {
             const next = (this.windows.get(sessionId)?.cursor ?? -1) + 1
             // DSH takes a window without events only where a log begins; any other one leaves room for earlier turns.
             const start = { ...FIRST_WINDOW, seq: rows.length === 0 ? next : Math.max(next, FIRST_WINDOW.seq) }
-            transcript = new RowTranscript(this.contextOf(sessionId), start)
+            transcript = new RowTranscript(this.contextOf(sessionId), start, !hasEarlier)
             const { events, cursor, assistantStream } = transcript.open(frame.page)
             this.windows.set(sessionId, { cursor, start, hasEarlier, oldest: oldestOf(rows) })
             this.publishPending(sessionId, ref, frame.page.pending)
             this.takeState(sessionId, () => { this.states.set(sessionId, frame.page.state) })
             this.takePlan(sessionId, rows)
+            this.history.take(sessionId, rows, true)
             yield {
               type: 'snapshot', cursor, assistantStream, hasMore: hasEarlier,
               header: { version: 0, id: sessionId, createdAt: 0, isSeeded: false },
@@ -418,6 +434,7 @@ export class AgentSessions implements SessionSource {
           }
           case 'upsert':
             this.takePlan(sessionId, [frame.row])
+            this.history.take(sessionId, [frame.row])
             if (transcript !== undefined) yield* this.tell(sessionId, transcript.upsert(frame.row))
             break
           case 'retire':

@@ -2252,6 +2252,7 @@
 | 0311-D109 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：别处的会话、输入框、批准卡的说明变了 |
 | 0321-D1220 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 写文件服务的说明重新生成 |
 | 0311-D112 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
+| 0311-P108 | `pnpm-lock.yaml` | chat-agent-sessions 加界面框架的开发依赖 |
 
 ## 迁走
 

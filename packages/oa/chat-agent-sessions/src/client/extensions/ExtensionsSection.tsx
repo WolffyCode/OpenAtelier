@@ -1,5 +1,5 @@
 /** The settings page for what every new conversation of a CLI carries: plugins, MCP servers and shared instructions. */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ExtensionState } from '@openatelier/agent-contracts/extensions'
@@ -37,6 +37,7 @@ export function ExtensionsSection({ useExtensions, useAgents, useCanPick, action
   const state = useExtensions(current => current)
   const agents = useAgents(current => current)
   const canPick = useCanPick(current => current)
+  useEffect(() => { actions.lookAgain() }, [actions])
   return <section className={css.section} data-oa-extensions="">
     <header>
       <h2 className={css.title}>{t('nav')}</h2>

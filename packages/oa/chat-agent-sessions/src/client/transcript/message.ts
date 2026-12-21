@@ -16,8 +16,12 @@ export function jsonOf(value: object): JsonValue {
   return JSON.parse(JSON.stringify(value)) as JsonValue
 }
 
-/** Whether a link stands for an image of the conversation. */
-function isImageLink(block: PromptBlock): block is LinkBlock & { readonly mimeType: string } {
+/**
+ * Tell whether a block stands for an image of the conversation.
+ * @param block - a block of a message.
+ * @returns whether it is a link to an image.
+ */
+export function isImageLink(block: PromptBlock): block is LinkBlock & { readonly mimeType: string } {
   return block.type === 'resource_link' && block.mimeType?.startsWith(IMAGE) === true
 }
 

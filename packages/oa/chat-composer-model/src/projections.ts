@@ -21,6 +21,8 @@ export interface Places {
   workspaces: readonly WorkspaceView[]
   /** Directory of a Session no workspace lists, which belongs to the project at that path. */
   directory?: string
+  /** Other directories the Session may work in. */
+  further?: readonly string[]
 }
 
 /**
@@ -31,7 +33,7 @@ export interface Places {
  */
 export function locationOf(places: Places, draft: boolean) {
   const groups = new Map<string, Project[]>()
-  const { hosts, hostId, workspaces, sessionId, directory } = places
+  const { hosts, hostId, workspaces, sessionId, directory, further } = places
   const host = hosts.find(item => item.id === hostId) ?? null
   let project: Project | null = null
   let unassigned: WorkspaceView | undefined
@@ -53,6 +55,7 @@ export function locationOf(places: Places, draft: boolean) {
   }
   const location: Location = {
     host, hosts, project, canChange: draft && host?.online === true,
+    ...further === undefined ? {} : { directories: further },
     groups: Array.from(groups, ([parent, projects]) => ({ parent, projects })),
   }
   return { location, unassigned }

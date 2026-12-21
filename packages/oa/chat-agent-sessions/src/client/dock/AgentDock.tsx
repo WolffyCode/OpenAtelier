@@ -3,8 +3,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, AgentId, SessionState } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, SessionEntry, SessionState } from '@openatelier/agent-contracts/public'
 import type { Delivery } from '../directory/deliveries.ts'
+import type { AgentChoice } from '../service.ts'
+import { canGoOnFrom, sessionOf, type DraftOrigins } from '../directory/origins.ts'
 import css from './AgentDock.module.css'
 
 /** What the plugin gives the dock of one conversation. */
@@ -14,10 +16,14 @@ export interface AgentDockInjected {
     readonly states: HostObservable<ReadonlyMap<SessionId, SessionState>>
     readonly agents: HostObservable<readonly AgentEntry[]>
     /** Which agent the conversation is with, started or not. */
-    readonly entries: HostObservable<ReadonlyMap<SessionId, { readonly agentId: AgentId }>>
-    readonly choices: HostObservable<ReadonlyMap<SessionId, { readonly agentId: AgentId }>>
+    readonly entries: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
+    readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
+    /** What blank conversations go on from. */
+    readonly origins: HostObservable<DraftOrigins>
   }
   readonly sessionId: SessionId
+  /** Start afresh instead of going on from the earlier conversation. */
+  readonly leaveOrigin: () => void
   /** Clear a draft that arrived after all, or return text that did not to an empty composer. */
   readonly refreshComposer: () => void
   /** Add the text that did not arrive to the draft. */
@@ -32,6 +38,12 @@ export type AgentDockProps = PropsRuntime<'conversation.input.dock'> & InjectFac
 
 /** Problems the user has seen since the page was loaded, for every conversation they are about. */
 const seenProblems = new Set<string>()
+
+/** Who gets what is sent: the agent, and the connection when it is not the agent's own. */
+function receiverOf(agent: AgentEntry | undefined, choice: AgentChoice | undefined): string {
+  const supplier = agent?.suppliers.find(({ id }) => id === choice?.supplierId)
+  return [agent?.label, supplier?.official === false ? supplier.label : undefined].filter(Boolean).join(' · ')
+}
 
 /** @returns how many the user has seen, which draws the strip again. */
 function see(problem: string): number {
@@ -48,7 +60,8 @@ function describeProblems(agent: AgentEntry | undefined): string {
  * @returns the strip, or nothing.
  */
 export function AgentDock({
-  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, refreshComposer, putBack, resend, sendWaiting, t,
+  input, sessionId, useDeliveries, useStates, useAgents, useEntries, useChoices, useOrigins, leaveOrigin,
+  refreshComposer, putBack, resend, sendWaiting, t,
 }: AgentDockProps) {
   const { unsettled, lost, arrived } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
   const withoutSecret = useStates(states => (states.get(sessionId)?.mcpServers ?? [])
@@ -60,8 +73,12 @@ export function AgentDock({
     return state?.queueHeld === true && (state.queue?.length ?? 0) > 0
   })
   const startedWith = useEntries(entries => entries.get(sessionId)?.agentId)
-  const chosen = useChoices(choices => choices.get(sessionId)?.agentId)
+  const choice = useChoices(choices => choices.get(sessionId))
+  const chosen = choice?.agentId
   const problems = useAgents(agents => describeProblems(agents.find(agent => agent.id === (startedWith ?? chosen))))
+  const origin = useOrigins(origins => origins.get(sessionId))
+  const source = useEntries(entries => origin === undefined ? undefined : entries.get(sessionOf(origin.ref)))
+  const taker = useAgents(agents => agents.find(agent => chosen === undefined ? agent.embedded === true : agent.id === chosen))
   const [isBusy, setBusy] = useState(false)
   const [, setSeen] = useState(0)
   const isWriting = input.phase === 'plain'
@@ -92,6 +109,13 @@ export function AgentDock({
       : <Strip text={t('delivery.unclear')} detail={text} hint={t('error.unknownResult')} action={t('delivery.resend')}
         isBusy={isBusy || !isWriting} onAct={again} />
   }
+  if (origin !== undefined) {
+    const isTaken = canGoOnFrom(taker, source)
+    const title = origin.title === '' ? t('origin.untitled') : origin.title
+    return <Strip text={isTaken ? t('origin.line', { title }) : t('origin.cannot', { agent: taker?.label ?? '', title })}
+      detail={isTaken ? t(origin.until === undefined ? 'origin.sendsAll' : 'origin.sends', { receiver: receiverOf(taker, choice) }) : t('origin.choose')} action={t('origin.leave')} isBusy={false} onAct={leaveOrigin}
+      isRemark={isTaken} />
+  }
   if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   if (problems !== '' && !seenProblems.has(problems)) {
     return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={seeProblems} />
@@ -114,17 +138,19 @@ interface StripProps {
   readonly hint?: string
   readonly isBusy: boolean
   readonly onAct: () => void
+  /** Nothing is wrong: it only says what will happen, all of it. */
+  readonly isRemark?: boolean
 }
 
-function Strip({ text, detail, action, hint, isBusy, onAct }: StripProps) {
+function Strip({ text, detail, action, hint, isBusy, onAct, isRemark = false }: StripProps) {
   return (
-    <div className={css.strip} role="status" data-agent-dock="">
-      <StateDot state="warning" />
+    <div className={css.strip} role="status" data-agent-dock="" data-remark={isRemark}>
+      <StateDot state={isRemark ? 'idle' : 'warning'} />
       <div className={css.words}>
         <div>{text}</div>
         {detail !== undefined && <div className={css.detail} title={detail}>{detail}</div>}
       </div>
-      <Button variant="outline" title={hint} disabled={isBusy} onClick={onAct}>{action}</Button>
+      <Button size={isRemark ? 'sm' : 'md'} variant="outline" title={hint} disabled={isBusy} onClick={onAct}>{action}</Button>
     </div>
   )
 }

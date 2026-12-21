@@ -381,8 +381,10 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
 
   /** The workspace a new conversation beside a Session goes into: that Session's, else the default one (卡片实现规格 10.3). */
   private workspaceNear(session: SessionId | undefined): WorkspaceId {
+    // A Session of another agent is in no workspace's list; it belongs to the one of its directory.
+    const directory = session === undefined ? undefined : this.ctx.agentSessions.sessions.getSnapshot().get(session)?.cwd
     const workspace = session === undefined ? undefined : this.ctx.workspaces.list.getSnapshot().items
-      .find(item => item.sessionIds.includes(session))
+      .find(item => item.sessionIds.includes(session) || item.path === directory)
     const id = workspace?.workspaceId ?? this.ctx.uiWorkspace.defaultWorkspace()
     if (!id) throw new HarnessError(this.ctx.locale.bind('oaChat')('noWorkspace'), OA_CHAT_WORKSPACE_UNAVAILABLE)
     return id

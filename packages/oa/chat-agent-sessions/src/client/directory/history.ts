@@ -1,0 +1,128 @@
+/** Going back to an earlier message, and working in a further directory: what an open conversation does between turns. */
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { LinkBlock, MessageId, RewindInput, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import { explained, type Translate } from '../errors.ts'
+import { isImageLink, messageContent } from '../transcript/message.ts'
+
+/** A message of the user in the part of the conversation that was loaded. */
+export interface Prompt {
+  readonly id: MessageId
+  readonly order: number
+  readonly text: string
+  readonly images: readonly LinkBlock[]
+}
+
+/** How far back a conversation is about to go. */
+export interface Rewinding { readonly session: SessionId; readonly to: MessageId }
+
+/** What can be taken back. */
+export type RewindScope = RewindInput['scope']
+
+/**
+ * Say what a conversation can take back now.
+ * @param entry - the conversation.
+ * @returns the choices, the one that touches no file first.
+ */
+export function scopesOf(entry: SessionEntry | undefined): readonly RewindScope[] {
+  const canTalk = entry?.actions.includes('rewind-conversation') === true
+  const canFiles = entry?.actions.includes('rewind-files') === true
+  return [...canTalk ? ['conversation' as const] : [], ...canTalk && canFiles ? ['both' as const] : [], ...canFiles ? ['files' as const] : []]
+}
+
+function promptOf({ item, order }: Row): Prompt | undefined {
+  if (item.kind !== 'update' || item.update.sessionUpdate !== 'user_message_chunk') return undefined
+  const { content, attachments = [], messageId } = item.update
+  const blocks = [content, ...attachments]
+  const text = messageContent(blocks).flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
+  return { id: messageId, order, text, images: blocks.filter(isImageLink) }
+}
+
+/** Goes back in open conversations. */
+export class AgentHistory {
+  /** The user's messages of each open conversation, in order. */
+  readonly prompts = createSnapshotStore<ReadonlyMap<SessionId, readonly Prompt[]>>(new Map())
+  /** The conversation whose user is choosing how far to go back. */
+  readonly rewinding = createSnapshotStore<Rewinding | undefined>(undefined)
+
+  /**
+   * @param ctx - scope with the directory's Remote namespaces mounted.
+   * @param refOf - the directory's reference of a conversation.
+   * @param translate - copy of this package.
+   */
+  constructor(
+    private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef, private readonly translate: Translate,
+  ) {}
+
+  /**
+   * Take in rows of a conversation.
+   * @param session - the conversation.
+   * @param rows - new or changed rows.
+   * @param isWhole - the rows replace what was loaded before.
+   */
+  take(session: SessionId, rows: readonly Row[], isWhole = false): void {
+    const found = rows.flatMap(row => promptOf(row) ?? [])
+    if (found.length === 0 && !isWhole) return
+    const all = this.prompts.getSnapshot()
+    const known = isWhole ? [] : all.get(session) ?? []
+    const kept = known.filter(prompt => !found.some(({ id }) => id === prompt.id))
+    this.prompts.set(new Map(all).set(session, [...kept, ...found].toSorted((left, right) => left.order - right.order)))
+  }
+
+  /** Let the user choose how far back to go, from a message or from the last one. */
+  choose(session: SessionId, to: MessageId | undefined): void {
+    const target = to ?? this.prompts.getSnapshot().get(session)?.at(-1)?.id
+    if (target === undefined) throw /* plain-error: Shown to the user as it is. */ new Error(this.translate('rewind.nothing'))
+    this.rewinding.set({ session, to: target })
+  }
+
+  /** Leave the conversation as it is. */
+  leave(): void {
+    this.rewinding.set(undefined)
+  }
+
+  /**
+   * Go back to just before a message, which returns to the composer when it leaves the conversation.
+   * @param session - the conversation.
+   * @param to - the message.
+   * @param scope - what is taken back.
+   */
+  async rewind(session: SessionId, to: MessageId, scope: RewindScope): Promise<void> {
+    const prompt = this.prompts.getSnapshot().get(session)?.find(({ id }) => id === to)
+    // The files of its images go with the message.
+    const images = scope === 'files' || prompt === undefined ? [] : await this.filesOf(session, prompt.images)
+    const result = await this.ctx.remote.oaConversation.rewind(this.refOf(session), { to, scope })
+    if (!result.ok) {
+      const code: string = result.error.code
+      if (code !== 'oa/unknown-result') throw explained(result.error, this.translate)
+      const { details } = result.error
+      const reason = 'reason' in details && typeof details.reason === 'string' ? `\n${details.reason}` : ''
+      throw /* plain-error: Shown to the user as it is. */ new Error(this.translate('rewind.unclear') + reason, { cause: result.error })
+    }
+    this.leave()
+    const binding = this.ctx.sessions.binding(session)
+    if (binding === undefined) return
+    if (scope !== 'files' && prompt !== undefined) this.putBack(binding, prompt.text, images)
+    this.ctx.conversation.input.for(binding.ctx).notify('info', this.translate(scope === 'files' ? 'rewind.filesDone' : 'rewind.done'))
+  }
+
+  private putBack(binding: SessionBinding, text: string, images: readonly File[]): void {
+    const { conversation } = this.ctx
+    conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'append' })
+    if (images.length > 0) conversation.takeAttachments(binding, conversation.createDrafts(binding.sessionId, images, false))
+  }
+
+  /** An image that is gone is left out: the message can still be written again. */
+  private async filesOf(session: SessionId, links: readonly LinkBlock[]): Promise<readonly File[]> {
+    const read = await Promise.all(links.map(async ({ uri, name }) => {
+      const result = await this.ctx.remote.oaConversation.image(this.refOf(session), uri)
+      if (!result.ok) return []
+      const { data, mimeType } = result.value
+      return [new File([Uint8Array.from(atob(data), character => character.codePointAt(0) ?? 0)], name, { type: mimeType })]
+    }))
+    return read.flat()
+  }
+}
