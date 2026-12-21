@@ -3,16 +3,16 @@
  * draws the tree below. An empty tab asks for a directory first. The rows look like the conversation tree's.
  * @module
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type {
-  FileBrowserControls, FileBrowserEntry, FileBrowserPlace,
+  FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace,
 } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { VERSION_CONTROL_NAMES } from '@deepseek-ai/dsh-api-workspace-files/never-listed'
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { HostObservable, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-host-directory-picker-auto/client'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
-import { derived } from '@openatelier/canvas/client/observable'
+import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import { useObserved } from '@openatelier/canvas/client/use-observed'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
@@ -22,15 +22,23 @@ import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/clien
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { DEFAULT_VIEW, type FilesKind, type FilesService, type FilesView } from '../../contract.ts'
 import type { TreeLifetime } from '../lifetime.ts'
-import { FILES_MENU_TARGET } from '../menu.ts'
+import { COPYING_FOLDER } from '../../copying-folder.ts'
+import type { FilesClipboard } from '../clipboard.ts'
+import { editingKey } from '../editing-keys.ts'
+import { FILES_MENU_TARGET, runEditingKey } from '../menu.ts'
+import type { EditingView } from '../tree-editing.ts'
+import { orderOf } from '../state.ts'
 import { reportFailedOpening, type FileOpening, type FileTrees } from '../trees.ts'
+import { EditingDock, NameField, TakenCard } from './editing.tsx'
 import css from './files.module.css'
 
 /** What the registration hands every tab body besides the canvas's own props. */
 export interface FilesInjected {
   readonly files: Pick<FilesService, 'setDirectory'>
   readonly trees: Pick<TabSessions<TreeLifetime>, 'get'>
-  readonly tabs: Pick<FileTrees, 'keepPlace' | 'open' | 'find'>
+  readonly tabs: Pick<FileTrees, 'keepPlace' | 'open' | 'find' | 'menuTree' | 'selectedIn'>
+  /** The files held to be pasted. */
+  readonly clipboard: Pick<FilesClipboard, 'held'>
   /** The file plugin's service while it is there. */
   readonly editor: HostObservable<EditorService | undefined>
   /** The search plugin's service while it is there: ⌘F reaches the tab through it. */
@@ -54,13 +62,21 @@ function currentPathOf(editor: EditorService | undefined): HostObservable<string
 /** The order the tree lists every folder in. */
 function useOrder({ sortBy, isReversed, foldersFirst, letterCase }: FilesView) {
   return useMemo(
-    () => ({ by: sortBy, isReversed, directoriesFirst: foldersFirst, letterCase }),
+    () => orderOf({ sortBy, isReversed, foldersFirst, letterCase }),
     [sortBy, isReversed, foldersFirst, letterCase],
   )
 }
 
 /** What is no file of anybody's: version control's own directories, and what the operating system writes into every one. */
-const LEFT_OUT: ReadonlySet<string> = new Set([...VERSION_CONTROL_NAMES, '.DS_Store', 'Thumbs.db'])
+const LEFT_OUT: ReadonlySet<string> = new Set([...VERSION_CONTROL_NAMES, '.DS_Store', 'Thumbs.db', COPYING_FOLDER])
+
+const NOTHING_EDITED = new ValueSource<EditingView>({ naming: undefined, job: undefined, question: undefined, notice: undefined })
+
+/** The entries that were cut and not pasted yet, wherever they are; the trees draw them subdued. */
+function useCutPaths(clipboard: Pick<FilesClipboard, 'held'>): ReadonlySet<string> | undefined {
+  const held = useObserved(clipboard.held)
+  return useMemo(() => held?.mode === 'cut' ? new Set(held.items.map(item => item.path)) : undefined, [held])
+}
 
 /** The row the keyboard is on; the tab's first row while it is elsewhere. */
 function questionAnchor(root: HTMLElement | null): DOMRect {
@@ -92,7 +108,7 @@ function useKeptPlace(keep: (place: FileBrowserPlace) => void): (place: FileBrow
  * @returns the first row and the tree, or the request for a directory.
  */
 export function FilesTab({
-  useComponentInfo, useContextMenu, renderFactorySlot, t, files, trees, tabs, editor: editorSource, search: searchSource,
+  useComponentInfo, useContextMenu, renderFactorySlot, t, files, trees, tabs, clipboard, editor: editorSource, search: searchSource,
 }: Props): ReactNode {
   const { component } = useComponentInfo<FilesKind>()
   const { id: tabId, state } = component
@@ -103,6 +119,9 @@ export function FilesTab({
   const editor = useObserved(editorSource)
   const search = useObserved(searchSource)
   const current = useObserved(useMemo(() => currentPathOf(editor), [editor]))
+  const editing = lifetime?.editing
+  const { naming, job, question, notice: editingNotice } = useObserved(editing?.view ?? NOTHING_EDITED)
+  const dimmed = useCutPaths(clipboard)
   const [isPicking, setPicking] = useState(false)
   const [notice, setNotice] = useState<string>()
   const root = useRef<HTMLElement>(null)
@@ -132,6 +151,22 @@ export function FilesTab({
   const { getTriggerProps } = useContextMenu()
   // The first row and whatever no row covers stand for the directory.
   const directoryMenu = directory === undefined ? {} : getTriggerProps({ kind: FILES_MENU_TARGET, value: { tabId, entries: [] } })
+  const namingField = useMemo((): FileBrowserInput['naming'] => {
+    if (naming === undefined || editing === undefined) return undefined
+    const path = naming.type === 'create' ? naming.folder : naming.item.path
+    return { type: naming.type, path, field: <NameField key={path} naming={naming} editing={editing} t={t} /> }
+  }, [naming, editing, t])
+  const onRename = useCallback(({ path, name, type, isReadOnly }: FileBrowserEntry): void => {
+    if (!isReadOnly) editing?.startRenaming({ path, name, isFolder: type === 'directory' })
+  }, [editing])
+  const onEditingKey = (event: KeyboardEvent<HTMLElement>): void => {
+    const isInField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
+    const key = event.defaultPrevented || isInField ? undefined : editingKey(event)
+    const tree = key === undefined ? undefined : tabs.menuTree(tabId)
+    if (key === undefined || tree === undefined) return
+    event.preventDefault()
+    runEditingKey(key, tabs.selectedIn(tabId), tree)
+  }
   const onPlace = useKeptPlace(useCallback((place: FileBrowserPlace): void => {
     if (directory !== undefined) tabs.keepPlace(tabId, directory, place)
   }, [tabs, tabId, directory]))
@@ -171,12 +206,15 @@ export function FilesTab({
   // A closed tab may be drawn once more before the canvas takes its body away.
   if (lifetime === undefined) return null
   const drawTree = (shown: string): ReactNode => (
-    <div className={css.tree} {...directoryMenu} tabIndex={undefined}>
+    <div className={css.tree} {...directoryMenu} tabIndex={undefined} onKeyDown={onEditingKey}>
       {renderFactorySlot('files.browser', {
         id: tabId, signal: lifetime.signal, directory: shown, current, header, order, isCompact: view.isCompact, leftOut: LEFT_OUT,
+        naming: namingField, dimmed, onRename,
         startAt: { expanded: state.expanded ?? [], scrollTop: state.scrollTop ?? 0 }, onPlace, menuTarget,
         onOpen: editor === undefined ? undefined : openFiles,
       }, { fallback: <>{header()}<p className={css.hint} role="alert">{t('unavailable')}</p></> })}
+      {editing !== undefined && <EditingDock job={job} notice={editingNotice} editing={editing} t={t} />}
+      {question !== undefined && <TakenCard question={question} t={t} />}
     </div>
   )
   return (

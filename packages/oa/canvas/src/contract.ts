@@ -168,6 +168,8 @@ export interface CanvasTabMenuItem {
   readonly icon?: IconName
   /** The shortcut command whose keys the row shows; display only, picking the row runs `run`. */
   readonly commandId?: ShortcutCommandId
+  /** Plain words on its right, such as a key that is no command's. */
+  readonly note?: string
   /** True while it can run; a localized reason greys it and is written on its right (卡片实现规格 9.1). */
   readonly enabled?: () => true | string
   readonly separatorBefore?: boolean

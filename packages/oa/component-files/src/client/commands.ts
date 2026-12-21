@@ -16,6 +16,8 @@ export const FILES_COMMANDS = {
   copyRelativePath: brandString<ShortcutCommandId>('openatelier.files.copyRelativePath'),
   reveal: brandString<ShortcutCommandId>('openatelier.files.reveal'),
   chooseFolder: brandString<ShortcutCommandId>('openatelier.files.chooseFolder'),
+  newFile: brandString<ShortcutCommandId>('openatelier.files.newFile'),
+  newFolder: brandString<ShortcutCommandId>('openatelier.files.newFolder'),
 }
 
 /** ⌥⌘R; the web's ⌥⌘R reads a tab again, so ⇧ is added there. */
@@ -23,6 +25,9 @@ const { 'web:macos': revealOnWeb } = altPrimaryKey('KeyR', true)
 const REVEAL_KEYS: ShortcutCommand['defaults'] = {
   ...altPrimaryKey('KeyR'), ...revealOnWeb === undefined ? {} : { 'web:macos': revealOnWeb, 'web:windows': revealOnWeb },
 }
+
+/** ⌥⌘N; on the web that makes a file, as ⌘N opens a window there, and a folder has no key (目录树规格 3.2). */
+const { 'web:macos': _newFileOnMac, 'web:windows': _newFileOnWindows, ...NEW_FOLDER_KEYS } = altPrimaryKey('KeyN')
 
 /** What the commands ask of the application. */
 export interface CommandPorts {
@@ -44,6 +49,7 @@ function rowCommand(
       if (rows === undefined) return { status: 'pass' }
       const row = rows.find(each => each.commandId === id)
       if (row === undefined) return { status: 'blocked', reason: ports.t('menu.nothingPicked') }
+      if (row.disabled === true) return { status: 'blocked', reason: row.disabledReason ?? row.label }
       return {
         status: 'handled',
         run: () => {
@@ -65,6 +71,8 @@ function rowCommand(
 export function filesCommands(ports: CommandPorts): readonly ShortcutCommand[] {
   const { t } = ports
   return [
+    rowCommand(FILES_COMMANDS.newFile, () => t('menu.newFile'), ['new file'], primaryKey('KeyN'), ports),
+    rowCommand(FILES_COMMANDS.newFolder, () => t('menu.newFolder'), ['new folder'], NEW_FOLDER_KEYS, ports),
     rowCommand(FILES_COMMANDS.copyPath, () => t('menu.copyPath'), ['copy path'], altPrimaryKey('KeyC'), ports),
     rowCommand(FILES_COMMANDS.copyRelativePath, () => t('menu.copyRelativePath'), ['copy relative path'], altPrimaryKey('KeyC', true), ports),
     rowCommand(FILES_COMMANDS.reveal, () => t('menu.reveal'), ['reveal in finder'], REVEAL_KEYS, ports),

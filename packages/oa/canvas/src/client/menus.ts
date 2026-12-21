@@ -70,6 +70,7 @@ function kindRows(items: readonly CanvasTabMenuItem[]): MenuAction[] {
       label: item.label,
       ...item.icon === undefined ? {} : { icon: namedMenuIcon(item.icon) },
       ...item.commandId === undefined ? {} : { commandId: item.commandId },
+      ...item.note === undefined ? {} : { note: item.note },
       ...item.separatorBefore === true ? { separatorBefore: true } : {},
       ...item.checked === undefined ? {} : { checked: item.checked },
       ...greyedFor(enabled === true ? undefined : enabled),

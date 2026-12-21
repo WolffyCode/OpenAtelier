@@ -1,0 +1,140 @@
+/**
+ * The Host's file changes as a tree tab asks for them: each comes back as the change that happened, or the code of why
+ * it did not.
+ * @module
+ */
+import type { RemoteResult, TypertRemoteNamespaceMap } from '@deepseek-ai/dsh-typert-protocol'
+import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@openatelier/component-files/remote'
+import type { CreateRequest, FileChangeErrorCode, TransferRequest, TreePlace } from '../types.ts'
+import type { Change } from './history.ts'
+
+/** The Host's side, as the application's connection gives it. */
+export type FileChangesRemote = TypertRemoteNamespaceMap['fileChanges']
+
+/** Why something was not done: one of the Host's reasons, or that it could not be asked. */
+export type ChangeFailure = FileChangeErrorCode | 'unreachable'
+
+/** What one change came to. */
+export type Outcome<Value> = { readonly ok: true; readonly value: Value } | { readonly ok: false; readonly code: ChangeFailure }
+
+const CODE_PREFIX = 'file-change/'
+
+function failed(error: unknown): { readonly ok: false; readonly code: ChangeFailure } {
+  const code = String(remoteErrorOf(error)?.code)
+  if (code.startsWith(CODE_PREFIX)) return { ok: false, code: code as FileChangeErrorCode }
+  console.warn('files: the change could not be asked for', error)
+  return { ok: false, code: 'unreachable' }
+}
+
+/** The folder an item is in. */
+function folderOf({ root, path }: TreePlace): TreePlace {
+  return { root, path: path.slice(0, Math.max(0, path.lastIndexOf('/'))) }
+}
+
+/** An item a transfer put somewhere. */
+export interface Placed {
+  readonly at: TreePlace
+  /** What it replaced going to the trash, if anything, and then its own coming. */
+  readonly changes: readonly Change[]
+}
+
+/** Asks the Host for changes. */
+export class Disk {
+  /** @param remoteNow - the Host's side; undefined while it is not there. */
+  constructor(private readonly remoteNow: () => FileChangesRemote | undefined) {}
+
+  /** Ask for one thing; whatever goes wrong comes back as why. */
+  private async ask<Value>(call: (remote: FileChangesRemote) => Promise<RemoteResult<Value>>): Promise<Outcome<Value>> {
+    const remote = this.remoteNow()
+    if (remote === undefined) return { ok: false, code: 'unreachable' }
+    try {
+      const result = await call(remote)
+      return result.ok ? result : failed(result.error)
+    } catch (error) {
+      return failed(error)
+    }
+  }
+
+  /**
+   * Make a file or a folder.
+   * @param request - what, and where.
+   * @returns the change, which is the first thing made on the way.
+   */
+  async create(request: CreateRequest): Promise<Outcome<Change>> {
+    const result = await this.ask(remote => remote.create(request))
+    if (!result.ok) return result
+    const { root, path } = request.folder
+    const made = request.path.split('/').slice(0, result.value.existing + 1)
+    return { ok: true, value: { type: 'added', at: { root, path: [path, ...made].filter(part => part !== '').join('/') } } }
+  }
+
+  /**
+   * Move or copy one item.
+   * @param request - what, where to, and what to do when the name is taken.
+   * @param signal - stops a copy.
+   * @param progress - told how many of the files are copied.
+   * @returns where it is, and the changes that brought it there.
+   */
+  async transfer(request: TransferRequest, signal: AbortSignal, progress: (done: number, total: number) => void): Promise<Outcome<Placed>> {
+    const remote = this.remoteNow()
+    if (remote === undefined) return { ok: false, code: 'unreachable' }
+    const folder = request.folder.path === '' ? '' : `${request.folder.path}/`
+    try {
+      for await (const frame of remote.transfer(request, signal)) {
+        if (frame.type === 'progress') {
+          progress(frame.done, frame.total)
+          continue
+        }
+        const at = { root: request.folder.root, path: `${folder}${frame.name}` }
+        const replaced: Change[] = frame.replaced === undefined ? [] : [{ type: 'trashed', at, receipt: frame.replaced }]
+        const placed: Change = request.mode === 'move' ? { type: 'moved', from: request.source, to: at } : { type: 'added', at }
+        return { ok: true, value: { at, changes: [...replaced, placed] } }
+      }
+    } catch (error) {
+      return failed(error)
+    }
+    return { ok: false, code: 'unreachable' }
+  }
+
+  /**
+   * Move items to the trash.
+   * @param places - the items.
+   * @returns the change of each, in their order.
+   */
+  async trash(places: readonly TreePlace[]): Promise<readonly Outcome<Change>[]> {
+    const result = await this.ask(remote => remote.trash(places))
+    if (!result.ok) return places.map(() => result)
+    return places.map((at, index): Outcome<Change> => {
+      const each = result.value[index]
+      if (each?.status === 'trashed') return { ok: true, value: { type: 'trashed', at, receipt: each.receipt } }
+      return { ok: false, code: each?.code ?? 'unreachable' }
+    })
+  }
+
+  /**
+   * Turn a change around.
+   * @param change - what happened.
+   * @returns what happened now, which turned around does the change again. An item that is no longer where the change left
+   *   it is not looked for.
+   */
+  async turnAround(change: Change): Promise<Outcome<Change>> {
+    switch (change.type) {
+      case 'added': return (await this.trash([change.at]))[0] ?? { ok: false, code: 'unreachable' }
+      case 'trashed': {
+        const result = await this.ask(remote => remote.restore([change.receipt]))
+        if (!result.ok) return result
+        const [restored] = result.value
+        if (restored?.status === 'restored') return { ok: true, value: { type: 'added', at: change.at } }
+        return { ok: false, code: restored?.code ?? 'unreachable' }
+      }
+      case 'moved': {
+        const { from, to } = change
+        const name = from.path.slice(from.path.lastIndexOf('/') + 1)
+        const request: TransferRequest = { mode: 'move', source: to, folder: folderOf(from), name, onTaken: { type: 'fail' } }
+        const back = await this.transfer(request, new AbortController().signal, () => {})
+        return back.ok ? { ok: true, value: { type: 'moved', from: to, to: from } } : back
+      }
+    }
+  }
+}
