@@ -10,6 +10,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
+import { DeliveryDock, type DeliveryDockInjected } from './delivery/DeliveryDock.tsx'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
 import { problemOf, supplierProblemOf } from './errors.ts'
@@ -57,6 +58,15 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
     }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
+    scope.slots.inject('conversation.input.dock', () => scope.slots.register({
+      name: 'conversation.input.dock', id: 'agent-delivery', order: 5, locale: NS,
+      inject: (sessionId: SessionId): DeliveryDockInjected => ({
+        hooks: { deliveries: sessions.deliveries.current }, sessionId,
+        resend: () => sessions.deliveries.resend(sessionId),
+        refreshComposer: () => { sessions.deliveries.refreshComposer(sessionId) },
+        putBack: () => { sessions.deliveries.putBack(sessionId) },
+      }),
+    }, DeliveryDock))
     scope.effect(() => scope.sessionSources.register(sessions), 'agent-sessions: Session source')
     scope.remoteAccess.grant('session', sessions.grants)
     scope.effect(() => follow(scope, {

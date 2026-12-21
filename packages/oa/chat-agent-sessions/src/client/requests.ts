@@ -5,9 +5,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
-import type { Answer, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { Answer, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
 import type { PendingSink } from './source.ts'
+import { diffsOf } from './transcript/tool-call.ts'
 
 type PermissionRequest = Extract<Pending, { kind: 'permission' }>
 /** How the question panel says the user closed it without an answer. */
@@ -23,29 +24,48 @@ export interface Asker {
   readonly agent: string
 }
 
+/** What the card shows of a request. */
+type Subject = Pick<ApprovalPresentationRequest, 'command' | 'location' | 'changes' | 'description'>
+
 /** Where a command runs, or that the agent may have left the directory the conversation started in. */
 function describeDirectory(
   cwd: string | undefined, isUnknown: boolean, asker: Asker, translate: Translate,
-): Pick<ApprovalPresentationRequest, 'directory' | 'description'> {
-  if (cwd !== undefined) return { directory: { label: translate('permission.runsIn'), path: cwd } }
+): Pick<ApprovalPresentationRequest, 'location' | 'description'> {
+  if (cwd !== undefined) return { location: { label: translate('permission.runsIn'), path: cwd } }
   if (!isUnknown) return {}
   return {
-    directory: { label: translate('permission.startedIn'), path: asker.directory },
+    location: { label: translate('permission.startedIn'), path: asker.directory },
     description: translate('permission.mayHaveMoved', { agent: asker.agent }),
   }
 }
 
-/** What the card says a request is about: a command as a command, anything else in words. */
+/** The files a request changes and how; one file is named on a line of its own, several above their changes. */
+function describeChanges(changes: readonly FileChange[], translate: Translate): Subject {
+  const nameOf = ({ path, movedTo }: FileChange) => movedTo === undefined ? path : `${path} → ${movedTo}`
+  const [only] = changes
+  if (changes.length === 1 && only !== undefined) {
+    const path = nameOf(only)
+    const diffs = diffsOf(only, path.split(/[/\\]/u).at(-1))
+    return { location: { label: translate('permission.file'), path }, ...diffs.length === 0 ? {} : { changes: diffs } }
+  }
+  const diffs = changes.flatMap(change => diffsOf(change, nameOf(change)))
+  const unshown = changes.filter(change => diffsOf(change).length === 0).map(nameOf)
+  return {
+    ...diffs.length === 0 ? {} : { changes: diffs }, ...unshown.length === 0 ? {} : { description: unshown.join('\n') },
+  }
+}
+
+/** What the card says a request is about: a command as a command, changes as changes, anything else in words. */
 function subjectOf(
   { detail, directoryUnknown }: PermissionRequest, asker: Asker, translate: Translate,
-): Pick<ApprovalPresentationRequest, 'command' | 'directory' | 'description'> {
+): Subject {
   switch (detail.kind) {
     case 'exec': return { command: detail.command, ...describeDirectory(detail.cwd, directoryUnknown === true, asker, translate) }
     case 'read': return { description: detail.path }
     case 'search': return { description: detail.query }
     case 'fetch': return { description: detail.url }
     case 'task': return { description: detail.description }
-    case 'files': return { description: detail.changes.map(change => change.movedTo ?? change.path).join('\n') }
+    case 'files': return describeChanges(detail.changes, translate)
     case 'plan': return { description: detail.markdown }
     case 'call': return {
       description: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, command: detail.input,

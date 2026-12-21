@@ -60,7 +60,7 @@ export async function askTrust(
   const command = listOf(found.value, translate)
   const decision = await ctx.approvalRequests.ask(draft, {
     toolName: 'directory', reason: translate('trust.title'), allowLabel: translate('trust.allow'), signal,
-    directory: { label: translate('trust.directory'), path: query.cwd }, description: consequences(found.value, translateFor),
+    location: { label: translate('trust.directory'), path: query.cwd }, description: consequences(found.value, translateFor),
     ...command === '' ? {} : { command },
   })
   if (decision !== 'allowed-once') return false

@@ -46,6 +46,9 @@ export class AgentDrafts {
   /** A creation that did not come back is asked for again under its own id, so it never makes two Sessions. */
   private readonly attempts = new Map<SessionId, { readonly key: string; readonly operationId: OperationId }>()
 
+  /** First messages whose Session is being made. */
+  private readonly starting = new Map<SessionId, { readonly signal: AbortSignal; readonly outcome: Promise<SubmitOutcome> }>()
+
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
    * @param hostId - Host the Sessions are made on.
@@ -92,7 +95,16 @@ export class AgentDrafts {
   }
 
   private takeMessages(draft: SessionId): void {
-    this.ctx.conversation.senders.set(draft, message => this.start(draft, message))
+    this.ctx.conversation.senders.set(draft, (message) => {
+      const running = this.starting.get(draft)
+      // Pressed again before the Session is there: it is still the same first message.
+      if (running?.signal.aborted === false) return running.outcome
+      const outcome = this.start(draft, message).finally(() => {
+        if (this.starting.get(draft)?.outcome === outcome) this.starting.delete(draft)
+      })
+      this.starting.set(draft, { signal: message.signal, outcome })
+      return outcome
+    })
   }
 
   private async start(draft: SessionId, message: ComposerMessage): Promise<SubmitOutcome> {
@@ -102,6 +114,8 @@ export class AgentDrafts {
     if (message.attachmentIds.length > 0) return { kind: 'error', text: this.translate('start.noAttachments') }
     const created = await this.create(draft, { ...choice, hostId: this.hostId, cwd }, message.signal)
     if ('text' in created) return created
+    // Taken back meanwhile; the Session waits for the message the user sends instead.
+    if (message.signal.aborted) return { kind: 'error', text: this.translate('start.takenBack') }
     const session = this.sessions.adopt(created, choice, cwd)
     await this.show?.(draft, session)
     this.choose(draft, undefined)

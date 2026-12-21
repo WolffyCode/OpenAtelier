@@ -1,0 +1,267 @@
+/**
+ * Messages on their way to an agent. One whose delivery stays unclear holds up every later message of its Session, so
+ * it is looked up, handed back to the composer or sent again under its own id, which never delivers it twice.
+ */
+import type { Context } from '@deepseek-ai/cordis'
+import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { DraftInitializationOptions, SessionInput } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { MessageId, OperationId, Reconciled, SessionRef } from '@openatelier/agent-contracts/public'
+import { explained, type Translate } from '../errors.ts'
+
+/** A message that left and whose arrival is not certain. */
+interface Unsettled {
+  readonly operationId: OperationId
+  /** Unknown for a message sent from another window. */
+  readonly text?: string
+  /** The agent could not tell whether it arrived. */
+  readonly isUnclear: boolean
+}
+
+/** What the composer has to know of the messages before the one being written. */
+export interface Delivery {
+  readonly unsettled?: Unsettled
+  /** Text that did not arrive and goes back to the composer. */
+  readonly lost?: string
+  /** Text that did arrive, though the composer still holds it. */
+  readonly arrived?: string
+}
+
+type Deliveries = ReadonlyMap<SessionId, Delivery>
+
+const STORAGE_PREFIX = 'oa.agent-delivery.'
+
+/** The failure may have come after the message arrived. */
+const UNCERTAIN: ReadonlySet<string> = new Set(['oa/unknown-result', 'oa/offline', 'oa/timeout', 'oa/cancelled'])
+
+function isRefusal({ code }: RemoteFailure): boolean {
+  return code.startsWith('oa/') && !UNCERTAIN.has(code)
+}
+
+/** One entry per Session, so windows that share the storage do not overwrite each other's. */
+function storedDeliveries(): Deliveries {
+  const keys = Array.from({ length: localStorage.length }, (_, index) => localStorage.key(index) ?? '')
+  const stored = new Map<SessionId, Delivery>()
+  for (const key of keys) {
+    if (!key.startsWith(STORAGE_PREFIX)) continue
+    try {
+      stored.set(key.slice(STORAGE_PREFIX.length) as SessionId, JSON.parse(localStorage.getItem(key) ?? '{}') as Delivery)
+    } catch (error) {
+      console.warn('[agent-sessions] a stored message could not be read', error)
+    }
+  }
+  return stored
+}
+
+/** Keeps each message until it is certain what became of it, across a reload too. */
+export class AgentDeliveries {
+  readonly current = createSnapshotStore<Deliveries>(storedDeliveries())
+  private readonly leaving = new Set<SessionId>()
+  private readonly checking = new Map<SessionId, Promise<Reconciled>>()
+  /** Unclear messages the list already had looked up; opening the conversation asks again. */
+  private readonly listed = new Set<OperationId>()
+
+  /**
+   * @param ctx - scope with the directory's Remote namespaces mounted.
+   * @param refOf - a Session's address in the directory.
+   * @param translate - copy of this package.
+   */
+  constructor(
+    private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef, private readonly translate: Translate,
+  ) {}
+
+  /**
+   * Send a message. The same text goes out under the id of its first try while that one is not settled.
+   * @param session - receives it.
+   * @param requestId - id of this try.
+   * @param text - the message.
+   * @param signal - gives up waiting.
+   * @returns the message's id once it arrived; any failure leaves the text to the caller.
+   */
+  async send(session: SessionId, requestId: string, text: string, signal: AbortSignal | undefined): Promise<RemoteResult<MessageId>> {
+    const before = this.of(session).unsettled
+    if (before !== undefined && before.text !== text && await this.check(session) === 'unknown') return this.failed('delivery.first')
+    const operationId = this.of(session).unsettled?.operationId ?? requestId as OperationId
+    this.leaving.add(session)
+    try {
+      return await this.deliver(session, { operationId, text, isUnclear: false }, signal)
+    } finally {
+      this.leaving.delete(session)
+    }
+  }
+
+  /** Send the unclear message once more; the composer still holding it is cleared when it arrives. */
+  async resend(session: SessionId): Promise<void> {
+    const { unsettled } = this.of(session)
+    if (unsettled?.text === undefined) {
+      await this.check(session)
+      return
+    }
+    const result = await this.send(session, unsettled.operationId, unsettled.text, undefined)
+    if (result.ok) this.change(session, { arrived: unsettled.text })
+  }
+
+  /**
+   * Take in what the directory lists as unclear.
+   * @param session - the Session.
+   * @param undelivered - the message it waits for, if any.
+   */
+  listedAs(session: SessionId, undelivered: OperationId | undefined): void {
+    if (this.leaving.has(session)) return
+    const { unsettled } = this.of(session)
+    if (undelivered === undefined) {
+      // The directory learned meanwhile what became of it.
+      if (unsettled?.isUnclear === true) this.look(session)
+      return
+    }
+    if (this.listed.has(undelivered)) return
+    this.listed.add(undelivered)
+    if (unsettled?.operationId !== undelivered) this.change(session, { unsettled: { operationId: undelivered, isUnclear: false } })
+    this.look(session)
+  }
+
+  /** The conversation is on screen: a message not certain yet is looked up again. */
+  opened(session: SessionId): void {
+    if (this.of(session).unsettled !== undefined && !this.leaving.has(session)) this.look(session)
+  }
+
+  /**
+   * Bring the composer up to date: text that arrived leaves it, and text that did not returns to an empty one.
+   * @param session - an open Session.
+   */
+  refreshComposer(session: SessionId): void {
+    const { lost, arrived } = this.of(session)
+    const { draft } = this.composerOf(session).state.getSnapshot()
+    if (arrived !== undefined) {
+      if (draft.trim() === arrived.trim()) this.initialize(session, { whenDraftExists: 'replace' })
+      this.change(session, { arrived: undefined })
+    }
+    if (lost === undefined) return
+    const isStillThere = draft.trim() === lost.trim()
+    if (!isStillThere && !this.initialize(session, { prompt: lost, whenDraftExists: 'keep' })) return
+    this.change(session, { lost: undefined })
+    this.composerOf(session).notify('info', this.translate('delivery.returned'))
+  }
+
+  /** Add the text that did not arrive to what the user is writing. */
+  putBack(session: SessionId): void {
+    const { lost } = this.of(session)
+    if (lost !== undefined && this.initialize(session, { prompt: lost, whenDraftExists: 'append' })) this.change(session, { lost: undefined })
+  }
+
+  private initialize(session: SessionId, options: DraftInitializationOptions): boolean {
+    return this.ctx.conversation.input.requestDraftInitialization(this.bindingOf(session), options) === 'applied'
+  }
+
+  private composerOf(session: SessionId): SessionInput {
+    return this.ctx.conversation.input.for(this.bindingOf(session).ctx)
+  }
+
+  private bindingOf(session: SessionId): SessionBinding {
+    const binding = this.ctx.sessions.binding(session)
+    if (binding === undefined) throw /* plain-error: Only the composer on screen asks. */ new Error(`Session ${session} is not open`)
+    return binding
+  }
+
+  private async deliver(
+    session: SessionId, message: Unsettled & { readonly text: string }, signal: AbortSignal | undefined,
+  ): Promise<RemoteResult<MessageId>> {
+    const { operationId, text } = message
+    const isRetry = this.of(session).unsettled !== undefined
+    this.change(session, { unsettled: message })
+    const send = () => this.ctx.remote.oaConversation.send(this.refOf(session), { operationId, prompt: [{ type: 'text', text }] }, signal)
+    const first = await send()
+    // A refusal of another try says nothing about the first one.
+    const isRefused = !first.ok && isRefusal(first.error)
+    if (isRefused && !isRetry) {
+      this.change(session, { unsettled: undefined })
+      return { ok: false, error: explained(first.error, this.translate) }
+    }
+    const outcome = first.ok && first.value.status === 'accepted' ? 'accepted' : await this.outcomeOf(session, operationId) ?? 'unknown'
+    switch (outcome) {
+      case 'accepted': {
+        this.change(session, { unsettled: undefined, ...signal?.aborted === true ? { arrived: text } : {} })
+        // A message that arrived is not sent again; the directory answers with the receipt it kept.
+        const receipt = first.ok ? first : await send()
+        return receipt.ok ? { ok: true, value: receipt.value.messageId } : { ok: false, error: explained(receipt.error, this.translate) }
+      }
+      case 'not-delivered':
+        this.change(session, { unsettled: undefined })
+        return this.failed('delivery.notSent')
+      case 'unknown':
+        this.change(session, { unsettled: { ...message, isUnclear: true } })
+        // The strip above the composer says so, with what can be done.
+        return { ok: false, error: isRefused ? explained(first.error, this.translate) : new RemoteError('session/source-refused', '', {}) }
+    }
+  }
+
+  /** @returns what became of the message, or undefined when nobody could be asked. */
+  private async outcomeOf(session: SessionId, operationId: OperationId): Promise<Reconciled | undefined> {
+    const result = await this.ctx.remote.oaConversation.reconcile(this.refOf(session), operationId)
+    if (result.ok) return result.value
+    const failure: string = result.error.code
+    // The directory keeps no record of a message that never reached it.
+    return failure === 'oa/not-found' ? 'not-delivered' : undefined
+  }
+
+  private check(session: SessionId): Promise<Reconciled> {
+    const running = this.checking.get(session)
+    if (running !== undefined) return running
+    const check = this.settle(session).finally(() => { this.checking.delete(session) })
+    this.checking.set(session, check)
+    return check
+  }
+
+  private async settle(session: SessionId): Promise<Reconciled> {
+    const { unsettled } = this.of(session)
+    if (unsettled === undefined) return 'accepted'
+    const told = await this.outcomeOf(session, unsettled.operationId)
+    // The agent was not reachable; the list tells when it is, and then it is asked again.
+    if (told === undefined) this.listed.delete(unsettled.operationId)
+    const outcome = told ?? 'unknown'
+    const { unsettled: current, lost } = this.of(session)
+    // Sent again while this was asked: that try settles it.
+    if (this.leaving.has(session) || current?.operationId !== unsettled.operationId) return outcome
+    const { text } = unsettled
+    switch (outcome) {
+      case 'accepted':
+        this.change(session, { unsettled: undefined, arrived: text })
+        break
+      case 'not-delivered':
+        this.change(session, { unsettled: undefined, lost: [lost, text].filter(part => part !== undefined).join('\n') || undefined })
+        break
+      case 'unknown':
+        this.change(session, { unsettled: { ...unsettled, isUnclear: true } })
+        break
+    }
+    return outcome
+  }
+
+  private look(session: SessionId): void {
+    this.check(session).catch((error: unknown) => { console.warn('[agent-sessions] a message could not be looked up', error) })
+  }
+
+  private of(session: SessionId): Delivery {
+    return this.current.getSnapshot().get(session) ?? {}
+  }
+
+  private change(session: SessionId, changes: { readonly [Key in keyof Delivery]?: Delivery[Key] | undefined }): void {
+    const left = Object.entries({ ...this.of(session), ...changes }).filter(([, value]) => value !== undefined)
+    const next = new Map(this.current.getSnapshot())
+    if (left.length === 0) {
+      next.delete(session)
+      localStorage.removeItem(STORAGE_PREFIX + session)
+    } else {
+      const delivery: Delivery = Object.fromEntries(left)
+      next.set(session, delivery)
+      localStorage.setItem(STORAGE_PREFIX + session, JSON.stringify(delivery))
+    }
+    this.current.set(next)
+  }
+
+  private failed(key: 'delivery.first' | 'delivery.notSent'): RemoteResult<never> {
+    return { ok: false, error: new RemoteError('session/source-refused', this.translate(key), {}) }
+  }
+}

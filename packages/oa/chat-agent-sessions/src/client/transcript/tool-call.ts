@@ -47,8 +47,13 @@ function hunksOf(path: string, diff: string): DiffHunk[] {
   return hunks.map(({ before, after }) => ({ path, oldText: before.join('\n'), newText: after.join('\n') }))
 }
 
-function diffsOf(change: FileChange): DiffHunk[] {
-  const path = change.movedTo ?? change.path
+/**
+ * What a change does to a file, side by side.
+ * @param change - the change.
+ * @param path - what the file is called there.
+ * @returns the parts that change; none for a change without content, such as a move.
+ */
+export function diffsOf(change: FileChange, path = change.movedTo ?? change.path): DiffHunk[] {
   if ('diff' in change) return hunksOf(path, change.diff)
   return [{ path, oldText: change.before, newText: change.after ?? '' }]
 }
@@ -77,7 +82,7 @@ interface CallHead {
 const SEARCH_TOOLS = { files: 'glob', contents: 'grep', web: 'web_search' } as const
 
 function changeHead(changes: readonly FileChange[]): CallHead {
-  const meta = { diffs: changes.flatMap(diffsOf) }
+  const meta = { diffs: changes.flatMap(change => diffsOf(change)) }
   const [only] = changes
   const paths = changes.map(change => change.movedTo ?? change.path).join(', ')
   // One diff stands for one change; several, or a patch, are drawn from the result's own list.

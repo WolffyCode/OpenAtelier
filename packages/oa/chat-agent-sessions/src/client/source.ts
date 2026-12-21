@@ -2,7 +2,6 @@
  * Conversations of the agent directory as a source of DSH Sessions: their catalog rows, and the calls the conversation
  * interface makes, answered by the directory. Nothing here depends on which agent a Session belongs to.
  */
-import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Context } from '@deepseek-ai/cordis'
 import { RemoteStreamCarrierError } from '@deepseek-ai/dsh-api-gateway/client'
 import type {
@@ -13,8 +12,9 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionEvent, SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { Capability, HostId, ItemId, MessageId, OperationId, Pending, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import type { Capability, HostId, ItemId, MessageId, Pending, Row, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
+import { AgentDeliveries } from './directory/deliveries.ts'
 import { explained, type Translate } from './errors.ts'
 import type { AgentChoice } from './service.ts'
 import {
@@ -74,6 +74,8 @@ export class AgentSessions implements SessionSource {
   private readonly requests = new Map<MessageId, SessionRequestId>()
   /** Sends whose receipt has not come yet; rows wait for it, so a message never shows without its request. */
   private readonly sending = new Map<SessionId, Promise<unknown>>()
+  /** Messages whose arrival is not certain. */
+  readonly deliveries: AgentDeliveries
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -84,7 +86,9 @@ export class AgentSessions implements SessionSource {
   constructor(
     private readonly ctx: Context, private readonly hostId: HostId, private readonly publishPending: PendingSink,
     private readonly translate: Translate,
-  ) {}
+  ) {
+    this.deliveries = new AgentDeliveries(ctx, id => this.refOf(id), translate)
+  }
 
   /**
    * Take in the directory's Sessions as they stand now.
@@ -97,6 +101,7 @@ export class AgentSessions implements SessionSource {
       else entries.set(id, entry)
     }
     this.publish(entries)
+    for (const [id, { undelivered }] of entries) this.deliveries.listedAs(id, undelivered)
   }
 
   /**
@@ -171,16 +176,14 @@ export class AgentSessions implements SessionSource {
     projections: () => Promise.resolve({ ok: true, value: null }),
     prompt: async ({ sessionId, requestId, content }, signal) => {
       const text = content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n')
-      const sent = this.ctx.remote.oaConversation.send(
-        this.refOf(sessionId), { operationId: brandString<OperationId>(requestId), prompt: [{ type: 'text', text }] }, signal,
-      ).then((result) => {
-        if (result.ok) this.requests.set(result.value.messageId, requestId)
+      const sent = this.deliveries.send(sessionId, requestId, text, signal).then((result) => {
+        if (result.ok) this.requests.set(result.value, requestId)
         return result
       })
       this.sending.set(sessionId, sent)
       try {
         const result = await sent
-        return result.ok ? { ok: true, value: { accepted: true } } : this.refused(result.error)
+        return result.ok ? { ok: true, value: { accepted: true } } : result
       } finally {
         if (this.sending.get(sessionId) === sent) this.sending.delete(sessionId)
       }
@@ -242,6 +245,7 @@ export class AgentSessions implements SessionSource {
   private async *follow(sessionId: SessionId, signal: AbortSignal | undefined): AsyncGenerator<SessionFollowFrame> {
     const ref = this.refOf(sessionId)
     let transcript: RowTranscript | undefined
+    this.deliveries.opened(sessionId)
     try {
       for await (const frame of this.ctx.remote.oaConversation.follow(ref, {}, signal)) {
         // Rows are told only once every message sent from here is known by its request.

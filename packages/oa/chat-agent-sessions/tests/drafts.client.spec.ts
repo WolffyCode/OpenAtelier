@@ -30,7 +30,7 @@ function setup() {
   })
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate)
   const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => 'Fixture')
-  const send = (changes: Partial<ComposerMessage> = {}) => {
+  const send = async (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
     return sender({ text: 'hello', attachmentIds: [], mode: 'queue', signal: new AbortController().signal, ...changes })
@@ -69,6 +69,36 @@ it('asks for the same Session again after a failure, and for another one after a
   expect(input.submit).not.toHaveBeenCalled()
 })
 
+it('sends the first message once when it is pressed again before the Session is there', async () => {
+  const { drafts, conversation, input, send } = setup()
+  drafts.choose(draft, choice)
+  const made = Promise.withResolvers<unknown>()
+  conversation.create.mockReturnValueOnce(made.promise)
+  const presses = [send(), send()]
+  made.resolve(await succeeded(ref))
+  expect(await Promise.all(presses)).toEqual([{ kind: 'success' }, { kind: 'success' }])
+  expect(conversation.create).toHaveBeenCalledOnce()
+  expect(input.submit).toHaveBeenCalledOnce()
+})
+
+it('leaves a message taken back meanwhile unsent, and starts the same Session with the next one', async () => {
+  const { drafts, conversation, input, send } = setup()
+  drafts.choose(draft, choice)
+  const made = Promise.withResolvers<unknown>()
+  conversation.create.mockReturnValueOnce(made.promise).mockReturnValueOnce(succeeded(ref))
+  const leaving = new AbortController()
+  const first = send({ signal: leaving.signal })
+  leaving.abort()
+  const second = send({ text: 'hello again' })
+  made.resolve(await succeeded(ref))
+  expect(await first).toMatchObject({ kind: 'error' })
+  expect(await second).toEqual({ kind: 'success' })
+  const [one, other] = conversation.create.mock.calls.map(([asked]) => (asked as { operationId: string }).operationId)
+  expect(other).toBe(one)
+  expect(input.setDraft.mock.calls).toEqual([['hello again']])
+  expect(input.submit).toHaveBeenCalledOnce()
+})
+
 it('keeps the choice across a reload, gives the draft back to DSH, and refuses attachments', async () => {
   setup().drafts.choose(draft, choice)
   const { drafts, conversation, senders, send } = setup()
@@ -104,7 +134,7 @@ it('asks before an agent starts in a directory the user has not trusted, naming 
     'Plugin far: may bring hooks and MCP servers; it cannot be read, so they are not listed',
   ])
   expect(question?.description?.split('\n')[0]).toBe('These plugins cannot be read, so what they run is not listed: far')
-  expect(question?.directory).toEqual({ label: 'Directory:', path: '/work' })
+  expect(question?.location).toEqual({ label: 'Directory:', path: '/work' })
   expect(question?.description).toContain('.claude/settings.json')
   expect(catalog.trustDirectory.mock.lastCall?.[0]).toEqual({ hostId, cwd: '/work' })
   const [first, second] = conversation.create.mock.calls

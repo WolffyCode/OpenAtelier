@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** The directory's Sessions as DSH reads them: catalog rows, what each of them takes, and the calls about one. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -118,7 +119,7 @@ it('opens a conversation without rows where a log begins, and leaves room below 
 it('sends under the request of the composer and says a refusal in the user\'s words', async () => {
   const { sessions, conversation, index } = setup()
   sessions.update([entryOf(['send'])])
-  conversation.send.mockReturnValueOnce(succeeded({ messageId: 'm1' }))
+  conversation.send.mockReturnValueOnce(succeeded({ messageId: 'm1', status: 'accepted' }))
   const prompt = (requestId: string) => sessions.session.prompt({
     sessionId, requestId: brandString<SessionRequestId>(requestId), content: [{ type: 'text', text: 'hello' }], mode: 'queue',
   })

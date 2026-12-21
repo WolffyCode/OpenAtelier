@@ -30,7 +30,7 @@ export function explain(error: RemoteFailure, translate: Translate): string {
  * @returns the failure to hand on.
  */
 export function explained(error: RemoteFailure, translate: Translate): RemoteFailure {
-  return new RemoteError('gateway/internal', explain(error, translate), {}, { cause: error })
+  return new RemoteError('session/source-refused', explain(error, translate), {}, { cause: error })
 }
 
 const UNAVAILABLE: Readonly<Record<Exclude<AgentEntry['availability'], 'ready'>, AgentSessionsKey>> = {

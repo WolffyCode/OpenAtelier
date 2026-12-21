@@ -68,7 +68,7 @@ class Conversation {
   entry() {
     return {
       native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), archived: this.archived, unread: false,
-      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier'],
+      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile'],
     }
   }
 
@@ -186,6 +186,18 @@ class Conversation {
       const text = answer.kind === 'dismiss' ? 'You left it open.' : `You picked ${answer.answers[0].choiceIds.join()}.`
       await this.write(`${id}-after`, 'agent_message_chunk', text)
     },
+    overwrite: async (id) => {
+      const lines = Array.from({ length: 60 }, (_, index) => `line ${String(index + 1)} of the new note`)
+      const detail = { kind: 'files', changes: [{ path: `${this.cwd}/deep/note.txt`, before: null, after: lines.join('\n') }] }
+      const call = { sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Write', kind: 'edit', detail }
+      this.put(`${id}-tool`, { kind: 'update', update: { ...call, status: 'pending' } })
+      await this.ask({
+        kind: 'permission', requestId: `${id}-request`, toolCallId: call.toolCallId, detail,
+        options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }],
+      })
+      this.settle(`${id}-tool`, call, { status: 'completed' })
+      await this.write(`${id}-after`, 'agent_message_chunk', 'The note is replaced.')
+    },
     edit: async (id) => {
       const call = {
         sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Edit', kind: 'edit',
@@ -220,12 +232,13 @@ class Conversation {
 
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `store` keeps the conversation in a file; `paged` opens it with its last turn and hands out the ones before it.
+ * `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
   const isPaged = config?.paged === true
   const conversation = new Conversation(config?.store)
+  const lost = new Set()
   const agent = {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
     suppliers: [{
@@ -248,10 +261,11 @@ export function apply(ctx, config) {
     }) } : {},
     catalog: (_query, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [agent] }]),
     sessions: signal => conversation.sessions.read(signal, [{ kind: 'baseline', entries: conversation.announced ? [conversation.entry()] : [] }]),
-    create: ({ input, proposedId }) => {
+    create: async ({ input, proposedId }) => {
+      await delay(config?.slow ?? 0)
       conversation.announced = true
       Object.assign(conversation, { id: proposedId, cwd: input.cwd, modelId: input.modelId, modeId: input.modeId })
-      return Promise.resolve(conversation.entry())
+      return conversation.entry()
     },
     mutate: (_native, command) => {
       if (command.kind === 'rename') conversation.title = command.title
@@ -270,7 +284,16 @@ export function apply(ctx, config) {
         const from = conversation.rows.findIndex(row => row.turn === turn)
         return Promise.resolve({ rows: conversation.rows.slice(from, at), hasEarlier: from > 0 })
       },
+      // The first try of a message that starts with `vanish` is lost on its way, and only a later Host can tell.
+      reconcile: (_native, messageId) => {
+        if (conversation.rows.some(row => row.item.update?.messageId === messageId)) return Promise.resolve('accepted')
+        return Promise.resolve(lost.has(messageId) ? 'unknown' : 'not-delivered')
+      },
       send: (_native, input, messageId) => {
+        if (input.prompt[0].text.startsWith('vanish') && !lost.has(messageId)) {
+          lost.add(messageId)
+          return Promise.resolve({ operationId: input.operationId, messageId, status: 'unknown' })
+        }
         conversation.turn += 1
         if (conversation.title === '') conversation.title = 'Scripted agent'
         conversation.put(`t${String(conversation.turn)}-user`, {

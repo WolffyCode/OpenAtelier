@@ -27,7 +27,9 @@ An agent whose catalog entry says `embedded` brings its own conversations, so it
 
 ## Understand the implementation
 
-`AgentSessions` (`source.ts`) registers with `ctx.sessionSources`: it lists the directory's Sessions in `ctx.sessions` and answers the calls about them. It also tells `ctx.remoteAccess` which endpoints each Session takes, from the actions the directory reports, so the interface leaves out the controls of everything else. `AgentDrafts` (`directory/drafts.ts`) replaces the delivery of a blank conversation's composer through `ctx.conversation.senders`. `AgentRequests` (`requests.ts`) shows approvals and questions on DSH's own card and panel.
+`AgentSessions` (`source.ts`) registers with `ctx.sessionSources`: it lists the directory's Sessions in `ctx.sessions` and answers the calls about them. It also tells `ctx.remoteAccess` which endpoints each Session takes, from the actions the directory reports, so the interface leaves out the controls of everything else. `AgentDrafts` (`directory/drafts.ts`) replaces the delivery of a blank conversation's composer through `ctx.conversation.senders`. `AgentRequests` (`requests.ts`) shows approvals and questions on DSH's own card and panel; an approval for changing files carries what would change.
+
+`AgentDeliveries` (`directory/deliveries.ts`) keeps each message until it is certain what became of it, across a reload too. A message whose delivery is unclear holds up every later one of its Session, so it is looked up when the send returns, when the index lists it and when its conversation opens. One that arrived leaves the composer; one that did not goes back to it, or waits above it (`delivery/`) when the user is writing something else. While nobody can tell, the user can send it again under its first id, which the directory never delivers twice.
 
 The directory refuses to start an agent where the user has not agreed to what the directory runs on its own. `askTrust` (`directory/trust.ts`) then asks in the draft's composer place, names the hooks, MCP servers and unreadable settings files, and the same creation is asked for again once the user trusts it.
 
