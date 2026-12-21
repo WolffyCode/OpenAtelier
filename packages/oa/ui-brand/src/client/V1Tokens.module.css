@@ -4,12 +4,12 @@
    masks sit in the rules that draw them, where the theme scan allows literal black. Put the class on the root of
    whatever is drawn as v1 (the composer, the empty conversation column and its title, the conversation tree and its
    menus); rules inside use only --v-*. */
-.v1 {
+.v1,
+.metrics {
   /* UI size 14 gives 11 / 12 / 14 / 25 and a 27px row (14 × 1.5 + 6). */
   --v-row: 27px;
   --v-text-xs: 11px;
   --v-text-sm: 12px;
-  --v-text-md: var(--oa-shell-font-size);
   --v-text-base: 14px;
   --v-text-content: 14px;
   --v-text-2xl: 25px;
@@ -47,15 +47,8 @@
   --v-glow-2: color-mix(in srgb, var(--oa-tone-secondary) 45%, var(--oa-tone-primary));
   --v-glow-3: var(--oa-tone-primary);
   --v-glow-spark: var(--oa-glow-spark);
-  --v-icon: var(--oa-fg-icon);
-  --v-bar-icon: color-mix(in srgb, var(--v-icon) 78%, transparent);
-  --v-bar-button-size: 28px;
-  --v-canvas-button-radius: 8px;
-  --v-canvas-button-fill: color-mix(in srgb, var(--dsw-alias-label-on-color) 5.5%, transparent);
-  --v-canvas-button-line: color-mix(in srgb, var(--dsw-alias-label-on-color) 4%, transparent);
-  --v-canvas-button-text: var(--dsw-alias-label-primary);
-  --v-canvas-button-arrow: var(--dsw-alias-label-tertiary);
   /* The conversation tree's (v1 agent-tree tree.module.css, ui popup-menu.module.css). */
+  --v-icon: var(--oa-fg-icon);
   --v-select: var(--oa-accent-fill);
   --v-on-select: var(--oa-fg-on-accent);
   --v-focus-line: var(--oa-focus-ring);
@@ -67,5 +60,19 @@
   --v-st-failed: var(--dsw-alias-state-error-primary);
   --v-st-running: var(--oa-status-running);
   --v-st-unseen: var(--oa-unread);
+}
+
+.v1 {
   font-family: var(--v-font-ui);
+}
+
+/* Shell bars and canvas capsule. The button size also sets the initial width in bar-layout.ts (PLAIN_BUTTON_PX). */
+.metrics {
+  --v-bar-icon: color-mix(in srgb, var(--v-icon) 78%, transparent);
+  --v-bar-button-size: 28px;
+  --v-canvas-button-radius: 8px;
+  --v-canvas-button-fill: color-mix(in srgb, var(--dsw-alias-label-on-color) 5.5%, transparent);
+  --v-canvas-button-line: color-mix(in srgb, var(--dsw-alias-label-on-color) 4%, transparent);
+  --v-canvas-button-text: var(--dsw-alias-label-primary);
+  --v-canvas-button-arrow: var(--dsw-alias-label-tertiary);
 }
