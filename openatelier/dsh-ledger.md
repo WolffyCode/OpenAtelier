@@ -1411,6 +1411,11 @@
 | 0321-D1244 | `packages/client/ui-sidebar-files/src/client/face.ts` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
 | 0321-D1244 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
 | 0321-D1244 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
+| 0323-D40 | `packages/client/ui-conversation/src/client/apply.ts` | 草稿搬到另一个会话时，光标和选区一起搬 |
+| 0323-D40 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 说明搬草稿连光标和选区一起搬 |
+| 0323-D40 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 输入框能按位置放光标和选区 |
+| 0323-D40 | `packages/client/ui-conversation/src/client/input/facade.ts` | 输入框能按位置放光标和选区 |
+| 0323-D40 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 核对搬草稿后的光标、选区位置 |
 
 ## 定制
 

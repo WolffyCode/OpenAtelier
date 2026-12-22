@@ -384,7 +384,10 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
             const conversation = concreteConversation(ctx)
             conversation.rebindDraftFiles(nextId, attachmentIds, conversation.stagesImages(nextId))
             if (draft.text !== '') {
+              const selected = from.caretSpan()
               next.setDraft(draft)
+              // A command arrives as its spelling and becomes a chip later, so the offsets of the two drafts differ until then.
+              if (draft.command === undefined) next.selectSpan(selected)
               from.setDraft('')
             }
             if (attachmentIds.length > 0) {
