@@ -150,7 +150,8 @@ it('leaves out what is written into it, and says so while that is put away', asy
   fireEvent.click(button(zh['find.excluded']))
   expect(button(zh['find.excludedInEffect']).hasAttribute('data-in-effect')).toBe(true)
   fireEvent.click(button(zh['find.excludedInEffect']))
-  fireEvent.change(h.view.getByLabelText(zh['find.excluded'], { selector: 'input' }), { target: { value: '' } })
+  // Commas alone leave out nothing.
+  fireEvent.change(h.view.getByLabelText(zh['find.excluded'], { selector: 'input' }), { target: { value: ' , ' } })
   fireEvent.click(button(zh['find.useIgnoreFiles']))
   fireEvent.click(button(zh['find.excluded']))
   expect(button(zh['find.excluded']).hasAttribute('data-in-effect')).toBe(false)
