@@ -34,6 +34,8 @@ export interface SupplierModel {
   description?: string
   /** Reasoning efforts the endpoint takes for it, from the least to the most. */
   strengths?: SupplierStrength[]
+  /** The effort a new Session starts with, one of `strengths`. Codex's own default when absent. */
+  defaultStrength?: string
 }
 
 /** One connection besides the user's own account. */
@@ -139,9 +141,17 @@ export function suppliersOf(configs: readonly SupplierConfig[], homes: string, k
     const places = { CODEX_HOME: home }
     return {
       id: brandString<SupplierId>(id), label,
-      models: models.map(({ id: modelId, label: name, description = '', strengths = [] }) => ({
-        id: modelId, label: name, description, strengths: strengths.map(level => ({ ...level, description: '' })),
-      })),
+      models: models.map(({ id: modelId, label: name, description = '', strengths = [], defaultStrength }) => {
+        if (defaultStrength !== undefined && !strengths.some(level => level.id === defaultStrength)) {
+          throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(
+            `Connection ${id} has no effort ${defaultStrength} for its model ${modelId}`,
+          )
+        }
+        return {
+          id: modelId, label: name, description, strengths: strengths.map(level => ({ ...level, description: '' })),
+          ...(defaultStrength === undefined ? {} : { defaultStrengthId: defaultStrength }),
+        }
+      }),
       ...(models[0] ? { defaultModelId: models[0].id } : {}),
       refusalIn,
       places,
