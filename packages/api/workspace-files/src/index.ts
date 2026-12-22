@@ -32,6 +32,7 @@ import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-persistence'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { SubprocessRuntime } from '@deepseek-ai/dsh-subprocess'
 import { directoryOfPlace, expandHomeDirectory } from '@deepseek-ai/dsh-session/directory-place'
 import { Remote, RemoteError, TypertRemoteService, type TypertLookup } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-working-directory'
@@ -39,17 +40,20 @@ import { WorkspaceChangeFeed } from './changes.ts'
 import { listInPages } from './listing.ts'
 import { DesktopFiles } from './desktop-files.ts'
 import { workspaceDescent } from './descent.ts'
-import { searchWorkspace } from './search.ts'
-import { KeptListings, type SearchLimits } from './search-listing.ts'
+import { KeptListings, type HeldListing } from './kept-listings.ts'
+import { searchListed } from './search.ts'
+import { listFiles, type SearchLimits } from './search-listing.ts'
 import type {
   WorkspaceByteRange,
   WorkspaceByteReadOptions,
   WorkspaceDirectoryOrder,
   WorkspaceDirectoryPage,
   WorkspaceFileBytes,
+  WorkspaceFileFilters,
+  WorkspaceFileListingFrame,
   WorkspaceFileRange,
+  WorkspaceFileSearchFrame,
   WorkspaceFileSearchRequest,
-  WorkspaceFileSearchResult,
   WorkspaceFileStat,
   WorkspaceFileText,
   WorkspaceFileWatchFrame,
@@ -137,7 +141,7 @@ export interface Config {
   readonly maxFileBytes: number
   /** Default and largest page size in lines; a request asking for more is refused. */
   readonly maxLines: number
-  /** Budgets on one search's matches, listed files, deadline and ripgrep process. */
+  /** Budgets on search matches, listed files, and how long and how often files are listed. */
   readonly search: SearchLimits
 }
 
@@ -237,16 +241,19 @@ export class WorkspaceFiles extends TypertRemoteService {
     maxFileBytes: z.number().step(1).min(1).max(Number.MAX_SAFE_INTEGER - 1).default(32 * 1024 * 1024),
     maxLines: z.number().step(1).min(1).default(5000),
     search: z.object({
-      maxResults: z.number().step(1).min(1).default(512),
-      maxEntries: z.number().step(1).min(1).default(100000),
+      maxResults: z.number().step(1).min(1).default(50_000),
+      maxEntries: z.number().step(1).min(1).default(1_000_000),
       graceMs: z.number().step(1).min(1).max(2147483647).default(3000),
-      timeoutMs: z.number().step(1).min(1).max(2147483647).default(30000),
+      timeoutMs: z.number().step(1).min(1).max(2147483647).default(120_000),
       stderrMaxBytes: z.number().step(1).min(1).default(65536),
+      keptMs: z.number().step(1).min(0).max(2147483647).default(30_000),
+      relistGapMs: z.number().step(1).min(0).max(2147483647).default(5000),
+      unwatchedRelistMs: z.number().step(1).min(1).max(2147483647).default(60_000),
     }),
   })
 
   private readonly feed: WorkspaceChangeFeed
-  private readonly listings = new KeptListings()
+  private readonly listings: KeptListings
 
   /**
    * @param ctx - Host context carrying the filesystem and the sandbox policy.
@@ -256,6 +263,15 @@ export class WorkspaceFiles extends TypertRemoteService {
     super(ctx, 'workspaceFiles')
     ctx.plugin(DesktopFiles, config)
     this.feed = new WorkspaceChangeFeed(ctx)
+    this.listings = new KeptListings({
+      list: (filters, files, signal) => listFiles(this.subprocess(), { ...filters, ...config.search }, files, signal),
+      watch: async (cwd, changed, failed, signal) => ctx.fs.watchTree(await ctx.fs.resolve(cwd, { signal }), { changed, failed }, signal),
+      kindOf: async (cwd, path, signal) => {
+        const type = (await ctx.fs.lstat(path, { cwd }, signal))?.type
+        return type === 'symlink' ? 'other' : type
+      },
+      report: (error) => { ctx.logger.warn(error) },
+    }, config.search)
     ctx.effect(() => () => { this.listings.dispose() }, 'workspace-files: listings')
     ctx.inject(['sessions', 'typert'], (scope) => {
       scope.typert.lookups.register('workspaceFileScope', {
@@ -393,52 +409,61 @@ export class WorkspaceFiles extends TypertRemoteService {
   }
 
   /**
-   * Search files and their inferred ancestor directories with packaged ripgrep.
-   * Native ignore rules apply unless disabled; VCS metadata, symlinks and empty
-   * directories are absent. Within the bounded set of listed files, matches
-   * sort by how well they match, then depth, then workspace-relative path.
+   * Search files and their inferred ancestor directories by name, in a listing of the workspace that is kept for the
+   * searches after it. While the files are first listed, matches come as they are found.
+   * Native ignore rules apply unless disabled; version-control data, symlinks and empty directories are absent.
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
-   * @param request - the query, literal exclusions, and hidden/ignore switches.
-   * @param signal - caller cancellation, forwarded to the subprocess; rejection preserves its reason.
-   * @returns matches capped by search.maxResults, and how many there are in all; incomplete marks excess rg files or exit 2.
+   * @param request - the query, what to leave out, and hidden/ignore switches.
+   * @param signal - caller cancellation, which ends the search, and the listing under way when nobody else asks for it;
+   *   rejection preserves its reason.
+   * @returns the matches in pages, up to search.maxResults of them, and how many there are in all.
    * @throws RemoteError `gateway/bad-request`: the query is blank.
    * @throws RemoteError `workspace-file/not-found`: the workspace root does not exist.
    * @throws RemoteError `workspace-file/not-directory`: the workspace root is not a directory.
-   * @throws RemoteError `workspace-file/search-failed`: subprocess is missing, rg cannot launch or execute, or the search times out.
+   * @throws RemoteError `workspace-file/search-failed`: subprocess is missing, rg cannot launch or execute, or listing times out.
    */
-  @Remote
-  async search(
-    workspaceFileScope: WorkspaceFileScope,
-    request: WorkspaceFileSearchRequest,
-    signal: AbortSignal,
-  ): Promise<WorkspaceFileSearchResult> {
+  @Remote({ mode: 'stream' })
+  async *search(
+    workspaceFileScope: WorkspaceFileScope, request: WorkspaceFileSearchRequest, signal: AbortSignal,
+  ): AsyncIterable<WorkspaceFileSearchFrame> {
     const query = request.query.trim()
     if (query.length === 0) throw new RemoteError('gateway/bad-request', 'query must not be blank', {})
-    signal.throwIfAborted()
-    const { workspaceRoot } = workspaceFileScope
-    const root = await this.ctx.fs.resolve(workspaceRoot, { signal })
-    const info = await this.ctx.fs.stat(root, signal)
-    if (info === undefined) {
-      throw new RemoteError('workspace-file/not-found', `no entry at "${workspaceRoot}"`, { path: workspaceRoot })
+    const listing = await this.holdListing(workspaceFileScope, request, signal)
+    try {
+      const files = request.isListedAnew === true ? await listing.listedAnew(signal) : listing.files
+      yield* searchListed(files, {
+        query, matching: request.matching, exclusions: listing.exclusions, exclusionsKey: listing.exclusionsKey,
+        maxResults: this.config.search.maxResults,
+      }, signal)
+    } finally {
+      listing.release()
     }
-    if (info.type !== 'directory') {
-      throw new RemoteError('workspace-file/not-directory', `"${workspaceRoot}" is a ${info.type}`, { path: workspaceRoot, kind: info.type })
+  }
+
+  /**
+   * Keep the workspace's files listed for searches with the same filters, from before the first of them, for as long as
+   * the stream is open. The files are listed again in the background when some came or went, and from time to time where
+   * the filesystem cannot tell.
+   * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+   * @param filters - what to leave out, and hidden/ignore switches.
+   * @param signal - ends the stream.
+   * @returns each listing once it is whole: the first, and every one that takes its place.
+   * @throws RemoteError as {@link search} does for the workspace root and for listing.
+   */
+  @Remote({ mode: 'stream' })
+  async *searchListing(
+    workspaceFileScope: WorkspaceFileScope, filters: WorkspaceFileFilters, signal: AbortSignal,
+  ): AsyncIterable<WorkspaceFileListingFrame> {
+    const listing = await this.holdListing(workspaceFileScope, filters, signal)
+    try {
+      for (let revision = 0; ;) {
+        const files = await listing.next(revision, signal)
+        revision = files.revision
+        yield { revision, listed: files.names.length }
+      }
+    } finally {
+      listing.release()
     }
-    const subprocess = this.ctx.get('subprocess')
-    if (subprocess === undefined) {
-      throw new RemoteError('workspace-file/search-failed', 'Workspace file search requires a subprocess provider', {})
-    }
-    return searchWorkspace(subprocess, {
-      cwd: this.ctx.fs.processPath(root),
-      query,
-      excludedPaths: request.excludedPaths,
-      includeHidden: request.includeHidden,
-      respectGitignore: request.respectGitignore,
-      matching: request.matching,
-      isListedAnew: request.isListedAnew,
-      ...this.config.search,
-      // A query by `matching` is typed letter by letter; any other caller searches once.
-    }, signal, request.matching === undefined ? undefined : this.listings)
   }
 
   /**
@@ -454,6 +479,29 @@ export class WorkspaceFiles extends TypertRemoteService {
   @Remote({ mode: 'stream' })
   changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame> {
     return this.feed.follow(workspaceFileScope.workspaceRoot, path, signal)
+  }
+
+  private subprocess(): SubprocessRuntime {
+    const subprocess = this.ctx.get('subprocess')
+    if (subprocess === undefined) {
+      throw new RemoteError('workspace-file/search-failed', 'Workspace file search requires a subprocess provider', {})
+    }
+    return subprocess
+  }
+
+  private async holdListing(
+    { workspaceRoot }: WorkspaceFileScope, { excludedPaths, includeHidden, respectGitignore }: WorkspaceFileFilters, signal: AbortSignal,
+  ): Promise<HeldListing> {
+    signal.throwIfAborted()
+    const root = await this.ctx.fs.resolve(workspaceRoot, { signal })
+    const info = await this.ctx.fs.stat(root, signal)
+    if (info === undefined) {
+      throw new RemoteError('workspace-file/not-found', `no entry at "${workspaceRoot}"`, { path: workspaceRoot })
+    }
+    if (info.type !== 'directory') {
+      throw new RemoteError('workspace-file/not-directory', `"${workspaceRoot}" is a ${info.type}`, { path: workspaceRoot, kind: info.type })
+    }
+    return this.listings.hold({ cwd: this.ctx.fs.processPath(root), excludedPaths, includeHidden, respectGitignore })
   }
 
   private async relativePath(scope: WorkspaceFileScope, baseFile: string, path: string, signal: AbortSignal): Promise<string> {

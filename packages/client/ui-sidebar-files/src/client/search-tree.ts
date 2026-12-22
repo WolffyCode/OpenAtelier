@@ -4,63 +4,244 @@
  * A search answers with the workspace-relative paths of its matches, and not
  * necessarily with their ancestors. The tree the navigator draws
  * needs every level from the root down, so this module synthesizes the levels
- * the results pass through, keyed by absolute path as the listed tree keys them.
+ * the results pass through, keyed as the tree's rows are.
  */
-import { childPath } from './store.ts'
-import type { DirLevel, FilesTreeState } from './store.ts'
-
-/** One entry a search matched. */
-export interface SearchMatch {
-  /** `/`-separated path relative to the workspace root, without leading or trailing `/`. */
-  readonly path: string
-  /** Whether the entry is a file, a directory, or something else. */
-  readonly type: DirLevel['entries'][number]['type']
-  /** What of its name matched, when the Host says so. */
-  readonly ranges?: NameRanges
-}
+import { entryOrder } from '@deepseek-ai/dsh-api-workspace-files/order'
+import type { WorkspaceDirectoryOrder, WorkspaceFileSearchMatch } from '@deepseek-ai/dsh-api-workspace-files/types'
+import type { TreeEntry, TreeEntryKind } from './FileTree.tsx'
+import type { FoundEntry } from './store.ts'
+import type { TreeLevel } from './tree-rows.ts'
 
 /** Pieces of a name, `[start, end)` in UTF-16 units, from left to right and apart. */
 export type NameRanges = readonly (readonly [number, number])[]
 
+/** One directory of the results. */
+interface FoundLevel {
+  readonly path: string
+  readonly above: FoundLevel | undefined
+  readonly kinds: Map<string, TreeEntryKind>
+  /** In order, without those that came since they were last put in order. */
+  entries: readonly TreeEntry[]
+  added: string[]
+  /** Names in {@link entries} that are gone, or have another place. */
+  removed: Set<string>
+}
+
+/** Two lists in order as one, where the second is much the shorter. */
+function merged(
+  entries: readonly TreeEntry[], added: readonly TreeEntry[], isBefore: (first: TreeEntry, second: TreeEntry) => boolean,
+): readonly TreeEntry[] {
+  const parts: (readonly TreeEntry[])[] = []
+  let from = 0
+  for (const entry of added) {
+    let [low, high] = [from, entries.length]
+    while (low < high) {
+      const middle = (low + high) >>> 1
+      if (isBefore(entries[middle] as TreeEntry, entry)) low = middle + 1
+      else high = middle
+    }
+    parts.push(entries.slice(from, low), [entry])
+    from = low
+  }
+  parts.push(entries.slice(from))
+  return parts.flat()
+}
+
+/** What makes one search's results another's. */
+export interface FoundDifference {
+  readonly added: readonly WorkspaceFileSearchMatch[]
+  /** Relative paths. */
+  readonly removed: readonly string[]
+}
+
+/** What a {@link FoundTree} held at one time. A class, which the store keeps as it is instead of going through all of it. */
+export class FoundShape {
+  /**
+   * @param tree - the tree it is of, which tells its shapes from those of another.
+   * @param serial - how many shapes of that tree came before.
+   * @param changed - the directories whose own entries are not those of the shape before.
+   * @param levels - each directory's entries by its tree key.
+   * @param versions - a number for each directory that changes with anything in it, however deep.
+   * @param marks - what of the names of the entries found matched.
+   * @param count - how many entries were found.
+   * @param entries - gives them, in no particular order.
+   */
+  constructor(
+    readonly tree: object, readonly serial: number, readonly changed: readonly string[],
+    readonly levels: ReadonlyMap<string, TreeLevel>, readonly versions: ReadonlyMap<string, number>,
+    readonly marks: Pick<ReadonlyMap<string, NameRanges>, 'get' | 'has'>, readonly count: number,
+    readonly entries: () => readonly FoundEntry[],
+  ) {}
+}
+
 /**
- * Draw search results as a fully expanded tree.
+ * Search results as a tree that changes as they come and go.
  *
- * Every directory the results pass through gets a ready level: the root, each
+ * Every directory the results pass through gets a level: the root, each
  * result's ancestors, and each result that is itself a directory. A level lists
- * the children the results put there, once each, in first-seen order; a name
+ * the children the results put there, once each, in the order of the tree, so
+ * that it does not depend on which came first; a name
  * that is an ancestor anywhere is a directory. A directory that matched but
  * holds no matching descendant has a level with no entries, which the
- * navigator draws differently from an empty listed directory. Every level is
- * expanded, no level is partial, and the tree does not refresh itself.
- * @param root - absolute path of the workspace root, as `FilesTreeState.root` holds it.
- * @param entries - the search's entries.
- * @returns the tree to draw.
+ * navigator draws differently from an empty listed directory.
  */
-export function buildSearchTree(root: string, entries: readonly SearchMatch[]): FilesTreeState {
-  type Names = Map<string, SearchMatch['type']>
-  const children = new Map<string, Names>([[root, new Map()]])
-  const directory = (path: string): Names => {
-    const names = children.get(path) ?? new Map<string, SearchMatch['type']>()
-    children.set(path, names)
-    return names
+export class FoundTree {
+  private readonly drawn = new Map<string, TreeLevel>()
+  private readonly versions = new Map<string, number>()
+  private readonly levels = new Map<string, FoundLevel>()
+  private readonly found = new Map<string, FoundEntry>()
+  private readonly marks = new Map<string, NameRanges>()
+  private readonly changed = new Set<FoundLevel>()
+  private readonly rootLevel: FoundLevel
+  private readonly isBefore: (first: TreeEntry, second: TreeEntry) => boolean
+  private serial = 0
+
+  /**
+   * @param root - the tree key of the workspace root.
+   * @param order - the order of every directory.
+   */
+  constructor(private readonly root: string, private readonly order: WorkspaceDirectoryOrder) {
+    const compare = entryOrder(order)
+    const orderable = ({ name, meta }: TreeEntry) => ({ name, type: meta?.kind ?? 'file' })
+    this.isBefore = (first, second) => compare(orderable(first), orderable(second)) < 0
+    this.rootLevel = this.addLevel(root, undefined)
   }
-  for (const entry of entries) {
-    const parts = entry.path.split('/')
-    let parent = root
-    for (const [index, name] of parts.entries()) {
-      const type = index === parts.length - 1 ? entry.type : 'directory'
-      const names = directory(parent)
-      if (type === 'directory' || !names.has(name)) names.set(name, type)
-      parent = childPath(parent, name)
-      if (type === 'directory') directory(parent)
+
+  /**
+   * Take more entries.
+   * @param matches - what the search found besides.
+   */
+  add(matches: readonly WorkspaceFileSearchMatch[]): void {
+    for (const { path, type, ranges } of matches) {
+      const slash = path.lastIndexOf('/')
+      const level = this.levelAt(path.slice(0, Math.max(0, slash)))
+      const key = `${this.root}/${path}`
+      this.found.set(key, { path: key, type, ...ranges === undefined ? {} : { ranges } })
+      this.marks.set(key, ranges ?? [])
+      this.addEntry(level, path.slice(slash + 1), type)
+      if (type === 'directory' && !this.levels.has(key)) this.addLevel(key, level)
     }
   }
-  const levels: FilesTreeState['levels'] = {}
-  for (const [path, names] of children) {
-    const level: DirLevel = { entries: [...names].map(([name, type]) => ({ name, type })) }
-    levels[path] = { kind: 'ready', level }
+
+  /**
+   * Let entries go. A directory stays while something in it is found.
+   * @param paths - relative paths of entries that are no longer found.
+   */
+  remove(paths: readonly string[]): void {
+    for (const path of paths) {
+      const key = `${this.root}/${path}`
+      this.found.delete(key)
+      this.marks.delete(key)
+      const slash = path.lastIndexOf('/')
+      this.removeEntry(this.levelAt(path.slice(0, Math.max(0, slash))), path.slice(slash + 1))
+    }
   }
-  return { autoRefresh: false, root, levels, expanded: [...children.keys()] }
+
+  /**
+   * What it takes to hold other results instead.
+   * @param matches - all of them.
+   * @returns the matches to add and the relative paths to remove.
+   */
+  differenceTo(matches: readonly WorkspaceFileSearchMatch[]): FoundDifference {
+    const kept = new Set<string>()
+    const added = matches.filter(({ path, type }) => {
+      const key = `${this.root}/${path}`
+      const isHeld = this.found.get(key)?.type === type
+      if (isHeld) kept.add(key)
+      return !isHeld
+    })
+    const removed = [...this.found.keys()].filter(key => !kept.has(key)).map(key => key.slice(this.root.length + 1))
+    return { added, removed }
+  }
+
+  /**
+   * The tree as it is now. A level is the same one as in the shape before unless something came to it or went.
+   * @returns a shape that stays as it is.
+   */
+  shape(): FoundShape {
+    const changed = [...this.changed]
+    this.changed.clear()
+    this.serial += 1
+    for (const level of changed) {
+      if (this.levels.get(level.path) === level) this.putInOrder(level)
+      this.renew(level)
+    }
+    const { marks } = this
+    return new FoundShape(this, this.serial, changed.map(({ path }) => path), new Map(this.drawn), new Map(this.versions), {
+      get: path => marks.get(path), has: path => marks.has(path),
+    }, this.found.size, () => [...this.found.values()])
+  }
+
+  /** Give a directory and those above it a version of this shape's. */
+  private renew(level: FoundLevel): void {
+    const isThere = this.levels.get(level.path) === level
+    if (isThere && this.versions.get(level.path) === this.serial) return
+    if (isThere) this.versions.set(level.path, this.serial)
+    if (level.above !== undefined) this.renew(level.above)
+  }
+
+  private putInOrder(level: FoundLevel): void {
+    const added = level.added.map((name): TreeEntry => ({ path: `${level.path}/${name}`, name, meta: { kind: level.kinds.get(name) ?? 'other' } }))
+    const kept = level.removed.size === 0 ? level.entries : level.entries.filter(({ name }) => !level.removed.has(name))
+    level.removed = new Set()
+    level.entries = merged(kept, added.sort((first, second) => this.isBefore(first, second) ? -1 : 1), this.isBefore)
+    level.added = []
+    this.drawn.set(level.path, { entries: level.entries, order: this.order })
+  }
+
+  /** The level of a directory by its relative path, with every one above it. */
+  private levelAt(relative: string): FoundLevel {
+    if (relative === '') return this.rootLevel
+    const key = `${this.root}/${relative}`
+    const known = this.levels.get(key)
+    if (known !== undefined) return known
+    const slash = relative.lastIndexOf('/')
+    const above = this.levelAt(relative.slice(0, Math.max(0, slash)))
+    this.addEntry(above, relative.slice(slash + 1), 'directory')
+    return this.addLevel(key, above)
+  }
+
+  private addLevel(path: string, above: FoundLevel | undefined): FoundLevel {
+    const level: FoundLevel = { path, above, kinds: new Map(), entries: [], added: [], removed: new Set() }
+    this.levels.set(path, level)
+    this.changed.add(level)
+    return level
+  }
+
+  private addEntry(level: FoundLevel, name: string, kind: TreeEntryKind): void {
+    const known = level.kinds.get(name)
+    if (known !== undefined && (kind !== 'directory' || known === 'directory')) return
+    level.kinds.set(name, kind)
+    this.changed.add(level)
+    if (known === undefined) {
+      level.added.push(name)
+      return
+    }
+    // It turned out to be a directory, which has another place.
+    level.removed.add(name)
+    if (!level.added.includes(name)) level.added.push(name)
+  }
+
+  private removeEntry(level: FoundLevel, name: string): void {
+    const key = `${level.path}/${name}`
+    const below = this.levels.get(key)
+    if (below !== undefined && below.kinds.size > 0) return
+    if (below !== undefined) {
+      this.levels.delete(key)
+      this.drawn.delete(key)
+      this.versions.delete(key)
+      this.changed.add(below)
+    }
+    level.kinds.delete(name)
+    level.removed.add(name)
+    level.added = level.added.filter(each => each !== name)
+    this.changed.add(level)
+    // A directory that was only the way to it goes too.
+    const { above } = level
+    if (level.kinds.size === 0 && above !== undefined && !this.found.has(level.path)) {
+      this.removeEntry(above, level.path.slice(above.path.length + 1))
+    }
+  }
 }
 
 /**

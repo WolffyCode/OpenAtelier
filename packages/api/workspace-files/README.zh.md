@@ -35,7 +35,8 @@ Remote 方法传 Session 身份的地方，也可以传 `directoryPlace(director
 | `read(path, { offset?, limit? })` | `WorkspaceFileText` = stat + `{ offset, text, lines, eof }` | UTF-8 文本文件的一个行窗口；`lines` 计行数，使单个空行与越过文件末尾的页可区分 |
 | `readBytes(path, { range?, baseFile? })` | `WorkspaceFileBytes` = stat + `{ offset, data, eof }` | 以 `Uint8Array` 返回完整文件或有界字节范围；可从另一个文件所在目录解析目标 |
 | `list(path, order)` | 逐页的流 `WorkspaceDirectoryPage { path, entries, total, isLast }` | 一个目录的直接子项，按要求的顺序 |
-| `search({ query, excludedPaths, includeHidden, respectGitignore, matching?, isListedAnew? })` | `WorkspaceFileSearchResult { matches, total, truncated, incomplete }` | 工作区任意位置中名称或相对路径包含查询的条目 |
+| `search({ query, excludedPaths, includeHidden, respectGitignore, matching?, isListedAnew? })` | `WorkspaceFileSearchFrame { matches, best?, total, listed, revision, startsOver?, isLast, truncated, isCut, incomplete }` 的流 | 工作区任意位置中名称或相对路径包含查询的条目 |
+| `searchListing({ excludedPaths, includeHidden, respectGitignore })` | `WorkspaceFileListingFrame { revision, listed }` 的流 | 打开期间为搜索保留工作区的文件清单 |
 | `changes(path)` | `WorkspaceFileWatchFrame` 流 | 订阅就绪确认，随后为单个文件或目录直接子项的失效通知 |
 
 Host 的 `ctx.desktopFiles.hostDesktop()` 返回桌面名称、文件管理器和可用性。客户端通过 `desktopFiles.canOpen()` 查询可用性，通过 `desktopFiles.applications({ path })` 查询关联应用。 `desktopFiles.open({ path, action: "reveal" })` 将文件管理器导航委托给原生适配器；省略 `action` 时按文件类型关联打开，包括 HTML 和 SVG。两种操作都要求当前文件系统将请求的 Host 路径映射到同一个规范进程路径；无法映射的远端路径会在执行原生命令之前被拒绝。
@@ -61,11 +62,17 @@ Host 的 `ctx.desktopFiles.hostDesktop()` 返回桌面名称、文件管理器�
 <a id="search"></a>
 ### 搜索
 
-`search` 对 `query` 做 trim，结果为空时以 `gateway/bad-request` 拒绝。不含 `/` 的查询按名称匹配，含 `/` 的查询按以 `/` 连接的工作区相对路径匹配；两者都为不区分大小写的子串匹配。给出 `matching` 时，查询按空格分成几段，每段都要找到，其中至少一段在名称里：`words` 找连续的字符和中文的拼音首字母，`loose` 还认名称的驼峰（`fpm` 找到 `FilePickerMenu`）；最合适的排在前面，每项带上名称里对上的 `ranges`。这种查询是一个字一个字打出来的，所以它用的文件清单保留五秒，没人再等的列举一秒后结束；刚改过文件的调用方用 `isListedAnew` 重新列一遍。匹配包含文件与从文件推导并去重的祖先目录；空目录不出现。`excludedPaths` 不含 `/` 的值按任意深度的名称排除，含 `/` 的值只排除根下的精确相对路径；所有 glob 元字符均按字面处理。`includeHidden` 为 false 时跳过隐藏文件与目录；VCS 元数据始终排除。
+`search` 对 `query` 做 trim，结果为空时以 `gateway/bad-request` 拒绝。不含 `/` 的查询按名称匹配，含 `/` 的查询按以 `/` 连接的工作区相对路径匹配；两者都为不区分大小写的子串匹配。给出 `matching` 时，查询按空格分成几段，每段都要找到，其中至少一段在名称里：`words` 找连续的字符和中文的拼音首字母，`loose` 还认名称的驼峰（`fpm` 找到 `FilePickerMenu`）；每项带上名称里对上的 `ranges`。匹配包含文件与从文件推导并去重的祖先目录；空目录不出现。`excludedPaths` 不含 `/` 的值按任意深度的名称排除，含 `/` 的值只排除根下的精确相对路径；`*` 代表除 `/` 外的任意字符，其他 glob 元字符均按字面处理。`includeHidden` 为 false 时跳过隐藏文件与目录；VCS 元数据和 `.DS_Store` 始终排除。
+
+`search` 分页答复。第一次列文件期间，已列出的文件里有匹配就陆续送出；列完以后一次给全，第一页 500 条，之后每页 2,000 条。各页合起来是全部匹配，先后没有含义；`best` 指出目前最合适的一条，依次比匹配程度、深度、路径。匹配数超过 `search.maxResults` 时置 `truncated`，返回其中最合适的那些；在此之前送出的匹配由带 `startsOver` 的那一页及其后各页取代。同样的文件不论按什么先后列出，得到的匹配都一样。
 
 `respectGitignore` 使用 ripgrep 原生忽略规则，包括其仓库检测、嵌套与祖先 `.gitignore`、`.git/info/exclude`、全局 Git 排除文件及 `.ignore`。关闭时传入 `--no-ignore`。本服务不解析 Git 配置，也不把 `core.ignorecase` 用于忽略匹配。`maxFileBytes` 不限制忽略文件；读取错误沿用 rg 的退出语义。
 
-每次调用通过按需获取的 `subprocess` 运行不排序的打包 `rg --files`，使 rg 并行遍历目录。该列举超过 `search.maxEntries` 个文件时，调用丢弃其结果并以 `--sort=path` 重新列举，使有界文件集是按路径顺序的前 `search.maxEntries` 个路径，而不是取决于遍历顺序的任意前缀。调用对此有界文件集内的匹配按深度与路径排序，并截到 `search.maxResults`；匹配数超过结果上限时置 `truncated`。额外的一条文件记录只用于检测超限，不贡献匹配。按路径排序的列举超过文件数上限会终止 rg 并置 `incomplete`，rg 退出码 2 同样表示部分结果；退出码 1 表示无结果。链接文件与目录均不返回，也不跟随。取消信号传给子进程，调用等待进程清理后以 signal 的 reason 拒绝。缺少 subprocess、启动或执行失败以及超时均以 `workspace-file/search-failed` 失败，消息说明具体原因；不回退到 JS 遍历，其他文件操作不受影响。
+文件由打包的 `rg --files` 列一遍，不排序，使 rg 并行遍历目录；清单留给之后的搜索用。`searchListing` 在打第一个字之前就开始列，流打开期间一直占着清单。过滤条件相同，或者搜索只是多排除一些时，共用同一份清单。没人占用的清单保留 `search.keptMs`；还没列完的立即结束，进程随之停止。同一段文字接着往下打时，只在较短查询的结果里找。
+
+文件出现或消失后，在后台重新列一遍，新清单列完之前搜索继续用旧的；列完后 `searchListing` 报出它的 `revision`。变化由 `fs.watchTree` 通知。往文件里写内容、被忽略规则略去的文件，都不会引起重列。两次列举之间至少隔 `search.relistGapMs`，并且不少于上次用时的十倍。文件系统不能监听整棵树时，每隔 `search.unwatchedRelistMs` 重列一次。刚改过文件的调用方用 `isListedAnew` 立即重列。
+
+文件超过 `search.maxEntries` 个时终止 rg 并置 `isCut`，`listed` 给出搜索了多少个。rg 退出码 2 置 `incomplete`；退出码 1 表示没有文件。链接文件与目录均不返回，也不跟随。缺少 subprocess、启动或执行失败以及超时均以 `workspace-file/search-failed` 失败，消息说明具体原因；不回退到 JS 遍历，其他文件操作不受影响。
 
 ### 变更流
 
@@ -79,11 +86,14 @@ Host 的 `ctx.desktopFiles.hostDesktop()` 返回桌面名称、文件管理器�
 | `maxBytes` | `2097152`（2 MiB） | 单页文本与单个字节窗口的字节上限（含）；更大的页或窗口失败 |
 | `maxFileBytes` | `33554432`（32 MiB） | `readBytes` 未传 `range` 时的完整文件字节上限（含）；更大文件以 `too-large` 失败 |
 | `maxLines` | `5000` | 页大小的缺省值与上限（行）；更大的 `limit` 被拒绝 |
-| `search.maxResults` | `512` | 返回匹配数上限；更多匹配置 `truncated` |
-| `search.maxEntries` | `100000` | 处理 rg 输出的文件数上限；发现额外文件时启动按路径排序的列举，该列举中再出现额外文件时终止进程并置 `incomplete` |
+| `search.maxResults` | `50000` | 返回匹配数上限；匹配更多时返回最合适的那些并置 `truncated` |
+| `search.maxEntries` | `1000000` | 列出的文件数上限；再多一个文件就终止进程并置 `isCut` |
 | `search.graceMs` | `3000` | 进程终止宽限期（毫秒） |
-| `search.timeoutMs` | `30000` | 搜索截止时间（毫秒）；到期拒绝调用 |
+| `search.timeoutMs` | `120000` | 列举截止时间（毫秒）；到期时拒绝还在等的搜索 |
 | `search.stderrMaxBytes` | `65536` | 子进程 stderr 诊断保留字节上限 |
+| `search.keptMs` | `30000` | 没人占用的清单保留多久（毫秒） |
+| `search.relistGapMs` | `5000` | 文件在变的工作区两次列举之间的最短间隔（毫秒） |
+| `search.unwatchedRelistMs` | `60000` | 不能监听变化的工作区多久重列一次（毫秒） |
 
 生成的[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-api-workspace-files)是每个可接受字段及其 JSDoc 的完备来源。
 
@@ -119,9 +129,11 @@ Host 的 `ctx.desktopFiles.hostDesktop()` 返回桌面名称、文件管理器�
 
 | 文件 | 职责 |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `WorkspaceFiles`：`workspaceFiles` 服务与 Remote 命名空间、`Config`、四道关、切页器、`read`、`readBytes`、`stat`、`list`、`search` |
-| [`src/search.ts`](src/search.ts) | 匹配、排序与结果上限 |
-| [`src/search-listing.ts`](src/search-listing.ts) | rg 参数、文件祖先推导、有界列举与最近几份清单 |
+| [`src/index.ts`](src/index.ts) | `WorkspaceFiles`：`workspaceFiles` 服务与 Remote 命名空间、`Config`、四道关、切页器、`read`、`readBytes`、`stat`、`list`、`search`、`searchListing` |
+| [`src/search.ts`](src/search.ts) | 匹配、分页与结果上限 |
+| [`src/search-listing.ts`](src/search-listing.ts) | rg 参数与有界列举 |
+| [`src/listed-files.ts`](src/listed-files.ts) | 一份清单：按文件夹存放文件，边列边可搜索 |
+| [`src/kept-listings.ts`](src/kept-listings.ts)、[`listing-news.ts`](src/listing-news.ts) | 清单保留多久，哪些变化会引起重列 |
 | [`src/changes.ts`](src/changes.ts) | `WorkspaceChangeFeed`：目标监听、匹配的 `fs/observed` 通知与每代流各自的队列 |
 | [`src/descent.ts`](src/descent.ts) | `workspaceDescent`：后端对目录的写法是否等于根的写法后接子项名称 |
 | [`src/types.ts`](src/types.ts) | 线路类型与 `RemoteErrorDetailsMap` 错误码，以 `./types` 发布给 Client 包 |
@@ -168,7 +180,7 @@ Typert 生成 `./typert` 与 `./remote` 暴露的 Host 与 Client Remote 产物�
 - **读取不具备事务性**——结果元数据来自内容读取之前的 stat；并发写入可能使报告版本与返回内容不一致。
 - **generation 队列无界**——一个 `changes` generation 会缓冲操作观察与目标失效通知直到消费方 pull；停滞的消费方会在流的生命期内持续增长 Host 内存。
 - **按修改时间排序要先看过每个子项**——排序需要每一项的时间，所以大目录的第一页要等全部看完；其他顺序只看当前这一页的子项。
-- **搜索执行环境**——每次搜索重新运行 rg，不维护索引。子进程提供方必须能执行 Host 打包的二进制，并与文件系统共享工作区；不满足时搜索失败，包括缺少该路径的 SSH 配置。文件数上限前的路径前缀可能漏掉较浅的匹配；`incomplete` 明确报告这种不完整性。
+- **搜索执行环境**——子进程提供方必须能执行 Host 打包的二进制，并与文件系统共享工作区；不满足时搜索失败，包括缺少该路径的 SSH 配置。超过文件数上限时，列出哪些文件取决于 rg 的遍历先后；`isCut` 报告这种不完整性。清单放在内存里，每个文件约 300 字节；重列期间新旧两份并存。
 - **失效流保留元数据**——Host 结束 `changes` 或流终态失败后，已打开的值保持最后已知状态，直到重新打开。
 
 <a id="dev-note"></a>

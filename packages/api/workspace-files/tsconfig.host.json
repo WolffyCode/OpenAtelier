@@ -16,6 +16,9 @@
     "src/order.ts",
     "src/descent.ts",
     "src/search.ts",
+    "src/listed-files.ts",
+    "src/kept-listings.ts",
+    "src/listing-news.ts",
     "src/search-listing.ts"
   ],
   "references": [

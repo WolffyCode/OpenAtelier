@@ -20,7 +20,8 @@ import {
   Entry, joinLineColors, Naming, Note, StuckRow, type DropPart, type Highlighted, type RowActions, type RowDecoration,
 } from './tree-row-view.tsx'
 import {
-  lastRowUpTo, levelsOf, TreeRowBuilder, withNaming, type EntryRow, type NestFiles, type TreeLevel, type TreeNaming, type TreeRow,
+  lastRowUpTo, levelsOf, TreeRowBuilder, withNaming,
+  type EntryRow, type NestFiles, type TreeLevel, type TreeNaming, type TreeRow, type TreeVersions,
 } from './tree-rows.ts'
 import { commandRows, NO_SELECTION, pickAlso, pickOnly, pickThrough, rowAfter, type TreeSelection } from './tree-selection.ts'
 import css from './FileTree.module.css'
@@ -163,7 +164,7 @@ export interface FileTreeInput {
   /** Text whose occurrences inside each name are highlighted, ignoring case; nothing is highlighted without it. */
   readonly highlight?: string | undefined
   /** What to highlight in names by their entries' keys. Keep it stable between renders. */
-  readonly marks?: ReadonlyMap<string, NameRanges> | undefined
+  readonly marks?: Pick<ReadonlyMap<string, NameRanges>, 'get' | 'has'> | undefined
   /** How many marked entries are in a directory, by its key, shown while it is closed. Keep it stable between renders. */
   readonly markedInside?: ReadonlyMap<string, number> | undefined
   /**
@@ -183,8 +184,8 @@ export interface FileTreeInput {
   readonly label?: string | undefined
   /** Set while the tree is drawn. */
   readonly handle?: RefObject<TreeHandle | null> | undefined
-  /** Keys of the entries a search found, for a tree of its results; the other rows are only the way to them. */
-  readonly found?: ReadonlySet<string> | undefined
+  /** The tree is what a search found, whose directories are in none of {@link expanded} and {@link directories}. */
+  readonly results?: TreeResults | undefined
   /** Key of the row to mark as current, when it is drawn: a file a tab shows, or a directory it revealed. */
   readonly current?: string | undefined
   /** Receives the current row's main button while drawn. @param row - the button, or `null` once it goes. */
@@ -248,6 +249,20 @@ export interface FileTreeInput {
   ) => ContextMenuTriggerProps) | undefined
 }
 
+/** What a search found, as a tree that may still grow. */
+export interface TreeResults {
+  /**
+   * Tells these results from others: while it stays the same, rows that come or go do not move the selected row in sight,
+   * or the first in sight without one. Any other tree keeps its scroll offset instead.
+   */
+  readonly series: number
+  /** Keys of the directories the reader put away; the others are open. */
+  readonly collapsed: readonly string[]
+  /** The entries found, by key; the other rows are only the way to them. */
+  readonly found: Pick<ReadonlySet<string>, 'has'>
+  readonly versions: TreeVersions
+}
+
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotFactoryMap {
     /** A controlled file tree over caller-supplied entries; the caller decides what a click does. */
@@ -304,6 +319,30 @@ function stuckRows(rows: readonly TreeRow[], firstInSight: number, topDepth: num
     stuck.push(holder)
   }
   return stuck
+}
+
+function placeOfKey(rows: readonly TreeRow[], key: string | undefined): number {
+  return key === undefined ? -1 : rows.findIndex(row => row.key === key)
+}
+
+/**
+ * How many rows came above the one the reader is at, less those that went.
+ * @param before - the rows as they were.
+ * @param now - the rows as they are.
+ * @param selected - the key of the selected row, which the reader is at while it is in sight.
+ * @param sight - the places the rows in sight had, from the first to before the last.
+ * @returns the count; none when nothing that was in sight is left.
+ */
+function rowsMovedBy(
+  before: readonly TreeRow[], now: readonly TreeRow[], selected: string | undefined, sight: { readonly from: number; readonly to: number },
+): number {
+  const inSight = before.slice(sight.from, sight.to).map((row, at) => ({ key: row.key, at: sight.from + at }))
+  const kept = [...inSight.filter(({ key }) => key === selected), ...inSight]
+  for (const { key, at } of kept) {
+    const nowAt = now[at]?.key === key ? at : now.findIndex(row => row.key === key)
+    if (nowAt >= 0) return nowAt - at
+  }
+  return 0
 }
 
 /** Which rows are the entries of one directory: from the first to before the last, and how deep. */
@@ -366,6 +405,8 @@ function lineColorsFor(key: string, lines: readonly ColoredLine[]): string {
 }
 
 const PLAIN: Highlighted = {}
+/** A directory of results without any in it says nothing of being empty. */
+const ONLY_MATCHES: TreeDirectoryState = { omitted: 'unmatched' }
 
 /** Whether something dragged would go into the directory a row stands for, or into one the row is in. */
 function dropPartOf(row: EntryRow, dropInto: string | undefined): DropPart {
@@ -383,7 +424,13 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const { root, entries, levels: grouped, order, isCompact = false, directories, current, highlight, currentRef, canOpen } = input
   const Accessory = useFactorySlot('accessory', EmptyAccessory)
   const levels = useMemo(() => grouped ?? levelsOf(entries ?? [], root), [grouped, entries, root])
-  const expanded = useMemo(() => new Set(input.expanded), [input.expanded])
+  const { results } = input
+  const collapsed = results?.collapsed
+  const expanded = useMemo((): Pick<ReadonlySet<string>, 'has'> => {
+    if (collapsed === undefined) return new Set(input.expanded)
+    const closed = new Set(collapsed)
+    return { has: path => !closed.has(path) }
+  }, [collapsed, input.expanded])
   const [builder] = useState(() => new TreeRowBuilder())
   const { naming, dimmed, reveal, colors, dropInto, isDraggable = false, rootRow } = input
   const rootName = rootRow?.name
@@ -392,18 +439,22 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const apart = useMemo(() => colors === undefined || colors.size === 0 ? undefined : new Set(colors.keys()), [colors])
   const { nest, marks, markedInside, decorate, label } = input
   const openNests = useMemo(() => new Set(input.openNests), [input.openNests])
+  const versions = results?.versions
+  const otherDirectories = results === undefined ? undefined : ONLY_MATCHES
   const entryRows = useMemo(
-    () => builder.rows({ root, rootName, levels, expanded, directories, order, isCompact, apart, nest, openNests }),
-    [builder, root, rootName, levels, expanded, directories, order, isCompact, apart, nest, openNests],
+    () => builder.rows({
+      root, rootName, levels, expanded, directories, otherDirectories, versions, order, isCompact, apart, nest, openNests,
+    }),
+    [builder, root, rootName, levels, expanded, directories, otherDirectories, versions, order, isCompact, apart, nest, openNests],
   )
   const rows = useMemo(() => naming === undefined ? entryRows : withNaming(entryRows, naming, root), [entryRows, naming, root])
   const [ownSelection, setOwnSelection] = useState(NO_SELECTION)
   const selection = input.selection ?? ownSelection
   const select = input.onSelect ?? setOwnSelection
   const picked = useMemo(() => new Set(selection.picked), [selection.picked])
-  const focusAt = useMemo(() => rows.findIndex(row => row.key === selection.focus), [rows, selection.focus])
-  const currentAt = useMemo(() => rows.findIndex(row => row.key === current), [rows, current])
-  const namingAt = useMemo(() => rows.findIndex(row => row.type === 'naming'), [rows])
+  const focusAt = useMemo(() => placeOfKey(rows, selection.focus), [rows, selection.focus])
+  const currentAt = useMemo(() => placeOfKey(rows, current), [rows, current])
+  const namingAt = useMemo(() => naming === undefined ? -1 : rows.findIndex(row => row.type === 'naming'), [rows, naming])
   const coloredLines = useMemo(() => coloredLinesOf(rows, colors), [rows, colors])
   const lit = useMemo(() => litLevelOf(rows, focusAt), [rows, focusAt])
 
@@ -443,6 +494,20 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     else if (bottom > scroller.scrollTop) scroller.scrollTop = bottom
   }
   const showRow = (key: string): void => { showRowAt(rows.findIndex(row => row.key === key)) }
+
+  // Before anything is brought into sight, so that it is measured from where the reader is.
+  const series = results?.series
+  const drawnBefore = useRef({ rows, series })
+  useLayoutEffect(() => {
+    const before = drawnBefore.current
+    drawnBefore.current = { rows, series }
+    if (series === undefined || series !== before.series || rows === before.rows || scroller === null || scroller === undefined) return
+    const moved = rowsMovedBy(before.rows, rows, selection.focus, {
+      from: firstListed + Math.max(0, Math.floor((scroller.scrollTop - offset) / rowHeight)),
+      to: firstListed + Math.ceil((scroller.scrollTop - offset + scroller.clientHeight) / rowHeight),
+    })
+    if (moved !== 0) scroller.scrollTop += moved * rowHeight
+  })
 
   // The naming row is brought into sight when it comes, and may be scrolled away from then.
   const isNamingShown = useRef(false)
@@ -565,7 +630,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
       const row = rows[focusAt]
       return row?.type === 'entry' ? row.entry : undefined
     },
-    entryAfter: keys => rowAfter(rows, new Set(keys), input.found)?.key,
+    entryAfter: keys => rowAfter(rows, new Set(keys), results?.found)?.key,
     move: (step) => {
       const next = nextEntry(rows, focusAt < firstListed ? firstListed : focusAt + step, step)
       if (next === undefined || next.isRoot === true) return

@@ -130,7 +130,7 @@ function isInside(key: string, keys: ReadonlySet<string>): boolean {
  * @param found - the keys of what a search found, for a tree of its results.
  * @returns the row; undefined when there is none to go to.
  */
-export function rowAfter(rows: readonly TreeRow[], gone: ReadonlySet<string>, found?: ReadonlySet<string>): EntryRow | undefined {
+export function rowAfter(rows: readonly TreeRow[], gone: ReadonlySet<string>, found?: Pick<ReadonlySet<string>, 'has'>): EntryRow | undefined {
   const at = rows.findLastIndex(row => row.type === 'entry' && gone.has(row.key))
   const last = rows[at]
   if (last?.type !== 'entry') return undefined
