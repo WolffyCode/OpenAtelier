@@ -151,7 +151,7 @@ export interface WorkspaceDirectoryPage {
 /** Which files of the workspace a search looks through. */
 export interface WorkspaceFileFilters {
   /**
-   * What to leave out, on top of version-control data and `.DS_Store`, which no search looks into. A value without `/`
+   * What to leave out, on top of version-control data, `.DS_Store` and `Thumbs.db`, which no search looks into. A value without `/`
    * excludes that name at any depth; a value with `/` excludes the exact path rooted at the workspace. `*` stands for any
    * characters but `/`, and every other character for itself.
    */
@@ -176,15 +176,14 @@ export interface WorkspaceFileSearchRequest extends WorkspaceFileFilters {
    */
   readonly query: string
   /**
-   * How a file is found by its name: `words` splits the query at its spaces and finds every piece as a run of characters
-   * or as the pinyin first letters of Chinese, and `loose` finds a piece by the humps of a name too, `fpm` for
-   * `FilePickerMenu`. Each match then says what of its name matched. Without it the whole query is one run of characters,
-   * and every match is as good as another.
+   * Find files by their names: the query is split at its spaces, and every piece is found as a run of characters, as the
+   * pinyin first letters of Chinese, or by the humps of a name, `fpm` for `FilePickerMenu`. Each match then says what of
+   * its name matched. Without it the whole query is one run of characters, and every match is as good as another.
    */
-  readonly matching?: 'words' | 'loose'
+  readonly isByName?: true
   /**
    * The order of the tree the matches are drawn as. Of many matches those next to the best one in that tree then come
-   * first, or without `matching` those at its top, so that the rows a reader sees at first stay as they are.
+   * first, or without `isByName` those at its top, so that the rows a reader sees at first stay as they are.
    */
   readonly order?: WorkspaceDirectoryOrder
   /**
@@ -200,7 +199,7 @@ export interface WorkspaceFileSearchMatch {
   readonly path: string
   /** What the entry resolves to, as {@link WorkspaceDirectoryEntry.type} reports it. */
   readonly type: WorkspaceDirectoryEntry['type']
-  /** What of its name matched, `[start, end)` in UTF-16 units, from left to right; only for a search by `matching`. */
+  /** What of its name matched, `[start, end)` in UTF-16 units, from left to right; only for a search with `isByName`. */
   readonly ranges?: readonly (readonly [number, number])[]
 }
 

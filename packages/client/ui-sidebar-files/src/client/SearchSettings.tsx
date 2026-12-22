@@ -19,14 +19,12 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {} from './locales.ts'
 import type { RuleInvalidReason } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
-import { addRule, isDefaultRules, removeRule, setRuleEnabled, type ExclusionRule } from './search-rules.ts'
+import { addRule, defaultRules, isDefaultRules, removeRule, setRuleEnabled, type ExclusionRule } from './search-rules.ts'
 import css from './FilesBody.module.css'
 
 /**
  * The settings panel.
  * @param props.rules - the navigator's current draft.
- * @param props.defaults - the list a restore gives.
- * @param props.isForTree - whether the rules also say what the tree lists.
  * @param props.respectGitignore - whether the workspace's search leaves out entries `.gitignore` ignores.
  * @param props.onRespectGitignore - saves a new `.gitignore` choice at once.
  * @param props.trigger - the control that opens and closes the panel; focus moving to it leaves the closing to its click.
@@ -35,12 +33,8 @@ import css from './FilesBody.module.css'
  * @param props.t - namespace-bound translate.
  * @returns the panel.
  */
-export function SearchSettings({ rules, defaults, isForTree, respectGitignore, onRespectGitignore, trigger, onChange, onClose, t }: {
+export function SearchSettings({ rules, respectGitignore, onRespectGitignore, trigger, onChange, onClose, t }: {
   readonly rules: readonly ExclusionRule[]
-  /** What restoring the list restores. */
-  readonly defaults: readonly ExclusionRule[]
-  /** The rules also say what the tree lists. */
-  readonly isForTree: boolean
   readonly respectGitignore: boolean
   readonly onRespectGitignore: (respectGitignore: boolean) => void
   readonly trigger: RefObject<HTMLElement | null>
@@ -76,13 +70,13 @@ export function SearchSettings({ rules, defaults, isForTree, respectGitignore, o
       }}
     >
       <div className={css.settingsHeader}>
-        <span id={title} className={css.settingsTitle}>{t(isForTree ? 'rules.title' : 'settings.title')}</span>
-        {!isDefaultRules(rules, defaults) && (
+        <span id={title} className={css.settingsTitle}>{t('settings.title')}</span>
+        {!isDefaultRules(rules) && (
           <Tooltip label={t('settings.restore')} side="bottom" portal>
             <button type="button" className={css.tool} aria-label={t('settings.restore')} data-files-settings-restore
               onClick={() => {
                 keepFocus()
-                onChange(defaults)
+                onChange(defaultRules())
               }}>
               <IconRefreshOutlineRegular />
             </button>
@@ -94,12 +88,12 @@ export function SearchSettings({ rules, defaults, isForTree, respectGitignore, o
           </button>
         </Tooltip>
       </div>
-      <p className={css.settingsDescription}>{t(isForTree ? 'rules.description' : 'settings.description')}</p>
+      <p className={css.settingsDescription}>{t('settings.description')}</p>
       <div className={clsx(css.rule, css.settingsOption)}>
         <label className={css.ruleLabel}>
           <input type="checkbox" className={css.ruleCheck} checked={respectGitignore} data-files-respect-gitignore
             onChange={(event) => { onRespectGitignore(event.target.checked) }} />
-          <span className={css.ruleName}>{t(isForTree ? 'rules.respectGitignore' : 'settings.respectGitignore')}</span>
+          <span className={css.ruleName}>{t('settings.respectGitignore')}</span>
         </label>
       </div>
       <div className={clsx(css.rule, css.addRule)}>

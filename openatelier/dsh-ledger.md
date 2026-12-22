@@ -2294,6 +2294,47 @@
 | 0323-D8 | `packages/client/ui-sidebar-files/tests/search-fixture.client.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
 | 0323-D8 | `packages/client/ui-sidebar-files/tests/search-tree.client.spec.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
 | 0323-D8 | `packages/client/ui-sidebar-files/tests/search.client.spec.tsx` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D10 | `packages/util/text-search/README.i18n.yaml` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/README.md` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/README.zh.md` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/src/file-names.ts` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/tests/file-names.spec.ts` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/api/workspace-files/README.i18n.yaml` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/README.md` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/README.zh.md` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/index.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/never-listed.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/search.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/types.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/tests/search-frames.spec.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FindBar.module.css` | 搜索条只剩放大镜、输入、清空；下面一行写几个结果，… 点开是“排除的文件”和齿轮，收起仍生效时带颜色 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | 搜索条只剩放大镜、输入、清空；下面一行写几个结果，… 点开是“排除的文件”和齿轮，收起仍生效时带颜色 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/search-preferences.ts` | 偏好多一项手写的排除，按目录记住；规则面板只剩 DeepSeek 自己的“文件”页在用 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 偏好多一项手写的排除，按目录记住；规则面板只剩 DeepSeek 自己的“文件”页在用 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 搜索结果里不固定上级文件夹；去掉收起文件夹上的命中数 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 第一行上边留 4 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/locales.ts` | 八种语言换成新的搜索条文案 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/SearchSettings.tsx` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/face.ts` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/store.ts` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/search-preferences.client.spec.ts` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/search-rules.client.spec.ts` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/store.client.spec.ts` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/README.i18n.yaml` | finding 一项的说明 |
+| 0323-D11 | `packages/client/ui-sidebar-files/README.md` | finding 一项的说明 |
+| 0323-D11 | `packages/client/ui-sidebar-files/README.zh.md` | finding 一项的说明 |
+| 0323-D13 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 答搜索的不是自己跟的那份清单时，改跟答它的那份，那份变了才听得到 |
+| 0323-D13 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 改跟以后不多搜；那份没了就回到原来的，也只多搜一次 |
 
 ## 删除
 
@@ -2680,6 +2721,7 @@
 | 0323-D9 | `docs/subsystems/filesystem.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
 | 0323-D9 | `docs/subsystems/filesystem.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
 | 0323-D9 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成 |
+| 0323-D12 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成：搜索请求改成 isByName |
 | 0323-D20 | `docs/config-catalog.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
 | 0323-D20 | `docs/config-catalog.zh.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
 

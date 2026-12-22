@@ -188,8 +188,6 @@ export interface FilesPaneState {
   query: string
   /** Whether the files page draws its search bar; hiding it retains the query and results. */
   searchBarOpen: boolean
-  /** How often the exclusion rules were asked to be shown from outside the search bar. */
-  rulesAsked: number
   /** The pane's search, which the navigator draws instead of the tree; `undefined` while the query is blank. */
   search: FilesSearchState | undefined
 }
@@ -305,7 +303,7 @@ export function relativeFileOf(address: string, sessionId: SessionId, root: stri
  */
 function pane(state: FilesState, paneId: PaneId): FilesPaneState {
   state.byPane[paneId] ??= {
-    open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, tree: undefined, selection: NO_SELECTION, reveal: undefined, query: '', searchBarOpen: false, rulesAsked: 0,
+    open: undefined, width: DEFAULT_NAVIGATOR_WIDTH, tree: undefined, selection: NO_SELECTION, reveal: undefined, query: '', searchBarOpen: false,
     search: undefined,
   }
   return state.byPane[paneId]
@@ -346,7 +344,6 @@ type FilesActions = {
   revealAsked: (draft: FilesState, paneId: PaneId, reveal: TreeReveal) => void
   shown: (draft: FilesState, paneId: PaneId, open: boolean) => void
   searchBarShown: (draft: FilesState, paneId: PaneId, open: boolean) => void
-  rulesShown: (draft: FilesState, paneId: PaneId) => void
   resized: (draft: FilesState, paneId: PaneId, width: number) => void
   forget: (draft: FilesState, paneId: PaneId) => void
   queried: (draft: FilesState, paneId: PaneId, query: string) => void
@@ -500,16 +497,6 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        * @param open - whether the search bar is shown.
        */
       searchBarShown: (d, paneId: PaneId, open: boolean) => { pane(d, paneId).searchBarOpen = open },
-      /**
-       * Show the search bar with the exclusion rules open.
-       * @param d - draft state.
-       * @param paneId - the pane being drawn.
-       */
-      rulesShown: (d, paneId: PaneId) => {
-        const state = pane(d, paneId)
-        state.searchBarOpen = true
-        state.rulesAsked += 1
-      },
       /**
        * Record one pane's navigator width preference.
        * @param d - draft state.

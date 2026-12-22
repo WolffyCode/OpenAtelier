@@ -44,10 +44,10 @@ describe('ripgrep-backed workspace discovery', () => {
 
   it('tells the best name when it finds files by name, and what of each matched', async () => {
     await files('src/my-app.ts', 'src/app.ts', 'src/FilePickerMenu.tsx')
-    expect(await search('app', undefined, { matching: 'words' })).toEqual({ matches: [
+    expect(await search('app', undefined, { isByName: true })).toEqual({ matches: [
       { path: 'src/app.ts', type: 'file', ranges: [[0, 3]] }, { path: 'src/my-app.ts', type: 'file', ranges: [[3, 6]] },
     ], best: 'src/app.ts', total: 2, ...WHOLE })
-    expect((await search('fpm', undefined, { matching: 'loose' })).matches.map(match => match.path)).toEqual(['src/FilePickerMenu.tsx'])
+    expect((await search('fpm', undefined, { isByName: true })).matches.map(match => match.path)).toEqual(['src/FilePickerMenu.tsx'])
   })
 
   it('puts the letters of a query typed in a row to one listing, which is there before the first', async () => {
@@ -58,8 +58,8 @@ describe('ripgrep-backed workspace discovery', () => {
     const { query: _query, ...filters } = request('')
     const whole = endpoint.searchListing(harness.scope, filters, open.signal)[Symbol.asyncIterator]()
     expect((await whole.next()).value).toMatchObject({ listed: 2 })
-    expect((await search('ap', undefined, { matching: 'loose' })).matches.map(match => match.path)).toEqual(['app.ts'])
-    expect((await search('ar', undefined, { matching: 'loose' })).matches.map(match => match.path)).toEqual(['art.ts'])
+    expect((await search('ap', undefined, { isByName: true })).matches.map(match => match.path)).toEqual(['app.ts'])
+    expect((await search('ar', undefined, { isByName: true })).matches.map(match => match.path)).toEqual(['art.ts'])
     // One rule more only leaves more of the same listing out.
     expect((await search('a', undefined, { excludedPaths: ['app.ts'] })).matches.map(match => match.path)).toEqual(['art.ts'])
     expect(spawn).toHaveBeenCalledTimes(1)

@@ -7,7 +7,7 @@ import { DEFAULT_VIEW, EXPANDED_KEPT, type FilesTabState, type FilesView } from 
 
 const absolutePath = z.string().refine(isAbsoluteWorkspacePath)
 /** The choices of a view, each of which may be left out. */
-export const viewSchema: z.ZodType<Partial<FilesView>> = z.strictObject({
+export const viewSchema: z.ZodType<Partial<FilesView>> = z.object({
   sortBy: z.enum(['name', 'type', 'modified']).exactOptional(),
   isReversed: z.boolean().exactOptional(),
   foldersFirst: z.boolean().exactOptional(),
@@ -16,12 +16,10 @@ export const viewSchema: z.ZodType<Partial<FilesView>> = z.strictObject({
   isNested: z.boolean().exactOptional(),
   isGitShown: z.boolean().exactOptional(),
   isIgnoredShown: z.boolean().exactOptional(),
-  findsBy: z.enum(['filter', 'mark']).exactOptional(),
-  isFindExact: z.boolean().exactOptional(),
 })
 
-/** A record with another key, or a path that is not absolute, is broken state; the canvas then says it cannot open it. */
-export const filesStateSchema: z.ZodType<FilesTabState> = z.strictObject({
+/** A path that is not absolute is broken state, and the canvas then says it cannot open it; a key nobody knows is left out. */
+export const filesStateSchema: z.ZodType<FilesTabState> = z.object({
   directory: absolutePath.exactOptional(),
   view: viewSchema.exactOptional(),
   expanded: z.array(absolutePath).max(EXPANDED_KEPT).exactOptional(),

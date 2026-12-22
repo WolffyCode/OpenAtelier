@@ -21,7 +21,7 @@ export interface SearchPlace {
 }
 
 /** One search to run. */
-export interface SearchRun extends SearchPlace, Pick<WorkspaceFileSearchRequest, 'query' | 'matching' | 'isListedAnew'> {
+export interface SearchRun extends SearchPlace, Pick<WorkspaceFileSearchRequest, 'query' | 'isByName' | 'isListedAnew'> {
   /** The order of the tree the results are drawn as. */
   readonly order: WorkspaceDirectoryOrder
   /** The query is the one drawn already, and files changed: only what came or went is drawn. */
@@ -232,10 +232,15 @@ export class PaneSearch {
   private listing: Listing | undefined
   private running: Running | undefined
   /**
-   * The last search that came to its end, with the listings it is up to date with: the one it looked through, and the last
-   * one told of before it began, as the Host may answer from another it keeps.
+   * The last search that came to its end, with the listing it looked through, and the last one told of before it began,
+   * as the Host may answer from another it keeps.
    */
-  private ended: { readonly run: SearchRun; readonly upTo: readonly (number | undefined)[]; readonly found: FoundTree } | undefined
+  private ended: {
+    readonly run: SearchRun
+    readonly searched: number
+    readonly known: number | undefined
+    readonly found: FoundTree
+  } | undefined
   private rulesSettledAt = 0
 
   /**
@@ -255,11 +260,17 @@ export class PaneSearch {
       this.listing = undefined
       return
     }
-    if (listing !== undefined && isCoveredBy(place, listing)) return
+    if (listing === undefined || !isCoveredBy(place, listing)) this.listFor(place)
+  }
+
+  /** Have the files listed for a place, in whichever of its listings the Host would search now. */
+  private listFor(place: SearchPlace): void {
+    const last = this.listing
     const next: Listing = { place, controller: new AbortController(), told: undefined }
     this.listing = next
     void this.follow(next)
-    listing?.controller.abort()
+    // Not before, or the Host would give up what the two have in common.
+    last?.controller.abort()
   }
 
   /**
@@ -303,7 +314,13 @@ export class PaneSearch {
     if (this.running !== undefined || ended === undefined || listing === undefined) return
     // One that turned out to be cut may not do for the rules of this search.
     if (!isCoveredBy(ended.run, listing)) this.expect(ended.run)
-    if (listing.told === undefined || ended.upTo.includes(listing.told.revision)) return
+    if (listing.told === undefined || listing.told.revision === ended.searched) return
+    if (listing.told.revision === ended.known) {
+      // Another listing answered, which may change while this one does not: that one is to be heard of from now on.
+      this.ended = { ...ended, known: undefined }
+      this.listFor(ended.run)
+      return
+    }
     const { isListedAnew: _isListedAnew, ...run } = ended.run
     this.start({ ...run, isAfterChange: true })
   }
@@ -324,7 +341,7 @@ export class PaneSearch {
       const { revision } = await this.gather(run, found, signal)
       if (this.running !== running) return
       this.running = undefined
-      this.ended = { run, upTo: [revision, known], found }
+      this.ended = { run, searched: revision, known, found }
       this.catchUp()
     } catch (error) {
       if (this.running !== running) return
@@ -335,9 +352,9 @@ export class PaneSearch {
 
   /** Draw the pages as they come. @returns the last one. */
   private async gather(run: SearchRun, found: FoundTree, signal: AbortSignal): Promise<WorkspaceFileSearchFrame> {
-    const { sessionId, query, matching, order, isListedAnew, filters } = run
+    const { sessionId, query, isByName, order, isListedAnew, filters } = run
     const request: WorkspaceFileSearchRequest = {
-      query, order, ...filters, ...matching === undefined ? {} : { matching }, ...isListedAnew === true ? { isListedAnew } : {},
+      query, order, ...filters, ...isByName === true ? { isByName } : {}, ...isListedAnew === true ? { isListedAnew } : {},
     }
     const growth = new Growth(run, found, this.drawing, signal)
     if (run.isAfterChange) growth.startOver()

@@ -67,7 +67,7 @@ export function RootButtons({ directory, recent, controls, onPick, onOpen, t }: 
         <button type="button" className={css.button} title={t('change')} aria-label={t('change')}
           {...hasMenu ? { 'aria-haspopup': 'menu', 'aria-expanded': isOpen } : { 'aria-haspopup': 'dialog' }}
           data-oa-files-change onClick={() => { if (hasMenu) setOpen(!isOpen); else onPick() }}>
-          <Icon name="lucide/folders" size={ICON_PX} />
+          <Icon name="folder-switch" size={ICON_PX} />
         </button>
       )} />
       <button type="button" className={css.button} title={t('search')} aria-label={t('search')} disabled={controls === undefined}

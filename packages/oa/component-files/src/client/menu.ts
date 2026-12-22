@@ -57,8 +57,6 @@ export interface MenuTree {
   readonly isInRepository: boolean
   /** Tell of an entry, or of the directory. */
   tellAbout(path: string): void
-  /** Show what the tree neither lists nor searches. */
-  showRules(): void
   /** Open the settings of every tree; undefined while the application has none. */
   readonly openSettings: (() => void) | undefined
   setView(change: Partial<FilesView>): void
@@ -392,7 +390,6 @@ function viewRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
           run: () => { tree.setView({ isCompact: !view.isCompact }) },
         },
         { id: 'nested', label: t('menu.nested'), checked: view.isNested, run: () => { tree.setView({ isNested: !view.isNested }) } },
-        { id: 'rules', label: t('menu.rules'), separatorBefore: true, run: () => { tree.showRules() } },
         ...openSettings === undefined ? [] : [{ id: 'settings', label: t('menu.settings'), run: openSettings }],
       ],
     },

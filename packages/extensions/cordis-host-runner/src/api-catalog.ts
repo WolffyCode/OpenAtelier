@@ -14819,7 +14819,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceFileSearchRequest',
-    declaration: 'export interface WorkspaceFileSearchRequest extends WorkspaceFileFilters {\n    readonly query: string;\n    readonly matching?: \'words\' | \'loose\';\n    readonly order?: WorkspaceDirectoryOrder;\n    readonly isListedAnew?: boolean;\n}',
+    declaration: 'export interface WorkspaceFileSearchRequest extends WorkspaceFileFilters {\n    readonly query: string;\n    readonly isByName?: true;\n    readonly order?: WorkspaceDirectoryOrder;\n    readonly isListedAnew?: boolean;\n}',
   },
   {
     name: 'WorkspaceFileStat',

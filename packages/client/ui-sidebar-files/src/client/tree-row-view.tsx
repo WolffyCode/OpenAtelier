@@ -176,7 +176,7 @@ function LockGlyph(): ReactNode {
 /** One entry's row. */
 export const Entry = memo(function Entry({
   row, top, isOpenable, isCurrent, isPicked, isDimmed, isJoinedAbove, isJoinedBelow, isStop, litGuide, highlight, currentRef,
-  actions, Accessory, t, color, lineColors, dropPart, isDraggable, tone, letter, words, isFaint, title, badge, levelSize, end,
+  actions, Accessory, t, color, lineColors, dropPart, isDraggable, tone, letter, words, isFaint, title, levelSize, end,
 }: RowLook & {
   /** What stands at the end of the root's row. */
   readonly end?: ReactNode
@@ -186,8 +186,6 @@ export const Entry = memo(function Entry({
   readonly words: RowDecoration['words']
   readonly isFaint: boolean
   readonly title: RowDecoration['title']
-  /** How much of what is looked for is in a directory that is closed. */
-  readonly badge: number | undefined
   /** How many rows are in its level, for a tree that says so to a screen reader; undefined for one that is a list of buttons. */
   readonly levelSize: number | undefined
   /** The CSS color of the bar before the row. */
@@ -222,7 +220,7 @@ export const Entry = memo(function Entry({
   const isPressable = isDirectory || isOpenable
   const isClosedDirectory = isDirectory && !isExpanded
   const buttonProps = { 'aria-expanded': isDirectory ? isExpanded : undefined }
-  const itemProps = levelSize === undefined ? buttonProps : treeItemProps({ row, isPicked, levelSize, words, badge, t })
+  const itemProps = levelSize === undefined ? buttonProps : treeItemProps({ row, isPicked, levelSize, words, t })
   const lineProps = levelSize === undefined ? { 'aria-level': depth + 1 } : { role: 'none' }
   const menuKind = isDirectory ? 'directory' : 'file'
   const ownRef = isCurrent ? currentRef : undefined
@@ -244,7 +242,6 @@ export const Entry = memo(function Entry({
           </button>
           // A file the caller refuses is listed like anything else that does not open.
           : <span className={clsx(css.action, subdued, css.other)} {...itemProps} aria-disabled="true" title={unopenableReason(row, t)}>{content}</span>}
-        {badge !== undefined && isClosedDirectory && <span className={css.badge} aria-hidden>{badge}</span>}
         {letter !== undefined && !isDirectory && <span className={css.letter} data-files-letter aria-hidden>{letter}</span>}
         {letter !== undefined && isClosedDirectory && <i className={css.dot} aria-hidden />}
         <div className={css.accessory}><Accessory entry={entry} /></div>
@@ -256,12 +253,11 @@ export const Entry = memo(function Entry({
 })
 
 /** The row as a screen reader hears it in a tree: its name, what is told of it by color and picture, and its place. */
-function treeItemProps({ row, isPicked, levelSize, words, badge, t }: {
+function treeItemProps({ row, isPicked, levelSize, words, t }: {
   readonly row: EntryRow
   readonly isPicked: boolean
   readonly levelSize: number
   readonly words: string | undefined
-  readonly badge: number | undefined
   readonly t: RowLook['t']
 }): AriaAttributes & { readonly role: 'treeitem' } {
   const { entry, run, isExpandable, isExpanded, depth, place } = row
@@ -271,7 +267,6 @@ function treeItemProps({ row, isPicked, levelSize, words, badge, t }: {
     link === undefined ? undefined : t('entry.linkTo', { target: link.target }),
     isReadOnly === true ? t('entry.readOnly') : undefined,
     words,
-    badge === undefined || isExpanded ? undefined : t('find.inside', { count: String(badge) }),
   ].filter(fact => fact !== undefined)
   return {
     'role': 'treeitem', 'aria-label': facts.join(', '), 'aria-level': depth + 1, 'aria-posinset': place, 'aria-setsize': levelSize,

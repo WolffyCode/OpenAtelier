@@ -1,6 +1,6 @@
 .bar {
   flex: none;
-  padding: 6px 8px 2px;
+  padding: 4px 8px 0;
 }
 
 .field {
@@ -9,7 +9,7 @@
   align-items: center;
   box-sizing: border-box;
   height: 30px;
-  padding: 0 4px 0 10px;
+  padding: 0 3px 0 10px;
   color: var(--dsw-alias-label-tertiary);
   background: var(--dsw-alias-bg-layer-1);
   border: 0.5px solid var(--dsw-alias-border-l4);
@@ -53,65 +53,62 @@
   cursor: pointer;
 }
 
-/* What was found goes to a line of its own when the row has no room for it. */
-.choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 6px;
-  align-items: center;
-  min-height: 30px;
-  margin-top: 2px;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
+.field > .gear {
+  color: var(--dsw-alias-label-tertiary);
 }
 
-.choices button {
-  flex: none;
-  color: inherit;
-  font: inherit;
-  white-space: nowrap;
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.modes {
-  display: flex;
-  padding: 2px;
-  background: var(--dsw-alias-bg-layer-1);
-  border-radius: var(--dsw-radius-sm);
-}
-
-.modes > button {
-  height: 20px;
-  padding: 0 8px;
-  border-radius: var(--dsw-radius-xs);
-}
-
-.choices .modes > [aria-checked='true'],
-.choices .choice[aria-pressed='true'],
-.choices .choice[aria-expanded='true'] {
+.field > .gear[aria-pressed='true'] {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-interactive-bg-active);
 }
 
-.choice {
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--dsw-radius-xs);
+/* The minus is cut out of the disc it is on. */
+.minus {
+  stroke: var(--dsw-alias-bg-layer-1);
 }
 
-.rules {
-  display: grid;
-  place-items: center;
-  padding: 0 5px;
+.line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 4px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
 }
 
 .count {
-  margin-left: auto;
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.more {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 22px;
+  margin-left: auto;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: var(--dsw-radius-xs);
+  cursor: pointer;
+}
+
+.more[aria-expanded='true'] {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+/* Put away, what is left out still is. */
+.more[data-in-effect] {
+  color: var(--dsw-alias-link);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent);
 }
 
 .cut {
@@ -124,7 +121,7 @@
 
 @media (hover: hover) {
   .field > button:hover,
-  .choices .choice:hover {
+  .more:not([data-in-effect]):hover {
     background: var(--files-row-hover, var(--dsw-alias-interactive-bg-hover));
   }
 }

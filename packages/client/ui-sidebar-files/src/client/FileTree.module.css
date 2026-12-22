@@ -325,19 +325,6 @@
   corner-shape: round;
 }
 
-.badge {
-  flex: none;
-  box-sizing: border-box;
-  min-width: 18px;
-  margin-left: 6px;
-  padding: 0 5px;
-  color: var(--files-match-ink, var(--dsw-alias-label-primary));
-  font: 600 11px / 18px system-ui, sans-serif;
-  text-align: center;
-  background: var(--files-match, var(--dsw-alias-interactive-bg-active));
-  border-radius: var(--dsw-radius-sm);
-}
-
 /* Over the rows, at the top of what is in sight. */
 .typed {
   position: sticky;

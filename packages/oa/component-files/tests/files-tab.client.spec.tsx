@@ -104,7 +104,7 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const controls = {
     isSearchOpen: false, toggleSearch: vi.fn(), isShowingHidden: true, showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
     commandEntries: vi.fn((): readonly FileBrowserEntry[] => []), entryAfter: vi.fn(), searchChanged: vi.fn(), select: vi.fn(),
-    openDirectory: vi.fn(), endSearch: vi.fn(), showRules: vi.fn(),
+    openDirectory: vi.fn(), endSearch: vi.fn(),
     expandAll: vi.fn<FileBrowserControls['expandAll']>(() => Promise.resolve('whole')), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
   } satisfies FileBrowserControls
   const pickers: Picker[] = []
@@ -249,6 +249,23 @@ it('says why a directory was not chosen or not changed, until the next try', asy
   await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
   expect(screen.getByRole('alert').textContent).toBe(zh.changeFailed)
   await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('puts away why a directory was not changed when it is told to, and once the tab shows another', async () => {
+  const { canvas, askForAnother, pickers, tabId, redraw } = await draw({ directory: '/work/app' })
+  const fail = async (): Promise<void> => {
+    canvas.setState.mockResolvedValueOnce({ status: 'rejected', reason: 'refused' })
+    askForAnother()
+    await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+    expect(screen.getByRole('alert').textContent).toBe(zh.changeFailed)
+  }
+  await fail()
+  fireEvent.click(screen.getByRole('button', { name: zh['notice.close'] }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  await fail()
+  await act(async () => { await canvas.setState(tabId, { directory: '/work/lib' }) })
+  redraw()
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
@@ -450,7 +467,7 @@ it('stands for its directory on the first row and below the rows, and in the tab
   expect(drawn.pickers.at(-1)?.open).toBe(true)
   const tabMenu = await kinds[0]!.tabMenu?.({ id: tabId } as never)
   expect(tabMenu?.map(item => item.id)).toEqual(['find', 'new-file', 'new-folder', 'undo', 'redo', 'collapse-all', 'refresh', 'sort', 'view'])
-  expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['hidden', true], ['compact', true], ['nested', false], ['rules', undefined]])
+  expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['hidden', true], ['compact', true], ['nested', false]])
   // Menus open one level deep, so nothing in a submenu may have one of its own.
   const inSubmenus = [...menu.values()].flatMap(row => row.children ?? [])
   expect(inSubmenus.filter(row => row.children !== undefined)).toEqual([])

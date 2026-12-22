@@ -225,3 +225,43 @@ it('takes what is dragged onto it into the directory, and cannot be dragged', { 
   expect(await words.count()).toBe(0)
   await page.mouse.up()
 })
+
+it('says that the directory was not changed until that is put away, or another is shown', { timeout: TIMEOUT }, async () => {
+  const window = await openFilesWindow()
+  const { page, probe, project, other } = window
+  const tree = await openTree(window)
+  const { card, row } = tree
+  const [tab] = await probe.tabs('openatelier.files')
+  await probe.setDirectory(tab?.id ?? '', other)
+  await row('src').waitFor({ state: 'detached' })
+  // The Host refuses to write to a tab it does not know.
+  const refusing = '**/*'
+  await page.route(refusing, async (route) => {
+    const said = route.request().postData()
+    await (said?.includes('"component-state"') === true && tab !== undefined ? route.continue({ postData: said.replaceAll(tab.id, 'nobody') }) : route.fallback())
+  })
+  const notice = card.getByRole('alert')
+  const change = async (): Promise<void> => {
+    await card.locator('[data-oa-files-change]').click()
+    await page.getByRole('menu').getByText(project.split('/').at(-1) ?? '').click()
+  }
+  await change()
+  await notice.waitFor({ timeout: ANSWER_TIMEOUT })
+  await tree.draw(280)
+  await shootCard(page, tree, '57-换目录失败')
+  await card.locator('[data-oa-files-notice-close]').click()
+  await expect.poll(() => notice.count()).toBe(0)
+  await change()
+  await notice.waitFor({ timeout: ANSWER_TIMEOUT })
+  await page.unroute(refusing)
+  await change()
+  await row('src').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(await notice.count()).toBe(0)
+  await card.locator('[data-oa-files-search]').click()
+  await card.locator('[data-files-search]').fill('Panel1')
+  await card.locator('[data-files-exclude-toggle]').click()
+  await card.locator('[data-files-excluded]').fill('Panel10.tsx, *.md')
+  await row('src/components/Panel11.tsx').waitFor({ timeout: ANSWER_TIMEOUT })
+  await row('src/components/Panel10.tsx').waitFor({ state: 'detached' })
+  await shootCard(page, tree, '56-窄卡280')
+})
