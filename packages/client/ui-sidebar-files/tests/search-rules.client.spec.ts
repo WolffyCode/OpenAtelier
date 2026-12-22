@@ -93,7 +93,6 @@ describe('normalizeRulePath', () => {
     ['.', 'parent'],
     ['a/./b', 'parent'],
     ['a/.', 'parent'],
-    ['*.log', 'glob'],
     ['a?', 'glob'],
     ['[ab]', 'glob'],
     ['a]', 'glob'],
@@ -201,13 +200,13 @@ describe('readSearchPreferences', () => {
     const stored = {
       rules: [
         null, 'dist', { path: 'a' }, { enabled: true }, { path: 1, enabled: true }, { path: 'b', enabled: 'yes' },
-        { path: '../x', enabled: true }, { path: '*.log', enabled: true }, { path: '/abs', enabled: true }, { path: 'a\0b', enabled: true },
+        { path: '../x', enabled: true }, { path: '*.log', enabled: true }, { path: 'a?', enabled: true }, { path: '/abs', enabled: true }, { path: 'a\0b', enabled: true },
         { path: './out/', enabled: false }, { path: 'out', enabled: true }, { path: 'a\\b', enabled: true },
       ],
       showHidden: false,
     }
     expect(readSearchPreferences(stored)).toEqual({
-      rules: [{ path: 'out', enabled: false }, { path: 'a/b', enabled: true }], showHidden: false, respectGitignore: true,
+      rules: [{ path: '*.log', enabled: true }, { path: 'out', enabled: false }, { path: 'a/b', enabled: true }], showHidden: false, respectGitignore: true,
     })
   })
 })

@@ -44,7 +44,7 @@ const NOTHING_MARKED: NameRanges = []
 /** What of the names in a row is highlighted: by the text to find in them, or by where each entry matched. */
 export interface Highlighted {
   readonly text?: string | undefined
-  readonly marks?: ReadonlyMap<string, NameRanges> | undefined
+  readonly marks?: Pick<ReadonlyMap<string, NameRanges>, 'get' | 'has'> | undefined
 }
 
 const NOTHING_HIGHLIGHTED: Highlighted = {}

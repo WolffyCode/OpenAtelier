@@ -1,4 +1,6 @@
 /** Pane-local directory caches, expansion preferences, refresh settings, and navigator choices. */
+import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
+import { FoundTree } from '../src/client/search-tree.ts'
 import { describe, expect, it } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import { createFilesStore, locateFile } from '../src/client/store.ts'
@@ -198,8 +200,8 @@ describe('createFilesStore', () => {
       return result?.kind === 'found' ? result : undefined
     }
     const result = (query: string): FilesSearchResult => ({
-      kind: 'found', query, count: 0, total: 0, matches: [], truncated: false, incomplete: false, hiddenLeftOut: true, excluded: true, ignored: true,
-      tree: { root: ROOT, levels: {}, expanded: [ROOT, `${ROOT}/src`], autoRefresh: false },
+      kind: 'found', series: 1, query, count: 0, total: 0, truncated: false, incomplete: false, hiddenLeftOut: true, excluded: true, ignored: true,
+      tree: { root: ROOT, shape: new FoundTree(ROOT, DEFAULT_DIRECTORY_ORDER).shape(), collapsed: [] },
     })
     actions.searching(PANE)
     actions.searched(PANE, result('a'))
@@ -218,9 +220,9 @@ describe('createFilesStore', () => {
     actions.searched(PANE, result('a'))
     expect(search()?.pending).toBe(false)
     actions.searchToggled(PANE, ROOT)
-    expect(found()?.tree.expanded).toEqual([`${ROOT}/src`])
+    expect(found()?.tree.collapsed).toEqual([ROOT])
     actions.searchToggled(PANE, ROOT)
-    expect(found()?.tree.expanded).toEqual([`${ROOT}/src`, ROOT])
+    expect(found()?.tree.collapsed).toEqual([])
     // Other text keeps the last result, pending, until the next is recorded.
     actions.queried(PANE, 'ab')
     actions.searching(PANE)

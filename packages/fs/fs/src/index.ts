@@ -109,6 +109,18 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
+/** Hears of changes below a watched directory. */
+export interface FsTreeObserver {
+  /**
+   * An entry came, went or changed.
+   * @param path - its path below the directory, names joined by `/`; undefined when the provider cannot tell which, or
+   *   knows that a change may have gone unheard.
+   */
+  changed(path: string | undefined): void
+  /** Watching ended by itself. @param error - why. */
+  failed(error: Error): void
+}
+
 /**
  * Abstract filesystem provider. Targets must preserve identity across aliases;
  * reads expose regular UTF-8 text or typed errors, listings are stable and
@@ -134,6 +146,23 @@ export abstract class FileSystem extends Service {
     void changed
     signal.throwIfAborted()
     return Promise.reject(new FsError('Filesystem watching is not supported by this provider.', 'FS_IO_ERROR'))
+  }
+
+  /**
+   * Observe which entries come and go anywhere below a directory. Systems drop some of these events under load, so this
+   * tells its caller early and not surely: one that keeps what it knows of the directory looks at it again from time to
+   * time all the same. A provider that would need a watch for every directory rejects instead.
+   * @param target - resolved directory.
+   * @param observer - hears of each change, and once if watching ends by itself.
+   * @param signal - cancels watcher initialization; the caller closes an initialized watcher.
+   * @returns a promise resolving once observation is active, with an asynchronous close function.
+   * @throws when the provider cannot watch a whole tree.
+   */
+  watchTree(target: FsTarget, observer: FsTreeObserver, signal: AbortSignal): Promise<() => Promise<void>> {
+    void target
+    void observer
+    signal.throwIfAborted()
+    return Promise.reject(new FsError('Watching a whole directory tree is not supported by this provider.', 'FS_IO_ERROR'))
   }
 
   /**

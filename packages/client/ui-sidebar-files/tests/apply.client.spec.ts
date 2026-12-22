@@ -78,7 +78,8 @@ async function boot(values: SyncedConfigValues = {}) {
   const workspaceFiles = {
     list: vi.fn(async function* () { yield { path: '', entries: [], total: 0, isLast: true } }),
     changes: vi.fn(),
-    search: vi.fn(async () => new Promise(() => {})),
+    search: vi.fn(async function* () { await new Promise(() => {}) }),
+    searchListing: vi.fn(),
   }
   const navigation = createSnapshotStore({ address: 'sidebar://files', params: undefined, revision: 0 })
   const source = {

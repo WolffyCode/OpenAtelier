@@ -32,10 +32,10 @@ import { SearchSettings } from './SearchSettings.tsx'
 import { FindBar, type TreeFinding } from './FindBar.tsx'
 import { defaultSearchPreferences, excludedBy, type ExclusionRule, type WorkspaceSearchPreferences } from './search-rules.ts'
 import {
-  DEFAULT_NAVIGATOR_WIDTH, PUSH_FROM, locateFile, navigatorGeometry, relativeFileOf, type createFilesStore,
+  DEFAULT_NAVIGATOR_WIDTH, PUSH_FROM, locateFile, locateIn, navigatorGeometry, relativeFileOf, type createFilesStore,
 } from './store.ts'
-import type { FilesSearchResult, FilesSearchState, FilesTreeState, FoundEntry } from './store.ts'
-import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels, type ShownEntries } from './workspace-tree.ts'
+import type { FilesSearchResult, FilesSearchState, FilesTreeState, FoundEntry, FoundTreeState, LevelState } from './store.ts'
+import { failureLine, FoundLevelBuilder, parentOf, treeRootOf, workspaceDirectories, workspaceLevels, type ShownEntries } from './workspace-tree.ts'
 import { DEFAULT_DIRECTORY_ORDER, entryOrder } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeOpening } from './tree-keys.ts'
@@ -133,8 +133,8 @@ type SearchFilters = { readonly hiddenLeftOut: boolean; readonly excluded: boole
 /**
  * What the results area shows below a search's result tree: that nothing
  * matched, with an information button whose tooltip names the filters that
- * left entries out, that only the first matches are drawn, and that the
- * result may be incomplete.
+ * left entries out, that only the best matches are drawn, and that not every
+ * file was searched.
  */
 function SearchNotes({ result, t }: { result: Extract<FilesSearchResult, { kind: 'found' }>; t: TranslateNS<'sidebarFiles'> }): ReactNode {
   const hint = result.count > 0 ? undefined : emptyHint(result)
@@ -154,6 +154,9 @@ function SearchNotes({ result, t }: { result: Extract<FilesSearchResult, { kind:
       )}
       {result.truncated && (
         <p className={css.note} data-files-row="search-truncated">{t('search.truncated', { count: String(result.count) })}</p>
+      )}
+      {result.searchedFirst !== undefined && (
+        <p className={css.note} data-files-row="search-cut">{t('search.searchedFirst', { count: String(result.searchedFirst) })}</p>
       )}
       {result.incomplete && <p className={css.note} data-files-row="search-incomplete">{t('search.incomplete')}</p>}
     </>
@@ -196,13 +199,28 @@ function treeKeysOf({ root, expanded }: Pick<FilesTreeState, 'root' | 'expanded'
 /** One tree view the navigator hands the factory, before the occurrence's own entries and current row are known. */
 type TreeViewInput = Omit<FileTreeInput, 'levels' | 'directories' | 'highlight' | 'marks' | 'markedInside' | 'current' | 'currentRef'>
 
+/** The same view of what a search found. */
+type ResultViewInput = TreeViewInput & Required<Pick<FileTreeInput, 'levels' | 'results'>>
+
+const NOTHING_LISTED: readonly string[] = []
+
+/** The key of the file or directory a tab marks, when a search found it. */
+function locateFound({ root, shape }: FoundTreeState, relativePath: string, last: 'file' | 'any'): string | undefined {
+  const levelAt = (path: string): LevelState | undefined => {
+    const level = shape.levels.get(path === root ? treeRootOf(root) : path)
+    if (level === undefined) return undefined
+    return { kind: 'ready', level: { entries: level.entries.map(({ name, meta }) => ({ name, type: meta?.kind ?? 'other' })) } }
+  }
+  return locateIn(root, levelAt, relativePath, last).current
+}
+
 /**
  * What the navigator draws below its search bar: the tree, one search's matches, or that search's failure.
  * @param props - the tree view, the pane's search state, the factory and translate seats.
  * @returns the drawn body, or nothing while a shown search has not reported yet.
  */
 function NavigatorBody({
-  tree, levels, directories, current, search, result, found, resultView, resultLevels, resultDirectories,
+  tree, levels, directories, current, search, result, found, resultView,
   resultCurrent, currentRef, onRetry, renderFactorySlot, t, marks, markedInside, isFinding,
 }: {
   /** Where the entries that were found matched, and how many are in each directory. */
@@ -217,9 +235,7 @@ function NavigatorBody({
   readonly search: FilesSearchState | undefined
   readonly result: FilesSearchResult | undefined
   readonly found: Extract<FilesSearchResult, { kind: 'found' }> | undefined
-  readonly resultView: TreeViewInput | undefined
-  readonly resultLevels: FileTreeInput['levels']
-  readonly resultDirectories: FileTreeInput['directories']
+  readonly resultView: ResultViewInput | undefined
   readonly resultCurrent: string | undefined
   readonly currentRef: (row: HTMLElement | null) => void
   readonly onRetry: () => void
@@ -227,9 +243,9 @@ function NavigatorBody({
   readonly t: TranslateNS<'sidebarFiles'>
 }) {
   const resultInput = (): FileTreeInput | undefined => {
-    if (resultView !== undefined && resultLevels !== undefined && resultDirectories !== undefined && found !== undefined) {
+    if (resultView !== undefined && found !== undefined) {
       return {
-        ...resultView, levels: resultLevels, directories: resultDirectories,
+        ...resultView,
         ...marks === undefined ? { highlight: found.query } : { marks },
         current: resultCurrent, currentRef,
       }
@@ -599,14 +615,14 @@ export function NavigatorView({
   )
   const resultTree = found !== undefined && found.count > 0 ? found.tree : undefined
   const resultCurrent = useMemo(
-    () => resultTree === undefined || relativePath === undefined ? undefined : locateFile(resultTree, relativePath, last).current,
+    () => resultTree === undefined || relativePath === undefined ? undefined : locateFound(resultTree, relativePath, last),
     [resultTree, relativePath, last],
   )
+  const [foundLevels] = useState(() => new FoundLevelBuilder())
+  const shape = resultTree?.shape
   const resultLevels = useMemo(
-    () => resultTree === undefined ? undefined : workspaceLevels(resultTree, shownEntries),
-    [resultTree, shownEntries],
+    () => shape === undefined ? undefined : foundLevels.levels(shape, shownEntries), [foundLevels, shape, shownEntries],
   )
-  const resultDirectories = useMemo(() => resultTree === undefined ? undefined : searchDirectories(resultTree), [resultTree])
   // Kept between renders, so the tree redraws only when what it shows changes,
   // not on every measure of the row or render of the host.
   const { isCompact, naming, dimmed, colors, dropInto, isDraggable, decorate, nest, label } = look
@@ -675,30 +691,30 @@ export function NavigatorView({
     onSelect, onCollapseAll, onOpen, onOpenTogether, canOpen,
     rowTriggerProps, toggle, paneId, handle,
   ])
-  const foundEntries = found?.matches
-  const foundKeys = useMemo(() => foundEntries === undefined ? undefined : new Set(foundEntries.map(({ path }) => path)), [foundEntries])
+  const series = found?.series
   // The results keep their own expansion; every other gesture acts as on the tree.
-  const resultView = useMemo(() => view === undefined || resultTree === undefined ? undefined : {
-    ...view,
-    expanded: treeKeysOf(resultTree),
-    // Matches are few and stand where they are found.
-    isCompact: finding !== undefined && isCompact,
-    nest: undefined,
-    found: foundKeys,
-    onToggle: (entry: TreeEntry) => {
-      toggleSearch(paneId, entry.path === treeRootOf(resultTree.root) ? resultTree.root : entry.path)
-    },
-  }, [view, resultTree, toggleSearch, paneId, finding, isCompact, foundKeys])
-  const matches = finding === undefined ? undefined : foundEntries
-  const foundMarks = useMemo(
-    () => matches === undefined ? undefined : new Map(matches.map(({ path, ranges }) => [path, ranges ?? []])), [matches],
-  )
+  const collapsed = resultTree?.collapsed
+  const resultView = useMemo(() => {
+    if (view === undefined || resultLevels === undefined) return undefined
+    if (shape === undefined || collapsed === undefined || series === undefined) return undefined
+    return {
+      ...view,
+      expanded: NOTHING_LISTED,
+      isCompact: finding !== undefined && isCompact,
+      nest: undefined,
+      levels: resultLevels.levels,
+      results: { series, collapsed, found: shape.marks, versions: resultLevels.versions },
+      onToggle: (entry: TreeEntry) => { toggleSearch(paneId, entry.path) },
+    }
+  }, [view, resultLevels, shape, collapsed, toggleSearch, paneId, finding, isCompact, series])
+  const matches = useMemo(() => isMarking ? found?.tree.shape.entries() : undefined, [isMarking, found])
+  const foundMarks = finding === undefined ? undefined : found?.tree.shape.marks
   const markedInside = useMemo(() => {
-    if (matches === undefined || !isMarking || cwd === undefined) return undefined
+    if (matches === undefined || cwd === undefined) return undefined
     return countInside(matches, treeRootOf(cwd))
-  }, [matches, isMarking, cwd])
+  }, [matches, cwd])
   const markedInOrder = useMemo(
-    () => matches === undefined || !isMarking ? [] : inTreeOrder(matches, order ?? DEFAULT_DIRECTORY_ORDER), [matches, isMarking, order],
+    () => matches === undefined ? [] : inTreeOrder(matches, order ?? DEFAULT_DIRECTORY_ORDER), [matches, order],
   )
   const markedAt = markedInOrder.findIndex(path => path === selection.focus)
   const stepToMarked = useCallback((step: 1 | -1): void => {
@@ -872,8 +888,8 @@ export function NavigatorView({
           ? <p className={css.note} data-files-row="loading">{t('loading')}</p>
           : <NavigatorBody tree={view} levels={drawnLevels} directories={directories} current={location?.current}
             marks={foundMarks} markedInside={markedInside} isFinding={finding !== undefined}
-            search={shownSearch} result={result} found={found} resultView={resultView} resultLevels={resultLevels}
-            resultDirectories={resultDirectories} resultCurrent={resultCurrent} currentRef={currentRef}
+            search={shownSearch} result={result} found={found} resultView={resultView}
+            resultCurrent={resultCurrent} currentRef={currentRef}
             onRetry={retryFailedSearch} renderFactorySlot={renderFactorySlot} t={t} />}
       </div>
       {searchBarOpen && draft !== undefined && (

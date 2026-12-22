@@ -196,3 +196,59 @@ it('is for the files put away under another too, and says how many', { timeout: 
   await card.getByText('已将「app.ts」移到废纸篓').waitFor({ timeout: ANSWER_TIMEOUT })
   expect(existsSync(join(project, 'web/app.test.ts'))).toBe(true)
 })
+
+it('leaves the reader where they are when more is found above', { timeout: TIMEOUT }, async () => {
+  const { card, row, project } = await openRepository()
+  const make = (folder: string, count: number): void => {
+    mkdirSync(join(project, folder), { recursive: true })
+    for (let at = 0; at < count; at += 1) writeFileSync(join(project, folder, `needle-${String(at).padStart(3, '0')}.ts`), '')
+  }
+  make('m-many', 400)
+  await find(card, 'needle')
+  await expect.poll(() => card.locator(SAID).textContent(), { timeout: ANSWER_TIMEOUT }).toBe('400 个')
+  const body = card.locator('[data-files-body]')
+  await body.hover()
+  await card.page().mouse.wheel(0, 100)
+  await body.evaluate((element) => { element.scrollTop = 160 * (element.querySelector('[data-files-path]')?.clientHeight ?? 0) })
+  await row('m-many/needle-160.ts').waitFor({ timeout: ANSWER_TIMEOUT })
+  const topOf = async (): Promise<number | undefined> => (await row('m-many/needle-160.ts').boundingBox())?.y
+  const before = await topOf()
+  make('a-above', 50)
+  await expect.poll(() => card.locator(SAID).textContent(), { timeout: ANSWER_TIMEOUT }).toBe('450 个')
+  await expect.poll(topOf).toBe(before)
+  // Put away by the reader, a folder stays so while more comes.
+  await body.evaluate((element) => { element.scrollTop = 0 })
+  await row('a-above').getByRole('treeitem').click()
+  await expect.poll(() => row('a-above/needle-000.ts').count()).toBe(0)
+  make('z-below', 5)
+  await expect.poll(() => card.locator(SAID).textContent(), { timeout: ANSWER_TIMEOUT }).toBe('455 个')
+  expect(await row('a-above/needle-000.ts').count()).toBe(0)
+})
+
+it('searches no more than once for what was typed while nobody types and no file changes', { timeout: TIMEOUT }, async () => {
+  const { page, probe, card, project } = await openRepository()
+  let searches = 0
+  await page.exposeFunction('oaSearched', () => { searches += 1 })
+  await page.evaluate(`
+    const send = WebSocket.prototype.send
+    WebSocket.prototype.send = function (data) {
+      const said = typeof data === 'string' ? data : new TextDecoder().decode(data)
+      if (said.includes('workspaceFiles') && said.includes('"query"')) window.oaSearched()
+      return send.call(this, data)
+    }`)
+  const { cardId } = await probe.openTree({ directory: project })
+  const other = cardOf(page, cardId)
+  for (const each of [card, other]) {
+    await find(each, 'app')
+    await each.locator('[data-files-path$="/web/app.ts"]').waitFor({ timeout: ANSWER_TIMEOUT })
+  }
+  // A listing under way when the search began may be told of after it, and what was written before may still be heard of.
+  await page.waitForTimeout(8000)
+  const before = searches
+  expect(before).toBeGreaterThanOrEqual(2)
+  // Another watch of the Host begins, after which the files are listed again.
+  const { cardId: third } = await probe.openTree({ directory: join(project, 'web') })
+  await cardOf(page, third).locator('[data-files-path$="/web/app.ts"]').waitFor({ timeout: ANSWER_TIMEOUT })
+  await page.waitForTimeout(15_000)
+  expect(searches).toBe(before)
+})

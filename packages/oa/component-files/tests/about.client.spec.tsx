@@ -105,11 +105,11 @@ it('changes what every tree shows, what none lists, and which files go under oth
   expect(kept.settings.getSnapshot()).toMatchObject({ view: { isNested: true }, isShowingHidden: false })
   const field = screen.getByLabelText(zh['settings.addRule'])
   // A rule is a name or a place, as in the tree's own list of them.
-  fireEvent.change(field, { target: { value: '*.log' } })
+  fireEvent.change(field, { target: { value: 'a?' } })
   fireEvent.keyDown(field, { key: 'Enter' })
   again()
   expect(screen.getByRole('alert').textContent).toBe(zh['settings.badRule'])
-  expect(field).toMatchObject({ value: '*.log', ariaInvalid: 'true' })
+  expect(field).toMatchObject({ value: 'a?', ariaInvalid: 'true' })
   expect(kept.settings.getSnapshot().excluded).toEqual(DEFAULT_SETTINGS.excluded)
   fireEvent.change(field, { target: { value: ' ./dist/ ' } })
   expect(screen.queryByRole('alert')).toBeNull()

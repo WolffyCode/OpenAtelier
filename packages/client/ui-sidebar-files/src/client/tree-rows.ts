@@ -67,6 +67,14 @@ export type TreeRow = EntryRow | NoteRow | NamingRow
  */
 export type NestFiles = (names: readonly string[]) => ReadonlyMap<string, string>
 
+/** Tells which directories are as they were, so that rows are not made again from all of a large tree. */
+export interface TreeVersions {
+  /** Another one tells nothing of the numbers before. */
+  readonly basis: object
+  /** For each directory a number that changes with its level and with any below it. */
+  readonly of: ReadonlyMap<string, number>
+}
+
 /** What the rows are made from. */
 export interface TreeRowsInput {
   readonly root: string
@@ -74,8 +82,12 @@ export interface TreeRowsInput {
   readonly rootName?: string | undefined
   /** Each directory's entries by its key. */
   readonly levels: ReadonlyMap<string, TreeLevel>
-  readonly expanded: ReadonlySet<string>
+  /** Which directories are open; the same one while none opens or closes. */
+  readonly expanded: Pick<ReadonlySet<string>, 'has'>
   readonly directories: Readonly<Record<string, TreeDirectoryState>> | undefined
+  /** The state of a directory that is not among {@link directories}. */
+  readonly otherDirectories?: TreeDirectoryState | undefined
+  readonly versions?: TreeVersions | undefined
   readonly order: WorkspaceDirectoryOrder | undefined
   /** Draw a directory whose only entry is a directory in one row with it. */
   readonly isCompact: boolean
@@ -118,6 +130,9 @@ interface Block {
   readonly depth: number
   readonly children: readonly Block[]
   readonly rows: readonly TreeRow[]
+  /** What it was last found up to date for. */
+  version: number | undefined
+  setting: object
 }
 
 const NO_LEVEL: TreeLevel = { entries: [] }
@@ -246,6 +261,8 @@ export class TreeRowBuilder {
   private readonly nested = new WeakMap<TreeLevel, NestedLevel>()
   /** The files listed under a file, by its key. */
   private nests = new Map<string, TreeLevel>()
+  /** Stands for everything but the levels that rows are made from, and is another once any of it is. */
+  private setting: { readonly input: TreeRowsInput } | undefined
   /** The root's row with all below it, as last made. */
   private rooted: { readonly row: EntryRow; readonly below: readonly TreeRow[]; readonly rows: readonly TreeRow[] } | undefined
 
@@ -257,6 +274,7 @@ export class TreeRowBuilder {
   rows(input: TreeRowsInput): readonly TreeRow[] {
     this.listNests(input)
     this.forgetGone(input)
+    if (this.setting === undefined || !isSameSetting(this.setting.input, input)) this.setting = { input }
     if (input.rootName === undefined) return this.blockOf(input.root, 0, input).rows
     const row = this.rootRow(input.root, input.rootName, input.expanded.has(input.root))
     const below = row.isExpanded ? this.blockOf(input.root, 1, input).rows : NO_BELOW
@@ -339,13 +357,21 @@ export class TreeRowBuilder {
 
   private blockOf(path: string, depth: number, input: TreeRowsInput): Block {
     const known = this.blocks.get(path)
-    const state = input.directories?.[path]
+    const setting = this.setting as object
+    const version = input.versions?.of.get(path)
+    const isAsBefore = version !== undefined && known?.version === version && known.setting === setting && known.depth === depth
+    if (isAsBefore) return known
+    const state = stateOf(path, input)
     const own = state?.loading === true ? NO_ROWS : this.ownRows(path, depth, input, known)
     const children = own.rows.filter(row => row.isExpanded).map(row => this.blockOf(row.key, depth + 1, input))
     const isSame = known !== undefined && known.own.rows === own.rows && known.state === state && known.depth === depth
       && known.children.length === children.length && known.children.every((child, at) => child === children[at])
-    if (isSame) return known
-    const block: Block = { own, state, depth, children, rows: joined(path, depth, own.rows, children, state) }
+    if (isSame) {
+      known.version = version
+      known.setting = setting
+      return known
+    }
+    const block: Block = { own, state, depth, children, rows: joined(path, depth, own.rows, children, state), version, setting }
     this.blocks.set(path, block)
     return block
   }
@@ -379,6 +405,17 @@ export class TreeRowBuilder {
     this.ordered.set(path, ordered)
     return ordered
   }
+}
+
+function stateOf(path: string, { directories, otherDirectories }: TreeRowsInput): TreeDirectoryState | undefined {
+  return directories?.[path] ?? otherDirectories
+}
+
+function isSameSetting(input: TreeRowsInput, other: TreeRowsInput): boolean {
+  return input.versions?.basis === other.versions?.basis && input.expanded === other.expanded && input.directories === other.directories
+    && input.otherDirectories === other.otherDirectories && input.order === other.order && input.isCompact === other.isCompact
+    && input.apart === other.apart && input.nest === other.nest && input.openNests === other.openNests
+    && input.root === other.root && input.rootName === other.rootName
 }
 
 /** A level's rows with those that open brought up to date; the same when none of them changed. */
@@ -428,14 +465,15 @@ function onlyDirectoryOf({ entries }: TreeLevel): TreeEntry | undefined {
  * The run of only directories from one on: through the levels listed so far, then as the last of them was told when its
  * own level was listed.
  */
-function runFrom(first: TreeEntry, { levels, directories, apart }: TreeRowsInput): readonly TreeEntry[] {
+function runFrom(first: TreeEntry, input: TreeRowsInput): readonly TreeEntry[] {
+  const { levels, apart } = input
   const run = [first]
   if (first.meta?.link !== undefined || apart?.has(first.path) === true) return run
   let last = first
   for (;;) {
     const level = levels.get(last.path)
     if (level === undefined) break
-    const state = directories?.[last.path]
+    const state = stateOf(last.path, input)
     const next = state?.isPartial === true || state?.omitted !== undefined ? undefined : onlyDirectoryOf(level)
     if (next === undefined || apart?.has(next.path) === true) return run
     run.push(next)

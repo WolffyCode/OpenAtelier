@@ -28,7 +28,7 @@ beforeEach(async () => {
     maxBytes: 8,
     maxFileBytes: 4,
     maxLines: 100,
-    search: { maxResults: 100, maxEntries: 1000, graceMs: 3000, timeoutMs: 30000, stderrMaxBytes: 65536 },
+    search: new WorkspaceFiles.Config().search,
   })
   await createLiveSession(ctx, { id: harness.scope.sessionId, meta: { cwd: harness.workspace, origin: 'subagent' } })
   const connection = ctx.get('connection') as HostConnectionService

@@ -10,12 +10,12 @@
  * ends at its parent's last `/`.
  *
  * Unless the reader shows them, hidden entries are left out, and a directory
- * whose every entry is hidden says so. The same conversion draws a search's
- * results, whose directories hold only the matches.
+ * whose every entry is hidden says so. A search's results leave out the same.
  */
 import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { TreeDirectoryState, TreeEntry } from './FileTree.tsx'
-import type { TreeLevel } from './tree-rows.ts'
+import type { FoundShape } from './search-tree.ts'
+import type { TreeLevel, TreeVersions } from './tree-rows.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from './locales.ts'
 import { isHiddenEntry } from './search-rules.ts'
@@ -175,13 +175,42 @@ export function workspaceDirectories(
   return directories
 }
 
+/** A tree's levels with numbers that tell what of them is as before. */
+export interface FoundLevels {
+  readonly levels: ReadonlyMap<string, TreeLevel>
+  readonly versions: TreeVersions
+}
+
 /**
- * Each directory of a search's results, which holds only the matches below it,
- * so a matched directory without matched descendants draws no empty line.
- * @param tree - the results as a tree.
- * @returns the states keyed as the tree draws them.
+ * What a search found as the tree draws it, without what the tree leaves out. It keeps what it made between calls, so
+ * that results which come by the thousand are gone through once.
  */
-export function searchDirectories(tree: Pick<FilesTreeState, 'root' | 'levels'>): Record<string, TreeDirectoryState> {
-  return Object.fromEntries(Object.keys(tree.levels)
-    .map(path => [path === tree.root ? treeRootOf(path) : path, { omitted: 'unmatched' } as const]))
+export class FoundLevelBuilder {
+  private last: { readonly shape: FoundShape; readonly shown: ShownEntries; readonly made: FoundLevels } | undefined
+
+  /**
+   * Leave out of the results what the tree leaves out.
+   * @param shape - what was found.
+   * @param shown - which entries are drawn.
+   * @returns the levels, the same while neither changes.
+   */
+  levels(shape: FoundShape, shown: ShownEntries): FoundLevels {
+    const { last } = this
+    const isSameShown = last?.shown.showHidden === shown.showHidden && last.shown.isLeftOut === shown.isLeftOut
+    if (last !== undefined && isSameShown && last.shape === shape) return last.made
+    const follows = last !== undefined && isSameShown && last.shape.tree === shape.tree && last.shape.serial + 1 === shape.serial
+    const levels = new Map(follows ? last.made.levels : [])
+    for (const path of follows ? shape.changed : shape.levels.keys()) {
+      const level = shape.levels.get(path)
+      if (level === undefined) {
+        levels.delete(path)
+        continue
+      }
+      const entries = level.entries.filter(entry => isShownEntry(shown, entry.name, entry.path))
+      levels.set(path, entries.length === level.entries.length ? level : { ...level, entries })
+    }
+    const made = { levels, versions: { basis: follows ? last.made.versions.basis : {}, of: shape.versions } }
+    this.last = { shape, shown, made }
+    return made
+  }
 }
