@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { ANSWER_TIMEOUT, cardOf, newCardAt, openFilesWindow, rowOf, shoot } from '../../component-editor/tests/support/files-window.ts'
+import { ANSWER_TIMEOUT, cardOf, newCardAt, openFilesWindow, rootRowOf, rowOf, shoot } from '../../component-editor/tests/support/files-window.ts'
 
 const TIMEOUT = 180_000
 const NOTICE = '[data-oa-files-notice]'
@@ -159,7 +159,7 @@ it('knows its own drag until it leaves the window, and by its files after that',
   await expect.poll(words).toBe('1 项放到「src」')
   await bring(row('readme.md'), 'dragover', theirs)
   await expect.poll(words).toBe('1 项放到「工作 目录」')
-  expect(await cardOf(page, cardId).locator('[data-drop="all"]').count()).toBe(1)
+  expect(await cardOf(page, cardId).locator('[data-files-root-row] [data-files-drop="into"]').count()).toBe(1)
   await bring(row('readme.md'), 'drop', theirs)
   await row('only.md').waitFor({ timeout: ANSWER_TIMEOUT })
   expect(existsSync(join(other, 'only.md'))).toBe(true)
@@ -225,7 +225,7 @@ it('takes files from other programs, a screenshot, and brings folders of one nam
   const theirs = cardOf(page, both.cardId)
   await rowOf(theirs, join(other, 'src')).click({ button: 'right' })
   await page.getByRole('menuitem', { name: /^拷贝\s*⌘C/u }).click()
-  await tree.locator('[data-oa-files-folder]').click({ button: 'right' })
+  await rootRowOf(tree).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '粘贴' }).click()
   const question = tree.getByRole('alertdialog')
   await question.waitFor({ timeout: ANSWER_TIMEOUT })

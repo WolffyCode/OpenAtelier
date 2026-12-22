@@ -7,6 +7,7 @@ import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
 import type { PaseoAgent } from './agent.ts'
 import type { CallNote } from './call-notes.ts'
 import type { TimelineEntry } from './client.ts'
+import { isPauseSentHere } from './goals.ts'
 import { toolDetail } from './interactions.ts'
 import { messageOf } from './message.ts'
 
@@ -168,13 +169,21 @@ const systemErrorPrefix = '[System Error] '
 /** The daemon tells a failed turn, such as one whose endpoint refused the key, as an assistant message, which would read as
  * the agent's reply. An agent's own reply has a message id, also one that starts with the same words, and this has none.
  * Nor does the daemon record a turn for it, and it writes none into a subagent's conversation, whose rows all have one.
+ * The answer to a command has none of them either, so the daemon joins the two in one row when they follow each other.
  * @param item Daemon row.
  * @param isTurnless Whether the daemon recorded no turn for it.
  * @returns Why the turn failed, or undefined for any other row.
  */
 function turnFailureIn(item: Item, isTurnless: boolean): string | undefined {
-  const isFailure = isTurnless && item.type === 'assistant_message' && item.messageId === undefined && item.text.startsWith(systemErrorPrefix)
-  return isFailure ? item.text.slice(systemErrorPrefix.length) : undefined
+  if (!isTurnless || item.type !== 'assistant_message' || item.messageId !== undefined) {
+    return undefined
+  }
+  const { text } = item
+  if (text.startsWith(systemErrorPrefix)) {
+    return text.slice(systemErrorPrefix.length)
+  }
+  const joinedAt = text.indexOf(`\n\n${systemErrorPrefix}`)
+  return joinedAt < 0 ? undefined : text.slice(joinedAt + 2 + systemErrorPrefix.length)
 }
 
 /** The daemon puts the agent's code after the agent's words (paseo 0.22.2 agent-manager formatTurnFailedMessage). */
@@ -313,11 +322,29 @@ function mergeToolCall(existing: ToolCall, incoming: ToolCall): ToolCall {
 /** @param previous Row a chunk may continue.
  * @param item The chunk.
  * @param turnId The chunk's turn.
+ * @param isTurnless Whether the daemon recorded none for it. Such a row stands beside the turn it was put in.
  * @returns Whether it continues the same reply (assistant-message continuesAssistantMessage).
  */
-function continuesReply(previous: HeldRow, item: Item, turnId: string): boolean {
-  return previous.item.type === 'assistant_message' && item.type === 'assistant_message' && previous.turnId === turnId
+function continuesReply(previous: HeldRow, item: Item, turnId: string, isTurnless: boolean): boolean {
+  return previous.item.type === 'assistant_message' && item.type === 'assistant_message'
+    && previous.turnId === turnId && previous.isTurnless === isTurnless
     && (item.messageId === undefined || item.messageId === previous.item.messageId)
+}
+
+/** @param row A row of text.
+ * @param item More of it.
+ * @param seq The last event that covers.
+ * @returns Whether both are text, and the row has it now.
+ */
+function lengthen(row: HeldRow, item: Item, seq: number): boolean {
+  const held = row.item
+  const isHeldText = held.type === 'assistant_message' || held.type === 'reasoning'
+  if (!isHeldText || (item.type !== 'assistant_message' && item.type !== 'reasoning')) {
+    return false
+  }
+  row.item = { ...held, text: `${held.text}${item.text}` }
+  row.seqEnd = Math.max(row.seqEnd, seq)
+  return true
 }
 
 /**
@@ -335,6 +362,10 @@ export class TimelineRows {
   readonly notes: Map<string, CallNote>
   /** The task each call started. */
   private tasks: ReadonlyMap<string, TaskId> = new Map()
+  /** Whether the answer to a pause sent here is still to come. */
+  private isPausing = false
+  /** The events of such commands and their answers. */
+  private readonly passed = new Set<number>()
   /** Whether the Session runs on the agent's own account now. The history does not tell on which connection a turn ran. */
   isOwnAccount = true
 
@@ -350,7 +381,12 @@ export class TimelineRows {
     this.stopped = new Set(stopped)
     this.notes = new Map(notes)
     this.rows = []
+    let isAfterPause = false
     for (const { seqStart, seqEnd, turnId: recordedTurnId, timestamp, item, turnMetrics } of entries) {
+      if (this.passOver(seqEnd, item, recordedTurnId)) {
+        isAfterPause = true
+        continue
+      }
       const recordedAt = Date.parse(timestamp)
       const turnId = recordedTurnId ?? this.turnAt(seqStart, item)
       // The daemon puts metrics on each turn that completed, with the model at least (paseo 0.22.2 agent-manager withTurnMetrics).
@@ -363,6 +399,14 @@ export class TimelineRows {
       // The daemon keeps the time of the last event it merged into a row.
       const isMerged = seqEnd > seqStart
       const isSettled = item.type === 'tool_call' ? item.status !== 'running' : turnId !== runningTurn
+      // The daemon ends a reply's row at the command.
+      const isCut = isAfterPause && turnFailureIn(item, recordedTurnId === undefined) === undefined
+      const cut = isCut ? this.continued(seqStart, item, turnId, recordedTurnId === undefined) : undefined
+      isAfterPause = false
+      if (cut && lengthen(cut, item, seqEnd)) {
+        cut.endedAt = isSettled ? recordedAt : undefined
+        continue
+      }
       this.rows.push({
         anchor: seqStart, seqEnd, turnId, isTurnless: recordedTurnId === undefined, item,
         startedAt: isMerged ? undefined : recordedAt,
@@ -375,6 +419,44 @@ export class TimelineRows {
         this.calls.set(row.item.callId, row)
       }
     }
+  }
+
+  /** A change of the mode pauses the goal first (`pauseGoal`). The user typed no such command, and it may come in the middle of
+   * a reply, so neither it nor its answer is held, and what surrounds them goes on as if they were not there. A failure of the
+   * turn is no answer, also in one row with it, and an answer that did not come before the next message is not waited for.
+   * @param seq The event's place.
+   * @param item Its row.
+   * @param recordedTurnId Its turn as recorded; the command and its answer have none.
+   * @returns Whether it was that command or the answer.
+   */
+  passOver(seq: number, item: Item, recordedTurnId: string | undefined): boolean {
+    const isPause = isPauseSentHere(item)
+    if (item.type === 'user_message') {
+      this.isPausing = isPause
+    }
+    const isAnswer = this.isPausing && recordedTurnId === undefined && item.type === 'assistant_message' && turnFailureIn(item, true) === undefined
+    if (!isPause && !isAnswer) {
+      return false
+    }
+    this.isPausing = isPause
+    this.passed.add(seq)
+    this.endSeq = Math.max(this.endSeq, seq)
+    const last = this.rows.at(-1)
+    if (last) {
+      last.seqEnd = Math.max(last.seqEnd, seq)
+    }
+    return true
+  }
+
+  /** @param type Kind of a message.
+   * @param seq One of its events.
+   * @returns The row that holds it, or undefined for one that is not held.
+   */
+  holding(type: 'user_message' | 'assistant_message', seq: number): HeldRow | undefined {
+    if (this.passed.has(seq)) {
+      return undefined
+    }
+    return this.rows.find(({ item, anchor, seqEnd }) => item.type === type && anchor <= seq && seq <= seqEnd)
   }
 
   /** The daemon records no turn for the history of a conversation made in a terminal, and none for why a turn failed. There
@@ -509,11 +591,8 @@ export class TimelineRows {
       return call
     }
     const isTurnless = recordedTurnId === undefined
-    const continued = turnFailureIn(item, isTurnless) === undefined ? this.continued(seq, item, turnId) : undefined
-    if (continued && (continued.item.type === 'assistant_message' || continued.item.type === 'reasoning')
-      && (item.type === 'assistant_message' || item.type === 'reasoning')) {
-      continued.item = { ...continued.item, text: `${continued.item.text}${item.text}` }
-      continued.seqEnd = Math.max(continued.seqEnd, seq)
+    const continued = turnFailureIn(item, isTurnless) === undefined ? this.continued(seq, item, turnId, isTurnless) : undefined
+    if (continued && lengthen(continued, item, seq)) {
       return continued
     }
     const isSteered = this.joins(item, turnId)
@@ -546,14 +625,14 @@ export class TimelineRows {
    * across notices and plugin rows that arrived in between, but never across a user message or a tool call. Either way
    * it must directly follow what the rows passed over cover.
    */
-  private continued(seq: number, item: Item, turnId: string): HeldRow | undefined {
+  private continued(seq: number, item: Item, turnId: string, isTurnless: boolean): HeldRow | undefined {
     const last = this.rows.at(-1)
     if (!last) {
       return undefined
     }
     const isAdjacent = last.seqEnd + 1 === seq
     const isReasoning = last.item.type === 'reasoning' && item.type === 'reasoning' && last.turnId === turnId
-    if (isAdjacent && (isReasoning || continuesReply(last, item, turnId))) {
+    if (isAdjacent && (isReasoning || continuesReply(last, item, turnId, isTurnless))) {
       return last
     }
     if (item.type !== 'assistant_message' || item.messageId === undefined) {
@@ -566,7 +645,7 @@ export class TimelineRows {
       return undefined
     }
     const coveredThrough = Math.max(previous.seqEnd, ...skipped.map(row => row.seqEnd))
-    const isSameReply = previous.item.messageId === item.messageId && continuesReply(previous, item, turnId)
+    const isSameReply = previous.item.messageId === item.messageId && continuesReply(previous, item, turnId, isTurnless)
     return isSameReply && coveredThrough + 1 === seq ? previous : undefined
   }
 }

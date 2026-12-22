@@ -397,7 +397,7 @@ export interface InteractionParts {
   /** What is remembered of answered calls. */
   readonly notes: CallNotes
   /** Told when an approval changed the mode, which waits for changes made before. */
-  readonly options: Pick<PaseoOptions, 'announce' | 'line'>
+  readonly options: Pick<PaseoOptions, 'announce' | 'line' | 'handed'>
   /** Host warning for a stop or a note that could not be kept. */
   readonly report: (error: unknown) => void
   /** Sends a message as the user does, for a note the agent is not told otherwise (`dropsPlanNote`). */
@@ -604,6 +604,7 @@ export class PaseoInteractions {
    * @throws When it did not succeed. The plan still waits then.
    */
   private async beforePlan(guard: Guard<Client>, agentId: string, modeId: string, isModeFirst: boolean): Promise<void> {
+    this.parts.options.handed.forget(agentId)
     try {
       const preparing = guard.write(client => (
         isModeFirst ? enterMode(client, this.agent, agentId, modeId) : client.setAgentMetadata(agentId, chosenIn(this.agent, modeId))

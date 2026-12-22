@@ -5,8 +5,10 @@
  * there are. A row is drawn again only when something about that row changes. Given a query to highlight, it marks each
  * occurrence of the query inside a name.
  */
-import { memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import clsx from 'clsx'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -111,10 +113,26 @@ export interface TreeHandle {
   readonly entryAfter: (keys: readonly string[]) => string | undefined
 }
 
+/** The root's own row, above the others. */
+export interface RootRow {
+  readonly name: string
+  /** Shown over the row once the pointer rests on it. */
+  readonly title?: string | undefined
+  /** What stands at its end, always in sight. */
+  readonly end?: ReactNode
+  /** Where it is drawn, outside of what scrolls, so that it stays; nowhere until that is there. */
+  readonly place: HTMLElement | null
+}
+
 /** The `sidebar.files.tree` Factory's input: data and callbacks only. */
 export interface FileTreeInput {
-  /** The root's key; the root itself has no row and its entries are always shown. */
+  /** The root's key; without {@link rootRow} it has no row and its entries are always shown. */
   readonly root: string
+  /**
+   * Draw the root as the first row, which opens and closes as {@link expanded} says, and is no entry a command is for.
+   * Keep it stable between renders.
+   */
+  readonly rootRow?: RootRow | undefined
   /**
    * Every entry the caller knows, in any order, each `path` once. Entries
    * whose `path` equals `root` are ignored, including when both are empty.
@@ -259,7 +277,8 @@ const OVERSCAN = 8
 /** How many directories stay at the top while what is in them scrolls. */
 const STUCK_MAX = 5
 const SCROLLER = '[data-files-body]'
-const ROW_BUTTON = '[data-files-path] button'
+/** A row's main button, not what else is in the row. */
+const ROW_BUTTON = '[data-files-path] > div > button'
 const PATH_ATTRIBUTE = 'data-files-path'
 
 function isAppleKeyboard(): boolean {
@@ -270,13 +289,14 @@ function isAppleKeyboard(): boolean {
  * The directories whose entries are at the top of what is in sight, while their own rows are not.
  * @param rows - the tree's rows.
  * @param firstInSight - which row is at the top; it may be there in part.
+ * @param topDepth - how deep the outermost rows that scroll are.
  * @returns the rows from the outermost.
  */
-function stuckRows(rows: readonly TreeRow[], firstInSight: number): readonly EntryRow[] {
+function stuckRows(rows: readonly TreeRow[], firstInSight: number, topDepth: number): readonly EntryRow[] {
   const stuck: EntryRow[] = []
-  for (let level = 0; level < STUCK_MAX; level += 1) {
+  for (let level = topDepth; level < topDepth + STUCK_MAX; level += 1) {
     // Each row held at the top covers one more, so the next is asked of the first row below them.
-    const underAt = firstInSight + level
+    const underAt = firstInSight + level - topDepth
     const under = rows[underAt]
     if (under === undefined || under.depth <= level) break
     const holder = rows[lastRowUpTo(rows, underAt, level)]
@@ -365,13 +385,16 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const levels = useMemo(() => grouped ?? levelsOf(entries ?? [], root), [grouped, entries, root])
   const expanded = useMemo(() => new Set(input.expanded), [input.expanded])
   const [builder] = useState(() => new TreeRowBuilder())
-  const { naming, dimmed, reveal, colors, dropInto, isDraggable = false } = input
+  const { naming, dimmed, reveal, colors, dropInto, isDraggable = false, rootRow } = input
+  const rootName = rootRow?.name
+  // The root's row is the first of all, and is drawn apart from those that scroll.
+  const firstListed = rootRow === undefined ? 0 : 1
   const apart = useMemo(() => colors === undefined || colors.size === 0 ? undefined : new Set(colors.keys()), [colors])
   const { nest, marks, markedInside, decorate, label } = input
   const openNests = useMemo(() => new Set(input.openNests), [input.openNests])
   const entryRows = useMemo(
-    () => builder.rows({ root, levels, expanded, directories, order, isCompact, apart, nest, openNests }),
-    [builder, root, levels, expanded, directories, order, isCompact, apart, nest, openNests],
+    () => builder.rows({ root, rootName, levels, expanded, directories, order, isCompact, apart, nest, openNests }),
+    [builder, root, rootName, levels, expanded, directories, order, isCompact, apart, nest, openNests],
   )
   const rows = useMemo(() => naming === undefined ? entryRows : withNaming(entryRows, naming, root), [entryRows, naming, root])
   const [ownSelection, setOwnSelection] = useState(NO_SELECTION)
@@ -385,35 +408,36 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const lit = useMemo(() => litLevelOf(rows, focusAt), [rows, focusAt])
 
   const list = useRef<HTMLUListElement>(null)
-  const { scroller, rowHeight, offset } = useMeasuredList(list, rows.length > 0)
+  const { scroller, rowHeight, offset } = useMeasuredList(list, rows.length > firstListed)
   const isScrolled = scroller !== undefined && scroller !== null
   const drawsAll = !isScrolled || rows.length <= DRAW_ALL_UP_TO
   const virtualizer = useVirtualizer<HTMLElement, HTMLLIElement>({
-    count: rows.length,
+    count: rows.length - firstListed,
     enabled: isScrolled,
     getScrollElement: useCallback(() => scroller ?? null, [scroller]),
     // The list moves the element to where it takes it to be, and a tree drawn again is already where the reader left it.
     initialOffset: useCallback(() => scroller?.scrollTop ?? 0, [scroller]),
-    getItemKey: useCallback((index: number) => rows[index]?.key ?? index, [rows]),
+    getItemKey: useCallback((index: number) => rows[index + firstListed]?.key ?? index, [rows, firstListed]),
     estimateSize: useCallback(() => rowHeight, [rowHeight]),
     scrollMargin: offset,
     overscan: OVERSCAN,
     rangeExtractor: useCallback((range: Range) => {
       // The row with the keyboard, the marked one and the one being named stay in the document, or they would be lost to
       // whoever holds them.
-      const kept = [focusAt, currentAt, namingAt].filter(at => at >= 0 && at < range.count)
+      const kept = [focusAt, currentAt, namingAt].map(at => at - firstListed).filter(at => at >= 0 && at < range.count)
       return [...new Set([...defaultRangeExtractor(range), ...kept])].sort((first, second) => first - second)
-    }, [focusAt, currentAt, namingAt]),
+    }, [focusAt, currentAt, namingAt, firstListed]),
   })
   // Another height makes every place kept from before wrong.
   useLayoutEffect(() => { virtualizer.measure() }, [virtualizer, rowHeight])
-  const firstInSight = Math.max(0, Math.floor(((virtualizer.scrollOffset ?? 0) - offset) / rowHeight))
-  const stuck = useMemo(() => isScrolled ? stuckRows(rows, firstInSight) : [], [isScrolled, rows, firstInSight])
+  const firstInSight = firstListed + Math.max(0, Math.floor(((virtualizer.scrollOffset ?? 0) - offset) / rowHeight))
+  const stuck = useMemo(() => isScrolled ? stuckRows(rows, firstInSight, firstListed) : [], [isScrolled, rows, firstInSight, firstListed])
 
   const showRowAt = (at: number): void => {
-    if (scroller === null || scroller === undefined || at < 0) return
-    const covered = Math.min(rows[at]?.depth ?? 0, STUCK_MAX) * rowHeight
-    const top = offset + at * rowHeight
+    // The root's row is always in sight.
+    if (scroller === null || scroller === undefined || at < firstListed) return
+    const covered = Math.min((rows[at]?.depth ?? 0) - firstListed, STUCK_MAX) * rowHeight
+    const top = offset + (at - firstListed) * rowHeight
     const bottom = top + rowHeight - scroller.clientHeight
     if (top - covered < scroller.scrollTop) scroller.scrollTop = Math.max(0, top - covered)
     else if (bottom > scroller.scrollTop) scroller.scrollTop = bottom
@@ -448,7 +472,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   useLayoutEffect(() => {
     const key = pendingFocus.current
     if (key === undefined) return
-    const button = [...list.current?.querySelectorAll<HTMLElement>(ROW_BUTTON) ?? []]
+    const button = [rootRow?.place, list.current].flatMap(within => [...within?.querySelectorAll<HTMLElement>(ROW_BUTTON) ?? []])
       .find(each => each.closest(`[${PATH_ATTRIBUTE}]`)?.getAttribute(PATH_ATTRIBUTE) === key)
     if (button === undefined) return
     pendingFocus.current = undefined
@@ -494,7 +518,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const press = (row: EntryRow, event: MouseEvent): void => {
     const isAdding = isAppleKeyboard() ? event.metaKey : event.ctrlKey
     if (isAdding) {
-      select(pickAlso(selection, row.key))
+      select(pickAlso(selection, row.key, rows))
       return
     }
     if (event.shiftKey) {
@@ -527,12 +551,13 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   const actions = useMemo((): RowActions => ({
     press: (row, event) => { latest.current.press(row, event) },
     goTo: (row) => { latest.current.goTo(row) },
-    triggerProps: (entry, kind) => rowTriggerProps?.(entry, kind, () => {
+    // The root's menu is its surroundings', which is the caller's.
+    triggerProps: (entry, kind) => rootName !== undefined && entry.path === root ? undefined : rowTriggerProps?.(entry, kind, () => {
       const meant = latest.current.commandEntries(entry.path)
       // A directory inside a run has no row of its own.
       return meant.length === 0 ? [entry] : meant
     }),
-  }), [rowTriggerProps])
+  }), [rowTriggerProps, root, rootName])
 
   useImperativeHandle(input.handle, () => ({
     commandEntries,
@@ -542,8 +567,8 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     },
     entryAfter: keys => rowAfter(rows, new Set(keys), input.found)?.key,
     move: (step) => {
-      const next = nextEntry(rows, focusAt < 0 ? 0 : focusAt + step, step)
-      if (next === undefined) return
+      const next = nextEntry(rows, focusAt < firstListed ? firstListed : focusAt + step, step)
+      if (next === undefined || next.isRoot === true) return
       select(pickOnly(next.key))
       showRow(next.key)
     },
@@ -600,23 +625,30 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
     if (row.type === 'note') return <Note key={row.key} row={row} top={top} t={t} />
     if (row.type === 'naming') return <Naming key={row.key} row={row} top={top} field={naming?.field} />
     const isPicked = isPickedAt(at)
-    const decoration = decorate?.(row.entry, row.kind === 'directory')
+    const own = row.isRoot === true ? rootRow : undefined
+    const decoration = own === undefined ? decorate?.(row.entry, row.kind === 'directory') : undefined
     return (
       <Entry key={row.key} row={row} top={top} isOpenable={row.kind === 'file' && canOpen?.(row.entry) !== false}
         isCurrent={at === currentAt} isPicked={isPicked} isDimmed={dimmed?.has(row.key) === true}
-        color={colors?.get(row.key)} lineColors={lineColorsFor(row.key, coloredLines)} isDraggable={isDraggable}
+        color={colors?.get(row.key)} lineColors={lineColorsFor(row.key, coloredLines)} isDraggable={isDraggable && own === undefined}
         dropPart={dropPartOf(row, dropInto)}
         isJoinedAbove={isPicked && isPickedAt(at - 1)} isJoinedBelow={isPicked && isPickedAt(at + 1)} isStop={at === Math.max(focusAt, 0)}
         litGuide={lit !== undefined && at >= lit.from && at < lit.to ? lit.guide : undefined}
         tone={decoration?.color} letter={decoration?.letter} words={decoration?.words} isFaint={decoration?.isFaint === true}
-        title={decoration?.title} badge={markedInside?.get(row.key)} levelSize={label === undefined ? undefined : builder.sizeOf(row.level)}
+        title={own === undefined ? decoration?.title : own.title} end={own?.end} badge={markedInside?.get(row.key)}
+        levelSize={label === undefined ? undefined : builder.sizeOf(row.level)}
         highlight={highlightedIn(row)} currentRef={at === currentAt ? currentRef : undefined}
         actions={actions} Accessory={Accessory} t={t} />
     )
   }
+  const rootId = useId()
+  const rootPlace = rootRow?.place ?? null
+  // The root's row is drawn elsewhere in the document, and is still the tree's to a screen reader.
+  const ownedRow = rootPlace === null ? undefined : rootId
   return (
     <div className={css.tree} onKeyDown={onKeyDown} onFocus={onFocus}>
-      {stuck.length > 0 && (
+      {rootPlace !== null && createPortal(<ul id={rootId} role="none" className={clsx(css.tree, css.level)}>{drawRow(0, undefined)}</ul>, rootPlace)}
+      {(stuck.length > 0 || (rootPlace !== null && (virtualizer.scrollOffset ?? 0) > 0)) && (
         <div className={css.stuck} data-files-stuck aria-hidden>
           <div className={css.stuckRows}>
             {stuck.map(row => <StuckRow key={row.key} row={row} actions={actions} t={t} />)}
@@ -630,11 +662,11 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
           </span>
         </div>
       )}
-      <ul ref={list} {...label === undefined ? {} : { 'role': 'tree', 'aria-label': label, 'aria-multiselectable': true }}
-        className={css.level} style={drawsAll ? undefined : { height: rows.length * rowHeight }}>
+      <ul ref={list} {...label === undefined ? {} : { 'role': 'tree', 'aria-label': label, 'aria-multiselectable': true, 'aria-owns': ownedRow }}
+        className={css.level} style={drawsAll ? undefined : { height: (rows.length - firstListed) * rowHeight }}>
         {drawsAll
-          ? rows.slice(0, drawnAtMost).map((_, at) => drawRow(at, undefined))
-          : virtualizer.getVirtualItems().map(item => drawRow(item.index, item.start - offset))}
+          ? rows.slice(firstListed, drawnAtMost).map((_, at) => drawRow(at + firstListed, undefined))
+          : virtualizer.getVirtualItems().map(item => drawRow(item.index + firstListed, item.start - offset))}
       </ul>
     </div>
   )

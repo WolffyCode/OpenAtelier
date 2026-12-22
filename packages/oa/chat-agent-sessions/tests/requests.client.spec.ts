@@ -163,7 +163,7 @@ it('offers every way to allow a request with what it lets through, and answers w
   expect(approve.mock.lastCall?.[1].choices).toEqual([
     { id: 'yes', label: 'This time only' },
     { id: 'mode', label: 'Allow, then go on in “Accept edits”', detail: 'Edits are not asked about' },
-    { id: 'always', label: 'From now on in this project', detail: 'Bash(npm test:*)' },
+    { id: 'always', label: 'From now on in this project', rule: 'Bash(npm test:*)' },
     { id: 'all', label: 'From now on everywhere', detail: 'Every later call of Bash runs without asking' },
   ])
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'always' }) })
@@ -184,6 +184,7 @@ it('says which files of a change are outside the project', () => {
   expect(said(change('/started/../a.ts'))).toBe('This is outside the project')
   expect(said(change('/started/a.ts', '/elsewhere/a.ts'))).toBe('This is outside the project')
   expect(said(change('/started/a.ts'), change('/elsewhere/b.ts'))).toBe('Outside the project: /elsewhere/b.ts')
+  expect(said(change('/started/a.ts'), change('/elsewhere/b.ts', '/started/b.ts'))).toBe('Outside the project: /elsewhere/b.ts → /started/b.ts')
 })
 
 it('shows a plan as a document and tells the agent what to change in a refused one', async () => {

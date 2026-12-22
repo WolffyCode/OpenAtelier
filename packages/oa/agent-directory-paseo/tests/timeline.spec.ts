@@ -481,6 +481,27 @@ test('a search gives each matching message by the place of its row, however many
   assert.deepEqual(calls.searchAgentTimeline.mock.calls.map(([options]) => options), [{ agentId: 'agent-1', query: 'h' }, { agentId: 'agent-1', query: 'h', cursor: 2 }])
 })
 
+test('a pause sent for a change of the mode is not found, and what is found or read around it has its row', async () => {
+  const { timeline, state } = setup()
+  const { signal } = new AbortController()
+  const turnless = (seq: number, item: Item): TimelineEntry => ({ timestamp: recorded, seqStart: seq, seqEnd: seq, item })
+  const entries = [
+    entry(1, said('goal', 'm1')), entry(2, reply('one goal', 'a1')), turnless(3, said('/goal pause', 'oa-goal-pause-1')),
+    entry(4, reply(' or two goals', 'a1')), turnless(5, reply('no goal exists')),
+  ]
+  state.pages.set('agent-1', { epoch: 'e', entries, endSeq: 5, hasOlder: false })
+  const found = ([[1, 'user'], [2, 'assistant'], [3, 'user'], [4, 'assistant'], [5, 'assistant']] as const).map(([seq, role]) => ({ seq, role }))
+  state.matches = { locations: found, nextCursor: null }
+  // Both parts of the reply are one row.
+  assert.deepEqual(await timeline.search(native, { query: 'goal' }, signal), {
+    matches: [{ order: 1, role: 'user' }, { order: 2, role: 'agent' }, { order: 2, role: 'agent' }],
+  })
+  // The reader's page began at the command, inside the reply.
+  const { rows } = await timeline.earlier(native, brandString<ItemId>('e:4'), signal)
+  assert.deepEqual(rows.map(({ order }) => order), [1, 2])
+  assert.ok(JSON.stringify(rows).includes('one goal') && !JSON.stringify(rows).includes('or two goals'))
+})
+
 test('a failed tool shows its own words, not the envelope they came in', () => {
   const failed = (error: unknown): Item => ({ type: 'tool_call', callId: 'c', name: 'Bash', status: 'failed', error, detail: { type: 'shell', command: 'x' } })
   const shown = (error: unknown) => {

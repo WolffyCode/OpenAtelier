@@ -17,6 +17,9 @@ const goalKey = 'oa.goal'
 /** Agent metadata: when a goal was paused for a change of the mode, until the next message. */
 const pausedKey = 'oa.goalPausedAt'
 
+/** Begins the message id of a pause sent here, which the user did not type. */
+const pausePrefix = 'oa-goal-pause-'
+
 /** How the daemon names a turn it did not start. */
 const ownTurn = 'autonomous-'
 /** How far back a turn that told the mode is looked for. Beyond it the user sends one more message. */
@@ -77,6 +80,37 @@ export async function startAnew(client: Client, agent: PaseoAgent, agentId: stri
   await mark()
 }
 
+/**
+ * The messages handed to each agent since its mode, or the switch to plan first, was last set here. The daemon reads the mode
+ * as it starts a turn and records the message only once the agent has taken the turn, so by the times alone a turn that was
+ * starting as the mode changed would seem to have been told the new one.
+ */
+export class HandedMessages {
+  private readonly byAgent = new Map<string, Set<string>>()
+
+  /** @param agentId Agent it goes to.
+   * @param messageId A message handed over for the first time.
+   */
+  add(agentId: string, messageId: string): void {
+    const handed = this.byAgent.get(agentId) ?? new Set()
+    this.byAgent.set(agentId, handed.add(messageId))
+  }
+
+  /** @param agentId Agent whose mode is about to be set. */
+  forget(agentId: string): void {
+    this.byAgent.delete(agentId)
+  }
+
+  /** @param agentId Agent asked about.
+   * @param item A row of its history.
+   * @returns Whether it is one of those messages.
+   */
+  has(agentId: string, item: Extract<TimelineEntry['item'], { type: 'user_message' }>): boolean {
+    const handed = this.byAgent.get(agentId)
+    return handed !== undefined && [item.clientMessageId, item.messageId].some(id => id !== undefined && handed.has(id))
+  }
+}
+
 /** When the process of an agent was last seen to go, other than for a start made here, which is marked on the agent. */
 export class LostProcesses {
   private readonly goneAt = new Map<string, number>()
@@ -128,10 +162,13 @@ const isOwn = (turnId: string | undefined): boolean => turnId?.startsWith(ownTur
 /** @param client Connected daemon.
  * @param snapshot Daemon agent as just read.
  * @param processSince Since when its process may have been running.
+ * @param handed What was handed to it since the mode was set.
  * @returns Whether a turn the daemon started has run in this process since the mode was set: the agent answered in it, so it
  * had its start.
  */
-export async function knowsMode(client: Client, { id, metadata }: AgentSnapshot, processSince: number): Promise<boolean> {
+export async function knowsMode(
+  client: Client, { id, metadata }: AgentSnapshot, processSince: number, handed: HandedMessages,
+): Promise<boolean> {
   const setAt = metadata?.[modeSetKey]
   const since = Math.max(processSince, typeof setAt === 'number' ? setAt : 0)
   const { entries } = await client.fetchAgentTimeline(id, { direction: 'tail', limit: rows, wholeTurns: true })
@@ -139,10 +176,17 @@ export async function knowsMode(client: Client, { id, metadata }: AgentSnapshot,
   const isStart = (entry: TimelineEntry) => entries.find(({ turnId }) => turnId === entry.turnId) === entry
   return entries.some((entry) => {
     const { item, turnId, timestamp } = entry
-    const isMessage = item.type === 'user_message' && turnId !== undefined && !isOwn(turnId)
+    const isMessage = item.type === 'user_message' && handed.has(id, item) && turnId !== undefined && !isOwn(turnId)
     const isAnswered = () => entries.some(other => other.turnId === turnId && !['user_message', 'error'].includes(other.item.type))
     return isMessage && Date.parse(timestamp) > since && isStart(entry) && isAnswered()
   })
+}
+
+/** @param item A row of the history.
+ * @returns Whether it is a pause sent for a change of the mode.
+ */
+export function isPauseSentHere(item: TimelineEntry['item']): boolean {
+  return item.type === 'user_message' && [item.clientMessageId, item.messageId].some(id => id?.startsWith(pausePrefix))
 }
 
 /** Pauses the goal of an agent that has one, before its mode changes.
@@ -151,17 +195,19 @@ export async function knowsMode(client: Client, { id, metadata }: AgentSnapshot,
  * @param snapshot Daemon agent as just read.
  * @throws When the agent does not say that it is paused. The mode is not to be changed then.
  */
-export async function pauseGoal(client: Client, { goals }: PaseoAgent, { id, metadata, activeTurn }: AgentSnapshot): Promise<void> {
+export async function pauseGoal(client: Client, { goals }: PaseoAgent, { id, metadata, status, activeTurn }: AgentSnapshot): Promise<void> {
   if (goals === undefined) {
     return
   }
   const newest = async () => (await client.fetchAgentTimeline(id, { direction: 'tail', limit: 1, wholeTurns: true })).entries.at(-1)
-  // Codex can set itself a goal, and a Session taken over can come with one.
+  // Codex can set itself a goal, and a Session taken over can come with one. What a turn that runs has set shows only in the
+  // turns after it, so the pause is sent all the same.
   const isMarked = metadata?.[goalKey] === true
-  if (!isMarked && !isOwn(activeTurn?.turnId) && !isOwn((await newest())?.turnId)) {
+  const isRunning = status === 'running' || (activeTurn !== undefined && activeTurn !== null)
+  if (!isMarked && !isRunning && !isOwn((await newest())?.turnId)) {
     return
   }
-  const messageId = randomUUID()
+  const messageId = `${pausePrefix}${randomUUID()}`
   await client.sendAgentMessage(id, `/${goals.command} ${goals.pause}`, { messageId, activeTurnBehavior: 'steer' })
   const reply = await replyTo(client, id, messageId)
   if (reply.startsWith(goals.paused)) {
@@ -186,8 +232,8 @@ async function replyTo(client: Client, agentId: string, messageId: string): Prom
     const asked = entries.findIndex(({ item }) => (
       item.type === 'user_message' && (item.messageId === messageId || item.clientMessageId === messageId)
     ))
-    // What its own turns say meanwhile belongs to them.
-    const answer = asked < 0 ? undefined : entries.slice(asked + 1).find(({ item, turnId }) => item.type === 'assistant_message' && !isOwn(turnId))
+    // What a turn says meanwhile belongs to that turn. The answer to a command is recorded without one.
+    const answer = asked < 0 ? undefined : entries.slice(asked + 1).find(({ item, turnId }) => item.type === 'assistant_message' && turnId === undefined)
     if (answer?.item.type === 'assistant_message') {
       return answer.item.text.trim()
     }

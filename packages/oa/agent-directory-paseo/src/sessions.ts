@@ -432,8 +432,13 @@ export class PaseoSessions {
           // Before it is sent: a goal nobody knows of would go on through a change of the mode.
           await guard.write(client => client.setAgentMetadata(native.id, note))
         }
+        // The daemon answers a retry from its receipt, for a turn that may have begun in the mode before.
+        const isFirst = held === undefined || isOtherMessage
         const answer = guard.write((client) => {
           progress.attempt = 'unsettled'
+          if (goal === undefined && isFirst) {
+            this.options.handed.add(native.id, messageId)
+          }
           return client.sendAgentMessage(native.id, text, {
             // A goal command starts no turn, and in the queue it would wait past a change of the mode.
             messageId, activeTurnBehavior: goal === undefined ? input.whenBusy ?? 'interrupt' : 'steer',
@@ -785,7 +790,7 @@ export class PaseoSessions {
     const found = (await guard.run(client => client.fetchAgent(id))).take()
     // With the connection the daemon may have started, and every agent with it.
     const processSince = Math.max(guard.lease.connectedAt, this.processes.of(id))
-    return found !== null && (await guard.run(client => knowsMode(client, found.agent, processSince))).take()
+    return found !== null && (await guard.run(client => knowsMode(client, found.agent, processSince, this.options.handed))).take()
   }
 
   /** The daemon keeps an agent's process from one turn to the next. The process has the key of a connection from its start, Codex

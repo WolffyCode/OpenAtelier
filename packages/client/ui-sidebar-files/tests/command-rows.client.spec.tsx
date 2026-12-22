@@ -29,10 +29,7 @@ async function open(level = LEVEL, over: Partial<FileBrowserInput> = {}) {
   const h = mountBrowser({
     directory: ROOT, onOpen: vi.fn(), menuTarget, defaults: { showHidden: true, excluded: ['.git'] },
     finding: { shows: 'filter', isExact: false, skips: [], onChange: vi.fn() },
-    header: (controls) => {
-      drawn.controls = controls
-      return null
-    },
+    root: { name: 'app', end: (controls) => { drawn.controls = controls; return null } },
     ...over,
   })
   const controls = (): FileBrowserControls => drawn.controls!

@@ -84,8 +84,21 @@ export interface FileBrowserControls {
 export interface FileBrowserPlace {
   /** The open directories below the root, absolute paths. */
   readonly expanded: readonly string[]
+  /** The directory itself is closed; nothing in it is read until it opens. */
+  readonly isRootClosed?: boolean
   /** Where the tree is scrolled to, in px. */
   readonly scrollTop: number
+}
+
+/** The directory's own row, the first of its tree. */
+export interface FileBrowserRoot {
+  readonly name: string
+  /** Shown over the row once the pointer rests on it. */
+  readonly title?: string | undefined
+  /** What stands at the end of the row. @param controls - what buttons and menus there do. @returns the end. */
+  readonly end: (controls: FileBrowserControls) => ReactNode
+  /** What stands below the row, above the search bar and the tree. */
+  readonly below?: ReactNode
 }
 
 /** The `files.browser` Factory's input. */
@@ -104,8 +117,8 @@ export interface FileBrowserInput {
    * @param how - `keep` leaves the keyboard in the tree, and `beside` opens them next to what is open.
    */
   readonly onOpen?: ((paths: readonly string[], how?: 'keep' | 'beside') => void) | undefined
-  /** What stands above the tree. @param controls - what the header's controls and menus do. @returns the header. */
-  readonly header: (controls: FileBrowserControls) => ReactNode
+  /** The directory's own row. Its menu is that of what surrounds the tree. Keep it stable between renders. */
+  readonly root: FileBrowserRoot
   /** The order of every directory; directories first, then by name, without it. Keep it stable between renders. */
   readonly order?: WorkspaceDirectoryOrder | undefined
   /** Draw a directory whose only entry is a directory in one row with it. */
@@ -140,7 +153,7 @@ export interface FileBrowserInput {
   readonly dimmed?: ReadonlySet<string> | undefined
   /** CSS colors of directories by absolute path: a bar before the row, and the line of what is in it. Keep it stable. */
   readonly colors?: ReadonlyMap<string, string> | undefined
-  /** Absolute path of the directory something dragged would go into; {@link directory} itself is the owner's to mark. */
+  /** Absolute path of the directory something dragged would go into. */
   readonly dropInto?: string | undefined
   /** The rows can be dragged; their events reach the owner, whose drag it is. */
   readonly isDraggable?: boolean | undefined
@@ -201,11 +214,11 @@ const NOTHING_TO_REVEAL = ''
 
 /**
  * The browser Factory's component.
- * @param props - the directory, the mark, what a file does and the header, with the store records, the face and copy.
- * @returns the header above the tree.
+ * @param props - the directory, its row, the mark and what a file does, with the store records, the face and copy.
+ * @returns the tree, from the row of the directory.
  */
 export function FileBrowser({
-  id, signal, directory, current, onOpen, header, order, isCompact, leftOut, naming, dimmed, onRename, startAt, onPlace, menuTarget,
+  id, signal, directory, current, onOpen, root, order, isCompact, leftOut, naming, dimmed, onRename, startAt, onPlace, menuTarget,
   colors, dropInto, isDraggable, onExpandAll, isLeftOut, finding, defaults, decorate, nest, label,
   focus, refresh, scrolled, useContextMenu,
   ...pane
@@ -261,14 +274,17 @@ export function FileBrowser({
     onOpen: (_root, paths, how) => { onOpen?.(paths, how) },
     canOpen: () => onOpen !== undefined,
     ...onRename === undefined ? {} : { onRename: (entry: TreeEntry) => { onRename(browserEntry(entry)) } },
-    ...onExpandAll === undefined ? {} : { onExpandAll: (entry: TreeEntry) => { onExpandAll(entry.path) } },
+    ...onExpandAll === undefined ? {} : {
+      onExpandAll: (entry: TreeEntry) => { onExpandAll(entry.path === treeRootOf(directory) ? directory : entry.path) },
+    },
     ...menuTarget === undefined ? {} : {
       triggerProps: (_path, _kind, entries) => getTriggerProps(() => menuTarget(entries().map(commandEntry))),
     },
-  }), [onOpen, onRename, onExpandAll, menuTarget, getTriggerProps])
-  // The place is where a tree starts; what the owner keeps of it afterwards does not move the one drawn.
-  const [start] = useState({ directory, place: startAt })
-  const place = start.directory === directory ? start.place : undefined
+  }), [onOpen, onRename, onExpandAll, menuTarget, getTriggerProps, directory])
+  // The place is where a tree starts, each time its directory comes; what the owner keeps of it afterwards does not move the one drawn.
+  const [start, setStart] = useState({ directory, place: startAt })
+  if (start.directory !== directory) setStart({ directory, place: startAt })
+  const { place } = start
   const treeNaming = useMemo((): NavigatorLook['naming'] => {
     if (naming === undefined) return undefined
     const { type, path, field } = naming
@@ -281,12 +297,14 @@ export function FileBrowser({
       decorate({ path, isDirectory, ...meta?.link === undefined ? {} : { linkTarget: meta.link.target } })
     )
   ), [decorate])
+  const rootLook = useMemo((): NavigatorLook['root'] => ({ ...root, end: root.end(controls) }), [root, controls])
   const look = useMemo((): NavigatorLook => ({
-    order, isCompact, leftOut, isLeftOut, finding, decorate: treeDecorate, nest, label,
-    dimmed, colors, dropInto, isDraggable, naming: treeNaming,
-    expanded: place?.expanded, scrollTop: place?.scrollTop,
+    root: rootLook, order, isCompact, leftOut, isLeftOut, finding, decorate: treeDecorate, nest, label,
+    dimmed, colors, dropInto: dropInto === directory ? treeRootOf(directory) : dropInto, isDraggable, naming: treeNaming,
+    expanded: place?.expanded, isRootClosed: place?.isRootClosed, scrollTop: place?.scrollTop,
   }), [
-    order, isCompact, leftOut, isLeftOut, finding, treeDecorate, nest, label, dimmed, colors, dropInto, isDraggable, treeNaming, place,
+    rootLook, directory, order, isCompact, leftOut, isLeftOut, finding, treeDecorate, nest, label, dimmed, colors, dropInto, isDraggable,
+    treeNaming, place,
   ])
   const markedIn = useCallback((root: string): string | undefined => relativeDirectoryUnder(root, current), [current])
 
@@ -294,7 +312,10 @@ export function FileBrowser({
   const scrollTop = useRef(place?.scrollTop ?? 0)
   const tellPlace = useCallback((): void => {
     if (expanded === undefined) return
-    onPlace?.({ expanded: expanded.filter(path => path !== directory), scrollTop: scrollTop.current })
+    onPlace?.({
+      expanded: expanded.filter(path => path !== directory), scrollTop: scrollTop.current,
+      ...expanded.includes(directory) ? {} : { isRootClosed: true },
+    })
   }, [expanded, directory, onPlace])
   useEffect(tellPlace, [tellPlace])
   const onScrolled = useCallback((scrolledPane: PaneId, top: number): void => {
@@ -307,7 +328,6 @@ export function FileBrowser({
   }, [scrolled, pane.isTreeShown, tellPlace])
   return (
     <div className={css.page} data-files-browser={id}>
-      {header(controls)}
       <div className={css.content} data-files-content>
         <NavigatorView {...pane} handle={handle} scrolled={onScrolled} paneId={paneId} tabId={id as TabId} signal={signal}
           contentId={NOTHING_TO_REVEAL} page directory={directory} marks="file" markedIn={markedIn} rows={rows} look={look} />

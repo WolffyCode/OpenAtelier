@@ -227,8 +227,11 @@
   overflow-y: auto;
 }
 
-/* What the chosen way lets through, word for word. */
-.lets {
+/* What the chosen way means stays whole beside a long document. */
+.meaning { flex: none; }
+
+/* The rule the chosen way adds, character for character. */
+.rule {
   flex: none;
   color: var(--dsw-alias-label-secondary);
   font-family: var(--ds-font-family-code);

@@ -1381,6 +1381,30 @@
 | 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 默认画面照同一份提示画横幅 |
 | 0322-D34 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 夹具跟着改名 |
 | 0322-D34 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 验证提示什么时候收、什么时候不收 |
+| 0321-D1241 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/README.md` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/README.zh.md` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/face.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/index.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/store.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/tree-selection.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1242 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 目录树的根画在别处的一行，对读屏仍归这棵树：条件不嵌套着写 |
+| 0321-D1243 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
+| 0321-D1243 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
+| 0321-D1243 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
 
 ## 定制
 
@@ -2142,6 +2166,13 @@
 | 0322-W3 | `packages/client/ui-approval/README.i18n.yaml` | 同步回车说明的翻译记录 |
 | 0322-W5 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 命令有地方就全露；命令和路径按原始顺序显示 |
 | 0322-W8 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 按原始顺序显示改在路径的两段上才生效，警示也一样 |
+| 0322-D2 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 允许方式的说明用正文字体，规则原文另起一行用等宽字体 |
+| 0322-D2 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 说明和规则分成两种样式 |
+| 0322-D2 | `packages/client/ui-approval/src/client/contract/slots.ts` | 允许方式多一项 rule，逐字显示放行的规则 |
+| 0322-D2 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对说明和规则分开显示 |
+| 0322-D2 | `packages/client/ui-approval/README.md` | 说明 detail 和 rule 的区别 |
+| 0322-D2 | `packages/client/ui-approval/README.zh.md` | 说明 detail 和 rule 的区别 |
+| 0322-D2 | `packages/client/ui-approval/README.i18n.yaml` | 同步 rule 说明的翻译记录 |
 
 ## 删除
 

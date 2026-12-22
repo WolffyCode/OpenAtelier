@@ -21,13 +21,13 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import {
-  childPath, locateFile, relativeFileOf, type DirLevel, type FilesSearchResult, type FilesStoreInstance,
+  childPath, locateFile, relativeFileOf, type DirLevel, type FilesSearchResult, type FilesStoreInstance, type StartingPlace,
 } from './store.ts'
 import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder, WorkspaceDirectoryPage, WorkspaceFileWatchFrame } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import { DirectoryNode } from './directory-node.ts'
-import { isShownEntry, parentOf, type ShownEntries } from './workspace-tree.ts'
+import { isShownEntry, parentOf, treeRootOf, type ShownEntries } from './workspace-tree.ts'
 import { FILL_BELOW, FULLSCREEN_QUERY } from './navigator-layout.ts'
 import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
 import type { WorkspaceSearchPreferenceBook } from './search-preferences.ts'
@@ -374,11 +374,9 @@ export interface FilesInjected {
 export type ExpandingEnd = 'whole' | 'cut' | 'stopped'
 
 /** How {@link FilesInjected.hold} lists a tree. */
-export interface HoldOptions {
+export interface HoldOptions extends StartingPlace {
   /** The order the pages of a listing come in, so that the first one is the top of what is drawn. */
   readonly order?: WorkspaceDirectoryOrder | undefined
-  /** Directories open from the start, absolute paths. */
-  readonly expanded?: readonly string[] | undefined
   /** Where the tree is scrolled to from the start, in px. */
   readonly scrollTop?: number | undefined
   /** How the pane's search finds names; its query is one run of characters without it. */
@@ -677,6 +675,10 @@ export function filesFace(
       const pane = panes.get(paneId)
       const root = pane?.root
       if (pane === undefined || root === undefined) return
+      if (path === root.path) {
+        toggleRoot(paneId, pane)
+        return
+      }
       const parent = root.find(parentPath)
       if (parent === undefined && !expanded.includes(parentPath)) return
       const paths = [path, ...below]
@@ -706,6 +708,39 @@ export function filesFace(
         if (!collapsing) relisting(paneId, next.filter(value => value === path || value.startsWith(childPath(path, ''))))
       })
       reveal()
+    }
+    const isRootOpen = (paneId: PaneId): boolean => {
+      const tree = store.getSnapshot().byPane[paneId]?.tree
+      return tree?.expanded.includes(tree.root) === true
+    }
+    /** Watch a pane's tree and list it as far as it is open: a root that is closed is not read before it opens. */
+    const plant = (paneId: PaneId, pane: PaneRecord, root: string, signal: AbortSignal): void => {
+      const tree = store.getSnapshot().byPane[paneId]?.tree
+      // The node's own lifetime ends with the pane, the last hold, its closing, or a later root replacing it.
+      const node = new DirectoryNode(root,
+        (path, lifetime) => load(paneId, root, path, lifetime),
+        (path, lifetime) => watch(owner.keyOf(root), path, lifetime),
+        (path, error) => {
+          if (pane.root !== node) return
+          // A Host refusal keeps its code, which selects the line the tree draws for it. The Remote
+          // face throws it from its own copy of the class, so the marker identifies it, not `instanceof`.
+          actions.failed(paneId, path, remoteErrorOf(error)
+            ?? new RemoteError('gateway/internal', error instanceof Error ? error.message : String(error), {}))
+        }, signal, tree?.expanded,
+      )
+      if (tree !== undefined) node.setAutomatic(tree.autoRefresh)
+      pane.root = node
+      if (!isRootOpen(paneId)) return
+      node.open()
+      batch(() => { relisting(paneId, tree?.expanded ?? []) })
+    }
+    /** Close a pane's root, which ends every reading and watch below it, or open it again as it was. */
+    const toggleRoot = (paneId: PaneId, pane: PaneRecord): void => {
+      const { root, lifetime } = pane
+      if (root === undefined || lifetime === undefined) return
+      void root.close()
+      actions.toggled(paneId, [root.path], !isRootOpen(paneId))
+      plant(paneId, pane, root.path, lifetime.signal)
     }
     const resultsShown = (paneId: PaneId): boolean => (
       store.getSnapshot().byPane[paneId]?.search !== undefined && panes.get(paneId)?.isMarking !== true
@@ -900,7 +935,7 @@ export function filesFace(
       const tree = store.getSnapshot().byPane[paneId]?.tree
       const kept = tree?.root === root ? tree : undefined
       if (kept === undefined) {
-        actions.start(paneId, root, options.expanded)
+        actions.start(paneId, root, options)
         pane.scrollTop = 0
         pane.owedScrollTop = options.scrollTop
         pane.revealed = undefined
@@ -913,22 +948,7 @@ export function filesFace(
           pane.revealingDirectory = undefined
         } else walkToDirectory(pane, requested)
       }
-      // The node's own lifetime ends with the pane, the last hold, or a later root replacing it.
-      const node = new DirectoryNode(root,
-        (path, lifetime) => load(paneId, root, path, lifetime),
-        (path, lifetime) => watch(owner.keyOf(root), path, lifetime),
-        (path, error) => {
-          if (pane.root !== node) return
-          // A Host refusal keeps its code, which selects the line the tree draws for it. The Remote
-          // face throws it from its own copy of the class, so the marker identifies it, not `instanceof`.
-          actions.failed(paneId, path, remoteErrorOf(error)
-            ?? new RemoteError('gateway/internal', error instanceof Error ? error.message : String(error), {}))
-        }, signal, kept?.expanded ?? options.expanded,
-      )
-      if (kept !== undefined) node.setAutomatic(kept.autoRefresh)
-      pane.root = node
-      node.open()
-      if (kept !== undefined) batch(() => { relisting(paneId, kept.expanded) })
+      plant(paneId, pane, root, signal)
       // Text held while the Session entered another checkout searches that checkout with its preferences.
       if (pane.searchQuery !== '' && pane.following?.cwd !== root) {
         follow(paneId, pane, root)
@@ -1024,7 +1044,7 @@ export function filesFace(
       },
       refresh: (paneId) => {
         const pane = panes.get(paneId)
-        void pane?.root?.refreshTree()
+        if (isRootOpen(paneId)) void pane?.root?.refreshTree()
         searchAgain(paneId, true)
       },
       setAutoRefresh: (paneId, enabled) => {
@@ -1036,7 +1056,7 @@ export function filesFace(
       collapseAll(paneId) {
         const root = panes.get(paneId)?.root
         if (root === undefined) return
-        root.setExpanded([root.path])
+        root.setExpanded(isRootOpen(paneId) ? [root.path] : [])
         for (const path of [...root.children.keys()]) void root.collapse(path)
         actions.collapsedAll(paneId)
       },
@@ -1052,6 +1072,8 @@ export function filesFace(
         actions.revealAsked(paneId, { key: last, takesKeyboard })
       },
       openDirectory: (paneId, path) => {
+        const pane = panes.get(paneId)
+        if (pane !== undefined && !isRootOpen(paneId)) toggleRoot(paneId, pane)
         const tree = store.getSnapshot().byPane[paneId]?.tree
         if (tree === undefined || path === tree.root || tree.expanded.includes(path)) return
         // A directory drawn in one row with those above it opens with them.
@@ -1067,7 +1089,7 @@ export function filesFace(
         if (tree === undefined || pane === undefined) return
         // Gone to by the reader, so it is theirs even if it was picked for them before.
         pane.pickedForReader = undefined
-        face.openDirectory(paneId, parentOf(tree, path))
+        if (path !== treeRootOf(tree.root)) face.openDirectory(paneId, parentOf(tree, path))
         face.selectEntries(paneId, [path], takesKeyboard)
       },
       async expandAll(paneId, path, shown, skips, signal) {

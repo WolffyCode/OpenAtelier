@@ -120,7 +120,7 @@ export function treeKeyAction(event: TreeKeyEvent, context: TreeKeyContext): Tre
     case ' ': return row.kind === 'directory' ? { type: 'toggle', row } : { type: 'open', rows: filesToOpen(row, context), how: 'keep' }
     case 'Enter':
       if (event.shiftKey) return row.kind === 'file' ? { type: 'open', rows: filesToOpen(row, context), how: 'beside' } : undefined
-      return context.canRename ? { type: 'rename', row } : undefined
+      return context.canRename && row.isRoot !== true ? { type: 'rename', row } : undefined
     default: return undefined
   }
 }

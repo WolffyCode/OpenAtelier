@@ -54,6 +54,19 @@
   outline-offset: -1px;
 }
 
+/* The tree's root, above all the others. */
+.root .name {
+  font-weight: 600;
+}
+
+.end {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  padding-right: 2px;
+}
+
 /* Local Components can render nothing; empty wrappers must not take row space. */
 .accessory:has(> [data-slot-factory-children='sidebar.files.tree:accessory']:only-child:empty),
 .accessory:empty {

@@ -26,9 +26,11 @@ async function open(shows: TreeFinding['shows'] = 'filter', over: Partial<FileBr
   let controls: FileBrowserControls | undefined
   const h = mountBrowser({
     directory: ROOT, onOpen, defaults: DEFAULTS, finding: { shows, isExact: false, skips: SKIPS, onChange },
-    header: (given) => {
-      controls = given
-      return <button type="button" onClick={given.toggleSearch}>find</button>
+    root: {
+      name: 'app', end: (given) => {
+        controls = given
+        return <button type="button" onClick={given.toggleSearch}>find</button>
+      },
     },
     ...over,
   })
@@ -45,11 +47,13 @@ async function open(shows: TreeFinding['shows'] = 'filter', over: Partial<FileBr
     return h.view.getByRole('searchbox')
   }
   const { container } = h.view
-  const rows = (): (string | null)[] => [...container.querySelectorAll('[data-files-path]')].map(row => row.getAttribute('data-files-path')?.slice(ROOT.length + 1) ?? null)
+  /** The rows below the directory's own. */
+  const rows = (): (string | null)[] => [...container.querySelectorAll('[data-files-body] [data-files-path]')].map(row => row.getAttribute('data-files-path')?.slice(ROOT.length + 1) ?? null)
   const picked = (): (string | null)[] => [...container.querySelectorAll('[class*="picked"]')].map(row => row.closest('[data-files-path]')?.getAttribute('data-files-path')?.slice(ROOT.length + 1) ?? null)
   const said = (): string => container.querySelector('[data-files-search-status]')?.textContent ?? ''
   const row = (path: string): HTMLElement => container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/${path}"] button`)!
-  return { ...h, onChange, onOpen, list, find, rows, picked, said, row, controls: () => controls! }
+  const rootRow = (): HTMLElement => container.querySelector<HTMLElement>(`[data-files-path="${ROOT}"] > div > button`)!
+  return { ...h, onChange, onOpen, list, find, rows, picked, said, row, rootRow, controls: () => controls! }
 }
 
 const twoFound = answer(['src/lib/app.ts', 'src/app.ts'])
@@ -120,6 +124,34 @@ it('says how much there is when not all of it is shown, that there is nothing, a
   expect(h.said()).toBe(zh['find.failed'])
 })
 
+it('keeps the row of the directory while nothing was found yet, nothing at all, or it failed, and never selects it', async () => {
+  const h = await open()
+  const first = h.rootRow()
+  const field = await h.find('b', answer([]))
+  expect([h.rootRow(), h.rows()]).toEqual([first, []])
+  fireEvent.keyDown(field, { key: 'ArrowDown' })
+  await h.find('c', { ok: false, error: new RemoteError('workspace-file/search-failed', 'gone', {}) })
+  expect([h.rootRow(), h.rows()]).toEqual([first, []])
+  await h.find('app', twoFound)
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  fireEvent.keyDown(field, { key: 'ArrowUp' })
+  expect([h.rootRow(), h.picked()]).toEqual([first, ['src']])
+  // Closed, it puts the results away and leaves the tree as it is.
+  fireEvent.click(first)
+  expect(h.rows()).toEqual([])
+  fireEvent.keyDown(field, { key: 'Escape' })
+  expect(h.rows()).toContain('README.md')
+})
+
+it('counts what it marked in the directory while that is closed', async () => {
+  const h = await open('mark')
+  await h.find('a', answer(['src/app.ts', 'README.md']))
+  expect(h.rootRow().parentElement?.textContent).toBe('appfind')
+  fireEvent.click(h.rootRow())
+  expect(h.rootRow().parentElement?.textContent).toBe('app2find')
+})
+
 it('changes how it finds, and opens the rules, which say what the tree lists too', async () => {
   const h = await open()
   act(() => { h.controls().showRules() })
@@ -149,7 +181,12 @@ it('is a tree to a screen reader once it has a name, with what color and letter 
   expect(h.view.getByRole('tree', { name: 'work' }).getAttribute('aria-multiselectable')).toBe('true')
   const item = h.view.getByRole('treeitem', { name: 'README.md, 已修改' })
   expect(['aria-level', 'aria-posinset', 'aria-setsize', 'aria-selected', 'title'].map(name => item.getAttribute(name)))
-    .toEqual(['1', '4', '4', 'false', `${ROOT}/README.md`])
+    .toEqual(['2', '4', '4', 'false', `${ROOT}/README.md`])
   expect(h.view.getByRole('treeitem', { name: 'src' }).getAttribute('aria-expanded')).toBe('false')
+  const first = h.view.getByRole('treeitem', { name: 'app' })
+  expect(['aria-level', 'aria-posinset', 'aria-setsize'].map(name => first.getAttribute(name))).toEqual(['1', '1', '1'])
+  // It is drawn beside the tree, which says that it is its own.
+  const owned = h.view.getByRole('tree').getAttribute('aria-owns')
+  expect(first.closest('ul')?.id).toBe(owned)
   expect(item.closest('[data-files-path]')?.querySelector('[data-files-letter]')?.textContent).toBe('M')
 })

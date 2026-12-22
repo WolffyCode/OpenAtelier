@@ -1,6 +1,6 @@
 /** An agent that goes on by itself in the mode it was told last: when it may start, and that it pauses before a change. */
 import assert from 'node:assert/strict'
-import { test } from 'vitest'
+import { afterEach, beforeEach, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { ConfigChange, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
@@ -9,6 +9,7 @@ import type { AgentSnapshot, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { goalCommand } from '../src/goals.ts'
 import { agentProvider } from '../src/provider.ts'
+import { newestFailure, publicRows, TimelineRows } from '../src/rows.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, next, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -21,6 +22,13 @@ const driven: PaseoAgent = {
 const modes = [{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast' }]
 const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
 
+// What comes first is told by the time, and a run is fast enough to do several things in one millisecond.
+beforeEach(() => {
+  let time = Date.parse('2026-12-22T00:00:00.000Z')
+  vi.spyOn(Date, 'now').mockImplementation(() => ++time)
+})
+afterEach(() => { vi.restoreAllMocks() })
+
 /** A daemon that answers the goal command as Paseo does for Codex, beside its turns. */
 function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   const paseo = fakePaseo()
@@ -30,17 +38,21 @@ function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   const controls = [{ type: 'toggle' as const, key: 'think', label: 'Think' }]
   state.agents = [agentSnapshot({ availableModes: modes, currentModeId: 'fast', controls, ...agent })]
   const entries: TimelineEntry[] = []
-  const add = (item: TimelineEntry['item'], turnId?: string, at = Date.now() + 1) => {
+  const add = (item: TimelineEntry['item'], turnId?: string, at = Date.now()) => {
     const seq = entries.length + 1
     entries.push({ item, ...turnId === undefined ? {} : { turnId }, timestamp: new Date(at).toISOString(), seqStart: seq, seqEnd: seq })
     state.pages.set('agent-1', { epoch: 'epoch-1', entries, endSeq: seq, hasOlder: false })
   }
   const said = (text: string, turnId?: string, at?: number) => { add({ type: 'assistant_message', text }, turnId, at) }
   const asked = (text: string, turnId?: string, at?: number) => { add({ type: 'user_message', text, messageId: text }, turnId, at) }
+  /** The commands and modes the daemon was given. */
   const events: string[] = []
+  /** The turn an ordinary message starts or joins, and when the daemon records it. */
+  let turn: { id?: string; at?: number } = {}
   calls.sendAgentMessage.mockImplementation(async (_agentId, text, { messageId }) => {
-    events.push(text)
-    add({ type: 'user_message', text, messageId })
+    const isCommand = text.startsWith('/goal')
+    if (isCommand) events.push(text)
+    add({ type: 'user_message', text, messageId }, isCommand ? undefined : turn.id, turn.at)
     if (text === '/goal pause') said(pauses)
     return {}
   })
@@ -55,9 +67,14 @@ function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   const send = (text: string, how: Partial<SendInput> = {}) => provider.channel!.send(native, {
     operationId: brandString<OperationId>(`op-${String(++sent)}`), prompt: [{ type: 'text', text }], ...how,
   }, brandString<MessageId>(`message-${String(sent)}`), signal)
+  const ask = async (text: string, id: string, at?: number) => {
+    turn = { id, ...at === undefined ? {} : { at } }
+    await send(text)
+    turn = {}
+  }
   const change = (configId: string, value: ConfigChange['value']) => provider.channel!.configure!(native, { configId, value }, signal)
   const kept = (key: string) => state.agents[0]!.metadata?.[key]
-  return { ...paseo, provider, leases, send, change, said, asked, events, kept }
+  return { ...paseo, provider, leases, send, ask, change, add, said, asked, events, kept }
 }
 
 test('a goal command is told as the daemon reads it', () => {
@@ -70,19 +87,19 @@ test('a goal command is told as the daemon reads it', () => {
 })
 
 test('a goal starts only once an ordinary turn has told the agent the mode it is in now', async () => {
-  const { send, change, said, asked, events } = setup()
+  const { send, ask, change, said, events } = setup()
   for (const text of ['/goal write it', '/goal resume']) await assert.rejects(send(text), failsWith('message-first'))
   // Its own turns, one that joined them and one that failed before the agent said anything tell it nothing.
   said('at work', 'autonomous-1')
-  asked('look at this too', 'autonomous-1')
-  asked('hello', 'turn-1')
+  await ask('look at this too', 'autonomous-1')
+  await ask('hello', 'turn-1')
   await assert.rejects(send('/goal write it'), failsWith('message-first'))
   said('hello', 'turn-1')
   await send('/goal write it')
   assert.deepEqual(events, ['/goal write it'])
   await change('mode', 'default')
   await assert.rejects(send('/goal resume'), failsWith('message-first'))
-  asked('go on', 'turn-2')
+  await ask('go on', 'turn-2')
   said('going on', 'turn-2')
   await send('/goal resume')
   // Pausing and ending one need nothing.
@@ -90,10 +107,27 @@ test('a goal starts only once an ordinary turn has told the agent the mode it is
   await send('/goal clear')
 })
 
+test('a turn that was starting as the mode changed has not told it, although the daemon records its message later', async () => {
+  const { send, ask, change, add, said, calls } = setup()
+  const record = calls.sendAgentMessage.getMockImplementation()!
+  // The daemon has read the mode for the turn and waits for the agent to take it.
+  calls.sendAgentMessage.mockImplementationOnce(async () => ({}))
+  await send('hello')
+  const { messageId } = calls.sendAgentMessage.mock.lastCall![2]
+  await change('mode', 'default')
+  add({ type: 'user_message', text: 'hello', messageId }, 'turn-1')
+  said('hello', 'turn-1')
+  await assert.rejects(send('/goal write it'), failsWith('message-first'))
+  calls.sendAgentMessage.mockImplementation(record)
+  await ask('go on', 'turn-2')
+  said('going on', 'turn-2')
+  await send('/goal write it')
+})
+
 test('a running goal is paused before the mode or the switch to plan first changes, and the user is told until going on', async () => {
   for (const [configId, value] of [['mode', 'default'], ['think', true]] as const) {
-    const { send, change, said, asked, events, kept, calls } = setup()
-    asked('hello', 'turn-1')
+    const { send, ask, change, said, events, kept, calls } = setup()
+    await ask('hello', 'turn-1')
     said('hello', 'turn-1')
     await send('/goal write it')
     assert.equal(kept('oa.goal'), true)
@@ -133,25 +167,22 @@ test('one the agent set itself is found by its turns, and one that does not paus
 test('a process that started since was told nothing: anew for a sign-in, with the daemon, or after it was gone', async () => {
   const hour = 3_600_000
   const refused = setup()
-  refused.asked('hello', 'turn-1', Date.now() - hour)
-  refused.said('hello', 'turn-1', Date.now() - hour)
-  refused.asked('more', 'turn-2', Date.now() - hour)
-  refused.said('[System Error] No.\n\ncode: refused', undefined, Date.now() - hour)
+  await refused.ask('hello', 'turn-1')
+  refused.said('hello', 'turn-1')
+  await refused.ask('more', 'turn-2')
+  refused.said('[System Error] No.\n\ncode: refused')
   refused.state.agents = [{ ...refused.state.agents[0]!, status: 'error', lastError: 'No.' }]
   await assert.rejects(refused.send('/goal write it'), failsWith('message-first'))
   assert.equal(refused.calls.refreshAgent.mock.calls.length, 1)
   assert.deepEqual(refused.events, [])
   assert.equal(typeof refused.kept('oa.modeSetAt'), 'number')
 
-  const { provider, send, said, asked, state, observers } = setup()
+  const { provider, send, ask, said, state, observers } = setup()
   const reading = new AbortController()
   const sessions = provider.sessions(reading.signal)[Symbol.asyncIterator]()
   assert.equal((await next(sessions)).kind, 'baseline')
-  const turn = (id: string) => {
-    asked(id, id)
-    said(id, id)
-  }
-  turn('turn-1')
+  await ask('hello', 'turn-1')
+  said('hello', 'turn-1')
   await send('/goal write it')
   // The daemon says that the agent was put away in the meantime.
   const showGone = async (at: number) => {
@@ -163,7 +194,7 @@ test('a process that started since was told nothing: anew for a sign-in, with th
   }
   await showGone(Date.now() + hour)
   await assert.rejects(send('/goal resume'), failsWith('message-first'))
-  asked('back', 'turn-2', Date.now() + 2 * hour)
+  await ask('back', 'turn-2', Date.now() + 2 * hour)
   said('back', 'turn-2', Date.now() + 2 * hour)
   // Still gone, it changes once more as the message is on its way to it.
   await showGone(Date.now() + 3 * hour)
@@ -171,8 +202,8 @@ test('a process that started since was told nothing: anew for a sign-in, with th
   reading.abort()
 
   const again = setup()
-  again.asked('hello', 'turn-1', Date.now() - hour)
-  again.said('hello', 'turn-1', Date.now() - hour)
+  await again.ask('hello', 'turn-1')
+  again.said('hello', 'turn-1')
   // Read only now, the list of Sessions says nothing of when the daemon started.
   await next(again.provider.sessions(AbortSignal.timeout(5_000))[Symbol.asyncIterator]())
   await again.send('/goal write it')
@@ -180,10 +211,102 @@ test('a process that started since was told nothing: anew for a sign-in, with th
   await assert.rejects(again.send('/goal resume'), failsWith('message-first'))
 })
 
+test('while any turn runs the goal it may have set is paused before the mode changes, whatever the turn says meanwhile', async () => {
+  const activeTurn = { turnId: 'turn-1', startedAt: null } as NonNullable<AgentSnapshot['activeTurn']>
+  const none = 'Failed to update goal: cannot update goal for thread t: no goal exists'
+  for (const [answer, pausedAt] of [['Goal paused.', 'number'], [none, 'undefined']] as const) {
+    const { change, said, asked, events, kept, calls } = setup({ status: 'running', activeTurn }, answer)
+    asked('set yourself a goal', 'turn-1')
+    const send = calls.sendAgentMessage.getMockImplementation()!
+    calls.sendAgentMessage.mockImplementation(async (agentId, text, options) => {
+      const sent = send(agentId, text, options)
+      said('still at it', 'turn-1')
+      return sent
+    })
+    await change('mode', 'default')
+    assert.deepEqual([events, typeof kept('oa.goalPausedAt')], [['/goal pause', 'mode default'], pausedAt])
+  }
+})
+
+type Event = readonly [item: TimelineEntry['item'], turnId?: string]
+const typed = (text: string, messageId: string): TimelineEntry['item'] => ({ type: 'user_message', text, messageId })
+const words = (text: string, messageId?: string): TimelineEntry['item'] => (
+  { type: 'assistant_message', text, ...messageId === undefined ? {} : { messageId } }
+)
+const pause: Event = [typed('/goal pause', 'oa-goal-pause-1')]
+/** As Paseo 0.22.2 ends what it answers to a command. */
+const noGoal: Event = [words('Failed to update goal: cannot update goal for thread t: no goal exists\n\n')]
+const failure: Event = [words('[System Error] No quota.\n\ncode: used-up')]
+
+/** The rows as the daemon pages them, which joins replies that follow each other in one turn, or both without one (timeline-projection). */
+function paged(events: readonly Event[]): TimelineEntry[] {
+  const entries: TimelineEntry[] = []
+  for (const [index, [item, turnId]] of events.entries()) {
+    const seq = index + 1
+    const previous = entries.at(-1)
+    const before = previous?.item
+    if (previous && before?.type === 'assistant_message' && item.type === 'assistant_message' && previous.turnId === turnId
+      && (item.messageId === undefined || item.messageId === before.messageId)) {
+      entries[entries.length - 1] = { ...previous, seqEnd: seq, item: { ...before, text: `${before.text}${item.text}` } }
+    } else {
+      entries.push({ item, ...turnId === undefined ? {} : { turnId }, timestamp: '2026-12-22T00:00:00.000Z', seqStart: seq, seqEnd: seq })
+    }
+  }
+  return entries
+}
+
+/** What the conversation shows, as it arrives and as it is read later. */
+function shown(events: readonly Event[]): { live: string[]; reopened: string[] } {
+  const live = new TimelineRows('epoch-1', [], 0)
+  events.forEach(([item, turnId], index) => {
+    if (!live.passOver(index + 1, item, turnId)) live.fold(index + 1, item, turnId, 0)
+  })
+  const textsOf = (rows: TimelineRows) => publicRows(driven, rows).map(({ item }) => {
+    if (item.kind === 'error') return `failed: ${item.code}`
+    return item.kind === 'update' && 'content' in item.update && item.update.content?.type === 'text' ? item.update.content.text : item.kind
+  })
+  return { live: textsOf(live), reopened: textsOf(new TimelineRows('epoch-1', paged(events), events.length)) }
+}
+
+test('the conversation shows no pause the user did not type nor its answer, and the reply it came into stays whole', () => {
+  const said = (command: Event): Event[] => [
+    [typed('hello', 'message-1'), 'turn-1'], [words('at ', 'reply-1'), 'turn-1'], command, [words('wo', 'reply-1'), 'turn-1'],
+    [words('Goal paused.\n\n')], [words('rk', 'reply-1'), 'turn-1'],
+  ]
+  const whole = ['hello', 'at work']
+  assert.deepEqual(shown(said(pause)), { live: whole, reopened: whole })
+  // What the user typed is shown with its answer.
+  const { live, reopened } = shown(said([typed('/goal pause', 'message-2')]))
+  assert.ok([live, reopened].every(texts => texts.includes('/goal pause') && texts.includes('Goal paused.\n\n')))
+})
+
+test('a turn that fails around a pause is told as failed, and found as the newest failure', () => {
+  const asked: Event = [typed('hello', 'message-1'), 'turn-1']
+  const told = ['hello', 'failed: usage-limit']
+  // The daemon joins the answer and the failure in one row.
+  const answeredFirst = [asked, pause, noGoal, failure]
+  assert.equal(paged(answeredFirst).length, 3)
+  assert.deepEqual(shown(answeredFirst), { live: told, reopened: told })
+  assert.equal(newestFailure(paged(answeredFirst), driven, true), 'usage-limit')
+  // Joined the other way round the answer hides the code, and the failure is still told.
+  assert.deepEqual(shown([asked, pause, failure, noGoal]), { live: told, reopened: ['hello', 'failed: turn-failed'] })
+  // An answer that never came is not looked for in a later turn, not in the failure of this one either.
+  const later: Event[] = [asked, pause, failure, [typed('again', 'message-2'), 'turn-2'], [words('done', 'reply-2'), 'turn-2'], failure]
+  const both = [...told, 'again', 'done', 'failed: usage-limit']
+  assert.deepEqual(shown(later), { live: both, reopened: both })
+  const cleared: Event[] = [asked, pause, [typed('/goal clear', 'message-2')], [words('Goal cleared.\n\n')]]
+  const answered = ['hello', '/goal clear', 'Goal cleared.\n\n']
+  assert.deepEqual(shown(cleared), { live: answered, reopened: answered })
+  // One that follows a reply without a turn does not go on in it.
+  const beside: Event[] = [asked, [words('Goal set: write it\n\n')], pause, noGoal, failure]
+  const apart = ['hello', 'Goal set: write it\n\n', 'failed: usage-limit']
+  assert.deepEqual(shown(beside), { live: apart, reopened: apart })
+})
+
 test('a goal command never waits in the queue, where the mode could change before it', async () => {
-  const { send, said, asked, calls } = setup()
-  asked('hello', 'turn-1')
+  const { send, ask, said, calls } = setup()
+  await ask('hello', 'turn-1')
   said('hello', 'turn-1')
   await send('/goal write it', { whenBusy: 'queue' })
-  assert.equal(calls.sendAgentMessage.mock.calls[0]![2].activeTurnBehavior, 'steer')
+  assert.equal(calls.sendAgentMessage.mock.lastCall![2].activeTurnBehavior, 'steer')
 })

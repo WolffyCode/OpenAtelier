@@ -176,8 +176,10 @@ function LockGlyph(): ReactNode {
 /** One entry's row. */
 export const Entry = memo(function Entry({
   row, top, isOpenable, isCurrent, isPicked, isDimmed, isJoinedAbove, isJoinedBelow, isStop, litGuide, highlight, currentRef,
-  actions, Accessory, t, color, lineColors, dropPart, isDraggable, tone, letter, words, isFaint, title, badge, levelSize,
+  actions, Accessory, t, color, lineColors, dropPart, isDraggable, tone, letter, words, isFaint, title, badge, levelSize, end,
 }: RowLook & {
+  /** What stands at the end of the root's row. */
+  readonly end?: ReactNode
   /** The parts of its {@link RowDecoration}, apart so that a row is drawn again only when one of them changes. */
   readonly tone: RowDecoration['color']
   readonly letter: RowDecoration['letter']
@@ -227,10 +229,10 @@ export const Entry = memo(function Entry({
   const tabIndex = isStop ? 0 : -1
   return (
     <li className={clsx(css.item, top !== undefined && css.placed)} style={{ '--files-depth': depth, '--files-tone': tone, top } as object}
-      data-files-entry={kind} data-files-path={entry.path} {...lineProps}>
+      data-files-entry={kind} data-files-path={entry.path} data-files-drop={dropPart} {...lineProps}>
       <div className={clsx(
         css.row, isCurrent && css.current, isPicked && css.picked, isJoinedAbove && css.joinedAbove, isJoinedBelow && css.joinedBelow,
-        !isPressable && css.inactive, dropPart === 'into' && css.dropInto, dropPart === 'inside' && css.dropInside,
+        !isPressable && css.inactive, row.isRoot === true && css.root, dropPart === 'into' && css.dropInto, dropPart === 'inside' && css.dropInside,
       )} draggable={isDraggable || undefined}>
         {color !== undefined && <i className={css.colorBar} style={{ '--files-guide-color': color } as object} aria-hidden />}
         {isPressable
@@ -246,6 +248,7 @@ export const Entry = memo(function Entry({
         {letter !== undefined && !isDirectory && <span className={css.letter} data-files-letter aria-hidden>{letter}</span>}
         {letter !== undefined && isClosedDirectory && <i className={css.dot} aria-hidden />}
         <div className={css.accessory}><Accessory entry={entry} /></div>
+        {end !== undefined && <div className={css.end}>{end}</div>}
         <Guides depth={depth} lit={litGuide} colors={splitLineColors(lineColors)} />
       </div>
     </li>

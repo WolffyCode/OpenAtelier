@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The tree of a directory its owner names: its header, its mark, what opening does, and what is kept between drawings. */
+/** The tree of a directory its owner names: the directory's own row, its mark, what opening does, and what is kept between drawings. */
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
 import type { FileBrowserControls, FileBrowserInput } from '../src/client/FileBrowser.tsx'
@@ -13,10 +13,10 @@ const OTHER = '/work/other'
 
 afterEach(cleanup)
 
-/** A browser whose header is one search button. */
+/** A browser with a search button at the end of its first row. */
 function open(onOpen?: (paths: readonly string[]) => void) {
-  const header = ({ isSearchOpen, toggleSearch }: FileBrowserControls) => <button type="button" aria-expanded={isSearchOpen} onClick={toggleSearch}>find</button>
-  const h = mountBrowser({ directory: ROOT, header, ...onOpen === undefined ? {} : { onOpen } })
+  const end = ({ isSearchOpen, toggleSearch }: FileBrowserControls) => <button type="button" aria-expanded={isSearchOpen} onClick={toggleSearch}>find</button>
+  const h = mountBrowser({ directory: ROOT, root: { name: 'app', end }, ...onOpen === undefined ? {} : { onOpen } })
   const row = (path: string): HTMLElement => h.view.container.querySelector<HTMLElement>(`[data-files-path="${path}"] button, [data-files-path="${path}"] [aria-disabled]`)!
   return { ...h, row }
 }
@@ -27,7 +27,7 @@ async function list(h: ReturnType<typeof open>, path = ROOT, level = LEVEL): Pro
   await act(() => h.script.settle({ ok: true, value: level }))
 }
 
-it('draws the directory below the owner\'s header and hands a file\'s path to the owner', async () => {
+it('draws the directory and hands a file\'s path to the owner', async () => {
   const onOpen = vi.fn()
   const h = open(onOpen)
   await list(h)
@@ -61,7 +61,7 @@ it('marks the owner\'s file where it is listed, without opening folders to reach
   expect(marked()).toEqual([])
 })
 
-it('shows and hides the search bar from the header, keeping its text and results', async () => {
+it('shows and hides the search bar from the first row, keeping its text and results', async () => {
   const h = open(vi.fn())
   await list(h)
   h.searches.answerWith(answer(['src/a.ts']))
@@ -92,7 +92,7 @@ it('comes back as it was left, and starts afresh at another directory', async ()
   back.unmount()
   h.given.directory = OTHER
   const moved = h.remount()
-  expect(moved.container.querySelectorAll('[data-files-entry]')).toHaveLength(0)
+  expect(moved.container.querySelectorAll('[data-files-body] [data-files-entry]')).toHaveLength(0)
   expect(h.instance.getSnapshot().byPane[PANE]?.tree?.root).toBe(OTHER)
 })
 
@@ -110,7 +110,7 @@ it('forgets the tree when its owner ends it', async () => {
 /** A browser that hands its controls out. */
 function openWithControls(given: Partial<Parameters<typeof mountBrowser>[0]> = {}) {
   const drawn: { controls?: FileBrowserControls } = {}
-  const h = mountBrowser({ directory: ROOT, header: (controls) => { drawn.controls = controls; return null }, onOpen: vi.fn(), ...given })
+  const h = mountBrowser({ directory: ROOT, root: { name: 'app', end: (controls) => { drawn.controls = controls; return null } }, onOpen: vi.fn(), ...given })
   const button = (path: string) => h.view.container.querySelector<HTMLElement>(`[data-files-path="${path}"] button`)
   return { ...h, row: (path: string): HTMLElement => button(path)!, button, controls: (): FileBrowserControls => drawn.controls! }
 }
@@ -169,9 +169,96 @@ it('selects what the owner asks for once it is listed, and tells what a director
   await list(h, `${ROOT}/src`, SRC)
   await vi.waitFor(() => { expect(document.activeElement).toBe(h.row(`${ROOT}/src/a.ts`)) })
   expect(h.controls().commandEntries().map(entry => entry.path)).toEqual([`${ROOT}/src/a.ts`])
-  // One that is open stays open, and the root always is.
+  // One that is open stays open.
   act(() => { h.controls().openDirectory(`${ROOT}/src`); h.controls().openDirectory(ROOT) })
   expect(h.row(`${ROOT}/src`).getAttribute('aria-expanded')).toBe('true')
+})
+
+it('closes the directory by its own row, which ends what was watched, and opens it as it was', async () => {
+  const onPlace = vi.fn<NonNullable<FileBrowserInput['onPlace']>>()
+  const h = openWithControls({ onPlace })
+  await list(h)
+  fireEvent.click(h.row(`${ROOT}/src`))
+  await list(h, `${ROOT}/src`, SRC)
+  const watched = [...h.script.watches.opened]
+  const paths = () => [...h.view.container.querySelectorAll('[data-files-path]')].map(row => row.getAttribute('data-files-path'))
+  const whole = [ROOT, `${ROOT}/src`, `${ROOT}/src/a.ts`, `${ROOT}/README.md`]
+  expect(paths()).toEqual(whole)
+  fireEvent.click(h.row(ROOT))
+  expect([paths(), h.row(ROOT).getAttribute('aria-expanded')]).toEqual([[ROOT], 'false'])
+  expect(onPlace).toHaveBeenLastCalledWith({ expanded: [`${ROOT}/src`], scrollTop: 0, isRootClosed: true })
+  expect(watched.map(watch => watch.signal.aborted)).toEqual([true, true])
+  const asked = h.script.list.mock.calls.length
+  act(() => { h.controls().refresh(); h.controls().collapseAll() })
+  expect(h.script.list.mock.calls.length).toBe(asked)
+  expect(onPlace).toHaveBeenLastCalledWith({ expanded: [], scrollTop: 0, isRootClosed: true })
+  // What it held is there at once, and is read again.
+  act(() => { h.controls().openDirectory(`${ROOT}/src`) })
+  expect(paths()).toEqual(whole)
+  await act(() => h.script.watches.ready(ROOT, 1))
+  await act(() => h.script.settle({ ok: true, value: { entries: [{ name: 'src', type: 'directory' }] } }))
+  expect(paths()).toEqual([ROOT, `${ROOT}/src`, `${ROOT}/src/a.ts`])
+})
+
+it('reads nothing of a directory that starts closed until it opens, and goes on from there', async () => {
+  const h = openWithControls({ startAt: { expanded: [`${ROOT}/src`], scrollTop: 0, isRootClosed: true } })
+  await act(async () => { await Promise.resolve() })
+  expect(h.view.container.querySelectorAll('[data-files-path]')).toHaveLength(1)
+  expect(h.script.list).not.toHaveBeenCalled()
+  fireEvent.click(h.row(ROOT))
+  await list(h)
+  await list(h, `${ROOT}/src`, SRC)
+  expect(h.button(`${ROOT}/src/a.ts`)).not.toBeNull()
+})
+
+it('starts a directory it comes back to where the owner says then, not where it was at first', async () => {
+  const h = openWithControls({ startAt: { expanded: [], scrollTop: 0, isRootClosed: true } })
+  const isOpen = () => h.row(h.given.directory).getAttribute('aria-expanded')
+  expect(isOpen()).toBe('false')
+  h.given.startAt = { expanded: [], scrollTop: 0 }
+  h.given.directory = OTHER
+  h.rerender()
+  await act(async () => { await Promise.resolve() })
+  expect(isOpen()).toBe('true')
+  h.given.directory = ROOT
+  h.rerender()
+  await act(async () => { await Promise.resolve() })
+  expect(isOpen()).toBe('true')
+  // What the owner keeps while it is drawn moves nothing.
+  h.given.startAt = { expanded: [], scrollTop: 0, isRootClosed: true }
+  h.rerender()
+  expect(isOpen()).toBe('true')
+})
+
+it('has the directory\'s row for what it is: no menu, drag or decoration of an entry, and a place for what is dropped', async () => {
+  const menuTarget = vi.fn(() => ({ kind: 'test', value: [] }) as never)
+  const h = openWithControls({ isDraggable: true, menuTarget, decorate: () => ({ letter: 'M', title: 'M' }) })
+  h.given.root = { ...h.given.root, title: ROOT, below: <p>below</p> }
+  h.rerender()
+  await list(h)
+  const first = h.row(ROOT)
+  expect([first.title, first.parentElement?.draggable, h.row(`${ROOT}/src`).parentElement?.draggable]).toEqual([ROOT, false, true])
+  fireEvent.contextMenu(first)
+  expect(menuTarget).not.toHaveBeenCalled()
+  expect(h.controls().commandEntries(ROOT)).toEqual([])
+  const { className } = first.parentElement!
+  h.given.dropInto = ROOT
+  h.rerender()
+  expect(h.row(ROOT).parentElement?.className).not.toBe(className)
+  expect(h.view.getByText('below')).toBeTruthy()
+})
+
+it('draws the root of the whole disk, and closes and opens it', async () => {
+  const onExpandAll = vi.fn()
+  const h = openWithControls({ directory: '/', onExpandAll, root: { name: '/', end: () => null } })
+  await list(h, '/')
+  expect(h.row('').textContent).toBe('/')
+  fireEvent.click(h.row(''))
+  expect(h.button('/src')).toBeNull()
+  fireEvent.click(h.row(''), { altKey: true })
+  expect(onExpandAll).toHaveBeenCalledExactlyOnceWith('/')
+  fireEvent.click(h.row(''))
+  expect(h.button('/src')).not.toBeNull()
 })
 
 it('shows the tree again when the owner ends the search', async () => {
@@ -231,7 +318,7 @@ it('opens everything in a directory level by level, but for links and what the o
   ] })
   await list(h, `${ROOT}/src/lib`, SRC)
   const open = [...h.view.container.querySelectorAll('[aria-expanded="true"]')]
-  expect(open.map(row => row.closest('[data-files-path]')?.getAttribute('data-files-path'))).toEqual([`${ROOT}/src`, `${ROOT}/src/lib`])
+  expect(open.map(row => row.closest('[data-files-path]')?.getAttribute('data-files-path'))).toEqual([ROOT, `${ROOT}/src`, `${ROOT}/src/lib`])
   expect(end).toBe('whole')
 })
 

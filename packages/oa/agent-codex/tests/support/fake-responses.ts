@@ -10,8 +10,9 @@
  * as many times as given; `MCPTWO <namespace> <tool> [arguments]` calls it twice in one answer; `ECHO` answers with the
  * whole newest user message; `TODO` updates the plan with two steps; `FAIL 401`, `FAIL 429`, `FAIL 500` answer with
  * that status and OpenAI's error body, `FAIL timeout` starts the answer and sends nothing more, `FAIL drop` closes the
- * connection, `FAIL cut` closes it in the middle of the answer. A turn Codex starts for its goal is answered with `ok`,
- * slowly. After a tool call it reports what the tool gave back. It costs nothing and reaches nothing outside this machine.
+ * connection, `FAIL cut` closes it in the middle of the answer; `GOAL <text>` has Codex set itself that goal, then counts
+ * slowly. A turn Codex starts for its goal is answered with `ok`, slowly. After a tool call it reports what the tool gave
+ * back. It costs nothing and reaches nothing outside this machine.
  */
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
@@ -41,6 +42,8 @@ const countLines = 400
 /** Lines of `new file` that pass the 12000 characters of a diff the daemon keeps. */
 const longPatchLines = 2000
 const goalDelayMs = 60
+/** Long enough to change the mode meanwhile, short enough to wait for the end. */
+const goalSetLines = 60
 
 /** @param item An input item.
  * @returns Its text, from every text part it has.
@@ -157,6 +160,9 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
   if (command === 'MCP' && output && outputs.length < Number(times)) {
     return { reply: reply.item(mcpCall(outputs.length)), delayMs: 0 }
   }
+  if (command === 'GOAL' && output) {
+    return { reply: reply.say(...Array.from({ length: goalSetLines }, (_, index) => `${index + 1}\n`)), delayMs: countDelayMs }
+  }
   if (output) {
     return { reply: reply.say(`tool said: ${outputText(output.output)}`), delayMs: 0 }
   }
@@ -201,6 +207,12 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
       const lines = Number(argument) || countLines
       return { reply: reply.say(...Array.from({ length: lines }, (_, index) => `${index + 1}\n`)), delayMs: countDelayMs }
     }
+    case 'GOAL':
+      if (!found) {
+        const search = { type: 'tool_search_call', id: `ts_${id}`, call_id: `call_${id}`, execution: 'client', status: 'completed', arguments: { query: 'create_goal' } }
+        return { reply: reply.item(search), delayMs: 0 }
+      }
+      return { reply: reply.item({ type: 'function_call', id: `fc_${id}`, call_id: `call_${id}`, name: 'create_goal', namespace: 'goals', arguments: JSON.stringify({ objective: argument }) }), delayMs: 0 }
     case 'PLAN':
       return { reply: reply.say('<proposed_plan>\n1. Write the file\n</proposed_plan>'), delayMs: 0 }
     case 'MCP':

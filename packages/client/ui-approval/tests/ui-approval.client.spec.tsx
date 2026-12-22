@@ -494,6 +494,13 @@ describe('ApprovalPanel', () => {
     expect(pending.answerOf(await pending.result)).toEqual({ decision: 'allowed-once', choiceId: 'edits' })
   })
 
+  it('sets the rule a choice adds apart from what the choice means', () => {
+    const choices = [{ id: 'always', label: 'Always', detail: 'Later calls are not asked about', rule: 'Bash(npm test:*)' }]
+    const { container } = render(<ApprovalPanel {...panelProps(new PendingApproval(id('s1'), { toolName: 'exec', reason: 'Go?', choices }))} />)
+    expect(container.querySelector('[data-approval-lets]')?.textContent).toBe('Later calls are not asked about')
+    expect(container.querySelector('[data-approval-rule]')?.textContent).toBe('Bash(npm test:*)')
+  })
+
   it('draws a document and sends the words written to its refusal', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Go?', document: '# The plan', noteLabel: 'What to change' })
     render(<ApprovalPanel {...panelProps(pending)} />)

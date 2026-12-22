@@ -1,0 +1,85 @@
+.button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--v-icon);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.button[aria-expanded='true'] {
+  color: var(--v-fg);
+  background: var(--v-hover);
+}
+
+@media (hover: hover) {
+  .button:enabled:hover {
+    color: var(--v-fg);
+    background: var(--v-hover);
+  }
+
+  .row:hover {
+    background: var(--v-hover);
+  }
+}
+
+/* The tree's rows, which begin 8 from the edge, 4 further with 16 for the arrow, and 4 before the icon. */
+.row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: var(--files-row-height);
+  margin: 8px 8px 0;
+  border-radius: var(--files-row-radius);
+}
+
+.name {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px 0 24px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.name[data-chosen] {
+  font-weight: 600;
+}
+
+.name > :first-child {
+  flex: none;
+  color: var(--v-icon);
+}
+
+.name > span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.end {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  align-items: center;
+  padding-right: 2px;
+}
