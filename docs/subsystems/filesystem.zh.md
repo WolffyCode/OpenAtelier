@@ -463,6 +463,18 @@ Abstract filesystem provider. Targets must preserve identity across aliases; rea
 watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>
 
 /**
+ * Observe which entries come and go anywhere below a directory. Its caller keeps what it knows of the directory up to
+ * date by this alone, so a provider that would miss some of them, or need a watch for every directory, rejects instead,
+ * and the caller looks at the directory again from time to time.
+ * @param target - resolved directory.
+ * @param observer - hears of each change, and once if watching ends by itself.
+ * @param signal - cancels watcher initialization; the caller closes an initialized watcher.
+ * @returns a promise resolving once observation is active, with an asynchronous close function.
+ * @throws when the provider cannot watch a whole tree.
+ */
+watchTree(target: FsTarget, observer: FsTreeObserver, signal: AbortSignal): Promise<() => Promise<void>>
+
+/**
  * Resolve a model/plugin-supplied path into a stable {@link FsTarget}. May perform I/O (a
  * remote/sandboxed backend may need a round-trip to map a path to a stable identity), hence
  * async even though the local backend only normalizes + realpaths.

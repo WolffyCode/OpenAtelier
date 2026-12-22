@@ -394,25 +394,28 @@ export interface Config {
   readonly maxFileBytes: number
   /** Default and largest page size in lines; a request asking for more is refused. */
   readonly maxLines: number
-  /** Budgets on one search's matches, listed files, deadline and ripgrep process. */
+  /** Budgets on search matches, listed files, and how long and how often files are listed. */
   readonly search: SearchLimits
 }
 
-/** Deployment budgets on one search's results, listed files and process. */
+/** Deployment budgets on search results, listed files, and how long and how often files are listed. */
 export interface SearchLimits {
-  /** Cap on returned matches; additional matches report truncation after the bounded scan. */
+  /** Cap on returned matches; the best are returned when more matched. */
   readonly maxResults: number
-  /**
-   * Cap on files considered from rg output. An extra file in the unsorted listing starts a path-sorted listing;
-   * an extra file there terminates rg and reports the search incomplete.
-   */
+  /** Cap on listed files. An extra file ends rg, and searches report that they looked through these alone. */
   readonly maxEntries: number
-  /** Search process termination grace in milliseconds. */
+  /** Listing process termination grace in milliseconds. */
   readonly graceMs: number
-  /** Search deadline in milliseconds; expiry rejects rather than returning partial results. */
+  /** Listing deadline in milliseconds; expiry rejects searches that wait for more. */
   readonly timeoutMs: number
-  /** Byte cap on retained search-process stderr diagnostics. */
+  /** Byte cap on retained listing-process stderr diagnostics. */
   readonly stderrMaxBytes: number
+  /** How long a listing nobody asks for any more is kept, in milliseconds. One under way is ended at once. */
+  readonly keptMs: number
+  /** Least time between two listings of a workspace whose files change, in milliseconds. */
+  readonly relistGapMs: number
+  /** How often a workspace is listed again whose filesystem cannot tell of changes, in milliseconds. */
+  readonly unwatchedRelistMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-api-workspace-files -->

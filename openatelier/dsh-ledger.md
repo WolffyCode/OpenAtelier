@@ -2624,6 +2624,15 @@
 | 0311-P114 | `pnpm-lock.yaml` | chat-agent-sessions 加图标包的开发依赖 |
 | 0311-D115 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 | 0321-D1239 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 从废纸篓放回时告诉名字，进接口目录，生成的 |
+| 0323-D4 | `scripts/gen-cordis-catalog.ts` | 登记搜索流和整树监听的类型归哪篇说明 |
+| 0323-D4 | `docs/config-catalog.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/config-catalog.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/subsystems/filesystem.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/subsystems/filesystem.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/subsystems/workspace.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/subsystems/workspace.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成 |
+| 0323-D4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：目录树插槽的输入多了搜索结果一项 |
 
 ## 迁走
 
