@@ -39,9 +39,9 @@ function moved(
 describe('the selection', () => {
   it('takes one row, adds and drops others, and reaches from the first to another', () => {
     const one = pickOnly('src')
-    const two = pickAlso(one, 'readme.md')
+    const two = pickAlso(one, 'readme.md', ROWS)
     expect(two).toEqual({ picked: ['src', 'readme.md'], focus: 'readme.md', anchor: 'readme.md' })
-    expect(pickAlso(two, 'src').picked).toEqual(['readme.md'])
+    expect(pickAlso(two, 'src', ROWS).picked).toEqual(['readme.md'])
     const range = pickThrough(pickOnly('src/a.ts'), 'readme.md', ROWS)
     expect(range).toEqual({ picked: ['src/a.ts', 'src/b.ts', 'readme.md'], focus: 'readme.md', anchor: 'src/a.ts' })
     // The other way round, over a note, from where the range began.
@@ -70,6 +70,39 @@ describe('the selection', () => {
     expect(keys()).toEqual(['src', 'zoo.ts'])
     expect(keys('readme.md')).toEqual(['readme.md'])
     expect(keys('gone')).toEqual([])
+  })
+})
+
+describe('the root\'s row', () => {
+  const below = (each: TreeRow): TreeRow => ({ ...each, depth: each.depth + 1 })
+  const root: EntryRow = { ...row('', 'directory', true), level: '\0root', isRoot: true }
+  const rows: readonly TreeRow[] = [root, ...ROWS.map(below)]
+  const everything = ['docs', 'src', 'src/lib', 'src/a.ts', 'src/b.ts', 'readme.md', 'zoo.ts']
+
+  it('is selected alone, and is no part of a range or of everything', () => {
+    expect(pickAlso(pickOnly('src'), '', rows)).toEqual(pickOnly(''))
+    expect(pickAlso(pickOnly(''), 'src', rows).picked).toEqual(['src'])
+    expect(pickThrough(pickOnly('src'), '', rows)).toEqual({ picked: ['docs', 'src'], focus: '', anchor: 'src' })
+    expect(pickThrough(pickOnly(''), 'src', rows).picked).toEqual(['docs', 'src'])
+    const level = pickAll(pickOnly(''), rows)
+    expect(level).toMatchObject({ picked: ['docs', 'src', 'readme.md', 'zoo.ts'], focus: '' })
+    expect(pickAll(level, rows).picked).toEqual(everything)
+    expect(pickAll(pickOnly('src/a.ts'), rows).picked).toEqual(['src/lib', 'src/a.ts', 'src/b.ts'])
+  })
+
+  it('is nothing a command is for, and gets no other name', () => {
+    expect(commandRows(pickOnly(''), undefined, rows)).toEqual([])
+    expect(commandRows(pickOnly('src'), '', rows)).toEqual([])
+    expect(press('Enter', pickOnly(''), {}, { rows, canRename: true })).toBeUndefined()
+  })
+
+  it('is walked to and opened like any other', () => {
+    const goes = (key: string, from: string) => press(key, pickOnly(from), {}, { rows })
+    for (const [key, from] of [['Home', 'zoo.ts'], ['ArrowUp', 'docs'], ['ArrowLeft', 'zoo.ts']] as const)
+      expect(goes(key, from)).toMatchObject({ type: 'select', selection: { focus: '', picked: [''] } })
+    expect(goes('ArrowDown', '')).toMatchObject({ selection: { focus: 'docs' } })
+    expect(goes('ArrowRight', '')).toMatchObject({ selection: { focus: 'docs' } })
+    for (const key of ['ArrowLeft', ' ']) expect(goes(key, '')).toMatchObject({ type: 'toggle', row: { key: '' } })
   })
 })
 

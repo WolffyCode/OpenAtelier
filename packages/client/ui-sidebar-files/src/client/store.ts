@@ -100,7 +100,7 @@ export interface FilesTreeState {
   root: string
   /** Level state by absolute directory path; a path absent here was never asked for. */
   levels: Record<string, LevelState>
-  /** Expanded absolute directory paths, root included. */
+  /** Expanded absolute directory paths, root included while it is open; only a tree that draws its root's row closes it. */
   expanded: string[]
   /** Absolute paths of the files whose own files are shown under them. */
   openNests?: string[]
@@ -302,10 +302,18 @@ function tree(state: FilesState, paneId: PaneId): FilesTreeState {
   return started
 }
 
+/** What a tree has open from the start. */
+export interface StartingPlace {
+  /** Directories below the root, absolute paths. */
+  readonly expanded?: readonly string[] | undefined
+  /** The root itself is closed, and is not read until it opens. */
+  readonly isRootClosed?: boolean | undefined
+}
+
 /** The tree store's write set; every action names the pane it writes. */
 type FilesActions = {
   autoRefresh: (draft: FilesState, paneId: PaneId, enabled: boolean) => void
-  start: (draft: FilesState, paneId: PaneId, root: string, expanded?: readonly string[]) => void
+  start: (draft: FilesState, paneId: PaneId, root: string, place?: StartingPlace) => void
   loading: (draft: FilesState, paneId: PaneId, path: string) => void
   loaded: (draft: FilesState, paneId: PaneId, path: string, level: DirLevel) => void
   failed: (draft: FilesState, paneId: PaneId, path: string, failure: RemoteFailure) => void
@@ -338,15 +346,15 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
     actions: {
       autoRefresh: (d, paneId: PaneId, enabled: boolean) => { tree(d, paneId).autoRefresh = enabled },
       /**
-       * Seed one pane's tree at its workspace root, with the root expanded.
+       * Seed one pane's tree at its workspace root, with the root expanded unless it was closed.
        * @param d - draft state.
        * @param paneId - the pane being drawn.
        * @param root - absolute path of the workspace root.
-       * @param expanded - directories below it to have open from the start.
+       * @param place - what to have open from the start: the root itself unless it says otherwise, and directories below it.
        */
-      start: (d, paneId: PaneId, root: string, expanded: readonly string[] = []) => {
+      start: (d, paneId: PaneId, root: string, { expanded = [], isRootClosed = false }: StartingPlace = {}) => {
         const started = pane(d, paneId)
-        started.tree = { root, levels: {}, expanded: [root, ...expanded], autoRefresh: true }
+        started.tree = { root, levels: {}, expanded: isRootClosed ? [...expanded] : [root, ...expanded], autoRefresh: true }
         started.selection = NO_SELECTION
         started.reveal = undefined
       },
@@ -439,7 +447,7 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
        */
       collapsedAll: (d, paneId: PaneId) => {
         const state = tree(d, paneId)
-        state.expanded = [state.root]
+        state.expanded = state.expanded.filter(path => path === state.root)
         delete state.openNests
       },
       /**

@@ -18,7 +18,7 @@ import type { RemoteFailure } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
-import type { CommandEntry, FileTreeInput, TreeEntry, TreeHandle } from './FileTree.tsx'
+import type { CommandEntry, FileTreeInput, RootRow, TreeEntry, TreeHandle } from './FileTree.tsx'
 import type { FactoryComponentPropsOf, RenderFactorySlot, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   Button, IconCloseOutlineRegular, IconEyeOffOutlineRegular, IconEyeOutlineRegular, IconInfoOutlineRegular, IconSearchOutlineRegular,
@@ -34,11 +34,12 @@ import { defaultSearchPreferences, excludedBy, type ExclusionRule, type Workspac
 import {
   DEFAULT_NAVIGATOR_WIDTH, PUSH_FROM, locateFile, navigatorGeometry, relativeFileOf, type createFilesStore,
 } from './store.ts'
-import type { FilesSearchResult, FilesSearchState, FoundEntry } from './store.ts'
+import type { FilesSearchResult, FilesSearchState, FilesTreeState, FoundEntry } from './store.ts'
 import { failureLine, parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels, type ShownEntries } from './workspace-tree.ts'
 import { DEFAULT_DIRECTORY_ORDER, entryOrder } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeOpening } from './tree-keys.ts'
+import type { TreeLevel } from './tree-rows.ts'
 import { NO_SELECTION } from './tree-selection.ts'
 import { FILL_BELOW } from './navigator-layout.ts'
 import css from './FilesBody.module.css'
@@ -179,6 +180,19 @@ function SearchFailure({ failure, onRetry, t }: {
   )
 }
 
+const NO_LEVELS: ReadonlyMap<string, TreeLevel> = new Map()
+
+/** A tree nothing is known of yet. */
+function unlistedTree(root: string, isRootClosed: boolean): FilesTreeState {
+  return { root, levels: {}, expanded: isRootClosed ? [] : [root], autoRefresh: true }
+}
+
+/** The open directories of a tree by the keys their rows have. */
+function treeKeysOf({ root, expanded }: Pick<FilesTreeState, 'root' | 'expanded'>): readonly string[] {
+  const rootKey = treeRootOf(root)
+  return rootKey === root ? expanded : expanded.map(path => path === root ? rootKey : path)
+}
+
 /** One tree view the navigator hands the factory, before the occurrence's own entries and current row are known. */
 type TreeViewInput = Omit<FileTreeInput, 'levels' | 'directories' | 'highlight' | 'marks' | 'markedInside' | 'current' | 'currentRef'>
 
@@ -212,20 +226,24 @@ function NavigatorBody({
   readonly renderFactorySlot: RenderFactorySlot
   readonly t: TranslateNS<'sidebarFiles'>
 }) {
-  if (search === undefined) {
-    return renderFactorySlot('sidebar.files.tree', { ...tree, levels, directories, marks, markedInside, current, currentRef })
+  const resultInput = (): FileTreeInput | undefined => {
+    if (resultView !== undefined && resultLevels !== undefined && resultDirectories !== undefined && found !== undefined) {
+      return {
+        ...resultView, levels: resultLevels, directories: resultDirectories,
+        ...marks === undefined ? { highlight: found.query } : { marks },
+        current: resultCurrent, currentRef,
+      }
+    }
+    // The root's row stays while there is no result to draw below it.
+    return tree.rootRow === undefined ? undefined : { ...tree, levels: NO_LEVELS, directories: { [tree.root]: { omitted: 'unmatched' } } }
   }
-  if (result?.kind === 'failed') return <SearchFailure failure={result.failure} onRetry={onRetry} t={t} />
-  if (found === undefined) return false
+  const input = search === undefined ? { ...tree, levels, directories, marks, markedInside, current, currentRef } : resultInput()
+  // One tree throughout, so that the root's row and whoever is on its buttons stay as a search comes and goes.
   return (
     <>
-      {resultView !== undefined && resultLevels !== undefined && resultDirectories !== undefined
-        && renderFactorySlot('sidebar.files.tree', {
-          ...resultView, levels: resultLevels, directories: resultDirectories,
-          ...marks === undefined ? { highlight: found.query } : { marks },
-          current: resultCurrent, currentRef,
-        })}
-      {!isFinding && <SearchNotes result={found} t={t} />}
+      {input !== undefined && renderFactorySlot('sidebar.files.tree', input)}
+      {result?.kind === 'failed' && search !== undefined && <SearchFailure failure={result.failure} onRetry={onRetry} t={t} />}
+      {found !== undefined && search !== undefined && !isFinding && <SearchNotes result={found} t={t} />}
     </>
   )
 }
@@ -340,8 +358,18 @@ export interface NavigatorRows {
   readonly triggerProps?: (path: string, kind: 'file' | 'directory', entries: () => readonly CommandEntry[]) => ContextMenuTriggerProps
 }
 
+/** The row of a navigator's directory itself. */
+export interface NavigatorRoot extends Omit<RootRow, 'place'> {
+  /** What stands below the row, above everything else. */
+  readonly below?: ReactNode
+}
+
 /** How a navigator shows its tree. */
 export interface NavigatorLook {
+  /** Draw the directory as the first row, above the search bar and what scrolls. */
+  readonly root?: NavigatorRoot | undefined
+  /** The directory is closed in a tree started now. */
+  readonly isRootClosed?: boolean | undefined
   /** The order of every directory. */
   readonly order?: WorkspaceDirectoryOrder | undefined
   /** Draw a directory whose only entry is a directory in one row with it. */
@@ -403,7 +431,7 @@ function measuresOf(width: number | undefined, isFinding: boolean): CSSPropertie
   } as CSSProperties
 }
 
-/** How many entries that were found are in each directory below the root. */
+/** How many entries that were found are in each directory, the root included. */
 function countInside(matches: readonly FoundEntry[], rootKey: string): ReadonlyMap<string, number> {
   const counts = new Map<string, number>()
   for (const { path } of matches) {
@@ -412,6 +440,7 @@ function countInside(matches: readonly FoundEntry[], rootKey: string): ReadonlyM
       counts.set(directory, (counts.get(directory) ?? 0) + 1)
     }
   }
+  counts.set(rootKey, matches.length)
   return counts
 }
 
@@ -472,7 +501,15 @@ export function NavigatorView({
   const open = page || state?.open === true
   // Measured by the face; the viewport rule is CSS's, read again when a file opens.
   const mode = navigatorMode(rowWidth)
-  const tree = state?.tree?.root === cwd ? state?.tree : undefined
+  const started = state?.tree?.root === cwd ? state?.tree : undefined
+  const { root: rootLook, isRootClosed } = look
+  const isRooted = rootLook !== undefined
+  // The root's row is there before anything is known of what is in it.
+  const starting = useMemo(
+    () => cwd === undefined || !isRooted ? undefined : unlistedTree(cwd, isRootClosed === true), [cwd, isRooted, isRootClosed],
+  )
+  const tree = started ?? starting
+  const [rootPlace, setRootPlace] = useState<HTMLElement | null>(null)
   // The face resolves every key to a source, so the renderer never reports one unavailable.
   /* v8 ignore next -- the fallback only satisfies the keyed hook's optional snapshot type. */
   const preferences: WorkspaceSearchPreferences = useSearchPreferences(cwd ?? '') ?? defaultSearchPreferences()
@@ -526,8 +563,8 @@ export function NavigatorView({
   const skips = finding?.skips
   const matching = isExact === true ? 'words' : 'loose'
   const holdOptions = useMemo((): HoldOptions => ({
-    order, expanded: expandedFirst, scrollTop, ...skips === undefined ? {} : { finding: { matching, skips } },
-  }), [order, expandedFirst, scrollTop, matching, skips])
+    order, expanded: expandedFirst, isRootClosed, scrollTop, ...skips === undefined ? {} : { finding: { matching, skips } },
+  }), [order, expandedFirst, isRootClosed, scrollTop, matching, skips])
   useEffect(() => cwd === undefined || !open ? undefined : hold(paneId, cwd, holdOptions), [cwd, open, paneId, hold, holdOptions])
 
   const relativePath = tree === undefined ? undefined : markedIn(tree.root)
@@ -592,9 +629,15 @@ export function NavigatorView({
     if (root !== undefined) rows.onOpen(root, entries.map(entry => entry.path), how)
   }, [rows, root])
   const onOpen = useCallback<FileTreeInput['onOpen']>((entry, how) => { onOpenTogether([entry], how) }, [onOpenTogether])
+  const rootRow = useMemo((): RootRow | undefined => {
+    if (rootLook === undefined) return undefined
+    const { below: _below, ...row } = rootLook
+    return { ...row, place: rootPlace }
+  }, [rootLook, rootPlace])
   const view = useMemo((): TreeViewInput | undefined => tree === undefined ? undefined : {
     root: treeRootOf(tree.root),
-    expanded: tree.expanded,
+    rootRow,
+    expanded: treeKeysOf(tree),
     order,
     isCompact,
     selection,
@@ -619,11 +662,15 @@ export function NavigatorView({
     canOpen,
     rowTriggerProps,
     onToggle: (entry: TreeEntry, _isExpanding: boolean, run: readonly TreeEntry[] = [entry]) => {
+      if (entry.path === treeRootOf(tree.root)) {
+        toggle(paneId, tree.root, tree.root, tree.expanded)
+        return
+      }
       const paths = run.map(each => each.path)
       toggle(paneId, parentOf(tree, paths[0] ?? entry.path), paths[0] ?? entry.path, tree.expanded, paths.slice(1))
     },
   }, [
-    tree, order, isCompact, selection, naming, dimmed, colors, dropInto, isDraggable, reveal, onRename, onExpandAll,
+    tree, rootRow, order, isCompact, selection, naming, dimmed, colors, dropInto, isDraggable, reveal, onRename, onExpandAll,
     decorate, nest, onToggleNest, label,
     onSelect, onCollapseAll, onOpen, onOpenTogether, canOpen,
     rowTriggerProps, toggle, paneId, handle,
@@ -633,12 +680,14 @@ export function NavigatorView({
   // The results keep their own expansion; every other gesture acts as on the tree.
   const resultView = useMemo(() => view === undefined || resultTree === undefined ? undefined : {
     ...view,
-    expanded: resultTree.expanded,
+    expanded: treeKeysOf(resultTree),
     // Matches are few and stand where they are found.
     isCompact: finding !== undefined && isCompact,
     nest: undefined,
     found: foundKeys,
-    onToggle: (entry: TreeEntry) => { toggleSearch(paneId, entry.path) },
+    onToggle: (entry: TreeEntry) => {
+      toggleSearch(paneId, entry.path === treeRootOf(resultTree.root) ? resultTree.root : entry.path)
+    },
   }, [view, resultTree, toggleSearch, paneId, finding, isCompact, foundKeys])
   const matches = finding === undefined ? undefined : foundEntries
   const foundMarks = useMemo(
@@ -756,6 +805,8 @@ export function NavigatorView({
           }}
         />
       )}
+      {isRooted && <div ref={setRootPlace} className={css.rootPlace} data-files-root-row />}
+      {rootLook?.below}
       {searchBarOpen && finding !== undefined && (
         <FindBar query={query} result={result} isPending={pending} at={markedAt < 0 ? undefined : markedAt + 1} finding={finding}
           inputRef={inputRef} rulesButton={trigger} isRulesOpen={settings} tree={handle} onQuery={typeQuery}
@@ -808,7 +859,7 @@ export function NavigatorView({
       </p>}
       <div
         ref={bodyRef}
-        className={css.body}
+        className={clsx(css.body, isRooted && css.belowRoot)}
         tabIndex={-1}
         data-files-body
         data-files-view={resultsShown ? 'search' : 'tree'}

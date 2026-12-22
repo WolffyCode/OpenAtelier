@@ -46,7 +46,7 @@ export type { ExclusionRule, WorkspaceSearchPreferences } from './search-rules.t
 export type { FilesBodyProps } from './FilesBody.tsx'
 // Also keeps the Factory declaration in this entry's emitted types, which an `import type {}` would not.
 export type { TreeEntry, TreeEntryMeta, TreeEntryKind, TreeDirectoryState, FileTreeInput } from './FileTree.tsx'
-export type { FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace } from './FileBrowser.tsx'
+export type { FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace, FileBrowserRoot } from './FileBrowser.tsx'
 export type { TreeFinding } from './FindBar.tsx'
 export type { RowDecoration } from './tree-row-view.tsx'
 export type { NestFiles } from './tree-rows.ts'

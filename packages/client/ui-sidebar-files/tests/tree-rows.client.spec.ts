@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryOrder } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { TreeEntry, TreeEntryMeta } from '../src/client/FileTree.tsx'
-import { levelsOf, TreeRowBuilder, withNaming, type NestFiles, type TreeRow, type TreeRowsInput } from '../src/client/tree-rows.ts'
+import { levelsOf, TreeRowBuilder, withNaming, type EntryRow, type NestFiles, type TreeRow, type TreeRowsInput } from '../src/client/tree-rows.ts'
 
 const directory = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'directory', ...meta } })
 const file = (path: string, meta: TreeEntryMeta = {}): TreeEntry => ({ path, name: path.slice(path.lastIndexOf('/') + 1), meta: { kind: 'file', ...meta } })
@@ -170,6 +170,37 @@ describe('withNaming', () => {
 
   it('changes nothing for a place that is not drawn', () => {
     expect(withNaming(rows, { type: 'rename', key: '/r/gone' }, '/r')).toBe(rows)
+  })
+})
+
+describe('the root\'s own row', () => {
+  const tree = levels({ '/r': [directory('/r/src'), file('/r/a.ts')], '/r/src': [file('/r/src/x.ts')] })
+  const open = new Set(['/r', '/r/src'])
+
+  it('is first, with everything a step deeper, and alone once it is closed', () => {
+    const builder = new TreeRowBuilder()
+    const rows = builder.rows(input({ levels: tree, expanded: open, rootName: 'work' }))
+    expect(drawn(rows)).toEqual(['work', '  src', '    x.ts', '  a.ts'])
+    expect(rows[0]).toMatchObject({ key: '/r', isRoot: true, isExpandable: true, isExpanded: true, place: 1 })
+    expect([builder.sizeOf((rows[0] as EntryRow).level), builder.sizeOf('/r')]).toEqual([1, 2])
+    expect(builder.rows(input({ levels: tree, expanded: new Set(open), rootName: 'work' }))).toBe(rows)
+    const closed = builder.rows(input({ levels: tree, expanded: new Set(['/r/src']), rootName: 'work' }))
+    expect(drawn(closed)).toEqual(['work'])
+    const again = builder.rows(input({ levels: tree, expanded: open, rootName: 'work' }))
+    expect(again.slice(1).every((row, at) => row === rows[at + 1])).toBe(true)
+  })
+
+  it('has what a directory that could not be read, or has nothing, says below it', () => {
+    const say = (directories: TreeRowsInput['directories']) =>
+      drawn(new TreeRowBuilder().rows(input({ levels: levels({ '/r': [] }), expanded: new Set(['/r']), directories, rootName: 'work' })))
+    expect(say({ '/r': { failure: 'gone' } })).toEqual(['work', '  (failed)'])
+    expect(say({ '/r': { loading: true } })).toEqual(['work', '  (loading)'])
+    expect(say(undefined)).toEqual(['work', '  (empty)'])
+  })
+
+  it('stays first when something new is named in it', () => {
+    const rows = new TreeRowBuilder().rows(input({ levels: tree, expanded: open, rootName: 'work' }))
+    expect(drawn(withNaming(rows, { type: 'create', level: '/r' }, '/r'))).toEqual(['work', '  [name]', '  src', '    x.ts', '  a.ts'])
   })
 })
 

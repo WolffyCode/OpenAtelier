@@ -1,6 +1,7 @@
 /**
  * Which rows of a tree are selected, and which one the keyboard is on. Rows are named by their keys, so a selection
- * outlasts listing again, ordering anew and rows out of sight.
+ * outlasts listing again, ordering anew and rows out of sight. The root's row is only ever selected alone, and is
+ * nothing a command is for.
  */
 import { rowAbove, type EntryRow, type TreeRow } from './tree-rows.ts'
 
@@ -17,8 +18,13 @@ export interface TreeSelection {
 /** Nothing selected, and the keyboard nowhere yet. */
 export const NO_SELECTION: TreeSelection = { picked: [] }
 
+/** The rows of entries, without the root's. */
 function entriesOf(rows: readonly TreeRow[]): EntryRow[] {
-  return rows.filter(row => row.type === 'entry')
+  return rows.filter((row): row is EntryRow => row.type === 'entry' && row.isRoot !== true)
+}
+
+function rootKeyOf([first]: readonly TreeRow[]): string | undefined {
+  return first?.type === 'entry' && first.isRoot === true ? first.key : undefined
 }
 
 /**
@@ -33,11 +39,14 @@ export function pickOnly(key: string): TreeSelection {
 /**
  * Add a row to the selection, or take it out.
  * @param selection - the selection.
- * @param key - the row.
+ * @param key - the row; the root's is selected alone.
+ * @param rows - the tree's rows.
  * @returns the selection after it.
  */
-export function pickAlso(selection: TreeSelection, key: string): TreeSelection {
-  const { picked } = selection
+export function pickAlso(selection: TreeSelection, key: string, rows: readonly TreeRow[]): TreeSelection {
+  const rootKey = rootKeyOf(rows)
+  if (key === rootKey) return pickOnly(key)
+  const picked = selection.picked.filter(each => each !== rootKey)
   const next = picked.includes(key) ? picked.filter(each => each !== key) : [...picked, key]
   return { picked: next, focus: key, anchor: key }
 }
@@ -66,7 +75,8 @@ export function pickThrough(selection: TreeSelection, key: string, rows: readonl
  */
 export function pickAll(selection: TreeSelection, rows: readonly TreeRow[]): TreeSelection {
   const entries = entriesOf(rows)
-  const level = entries.find(row => row.key === selection.focus)?.level
+  const isAtRoot = selection.focus !== undefined && selection.focus === rootKeyOf(rows)
+  const level = isAtRoot ? selection.focus : entries.find(row => row.key === selection.focus)?.level
   const inLevel = entries.filter(row => row.level === level)
   const picked = new Set(selection.picked)
   const isLevelPicked = inLevel.every(row => picked.has(row.key))
