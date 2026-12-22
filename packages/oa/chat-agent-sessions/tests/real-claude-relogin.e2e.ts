@@ -20,6 +20,8 @@ const TURN_MS = 60_000
 const HOST_MS = 60_000
 /** The Host watches the file of stored keys and reads it again a moment after a change. */
 const CREDENTIALS_MS = 2_000
+/** Claude Code notices a changed settings file only after a while. */
+const SETTINGS_MS = 4_000
 
 /** A window whose Claude reaches only the scripted endpoint, and its one card. */
 async function openChat(wrongKey?: string) {
@@ -61,19 +63,35 @@ it.skipIf(!isEnabled)('goes on in the same conversation once a key is there that
   await write('Say hello')
   await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   await failures.waitFor({ timeout: TURN_MS })
+  await failures.getByText('that restarts the agent and stops its background commands').waitFor()
+  const notice = card.locator('[data-agent-dock]', { hasText: 'This CLI is not signed in' })
+  await notice.waitFor()
+  await shoot('signed-out')
   expect(fake.seen).toEqual([])
   const project = join(sandbox.home, 'documents', 'OpenAtelier Alpha', 'default-workspace', '.claude')
   mkdirSync(project, { recursive: true })
-  writeFileSync(join(project, 'settings.json'), JSON.stringify({
-    env: { ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(fake.port)}` },
-  }))
+  const useKey = (value: string) => {
+    writeFileSync(join(project, 'settings.json'), JSON.stringify({
+      env: { ANTHROPIC_AUTH_TOKEN: value, ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(fake.port)}` },
+    }))
+  }
+  useKey(key)
   await write('Say hello again')
   await scroll.getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
+  // The check of the account still sees no sign-in, but the answer says that there is one.
+  await notice.waitFor({ state: 'hidden', timeout: TURN_MS })
   await shoot('signed-in')
   // What came before stays, once.
   expect(await scroll.getByText('Say hello', { exact: true }).count()).toBe(1)
   expect(await failures.count()).toBe(1)
   expect(fake.seen.every(request => request.isKeyed)).toBe(true)
+  // Refused again, it is told again.
+  useKey('expired-key')
+  await delay(SETTINGS_MS)
+  await write('And now')
+  await expect.poll(() => failures.count(), { timeout: TURN_MS }).toBe(2)
+  await notice.waitFor()
+  await shoot('signed-out-again')
 })
 
 it.skipIf(!isEnabled)('goes on in the same conversation once a wrong key is replaced, and sends nothing twice', { timeout: 6 * TURN_MS }, async () => {

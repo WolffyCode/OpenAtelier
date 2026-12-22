@@ -823,11 +823,11 @@ test('a message for a busy agent waits, joins or replaces the turn as asked, and
 const asked = { item: { type: 'user_message' as const, text: 'one', messageId: 'message-0' } }
 const systemError = (code: string) => ({ item: { type: 'assistant_message' as const, text: `[System Error] No.\n\ncode: ${code}` } })
 
-test('a message after a turn that failed for its sign-in or key goes to a new process of the same agent', async () => {
-  for (const metadata of [{}, { 'oa.supplierId': 'official' }]) {
+test('a message after a turn that failed for its sign-in, key or allowance goes to a new process of the same agent', async () => {
+  for (const code of ['refused', 'used-up']) {
     const { sessions, state, calls } = setup()
-    state.agents = [agentSnapshot({ status: 'error', lastError: 'No.', metadata })]
-    state.turns.set('agent-1', [asked, systemError('refused')])
+    state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
+    state.turns.set('agent-1', [asked, systemError(code)])
     // Messages held by a stop stay in the daemon's queue, which starting anew does not touch.
     state.queue = { items: [{ id: second, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
     assert.equal((await sessions.send(ref('agent-1'), prompt('two'), messageId, signal)).status, 'accepted')

@@ -150,12 +150,13 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
   writeFileSync(join(work, 'settings.json'), JSON.stringify({
     env: { ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(fake.port)}` },
   }))
-  const { second: keyed } = await addSecondCard(page)
+  const { first, second: keyed } = await addSecondCard(page)
   await start(keyed, 'Say hello with the key', true)
   await keyed.locator('[data-conversation-scroll]').getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
+  await keyed.locator('[data-agent-dock]').waitFor({ state: 'hidden', timeout: TURN_MS })
   // Told once, the user can put it away for good.
-  await keyed.locator('[data-agent-dock]').getByRole('button').click()
-  await expect.poll(() => keyed.locator('[data-agent-dock]').count()).toBe(0)
+  await first.locator('[data-agent-dock]').getByRole('button').click()
+  await expect.poll(() => first.locator('[data-agent-dock]').count()).toBe(0)
   await shoot('project-key')
   expect(fake.seen.length).toBeGreaterThan(0)
   expect(fake.seen.every(request => request.isKeyed)).toBe(true)

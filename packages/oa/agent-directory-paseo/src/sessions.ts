@@ -106,8 +106,8 @@ function rewindFailure(words: string, scope: RewindInput['scope']): FailureCode 
   return rewindRefusals.find(([pattern]) => pattern.test(words))?.[1] ?? 'unknown-result'
 }
 
-/** Failures that a new sign-in or another key mends. */
-const signInFailures: ReadonlySet<TurnFailureCode> = new Set(['login-required', 'key-refused'])
+/** Failures that a new sign-in or another key mends; with an allowance used up it may be that of another account. */
+const signInFailures: ReadonlySet<TurnFailureCode> = new Set(['login-required', 'key-refused', 'usage-limit'])
 
 const newestTurn = { direction: 'tail', limit: 1, wholeTurns: true } as const
 
@@ -631,14 +631,14 @@ export class PaseoSessions {
   }
 
   /** What goes before a message: the key of its connection, what its process starts with, and a new process where the one that
-   * runs may hold on to a refused sign-in.
+   * runs may hold on to a sign-in that no longer does.
    * @param guard The delivering request.
    * @param agent Daemon agent as just read.
    */
   private async makeReady(guard: Guard<Client>, agent: AgentSnapshot): Promise<void> {
     await this.admit(guard, this.supplierOf(agent), agent.cwd)
     await this.parts.launches.prepare(guard, agent)
-    if (!await this.holdsRefusedSignIn(guard, agent)) {
+    if (!await this.holdsOldSignIn(guard, agent)) {
       return
     }
     const starting = guard.write(client => client.refreshAgent(agent.id))
@@ -653,12 +653,12 @@ export class PaseoSessions {
 
   /** The daemon keeps an agent's process from one turn to the next. The process has the key of a connection from its start, Codex
    * 0.177.4 never reads a sign-in again that took the place of a refused one, and Claude Code 2.1.354 takes over a second to
-   * notice changed settings. So a user who signed in or corrected the key would be refused again.
+   * notice changed settings. So a user who signed in, changed the account or corrected the key would be refused again.
    * @param guard The delivering request.
    * @param agent Daemon agent as just read.
-   * @returns Whether its newest turn failed for its sign-in or key and its process still runs, with nothing else under way.
+   * @returns Whether its newest turn failed for its sign-in, key or allowance and its process still runs, with nothing else under way.
    */
-  private async holdsRefusedSignIn(guard: Guard<Client>, agent: AgentSnapshot): Promise<boolean> {
+  private async holdsOldSignIn(guard: Guard<Client>, agent: AgentSnapshot): Promise<boolean> {
     if (agent.lastError === undefined || agent.status === 'closed' || isBusy(agent)) {
       return false
     }

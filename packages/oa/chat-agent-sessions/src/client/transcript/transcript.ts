@@ -12,7 +12,7 @@ import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deeps
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
-  ConversationItem, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnFailureCode, TurnId,
+  ConversationItem, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, SupplierId, TurnFailureCode, TurnId,
 } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
@@ -97,6 +97,9 @@ const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 /** Where the agent's words say more than ours: when an allowance comes back, or anything at all about a failure not known. */
 const TOLD_BY_AGENT: ReadonlySet<TurnFailureCode> = new Set(['usage-limit', 'turn-failed'])
 
+/** Failures that say the agent's sign-in or key was not taken. */
+const SIGN_IN_FAILURES: ReadonlySet<TurnFailureCode> = new Set(['login-required', 'key-refused'])
+
 /** @returns the failure in the user's words, with the agent's own beside them for the failure row to keep (ui-chat DisplayFailure). */
 function failureOf({ code, message }: Extract<ConversationItem, { kind: 'error' }>, { failures }: TranscriptContext) {
   return { message: failures[code], code, original: message, ...TOLD_BY_AGENT.has(code) ? { isOriginalOpen: true } : {} }
@@ -108,6 +111,9 @@ function replyText({ content }: TextUpdate): string {
   return isImageLink(content) ? `![${content.name}](<${encodeURI(pathOf(content.uri))}>)` : `[${content.name}](${content.uri})`
 }
 
+/** A turn that was answered, and the connection it ran on. */
+export interface AnsweredTurn { readonly turn: number; readonly supplierId: SupplierId | undefined }
+
 /** Incremental translation of one followed conversation. */
 export class RowTranscript {
   private frames: Exclude<SessionFollowFrame, { type: 'snapshot' }>[] = []
@@ -115,6 +121,7 @@ export class RowTranscript {
   private readonly callSteps = new Map<string, number>()
   private turn: OpenTurn | undefined
   private closedTurn: TurnId | undefined
+  private answered: number | undefined
   /** The turn the agent is in, as the Session's state says. */
   private running: TurnId | undefined
   private attempt: ReplyAttempt | undefined
@@ -131,6 +138,11 @@ export class RowTranscript {
   constructor(private readonly context: TranscriptContext, start: TranscriptStart, private isUntold = false) {
     this.nextSeq = start.seq
     this.turns = start.turn - 1
+  }
+
+  /** Number of the newest turn that was answered, unless the sign-in or key was refused since. */
+  get answeredTurn(): number | undefined {
+    return this.answered
   }
 
   /** Number the next turn gets. */
@@ -204,6 +216,7 @@ export class RowTranscript {
         if (this.closedTurn === row.turn) this.closedTurn = undefined
         this.enterTurn(row)
         this.endTurn({ kind: 'error', error: failureOf(item, this.context) })
+        if (SIGN_IN_FAILURES.has(item.code)) this.answered = undefined
         return true
       case 'permission':
       case 'question':
@@ -387,6 +400,7 @@ export class RowTranscript {
     if (turn.unusedStep !== undefined) this.append('step/end', { turn: turn.number, step: turn.unusedStep })
     for (const step of turn.toolSteps.keys()) this.append('step/end', { turn: turn.number, step })
     this.append('turn/end', { turn: turn.number, reason })
+    if (reason === COMPLETED && turn.hasReply) this.answered = turn.number
     this.closedTurn = turn.id
     this.turn = undefined
   }
