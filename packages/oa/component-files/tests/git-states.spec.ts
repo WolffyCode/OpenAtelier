@@ -65,14 +65,15 @@ describe('following a repository', () => {
     files.write('node_modules/x/index.js')
     const it = files.follow()
     await it.next()
-    const waiting = it.next()
-    await files.untilQuiet()
+    // Changes are told in their order: with this one, all that was made before is told and looked at.
+    files.write('src/a.ts', 'changed')
+    expect(await it.next()).toBe('some')
     const before = it.statuses().length
     for (let at = 0; at < 5; at += 1) files.write(`node_modules/x/${String(at)}.js`)
-    await new Promise((resolve) => { setTimeout(resolve, 1500) })
-    expect(it.statuses().length).toBe(before)
     files.write('src/b.ts', 'changed')
-    expect(await waiting).toBe('some')
+    expect(await it.next()).toBe('some')
+    expect(it.known.get('src/b.ts')).toBe('modified')
+    expect(it.statuses().slice(before).flat().filter(path => !path.startsWith('src'))).toEqual([])
   })
 
   it('tells a directory below the top by its own paths, and one that is ignored whole', { timeout: TIMEOUT }, async () => {
