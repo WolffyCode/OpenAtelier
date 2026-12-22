@@ -1426,6 +1426,7 @@
 | 0323-D43 | `packages/client/ui-workspace/src/client/WorkspacePicker.tsx` | 用户给出目录、登记工作区之前就告诉调用方，登记完或失败时再告诉一次 |
 | 0323-D43 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 选工作区的口子加 `onAdopting` |
 | 0323-D43 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 核对登记成功、失败时调用方听到的 |
+| 0323-D44 | `packages/experimental/liveshare/tests/viewer-share-not-writable-artifact.client.spec.tsx` | 运行中按回车默认是插话（决定 191），用例按新的按钮名找 |
 
 ## 定制
 
