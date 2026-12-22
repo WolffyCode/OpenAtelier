@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { GitRunner } from '@deepseek-ai/dsh-workspace-changes/git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readStatus } from '../src/host/git-output.ts'
-import { followGit, watchFolder } from '../src/host/git-states.ts'
+import { followGit, watchFolder, type WatchFolder } from '../src/host/git-states.ts'
 import { TemporaryRepository, TIMEOUT } from './support/temporary-repository.ts'
 
 let files: TemporaryRepository
@@ -74,6 +74,25 @@ describe('following a repository', () => {
     expect(await it.next()).toBe('some')
     expect(it.known.get('src/b.ts')).toBe('modified')
     expect(it.statuses().slice(before).flat().filter(path => !path.startsWith('src'))).toEqual([])
+  })
+
+  it('asks nothing for an ignored folder that changed before Git first said that it is ignored', { timeout: TIMEOUT }, async () => {
+    files.write('node_modules/x/index.js')
+    const ending = new AbortController()
+    let tell: (path: string) => void = () => {}
+    const early: WatchFolder = (folder, _isDeep, changed) => {
+      if (folder !== root) return () => {}
+      tell = changed
+      changed('node_modules/x/index.js')
+      return () => {}
+    }
+    const ports = { runner: () => Promise.resolve(files.git), watchFolder: early, report: (error: unknown) => { throw error } }
+    const frames = followGit(root, ports, ending.signal)
+    expect((await frames.next()).value).toMatchObject({ type: 'all', entries: [['node_modules', 'ignored']] })
+    files.write('src/a.ts', 'changed')
+    tell('src/a.ts')
+    expect((await frames.next()).value).toEqual({ type: 'some', paths: ['src/a.ts'], entries: [['src/a.ts', 'modified']] })
+    ending.abort()
   })
 
   it('tells a directory below the top by its own paths, and one that is ignored whole', { timeout: TIMEOUT }, async () => {
