@@ -208,9 +208,10 @@ export class AgentDrafts implements DraftSpeaker {
       if (NEVER_MADE.has(failure)) this.forget(draft)
       return { kind: 'error', text: explain(first.error, this.translate) }
     }
-    const { hostId, agentId, cwd } = input
+    const { hostId, agentId, cwd, supplierId } = input
     try {
-      const subject = { query: { hostId, agentId, cwd }, agent: this.agentOf(agentId)?.label ?? agentId }
+      const query = { hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
+      const subject = { query, agent: this.agentOf(agentId)?.label ?? agentId }
       const ask = inConversation(this.ctx, draft, this.translate, signal)
       const isTrusted = await askTrust(this.ctx, subject, ask, this.translate, signal)
       if (!isTrusted) {

@@ -1,9 +1,9 @@
 /** An agent's modes in the picker: called by their level, and the one the agent says it is in. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { AgentEntry, AgentId, ConfigOption, HostId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, ConfigOption, HostId, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it } from 'vitest'
-import { runningChoice, runningCli, type Wording } from '../src/agent-catalog.ts'
+import { agentCli, pickedChoice, runningChoice, runningCli, type Wording } from '../src/agent-catalog.ts'
 
 const agentId = brandString<AgentId>('one')
 const hostId = brandString<HostId>('host')
@@ -43,4 +43,22 @@ it('shows the mode the agent says it is in over the one the list has, and one th
   expect(runningChoice(session, inMode('judge'), undefined).modeId).toBe('judge')
   const gone = runningCli(entry, session, inMode('gone'), wording)
   expect(gone.modes.at(-1)).toMatchObject({ id: 'gone', label: 'gone', dangerous: true, requiresConfirmation: true })
+})
+
+it('offers a started conversation only the connections it can move to, and a new one the default the Host sets', () => {
+  const [own, relay, work] = ['own', 'relay', 'work'].map(id => ({
+    id: brandString<SupplierId>(id), label: id, official: id === 'own', status: 'ready' as const, models: [],
+  }))
+  const wide: AgentEntry = { ...entry, suppliers: [own!, relay!, work!], defaults: { supplierId: work!.id, isSupplierSet: true } }
+  const move = (values: readonly string[]): ConfigOption[] => values.length === 0 ? [] : [{
+    id: 'supplier', name: 'Connection', description: '', category: 'supplier', type: 'select', currentValue: 'own',
+    options: values.map(value => ({ value, name: value, description: '' })),
+  }]
+  const reachable = (values: readonly string[]) => (
+    runningCli(wide, { ...session, supplierId: own!.id }, move(values), wording).suppliers.map(({ id }) => id)
+  )
+  expect([reachable(['own', 'relay']), reachable([])]).toEqual([['own', 'relay'], ['own']])
+  const cli = agentCli(wide, wording)
+  expect([cli.defaultSupplierId, agentCli({ ...wide, defaults: { supplierId: work!.id } }, wording).defaultSupplierId]).toEqual(['work', undefined])
+  expect(pickedChoice({ agentId }, cli).supplierId).toBe('work')
 })

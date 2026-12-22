@@ -317,6 +317,7 @@ it('says what is wrong with a connection, and nothing for one that is fine', () 
   const supplier = { id: brandString<SupplierId>('own'), label: 'Own', official: true, status: 'unavailable' as const, models: [] }
   expect(supplierProblemOf(supplier, translate)).toBeUndefined()
   expect(supplierProblemOf({ ...supplier, problem: 'key-missing' }, translate)).toBe('No key set yet')
+  expect(supplierProblemOf({ ...supplier, problem: 'command-failed' }, translate)).toMatch(/does not start/u)
 })
 
 it('says what a page is fetched for', () => {

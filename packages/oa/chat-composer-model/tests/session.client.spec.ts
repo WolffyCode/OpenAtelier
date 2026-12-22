@@ -235,3 +235,17 @@ it('recalls the latest valid provider per host and drops removed choices', () =>
   expect(recall.restore('second', { ...local, suppliers: [doubtful] })).toMatchObject({ supplierId: 'one' })
   expect(recall.restore('host', { ...local, suppliers: local.suppliers.slice(0, 1) })).toEqual(initial)
 })
+
+it('starts every new conversation on the connection set as the default, with its defaults and whatever is wrong with it', () => {
+  const { recall } = setup()
+  const [one, two] = local.suppliers
+  const models = two!.models.map(model => ({ ...model, defaultStrengthId: 'low' }))
+  const set = (status: 'ready' | 'warning' | 'unavailable') => ({ ...local, defaultSupplierId: 'two', suppliers: [one!, { ...two!, models, status }] })
+  recall.remember('host', { ...initial, supplierId: 'two', modelId: models.at(-1)!.id, strengthId: 'gone' })
+  recall.remember('host', { ...initial, supplierId: 'one' })
+  for (const status of ['ready', 'warning', 'unavailable'] as const) {
+    expect(recall.restore('host', set(status))).toMatchObject({ supplierId: 'two', modelId: two!.defaultModelId ?? models[0]!.id, strengthId: 'low' })
+  }
+  // One the user names is taken as it was used last.
+  expect(recall.restore('host', set('ready'), 'one')).toMatchObject({ supplierId: 'one' })
+})

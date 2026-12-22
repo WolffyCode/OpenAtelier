@@ -184,6 +184,22 @@ export class AgentSessions implements SessionSource {
     return id
   }
 
+  /** See `AgentSessionsService.startingSettingsOf`. */
+  startingSettingsOf(session: SessionId): AgentChoice | undefined {
+    const settings = this.settingsOf(session)
+    const agent = settings && this.agentOf(settings.agentId)
+    if (settings === undefined || agent?.defaults.isSupplierSet !== true) return settings
+    const { agentId, modeId, personaId } = settings
+    const { supplierId } = agent.defaults
+    const supplier = agent.suppliers.find(({ id }) => id === supplierId)
+    const model = supplier?.models.find(({ id }) => id === supplier.defaultModelId)
+    return {
+      agentId, ...supplierId === undefined ? {} : { supplierId }, ...model === undefined ? {} : { modelId: model.id },
+      ...model?.defaultStrengthId === undefined ? {} : { strengthId: model.defaultStrengthId },
+      ...modeId === undefined ? {} : { modeId }, ...personaId === undefined ? {} : { personaId },
+    }
+  }
+
   /** See `AgentSessionsService.settingsOf`. */
   settingsOf(session: SessionId): AgentChoice | undefined {
     const entry = this.entries.getSnapshot().get(session)

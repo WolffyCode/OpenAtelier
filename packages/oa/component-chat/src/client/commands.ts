@@ -13,9 +13,9 @@ export function chatCommands(ctx: Context, sessions: CanvasSessions): () => void
   const { agentSessions, search, canvas } = ctx
   const stops = [
     agentSessions.onCommand('new-session', async (session) => {
-      const settings = agentSessions.settingsOf(session)
+      const settings = agentSessions.startingSettingsOf(session)
       const created = await sessions.createBlank(session)
-      // The new conversation goes on with the same agent and settings.
+      // The new conversation starts with the same agent.
       if (created !== undefined && settings !== undefined) agentSessions.choose(created, settings)
     }),
     agentSessions.onCommand('resume', () => { if (!search.isOpen.getSnapshot()) search.toggle() }),

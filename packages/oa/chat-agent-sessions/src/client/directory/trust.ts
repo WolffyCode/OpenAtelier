@@ -113,9 +113,7 @@ export class SessionTrust {
     if (running !== undefined) return running
     const entry = this.entryOf(session)
     if (entry === undefined) return Promise.resolve(false)
-    const { ref: { hostId }, agentId, cwd } = entry
-    const subject = { query: { hostId, agentId, cwd }, agent: this.nameOf(agentId) }
-    const answer = askTrust(this.ctx, subject, inConversation(this.ctx, session, this.translate), this.translate)
+    const answer = askTrust(this.ctx, this.subjectOf(entry, entry.cwd), inConversation(this.ctx, session, this.translate), this.translate)
       .finally(() => { this.asking.delete(session) })
     this.asking.set(session, answer)
     return answer
@@ -147,9 +145,12 @@ export class SessionTrust {
   private askAbout(session: SessionId, directory: string): Promise<boolean> {
     const entry = this.entryOf(session)
     if (entry === undefined) return Promise.resolve(false)
-    const { ref: { hostId }, agentId } = entry
-    const subject = { query: { hostId, agentId, cwd: directory }, agent: this.nameOf(agentId) }
-    return askTrust(this.ctx, subject, inConversation(this.ctx, session, this.translate), this.translate)
+    return askTrust(this.ctx, this.subjectOf(entry, directory), inConversation(this.ctx, session, this.translate), this.translate)
+  }
+
+  /** The connection goes along, since one with a configuration directory of its own keeps a trust of its own. */
+  private subjectOf({ ref: { hostId }, agentId, supplierId }: SessionEntry, cwd: string) {
+    return { query: { hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }, agent: this.nameOf(agentId) }
   }
 }
 

@@ -253,7 +253,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
-      limits, settingsOf: session => sessions.settingsOf(session), change: (session, change) => sessions.states.change(session, change),
+      limits, settingsOf: session => sessions.settingsOf(session),
+      startingSettingsOf: session => sessions.startingSettingsOf(session),
+      change: (session, change) => sessions.states.change(session, change),
       choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
       showSessions: (bring) => {

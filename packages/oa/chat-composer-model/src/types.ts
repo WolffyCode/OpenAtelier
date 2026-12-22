@@ -296,4 +296,6 @@ export type AgentEntry = Item & {
   readonly models: readonly ModelChoice[]
   readonly modes: readonly Mode[]
   readonly defaultModeId?: string
+  /** The connection every new conversation starts on, whatever was picked last. */
+  readonly defaultSupplierId?: string
 }
