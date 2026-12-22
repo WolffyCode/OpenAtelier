@@ -10,6 +10,7 @@ const request = brandString<SessionRequestId>('request')
 const context: TranscriptContext = {
   model: { provider: 'supplier', model: 'model' }, now: () => 1000,
   words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
+  signedOut: 'Sign in',
   compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
   requestOf: message => message === 'sent-here' ? request : undefined,
 }
@@ -171,6 +172,10 @@ describe('a live change', () => {
     failed.upsert(user('go'))
     expect(failed.upsert(row('error', { kind: 'error', code: 'turn-failed', message: 'No quota' }))?.at(-1))
       .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'No quota' } } } } })
+    const signedOut = live()
+    signedOut.upsert(user('go'))
+    expect(signedOut.upsert(row('error', { kind: 'error', code: 'login-required', message: '401' }))?.at(-1))
+      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Sign in', code: 'login-required' } } } } })
     const stopped = live()
     stopped.upsert(user('go'))
     expect(stopped.upsert(row('end', { kind: 'turn-end', reason: 'cancelled' }))?.at(-1))

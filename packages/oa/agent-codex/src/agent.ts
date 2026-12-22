@@ -54,6 +54,15 @@ function loginOf(): AccountLogin {
   return 'unknown'
 }
 
+/** Without a sign-in Codex 0.177.4 sends its request with no key, and OpenAI refuses it with these words. A key that was sent
+ * and refused reads otherwise.
+ * @param message Why the turn failed.
+ * @returns Whether Codex is signed out.
+ */
+function isSignedOutFailure(message: string): boolean {
+  return message.includes('401 Unauthorized: Missing bearer')
+}
+
 /** @param userConfig Codex's own configuration file, read for where the user already trusted a project.
  * @param suppliers Connections besides the user's own account.
  * @returns Codex for the private daemon.
@@ -94,6 +103,7 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     callIn,
     leavesSandbox,
     loginOf,
+    isSignedOutFailure,
     unshownIn,
     searchScopeIn,
     questionsIn,

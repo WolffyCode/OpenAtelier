@@ -48,6 +48,8 @@ export interface TranscriptContext {
   now(): number
   readonly words: ToolWords
   readonly compaction: CompactionWords
+  /** Said for a turn that failed because the agent's account is signed out. */
+  readonly signedOut: string
   /** What the conversation goes on from, said below its first message. */
   readonly origin?: { readonly title: string; readonly session?: SessionId } | undefined
 }
@@ -187,7 +189,7 @@ export class RowTranscript {
         if (this.settled.has(row.id)) return true
         this.settled.set(row.id, item.message)
         this.enterTurn(row)
-        this.endTurn({ kind: 'error', error: { message: item.message, code: item.code } })
+        this.endTurn({ kind: 'error', error: { message: item.code === 'login-required' ? this.context.signedOut : item.message, code: item.code } })
         return true
       case 'permission':
       case 'question':

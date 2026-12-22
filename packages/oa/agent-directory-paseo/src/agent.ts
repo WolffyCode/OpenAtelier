@@ -122,6 +122,8 @@ export interface PaseoAgent {
   leavesSandbox(request: PermissionRequest): boolean
   /** @returns The account state, from the daemon's diagnostic text. Anything unexpected is unknown, not signed out. */
   loginOf(diagnostic: string): AccountLogin
+  /** @returns Whether a turn failed because the account is signed out, for an agent whose diagnostic does not tell. */
+  isSignedOutFailure?(message: string): boolean
   /** @returns Why a call can only be refused although its detail is complete, such as input the detail leaves out. */
   unshownIn(request: PermissionRequest): string | undefined
   /** @returns Where a search looks, from the request's own input: the daemon's detail keeps only the text looked for. */

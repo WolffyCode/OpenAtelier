@@ -114,6 +114,25 @@ test('rows project to the conversation: messages by id, tools with their approva
   assert.equal(conversationItem(hidden, 'e:8'), undefined)
 })
 
+test('why a turn failed is an error of that turn, and never the agent\'s reply, however far the reply had come', () => {
+  const failure = '[System Error] exceeded retry limit, last status: 429 Too Many Requests\n\ncode: tooMany'
+  const said429 = { kind: 'error', code: 'turn-failed', message: 'exceeded retry limit, last status: 429 Too Many Requests\n\ncode: tooMany' }
+  assert.deepEqual(conversationItem(reply(failure), 'e:2'), said429)
+  const signedOut = { namesCommandDirectory: true, notes: new Map(), isSignedOutFailure: (message: string) => message.includes('429') }
+  assert.deepEqual(itemOf(reply(failure), 'e:2', signedOut), { ...said429, code: 'login-required' })
+  // The agent may write the same words itself; its replies have a message id.
+  assert.deepEqual(conversationItem(reply(failure, 'a1'), 'e:2'), {
+    kind: 'update', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: failure }, messageId: 'a1' },
+  })
+  // The daemon records the failure without a turn.
+  const read = new TimelineRows('e', [entry(1, reply('Hel', 'a1'), 'turn-1'), { ...entry(2, reply(failure)), turnId: undefined }], 2)
+  const live = new TimelineRows('e', [entry(1, reply('Hel', 'a1'), 'turn-1')], 1)
+  live.fold(2, reply(failure), undefined, recordedAt)
+  for (const rows of [read, live]) {
+    assert.deepEqual(rows.held().map(({ turnId, item }) => [turnId, item]), [['turn-1', reply('Hel', 'a1')], ['turn-1', reply(failure)]])
+  }
+})
+
 test('a tool row carries what the tool gave back and why it failed', () => {
   const outputOf = (detail: ToolCall['detail'], failed?: unknown) => {
     const call: ToolCall = failed === undefined

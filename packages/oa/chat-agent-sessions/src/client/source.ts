@@ -388,6 +388,7 @@ export class AgentSessions implements SessionSource {
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
+      signedOut: this.translate('error.login'),
       compaction: {
         running: this.translate('compaction.running'), done: this.translate('compaction.done'),
         stopped: this.translate('compaction.stopped'), failed: this.translate('compaction.failed'),
