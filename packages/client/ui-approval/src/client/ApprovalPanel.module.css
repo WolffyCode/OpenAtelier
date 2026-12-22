@@ -329,11 +329,16 @@
 
 /* The middle of the path gives way first; its last segment is cut only when it is wider than the line. */
 .locationPath {
-  direction: ltr;
-  unicode-bidi: bidi-override;
   display: flex;
   flex: 1;
   min-width: 0;
+}
+
+/* Each part orders its own text, which the line around them does not reach. */
+.locationHead,
+.locationTail {
+  direction: ltr;
+  unicode-bidi: bidi-override;
 }
 
 .locationHead { flex: 0 1 auto; }
@@ -414,6 +419,9 @@
   color: var(--dsw-alias-state-warn-primary);
   font-weight: 500;
   white-space: pre-wrap;
+  /* It may name a command or a file, shown in the order it is written. No language of the interface runs right to left. */
+  direction: ltr;
+  unicode-bidi: bidi-override;
 }
 
 .withSubject .body { text-align: left; }
