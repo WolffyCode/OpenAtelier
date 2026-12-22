@@ -148,6 +148,18 @@ test('a plan approved while planning is turned off is carried out in the mode ap
   }
 })
 
+test('a turn that had only just been handed over as the mode changed is told of as well', async () => {
+  const { change, waits, state, calls } = setup({ currentModeId: 'fast' })
+  const set = calls.setAgentMode.getMockImplementation()!
+  calls.setAgentMode.mockImplementation(async (agentId, modeId) => {
+    await set(agentId, modeId)
+    state.agents[0]!.activeTurn = { turnId: 'turn-1', startedAt: null }
+    return { message: 'Permission mode applies next turn' }
+  })
+  await change('mode', 'default')
+  assert.deepEqual(await waits(), { turn: 'turn-1', isStricter: true })
+})
+
 test('a turn that does not take the mode chosen is told of until it ends, by the mode it began in', async () => {
   const turn = { turnId: 'turn-1', startedAt: null } as NonNullable<AgentSnapshot['activeTurn']>
   const session = setup({ currentModeId: 'fast', status: 'running', activeTurn: turn })

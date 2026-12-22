@@ -70,8 +70,10 @@ export interface ApprovalLocation {
 export interface ApprovalChoice {
   readonly id: string
   readonly label: string
-  /** Exactly what is allowed from then on, or what else comes with it. */
+  /** What it means, in words. */
   readonly detail?: string
+  /** The rule that lets later requests through, shown character for character. */
+  readonly rule?: string
   /** Asked once more before the request is allowed this way, such as when the agent asks for nothing afterwards. */
   readonly confirmation?: { readonly title: string; readonly detail: string }
   /** Chosen as the card opens in place of the first, such as what held before. */

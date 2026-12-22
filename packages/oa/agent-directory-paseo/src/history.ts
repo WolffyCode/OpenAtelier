@@ -5,6 +5,7 @@ import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelinePage, TimelineQuery } from './client.ts'
 import { ProviderFailure } from './failure.ts'
+import { isPauseSentHere } from './goals.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { leftBehind } from './sessions.ts'
 import { officialSupplier, supplierIdOf } from './suppliers.ts'
@@ -39,8 +40,9 @@ export async function importedAs(guard: Guard<Client>, agent: PaseoAgent, key: s
   return agents.find(({ provider, persistence }) => provider === agent.provider && persistence?.sessionId === key)
 }
 
+/** A command sent here, which may stand in the middle of a turn, is none. */
 function isUserMessage({ item }: TimelineEntry): boolean {
-  return item.type === 'user_message'
+  return item.type === 'user_message' && !isPauseSentHere(item)
 }
 
 /** @param guard The reading request.

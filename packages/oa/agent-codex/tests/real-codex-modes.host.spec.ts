@@ -244,3 +244,37 @@ test.skipIf(!isEnabled)('Codex started anew after its key was refused still work
   assert.ok(askedCarefully(), JSON.stringify(fake.seen))
   await conversation.close()
 })
+
+test.skipIf(!isEnabled)('a goal Codex sets itself in a turn is paused when the mode changes before that turn is over', { timeout: caseMs }, async (context) => {
+  const { host, paths, signal, fake, entryOf } = await open(context)
+  const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model, modeId: 'auto' }, signal)
+  const conversation = follow(host, ref)
+  const configure = (value: string) => (
+    host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId: 'mode', value }, scope))
+  )
+  const isIdle = async () => (await entryOf(ref.id))?.status === 'idle'
+  const goalTurns = () => fake.seen.filter(({ prompt: text }) => text.includes('source="goal"'))
+  await host.send(ref, prompt('COUNT 30'), signal)
+  await until(() => conversation.reply().includes('\n3'), replyMs, 'the count')
+  // Without a goal nothing is said of one.
+  await configure('read-only')
+  await configure('auto')
+  await until(isIdle, replyMs, 'the end of the count')
+  const texts = () => JSON.stringify([...conversation.rows.values()])
+  assert.ok(!/goal/iu.test(texts()), texts())
+  assert.ok(conversation.reply().startsWith('1\n') && conversation.reply().trim().endsWith('\n30'), 'the count is one reply')
+  assert.equal(conversation.state.session.goalPausedAt ?? null, null)
+
+  await host.send(ref, prompt('GOAL keep saying ok'), signal)
+  // It finds the tool, calls it, and is answered slowly after that.
+  await until(() => fake.seen.filter(({ prompt: text }) => text.startsWith('GOAL ')).length > 2, replyMs, 'the goal set and the turn going on')
+  await configure('read-only')
+  await until(() => typeof conversation.state.session.goalPausedAt === 'number', replyMs, 'the goal told as paused')
+  assert.equal(fake.seen.at(-1)?.sandbox, 'workspace-write')
+  await until(isIdle, replyMs, 'the end of the turn')
+  // Its own turns would begin at once.
+  await new Promise(resolve => setTimeout(resolve, 3_000))
+  assert.deepEqual(goalTurns(), [])
+  assert.ok(!texts().includes('Goal paused.') && !texts().includes('/goal pause'), texts())
+  await conversation.close()
+})

@@ -105,6 +105,10 @@ test('a new Session gets the earlier conversation up to a message, once, before 
   assert.deepEqual(await start('one', 'm1'), [['earlier', { boundaryCursor: { epoch: 'e', seq: 2 } }]])
   assert.deepEqual(await start('two', 'm2'), [['earlier', { boundaryCursor: { epoch: 'e', seq: 4 } }]])
   assert.deepEqual(await start('three', 'm3'), [['earlier', {}]])
+  // The mode was changed in the middle of the second answer, which sent a command of its own.
+  older.push(entry(5, { type: 'user_message', text: '/goal pause', messageId: 'oa-goal-pause-1' }, 't2'), entry(6, reply('and more'), 't2'))
+  newest.splice(0, 2, entry(7, user('m3'), 't3'), entry(8, reply('three'), 't3'))
+  assert.deepEqual(await start('whole', 'm2'), [['earlier', { boundaryCursor: { epoch: 'e', seq: 6 } }]])
   await assert.rejects(start('none', 'gone'), failsWith('not-found'))
   const foreign = { ...native, instance: brandString<InstanceId>('elsewhere') }
   await assert.rejects(create({ kind: 'session', native: foreign }), failsWith('unsupported'))

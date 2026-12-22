@@ -9,7 +9,7 @@ import type { PaseoAgent, PaseoSupplier } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
-import { pauseGoal, startAnew } from './goals.ts'
+import { HandedMessages, pauseGoal, startAnew } from './goals.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { isStricter, modeEntries } from './modes.ts'
@@ -152,6 +152,8 @@ export class PaseoOptions {
   private readonly outrun = new Map<string, { readonly turnId: string; readonly inMode: string | null; readonly chosen: string }>()
   /** Every request that changes what an agent runs with goes through it, also one of another part. */
   readonly line = new AgentLine()
+  /** What tells an agent its mode (`goals.ts`). Kept in the order of the line. */
+  readonly handed = new HandedMessages()
 
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
@@ -207,13 +209,15 @@ export class PaseoOptions {
   }
 
   /** Keeps a turn that did not take a change of the mode. It is in the mode it began in however often that is changed.
-   * @param snapshot Daemon agent as read before the change.
+   * @param before Daemon agent as read before the change.
+   * @param after Daemon agent as read after it.
    * @param chosen The mode chosen.
    * @param isTold Whether the daemon said that the turn goes on as before.
    */
-  private noteTurn({ id, currentModeId, activeTurn }: AgentSnapshot, chosen: string, isTold: boolean): void {
+  private noteTurn({ id, currentModeId, activeTurn }: AgentSnapshot, after: AgentSnapshot, chosen: string, isTold: boolean): void {
     const known = this.outrun.get(id)
-    const turnId = activeTurn?.turnId
+    // A turn that had only just been handed over shows in the later read alone.
+    const turnId = activeTurn?.turnId ?? (isTold ? after.activeTurn?.turnId : undefined)
     const isSame = known !== undefined && known.turnId === turnId
     const inMode = isSame ? known.inMode : currentModeId
     this.outrun.delete(id)
@@ -265,11 +269,14 @@ export class PaseoOptions {
           if (change.configId === modeOption || this.agent.switchCategories[change.configId] === 'planning') {
             const pausing = guard.write(client => pauseGoal(client, this.agent, found.agent))
             await pausing
+            this.handed.forget(native.id)
           }
           const changing = guard.write(client => applied(client, this.agent, found.agent, change))
           const isTold = await changing
           if (change.configId === modeOption) {
-            this.noteTurn(found.agent, String(change.value), isTold === true)
+            // Read before the rest, while the turn it was said of still runs.
+            const changed = (await guard.run(client => client.fetchAgent(native.id))).take()
+            this.noteTurn(found.agent, changed?.agent ?? found.agent, String(change.value), isTold === true)
           }
         } catch (error) {
           throw delivered(error)
