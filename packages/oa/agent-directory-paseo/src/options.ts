@@ -10,6 +10,7 @@ import { delivered, ProviderFailure } from './failure.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { modeEntries } from './modes.ts'
+import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
 import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
@@ -64,9 +65,11 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   const select = (id: SelectOption['category'] & string, name: string, currentValue: string, values: readonly ConfigValue[]) => {
     options.push({ id, name, description: '', category: id, type: 'select', currentValue, options: values })
   }
-  const modes = modeEntries(agent, provider?.modes ?? snapshot.availableModes)
-  if (snapshot.currentModeId !== null && modes.length > 0) {
-    select(modeOption, 'Mode', snapshot.currentModeId, valuesOf(modes, snapshot.currentModeId))
+  const listed = provider?.modes ?? snapshot.availableModes
+  const modes = modeEntries(agent, listed)
+  const modeId = chosenModeId(agent, snapshot)
+  if (modeId !== null && modes.length > 0) {
+    select(modeOption, 'Mode', modeId, valuesOf(modes, modeId))
   }
   const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider, undefined, new Set()) : []
   const supplier = suppliers.find(({ id }) => id === supplierIdOf(snapshot))
@@ -82,7 +85,10 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   if (strengthId !== undefined && model && model.strengths.length > 0) {
     select(strengthOption, 'Thinking', strengthId, valuesOf(model.strengths, strengthId))
   }
-  return [...options, ...ownSwitches(agent, snapshot.controls ?? [], snapshot.options ?? {})]
+  return [
+    ...options, ...ownSwitches(agent, snapshot.controls ?? [], snapshot.options ?? {}),
+    ...planningSwitch(agent, listed, isPlanning(agent, snapshot)),
+  ]
 }
 
 /** @param options Everything that can be changed.
@@ -98,21 +104,26 @@ export function checkChange(options: readonly ConfigOption[], change: ConfigChan
 }
 
 /** @param client Connected daemon.
- * @param agentId Agent to change.
+ * @param agent The agent served.
+ * @param snapshot Daemon agent as just read.
  * @param change A checked change.
- * @returns The daemon's call for it, already sent.
+ * @returns The daemon's calls for it, the first already sent.
  */
-function applied(client: Client, agentId: string, { configId, value }: ConfigChange): Promise<unknown> {
+function applied(client: Client, agent: PaseoAgent, snapshot: AgentSnapshot, { configId, value }: ConfigChange): Promise<unknown> {
   const text = String(value)
+  const { planningModeId } = agent
+  if (configId === planningOption && planningModeId !== undefined) {
+    return switchPlanning(client, agent, snapshot, planningModeId, value === true)
+  }
   switch (configId) {
     case modeOption:
-      return client.setAgentMode(agentId, text)
+      return chooseMode(client, agent, snapshot, text)
     case modelOption:
-      return client.setAgentModel(agentId, text)
+      return client.setAgentModel(snapshot.id, text)
     case strengthOption:
-      return client.setAgentThinkingOption(agentId, text)
+      return client.setAgentThinkingOption(snapshot.id, text)
     default:
-      return client.setAgentOptions(agentId, { [configId]: value })
+      return client.setAgentOptions(snapshot.id, { [configId]: value })
   }
 }
 
@@ -207,7 +218,7 @@ export class PaseoOptions {
           await supply(guard, supplier, found.agent.cwd)
         }
         await this.launches.prepare(guard, found.agent)
-        const changing = guard.write(client => applied(client, native.id, change))
+        const changing = guard.write(client => applied(client, this.agent, found.agent, change))
         try {
           await changing
         } catch (error) {
@@ -357,7 +368,13 @@ export class PaseoOptions {
     if (error) {
       throw new ProviderFailure('offline', error)
     }
-    return ownSwitches(this.agent, controls ?? [], options ?? {})
+    const own = ownSwitches(this.agent, controls ?? [], options ?? {})
+    if (this.agent.planningModeId === undefined) {
+      return own
+    }
+    const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd }))).take()
+    const listed = entries.find(({ provider }) => provider === this.agent.provider)?.modes ?? []
+    return [...own, ...planningSwitch(this.agent, listed, false)]
   }
 
   private async current(guard: Guard<Client>, agentId: string): Promise<ConfigOption[]> {

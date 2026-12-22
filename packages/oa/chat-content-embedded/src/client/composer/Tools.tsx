@@ -6,6 +6,7 @@ import { Icon } from '@openatelier/ui-brand/client/icons'
 import { useWords } from './locales.ts'
 import css from './Composer.module.css'
 import { ModePicker } from './ModePicker.tsx'
+import { PlanningMark } from './PlanningMark.tsx'
 import { ContextRing } from './ContextRing.tsx'
 import { Segments } from './Picker.tsx'
 import type { ComposerModel, Snapshot, composerLayout } from '@openatelier/chat-composer-model'
@@ -68,12 +69,13 @@ export function Tools({ bar, model, snapshot, layout }: {
 }) {
   const t = useWords()
   const active = bar.hasInput && bar.sessionId !== undefined
-  return <div className={css.toolbar}>
+  return <div className={css.toolbar} data-compact={layout.isCompact ? '' : undefined}>
     {bar.typingElsewhere && <span data-composer-typing-elsewhere="" role="status">{bar.t('input.typingElsewhere')}</span>}
     <div className={css.controls} hidden={bar.activity || bar.typingElsewhere}>
       <Attach bar={bar} />
       {model && snapshot && <Segments model={model} snapshot={snapshot} layout={layout} />}
       {model && snapshot && <ModePicker snapshot={snapshot} model={model} showName={layout.showModeName} />}
+      {model && snapshot && <PlanningMark model={model} snapshot={snapshot} showName={layout.showModeName} />}
       {active && bar.renderChild('conversation.input.plan', { locked: bar.locked })}
       {active && bar.renderChild('conversation.input.left', {})}
       {active && bar.renderChild('conversation.input.right', {})}

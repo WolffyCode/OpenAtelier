@@ -58,7 +58,7 @@ test('a Session on another connection gets its current key before it is created 
   const session = await create({ strengthId: 'low' })
   assert.deepEqual([session.supplierId, session.modelId, session.actions.includes('send')], ['relay', 'small', true])
   assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata, {
-    'oa.sessionId': 'oa-1', 'oa.supplierId': 'relay', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] },
+    'oa.sessionId': 'oa-1', 'oa.chosenMode': 'default', 'oa.supplierId': 'relay', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] },
   })
   const supplies = () => calls.invokePluginRpc.mock.calls.filter(([, method]) => method === 'supply')
   assert.deepEqual(supplies(), [supplied('secret-1')])

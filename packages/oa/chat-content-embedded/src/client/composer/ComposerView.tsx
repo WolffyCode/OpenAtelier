@@ -5,6 +5,7 @@ import { DraftEditor, InputBarView, type ComposerBarViewProps } from '@deepseek-
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { FixedPlace, LocationStrip, QuickStarts } from './Location.tsx'
 import { Icon } from '@openatelier/ui-brand/client/icons'
+import { planningIn } from './PlanningMark.tsx'
 import { Tools } from './Tools.tsx'
 import { composerLayout, type ComposerModel, type Snapshot, type Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
@@ -67,7 +68,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
     observer.observe(card)
     return () => { observer.disconnect() }
   }, [bar.cardRef])
-  const layout = composerLayout(width, snapshot?.chosen ?? null)
+  const layout = composerLayout(width, snapshot?.chosen ?? null, snapshot !== undefined && planningIn(snapshot) !== undefined)
   const hint = snapshot?.hint
   const placeholder = hint && !bar.locked ? t(hint.placeholder) : bar.draft.placeholderText
   return (

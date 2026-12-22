@@ -14,8 +14,8 @@ function itemOf({ id, label, description }: DirectoryChoice): Item {
   return { id, label, ...description === '' ? {} : { detail: description } }
 }
 
-/** Says what is wrong with an agent or a connection of it, and what its modes are, in the interface's language. */
-export type Wording = Pick<AgentSessionsService, 'problemOf' | 'supplierProblemOf' | 'modeWords'>
+/** Says what is wrong with an agent or a connection of it, and what its modes and planning are, in the interface's language. */
+export type Wording = Pick<AgentSessionsService, 'problemOf' | 'supplierProblemOf' | 'modeWords' | 'planningWords'>
 
 function supplierOf(supplier: AgentEntry['suppliers'][number], wording: Wording): SupplierEntry {
   const { id, label, official, status, models, defaultModelId } = supplier

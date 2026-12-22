@@ -8,7 +8,7 @@ import type { AgentSwitch, SwitchChange, SwitchValue } from './types.ts'
 const PLACED: ReadonlySet<ConfigOption['category']> = new Set(['mode', 'model', 'thought_level', 'supplier'])
 
 /** The own switches known to change neither what the agent may do nor whom it asks. Any other is confirmed first. */
-const HARMLESS: ReadonlySet<string> = new Set(['fast_mode', 'plan_mode', 'ultracode', 'service_tier'])
+const HARMLESS: ReadonlySet<string> = new Set(['fast_mode', 'ultracode', 'service_tier'])
 
 /** Never the ids of an agent's own switches, which come from the agent's settings. */
 const PERSONA_ID = 'oa:persona'
@@ -17,10 +17,14 @@ const FALLBACK_ID = 'oa:fallback'
 /** The agent as it is, without a definition of the user's. */
 const NO_PERSONA: SwitchValue = { value: '', name: '' }
 
-function ownSwitches(options: readonly ConfigOption[]): AgentSwitch[] {
-  return options.filter(option => !PLACED.has(option.category)).map(option => ({
-    ...option, kind: 'own', ...HARMLESS.has(option.id) ? {} : { asksFirst: true },
-  }))
+function ownSwitches(options: readonly ConfigOption[], { planningWords }: Pick<Wording, 'planningWords'>): AgentSwitch[] {
+  return options.filter(option => !PLACED.has(option.category)).map((option): AgentSwitch => {
+    if (option.category === 'planning') {
+      const { label, detail } = planningWords()
+      return { ...option, kind: 'own', name: label, description: detail }
+    }
+    return { ...option, kind: 'own', ...HARMLESS.has(option.id) ? {} : { asksFirst: true } }
+  })
 }
 
 /** The models of a connection, and the one it takes when none is chosen. */
@@ -49,11 +53,12 @@ function personaSwitch(agent: AgentEntry, offer: DraftOffer, chosen: string | un
  * @param choice - what was chosen for it.
  * @param agent - its agent.
  * @param offer - what there is to choose from in its directory, undefined while that is not known.
- * @param wording - says what the agent's modes are called.
+ * @param wording - says what the agent's modes and planning are called.
  * @returns the switches, none for an agent that has none.
  */
 export function draftSwitches(
-  choice: AgentChoice, agent: AgentEntry | undefined, offer: DraftOffer | undefined, wording: Pick<Wording, 'modeWords'>,
+  choice: AgentChoice, agent: AgentEntry | undefined, offer: DraftOffer | undefined,
+  wording: Pick<Wording, 'modeWords' | 'planningWords'>,
 ): AgentSwitch[] {
   if (agent === undefined || offer === undefined) return []
   const { models, standard } = modelsOf(agent, choice.supplierId)
@@ -69,7 +74,7 @@ export function draftSwitches(
   return [
     ...offer.personas.length === 0 ? [] : [personaSwitch(agent, offer, choice.personaId, wording)],
     ...agent.inputs.fallbackModels === true && others.length > 0 ? [fallback] : [],
-    ...ownSwitches(own),
+    ...ownSwitches(own, wording),
   ]
 }
 
@@ -111,9 +116,12 @@ export function keepSwitches(before: AgentChoice | undefined, next: AgentChoice)
  * @param entry - the conversation.
  * @param state - what is known of it while it is open.
  * @param agent - its agent.
+ * @param wording - says what planning is called.
  * @returns the switches; the ones settled at the start are only shown.
  */
-export function runningSwitches(entry: SessionEntry, state: Partial<SessionState>, agent: AgentEntry | undefined): AgentSwitch[] {
+export function runningSwitches(
+  entry: SessionEntry, state: Partial<SessionState>, agent: AgentEntry | undefined, wording: Pick<Wording, 'planningWords'>,
+): AgentSwitch[] {
   const { personaId, fallbackModelIds = [], config = [] } = state
   const { models } = modelsOf(agent, entry.supplierId)
   const persona: AgentSwitch[] = personaId === undefined ? [] : [{
@@ -124,5 +132,5 @@ export function runningSwitches(entry: SessionEntry, state: Partial<SessionState
     id: FALLBACK_ID, kind: 'fallback', name: '', description: '', isFixed: true, type: 'order', currentValue: fallbackModelIds,
     options: fallbackModelIds.map(id => ({ value: id, name: models.find(({ value }) => value === id)?.name ?? id })),
   }]
-  return [...persona, ...fallback, ...entry.actions.includes('configure') ? ownSwitches(config) : []]
+  return [...persona, ...fallback, ...entry.actions.includes('configure') ? ownSwitches(config, wording) : []]
 }

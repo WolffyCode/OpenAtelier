@@ -19,7 +19,7 @@
   gap: 6px;
   min-width: 0;
   height: var(--tool-size);
-  padding: 0 7px;
+  padding: 0 var(--segment-inset);
   border: 0;
   border-radius: 8px;
   background: none;
@@ -47,7 +47,7 @@
 .segment > span, .lines > span, .back { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .segment[data-column=cli] > span { max-width: 120px; }
 .segment[data-column=supplier] > span { max-width: 160px; }
-.segment[data-column=model] { flex-shrink: 100000; min-width: calc(2em + 14px); font-weight: 500; color: var(--v-fg); }
+.segment[data-column=model] { flex-shrink: 100000; min-width: calc(2em + 2 * var(--segment-inset)); font-weight: 500; color: var(--v-fg); }
 .segment[data-column=model] > span { max-width: 180px; }
 .segment[data-column=strength] { flex-shrink: 0; }
 .segment[aria-expanded=true] { background: var(--v-wash-3); color: var(--v-fg); }

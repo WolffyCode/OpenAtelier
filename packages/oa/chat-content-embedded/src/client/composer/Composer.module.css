@@ -1,6 +1,8 @@
 .composer, .composer * { box-sizing: border-box; }
 .composer {
   --tool-size: min(28px, calc(var(--v-row) - 2px));
+  --tool-inset: 8px;
+  --segment-inset: 7px;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -130,9 +132,11 @@
 .placeholder { position: absolute; inset: 11px 10px auto 14px; color: var(--v-fg-xmuted); pointer-events: none; user-select: none; }
 .toolbar, .controls { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .toolbar { position: relative; padding: 6px 8px 8px; user-select: none; font-size: var(--v-text-sm); }
+/* Where the names have gone already, the icons move closer rather than over each other. */
+.toolbar[data-compact] { --tool-inset: 3px; --segment-inset: 3px; padding-inline: 6px; }
 .controls { flex: 1; height: var(--tool-size); }
 .controls[hidden] { display: none; }
-.advanced { display: flex; flex: none; align-items: center; gap: 6px; padding: 0 8px; color: var(--v-fg-muted); height: var(--tool-size); white-space: nowrap; }
+.advanced { display: flex; flex: none; align-items: center; gap: 6px; padding: 0 var(--tool-inset); color: var(--v-fg-muted); height: var(--tool-size); white-space: nowrap; }
 .send, .add {
   display: inline-grid;
   flex: none;

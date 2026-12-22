@@ -44,9 +44,9 @@ const claims = (frame: NativeFrame) => (frame.kind === 'baseline' ? frame.entrie
 
 test('modes come in the order of their levels, one the daemon does not list among them, and unknown ones last as unattended', () => {
   const entries = modeEntries(careful, listed)
-  assert.deepEqual(entries.map(({ id, standing, unattended, planning }) => [id, standing?.level, unattended, planning]), [
-    ['careful', 'ask-always', false, undefined], ['fast', 'ask-beyond-workspace', false, undefined], ['judged', 'reviewed', true, undefined],
-    ['root', 'never-ask', true, undefined], ['plan', undefined, false, true], ['new', undefined, true, undefined],
+  assert.deepEqual(entries.map(({ id, standing, unattended }) => [id, standing?.level, unattended]), [
+    ['careful', 'ask-always', false], ['fast', 'ask-beyond-workspace', false], ['judged', 'reviewed', true], ['root', 'never-ask', true],
+    ['new', undefined, true],
   ])
   // Without the mode it is created in, and while the daemon lists nothing, it cannot be had.
   assert.deepEqual(modeEntries(careful, [{ id: 'root', label: 'Root' }]).map(({ id }) => id), ['root'])

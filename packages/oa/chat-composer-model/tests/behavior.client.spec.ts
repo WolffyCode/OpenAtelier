@@ -22,6 +22,9 @@ describe('composer width', () => {
     expect(composerLayout(260, selected).strength).toBe('hidden')
     expect(composerLayout(261, selected).strength).toBe('bars')
     expect(composerLayout(351, selected).strength).toBe('full')
+    // The mark of planning takes its room from the names.
+    expect(composerLayout(290, selected, true)).toMatchObject({ isCompact: true, strength: 'hidden' })
+    expect(composerLayout(291, selected, true)).toMatchObject({ isCompact: false, strength: 'bars' })
     expect(composerLayout(350, selected).strength).toBe('bars')
     expect(composerLayout(700, { ...selected, strengths: [] }).strength).toBe('hidden')
     for (const kind of ['warning', 'missing'] as const) {

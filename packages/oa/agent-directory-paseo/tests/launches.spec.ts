@@ -81,7 +81,7 @@ test('a Session\'s plugins, servers, instructions and directories are handed ove
   await provider.channel!.send(native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
   assert.deepEqual(prepared(), [brought, brought])
   assert.ok(calls.invokePluginRpc.mock.invocationCallOrder[1]! < calls.sendAgentMessage.mock.invocationCallOrder[0]!)
-  await provider.channel!.configure!(native, { configId: 'mode', value: 'plan' }, signal)
+  await provider.channel!.configure!(native, { configId: 'plan_mode', value: true }, signal)
   assert.equal(prepared().length, 3)
   const frame = await next(provider.channel!.follow(native, undefined, signal)[Symbol.asyncIterator]())
   assert.ok(frame.kind === 'baseline')

@@ -324,7 +324,6 @@ export interface ModeEntry extends Choice {
         readonly practice: ModePractice;
     };
     readonly unattended: boolean;
-    readonly planning?: true;
 }
 export interface SupplierEntry {
     readonly id: SupplierId;

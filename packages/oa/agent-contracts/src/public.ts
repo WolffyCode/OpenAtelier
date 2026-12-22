@@ -100,8 +100,6 @@ export interface ModeEntry extends Choice {
   readonly standing?: { readonly level: ModeLevel; readonly practice: ModePractice }
   /** The agent acts without asking the user, or may, so the user confirms the choice first. */
   readonly unattended: boolean
-  /** The agent plans first and changes nothing until the user approves. */
-  readonly planning?: true
 }
 
 /** One connection of an agent. Its address and credentials never reach the browser. */
@@ -260,9 +258,9 @@ export type ConfigOption = {
   readonly name: string
   readonly description: string
   /**
-   * The values of a `mode` option are ids of `AgentEntry.modes`. `planning` is a boolean, for an agent whose planning is a
-   * switch beside its modes rather than a `ModeEntry` marked so. The last three are OpenAtelier's own. Absent for an
-   * agent's own switches.
+   * The values of a `mode` option are ids of `AgentEntry.modes`. `planning` is a boolean beside the mode, the same for
+   * every agent: while it is on, the agent plans first and changes nothing until the user approves the plan, and `mode` is
+   * the one chosen for afterwards. The last three are OpenAtelier's own. Absent for an agent's own switches.
    */
   readonly category?: 'mode' | 'model' | 'thought_level' | 'speed' | 'planning' | 'supplier' | 'fallback_model' | 'main_agent'
 } & (
@@ -283,7 +281,7 @@ export interface OptionsQuery extends CatalogQuery {
 /**
  * What OpenAtelier does itself for a command an agent only offers in its own terminal interface, or does better. A
  * provider lists one only when it can do its part. `model`, `effort`, `speed` and `mode` open the config option of that
- * category, `plan` chooses the planning mode, and what follows the command is the value or the message.
+ * category, `plan` turns the `planning` option on, and what follows the command is the value or the message.
  */
 export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'rename'
   | 'model' | 'effort' | 'speed' | 'mode' | 'plan' | 'add-directory' | 'plugins' | 'skills' | 'memory' | 'tasks' | 'export' | 'diff'

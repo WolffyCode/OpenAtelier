@@ -67,7 +67,7 @@ export interface PaseoAgent {
    * one a later release adds, is taken for one that may act without asking.
    */
   readonly modes: readonly [AgentMode, ...AgentMode[]]
-  /** The mode in which it plans first, for an agent that has one. */
+  /** The mode in which it plans first, for an agent without a switch for it. It is offered as that switch (planning.ts). */
   readonly planningModeId?: string
   /** What the daemon's switches of this agent are for, where the interface has a place of its own for it. */
   readonly switchCategories: Readonly<Record<string, NonNullable<ConfigOption['category']>>>

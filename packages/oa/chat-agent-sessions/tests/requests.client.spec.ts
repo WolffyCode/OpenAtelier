@@ -21,7 +21,7 @@ const question: Pending = {
   }],
 }
 
-function setup() {
+function setup(modeId?: string) {
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
     Promise.resolve<QuestionAnswer>({ answers: [{ id: 'color', selected: ['Blue'] }] }))
@@ -37,7 +37,7 @@ function setup() {
       for: () => ({ notify: (_level: string, text: string) => { composer.notices.push(text) } }),
     } },
   })
-  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
+  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', ...modeId === undefined ? {} : { modeId }, modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
   return { approve, answer, conversation, composer, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
 }
 
@@ -169,6 +169,20 @@ it('keeps the order the agent gives the ways to go on, and has one that never as
     },
     { id: 'unheard', label: 'unheard', confirmation: { title: 'Go on in “unheard”?', detail: 'From then on it acts without asking' } },
   ])
+})
+
+it('has a plan go on in the mode chosen before it, unless that one may act without asking', () => {
+  const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
+  const preselected = (modeId: string | undefined, detail: Detail) => {
+    const { approve, show } = setup(modeId)
+    show({ ...permission(detail), options: [way('careful'), way('edits'), way('free'), no] } as Pending)
+    return approve.mock.lastCall?.[1].choices?.filter(choice => choice.isPreselected).map(({ id }) => id)
+  }
+  const plan: Detail = { kind: 'plan', markdown: '# Plan' }
+  expect(preselected('edits', plan)).toEqual(['edits'])
+  expect(preselected('free', plan)).toEqual([])
+  expect(preselected(undefined, plan)).toEqual([])
+  expect(preselected('edits', { kind: 'exec', command: 'ls', cwd: '/there' })).toEqual([])
 })
 
 it('answers a question in the agent\'s ids, and tells it when the user leaves one unanswered', async () => {

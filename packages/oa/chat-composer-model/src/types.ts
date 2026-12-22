@@ -1,5 +1,6 @@
 /** Snapshot and command vocabulary for the conversation composer. */
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { ConfigOption } from '@openatelier/agent-contracts/public'
 
 /** Per-model effort choices, in increasing order. */
 export type ModelChoice = Item & { readonly strengths?: readonly Item[]; readonly defaultStrengthId?: string }
@@ -158,6 +159,8 @@ export type AgentSwitch = {
   readonly kind: 'own' | 'persona' | 'fallback'
   readonly name: string
   readonly description: string
+  /** What an `own` one is for, where the interface has a place for it: one to plan first also shows on the toolbar. */
+  readonly category?: ConfigOption['category']
   /** Not known here, so it may be one that lets the agent do more: the user confirms a change of it. */
   readonly asksFirst?: true
   /** Settled when the conversation started; it is only shown. */

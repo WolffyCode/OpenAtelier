@@ -27,7 +27,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       const pressure = usage?.size === undefined ? undefined : { projectedTokens: usage.used, contextWindow: usage.size }
       return {
         ...surroundings.read(entry?.cwd, directories), clis, current: entry === undefined ? null : runningChoice(entry, config, clis[0]),
-        switches: entry === undefined ? [] : runningSwitches(entry, state, agent),
+        switches: entry === undefined ? [] : runningSwitches(entry, state, agent, ctx.agentSessions),
         error: null, loading: false, saving: false, canSwitch: false,
         meter: {
           pressure, breakdown: undefined, usage: undefined, stats: undefined, ...usage?.cost === undefined ? {} : { cost: usage.cost },

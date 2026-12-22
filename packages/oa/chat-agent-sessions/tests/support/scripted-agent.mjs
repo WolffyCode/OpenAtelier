@@ -72,6 +72,11 @@ function switchesOf({ isQuick = false, tone = 'plain' }) {
   ]
 }
 
+/** Planning first, as every agent of the directory offers it. */
+function planningOf({ isPlanning = false }) {
+  return { id: 'plan_mode', name: 'Raw plan', description: '', category: 'planning', type: 'boolean', currentValue: isPlanning }
+}
+
 class Conversation {
   rows = []
   pending = []
@@ -136,10 +141,10 @@ class Conversation {
       ...this.directories.length === 0 ? {} : { directories: this.directories },
       turn: this.running(), commands, queue: this.queue, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
-        select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'plan', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
+        select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
         ...strengths.length === 0 ? [] : [select('thought_level', this.strengthId, strengths)],
-        ...this.isTunable ? switchesOf(this) : [],
+        ...this.isTunable ? switchesOf(this) : [], planningOf(this),
       ],
     }
   }
@@ -151,6 +156,7 @@ class Conversation {
     if (configId === 'thought_level') this.strengthId = value
     if (configId === 'fast_mode') this.isQuick = value
     if (configId === 'tone') this.tone = value
+    if (configId === 'plan_mode') this.isPlanning = value
     this.setStatus(this.status)
     this.emit({ kind: 'state', state: { config: this.state().config } })
     return this.state().config
@@ -366,7 +372,10 @@ class Conversation {
           { optionId: 'free', name: 'Free', kind: 'allow_once', modeId: 'free' }, { optionId: 'no', name: 'No', kind: 'reject_once' },
         ],
       })
-      if (optionId !== 'no') this.configure({ configId: 'mode', value: optionId })
+      if (optionId !== 'no') {
+        this.configure({ configId: 'mode', value: optionId })
+        this.configure({ configId: 'plan_mode', value: false })
+      }
       await this.write(`${id}-after`, 'agent_message_chunk', optionId === 'no' ? `To change: ${note}.` : `The plan is carried out in ${optionId}.`)
     },
     edit: async (id) => {
@@ -501,7 +510,6 @@ export function apply(ctx, config) {
       { id: 'ask', label: 'Ask', description: '', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
       { id: 'edits', label: 'Edits', description: '', standing: { level: 'ask-beyond-workspace', practice: 'edits-unasked' }, unattended: false },
       { id: 'free', label: 'Free', description: '', standing: { level: 'never-ask', practice: 'unrestricted' }, unattended: true },
-      { id: 'plan', label: 'Plan', description: '', planning: true, unattended: false },
     ], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [], ...config?.tunable === true ? { fallbackModels: true } : {} }, upkeep: [], capabilities: [...config?.limited === true ? ['limits'] : [], ...config?.reversible === true ? ['rewind-conversation', 'rewind-files', 'fork', 'carry-in', 'import', 'add-directory'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
@@ -526,7 +534,7 @@ export function apply(ctx, config) {
     catalog: ({ cwd }, signal) => new Feed().read(signal, [{ kind: 'baseline', entries: [
       config?.tunable === true && cwd !== undefined ? { ...agent, personas } : agent,
     ] }]),
-    ...config?.tunable === true ? { options: () => Promise.resolve(switchesOf({})) } : {},
+    options: () => Promise.resolve([...config?.tunable === true ? switchesOf({}) : [], planningOf({})]),
     sessions: signal => conversation.sessions.read(signal, [{ kind: 'baseline', entries: [conversation, second].filter(({ announced }) => announced).map(told => told.entry()) }]),
     importable: () => Promise.resolve([
       { agentId, key: 'terminal', title: 'Started in the terminal', cwd: tmpdir(), updatedAt: Date.now() - 3_600_000 },

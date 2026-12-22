@@ -27,14 +27,17 @@ interface Subject {
   readonly name: string
   /** Chooses the agent, its connection and a cheap model in the open list. */
   readonly choose: (card: Card) => Promise<void>
-  /** A message that ends in something to approve, and one that ends in a plan. */
+  /** A message that ends in something to approve, and two that end in a plan. */
   readonly change: string
-  readonly plan: string
-  /** Has the agent plan first. */
-  readonly planFirst: (page: Page, card: Card) => Promise<void>
+  readonly plans: readonly [string, string]
   /** What the small print says of the default mode. */
   readonly practice: string
 }
+
+/** A plan costs little when it is short and read from nothing. */
+const planFor = (name: string) => (
+  `Plan how to create ${name} with the text one. The plan is one short line. Do not look at any file. Present it with ExitPlanMode. Once it is approved, write the file and reply with the word done.`
+)
 
 async function run(setup: Setup, subject: Subject): Promise<void> {
   const { page: first } = await openCanvas('script', 'dark', [], setup)
@@ -72,8 +75,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await inBothSizes('1-menu', async () => {
     if (!await menu.isVisible()) await mode.click()
     const names = await menu.getByRole('menuitem').evaluateAll(rows => rows.map(row => row.firstChild?.textContent))
-    expect(names.slice(0, 2)).toEqual(['每次都问', '工作区内不问'])
-    expect(names).toContain('全部不问')
+    expect(names).toEqual(['每次都问', '工作区内不问', '自动审查', '全部不问'])
     await menu.getByText(subject.practice).waitFor()
     // The menu stays inside the card, whose edge would cut it off, and its last row can be reached.
     const [box, shown] = [await menu.boundingBox(), await card.boundingBox()]
@@ -88,15 +90,37 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await confirmation.getByRole('button', { name: '取消' }).click()
   await expect.poll(() => mode.getAttribute('aria-label')).toContain('每次都问')
 
-  await say(subject.change)
-  await card.getByRole('button', { name: '信任', exact: true }).click({ timeout: TURN_MS })
-  await card.getByRole('button', { name: '拒绝' }).waitFor({ timeout: TURN_MS })
-  await inBothSizes('4-approval')
-  await card.getByRole('button', { name: '拒绝' }).click()
-  await settled()
+  // Planning is chosen beside the mode, before the first message too.
+  const switches = card.locator('[data-agent-switches]')
+  const planning = card.getByRole('switch', { name: '先做计划' })
+  const mark = card.locator('[data-planning]')
+  const isPlanning = (isOn: boolean) => expect.poll(() => mark.count(), { timeout: HOST_MS }).toBe(isOn ? 1 : 0)
+  const inMode = (name: string) => expect.poll(() => mode.getAttribute('aria-label'), { timeout: HOST_MS }).toContain(name)
+  const switchTo = async (name: RegExp) => {
+    await mode.click()
+    await menu.getByRole('menuitem', { name }).click()
+  }
+  const planFirst = async () => {
+    await switches.click()
+    await planning.click()
+    await expect.poll(() => planning.getAttribute('aria-checked'), { timeout: HOST_MS }).toBe('true')
+    await isPlanning(true)
+  }
+  await planFirst()
+  await inBothSizes('4-switches', async () => {
+    if (!await planning.isVisible()) await switches.click()
+    await card.getByText('只看不改，先写出计划，你同意后才动手').waitFor()
+  })
+  await page.keyboard.press('Escape')
+  // The toolbar keeps the mark in the smallest card, inside its edge.
+  await inBothSizes('5-planning', async () => {
+    const [box, shown] = [await mark.boundingBox(), await card.boundingBox()]
+    expect(box !== null && shown !== null && box.width > 0 && box.x + box.width <= shown.x + shown.width).toBe(true)
+  })
+  await inMode('每次都问')
 
-  await subject.planFirst(page, card)
-  await say(subject.plan)
+  await say(subject.plans[0])
+  await card.getByRole('button', { name: '信任', exact: true }).click({ timeout: TURN_MS })
   const ways = card.locator('[data-approval-choices]')
   await ways.waitFor({ timeout: TURN_MS })
   expect(await ways.locator('option').allInnerTexts()).toEqual(['每次都问', '工作区内不问'])
@@ -107,12 +131,40 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
     const [line, answers] = [await practice.boundingBox(), await ways.boundingBox()]
     expect(line !== null && answers !== null && line.y + 14 < answers.y).toBe(true)
   }
-  await inBothSizes('5-plan', isInSight('每次都问'))
+  await inBothSizes('6-plan', isInSight('每次都问'))
   await ways.selectOption({ label: '工作区内不问' })
-  await inBothSizes('6-plan-second', isInSight('工作区内不问'))
   await card.getByRole('button', { name: '按计划做' }).click()
-  await expect.poll(() => mode.getAttribute('aria-label'), { timeout: TURN_MS }).toContain('工作区内不问')
+  await isPlanning(false)
+  await inMode('工作区内不问')
+  await settled()
   await shoot('7-carried-out')
+
+  // The next plan goes on in the mode it was asked for in.
+  await planFirst()
+  await page.keyboard.press('Escape')
+  await inMode('工作区内不问')
+  await say(subject.plans[1])
+  await ways.waitFor({ timeout: TURN_MS })
+  await inBothSizes('8-plan-preselected', isInSight('工作区内不问'))
+  await card.getByRole('button', { name: '按计划做' }).click()
+  await isPlanning(false)
+  await inMode('工作区内不问')
+  await settled()
+
+  // Turned on and off again: a mode chosen meanwhile leaves it on, and is the one the agent is in afterwards.
+  await planFirst()
+  await page.keyboard.press('Escape')
+  await switchTo(/^每次都问/u)
+  await inMode('每次都问')
+  await isPlanning(true)
+  await mark.click()
+  await isPlanning(false)
+  await inMode('每次都问')
+  await say(subject.change)
+  await card.getByRole('button', { name: '拒绝' }).waitFor({ timeout: TURN_MS })
+  await inBothSizes('9-approval')
+  await card.getByRole('button', { name: '拒绝' }).click()
+  await settled()
 }
 
 const entry = process.env.OA_REAL_CLAUDE_GLM === '1' ? relayEntry() : undefined
@@ -135,12 +187,7 @@ it.skipIf(!entry)('shows the modes of the real claude command', { timeout: 6 * T
         await card.getByRole('menuitemradio', { name: /low/iu }).click()
       },
       change: 'Use the Write tool to create note.txt with the text one. If it is refused, stop and reply with the word done.',
-      plan: 'Plan how to create note.txt with the text one. The plan is one short line. Do not look at any file. Present it with ExitPlanMode.',
-      planFirst: async (_page, card) => {
-        await card.locator('[data-mode]').click()
-        await card.getByRole('menuitem', { name: /^先做计划/u }).click()
-        await expect.poll(() => card.locator('[data-mode]').getAttribute('aria-label'), { timeout: HOST_MS }).toContain('先做计划')
-      },
+      plans: [planFor('one.txt'), planFor('two.txt')],
     })
   } catch (error) {
     throw new Error(redact(error instanceof Error ? error.stack ?? error.message : String(error)))
@@ -167,12 +214,6 @@ it.skipIf(!codex)('shows the modes of the real codex command', { timeout: 6 * TU
       await card.getByRole('menuitemradio', { name: /5\.5/u }).first().click()
       await card.getByRole('menuitemradio', { name: /low/iu }).click()
     },
-    change: 'RUN touch canvas.txt', plan: 'PLAN',
-    planFirst: async (page, card) => {
-      await card.locator('[data-agent-switches]').click()
-      await card.locator('[data-agent-switch=plan_mode]').getByRole('switch').click()
-      await expect.poll(() => card.locator('[data-agent-switch=plan_mode]').getByRole('switch').getAttribute('aria-checked'), { timeout: HOST_MS }).toBe('true')
-      await page.keyboard.press('Escape')
-    },
+    change: 'RUN touch canvas.txt', plans: ['PLAN', 'PLAN'],
   })
 })

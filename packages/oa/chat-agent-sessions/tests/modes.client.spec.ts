@@ -2,7 +2,7 @@
 import type { ModeEntry } from '@openatelier/agent-contracts/public'
 import { expect, it } from 'vitest'
 import { modeDictionaries, type ModesKey } from '../src/client/modes/locales.ts'
-import { modeWords } from '../src/client/modes/words.ts'
+import { modeWords, planningWords } from '../src/client/modes/words.ts'
 
 const translate = (key: ModesKey) => modeDictionaries.zh[key]
 const mode = (patch: Partial<ModeEntry>): ModeEntry => ({ id: 'raw', label: 'Raw', description: 'Its own words', unattended: false, ...patch })
@@ -14,9 +14,9 @@ it('calls two agents of one level the same and says how each keeps to it', () =>
   expect(asking.detail).not.toBe(sandboxed.detail)
 })
 
-it('warns of a mode nothing is known of, under its own name', () => {
+it('warns of a mode nothing is known of, under its own name, and has words for planning', () => {
   expect(modeWords(mode({ unattended: true }), translate)).toEqual({ label: 'Raw', detail: `Its own words\n${translate('unknown')}` })
-  expect(modeWords(mode({ planning: true }), translate).label).toBe('先做计划')
+  expect(planningWords(translate).label).toBe('先做计划')
 })
 
 it.each(Object.entries(modeDictionaries))('says what a sandbox is wherever it first names one, in %s', (_locale, words) => {

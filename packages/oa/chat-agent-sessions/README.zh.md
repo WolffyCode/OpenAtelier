@@ -35,7 +35,7 @@ kind: "package-reference"
 
 `AgentCommands`（`directory/commands.ts`）列出 agent 在 `/` 后提供的命令，空白对话也有。agent 自己的命令按文字发给它；代表界面动作的命令由登记了该动作的一方执行，没人登记就不列。`AgentQueue`（`directory/queue.ts`）用 DSH 的队列条显示等待的消息，`AgentReading`（`directory/reading.ts`）把用户没看过的回复告诉 `uiSession.sessionStatus`。
 
-各家的模式用同样的四个叫法，下面一行写这一家在这一档具体怎么做（`modes/`）。文案按档和做法写，不按是哪一家，输入框、批准卡和高级配置用的是同一处（`modeWords`）。不认识的模式保留那一家自己的名字，并加一句提醒。
+各家的模式用同样的四个叫法，下面一行写这一家在这一档具体怎么做（`modes/`）。文案按档和做法写，不按是哪一家，输入框、批准卡和高级配置用的是同一处（`modeWords`）。不认识的模式保留那一家自己的名字，并加一句提醒。先做计划不是模式，是一个开关，按类别认出来，叫法也在这里统一写（`planningWords`）；`/plan` 打开它，还没发第一条时也行。计划的批准卡打开时选中对话原来的那一档；那一档可能不问就动手时，仍选最谨慎的。
 
 用户还没同意目录自带的东西自动运行时，agent 目录会拒绝在那里开始。这时 `askTrust`（`directory/trust.ts`）在草稿的输入框位置询问，列出 hooks、MCP 服务、会放宽权限的设置和读不出来的设置文件，用户信任后用同一个创建请求再试一次。
 

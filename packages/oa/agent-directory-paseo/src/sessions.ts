@@ -5,7 +5,7 @@ import type {
   Carried, InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type {
-  Capability, CreateInput, FailureCode, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
+  Capability, ConfigChange, CreateInput, FailureCode, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
   SupplierId,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
@@ -23,6 +23,7 @@ import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
 import { creationMode, defaultModeId, modeEntries, settled, startingIn, startingMode } from './modes.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
+import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -132,6 +133,7 @@ export function nativeSession(
     return undefined
   }
   // One that is not in its own mode yet claims no Session, so nothing offers it and nothing can be sent to it.
+  const modeId = chosenModeId(definition, agent)
   const claimed = startingMode(agent.metadata) === undefined ? agent.metadata?.[sessionMetadataKey] : undefined
   const isClosed = agent.status === 'closed'
   const needsInput = agent.pendingPermissions.length > 0
@@ -166,7 +168,7 @@ export function nativeSession(
     supplierId,
     ...(isRemoved ? { problem: 'supplier-removed' } : {}),
     ...(agent.model ? { modelId: agent.model } : {}),
-    ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
+    ...(modeId ? { modeId } : {}),
     recovery,
     actions: [...reads, ...isWritable ? [...writes, ...now] : [], ...tidying, ...managing],
   }
@@ -322,12 +324,17 @@ export class PaseoSessions {
         const switches = await this.options.switches(guard, input.cwd, options.model)
         config.forEach((change) => { checkChange(switches, change) })
       }
-      const providerOptions = Object.fromEntries(config.map(({ configId, value }) => [configId, value]))
+      const { planningModeId } = this.agent
+      const isPlanningMode = ({ configId }: ConfigChange) => configId === planningOption && planningModeId !== undefined
+      const isPlannedFirst = config.some(change => isPlanningMode(change) && change.value === true)
+      const switched = config.filter(change => !isPlanningMode(change))
+      const providerOptions = Object.fromEntries(switched.map(({ configId, value }) => [configId, value]))
       const text = origin && await textOfSession(guard, origin, this.instance)
       const workspaceId = await this.workspaceOf(guard, input.cwd)
-      const starting = creationMode(this.agent, options.modeId)
+      const starting = isPlannedFirst && planningModeId !== undefined
+        ? { modeId: planningModeId, metadata: {} } : creationMode(this.agent, options.modeId)
       const metadata = {
-        ...starting.metadata,
+        ...starting.metadata, ...chosenIn(this.agent, options.modeId),
         [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
@@ -337,7 +344,7 @@ export class PaseoSessions {
         await earlier.keep(proposedId, text)
       }
       const write = (client: Client) => client.createAgent({
-        provider, cwd: input.cwd, workspaceId, ...options, modeId: starting.modeId, ...(config.length > 0 ? { providerOptions } : {}),
+        provider, cwd: input.cwd, workspaceId, ...options, modeId: starting.modeId, ...(switched.length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
@@ -574,7 +581,7 @@ export class PaseoSessions {
     }
     // The daemon would let it go on in a mode of its own choice.
     const metadata = {
-      ...startingIn(defaultModeId(this.agent)), [sessionMetadataKey]: proposedId,
+      ...startingIn(defaultModeId(this.agent)), ...chosenIn(this.agent, defaultModeId(this.agent)), [sessionMetadataKey]: proposedId,
       ...launchMetadata({ ...resources.carried, directories: [] }),
     }
     const claim = (agentId: string, patch: Record<string, JsonValue>) => (

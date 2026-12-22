@@ -24,7 +24,7 @@ import { explained, problemOf, supplierProblemOf } from './errors.ts'
 import { ExtensionsSection, type ExtensionsInjected } from './extensions/ExtensionsSection.tsx'
 import { extensionDictionaries, EXTENSIONS_NS } from './extensions/locales.ts'
 import { modeDictionaries, MODES_NS } from './modes/locales.ts'
-import { modeWords } from './modes/words.ts'
+import { modeWords, planningWords } from './modes/words.ts'
 import { Extensions } from './extensions/store.ts'
 import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
 import { NoticeRow } from './notice/NoticeRow.tsx'
@@ -87,7 +87,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       const modes = (agentOf(entry?.agentId)?.modes ?? []).map(mode => ({
         ...modeWords(mode, translateMode), id: mode.id, unattended: mode.unattended,
       }))
-      return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes }
+      const inUse = sessions.states.current.getSnapshot().get(id)?.config?.find(option => option.category === 'mode')
+      const modeId = inUse?.type === 'select' ? inUse.currentValue : entry?.modeId
+      return {
+        directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes, ...modeId === undefined ? {} : { modeId },
+      }
     }
     // The Host opens its own dialog, which a page elsewhere may not ask for.
     const canPick = createSnapshotStore(false)
@@ -101,7 +105,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
     }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
-    scope.effect(() => ownCommands(sessions, drafts, agentOf, translate), 'agent-sessions: commands')
+    scope.effect(() => ownCommands(sessions, drafts, translate), 'agent-sessions: commands')
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-dock', order: 5, locale: NS,
       inject: (sessionId: SessionId): AgentDockInjected => ({
@@ -235,6 +239,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     }
     scope.provide('agentSessions', {
       agents, problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
+      planningWords: () => planningWords(translateMode),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },

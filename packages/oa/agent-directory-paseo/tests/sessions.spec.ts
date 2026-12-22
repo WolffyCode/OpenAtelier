@@ -193,7 +193,7 @@ test('creation opens the directory and creates an empty agent that claims the re
   assert.deepEqual(calls.openProject.mock.calls, [[cwd]])
   assert.deepEqual(calls.createAgent.mock.calls, [[{
     provider: scripted.provider, cwd, workspaceId: 'workspace-1', model: 'opus', modeId: 'default',
-    idempotencyKey: 'oa-create:oa-1', metadata: { 'oa.sessionId': 'oa-1', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] } },
+    idempotencyKey: 'oa-create:oa-1', metadata: { 'oa.sessionId': 'oa-1', 'oa.chosenMode': 'default', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] } },
   }]])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
   assert.equal(leases[0]!.released, 1)

@@ -78,6 +78,11 @@ export interface AgentSessionsService {
    * @returns the words, in the interface's language.
    */
   modeWords(mode: AgentEntry['modes'][number]): ModeWords
+  /**
+   * Say what the option of the category `planning` is called and what the agent does while it is on.
+   * @returns the words, in the interface's language.
+   */
+  planningWords(): ModeWords
   /** The Sessions of agents DSH does not open itself, by the id they have in `ctx.sessions`. */
   readonly sessions: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
   /** What holds now for those of {@link sessions} that are open. */

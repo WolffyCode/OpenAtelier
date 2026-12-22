@@ -1,7 +1,7 @@
 /**
  * What the real `claude` command asks about in the modes the user is told most about: `default`, where it asks before it
- * changes anything, and `acceptEdits`. The interface says so in words, which hold only as long as this does. Optional and
- * local only, like `real-glm.host.spec.ts`.
+ * changes anything, and `acceptEdits`. The interface says so in words, which hold only as long as this does. And its
+ * planning mode as the switch it is offered as. Optional and local only, like `real-glm.host.spec.ts`.
  */
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -92,5 +92,59 @@ test.skipIf(!isEnabled)('what is asked about in the mode that always asks and in
     console.warn(`real GLM evidence: ${run.evidence}`)
     rmSync(run.root, { recursive: true, force: true })
     rmSync(elsewhere, { recursive: true, force: true })
+  }
+})
+
+test.skipIf(!isEnabled)('planning is a switch beside the mode, from the first message on and across a restart', { timeout: caseMs }, async () => {
+  const entry = relayEntry()
+  assert.ok(entry, 'the relay entry exists')
+  const run = workspace(entry)
+  const { work } = run.paths
+  const signal = AbortSignal.timeout(caseMs)
+  let current = await start(run, entry)
+  try {
+    await trustAsShown(current.host, { hostId, agentId, cwd: work }, signal)
+    const ref = await current.host.create({
+      operationId: operation('create'), hostId, agentId, cwd: work, ...model, config: [{ configId: 'plan_mode', value: true }],
+    }, signal)
+    const entryOf = async () => (await current.host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)
+    const configure = (configId: string, value: string | boolean) => (
+      current.host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId, value }, scope))
+    )
+    let conversation = follow(current.host, ref, run)
+    const shown = () => ['mode', 'plan_mode'].map(id => conversation.state.session.config?.find(option => option.id === id)?.currentValue)
+    const shows = (mode: string, isPlanning: boolean) => (
+      until(() => shown()[0] === mode && shown()[1] === isPlanning, replyMs, `${mode}, planning ${String(isPlanning)}`)
+    )
+    const say = async (text: string) => {
+      const before = conversation.users()
+      await current.host.send(ref, prompt(text), signal)
+      await until(async () => conversation.users() > before && conversation.turn().length > 0 && (await entryOf())?.status === 'idle', replyMs, text)
+    }
+    await shows('default', true)
+    await configure('mode', 'acceptEdits')
+    await shows('acceptEdits', true)
+    await say('Reply with the word ok. Use no tool.')
+    // Nor does a turn end it, and the list says the mode chosen as well.
+    assert.deepEqual([shown(), (await entryOf())?.modeId], [['acceptEdits', true], 'acceptEdits'])
+    await conversation.close()
+    await current.stop()
+    current = await start(run, entry)
+    await until(entryOf, replyMs, 'the Session after the restart')
+    conversation = follow(current.host, ref, run)
+    await shows('acceptEdits', true)
+    await configure('plan_mode', false)
+    await shows('acceptEdits', false)
+    // Claude Code itself is back in the mode: it writes without asking.
+    await say('Use the Write tool to create after.txt with the text: one. Then reply with the word done.')
+    assert.deepEqual([conversation.state.pending.length, existsSync(join(work, 'after.txt')), shown()], [0, true, ['acceptEdits', false]])
+    await conversation.close()
+  } catch (error) {
+    throw scrubbed(run.redact, error)
+  } finally {
+    run.record('stop', await current.stop().catch((error: unknown) => run.redact(String(error))))
+    run.keepLogs()
+    console.warn(`real GLM evidence: ${run.evidence}`)
+    rmSync(run.root, { recursive: true, force: true })
   }
 })

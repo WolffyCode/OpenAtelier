@@ -17,7 +17,8 @@ const startingModeKey = 'oa.startingMode'
 
 /** @param agent The agent described.
  * @param listed What the daemon lists for it, empty while it lists nothing.
- * @returns Its modes, in the order of their levels, then the one that plans, then those nothing is known of.
+ * @returns Its modes, in the order of their levels, then those nothing is known of. The one it plans in is a switch instead
+ * (`planningSwitch`).
  */
 export function modeEntries(agent: PaseoAgent, listed: readonly DaemonMode[]): ModeEntry[] {
   if (listed.length === 0) {
@@ -32,12 +33,9 @@ export function modeEntries(agent: PaseoAgent, listed: readonly DaemonMode[]): M
       id, label: mode?.label ?? id, description: mode?.description ?? '', standing: { level, practice }, unattended: isUnattended,
     }] : []
   })
-  const others = listed.filter(({ id }) => !agent.modes.some(mode => mode.id === id)).map((mode): ModeEntry => {
-    const isPlanning = mode.id === agent.planningModeId
-    const named = { id: mode.id, label: mode.label, description: mode.description ?? '' }
-    return isPlanning ? { ...named, unattended: mode.isUnattended === true, planning: true } : { ...named, unattended: true }
-  })
-  return [...known, ...others.filter(({ planning }) => planning), ...others.filter(({ planning }) => !planning)]
+  const isUnknown = ({ id }: DaemonMode) => id !== agent.planningModeId && !agent.modes.some(mode => mode.id === id)
+  const others = listed.filter(isUnknown).map(({ id, label, description = '' }): ModeEntry => ({ id, label, description, unattended: true }))
+  return [...known, ...others]
 }
 
 /** @param agent The agent asked for.

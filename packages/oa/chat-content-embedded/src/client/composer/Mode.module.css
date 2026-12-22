@@ -4,7 +4,7 @@
   align-items: center;
   gap: 6px;
   height: var(--tool-size);
-  padding: 0 8px;
+  padding: 0 var(--tool-inset);
   border: 0;
   border-radius: 8px;
   background: none;

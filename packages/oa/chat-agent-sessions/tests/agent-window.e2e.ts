@@ -558,12 +558,38 @@ it('offers the commands of the agent before and after the start, and carries out
   await page.keyboard.press('Escape')
   await say('/plan')
   await page.keyboard.press('Meta+Shift+Enter')
-  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Plan')
+  const planning = card.locator('[data-planning]')
+  await expect.poll(() => planning.innerText()).toBe('Plan first')
+  // The mode chosen stays in sight beside it.
+  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Always ask')
   await page.keyboard.press('Meta+Shift+Enter')
+  for (const width of [440, 360, 300, 260]) {
+    await resizeCard(page, card, { width, height: 180 })
+    await expect.poll(() => crowdedIn(card)).toEqual([])
+    await shoot(page, `47-planning-${String(width)}`)
+  }
+  await planning.click()
+  await planning.waitFor({ state: 'detached' })
   await say('/new')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   await expect.poll(() => page.locator(cards).last().locator('[data-column=model]').innerText()).toContain('Large')
 })
+
+/** The controls of the composer's toolbar that lie over the one before them or beyond the composer. */
+function crowdedIn(card: Parameters<typeof resizeCard>[1]): Promise<string[]> {
+  return card.locator('[data-oa-composer]').evaluate((composer) => {
+    const send = composer.querySelector('[data-action]')
+    const toolbar = send?.parentElement
+    if (!toolbar) return ['no toolbar']
+    const shown = [...toolbar.querySelectorAll('button')].filter(button => button.offsetWidth > 0)
+    const edge = toolbar.getBoundingClientRect().right
+    return shown.flatMap((button, index) => {
+      const { left, right } = button.getBoundingClientRect()
+      const before = shown[index - 1]?.getBoundingClientRect().right ?? 0
+      return left < before - 0.5 || right > edge ? [`${button.ariaLabel ?? button.textContent}: ${String(left - before)}`] : []
+    })
+  })
+}
 
 it('lets a command through from now on with the rule in sight, and carries out or refuses a plan', async () => {
   const { page, card, say, settled } = await agentDraft()

@@ -25,6 +25,8 @@ export interface Asker {
   readonly agent: string
   /** The modes it runs in, in the words of the interface. */
   readonly modes: readonly (ModeWords & { readonly id: string; readonly unattended: boolean })[]
+  /** The one chosen for the conversation, which it goes back to after planning. */
+  readonly modeId?: string
 }
 
 /** What the card shows of a request. */
@@ -119,8 +121,11 @@ function choicesOf({ options, detail }: PermissionRequest, asker: Asker, transla
         const isPlan = detail.kind === 'plan'
         const label = isPlan ? name : translate('permission.continueIn', { mode: name })
         const practice = isPlan && mode !== undefined ? translate('permission.planMode', { mode: name, practice: mode.detail }) : mode?.detail
+        // A plan goes on as the user worked before it. In a mode that may act without asking it cannot, so the first stays chosen.
+        const isPreselected = isPlan && isAttended && option.modeId === asker.modeId
         return [{
           id: option.optionId, label, ...practice === undefined ? {} : { detail: practice }, ...isAttended ? {} : { confirmation },
+          ...isPreselected ? { isPreselected } : {},
         }]
       }
     }

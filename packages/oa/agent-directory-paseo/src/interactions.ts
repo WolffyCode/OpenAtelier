@@ -16,6 +16,7 @@ import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import { modeEntries, planModes } from './modes.ts'
 import type { PaseoOptions } from './options.ts'
+import { chooseMode, enterMode } from './planning.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
@@ -508,7 +509,7 @@ export class PaseoInteractions {
       await this.keepNote(guard, found.agent, notedCall)
     }
     if (!isModeFirst && modeId !== undefined) {
-      await this.continueIn(guard, native.id, modeId, isPlan)
+      await this.continueIn(guard, found.agent, modeId, isPlan)
     }
     const note = answer.kind === 'permission' ? textOf(answer.note)?.trim() : undefined
     const isDropped = this.agent.dropsPlanNote === true && isPlan && response.behavior === 'deny'
@@ -537,7 +538,7 @@ export class PaseoInteractions {
    */
   private async enter(guard: Guard<Client>, agentId: string, modeId: string): Promise<void> {
     try {
-      const setting = guard.write(client => client.setAgentMode(agentId, modeId))
+      const setting = guard.write(client => enterMode(client, this.agent, agentId, modeId))
       await setting
     } catch (error) {
       throw new ProviderFailure('offline', 'The mode of the plan was not set, so it was not approved', { cause: error })
@@ -547,18 +548,21 @@ export class PaseoInteractions {
 
   /** The daemon picks the mode itself when it approves a plan, so the one the user chose is set right after.
    * @param guard The answering request.
-   * @param agentId Agent approved.
+   * @param agent Agent approved, as read before.
    * @param modeId Mode the user chose.
    * @param isPlan Whether a plan was approved. The daemon's own choice then allows edits the user may have wanted to be asked about.
    */
-  private async continueIn(guard: Guard<Client>, agentId: string, modeId: string, isPlan: boolean): Promise<void> {
+  private async continueIn(guard: Guard<Client>, agent: AgentSnapshot, modeId: string, isPlan: boolean): Promise<void> {
     try {
-      const setting = guard.write(client => client.setAgentMode(agentId, modeId))
+      // Only an approved plan ends the planning. Any other request made meanwhile just chooses the mode for afterwards.
+      const setting = guard.write(client => (
+        isPlan ? enterMode(client, this.agent, agent.id, modeId) : chooseMode(client, this.agent, agent, modeId)
+      ))
       await setting
-      this.parts.options.announce(agentId)
+      this.parts.options.announce(agent.id)
     } catch (error) {
       if (isPlan) {
-        await this.halt(guard, agentId)
+        await this.halt(guard, agent.id)
       }
       throw new ProviderFailure('unknown-result', 'The request was approved, but its mode was not set', { cause: error })
     }
