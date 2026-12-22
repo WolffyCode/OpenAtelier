@@ -2675,6 +2675,11 @@
 | 0323-D4 | `docs/subsystems/workspace.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
 | 0323-D4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成 |
 | 0323-D4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：目录树插槽的输入多了搜索结果一项 |
+| 0323-D9 | `docs/config-catalog.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
+| 0323-D9 | `docs/config-catalog.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
+| 0323-D9 | `docs/subsystems/filesystem.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
+| 0323-D9 | `docs/subsystems/filesystem.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
+| 0323-D9 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成 |
 
 ## 迁走
 

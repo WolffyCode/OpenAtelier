@@ -2575,7 +2575,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: 'watchTree(target: FsTarget, observer: FsTreeObserver, signal: AbortSignal): Promise<() => Promise<void>>',
-        description: 'Observe which entries come and go anywhere below a directory. Its caller keeps what it knows of the directory up to date by this alone, so a provider that would miss some of them, or need a watch for every directory, rejects instead, and the caller looks at the directory again from time to time.',
+        description: 'Observe which entries come and go anywhere below a directory. Systems drop some of these events under load, so this tells its caller early and not surely: one that keeps what it knows of the directory looks at it again from time to time all the same. A provider that would need a watch for every directory rejects instead.',
         parameters: [{ name: 'target', description: 'resolved directory.' }, { name: 'observer', description: 'hears of each change, and once if watching ends by itself.' }, { name: 'signal', description: 'cancels watcher initialization; the caller closes an initialized watcher.' }],
         returns: 'a promise resolving once observation is active, with an asynchronous close function.',
         throws: ['when the provider cannot watch a whole tree.'],
@@ -14799,7 +14799,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceFileListingFrame',
-    declaration: 'export interface WorkspaceFileListingFrame {\n    readonly revision: number;\n    readonly listed: number;\n}',
+    declaration: 'export interface WorkspaceFileListingFrame {\n    readonly revision: number;\n    readonly listed: number;\n    readonly isCut: boolean;\n}',
   },
   {
     name: 'WorkspaceFileRange',
@@ -14819,7 +14819,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceFileSearchRequest',
-    declaration: 'export interface WorkspaceFileSearchRequest extends WorkspaceFileFilters {\n    readonly query: string;\n    readonly matching?: \'words\' | \'loose\';\n    readonly isListedAnew?: boolean;\n}',
+    declaration: 'export interface WorkspaceFileSearchRequest extends WorkspaceFileFilters {\n    readonly query: string;\n    readonly matching?: \'words\' | \'loose\';\n    readonly order?: WorkspaceDirectoryOrder;\n    readonly isListedAnew?: boolean;\n}',
   },
   {
     name: 'WorkspaceFileStat',
