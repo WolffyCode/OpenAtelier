@@ -921,7 +921,7 @@ export interface Conversation {
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
 }
 export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
-export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'service-error' | 'timeout' | 'disconnected' | 'turn-failed';
+export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'turn-failed';
 export interface Failure {
     readonly code: FailureCode;
     readonly message: string;

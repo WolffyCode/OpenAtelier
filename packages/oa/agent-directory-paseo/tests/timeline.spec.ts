@@ -148,9 +148,20 @@ test('an agent that stops after its turn completed fails no turn that went well'
   const model = { ...done[1]!, turnMetrics: [{ label: 'Model', value: 'opus' }] }
   const read = new TimelineRows('e', [done[0]!, model, turnless(3, reply(failure))], 3)
   for (const rows of [live, read]) assert.deepEqual(told(rows), [['turn-1', 'hi'], ['turn-1', 'Hello'], ['e:3', 'turn-failed']])
+  // So does one after a turn the user stopped, which stays stopped.
+  const stopped = new TimelineRows('e', [...done, turnless(3, reply(failure))], 3, undefined, ['turn-1'])
+  assert.deepEqual(told(stopped), [['turn-1', 'hi'], ['turn-1', 'Hello'], ['turn-1', 'turn-end'], ['e:3', 'turn-failed']])
   // One more failure after a failed turn is another one.
   live.fold(4, reply(failure), undefined, recordedAt)
   assert.deepEqual(told(live).at(-1), ['e:4', 'turn-failed'])
+})
+
+test('a key an endpoint repeats in its refusal is not shown', () => {
+  const rows = new TimelineRows('e', [turnless(1, reply('[System Error] Incorrect API key provided: sk-abcdefghij0123456789. Bearer abcdef0123456789'))], 1)
+  const [shown] = publicRows(scripted, rows)
+  const message = shown?.item.kind === 'error' ? shown.item.message : ''
+  assert.match(message, /^Incorrect API key provided: /u)
+  assert.doesNotMatch(message, /0123456789/u)
 })
 
 test('what a refused key means goes by the agent\'s own code and the connection', () => {

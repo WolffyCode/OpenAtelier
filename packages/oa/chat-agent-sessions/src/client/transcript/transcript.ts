@@ -94,9 +94,12 @@ const RUNNING = 'running'
 const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 
+/** Where the agent's words say more than ours: when an allowance comes back, or anything at all about a failure not known. */
+const TOLD_BY_AGENT: ReadonlySet<TurnFailureCode> = new Set(['usage-limit', 'turn-failed'])
+
 /** @returns the failure in the user's words, with the agent's own beside them for the failure row to keep (ui-chat DisplayFailure). */
 function failureOf({ code, message }: Extract<ConversationItem, { kind: 'error' }>, { failures }: TranscriptContext) {
-  return { message: failures[code], code, original: message }
+  return { message: failures[code], code, original: message, ...TOLD_BY_AGENT.has(code) ? { isOriginalOpen: true } : {} }
 }
 
 /** The text a reply row shows; a file the agent made reads as a link to it, and an image is shown. */

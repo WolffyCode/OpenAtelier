@@ -71,7 +71,8 @@ export class Recall {
     const usableSuppliers = cli.suppliers.filter(entry => entry.status !== 'unavailable')
     const remembered = this.choices.get(JSON.stringify([host, cli.id]))
     const wanted = supplierId ?? remembered?.supplierId
-    const supplier = usableSuppliers.find(entry => entry.id === wanted) ?? usableSuppliers[0]
+    const supplier = usableSuppliers.find(entry => entry.id === wanted)
+      ?? usableSuppliers.find(entry => entry.status === 'ready') ?? usableSuppliers[0]
     if (!supplier) return null
     const last = this.choices.get(JSON.stringify([host, cli.id, supplier.id]))
     const modeId = prefer(cli.modes, last?.modeId, cli.defaultModeId)

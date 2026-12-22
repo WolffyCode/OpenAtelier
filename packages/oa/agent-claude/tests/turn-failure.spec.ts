@@ -7,6 +7,8 @@ const codeOf = (code: string | undefined, words = '', isOwnAccount = true) => tu
 
 test('Claude Code\'s own codes tell what a failed turn came from, and an unknown one is not guessed at', () => {
   assert.equal(codeOf('rate_limit', 'API Error: Request rejected (429)'), 'rate-limited')
+  assert.equal(codeOf('rate_limit', 'You\'ve hit your session limit · resets 3pm'), 'usage-limit')
+  assert.equal(codeOf('rate_limit', 'You’ve reached your Fable limit for this week.'), 'usage-limit')
   assert.equal(codeOf('server_error', 'API Error: 500 Internal server error.'), 'service-error')
   assert.equal(codeOf('server_error', 'Request timed out. If the API is slow to answer'), 'timeout')
   assert.equal(codeOf('server_error', 'API Error: Connection dropped (ECONNRESET).'), 'disconnected')

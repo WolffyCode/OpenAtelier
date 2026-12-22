@@ -390,7 +390,7 @@ export class AgentSessions implements SessionSource {
       },
       failures: {
         'login-required': this.translate('turn.loginRequired'), 'key-refused': this.translate('turn.keyRefused'),
-        'rate-limited': this.translate('turn.rateLimited'), 'service-error': this.translate('turn.serviceError'),
+        'rate-limited': this.translate('turn.rateLimited'), 'usage-limit': this.translate('turn.usageLimit'), 'service-error': this.translate('turn.serviceError'),
         timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
         // The row says already that the turn failed, and nothing more is known but the original words.
         'turn-failed': '',

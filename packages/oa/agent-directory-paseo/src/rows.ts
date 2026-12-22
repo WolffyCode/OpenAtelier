@@ -3,6 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnId,
 } from '@openatelier/agent-contracts/public'
+import { withoutKeys } from '@openatelier/agent-directory/parsing'
 import type { PaseoAgent } from './agent.ts'
 import type { CallNote } from './call-notes.ts'
 import type { TimelineEntry } from './client.ts'
@@ -185,7 +186,8 @@ const failureCodeIn = /\n\ncode: (\S+)(?=\n\n|$)/u
  */
 function failedTurn(message: string, { turnFailureCode, isOwnAccount }: RowContext): ConversationItem {
   const code = failureCodeIn.exec(message)?.[1]
-  return { kind: 'error', code: turnFailureCode({ code, words: message, isOwnAccount }), message }
+  // An endpoint may repeat a part of the key it refused.
+  return { kind: 'error', code: turnFailureCode({ code, words: message, isOwnAccount }), message: withoutKeys(message) }
 }
 
 /** Paseo 0.22.2 tells each time Codex connects again as a call of a tool (codex-app-server-agent
@@ -367,7 +369,8 @@ export class TimelineRows {
   private turnAt(seq: number, item: Item): string {
     const last = this.rows.at(-1)
     const isFailure = turnFailureIn(item, true) !== undefined
-    const isOver = last !== undefined && (this.completed.has(last.turnId) || turnFailureIn(last.item, last.isTurnless) !== undefined)
+    const hasEnded = last !== undefined && (this.completed.has(last.turnId) || this.stopped.has(last.turnId))
+    const isOver = hasEnded || (last !== undefined && turnFailureIn(last.item, last.isTurnless) !== undefined)
     const isOwnTurn = last === undefined || item.type === 'user_message' || (isFailure && isOver)
     return isOwnTurn ? `${this.epoch}:${String(seq)}` : last.turnId
   }

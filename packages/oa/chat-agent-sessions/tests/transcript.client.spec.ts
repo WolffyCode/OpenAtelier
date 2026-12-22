@@ -11,7 +11,7 @@ const context: TranscriptContext = {
   model: { provider: 'supplier', model: 'model' }, now: () => 1000,
   words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
   failures: {
-    'login-required': 'Sign in', 'key-refused': 'Check the key', 'rate-limited': 'Wait', 'service-error': 'Service', timeout: 'Slow',
+    'login-required': 'Sign in', 'key-refused': 'Check the key', 'rate-limited': 'Wait', 'usage-limit': 'Used up', 'service-error': 'Service', timeout: 'Slow',
     disconnected: 'Lost', 'turn-failed': '',
   },
   retried: 'tried again',
@@ -175,7 +175,7 @@ describe('a live change', () => {
     const failed = live()
     failed.upsert(user('go'))
     expect(failed.upsert(row('error', { kind: 'error', code: 'turn-failed', message: 'No quota' }))?.at(-1))
-      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: '', original: 'No quota' } } } } })
+      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: '', original: 'No quota', isOriginalOpen: true } } } } })
     // One that comes when its turn is over is still said, in a turn of its own.
     const late = live()
     late.state({ turn: { id: brandString<TurnId>('turn') } })

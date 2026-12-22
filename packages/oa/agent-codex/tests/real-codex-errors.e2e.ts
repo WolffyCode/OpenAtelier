@@ -73,7 +73,7 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint limits, fails, sto
     said.push(`== FAIL ${failure}\n${text.slice(text.lastIndexOf(`FAIL ${failure}`))}`)
   }
   const told = {
-    429: 'Too many requests in a short time', 500: 'The model service had an error', timeout: 'The model did not answer in time',
+    429: 'Requests are being limited', 500: 'The model service had an error', timeout: 'The model did not answer in time',
     drop: 'The connection to the model service was lost', cut: 'The connection to the model service was lost',
     401: 'The key of this model provider is wrong or has expired',
   }

@@ -228,5 +228,10 @@ it('recalls the latest valid provider per host and drops removed choices', () =>
   recall.remember('host', { ...initial, supplierId: 'two', modelId: 'gone', strengthId: 'gone' })
   expect(recall.restore('host', local)).toMatchObject({ supplierId: 'two', modelId: 'b', strengthId: 'low' })
   expect(recall.restore('second', local)).toEqual(initial)
+  // Before the first pick, a connection that may not work gives way to one that does, unless there is no other.
+  const [one, two] = local.suppliers
+  const doubtful = { ...one!, status: 'warning' as const }
+  expect(recall.restore('second', { ...local, suppliers: [doubtful, { ...two!, status: 'ready' }] })).toMatchObject({ supplierId: 'two' })
+  expect(recall.restore('second', { ...local, suppliers: [doubtful] })).toMatchObject({ supplierId: 'one' })
   expect(recall.restore('host', { ...local, suppliers: local.suppliers.slice(0, 1) })).toEqual(initial)
 })

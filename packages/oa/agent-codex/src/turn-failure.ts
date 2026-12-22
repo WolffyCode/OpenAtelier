@@ -5,7 +5,7 @@ import type { TurnFailure } from '@openatelier/agent-directory-paseo'
 /** Codex's own codes (CodexErrorInfo), as the daemon passes them on. One that is not here is not guessed at. */
 const codes: Readonly<Record<string, TurnFailureCode>> = {
   internalServerError: 'service-error', serverOverloaded: 'service-error', responseStreamConnectionFailed: 'disconnected',
-  responseStreamDisconnected: 'disconnected',
+  responseStreamDisconnected: 'disconnected', usageLimitExceeded: 'usage-limit',
 }
 
 /** These tell only that the endpoint refused; Codex names its answer in its words. */

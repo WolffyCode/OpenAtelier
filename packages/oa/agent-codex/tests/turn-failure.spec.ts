@@ -12,6 +12,7 @@ test('Codex\'s own codes and the status it names tell what a failed turn came fr
   assert.equal(codeOf('other', 'stream disconnected before completion: idle timeout waiting for SSE'), 'timeout')
   assert.equal(codeOf('other', 'stream disconnected before completion: error sending request'), 'disconnected')
   assert.equal(codeOf('responseStreamDisconnected'), 'disconnected')
+  assert.equal(codeOf('usageLimitExceeded', 'You\'ve hit your usage limit.'), 'usage-limit')
 })
 
 test('a request without a key asks for a sign-in, one with a refused key for the key', () => {
@@ -24,7 +25,6 @@ test('a request without a key asks for a sign-in, one with a refused key for the
 
 test('what Codex does not tell is not guessed at', () => {
   assert.equal(codeOf('httpConnectionFailed', 'unexpected status 404 Not Found'), 'turn-failed')
-  assert.equal(codeOf('usageLimitExceeded', 'last status: 429'), 'turn-failed')
   assert.equal(codeOf('other', 'something new'), 'turn-failed')
   assert.equal(codeOf(undefined, 'stream disconnected before completion: x'), 'turn-failed')
 })

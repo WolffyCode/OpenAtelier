@@ -112,7 +112,7 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
     expect(await scroll.locator('[role=status]', { hasText: 'This turn failed' }).last().innerText()).toContain(sentence)
   }
   const told = {
-    429: 'Too many requests in a short time', 500: 'The model service had an error', timeout: 'The model did not answer in time',
+    429: 'Requests are being limited', 500: 'The model service had an error', timeout: 'The model did not answer in time',
     drop: 'The connection to the model service was lost', cut: 'The connection to the model service was lost',
   }
   for (const failure of ['429', '500', 'timeout', 'drop', 'cut'] as const) {
