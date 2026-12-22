@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, realpath, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { COPYING_FOLDER } from '../copying-folder.ts'
 import type {
   CreatedEntry, CreateRequest, FolderContents, ItemKind, ItemMark, MarkedPlace, OnTaken, PictureRequest, RestoreResult,
@@ -240,7 +240,7 @@ export class FileChanges {
     const results: RestoreResult[] = []
     for (const receipt of receipts) {
       try {
-        results.push({ status: 'restored', mark: await this.restoreOne(receipt) })
+        results.push({ status: 'restored', ...await this.restoreOne(receipt) })
       } catch (error) {
         results.push({ status: 'failed', code: failureOf(error, receipt).code })
       }
@@ -248,7 +248,7 @@ export class FileChanges {
     return results
   }
 
-  private async restoreOne(receipt: TrashReceipt): Promise<ItemMark> {
+  private async restoreOne(receipt: TrashReceipt): Promise<WrittenFile> {
     const item = this.trashed.get(receipt)
     if (item === undefined || !await isThere(item.path)) throw failure('file-change/trash-emptied', receipt)
     // The trash gives a name it has taken once to whatever comes next.
@@ -259,7 +259,7 @@ export class FileChanges {
     // Every disk has a trash of its own, so this never crosses over to another.
     await putInPlace(item.path, item.original)
     this.trashed.delete(receipt)
-    return markOf(item.original, 'content')
+    return { name: basename(item.original), mark: await markOf(item.original, 'content') }
   }
 
   private async plan({ mode, source: sourcePlace, folder: folderPlace, name, onTaken }: TransferRequest): Promise<PlannedTransfer> {

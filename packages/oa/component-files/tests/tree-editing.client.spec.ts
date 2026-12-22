@@ -477,6 +477,23 @@ describe('the trash', () => {
     expect(it.select).toHaveBeenLastCalledWith([], true)
   })
 
+  it('gives what was replaced its own spelling back each time, however often it is done again', async () => {
+    const it = tab()
+    const [old, sub] = ['Caf\u{e9}', folderIn(work, 'sub')]
+    write(work, old, 'theirs')
+    // A disk that tells the two spellings apart has nothing to replace.
+    if (!existsSync(join(work, 'cafe\u{301}'))) return
+    const mine = write(sub.path, 'cafe\u{301}', 'mine')
+    await answering(it.editing, it.editing.drop({ root: work, items: [mine] }, work, 'move'), [['replace', false]])
+    for (let time = 0; time < 2; time += 1) {
+      await it.editing.travel('undo')
+      expect([names(work), read(work, old), names(sub.path)]).toEqual([[old, 'sub'], 'theirs', [mine.name]])
+      expect(it.select).toHaveBeenLastCalledWith([mine.path, join(work, old)], true)
+      await it.editing.travel('redo')
+      expect([names(work), read(work, mine.name), names(sub.path)]).toEqual([[mine.name, 'sub'], 'mine', []])
+    }
+  })
+
   it('says that it was emptied, and does not go on to an earlier step by itself', async () => {
     const it = tab()
     it.editing.startCreating(true, work)

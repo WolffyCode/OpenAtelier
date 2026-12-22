@@ -221,7 +221,7 @@ describe('taking a change back', () => {
     expect([readdirSync(outside), names('was')]).toEqual([[], []])
     rmSync(join(root, 'src'))
     renameSync(join(root, 'was'), join(root, 'src'))
-    expect(await changes.restore([receipt])).toEqual([{ status: 'restored', mark: ANY_MARK }])
+    expect(await changes.restore([receipt])).toEqual([{ status: 'restored', name: 'a', mark: ANY_MARK }])
     expect(read('src/a')).toBe('mine')
   })
 })
@@ -436,7 +436,7 @@ describe('replacing', () => {
     const receipt = done?.type === 'done' ? done.replaced ?? '' : ''
     expect(await changes.restore([receipt])).toEqual([{ status: 'failed', code: 'file-change/name-taken' }])
     await run(transfer('move', 'sub/a', '', 'a'))
-    expect(await changes.restore([receipt])).toEqual([{ status: 'restored', mark: ANY_MARK }])
+    expect(await changes.restore([receipt])).toEqual([{ status: 'restored', name: 'a', mark: ANY_MARK }])
     expect([read('a'), read('sub/a')]).toEqual(['new', 'old'])
     // With nothing in the way there is nothing to replace.
     expect(await run(transfer('move', 'a', 'sub', 'b', { type: 'replace' }))).toEqual([doneAs('b')])
@@ -488,7 +488,7 @@ it('hands over what it replaced when nothing could take its place and it could n
   expect([read('a'), read('sub/a')]).toEqual(['new', 'theirs'])
   const { replaced } = details as { readonly replaced?: string }
   rmSync(join(root, 'sub/a'))
-  expect(await raced.restore([replaced ?? ''])).toEqual([{ status: 'restored', mark: ANY_MARK }])
+  expect(await raced.restore([replaced ?? ''])).toEqual([{ status: 'restored', name: 'a', mark: ANY_MARK }])
   expect(read('sub/a')).toBe('old')
   expect(report).toHaveBeenCalledOnce()
 })
@@ -502,7 +502,7 @@ describe('the trash', () => {
     expect(results.map(result => result.status === 'failed' ? result.code : result.status)).toEqual(['trashed', 'file-change/not-found', 'trashed'])
     expect(names()).toEqual([])
     const receipts = results.flatMap(result => result.status === 'trashed' ? [result.receipt] : [])
-    expect(await changes.restore(receipts)).toEqual([{ status: 'restored', mark: ANY_MARK }, { status: 'restored', mark: ANY_MARK }])
+    expect(await changes.restore(receipts)).toEqual([{ status: 'restored', name: 'src', mark: ANY_MARK }, { status: 'restored', name: 'b', mark: ANY_MARK }])
     expect([names(), read('src/a')]).toEqual([['b', 'src'], 'a'])
     // Given back once, it is no longer there.
     expect(await changes.restore(receipts.slice(0, 1))).toEqual([{ status: 'failed', code: 'file-change/trash-emptied' }])
