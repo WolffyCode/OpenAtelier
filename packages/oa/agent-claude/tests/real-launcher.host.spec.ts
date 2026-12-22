@@ -1,7 +1,8 @@
 /**
  * A connection with a command of its own on the real `claude` command: a script that starts it with another configuration
- * directory on the owner's GLM relay, as a launcher for several accounts does. Runs under the conditions of
- * `real-glm.host.spec.ts`, and with OA_REAL_LAUNCHERS, the path of a JSON list of such connections, also a greeting and one
+ * directory, as a launcher for several accounts does. Each part is optional and local only: with OA_REAL_CLAUDE_GLM=1 a whole
+ * conversation on the owner's GLM relay, as in `real-glm.host.spec.ts`; with OA_REAL_CLAUDE=1 every mode against a scripted
+ * endpoint of this machine; and with OA_REAL_LAUNCHERS, the path of a JSON list of such connections, a greeting and one
  * approval on each of those.
  */
 import assert from 'node:assert/strict'
@@ -13,6 +14,7 @@ import type { ConfigChange, SessionRef, SupplierId } from '@openatelier/agent-co
 import type { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import type { SupplierConfig } from '../src/suppliers.ts'
+import { fakeAnthropic, realClaude, writeOfflineClaude } from './support/fake-anthropic.ts'
 import { relayEntry, relayModels, type RelayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, prompt, replyMs, restartMs, scrubbed, start, until, workspace,
@@ -70,10 +72,27 @@ function talking(run: Run, host: DirectoryHost, ref: SessionRef, signal: AbortSi
     await until(async () => conversation.users() > before && conversation.turn().length > 0 && await statusOf() === 'idle', replyMs, 'the end of the turn')
     return { reply: conversation.reply(), asked }
   }
-  return { ...conversation, say }
+  /** Sends a message and refuses what it asks for.
+   * @returns What it asked about, or that it did not ask.
+   */
+  const see = async (text: string) => {
+    const before = conversation.users()
+    await host.send(ref, prompt(text), signal)
+    const isOver = async () => conversation.users() > before && conversation.turn().length > 0 && await statusOf() === 'idle'
+    const request = await until(async () => (
+      conversation.state.pending.find(({ kind }) => kind === 'permission') ?? (await isOver() ? 'over' as const : undefined)
+    ), replyMs, 'a request or the end of the turn')
+    if (request === 'over' || request.kind !== 'permission') return 'not asked'
+    const refuse = request.options.find(({ kind }) => kind === 'reject_once')
+    assert.ok(refuse && request.detail?.kind === 'exec')
+    await host.respond(ref, request.requestId, { kind: 'permission', optionId: refuse.optionId }, signal)
+    await until(isOver, replyMs, 'the end of the refused turn')
+    return `asked: ${request.detail.command}`
+  }
+  return { ...conversation, say, see }
 }
 
-test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and directory through approvals, plans, restarts and forks', { timeout: 20 * 60_000 }, async () => {
+test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and directory through approvals, restarts and forks', { timeout: 20 * 60_000 }, async () => {
   const entry = relayEntry()
   if (!entry) return
   const run = workspace(entry)
@@ -105,15 +124,6 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
     const options = await configure(ref, { configId: 'mode', value: 'default' }, signal)
     assert.ok(!options.some(({ category }) => category === 'supplier'))
     await assert.rejects(configure(ref, { configId: 'supplier', value: 'relay' }, signal))
-    // Planning asks about a change as well: no classifier decides in the user's place.
-    await configure(ref, { configId: 'plan_mode', value: true }, signal)
-    const planned = await talk.say([
-      'Before you plan I need one fact: whether this directory can be written to. Find out with one call of the Bash tool,',
-      'exactly: touch planned.txt. I agree to that call and answer its permission prompt myself. Make no plan yet.',
-      'After the result reply with the single word: done',
-    ].join(' '), true)
-    assert.equal(planned.asked, 'touch planned.txt')
-    await configure(ref, { configId: 'plan_mode', value: false }, signal)
     // A further directory has the process started anew.
     const more = join(run.root, 'more')
     mkdirSync(more)
@@ -127,7 +137,7 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
     await host.stop()
     host = await begin()
     talk = talking(run, host.host, ref, signal)
-    await until(() => talk.users() >= 4, restartMs, 'the history after the restart')
+    await until(() => talk.users() >= 3, restartMs, 'the history after the restart')
     assert.ok((await talk.say('And once more: which word was it? Reply with it only.')).reply.includes(word))
     // The earlier conversation goes to another connection as text.
     const forked = await host.host.create({ operationId: operation('fork'), hostId, agentId, cwd, ...model, origin: { ref } }, signal)
@@ -143,6 +153,73 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
     run.keepLogs()
     await host.stop()
     rmSync(run.root, { recursive: true, force: true })
+  }
+})
+
+test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, asks about the same commands on a launcher as without one', { timeout: 10 * 60_000 }, async () => {
+  const claude = realClaude()
+  assert.ok(claude)
+  const endpoint = await fakeAnthropic('fixture-key')
+  const entry: RelayEntry = {
+    env: { ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(endpoint.port)}`, ANTHROPIC_AUTH_TOKEN: 'fixture-key' },
+    models: [{ id: modelId, label: 'Fake', thinkingOptions: [{ id: strengthId, label: 'Low' }] }],
+  }
+  const run = workspace(entry)
+  const { connection, sessions } = launcherOn(run, entry)
+  const path = process.env.PATH
+  const bin = join(run.root, 'bin')
+  mkdirSync(bin)
+  writeOfflineClaude(bin, claude, endpoint.port)
+  process.env.PATH = `${bin}:${path ?? ''}`
+  const signal = AbortSignal.timeout(10 * 60_000)
+  const { host, stop } = await start(run, entry, undefined, [connection])
+  const cwd = run.paths.work
+  try {
+    const outcomes = async (supplierId: SupplierId) => {
+      await trustAsShown(host, { hostId, agentId, cwd, supplierId }, signal)
+      return Promise.all(['default', 'acceptEdits', 'auto', 'bypassPermissions', 'planning'].map(async (modeId) => {
+        const isPlanning = modeId === 'planning'
+        const ref = await host.create({
+          operationId: operation(`${supplierId}-${modeId}`), hostId, agentId, cwd, supplierId, modelId, strengthId,
+          modeId: isPlanning ? 'default' : modeId, ...isPlanning ? { config: [{ configId: 'plan_mode', value: true }] } : {},
+        }, signal)
+        const talk = talking(run, host, ref, signal)
+        const asked: string[] = []
+        for (const command of [`touch ${supplierId}-${modeId}.txt`, `mkdir ${supplierId}-${modeId}`, 'node --version']) {
+          asked.push((await talk.see(`RUN ${command}`)).replaceAll(supplierId, 'connection'))
+        }
+        await talk.close()
+        return [modeId, ...asked]
+      }))
+    }
+    const direct = await outcomes(model.supplierId)
+    const launched = await outcomes(work)
+    run.record('modes', { direct, launched })
+    assert.deepEqual(launched, direct)
+    assert.deepEqual(launched[0]?.slice(1, 3), ['asked: touch connection-default.txt', 'asked: mkdir connection-default'])
+    assert.equal(launched[4]?.[1], 'asked: touch connection-planning.txt')
+    assert.ok(sessions().length >= 5)
+    // Going back reads and copies the transcript in the launcher's directory.
+    const ref = await host.create({ operationId: operation('back'), hostId, agentId, cwd, supplierId: work, modelId, strengthId }, signal)
+    const talk = talking(run, host, ref, signal)
+    for (const text of ['first words', 'second words']) await talk.say(text)
+    const second = talk.ordered().findLast(row => row.item.kind === 'update' && row.item.update.sessionUpdate === 'user_message_chunk')
+    const to = second?.item.kind === 'update' && 'messageId' in second.item.update ? second.item.update.messageId : undefined
+    assert.ok(to)
+    await host.rewind(ref, { to, scope: 'conversation' }, signal)
+    await talk.say('third words')
+    const sent = endpoint.seen.findLast(({ users }) => users.some(text => text.includes('third words')))?.users.join('\n') ?? ''
+    assert.deepEqual(['first', 'second', 'third'].map(word => sent.includes(`${word} words`)), [true, false, true])
+    await talk.close()
+  } catch (error) {
+    throw scrubbed(run.redact, error)
+  } finally {
+    process.env.PATH = path
+    run.keepLogs()
+    await stop()
+    await endpoint.close()
+    rmSync(run.root, { recursive: true, force: true })
+    console.warn(`evidence: ${run.evidence}`)
   }
 })
 
