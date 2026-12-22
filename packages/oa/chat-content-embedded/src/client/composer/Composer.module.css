@@ -25,7 +25,9 @@
 .notice[role='alert'] { color: var(--v-warning); }
 .noticeText { flex: 1; min-width: 0; }
 .closeNotice { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--v-fg-muted); cursor: pointer; }
-.closeNotice:hover { background: var(--v-hover); color: var(--v-fg); }
+@media (hover: hover) and (pointer: fine) {
+  .closeNotice:hover { background: var(--v-hover); color: var(--v-fg); }
+}
 .surface {
   position: relative;
   display: flex;
