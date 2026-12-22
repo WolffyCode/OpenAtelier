@@ -51,9 +51,11 @@ it('opens empty from the grid, which offers no file, and shows the folder chosen
   expect(kinds).not.toContain('文件')
   await shoot(page, '01-宫格')
   await card.locator('[data-oa-grid] button[data-kind="openatelier.files"]').click()
-  await card.getByText('还没选目录').waitFor()
-  expect(await card.locator(CHOOSE).innerText()).toBe('选择目录…')
-  expect(await card.locator(SEARCH).isDisabled()).toBe(true)
+  await card.getByRole('heading', { name: '打开一个文件夹' }).waitFor()
+  expect(await card.locator(CHOOSE).innerText()).toBe('选择文件夹…')
+  // Nothing was opened before, so nothing is listed; there is no tree to search either.
+  expect(await card.getByText('最近打开的').count()).toBe(0)
+  expect(await card.locator(SEARCH).count()).toBe(0)
   await shoot(page, '02-空目录树')
   await card.locator(CHOOSE).click()
   await page.getByRole('dialog').waitFor()
@@ -74,6 +76,57 @@ it('opens empty from the grid, which offers no file, and shows the folder chosen
   await page.getByRole('menu').waitFor()
   expect((await page.getByRole('menuitem').allInnerTexts()).filter(item => item.trim() === '文件')).toEqual([])
   await page.keyboard.press('Escape')
+})
+
+/** Drag a card's edge until the card is this wide or high, with ⌘ held so it does not snap. */
+async function resizeTo(page: Page, card: Locator, edge: 'e' | 's', size: number): Promise<void> {
+  const side = edge === 'e' ? 'width' : 'height'
+  const box = await card.boundingBox()
+  const handle = await card.locator(`[data-edge="${edge}"]`).boundingBox()
+  if (box === null || handle === null) throw new Error('No card edge')
+  const from = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 }
+  const by = size - box[side]
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.keyboard.down('Meta')
+  await page.mouse.move(from.x + (edge === 'e' ? by : 0), from.y + (edge === 's' ? by : 0), { steps: 8 })
+  await page.mouse.up()
+  await page.keyboard.up('Meta')
+  await expect.poll(async () => Math.round((await card.boundingBox())?.[side] ?? 0)).toBe(size)
+}
+
+it('keeps the empty page whole in a wide, a narrow and a low card, with the folders opened last', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project, other } = await openFilesWindow()
+  const opened = await probe.openTree({ directory: other })
+  await probe.setDirectory(opened.tabId, project)
+  await cardOf(page, opened.cardId).getByRole('button', { name: 'Close card' }).or(cardOf(page, opened.cardId).getByRole('button', { name: '关闭卡片' })).click()
+  const card = await newTree(page)
+  const button = card.locator(CHOOSE)
+  const listed = card.locator('[data-oa-files-empty] li')
+  expect(await listed.count()).toBe(2)
+  expect(await listed.first().innerText()).toContain('刚刚')
+  /** Whether the button is in sight, and nothing reaches past a side of the page or lies over what is beside it. */
+  const isWhole = () => card.locator('[data-oa-files-empty]').evaluate((element) => {
+    const page = element.getBoundingClientRect()
+    const choose = element.querySelector('[data-oa-files-choose]')!.getBoundingClientRect()
+    const rows = [...element.querySelectorAll('li > button:first-child')].map(row => [...row.children].map(part => part.getBoundingClientRect()))
+    return {
+      isButtonInSight: choose.top >= page.top && choose.bottom <= page.bottom,
+      isWithinSides: element.scrollWidth <= element.clientWidth,
+      isInOrder: rows.every(parts => parts.every((part, index) => index === 0 || part.left >= parts[index - 1]!.right - 0.5)),
+    }
+  })
+  const whole = { isButtonInSight: true, isWithinSides: true, isInOrder: true }
+  for (const { name, edge, size } of [
+    { name: '宽440', edge: 'e', size: 440 }, { name: '宽260', edge: 'e', size: 260 }, { name: '很矮', edge: 's', size: 180 },
+  ] as const) {
+    await resizeTo(page, card, edge, size)
+    await page.mouse.move(1500, 900)
+    expect(await isWhole()).toEqual(whole)
+    await shoot(page, `空白页-${name}`)
+  }
+  await button.click()
+  await page.getByRole('dialog').waitFor()
 })
 
 it('opens each file pressed in one card, once, and marks the one in front', { timeout: TIMEOUT }, async () => {
@@ -150,7 +203,7 @@ it('comes back as it was left after its tab was behind another', { timeout: TIME
   await scroller.evaluate((element) => { element.scrollTop = 300 })
   await page.waitForTimeout(200)
   const behind = await probe.openTree({ cardId })
-  await card.getByText('还没选目录').waitFor()
+  await card.getByRole('heading', { name: '打开一个文件夹' }).waitFor()
   // The tree is not drawn at all now.
   expect(await card.locator('[data-files-body]').count()).toBe(0)
   expect((await probe.tabs('openatelier.files')).map(tab => tab.id).toSorted()).toEqual([tabId, behind.tabId].toSorted())

@@ -1,8 +1,9 @@
+/* The page of the owner's approved picture (2026-12-22): what to do in the middle, the folders opened last below it. */
 .empty {
+  container-type: size;
   flex: 1;
   min-height: 0;
-  margin: 0 8px 8px;
-  padding: 6px 0;
+  margin: 4px 6px 6px;
   border-radius: 8px;
   overflow-y: auto;
 }
@@ -12,107 +13,163 @@
   box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
 }
 
-/* The words start where the first row's do: 24 with the arrow's place, the icon's 16 and the gap. */
-.empty > p {
+.start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* In a low card the picture and the space around it give way: the button stays in sight. */
+  padding: clamp(4px, 14cqh - 16px, 44px) 18px 18px;
+  text-align: center;
+}
+
+.folder {
+  flex: none;
+  width: clamp(24px, 12.5cqh, 52px);
+  height: clamp(24px, 12.5cqh, 52px);
+  color: color-mix(in srgb, var(--v-accent) 50%, var(--v-icon));
+}
+
+.start > h3 {
+  margin: clamp(4px, 3cqh, 12px) 0 4px;
+  color: var(--dsw-alias-label-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.start > p {
+  margin: 0 0 16px;
+  color: var(--v-fg-muted);
+}
+
+.choose {
+  flex: none;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--v-accent);
+  color: var(--v-on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.recent {
+  margin: 0 8px;
+  padding-bottom: 8px;
+  border-top: 1px solid var(--v-bar-line);
+}
+
+.recent > h4 {
   margin: 0;
-  padding: 0 10px 0 48px;
-  color: var(--v-fg-xmuted);
-}
-
-.empty[data-over] > p {
-  color: var(--v-fg);
-}
-
-.empty > h4 {
-  margin: 14px 0 4px;
-  padding: 0 10px;
+  padding: 10px 6px 4px;
   color: var(--v-fg-xmuted);
   font-size: var(--v-text-sm);
   font-weight: 400;
 }
 
-.empty > ul {
+.recent > ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.empty li {
+.item {
   position: relative;
 }
 
-.empty li > button:first-child {
+.open {
   display: flex;
   align-items: center;
-  gap: 10px;
   width: 100%;
-  min-height: 40px;
-  padding: 4px 10px;
+  height: 32px;
+  padding: 0 8px 0 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 5px;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.empty li svg {
+.icon {
   flex: none;
-  color: var(--v-icon);
+  margin-right: 8px;
 }
 
-.empty li span {
+.name {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.place {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The start of a path says least, so it is what gives way. */
-.empty li small {
-  display: block;
-  direction: rtl;
-  text-align: left;
+  margin-left: 10px;
   overflow: hidden;
   color: var(--v-fg-xmuted);
   font-size: var(--v-text-sm);
   text-overflow: ellipsis;
 }
 
-.empty li time {
+.time {
   flex: none;
+  margin-left: 8px;
   color: var(--v-fg-xmuted);
   font-size: var(--v-text-sm);
 }
 
-.empty .forget {
+/* It takes the place of the time while the pointer or the keyboard is on the row. */
+.forget {
   position: absolute;
-  top: calc(50% - 12px);
-  right: 6px;
+  top: 4px;
+  right: 4px;
   display: grid;
   place-items: center;
   width: 24px;
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
-  background: var(--v-popover);
+  border-radius: 5px;
+  background: none;
+  color: var(--v-icon);
   opacity: 0;
   cursor: pointer;
 }
 
-.empty .forget:focus-visible {
+.forget:focus-visible {
   opacity: 1;
 }
 
+.item:has(> .forget:focus-visible) .time {
+  visibility: hidden;
+}
+
+/* By class all the way: a rule for any button under a hovered row had the whole card restyled as the pointer crossed its edge. */
 @media (hover: hover) {
-  .empty li:hover > button:first-child {
+  .choose:hover {
+    background: var(--oa-accent-fill-hover);
+  }
+
+  .open:hover,
+  .item:hover > .open {
     background: var(--v-hover);
   }
 
-  .empty li:hover > .forget {
+  .item:hover > .forget {
     opacity: 1;
+  }
+
+  .item:hover .time {
+    visibility: hidden;
+  }
+
+  .forget:hover {
+    background: var(--v-hover-strong);
   }
 }

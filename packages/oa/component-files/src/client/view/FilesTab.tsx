@@ -53,6 +53,8 @@ export interface FilesInjected {
   readonly clipboard: Pick<FilesClipboard, 'held'>
   /** The folders with a color, the directories opened last, and what every tree shows. */
   readonly kept: Pick<KeptThings, 'colors' | 'recent' | 'forget' | 'settings'>
+  /** The home directory of the computer the files are on, while it is known. */
+  readonly home: () => string | undefined
   /** What the Host tells of files, while it is there. */
   readonly facts: HostObservable<FileFactsRemote | undefined>
   /** What is dragged from a tree of this window. */
@@ -191,7 +193,7 @@ function ControlsHeld({ lifetime, controls }: {
  * @returns the first row and the tree, or the request for a directory.
  */
 export function FilesTab({
-  useComponentInfo, useContextMenu, renderFactorySlot, t, files, trees, tabs, clipboard, kept, drag, editor: editorSource,
+  useComponentInfo, useContextMenu, renderFactorySlot, t, files, trees, tabs, clipboard, kept, home, drag, editor: editorSource,
   search: searchSource, facts,
 }: Props): ReactNode {
   const { component } = useComponentInfo<FilesKind>()
@@ -349,9 +351,8 @@ export function FilesTab({
       {directory === undefined
         ? (
           <>
-            {firstRow}
             {told}
-            <EmptyTab recent={recent} drag={drag} open={onPicked} forget={forget} refuse={setNotice} t={t} />
+            <EmptyTab recent={recent} home={home()} drag={drag} choose={pick} open={onPicked} forget={forget} refuse={setNotice} t={t} />
           </>
         )
         : drawTree(directory)}
