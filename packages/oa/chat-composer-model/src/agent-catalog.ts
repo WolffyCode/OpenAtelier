@@ -7,7 +7,7 @@ import type { Choice, Item, SupplierEntry } from './types.ts'
 
 /** How the picker says the directory's login states. */
 const LOGINS: Readonly<Record<AgentEntry['login'], Cli['login']>> = {
-  authenticated: 'authenticated', 'not-applicable': 'not-applicable', unknown: 'unknown', checking: 'unknown', required: 'unauthenticated',
+  authenticated: 'authenticated', 'not-applicable': 'not-applicable', unknown: 'unknown', checking: 'unknown', 'signed-out': 'unknown',
 }
 
 function itemOf({ id, label, description }: DirectoryChoice): Item {
@@ -21,7 +21,7 @@ function supplierOf(supplier: AgentEntry['suppliers'][number], problems: Problem
   const { id, label, official, status, models, defaultModelId } = supplier
   const problem = problems.supplierProblemOf(supplier)
   return {
-    id, label, official, status, ...problem === undefined ? {} : { problem }, ...defaultModelId === undefined ? {} : { defaultModelId },
+    id, label, official, status: status === 'ready' && problem !== undefined ? 'warning' : status, ...problem === undefined ? {} : { problem }, ...defaultModelId === undefined ? {} : { defaultModelId },
     models: models.map(model => ({
       ...itemOf(model), strengths: model.strengths.map(itemOf),
       ...model.defaultStrengthId === undefined ? {} : { defaultStrengthId: model.defaultStrengthId },

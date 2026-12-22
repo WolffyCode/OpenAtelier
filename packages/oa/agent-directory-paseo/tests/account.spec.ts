@@ -18,10 +18,10 @@ test('a read replaced while it was awaited answers with the newer read', async (
   const reading = account.login(new Guard(lease, signal))
   const joined = account.login(new Guard(lease, signal))
   forgetAccount(account)
-  state.diagnostic = 'required'
+  state.diagnostic = 'signed-out'
   old.resolve({ diagnostic: 'authenticated' })
-  assert.deepEqual(await Promise.all([reading, joined]), ['required', 'required'])
-  assert.equal(account.known(lease.generation), 'required')
+  assert.deepEqual(await Promise.all([reading, joined]), ['signed-out', 'signed-out'])
+  assert.equal(account.known(lease.generation), 'signed-out')
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 2)
 })
 
@@ -37,12 +37,12 @@ test('a read that outlives its connection neither reads again on it nor changes 
   const stale = account.login(new Guard(first, signal))
   leases[0]?.lost.abort()
   const second = await acquire(signal)
-  state.diagnostic = 'required'
-  assert.equal(await account.login(new Guard(second, signal)), 'required')
+  state.diagnostic = 'signed-out'
+  assert.equal(await account.login(new Guard(second, signal)), 'signed-out')
   old.resolve({ diagnostic: 'authenticated' })
   await assert.rejects(stale, (error: unknown) => error instanceof ProviderFailure && error.code === 'offline')
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 2)
-  assert.deepEqual([account.known(first.generation), account.known(second.generation)], [undefined, 'required'])
+  assert.deepEqual([account.known(first.generation), account.known(second.generation)], [undefined, 'signed-out'])
   assert.equal(notified.mock.calls.length, 1)
 })
 

@@ -388,6 +388,14 @@ export class AgentSessions implements SessionSource {
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
+      failures: {
+        'login-required': this.translate('turn.loginRequired'), 'key-refused': this.translate('turn.keyRefused'),
+        'rate-limited': this.translate('turn.rateLimited'), 'usage-limit': this.translate('turn.usageLimit'), 'service-error': this.translate('turn.serviceError'),
+        timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
+        // The row says already that the turn failed, and nothing more is known but the original words.
+        'turn-failed': '',
+      },
+      retried: this.translate('turn.retried'),
       compaction: {
         running: this.translate('compaction.running'), done: this.translate('compaction.done'),
         stopped: this.translate('compaction.stopped'), failed: this.translate('compaction.failed'),

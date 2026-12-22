@@ -1343,6 +1343,25 @@
 | 0321-D1237 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | `isShownEntry` 的参数不用解构，JSDoc 能逐个说明 |
 | 0321-D1238 | `packages/deliverables/workspace-changes/src/git.ts` | `GitRunner` 不继承 GIT_DIR、GIT_WORK_TREE、GIT_INDEX_FILE、GIT_CEILING_DIRECTORIES、GIT_CONFIG_PARAMETERS，Host 从钩子里起来也读对仓库 |
 | 0321-D1238 | `packages/deliverables/workspace-changes/tests/git.spec.ts` | `GitRunner` 不继承 GIT_DIR、GIT_WORK_TREE、GIT_INDEX_FILE、GIT_CEILING_DIRECTORIES、GIT_CONFIG_PARAMETERS，Host 从钩子里起来也读对仓库 |
+| 0322-D30 | `packages/client/ui-chat/README.i18n.yaml` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-chat/README.md` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-chat/README.zh.md` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-chat/src/client/conversation-nodes/turn-error.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-chat/src/client/locale.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D30 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D31 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 原话只由自己的会话来源带进来，DSH 不存；`LlmFailure` 写进会话记录，不为显示加字段 |
+| 0322-D32 | `packages/client/ui-chat/README.i18n.yaml` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/README.md` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/README.zh.md` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/src/client/conversation-nodes/turn-error.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
 
 ## 定制
 
@@ -2464,6 +2483,7 @@
 | 0321-D1232 | `pnpm-lock.yaml` | 拼音库挪到共用的文本搜索包，生成的 |
 | 0321-D1233 | `pnpm-lock.yaml` | 子进程包在文件组件里换成开发依赖，生成的 |
 | 0321-D1236 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | `isListedAnew` 进接口目录，生成的 |
+| 0322-D31 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 撤回 `original` 后重新生成 |
 | 0311-P112 | `pnpm-lock.yaml` | chat-agent-sessions 加工具视图的开发依赖 |
 | 0311-P114 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：派子 agent 那一行登记进工具视图 |
 | 0311-P114 | `pnpm-lock.yaml` | chat-agent-sessions 加图标包的开发依赖 |

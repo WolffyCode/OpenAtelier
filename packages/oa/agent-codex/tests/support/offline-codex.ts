@@ -37,16 +37,35 @@ export function writeOfflineCodex(directory: string, codex: string, port: number
   chmodSync(script, 0o755)
 }
 
+/** How often Codex retries the fake endpoint and how long it waits for more of an answer, where a run sets them. */
+export interface ProviderLimits {
+  readonly request_max_retries?: number
+  readonly stream_max_retries?: number
+  readonly stream_idle_timeout_ms?: number
+}
+
+/** The variable that holds the fake endpoint's key. */
+export const offlineKeyName = 'OA_FAKE_CODEX_KEY'
+
 /** @param port The fake endpoint's port.
- * @param keyName The variable that holds its key.
+ * @param limits Retries and waiting of the provider; Codex's own defaults without them.
  * @returns Codex's own configuration for the run: the fake endpoint as its model provider, and questions in the default
  * mode, which 0.177.4 keeps behind a feature.
  */
-export function offlineConfig(port: number, keyName: string): string {
+export function offlineConfig(port: number, limits: ProviderLimits = {}): string {
   return [
     'model_provider = "fake"', '[model_providers.fake]', 'name = "Fake"', `base_url = "http://127.0.0.1:${port}/v1"`,
-    `env_key = "${keyName}"`, 'wire_api = "responses"', '[features]', 'default_mode_request_user_input = true', '',
+    `env_key = "${offlineKeyName}"`, 'wire_api = "responses"', ...Object.entries(limits).map(([name, value]) => `${name} = ${String(value)}`),
+    '[features]', 'default_mode_request_user_input = true', '',
   ].join('\n')
+}
+
+/** @param port The fake endpoint's port.
+ * @returns Codex's own configuration for a run on the user's own account, which is signed in nowhere, with the fake
+ * endpoint in place of OpenAI's.
+ */
+export function signedOutConfig(port: number): string {
+  return `openai_base_url = "http://127.0.0.1:${port}/v1"\n`
 }
 
 /**
@@ -56,20 +75,22 @@ export function offlineConfig(port: number, keyName: string): string {
  * @param codex The real command.
  * @param port The fake endpoint's port.
  * @param key Its key.
+ * @param config Codex's own configuration; the fake endpoint as its model provider without one.
  * @returns The patch, and how to stop the daemon once the Host has stopped.
  */
-export function useOfflineCodex(sandbox: { home: string; env: NodeJS.ProcessEnv }, codex: string, port: number, key: string) {
+export function useOfflineCodex(
+  sandbox: { home: string; env: NodeJS.ProcessEnv }, codex: string, port: number, key: string, config = offlineConfig(port),
+) {
   const { home, env } = sandbox
   const bin = join(home, 'codex-bin')
   const codexHome = join(home, 'codex-home')
   mkdirSync(bin, { mode: 0o700 })
   mkdirSync(codexHome, { mode: 0o700 })
   writeOfflineCodex(bin, codex, port)
-  const keyName = 'OA_FAKE_CODEX_KEY'
-  writeFileSync(join(codexHome, 'config.toml'), offlineConfig(port, keyName))
+  writeFileSync(join(codexHome, 'config.toml'), config)
   env.PATH = `${bin}:${env.PATH ?? ''}`
   const local = '127.0.0.1,localhost'
-  const settings = { env: { CODEX_HOME: codexHome, [keyName]: key, NO_PROXY: local, no_proxy: local } }
+  const settings = { env: { CODEX_HOME: codexHome, [offlineKeyName]: key, NO_PROXY: local, no_proxy: local } }
   const patch = join(home, 'codex.patch.yml')
   writeFileSync(patch, `- id: oa-paseo-runtime
   config:

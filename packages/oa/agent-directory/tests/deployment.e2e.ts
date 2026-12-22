@@ -46,7 +46,7 @@ exit 1
     const agents = JSON.parse(readFileSync(output, 'utf8').split('\n')[0]!) as AgentEntry[]
     assert.deepEqual(agents.map(({ id, label, availability, login, embedded }) => [id, label, availability, login, embedded]), [
       ['builtin:deepseek', 'DeepSeek', 'ready', 'not-applicable', true],
-      ['claude-code', 'Claude', 'ready', 'required', undefined],
+      ['claude-code', 'Claude', 'ready', 'signed-out', undefined],
       ['codex', 'Codex', 'ready', 'unknown', undefined],
     ])
     assert.ok(sandbox.env.OA_DATA_ROOT)

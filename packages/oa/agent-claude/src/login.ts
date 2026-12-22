@@ -7,8 +7,13 @@ import type { AccountLogin } from '@openatelier/agent-directory-paseo'
 const header = 'Claude Code\n'
 const authRow = '\n  Auth: '
 const modelsRow = '\n  Models: '
+// `claude auth status` exits 1 when signed out (2.1.354), and the daemon then puts the failure's own one-line message after
+// what the command printed (paseo 0.22.2 claude/agent resolveClaudeAuth: stdout, then stderr or the error's message).
+const failedRun = /\nCommand failed: [^\n]*$/u
 
 /** Only one explicit `loggedIn` answer from the resolved command counts. Anything else is unknown, not signed out.
+ * A sign-out is never certain: `claude auth status` (2.1.354) leaves out a token or key in the `env` of a project's settings,
+ * also in that project, and the daemon asks it in no project at all, where an `apiKeyHelper` of a project is left out too.
  * @param diagnostic The daemon's Claude diagnostic.
  * @returns Account state.
  */
@@ -21,7 +26,7 @@ export function loginOf(diagnostic: string): AccountLogin {
   }
   let status: unknown
   try {
-    status = JSON.parse(diagnostic.slice(start + authRow.length, end))
+    status = JSON.parse(diagnostic.slice(start + authRow.length, end).replace(failedRun, ''))
   } catch {
     // Text, or JSON mixed with other output, does not establish the account state.
     return 'unknown'
@@ -30,5 +35,5 @@ export function loginOf(diagnostic: string): AccountLogin {
   if (typeof loggedIn !== 'boolean') {
     return 'unknown'
   }
-  return loggedIn ? 'authenticated' : 'required'
+  return loggedIn ? 'authenticated' : 'signed-out'
 }

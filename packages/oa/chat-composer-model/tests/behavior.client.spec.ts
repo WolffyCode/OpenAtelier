@@ -5,7 +5,7 @@ import { composerLayout, type Chosen } from '../src/index.ts'
 const item = { id: 'item', label: 'Item' }
 const selected: Chosen = {
   cli: { ...item, isDisabled: false }, model: item, strengths: [item], level: 0, mode: null,
-  supplier: { ...item, kind: 'custom' }, isModelLoading: false,
+  supplier: { ...item, kind: 'custom', isOfficial: false }, isModelLoading: false,
 }
 
 describe('composer width', () => {
@@ -25,7 +25,7 @@ describe('composer width', () => {
     expect(composerLayout(350, selected).strength).toBe('bars')
     expect(composerLayout(700, { ...selected, strengths: [] }).strength).toBe('hidden')
     for (const kind of ['warning', 'missing'] as const) {
-      const chosen = { ...selected, supplier: { ...item, kind } }
+      const chosen = { ...selected, supplier: { ...item, kind, isOfficial: false } }
       expect(composerLayout(290, chosen)).toMatchObject({ showSupplier: true, ellipsis: 'model' })
     }
   })

@@ -311,7 +311,7 @@ export interface Choice {
     readonly description: string;
 }
 export type Availability = 'loading' | 'ready' | 'not-connected' | 'not-installed' | 'disabled' | 'unreachable' | 'error';
-export type Login = 'checking' | 'authenticated' | 'required' | 'unknown' | 'not-applicable';
+export type Login = 'checking' | 'authenticated' | 'signed-out' | 'unknown' | 'not-applicable';
 export interface ModelEntry extends Choice {
     readonly strengths: readonly Choice[];
     readonly defaultStrengthId?: string;
@@ -789,7 +789,7 @@ export type PublicUpdate = {
     output?: string;
 } | {
     sessionUpdate: 'model_retry';
-    attempt: number;
+    attempt?: number;
     limit?: number;
     retryAt?: number;
     reason: string;
@@ -813,7 +813,7 @@ export type ConversationItem = Pending | {
     };
 } | {
     kind: 'error';
-    code: FailureCode;
+    code: TurnFailureCode;
     message: string;
 };
 export interface Row {
@@ -938,7 +938,8 @@ export interface Conversation {
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
 }
-export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed';
+export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
+export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'turn-failed';
 export interface Failure {
     readonly code: FailureCode;
     readonly message: string;

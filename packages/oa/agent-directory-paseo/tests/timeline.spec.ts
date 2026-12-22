@@ -11,13 +11,13 @@ import { PaseoOptions } from '../src/options.ts'
 import type { QueuedItem, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { stoppedTurn } from '../src/sessions.ts'
-import { conversationItem as itemOf, TimelineRows } from '../src/rows.ts'
+import { conversationItem as itemOf, publicRows, TimelineRows } from '../src/rows.ts'
 import { PaseoTasks } from '../src/tasks.ts'
 import { PaseoTimeline } from '../src/timeline.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, next, noLaunches, scripted, scriptedKey } from './fake-paseo.ts'
 
 type Item = TimelineEntry['item']
-const conversationItem = (item: Item, id: string) => itemOf(item, id, { namesCommandDirectory: true, notes: new Map() })
+const conversationItem = (item: Item, id: string) => itemOf(item, id, { ...scripted, isOwnAccount: true, notes: new Map() })
 
 const recorded = '2026-12-15T00:00:00.000Z'
 const recordedAt = Date.parse(recorded)
@@ -112,6 +112,63 @@ test('rows project to the conversation: messages by id, tools with their approva
     kind: 'update', update: { sessionUpdate: 'notice', severity: 'warning', title: 'slow' },
   })
   assert.equal(conversationItem(hidden, 'e:8'), undefined)
+  // The daemon tells a new connection to the model as a call of a tool that never ran.
+  const retry: Item = {
+    type: 'tool_call', callId: 'codex-retry:1', name: 'codex_retry', status: 'failed', error: 'gone',
+    detail: { type: 'plain_text', label: 'Reconnecting... 1/1', text: 'connection reset, api_key=abc123def' }, metadata: { synthetic: true, source: 'codex_stream_retry' },
+  }
+  assert.deepEqual(conversationItem(retry, 'e:9'), { kind: 'update', update: { sessionUpdate: 'model_retry', reason: 'connection reset, api_key=••••' } })
+})
+
+/** The conversation as shown: the turn and what each row says. */
+const told = (rows: TimelineRows) => publicRows(scripted, rows).map(({ turn, item }) => {
+  if (item.kind === 'update') return [turn, 'content' in item.update && item.update.content?.type === 'text' ? item.update.content.text : item.update.sessionUpdate]
+  return [turn, item.kind === 'error' ? item.code : item.kind]
+})
+const failure = '[System Error] exceeded retry limit, last status: 429 Too Many Requests\n\ncode: tooMany'
+const turnless = (seq: number, item: Item): TimelineEntry => ({ ...entry(seq, item), turnId: undefined })
+
+test('why a turn failed is an error of that turn, however far its reply had come, and never the agent\'s reply', () => {
+  const read = new TimelineRows('e', [entry(1, reply('Hel', 'a1')), turnless(2, reply(failure))], 2)
+  const live = new TimelineRows('e', [entry(1, reply('Hel', 'a1'))], 1, 'turn-1')
+  live.fold(2, reply(failure), undefined, recordedAt)
+  for (const rows of [read, live]) assert.deepEqual(told(rows), [['turn-1', 'Hel'], ['turn-1', 'turn-failed']])
+  const [, shown] = publicRows(scripted, read)
+  assert.deepEqual(shown?.item, { kind: 'error', code: 'turn-failed', message: failure.slice('[System Error] '.length) })
+  // The agent may write the same words itself: its reply has a message id, and a subagent's rows all have a turn.
+  assert.deepEqual(told(new TimelineRows('e', [turnless(1, reply(failure, 'a1'))], 1)), [['e:1', failure]])
+  assert.deepEqual(told(new TimelineRows('e', [entry(1, reply(failure))], 1)), [['turn-1', failure]])
+})
+
+test('an agent that stops after its turn completed fails no turn that went well', () => {
+  const done = [entry(1, said('hi', 'm1')), entry(2, reply('Hello', 'a1'))]
+  const live = new TimelineRows('e', done, 2, 'turn-1')
+  live.complete('turn-1')
+  live.fold(3, reply(failure), undefined, recordedAt)
+  const model = { ...done[1]!, turnMetrics: [{ label: 'Model', value: 'opus' }] }
+  const read = new TimelineRows('e', [done[0]!, model, turnless(3, reply(failure))], 3)
+  for (const rows of [live, read]) assert.deepEqual(told(rows), [['turn-1', 'hi'], ['turn-1', 'Hello'], ['e:3', 'turn-failed']])
+  // So does one after a turn the user stopped, which stays stopped.
+  const stopped = new TimelineRows('e', [...done, turnless(3, reply(failure))], 3, undefined, ['turn-1'])
+  assert.deepEqual(told(stopped), [['turn-1', 'hi'], ['turn-1', 'Hello'], ['turn-1', 'turn-end'], ['e:3', 'turn-failed']])
+  // One more failure after a failed turn is another one.
+  live.fold(4, reply(failure), undefined, recordedAt)
+  assert.deepEqual(told(live).at(-1), ['e:4', 'turn-failed'])
+})
+
+test('a key an endpoint repeats in its refusal is not shown', () => {
+  const rows = new TimelineRows('e', [turnless(1, reply('[System Error] Incorrect API key provided: sk-abcdefghij0123456789. Bearer abcdef0123456789'))], 1)
+  const [shown] = publicRows(scripted, rows)
+  const message = shown?.item.kind === 'error' ? shown.item.message : ''
+  assert.match(message, /^Incorrect API key provided: /u)
+  assert.doesNotMatch(message, /0123456789/u)
+})
+
+test('what a refused key means goes by the agent\'s own code and the connection', () => {
+  const rows = new TimelineRows('e', [turnless(1, reply('[System Error] no\n\ncode: refused\n\nmore'))], 1)
+  assert.deepEqual(told(rows), [['e:1', 'login-required']])
+  rows.isOwnAccount = false
+  assert.deepEqual(told(rows), [['e:1', 'key-refused']])
 })
 
 test('a tool row carries what the tool gave back and why it failed', () => {
@@ -324,7 +381,7 @@ test('a lost connection ends the reader quietly until another lease starts it ag
   await frames.return?.(undefined)
 })
 
-test('folding keeps what it cannot improve on: calls outside the retired range, unknown details, rows without a turn', () => {
+test('folding keeps what it cannot improve on: calls outside the retired range, and unknown details', () => {
   const rows = new TimelineRows('e', [entry(1, tool('running', { type: 'unknown', input: 1, output: null })), entry(3, said('b', 'm2'))], 3)
   assert.deepEqual(rows.retire(3, 4).map(row => row.anchor), [3])
   const unknown = rows.fold(5, tool('completed', { type: 'unknown', input: 2, output: null }), 'turn-1', recordedAt)
@@ -335,8 +392,6 @@ test('folding keeps what it cannot improve on: calls outside the retired range, 
   const interrupted = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, notice)], 2)
   assert.equal(interrupted.fold(3, reply('b', 'a2'), 'turn-1', recordedAt).anchor, 3)
   assert.equal(new TimelineRows('e', [entry(1, said('s', 'm1'))], 1).fold(2, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 2)
-  const loose = new TimelineRows('e', [{ timestamp: recorded, seqStart: 1, seqEnd: 1, item: said('x', 'm1') }], 1).held()[0]!
-  assert.equal(loose.turnId, undefined)
 })
 
 test('rows project with their own id as turn when the daemon gives none, and tools show only what they carry', () => {
@@ -351,12 +406,14 @@ test('rows project with their own id as turn when the daemon gives none, and too
   })
 })
 
-test('a reader without a turn id on the daemon rows gets each row as its own turn', async () => {
+test('rows the daemon records without a turn, as of a terminal conversation, belong to the turn the message before them started', async () => {
   const { timeline, state } = setup()
-  state.pages.set('agent-1', { epoch: 'e', entries: [{ timestamp: recorded, seqStart: 1, seqEnd: 1, item: said('hi', 'm1') }], endSeq: 1, hasOlder: false })
+  const items = [said('hi', 'm1'), thought('hm'), reply('hello', 'a1'), said('more', 'm2'), reply('sure', 'a2')]
+  const imported = items.map((item, index) => ({ timestamp: recorded, seqStart: index + 1, seqEnd: index + 1, item }))
+  state.pages.set('agent-1', { epoch: 'e', entries: imported, endSeq: 5, hasOlder: false })
   const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
-  assert.deepEqual(baseline.kind === 'baseline' && baseline.page.rows.map(row => row.turn), ['e:1'])
+  assert.deepEqual(baseline.kind === 'baseline' && baseline.page.rows.map(row => row.turn), ['e:1', 'e:1', 'e:1', 'e:4', 'e:4'])
   await frames.return?.(undefined)
 })
 
@@ -462,6 +519,21 @@ test('a stopped turn ends with a row before the turn is over, and later readers 
   later.abort()
 })
 
+test('a row without a turn that follows a stopped one moves the end of the turn behind it, for the reader watching too', async () => {
+  const { timeline, stream } = setup()
+  const reader = new AbortController()
+  const frames = timeline.follow(native, undefined, reader.signal)[Symbol.asyncIterator]()
+  await next(frames)
+  stream(turnEvent({ type: 'turn_canceled', provider: scripted.provider, reason: 'interrupted' }))
+  await next(frames)
+  await next(frames)
+  const { event, ...payload } = timelineEvent(3, notice).payload
+  stream({ type: 'agent_stream', payload: { ...payload, event: { ...event, turnId: undefined } } } as never)
+  const shown = [await next(frames), await next(frames)]
+  assert.deepEqual(shown.map(frame => frame.kind === 'upsert' && [frame.row.id, frame.row.order]), [['e:3', 3], ['e:turn-1:end', 3.5]])
+  reader.abort()
+})
+
 test('a request made as its turn ends stays open until the daemon no longer has it', async () => {
   const { timeline, stream, state } = setup()
   const plan = { id: 'p1', provider: scripted.provider, name: 'Plan', kind: 'plan' as const, input: { plan: '1. do it' } }
@@ -543,7 +615,7 @@ test('a search that asked says where it looks, for the reader watching and for l
     leaving.abort()
   }
   const command: Item = { type: 'tool_call', callId: 'c', name: 'Bash', status: 'running', error: null, detail: { type: 'shell', command: 'ls', cwd: '/made/up' } }
-  assert.deepEqual(detailOf({ item: itemOf(command, 'r', { namesCommandDirectory: false, notes: new Map() }) }), { kind: 'exec', command: 'ls' })
+  assert.deepEqual(detailOf({ item: itemOf(command, 'r', { ...scripted, namesCommandDirectory: false, isOwnAccount: true, notes: new Map() }) }), { kind: 'exec', command: 'ls' })
 })
 
 test('the queue, the settings and the context in use follow the daemon, and nothing is sent for a hint that changes nothing', async () => {

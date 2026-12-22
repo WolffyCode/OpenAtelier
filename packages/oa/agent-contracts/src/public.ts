@@ -57,8 +57,11 @@ export interface Choice { readonly id: string; readonly label: string; readonly 
  */
 export type Availability = 'loading' | 'ready' | 'not-connected' | 'not-installed' | 'disabled' | 'unreachable' | 'error'
 
-/** Account access reported for the selected working directory. */
-export type Login = 'checking' | 'authenticated' | 'required' | 'unknown' | 'not-applicable'
+/**
+ * Account access reported for the selected working directory. `signed-out`: the agent finds no sign-in, but may still run, as
+ * on a key of a project's settings; the user is told and nothing is held back.
+ */
+export type Login = 'checking' | 'authenticated' | 'signed-out' | 'unknown' | 'not-applicable'
 
 /** A model and the thinking levels it offers, from the least to the most. */
 export interface ModelEntry extends Choice {
@@ -81,7 +84,7 @@ export interface SupplierEntry {
   /** Uses the agent's own sign-in and settings, with nothing configured in OpenAtelier. */
   readonly official: boolean
   readonly status: 'ready' | 'unavailable'
-  /** Why it cannot be used. */
+  /** Why it cannot be used or, while it is ready, may not work. */
   readonly problem?: 'signed-out' | 'key-missing'
   readonly models: readonly ModelEntry[]
   readonly defaultModelId?: string
@@ -711,8 +714,8 @@ export type PublicUpdate =
   }
   /** OpenAtelier's own: a command after `/` and what it answered, for one that starts no turn. */
   | { sessionUpdate: 'command_run'; name: string; input: string; status: 'in_progress' | 'completed' | 'failed'; output?: string }
-  /** OpenAtelier's own: a model request failed and is made again. */
-  | { sessionUpdate: 'model_retry'; attempt: number; limit?: number; retryAt?: number; reason: string }
+  /** OpenAtelier's own: a model request failed and is made again. The agent may not count the attempts. */
+  | { sessionUpdate: 'model_retry'; attempt?: number; limit?: number; retryAt?: number; reason: string }
   | ({ sessionUpdate: 'notice'; description?: string } & Pick<ACP.Notice, 'title'> & { severity: 'info' | 'warning' | 'error' })
 
 /** A visible update, interaction or terminal outcome. */
@@ -720,7 +723,8 @@ export type ConversationItem = Pending
   | { kind: 'update'; update: PublicUpdate }
   /** Reported for a turn that did not run to its normal end, such as `cancelled` for one the user stopped. */
   | { kind: 'turn-end'; reason: ACP.StopReason; durationMs?: number; tokens?: { input: number; cached: number; output: number } }
-  | { kind: 'error'; code: FailureCode; message: string }
+  /** Why a turn failed: what it came from, and the agent's own words. */
+  | { kind: 'error'; code: TurnFailureCode; message: string }
 
 /** A replaceable item belonging to one turn. */
 export interface Row {
@@ -871,7 +875,14 @@ export interface Conversation {
 
 /** Stable failure categories shared by all three services. */
 export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict'
-  | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed'
+  | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'
+
+/**
+ * What a failed turn came from, as far as the agent tells; `turn-failed` where it does not. `key-refused` is the key of the
+ * Session's connection, `login-required` the agent's own account. `usage-limit` is an allowance or a balance
+ * used up, and the agent's words tell what brings it back; `rate-limited` passes by itself.
+ */
+export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'turn-failed'
 
 /** Public error details exclude the underlying provider exception. */
 export interface Failure {

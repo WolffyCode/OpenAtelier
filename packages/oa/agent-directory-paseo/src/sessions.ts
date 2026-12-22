@@ -11,13 +11,12 @@ import type {
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
-import type { PaseoAccount } from './account.ts'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
 import { importedAs, textOfSession } from './history.ts'
-import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
+import { Guard, leases, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
 import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
 import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
@@ -55,7 +54,7 @@ const reconciledRows = 200
 const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
 /** History stays readable in every state of a Session. */
 const reads: readonly Capability[] = ['follow', 'earlier', 'search', 'follow-task', 'fork']
-const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
+const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile', 'queue']
 /** Ways to put a message into a running turn. */
 const midTurn: readonly Capability[] = ['steer', 'interrupt']
 const statuses: Record<AgentSnapshot['status'], SessionEntry['status']> = {
@@ -63,8 +62,6 @@ const statuses: Record<AgentSnapshot['status'], SessionEntry['status']> = {
 }
 
 type AgentUpdate = Extract<Parameters<Parameters<ReturnType<Client['observeAgents']>['subscribe']>[0]['update']>[0], { type: 'agent_update' }>['payload']
-/** A daemon change, or a finished account read that may withdraw or restore sending. */
-type ViewChange = AgentUpdate | { readonly kind: 'account' }
 
 /**
  * A message this provider started delivering to one agent. Until the daemon answers for it, no other message may go
@@ -121,12 +118,9 @@ export function isBusy({ status, pendingPermissions }: AgentSnapshot): boolean {
 /** @param definition The agent this provider serves.
  * @param agent Daemon agent.
  * @param instance Installation that owns it.
- * @param isSignedIn False once the agent's own account is confirmed signed out, so the directory withdraws sending.
  * @returns The directory's native view, or undefined for agents this provider does not offer.
  */
-export function nativeSession(
-  definition: PaseoAgent, agent: AgentSnapshot, instance: InstanceId, isSignedIn: boolean,
-): NativeSession | undefined {
+export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, instance: InstanceId): NativeSession | undefined {
   if (agent.provider !== definition.provider || agent.internal || agent.background) {
     return undefined
   }
@@ -135,18 +129,16 @@ export function nativeSession(
   const needsInput = agent.pendingPermissions.length > 0
   const reachable = agent.providerUnavailable !== true
   const supplierId = supplierIdOf(agent)
-  const isOfficial = supplierId === officialSupplier
-  const isRemoved = !isOfficial && !definition.suppliers.some(({ id }) => id === supplierId)
-  const canWrite = isOfficial ? isSignedIn : !isRemoved
+  const isRemoved = supplierId !== officialSupplier && !definition.suppliers.some(({ id }) => id === supplierId)
   let recovery: SessionEntry['recovery'] = 'ready'
   if (isClosed) {
     recovery = agent.persistence ? 'requires-resume' : 'history-only'
   }
   const archived = Boolean(agent.archivedAt)
   const unread = agent.requiresAttention === true
-  // Writing needs an account, a reachable provider and a Session that can continue and was not put away.
-  const isWritable = canWrite && reachable && !archived && recovery !== 'history-only'
-  // What an agent left running can be stopped whatever became of its account.
+  // A Session goes on with a reachable provider and its connection while it can continue and was not put away.
+  const canGoOn = reachable && !archived && !isRemoved && recovery !== 'history-only'
+  // What an agent left running can be stopped whatever became of its connection.
   const tidying: readonly Capability[] = reachable && !archived ? ['stop-task', 'archive-task'] : []
   const now = isBusy(agent) ? midTurn : betweenTurns(definition)
   const managing: Capability[] = ['rename', archived ? 'unarchive' : 'archive', ...unread ? ['mark-read' as const] : []]
@@ -166,7 +158,7 @@ export function nativeSession(
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
     recovery,
-    actions: [...reads, ...isWritable ? [...writes, ...now] : [], ...tidying, ...managing],
+    actions: [...reads, ...canGoOn ? ['configure' as const, ...writes, ...now] : [], ...tidying, ...managing],
   }
 }
 
@@ -256,7 +248,6 @@ export class PaseoSessions {
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
-   * @param account The connection's account, shared with the catalog.
    * @param options The agent's own switches, checked before creation.
    * @param parts What the agent's process starts with, and the Host warning for a step that is not worth a failure.
    */
@@ -264,7 +255,6 @@ export class PaseoSessions {
     private readonly runtime: Runtime<Client>,
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
-    private readonly account: PaseoAccount,
     private readonly options: PaseoOptions,
     private readonly parts: { readonly launches: PaseoLaunches; readonly report: (error: unknown) => void },
   ) {}
@@ -335,19 +325,17 @@ export class PaseoSessions {
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
-      const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
+      const sent = guard.write(write)
       try {
         return await sent
       } catch (error) {
         throw delivered(error)
       }
-    }, ({ outcome, moment }) => {
+    }, ({ outcome }) => {
       if ('error' in outcome) {
         throw translate(outcome.error)
       }
-      // The agent exists whatever happened meanwhile. Whether it may be written to is the answer as the result goes
-      // out, not the answer of the connection or account the request started on.
-      const session = nativeSession(this.agent, outcome.value, this.instance, this.canWrite(moment))
+      const session = nativeSession(this.agent, outcome.value, this.instance)
       if (session?.claimedId !== proposedId) {
         throw new ProviderFailure('conflict', 'The created agent does not carry the reserved Session id')
       }
@@ -390,8 +378,7 @@ export class PaseoSessions {
     // Set inside the request, read after it: a record keeps the compiler from fixing it at its first value.
     const progress: { attempt: Attempt } = { attempt: 'not-sent' }
     return withLease(this.runtime, signal, async (guard) => {
-      // A request the gate runs again already holds the claim it took over.
-      if (!claim && 'verifying' in start) {
+      if ('verifying' in start) {
         claim = await this.handOver(guard, native.id, start.verifying, messageId)
       }
       // No other message can take a claim while a call is delivering under it (handOver needs no attempt in
@@ -420,7 +407,7 @@ export class PaseoSessions {
           ...(attachments.length === 0 ? {} : { attachments }),
         })
       }
-      const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
+      const sent = guard.write(write)
       // Once handed over, its outcome is recorded whatever happened meanwhile.
       try {
         await sent
@@ -435,7 +422,7 @@ export class PaseoSessions {
       progress.attempt = 'answered'
       if (sessionId) {
         // Left in place it would only go along once more.
-        const { sent: clearing } = this.account.bypass(guard, client => client.setAgentMetadata(native.id, { [originKey]: null }))
+        const clearing = guard.write(client => client.setAgentMetadata(native.id, { [originKey]: null }))
         // Kept as long as the mark is, or the next message would seem to go without it.
         await clearing.then(() => this.parts.launches.earlier.drop(sessionId)).catch(this.parts.report)
       }
@@ -488,7 +475,7 @@ export class PaseoSessions {
    */
   withdraw(native: NativeRef, messageId: MessageId, signal: AbortSignal): Promise<void> {
     const call = async (client: Client) => (await client.withdrawAgentQueueItem(native.id, messageId)).withdrawn
-    return this.unqueue(native, signal, guard => Promise.resolve(this.account.bypass(guard, call)))
+    return this.unqueue(native, signal, call)
   }
 
   /** @param native Agent whose queue holds the message.
@@ -498,7 +485,7 @@ export class PaseoSessions {
    */
   promote(native: NativeRef, messageId: MessageId, how: 'steer' | 'interrupt', signal: AbortSignal): Promise<void> {
     const call = async (client: Client) => (await client.promoteAgentQueueItem(native.id, messageId, how)).promoted
-    return this.unqueue(native, signal, async (guard) => {
+    return this.unqueue(native, signal, call, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
@@ -506,23 +493,25 @@ export class PaseoSessions {
       const supplier = this.supplierOf(found.agent)
       await this.admit(guard, supplier, found.agent.cwd)
       await this.parts.launches.prepare(guard, found.agent)
-      return supplier ? this.account.bypass(guard, call) : this.account.permit(guard, call)
     })
   }
 
   /** @param native Agent whose queue holds the message.
    * @param signal Caller cancellation before the request is sent.
-   * @param ask Sends the request, whose answer says whether the message was still waiting.
+   * @param call Sends the request, whose answer says whether the message was still waiting.
+   * @param prepare What has to be in place before.
    */
   private async unqueue(
-    native: NativeRef, signal: AbortSignal, ask: (guard: Guard<Client>) => Promise<{ readonly sent: Promise<boolean> }>,
+    native: NativeRef, signal: AbortSignal, call: (client: Client) => Promise<boolean>,
+    prepare?: (guard: Guard<Client>) => Promise<void>,
   ): Promise<void> {
     const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       throw foreign
     }
     await withLease(this.runtime, signal, async (guard) => {
-      const { sent } = await ask(guard)
+      await prepare?.(guard)
+      const sent = guard.write(call)
       let wasWaiting: boolean
       try {
         wasWaiting = await sent
@@ -564,13 +553,11 @@ export class PaseoSessions {
     try {
       const agent = known ?? await this.import(guard, key, cwd)
       const metadata = { [sessionMetadataKey]: proposedId, ...launchMetadata({ ...resources.carried, directories: [] }) }
-      const { sent: claiming } = this.account.bypass(guard, client => client.setAgentMetadata(agent.id, metadata))
-      await claiming
+      await guard.write(client => client.setAgentMetadata(agent.id, metadata))
       // The daemon would let it go on in a mode of its own choice.
       const { defaultModeId } = this.agent
       if (agent.currentModeId !== defaultModeId) {
-        const { sent: choosing } = this.account.bypass(guard, client => client.setAgentMode(agent.id, defaultModeId))
-        await choosing
+        await guard.write(client => client.setAgentMode(agent.id, defaultModeId))
       }
       return { ...agent, metadata, currentModeId: defaultModeId }
     } catch (error) {
@@ -581,8 +568,7 @@ export class PaseoSessions {
   private async import(guard: Guard<Client>, key: string, cwd: string): Promise<AgentSnapshot> {
     const workspaceId = await this.workspaceOf(guard, cwd)
     const request = { providerId: this.agent.provider, providerHandleId: key, cwd, workspaceId }
-    const { sent } = this.account.bypass(guard, client => client.importAgent(request))
-    return sent
+    return guard.write(client => client.importAgent(request))
   }
 
   /** @param native Agent to take back.
@@ -604,18 +590,13 @@ export class PaseoSessions {
       const left = found.agent.persistence?.sessionId
       if (scope !== 'files' && left !== undefined) {
         // Agents go back by going on in a copy. Marked first, since what is left behind would look like one made elsewhere.
-        const { sent: marking } = this.account.bypass(guard, client => (
-          client.setAgentMetadata(native.id, marked(found.agent.metadata, leftPrefix, left, true))
-        ))
-        await marking
+        await guard.write(client => client.setAgentMetadata(native.id, marked(found.agent.metadata, leftPrefix, left, true)))
       }
       try {
         if (found.agent.status === 'closed') {
-          const { sent: starting } = this.account.bypass(guard, client => client.refreshAgent(native.id))
-          await starting
+          await guard.write(client => client.refreshAgent(native.id))
         }
-        const { sent: rewinding } = this.account.bypass(guard, client => client.rewindAgent(native.id, to, scope))
-        await rewinding
+        await guard.write(client => client.rewindAgent(native.id, to, scope))
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error)
         throw new ProviderFailure(rewindFailure(reason, scope), 'The daemon did not go back', { cause: error, reason })
@@ -636,13 +617,15 @@ export class PaseoSessions {
     return supplier
   }
 
-  /** The step before a write: the agent's own account is not signed out, or the other connection's key is in place.
+  /** The step before a write: the key of a connection other than the agent's own account is in place.
    * @param guard The writing request.
    * @param supplier Connection of the Session, or undefined for the agent's own account.
    * @param directory Where the Session works.
    */
-  private admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined, directory: string): Promise<void> {
-    return supplier ? supply(guard, supplier, directory) : this.account.confirm(guard)
+  private async admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined, directory: string): Promise<void> {
+    if (supplier) {
+      await supply(guard, supplier, directory)
+    }
   }
 
   /** The held message counts as delivered only once the agent's newest turn shows it. Only then is the agent claimed
@@ -683,13 +666,6 @@ export class PaseoSessions {
     }
   }
 
-  /** @param moment Where the created Session goes out, or undefined once its connection is lost.
-   * @returns Whether its Session may be written to then: its connection is current and its account not signed out.
-   */
-  private canWrite(moment: Moment | undefined): boolean {
-    return moment !== undefined && this.account.shown(moment) !== 'required'
-  }
-
   /** @param agentId Agent the claim holds.
    * @param claim This call's claim.
    * @param attempt What this call established.
@@ -707,22 +683,19 @@ export class PaseoSessions {
     }
   }
 
-  /** Offers are built where they are handed out (`outlet`), so a frame shows the connection and the account as they
-   * are then, and an agent as this view last read it.
+  /** Offers are built where they are handed out (`outlet`), so none goes out from a lost connection, and a frame
+   * shows an agent as this view last read it.
    */
   private async *observe(lease: Lease<Client>, scope: AbortSignal): AsyncGenerator<Offer<NativeFrame>> {
     const guard = new Guard(lease, scope)
-    const offer = (frame: (moment: Moment) => NativeFrame | undefined) => offerFrom(guard, frame)
-    const changes = new UpdateBuffer<ViewChange>()
+    const offer = (frame: () => NativeFrame) => offerFrom(guard, frame)
+    const changes = new UpdateBuffer<AgentUpdate>()
     let subscription: ReturnType<Client['observeAgents']> | undefined
     let stop = () => {}
-    const unwatch = this.account.watch(() => { changes.push({ kind: 'account' }) })
-    // A reader parked on a frame may never resume, so the listener goes as soon as the scope ends.
-    scope.addEventListener('abort', unwatch, { once: true })
     const ref = (id: string): NativeRef => ({ provider: providerKey(this.agent), instance: this.instance, id: brandString<NativeId>(id) })
-    const project = (moment: Moment, agent: AgentSnapshot) => nativeSession(this.agent, agent, this.instance, this.canWrite(moment))
-    const upsert = (agent: AgentSnapshot) => offer((moment): NativeFrame => {
-      const session = project(moment, agent)
+    const project = (agent: AgentSnapshot) => nativeSession(this.agent, agent, this.instance)
+    const upsert = (agent: AgentSnapshot) => offer(() => {
+      const session = project(agent)
       return session ? { kind: 'upsert', entry: session } : { kind: 'remove', key: ref(agent.id) }
     })
     // Later pages and buffered updates interleave, so an older copy of an agent must not replace a newer one.
@@ -760,21 +733,11 @@ export class PaseoSessions {
         page = (await guard.run(client => client.fetchAgents({ ...query, page: { limit: pageSize, cursor } }))).take()
       }
       const baseline = [...agents.values()]
-      yield offer(moment => ({
+      yield offer(() => ({
         kind: 'baseline',
-        entries: baseline.map(agent => project(moment, agent)).filter(session => session !== undefined),
+        entries: baseline.map(project).filter(session => session !== undefined),
       }))
       for await (const change of changes.drain(scope)) {
-        if (change.kind === 'account') {
-          // Sending may have been withdrawn or restored for every agent.
-          for (const agent of [...agents.values()]) {
-            yield offer((moment) => {
-              const session = project(moment, agent)
-              return session && { kind: 'upsert', entry: session }
-            })
-          }
-          continue
-        }
         if (change.kind === 'remove') {
           agents.delete(change.agentId)
           yield offer(() => ({ kind: 'remove', key: ref(change.agentId) }))
@@ -789,8 +752,6 @@ export class PaseoSessions {
         throw error
       }
     } finally {
-      scope.removeEventListener('abort', unwatch)
-      unwatch()
       stop()
       await subscription?.release()
     }

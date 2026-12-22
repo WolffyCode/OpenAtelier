@@ -387,7 +387,6 @@ it('validates input and creation capabilities before provider dispatch', async (
     .rejects.toMatchObject({ code: 'oa/invalid' })
   await expect(catalog.list(query, AbortSignal.abort())).rejects.toMatchObject({ code: 'oa/cancelled' })
   for (const [patch, code] of [
-    [{ login: 'required' }, 'oa/login-required'],
     [{ availability: 'disabled' }, 'oa/offline'],
     [{ capabilities: [] }, 'oa/unsupported'],
   ] as const) {

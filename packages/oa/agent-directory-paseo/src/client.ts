@@ -50,7 +50,7 @@ export interface OpenedProject {
 type Page = Result<'fetchAgentTimeline'>
 
 /** One row of a timeline page, already merged by the daemon from its source events. */
-export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'timestamp' | 'seqStart' | 'seqEnd'>
+export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'timestamp' | 'seqStart' | 'seqEnd' | 'turnMetrics'>
 
 /** The whole turns asked for: the newest ones, or those right before a row. */
 export type TimelineQuery = { limit: number; wholeTurns: true }

@@ -8,7 +8,7 @@ import { CallNotes } from '../src/call-notes.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import type { PaseoAgent } from '../src/agent.ts'
-import { PaseoInteractions, missingIn, planNoteIntro, nativeResponse, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
+import { PaseoInteractions, missingIn, planNoteIntro, nativeResponse, refusalNoteIntro, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
 import { stoppedTurns } from '../src/sessions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -70,7 +70,7 @@ test('a plan is approved only together with the mode it goes on in, and a refusa
   ])
   assert.throws(() => nativeResponse(scripted, plan, modes, allow), failsWith('invalid'))
   assert.deepEqual(nativeResponse(scripted, plan, modes, { kind: 'permission', optionId: 'p1:mode:default' }), { response: { behavior: 'allow' }, modeId: 'default' })
-  assert.deepEqual(nativeResponse(scripted, plan, modes, { ...reject, note: ' use fewer steps ' }), { response: { behavior: 'deny', message: ' use fewer steps ' } })
+  assert.deepEqual(nativeResponse(scripted, plan, modes, { ...reject, note: ' use fewer steps ' }), { response: { behavior: 'deny', message: `${refusalNoteIntro}\nuse fewer steps` } })
   assert.deepEqual(nativeResponse(scripted, plan, modes, { ...reject, note: ' ' }), { response: { behavior: 'deny' } })
   const fromInput = pendingOf(scripted, request({ kind: 'plan', input: { plan: 'from input' } }))
   assert.deepEqual(fromInput.kind === 'permission' && fromInput.detail, { kind: 'plan', markdown: 'from input' })

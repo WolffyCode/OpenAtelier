@@ -170,8 +170,13 @@ function TurnErrorItem({ node, t }: {
       <div className={css.turnErrorCopy}>
         <span className={css.turnErrorTitle}>{node.code === 'ACCOUNT_SIGNED_OUT' || node.code === 'INTERRUPTED' ? t('message.taskStopped') : t('message.turnError')}</span>
         <span className={css.turnErrorMessage}>{failureMessage(node.message, node.code, t)}</span>
+        {node.original !== undefined && <details className={css.turnErrorOriginal} open={node.isOriginalOpen}>
+          <summary>{t('message.turnError.original')}</summary>
+          <div>{node.original}</div>
+        </details>}
       </div>
-      {node.code !== undefined && node.code !== 'INTERRUPTED' && <code className={css.turnErrorCode}>{node.code}</code>}
+      {/* The original words carry the provider's code; ours says nothing to the user beside them. */}
+      {node.code !== undefined && node.code !== 'INTERRUPTED' && node.original === undefined && <code className={css.turnErrorCode}>{node.code}</code>}
     </div>
   )
 }

@@ -317,6 +317,13 @@ function questionAnswers(questions: readonly Question[], replies: readonly Quest
   return questions.map(question => ({ question, values: answerValues(question, byQuestion.get(question.id)) }))
 }
 
+/**
+ * What the agent is told of a refusal the user wrote words to, before them. The daemon hands the agent the message as the
+ * result of the call it refused, so the bare words read as the tool's own output (an agent took them for an injection);
+ * the terminal of Claude Code says the user refused and then quotes them.
+ */
+export const refusalNoteIntro = 'The user rejected this. To tell you how to proceed, the user said:'
+
 /** What one answer sends. */
 interface Response {
   readonly response: AgentPermissionResponse
@@ -348,7 +355,7 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, mo
   }
   if (option.kind === 'reject_once') {
     const note = textOf(answer.note)
-    return { response: { behavior: 'deny', ...(note === undefined ? {} : { message: note }) } }
+    return { response: { behavior: 'deny', ...(note === undefined ? {} : { message: `${refusalNoteIntro}\n${note.trim()}` }) } }
   }
   const approval = approvalsOf(agent, request, modes).find(candidate => candidate.option.optionId === option.optionId)
   const updatedPermissions = approval?.updatedPermissions

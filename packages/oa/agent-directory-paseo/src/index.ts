@@ -11,7 +11,7 @@ import { agentProvider } from './provider.ts'
 
 export type {
   AccountLogin, AppCommand, LastingApproval, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer, RequestedCommand,
-  SearchScope, Widening,
+  SearchScope, TurnFailure, Widening,
 } from './agent.ts'
 
 /** Cordis plugin name, and the service agent modules register with. */

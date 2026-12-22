@@ -24,7 +24,7 @@ export interface ProviderOptions extends TimelineLimits {
 }
 
 /** One agent as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
- * runtime and one account read.
+ * runtime.
  * @param agent The agent served.
  * @param runtime Shared private daemon.
  * @param options Conversation sizes and waits.
@@ -41,7 +41,7 @@ export function agentProvider(
   const settings = new PaseoOptions(runtime, instance, agent, launches)
   const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
   const notes = new CallNotes(agent)
-  const sessions = new PaseoSessions(runtime, instance, agent, account, settings, { launches, report })
+  const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report })
   const history = new PaseoHistory(runtime, agent)
   const tasks = new PaseoTasks(runtime, instance, agent, options)
   const timeline = new PaseoTimeline(runtime, instance, agent, {

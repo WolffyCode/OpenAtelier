@@ -32,7 +32,11 @@ export const scripted: PaseoAgent = {
   wideningIn: ({ input }) => input?.widening ?? {},
   callIn: ({ metadata }) => (typeof metadata?.toolUseId === 'string' ? metadata.toolUseId : undefined),
   searchScopeIn: ({ input }) => input?.scope as SearchScope | undefined,
-  loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'required' ? diagnostic : 'unknown'),
+  loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'signed-out' ? diagnostic : 'unknown'),
+  turnFailureCode: ({ code, isOwnAccount }) => {
+    if (code !== 'refused') return 'turn-failed'
+    return isOwnAccount ? 'login-required' : 'key-refused'
+  },
   unshownIn: ({ input }) => (input?.hidden ?? []) as Unshown[],
   commandIn: ({ input }) => (typeof input?.command === 'string' ? { text: input.command, rewritten: `sh ${input.command}` } : undefined),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,

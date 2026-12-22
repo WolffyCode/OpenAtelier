@@ -49,7 +49,12 @@ export type Mode = Item & {
 /** Toolbar values. Level is zero-based or -1 when no effort matches. */
 export type Chosen = {
   readonly cli: Item & { readonly isDisabled: boolean; readonly problem?: string }
-  readonly supplier: Item & { readonly problem?: string; readonly kind: 'official' | 'custom' | 'warning' | 'missing' }
+  readonly supplier: Item & {
+    readonly problem?: string
+    readonly kind: 'official' | 'custom' | 'warning' | 'missing'
+    /** The CLI's own account, whatever its state. */
+    readonly isOfficial: boolean
+  }
   readonly model: Item | null
   readonly isModelLoading: boolean
   /** Low to high. Row and bar indices start at zero. */
@@ -280,7 +285,7 @@ export type SessionEntry = Choice & SessionRef
 /** Agent capabilities and reported options for the model picker. */
 export type AgentEntry = Item & {
   readonly availability: 'ready' | 'unavailable'
-  readonly login: 'authenticated' | 'not-applicable' | 'unknown' | 'unauthenticated'
+  readonly login: 'authenticated' | 'not-applicable' | 'unknown'
   readonly capabilities: readonly ('configure' | 'carry')[]
   readonly suppliers?: readonly SupplierEntry[]
   readonly models: readonly ModelChoice[]

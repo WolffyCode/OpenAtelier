@@ -129,6 +129,40 @@ it('locks a started session without configure and requires acknowledgement for d
   expect(configure).toHaveBeenCalledWith({ ...initial, modeId: 'full' })
 })
 
+it('lets a conversation leave a connection that stopped working for another of its CLI', () => {
+  const { view, facts, configure, update } = setup()
+  const [one, two] = local.suppliers
+  facts.clis = [{ ...local, suppliers: [{ ...one!, status: 'unavailable', problem: 'signed out' }, two!] }]
+  update()
+  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', canConfigure: true, chosen: { supplier: { kind: 'warning', problem: 'signed out' } } })
+  view.toggle('supplier')
+  view.pick('supplier', 'two', false)
+  view.pick('model', 'b', false)
+  expect(configure).toHaveBeenLastCalledWith({ cliId: 'local', supplierId: 'two', modelId: 'b', strengthId: 'low' })
+})
+
+it('shows what a started conversation runs with when nothing of its CLI works, and says so in a blank one', () => {
+  const { view, facts, update } = setup()
+  const [one] = local.suppliers
+  facts.clis = [{ ...local, availability: 'unavailable', suppliers: [{ ...one!, status: 'unavailable', problem: 'signed out' }] }]
+  update()
+  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', chosen: { supplier: { kind: 'warning', problem: 'signed out' } } })
+  facts.phase = 'draft'
+  update()
+  expect(view.getSnapshot().readiness).toBe('none')
+})
+
+it('tells a blank conversation on a connection that stopped working that Enter sends nothing', () => {
+  const { view, facts, update } = setup()
+  facts.phase = 'draft'
+  update()
+  expect(view.getSnapshot().hint.parts).not.toEqual([{ key: null, action: 'cliMissing' }])
+  const [one, two] = local.suppliers
+  facts.clis = [{ ...local, suppliers: [{ ...one!, status: 'unavailable' }, two!] }]
+  update()
+  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', hint: { parts: [{ key: null, action: 'cliMissing' }] } })
+})
+
 it('projects only advertised efforts and labels and preserves failures independently', () => {
   const routes = {
     groups: [{ id: 'p', name: 'Test provider', models: [
@@ -194,5 +228,10 @@ it('recalls the latest valid provider per host and drops removed choices', () =>
   recall.remember('host', { ...initial, supplierId: 'two', modelId: 'gone', strengthId: 'gone' })
   expect(recall.restore('host', local)).toMatchObject({ supplierId: 'two', modelId: 'b', strengthId: 'low' })
   expect(recall.restore('second', local)).toEqual(initial)
+  // Before the first pick, a connection that may not work gives way to one that does, unless there is no other.
+  const [one, two] = local.suppliers
+  const doubtful = { ...one!, status: 'warning' as const }
+  expect(recall.restore('second', { ...local, suppliers: [doubtful, { ...two!, status: 'ready' }] })).toMatchObject({ supplierId: 'two' })
+  expect(recall.restore('second', { ...local, suppliers: [doubtful] })).toMatchObject({ supplierId: 'one' })
   expect(recall.restore('host', { ...local, suppliers: local.suppliers.slice(0, 1) })).toEqual(initial)
 })

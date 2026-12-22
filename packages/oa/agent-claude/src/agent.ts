@@ -12,6 +12,7 @@ import {
   answerInput, callIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn, wideningIn,
 } from './requests.ts'
 import { settingsProblems } from './settings-problems.ts'
+import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
 export const claudeCodeId = brandString<AgentId>('claude-code')
@@ -60,6 +61,7 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     detailIn,
     commandIn,
     loginOf,
+    turnFailureCode,
     unshownIn,
     questionsIn,
     answerInput,

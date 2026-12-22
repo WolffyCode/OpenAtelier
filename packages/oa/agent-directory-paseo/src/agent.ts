@@ -4,13 +4,22 @@ import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
   AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Pending, Question, SupplierId,
-  Unshown,
+  TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
 
 /** What reading the account can find. */
-export type AccountLogin = Extract<Login, 'authenticated' | 'required' | 'unknown'>
+export type AccountLogin = Extract<Login, 'authenticated' | 'signed-out' | 'unknown'>
+
+/** Why a turn failed, as the daemon tells it. */
+export interface TurnFailure {
+  /** The agent's own code for it. */
+  readonly code?: string | undefined
+  readonly words: string
+  /** Whether the Session runs on the agent's own account rather than on another connection. */
+  readonly isOwnAccount: boolean
+}
 
 /** A request of the agent that waits for the user, as the daemon keeps it. */
 export type PermissionRequest = AgentSnapshot['pendingPermissions'][number]
@@ -133,6 +142,8 @@ export interface PaseoAgent {
   wideningIn(request: PermissionRequest): Widening
   /** @returns The account state, from the daemon's diagnostic text. Anything unexpected is unknown, not signed out. */
   loginOf(diagnostic: string): AccountLogin
+  /** @returns What a failed turn came from, by the agent's own code; `turn-failed` for one it does not know. */
+  turnFailureCode(failure: TurnFailure): TurnFailureCode
   /** @returns What a tool request is about, where the daemon's detail tells it wrongly or leaves out what the input has. */
   detailIn?(request: PermissionRequest): Detail | undefined
   /** @returns What the user cannot be shown of a tool request, besides what is missing in the daemon's detail. */
