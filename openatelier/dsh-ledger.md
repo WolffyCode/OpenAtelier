@@ -1423,6 +1423,9 @@
 | 0323-D42 | `packages/client/ui-conversation/src/client/service.ts` | 能等一份草稿的附件传完 |
 | 0323-D42 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 核对附件传完、传失败 |
 | 0323-D42 | `packages/client/ui-conversation/tests/draft-document.client.spec.ts` | 核对扣住、放开、交接 |
+| 0323-D43 | `packages/client/ui-workspace/src/client/WorkspacePicker.tsx` | 用户给出目录、登记工作区之前就告诉调用方，登记完或失败时再告诉一次 |
+| 0323-D43 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 选工作区的口子加 `onAdopting` |
+| 0323-D43 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 核对登记成功、失败时调用方听到的 |
 
 ## 定制
 

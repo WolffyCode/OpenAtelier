@@ -49,6 +49,8 @@ export interface WorkspacePickFlowProps {
   onClose: () => void
   /** Report the picking interaction and adoption occupancy. */
   onBusyChange?: (busy: boolean) => void
+  /** Hear that a directory was given and is being made a Workspace; the promise resolves once that is through. */
+  onAdopting?: ((adopted: Promise<void>) => void) | undefined
   /** Only offer the add action, hide existing workspaces. */
   addOnly?: boolean | undefined
   /** Menu opening direction relative to the anchor. */
@@ -73,6 +75,7 @@ export function WorkspacePickFlow({
   onPick,
   onClose,
   addOnly = false,
+  onAdopting,
   onBusyChange,
   side = 'bottom',
   selectedId,
@@ -199,7 +202,8 @@ export function WorkspacePickFlow({
     busy: pickingFolder,
     onPicked: (path) => {
       setPickingFolder(true)
-      void adoptDirectory(path).finally(() => { setPickingFolder(false) })
+      const adopted = adoptDirectory(path).finally(() => { setPickingFolder(false) })
+      onAdopting?.(adopted)
     },
     onCancel: () => { setFlowOpen(false) },
     onError: (message) => {
@@ -268,11 +272,13 @@ export function WorkspacePickFlow({
 type PickerSurfaceProps = Pick<
   WorkspacePickFlowProps,
   't' | 'open' | 'anchorRef' | 'useWorkspaces' | 'createWorkspace' | 'useDirectoryFlow' | 'selectedId' | 'onPick' | 'onClose'
-  | 'addOnly'
+  | 'addOnly' | 'onAdopting'
 >
 
 function surfaceFlow(
-  { t, open, anchorRef, useWorkspaces, createWorkspace, useDirectoryFlow, selectedId, onPick, onClose, addOnly }: PickerSurfaceProps,
+  {
+    t, open, anchorRef, useWorkspaces, createWorkspace, useDirectoryFlow, selectedId, onPick, onClose, addOnly, onAdopting,
+  }: PickerSurfaceProps,
   renderDirectoryFlow: WorkspacePickFlowProps['renderDirectoryFlow'],
 ): ReactElement {
   return (
@@ -288,6 +294,7 @@ function surfaceFlow(
       onPick={onPick}
       onClose={onClose}
       addOnly={addOnly}
+      onAdopting={onAdopting}
     />
   )
 }

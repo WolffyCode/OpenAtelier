@@ -37,6 +37,7 @@ const ADD = '添加工作区…'
 
 /** Test-owned consumer surface: another plugin's dialog that owns the anchor, open state, and pick meaning. */
 function ImportDialog({ renderFactorySlot, addOnly }: PropsRenderFactories & { readonly addOnly?: boolean }) {
+  const [adoption, setAdoption] = useState('none')
   const anchorRef = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<WorkspaceId | undefined>(undefined)
@@ -44,6 +45,7 @@ function ImportDialog({ renderFactorySlot, addOnly }: PropsRenderFactories & { r
     <Modal open title="import" closeLabel="close" onClose={() => {}}>
       <button ref={anchorRef} type="button" onClick={() => { setOpen(value => !value) }}>choose</button>
       <output>{picked ?? 'none'}</output>
+      <p data-testid="adoption">{adoption}</p>
       {renderFactorySlot('workspace.picker', {
         open,
         anchorRef,
@@ -53,6 +55,10 @@ function ImportDialog({ renderFactorySlot, addOnly }: PropsRenderFactories & { r
           setPicked(workspaceId)
         },
         onClose: () => { setOpen(false) },
+        onAdopting: (adopted) => {
+          setAdoption('under way')
+          void adopted.then(() => { setAdoption('through') })
+        },
         ...addOnly === true && { addOnly },
       })}
     </Modal>
@@ -144,6 +150,7 @@ describe('workspace.picker Factory', () => {
       // The occupant sees the adoption in flight, and the caller hears nothing yet.
       expect(screen.getByRole<HTMLButtonElement>('button', { name: 'probe pick' }).disabled).toBe(true)
       expect(screen.getByRole('status').textContent).toBe('none')
+      expect(screen.getByTestId('adoption').textContent).toBe('under way')
       await act(async () => {
         resolve({
           workspaceId: 'w-project' as WorkspaceId, title: 'project', path: '/tmp/project',
@@ -151,7 +158,24 @@ describe('workspace.picker Factory', () => {
         })
       })
       expect(screen.getByRole('status').textContent).toBe('w-project')
+      expect(screen.getByTestId('adoption').textContent).toBe('through')
       expect(screen.queryByRole('button', { name: 'probe pick' })).toBeNull()
+    } finally {
+      await runtime.dispose()
+    }
+  })
+
+  it('tells the caller that a directory is through when no Workspace came of it, without a pick', async () => {
+    const runtime = await bench()
+    try {
+      await runtime.mount(probeFlowPlugin)
+      runtime.workspaces.stub('create', () => Promise.reject(new Error('the folder is gone')))
+      openMenu()
+      fireEvent.click(screen.getByRole('menuitem', { name: ADD }))
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'probe pick' })) })
+      expect(screen.getByRole('alert').textContent).toBe('the folder is gone')
+      expect(screen.getByTestId('adoption').textContent).toBe('through')
+      expect(screen.getByRole('status').textContent).toBe('none')
     } finally {
       await runtime.dispose()
     }
