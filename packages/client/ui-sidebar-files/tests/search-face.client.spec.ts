@@ -391,10 +391,30 @@ describe('the listing a search looks through', () => {
     h.searches.started[0]!.settle(answer(['a.ts'], { revision: 3 }))
     await settle(60_000)
     expect(h.search).toHaveBeenCalledOnce()
-    // A Host that was started again may count from below.
-    h.searches.listings[0]!.tell(2)
+    // From now on that one is heard of.
+    expect(h.searches.listings.map(({ signal }) => signal.aborted)).toEqual([true, false])
+    h.searches.listings[1]!.tell(3)
     await settle(60_000)
-    expect(h.search).toHaveBeenCalledTimes(2)
+    expect(h.search).toHaveBeenCalledOnce()
+    // A Host that was started again may count from below.
+    h.searches.answerWith(answer(['a.ts'], { revision: 2 }))
+    h.searches.listings[1]!.tell(2)
+    await settle(60_000)
+    expect([h.search.mock.calls.length, h.searches.listings.length]).toEqual([2, 2])
+  })
+
+  it('is the one it was again when the one that answered is gone', async () => {
+    const h = finding()
+    h.instance.actions.searchBarShown(PANE, true)
+    h.searches.listings[0]!.tell(7)
+    await settle()
+    h.searches.answerWith(answer(['a.ts'], { revision: 9 }))
+    h.face.setQuery(PANE, ROOT, 'a')
+    await settle()
+    h.searches.answerWith(answer(['a.ts'], { revision: 7 }))
+    h.searches.listings[1]!.tell(7)
+    await settle(60_000)
+    expect([h.search.mock.calls.length, h.searches.listings.length]).toEqual([2, 2])
   })
 
   it('is another for a search that leaves out more when it was cut', async () => {

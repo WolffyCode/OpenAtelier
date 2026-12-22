@@ -2333,6 +2333,8 @@
 | 0323-D11 | `packages/client/ui-sidebar-files/README.i18n.yaml` | finding 一项的说明 |
 | 0323-D11 | `packages/client/ui-sidebar-files/README.md` | finding 一项的说明 |
 | 0323-D11 | `packages/client/ui-sidebar-files/README.zh.md` | finding 一项的说明 |
+| 0323-D13 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 答搜索的不是自己跟的那份清单时，改跟答它的那份，那份变了才听得到 |
+| 0323-D13 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 改跟以后不多搜；那份没了就回到原来的，也只多搜一次 |
 
 ## 删除
 
