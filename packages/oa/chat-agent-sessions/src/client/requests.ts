@@ -114,10 +114,13 @@ function choicesOf({ options, detail }: PermissionRequest, asker: Asker, transla
           title: translate('permission.confirmMode', { mode: name }),
           detail: [mode?.detail ?? '', translate('permission.unattended')].filter(line => line !== '').join('\n'),
         }
-        // Every way to go ahead with a plan names a mode, so the name is enough.
-        const label = detail.kind === 'plan' ? name : translate('permission.continueIn', { mode: name })
+        // Every way to go ahead with a plan names a mode, so the name is enough. The line below names it too, since the list
+        // of the ways has no room for a name in a small card.
+        const isPlan = detail.kind === 'plan'
+        const label = isPlan ? name : translate('permission.continueIn', { mode: name })
+        const practice = isPlan && mode !== undefined ? translate('permission.planMode', { mode: name, practice: mode.detail }) : mode?.detail
         return [{
-          id: option.optionId, label, ...mode === undefined ? {} : { detail: mode.detail }, ...isAttended ? {} : { confirmation },
+          id: option.optionId, label, ...practice === undefined ? {} : { detail: practice }, ...isAttended ? {} : { confirmation },
         }]
       }
     }

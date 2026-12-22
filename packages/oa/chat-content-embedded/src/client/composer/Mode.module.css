@@ -25,10 +25,9 @@
   left: max(0px, min(anchor(right) - var(--menu-width), 100% - var(--menu-width)));
   width: var(--menu-width);
   max-width: 100%;
-  max-height: var(--popup-room);
-  padding: 6px;
-  overflow: hidden auto;
 }
+/* They scroll inside the menu, whose background would scroll away with them. */
+.rows { max-height: var(--popup-room); padding: 6px; overflow: hidden auto; }
 .explained { --menu-width: 340px; }
 .option { width: 100%; height: calc(var(--v-row) + 4px); padding: 0 10px; font-size: var(--v-text-base); border-radius: 9px; }
 .explained .option { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 7px 10px; text-align: left; white-space: normal; }

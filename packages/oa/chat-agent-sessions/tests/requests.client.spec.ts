@@ -126,7 +126,7 @@ it('shows a plan as a document and tells the agent what to change in a refused o
   approve.mockResolvedValueOnce({ decision: 'rejected', note: 'Smaller steps' })
   show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [{ optionId: 'go', name: 'Go', kind: 'allow_once', modeId: 'edits' }, no] } as Pending)
   expect(approve.mock.lastCall?.[1]).toMatchObject({
-    document: '# Plan', allowLabel: 'Start', noteLabel: 'If you refuse it, say what to change (optional)', choices: [{ id: 'go', label: 'Accept edits', detail: 'Edits are not asked about' }],
+    document: '# Plan', allowLabel: 'Start', noteLabel: 'If you refuse it, say what to change (optional)', choices: [{ id: 'go', label: 'Accept edits', detail: 'Accept edits: Edits are not asked about' }],
   })
   await vi.waitFor(() => {
     expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no', note: 'Smaller steps' })
@@ -162,9 +162,9 @@ it('keeps the order the agent gives the ways to go on, and has one that never as
   const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
   show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [way('edits'), way('free'), way('unheard'), no] } as Pending)
   expect(approve.mock.lastCall?.[1].choices).toEqual([
-    { id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about' },
+    { id: 'edits', label: 'Accept edits', detail: 'Accept edits: Edits are not asked about' },
     {
-      id: 'free', label: 'Free', detail: 'Nothing is asked',
+      id: 'free', label: 'Free', detail: 'Free: Nothing is asked',
       confirmation: { title: 'Go on in “Free”?', detail: 'Nothing is asked\nFrom then on it acts without asking' },
     },
     { id: 'unheard', label: 'unheard', confirmation: { title: 'Go on in “unheard”?', detail: 'From then on it acts without asking' } },

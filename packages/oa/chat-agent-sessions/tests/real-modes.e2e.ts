@@ -100,9 +100,16 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   const ways = card.locator('[data-approval-choices]')
   await ways.waitFor({ timeout: TURN_MS })
   expect(await ways.locator('option').allInnerTexts()).toEqual(['每次都问', '工作区内不问'])
-  await inBothSizes('5-plan')
+  // Which one it is stays in sight in the smallest card, whose list has no room for a name.
+  const isInSight = (text: string) => async () => {
+    const practice = card.locator('[data-approval-lets]')
+    expect((await practice.innerText()).startsWith(`${text}：`)).toBe(true)
+    const [line, answers] = [await practice.boundingBox(), await ways.boundingBox()]
+    expect(line !== null && answers !== null && line.y + 14 < answers.y).toBe(true)
+  }
+  await inBothSizes('5-plan', isInSight('每次都问'))
   await ways.selectOption({ label: '工作区内不问' })
-  await inBothSizes('6-plan-second')
+  await inBothSizes('6-plan-second', isInSight('工作区内不问'))
   await card.getByRole('button', { name: '按计划做' }).click()
   await expect.poll(() => mode.getAttribute('aria-label'), { timeout: TURN_MS }).toContain('工作区内不问')
   await shoot('7-carried-out')

@@ -55,7 +55,9 @@ function ModeMenu({ modes, choose }: { modes: readonly Mode[]; choose: (item: Mo
   useRoomInCard(root)
   const isExplained = modes.some(({ showsDetail }) => showsDetail === true)
   return <MenuSurface ref={root} role="menu" className={[shared.popover, css.options, isExplained && css.explained].filter(Boolean).join(' ')}>
-    {modes.map(item => <ModeRow key={item.id} item={item} choose={choose} />)}
+    <div className={css.rows}>
+      {modes.map(item => <ModeRow key={item.id} item={item} choose={choose} />)}
+    </div>
   </MenuSurface>
 }
 

@@ -179,7 +179,8 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
   const isApprovable = unclear === undefined
   // An agent may keep its shell's directory across commands, so the Session's own directory does not answer it.
   const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined
-  const reason = textOf(request.description)
+  // The daemon words what it says with a plan itself, whichever agent made it.
+  const reason = request.kind === 'plan' ? undefined : textOf(request.description)
   return {
     kind: 'permission', requestId, toolCallId: toolUseId ?? request.id, detail,
     ...(unclear === undefined ? {} : { unclear }),

@@ -63,8 +63,10 @@ test('a question may be left unanswered, and nothing else may be', () => {
 })
 
 test('a plan is approved only together with the mode it goes on in, and a refusal says what the user wants changed', () => {
-  const plan = request({ name: 'ExitPlanMode', kind: 'plan', metadata: { planText: '1. do it' } })
+  const plan = request({ name: 'ExitPlanMode', kind: 'plan', description: 'Review the plan', metadata: { planText: '1. do it' } })
   const pending = pendingOf(scripted, plan)
+  // What the daemon says with every plan is no reason of the agent's.
+  assert.ok(!('reason' in pending))
   assert.deepEqual(pending.kind === 'permission' && [pending.detail, pending.options.map(option => [option.kind, 'modeId' in option && option.modeId])], [
     { kind: 'plan', markdown: '1. do it' }, [['allow_once', 'default'], ['allow_once', 'fast'], ['reject_once', false]],
   ])
