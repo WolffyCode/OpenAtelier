@@ -718,6 +718,7 @@ export class PaseoSessions {
       }
     } catch {
       // The refusal has to do as the reason.
+      return undefined
     }
     return undefined
   }
