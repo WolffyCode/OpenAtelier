@@ -88,7 +88,10 @@ export interface ApprovalPresentationRequest {
   readonly displayReason?: { readonly en: string; readonly [locale: string]: string }
   /** Scope or consequence of the decision, below the question. */
   readonly description?: string
-  /** What must be read before deciding, such as a key it gives away, one a line. It cannot be allowed before. */
+  /**
+   * What must be read before deciding, such as a key it gives away, one a line. It cannot be allowed before, and then with
+   * the button only.
+   */
   readonly caution?: string
   /** Command line asked about, for a request whose Tool call is not in the conversation. */
   readonly command?: string
@@ -294,7 +297,10 @@ export interface ApprovalCardInput {
   title: string
   /** Localized scope or consequence of the decision. */
   description?: string
-  /** Localized lines to read before deciding, in the warning colour above the rest. Allowing waits until their end was in sight. */
+  /**
+   * Localized lines to read before deciding, in the warning colour above the rest. Allowing waits until their end was in
+   * sight and takes the button.
+   */
   caution?: string
   /** Caller-localized warning label and explanation, with paragraphs separated by blank lines (`\n\n`). */
   warning?: { label: string; title: string; detail: string }

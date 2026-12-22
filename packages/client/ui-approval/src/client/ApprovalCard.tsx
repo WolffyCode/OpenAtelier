@@ -93,7 +93,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
     if (event.defaultPrevented || !event.currentTarget.contains(document.activeElement)
       || element.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !== null) return
     if (event.key !== 'Enter' && event.key !== 'Escape') return
-    if (event.key === 'Enter' && !isAllowable) return
+    // What needs a caution takes the button itself, not a key pressed anywhere on the card.
+    if (event.key === 'Enter' && (rejectOnly || caution !== undefined)) return
     if (event.key === 'Enter' && element.closest('button, a[href], [role="button"]') !== null) return
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
@@ -114,7 +115,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
         <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'warning'} />{t('waiting')}</div>
         <div
           ref={bodyRef}
-          className={markdown === undefined && caution === undefined ? css.body : `${css.body} ${css.tall}`}
+          className={[css.body, (markdown !== undefined || caution !== undefined) && css.tall, caution !== undefined && css.cautioned].filter(Boolean).join(' ')}
           data-approval-scroll=""
           tabIndex={0}
           role="group"

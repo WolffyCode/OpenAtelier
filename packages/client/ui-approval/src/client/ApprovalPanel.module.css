@@ -193,6 +193,12 @@
   white-space: pre-wrap;
 }
 
+/* Below a caution there is too little room to give way in: three lines of the command stay, and the rest scrolls in them. */
+.cautioned .commandLine {
+  flex: none;
+  max-height: 60px;
+}
+
 /* A document is read whole by scrolling it, with the ways to go on in sight below. */
 /* The inset leaves room for the numbers of a long list. */
 .document,
@@ -439,6 +445,7 @@
   }
 
   .commandLine { min-height: 18px; }
+  .cautioned .commandLine { max-height: 54px; }
   .changes { min-height: 40px; }
   .locationLabel { display: none; }
   .actionRow { padding: 4px 12px; }

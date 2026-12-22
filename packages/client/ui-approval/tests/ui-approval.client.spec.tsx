@@ -523,6 +523,10 @@ describe('ApprovalPanel', () => {
     body.scrollTop = 40
     fireEvent.scroll(body)
     expect([allow.disabled, allow.title]).toEqual([false, ''])
+    // Enter allows on the button alone, by its own click.
+    fireEvent.keyDown(body, { key: 'Enter' })
+    expect(answer).not.toHaveBeenCalled()
+    expect(fireEvent.keyDown(allow, { key: 'Enter' })).toBe(true)
     // It stays read when scrolled back.
     body.scrollTop = 0
     fireEvent.scroll(body)

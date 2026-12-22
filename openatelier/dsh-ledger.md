@@ -2089,6 +2089,13 @@
 | 0322-W1 | `packages/client/ui-approval/README.md` | 说明 caution 和 rejectOnly |
 | 0322-W1 | `packages/client/ui-approval/README.zh.md` | 说明 caution 和 rejectOnly |
 | 0322-W1 | `packages/client/ui-approval/README.i18n.yaml` | 同步 caution 说明的翻译记录 |
+| 0322-W3 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 带警示的卡只认允许按钮，在卡片别处按回车不算 |
+| 0322-W3 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 带警示的卡里命令至少露三行 |
+| 0322-W3 | `packages/client/ui-approval/src/client/contract/slots.ts` | 说明带警示时只能用按钮允许 |
+| 0322-W3 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对带警示的卡在正文按回车不放行 |
+| 0322-W3 | `packages/client/ui-approval/README.md` | 说明带警示时回车只在按钮上有效 |
+| 0322-W3 | `packages/client/ui-approval/README.zh.md` | 说明带警示时回车只在按钮上有效 |
+| 0322-W3 | `packages/client/ui-approval/README.i18n.yaml` | 同步回车说明的翻译记录 |
 
 ## 删除
 
