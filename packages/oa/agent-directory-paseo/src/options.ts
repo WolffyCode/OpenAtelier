@@ -95,14 +95,20 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   ]
 }
 
+function isOffered(options: readonly ConfigOption[], change: ConfigChange): boolean {
+  const option = options.find(({ id }) => id === change.configId)
+  if (option?.type === 'select') {
+    return option.options.some(({ value }) => value === change.value)
+  }
+  return option !== undefined && typeof change.value === 'boolean'
+}
+
 /** @param options Everything that can be changed.
  * @param change What the user changed.
  * @throws When there is no such option, or the value is not one of its own.
  */
 export function checkChange(options: readonly ConfigOption[], change: ConfigChange): void {
-  const option = options.find(({ id }) => id === change.configId)
-  const isOffered = option?.type === 'select' ? option.options.some(({ value }) => value === change.value) : typeof change.value === 'boolean'
-  if (!option || !isOffered) {
+  if (!isOffered(options, change)) {
     throw new ProviderFailure('invalid', 'The option or its value is not offered')
   }
 }
@@ -252,8 +258,7 @@ export class PaseoOptions {
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
-      const provider = await loadedProvider(guard, this.agent, found.agent.cwd)
-      checkChange(configOptions(this.agent, found.agent, provider), change)
+      await this.admit(guard, found.agent, change)
       if (change.configId === supplierOption) {
         await this.reconnect(guard, found.agent, String(change.value))
       } else {
@@ -282,6 +287,20 @@ export class PaseoOptions {
       this.announce(native.id)
       return valueOf(outcome)
     }))
+  }
+
+  /** Checks a change against what is known now. Only one that is not offered, as a model, waits for a daemon that has not
+   * looked at the directory yet: what is asked of the Session after it waits too, and the modes are known without that.
+   * @param guard The changing request.
+   * @param agent Daemon agent as just read.
+   * @param change One option's new value.
+   */
+  private async admit(guard: Guard<Client>, agent: AgentSnapshot, change: ConfigChange): Promise<void> {
+    if (isOffered(await this.read(guard, agent), change)) {
+      return
+    }
+    const provider = await loadedProvider(guard, this.agent, agent.cwd)
+    checkChange(configOptions(this.agent, agent, provider), change)
   }
 
   /** The agent takes further directories only as it starts, so its process is started anew and goes on from its history.

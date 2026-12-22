@@ -92,6 +92,17 @@ test('a daemon that has not looked at the directory yet is waited for, and is no
   state.entries = [unread]
   await options.configure(native, { configId: 'model', value: 'sonnet' }, signal)
   assert.deepEqual(calls.setAgentModel.mock.calls, [['agent-1', 'sonnet']])
+  // The modes are known without it, so nothing waits: neither the change nor what is asked of the Session after it.
+  state.entries = [unread]
+  calls.listProviderModes.mockReturnValue(new Promise(() => {}))
+  await options.configure(native, { configId: 'mode', value: 'default' }, signal)
+  await options.configure(native, { configId: 'mode', value: 'default' }, signal)
+  assert.equal(calls.setAgentMode.mock.calls.length, 2)
+  calls.listProviderModes.mockReset()
+  calls.listProviderModes.mockImplementation(async () => {
+    state.entries = state.loaded ?? state.entries
+    return {}
+  })
   for (const status of ['error', 'loading'] as const) {
     state.entries = [unread]
     state.loaded = [{ ...unread, status }]

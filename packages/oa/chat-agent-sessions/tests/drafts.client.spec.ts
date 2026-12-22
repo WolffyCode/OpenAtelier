@@ -63,6 +63,20 @@ it('makes the Session with the first message, shows it in place of the draft and
   expect(senders.has(draft)).toBe(false)
 })
 
+it('looks again for the switches it could not read when the Session is refused, so that the user can take one back', async () => {
+  const { drafts, conversation, catalog, send } = setup()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const plan = { id: 'plan_mode', name: 'Plan', description: '', type: 'boolean', currentValue: false }
+  const options = vi.fn(() => refused('oa/conflict') as Promise<unknown>)
+  Object.assign(catalog, { list: vi.fn(() => succeeded([{ id: choice.agentId, personas: [] }])), options })
+  drafts.choose(draft, { ...choice, config: [{ configId: 'plan_mode', value: true }] })
+  await drafts.offers.of(draft)
+  options.mockReturnValue(succeeded([plan]))
+  conversation.create.mockReturnValue(refused('oa/invalid'))
+  expect(await send()).toMatchObject({ kind: 'error' })
+  await vi.waitFor(() => { expect(drafts.offers.current.getSnapshot().get(draft)?.options).toEqual([plan]) })
+})
+
 it('asks for the same Session again after a failure, and for another one after another choice', async () => {
   const { drafts, conversation, input, send } = setup()
   drafts.choose(draft, choice)

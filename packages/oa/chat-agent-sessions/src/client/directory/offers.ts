@@ -5,6 +5,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { OptionsQuery } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, DraftOffer } from '../service.ts'
 
@@ -23,16 +24,27 @@ export function stillOffered(choice: AgentChoice, { personas, options }: DraftOf
   return { ...rest, ...isPersonaKept ? { personaId } : {}, ...kept.length === 0 ? {} : { config: kept } }
 }
 
-/** One question about a blank conversation. */
+/** What was asked about a blank conversation, and what is known of it by now. */
 interface Asked {
   readonly key: string
-  readonly answer: Promise<DraftOffer>
-  /** Set once a part of the answer could not be read. */
-  isIncomplete?: true
+  readonly query: OptionsQuery
+  offer: DraftOffer
+  /** Settles once every part was asked for, whether or not it could be read. */
+  answer: Promise<DraftOffer>
+  isOver: boolean
 }
 
 /** An agent without switches of its own refuses the question, which is an answer as well. */
 const WITHOUT_SWITCHES: ReadonlySet<string> = new Set(['oa/unsupported'])
+
+/** The agent could not be reached, or the Host gave up waiting for its answer. */
+const UNREACHED: ReadonlySet<string> = new Set(['oa/offline'])
+
+/** The Host gives up after some seconds while the agent still looks at the directory; by the second time it mostly has. */
+async function askTwice<T>(ask: () => Promise<RemoteResult<T>>): Promise<RemoteResult<T>> {
+  const first = await ask()
+  return !first.ok && UNREACHED.has(first.error.code) ? ask() : first
+}
 
 function warn(error: unknown): void {
   console.warn('[agent-sessions] what a conversation can start with could not be read', error)
@@ -59,24 +71,36 @@ export class DraftOffers {
     }
     const key = JSON.stringify(query)
     if (this.asked.get(draft)?.key === key) return
-    this.tell(draft, {})
-    // Each part shows as soon as it is there: the agent is started to say what switches it has.
-    const learn = (part: DraftOffer): DraftOffer => {
-      if (this.asked.get(draft) === asked) this.tell(draft, { ...this.current.getSnapshot().get(draft), ...part })
-      return part
-    }
-    const parts = [this.personasOf(query), this.optionsOf(query)].map(part => part.then(learn))
-    const asked: Asked = { key, answer: Promise.all(parts).then(([personas, options]) => ({ ...personas, ...options })) }
+    const asked: Asked = { key, query, offer: {}, answer: Promise.resolve({}), isOver: false }
     this.asked.set(draft, asked)
-    void asked.answer.then(({ personas, options }) => {
-      if (personas === undefined || options === undefined) asked.isIncomplete = true
-    })
+    this.tell(draft, asked.offer)
+    this.fill(draft, asked)
   }
 
   /** Ask also for what could not be read. Every time may start the agent, so only for something the user does. */
   lookAgain(draft: SessionId): void {
-    if (this.asked.get(draft)?.isIncomplete === true) this.asked.delete(draft)
+    const before = this.asked.get(draft)
     this.look(draft)
+    const asked = this.asked.get(draft)
+    if (asked !== undefined && asked === before && asked.isOver) this.fill(draft, asked)
+  }
+
+  /** Ask for the parts not known yet. Each shows as soon as it is there: the agent is started to say what switches it has. */
+  private fill(draft: SessionId, asked: Asked): void {
+    const { query, offer: { personas, options } } = asked
+    const learn = (part: DraftOffer): void => {
+      asked.offer = { ...asked.offer, ...part }
+      if (this.asked.get(draft) === asked) this.tell(draft, asked.offer)
+    }
+    const parts: Promise<void>[] = []
+    if (personas === undefined) parts.push(this.personasOf(query).then(learn))
+    if (options === undefined) parts.push(this.optionsOf(query).then(learn))
+    if (parts.length === 0) return
+    asked.isOver = false
+    asked.answer = Promise.all(parts).then(() => {
+      asked.isOver = true
+      return asked.offer
+    })
   }
 
   /**
@@ -91,7 +115,7 @@ export class DraftOffers {
 
   private async personasOf({ hostId, agentId, cwd }: OptionsQuery): Promise<DraftOffer> {
     try {
-      const listed = await this.ctx.remote.oaAgentCatalog.list({ hostId, agentId, ...cwd === undefined ? {} : { cwd } })
+      const listed = await askTwice(() => this.ctx.remote.oaAgentCatalog.list({ hostId, agentId, ...cwd === undefined ? {} : { cwd } }))
       if (!listed.ok) throw listed.error
       return { personas: listed.value.find(({ id }) => id === agentId)?.personas ?? [] }
     } catch (error) {
@@ -102,7 +126,7 @@ export class DraftOffers {
 
   private async optionsOf(query: OptionsQuery): Promise<DraftOffer> {
     try {
-      const options = await this.ctx.remote.oaAgentCatalog.options(query)
+      const options = await askTwice(() => this.ctx.remote.oaAgentCatalog.options(query))
       if (options.ok) return { options: options.value }
       if (WITHOUT_SWITCHES.has(options.error.code)) return { options: [] }
       throw options.error

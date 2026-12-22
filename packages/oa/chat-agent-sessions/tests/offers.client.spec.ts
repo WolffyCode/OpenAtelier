@@ -71,19 +71,36 @@ it('shows what is known while the agent still starts to say its switches', async
 })
 
 it('asks again only when the user does something for it, not with every change, and does not call it none', async () => {
-  const { offers, options, lookIn, told } = setup()
+  const { offers, options, list, lookIn, told } = setup()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
-  options.mockResolvedValueOnce({ ok: false, error: { code: 'oa/offline' } })
+  options.mockResolvedValueOnce({ ok: false, error: { code: 'oa/conflict' } })
   lookIn('/a')
   expect(await offers.of(draft)).toEqual({ personas: [writer] })
   expect(told()).toEqual({ personas: [writer] })
   // Typing changes the conversation too, and each question may start the agent.
   for (let typed = 0; typed < 5; typed++) lookIn('/a')
   expect(options).toHaveBeenCalledTimes(1)
+  // What is known stays on screen meanwhile, and is not asked for again.
   offers.lookAgain(draft)
+  expect(told()).toEqual({ personas: [writer] })
   await vi.waitFor(() => { expect(told()).toEqual({ personas: [writer], options: [quick] }) })
   offers.lookAgain(draft)
   expect(options).toHaveBeenCalledTimes(2)
+  expect(list).toHaveBeenCalledTimes(1)
+})
+
+it('asks once more by itself when the Host gave up waiting, and only once', async () => {
+  const { offers, options, lookIn, told } = setup()
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const gaveUp = { ok: false, error: { code: 'oa/offline' } }
+  options.mockResolvedValueOnce(gaveUp)
+  lookIn('/a')
+  await vi.waitFor(() => { expect(told()).toEqual({ personas: [writer], options: [quick] }) })
+  expect(options).toHaveBeenCalledTimes(2)
+  options.mockResolvedValue(gaveUp)
+  lookIn('/b')
+  expect(await offers.of(draft)).toEqual({ personas: [] })
+  expect(options).toHaveBeenCalledTimes(4)
 })
 
 it('can be waited for, and leaves out what cannot be read', async () => {
