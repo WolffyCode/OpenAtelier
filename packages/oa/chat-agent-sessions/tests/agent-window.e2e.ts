@@ -1047,6 +1047,8 @@ it('takes a conversation over from the terminal and shows it', async () => {
   await shoot(page, '77-terminal-trust')
   await recent.getByRole('button', { name: 'Trust', exact: true }).click()
   await page.locator(cards).filter({ hasText: 'Started in the terminal' }).getByText('asked in the terminal').waitFor()
+  // The list goes away with the question it asked, a moment after the conversation shows.
+  await recent.waitFor({ state: 'hidden' })
   await shoot(page, '78-terminal-open')
 })
 

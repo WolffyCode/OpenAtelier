@@ -24,7 +24,8 @@
 .notice { display: flex; align-items: flex-start; gap: 8px; padding: 4px 10px; border-radius: 9px; background: var(--v-popover); overflow-wrap: anywhere; color: var(--v-fg-muted); font-size: var(--v-text-sm); }
 .notice[role='alert'] { color: var(--v-warning); }
 .noticeText { flex: 1; min-width: 0; }
-.closeNotice { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; color: var(--v-fg-muted); }
+.closeNotice { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--v-fg-muted); cursor: pointer; }
+.closeNotice:hover { background: var(--v-hover); color: var(--v-fg); }
 .surface {
   position: relative;
   display: flex;
