@@ -229,7 +229,7 @@ test.skipIf(!isEnabled)('Codex started anew after its key was refused still work
     await until(async () => conversation.users() > before && ['idle', 'error'].includes((await entryOf(ref.id))?.status ?? ''), replyMs, text)
   }
   const modeSetAt = async () => {
-    const { entries } = await daemon(client => client.fetchAgents({ page: { limit: 9 } }))
+    const { entries } = await daemon(client => client.fetchAgents({ filter: { includeArchived: true }, page: { limit: 9 } }))
     return Number(entries.find(({ agent }) => agent.metadata?.['oa.sessionId'] === ref.id)?.agent.metadata?.['oa.modeSetAt'])
   }
   await say('SAY hello')

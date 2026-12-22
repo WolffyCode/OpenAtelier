@@ -783,7 +783,9 @@ export class PaseoSessions {
    */
   private async knowsMode(guard: Guard<Client>, { id }: NativeRef): Promise<boolean> {
     const found = (await guard.run(client => client.fetchAgent(id))).take()
-    return found !== null && (await guard.run(client => knowsMode(client, found.agent, this.processes.since(id)))).take()
+    // With the connection the daemon may have started, and every agent with it.
+    const processSince = Math.max(guard.lease.connectedAt, this.processes.of(id))
+    return found !== null && (await guard.run(client => knowsMode(client, found.agent, processSince))).take()
   }
 
   /** The daemon keeps an agent's process from one turn to the next. The process has the key of a connection from its start, Codex
@@ -867,7 +869,6 @@ export class PaseoSessions {
    */
   private async *observe(lease: Lease<Client>, scope: AbortSignal): AsyncGenerator<Offer<NativeFrame>> {
     const guard = new Guard(lease, scope)
-    this.processes.connected(lease.generation)
     const offer = (frame: () => NativeFrame) => offerFrom(guard, frame)
     const changes = new UpdateBuffer<AgentUpdate>()
     let subscription: ReturnType<Client['observeAgents']> | undefined

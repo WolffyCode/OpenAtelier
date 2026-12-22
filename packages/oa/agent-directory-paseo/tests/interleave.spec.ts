@@ -110,7 +110,7 @@ function world(options: Options) {
   const runtime: Runtime<PaseoClient> = {
     installationId: 'installation-1',
     acquire: async (): Promise<Lease<PaseoClient>> => ({
-      generation, client: clients[generation - 1]!, lost: lost[generation - 1]!.signal, release: () => {},
+      generation, connectedAt: 0, client: clients[generation - 1]!, lost: lost[generation - 1]!.signal, release: () => {},
     }),
     observe: vi.fn(), recordProbe: () => {}, inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }

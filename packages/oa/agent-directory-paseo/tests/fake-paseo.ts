@@ -266,7 +266,7 @@ export function fakePaseo() {
       state.agents.push(agent)
       return agent
     }),
-    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: Pick<SendOptions, 'messageId' | 'attachments'>) => {
+    sendAgentMessage: vi.fn(async (agentId: string, text: string, options: Pick<SendOptions, 'messageId' | 'attachments'> & Partial<SendOptions>) => {
       if (state.deliveryFailure) throw state.deliveryFailure
       const key = `${agentId}:${options.messageId}`
       const prior = state.deliveries.get(key)
@@ -333,7 +333,10 @@ export function fakePaseo() {
     }),
     listUsageReports: vi.fn(async (_options: { agentId: string }) => ({ reports: state.usage })),
     refreshAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
-    setAgentMode: vi.fn(async (agentId: string, modeId: string) => { change(agentId, { currentModeId: modeId }) }),
+    setAgentMode: vi.fn(async (agentId: string, modeId: string): ReturnType<PaseoClient['setAgentMode']> => {
+      change(agentId, { currentModeId: modeId })
+      return undefined
+    }),
     setAgentModel: vi.fn(async (agentId: string, modelId: string) => { change(agentId, { model: modelId }) }),
     setAgentThinkingOption: vi.fn(async (agentId: string, id: string) => { change(agentId, { effectiveThinkingOptionId: id }) }),
     setAgentOptions: vi.fn(async (agentId: string, patch: Record<string, string | boolean>) => {
@@ -394,18 +397,21 @@ export function fakeRuntime(client: PaseoClient) {
   const health = new UpdateBuffer<Health>()
   const failures: unknown[] = []
   // Leases share one connection, and its generation, until a test aborts its `lost`.
-  let connection = { generation: 0, lost: new AbortController() }
+  // The first one was made before anything a test tells of.
+  let connection = { generation: 0, connectedAt: 0, lost: new AbortController() }
   connection.lost.abort()
   const acquire = vi.fn(async (signal: AbortSignal): Promise<Lease<PaseoClient>> => {
     signal.throwIfAborted()
     const failure = failures.shift()
     if (failure) throw failure
     if (connection.lost.signal.aborted) {
-      connection = { generation: connection.generation + 1, lost: new AbortController() }
+      const connectedAt = connection.generation === 0 ? 0 : Date.now()
+      connection = { generation: connection.generation + 1, connectedAt, lost: new AbortController() }
     }
     const record = { lost: connection.lost, released: 0, generation: connection.generation }
     leases.push(record)
-    return { generation: record.generation, client, lost: record.lost.signal, release: () => { record.released++ } }
+    const { generation, connectedAt } = connection
+    return { generation, connectedAt, client, lost: record.lost.signal, release: () => { record.released++ } }
   })
   const runtime: Runtime<PaseoClient> = {
     installationId: 'installation-1',
@@ -432,5 +438,6 @@ export async function next<T>(iterator: AsyncIterator<T>): Promise<T> {
  */
 export function forgetAccount(account: PaseoAccount, generation = 1): void {
   const { client } = fakePaseo()
-  account.forget(new Guard({ generation, client, lost: new AbortController().signal, release: () => {} }, new AbortController().signal))
+  const { signal } = new AbortController()
+  account.forget(new Guard({ generation, connectedAt: 0, client, lost: signal, release: () => {} }, signal))
 }

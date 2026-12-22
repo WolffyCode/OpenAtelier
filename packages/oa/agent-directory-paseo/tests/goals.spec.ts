@@ -143,9 +143,9 @@ test('a process that started since was told nothing: anew for a sign-in, with th
   assert.deepEqual(refused.events, [])
   assert.equal(typeof refused.kept('oa.modeSetAt'), 'number')
 
-  const { provider, send, said, asked, state, observers, leases } = setup()
+  const { provider, send, said, asked, state, observers } = setup()
   const reading = new AbortController()
-  const sessions = provider.sessions(reading.signal)
+  const sessions = provider.sessions(reading.signal)[Symbol.asyncIterator]()
   assert.equal((await next(sessions)).kind, 'baseline')
   const turn = (id: string) => {
     asked(id, id)
@@ -154,24 +154,29 @@ test('a process that started since was told nothing: anew for a sign-in, with th
   turn('turn-1')
   await send('/goal write it')
   // The daemon says that the agent was put away in the meantime.
-  const gone = { ...state.agents[0]!, status: 'closed' as const, updatedAt: new Date(Date.now() + hour).toISOString() }
-  for (const observer of observers) {
-    observer.update({ type: 'agent_update', payload: { kind: 'upsert', agent: gone } } as never)
+  const showGone = async (at: number) => {
+    const agent = { ...state.agents[0]!, status: 'closed' as const, updatedAt: new Date(at).toISOString() }
+    for (const observer of observers) {
+      observer.update({ type: 'agent_update', payload: { kind: 'upsert', agent } } as never)
+    }
+    await next(sessions)
   }
-  await next(sessions)
+  await showGone(Date.now() + hour)
   await assert.rejects(send('/goal resume'), failsWith('message-first'))
   asked('back', 'turn-2', Date.now() + 2 * hour)
   said('back', 'turn-2', Date.now() + 2 * hour)
+  // Still gone, it changes once more as the message is on its way to it.
+  await showGone(Date.now() + 3 * hour)
   await send('/goal resume')
-  leases.at(-1)!.lost.abort()
   reading.abort()
 
   const again = setup()
   again.asked('hello', 'turn-1', Date.now() - hour)
   again.said('hello', 'turn-1', Date.now() - hour)
+  // Read only now, the list of Sessions says nothing of when the daemon started.
+  await next(again.provider.sessions(AbortSignal.timeout(5_000))[Symbol.asyncIterator]())
   await again.send('/goal write it')
-  const later = again.provider.sessions(AbortSignal.timeout(5_000))
-  await next(later)
+  again.leases.at(-1)!.lost.abort()
   await assert.rejects(again.send('/goal resume'), failsWith('message-first'))
 })
 

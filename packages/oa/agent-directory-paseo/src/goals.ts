@@ -77,24 +77,20 @@ export async function startAnew(client: Client, agent: PaseoAgent, agentId: stri
   await mark()
 }
 
-/** When the process of an agent was last seen gone, other than by a start made here, which is marked on the agent. */
+/** When the process of an agent was last seen to go, other than for a start made here, which is marked on the agent. */
 export class LostProcesses {
-  private generation: number | undefined
-  /** The daemon may have been started anew with the connection, and with it every agent. */
-  private connectedAt = 0
   private readonly goneAt = new Map<string, number>()
-
-  /** @param generation Connection the agents are read on. */
-  connected(generation: number): void {
-    if (this.generation !== generation) {
-      this.generation = generation
-      this.connectedAt = Date.now()
-    }
-  }
+  private readonly gone = new Set<string>()
 
   /** @param agent Daemon agent as just read. */
   saw({ id, status, updatedAt }: AgentSnapshot): void {
-    if (status === 'closed' || status === 'error') {
+    if (status !== 'closed' && status !== 'error') {
+      this.gone.delete(id)
+      return
+    }
+    // One that is gone still changes, also as a message is on its way to its next process.
+    if (!this.gone.has(id)) {
+      this.gone.add(id)
       this.goneAt.set(id, Date.parse(updatedAt))
     }
   }
@@ -102,8 +98,8 @@ export class LostProcesses {
   /** @param agentId Agent asked about.
    * @returns The time before which nothing its process was told is known to still hold.
    */
-  since(agentId: string): number {
-    return Math.max(this.connectedAt, this.goneAt.get(agentId) ?? 0)
+  of(agentId: string): number {
+    return this.goneAt.get(agentId) ?? 0
   }
 }
 

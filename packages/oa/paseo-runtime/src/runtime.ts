@@ -16,6 +16,8 @@ const workingStatuses: ('initializing' | 'running')[] = ['initializing', 'runnin
 /** A client is valid only until release or generation loss. */
 export interface Lease<Client> {
   readonly generation: number
+  /** When the connection was made. The daemon may have been started anew just before, and with it every agent. */
+  readonly connectedAt: number
   readonly client: Client
   readonly lost: AbortSignal
   release(): void
@@ -33,6 +35,7 @@ export interface Runtime<Client> extends ActivitySource {
 interface Session<C> {
   client: C
   generation: number
+  connectedAt: number
   owner: Owner
   lost: AbortController
   probes: ProbeWindow
@@ -111,7 +114,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
     session.leases++
     let released = false
     return {
-      generation: session.generation, client: session.client, lost: session.lost.signal,
+      generation: session.generation, connectedAt: session.connectedAt, client: session.client, lost: session.lost.signal,
       release: () => {
         if (released) {
           return
@@ -143,7 +146,7 @@ export class PaseoRuntime<C extends Connection> implements Runtime<C> {
       try {
         const opened = await this.instance.open(AbortSignal.any([given.signal, AbortSignal.timeout(timeoutMs)]))
         const session: Session<C> = {
-          ...opened, generation: ++this.generation, lost: new AbortController(),
+          ...opened, generation: ++this.generation, connectedAt: Date.now(), lost: new AbortController(),
           probes: new ProbeWindow(opened.attached), stalls: new Map(), leases: 0,
           unsubscribe: opened.client.subscribeConnectionStatus(({ status }) => {
             if (status === 'disconnected' || status === 'disposed') {
