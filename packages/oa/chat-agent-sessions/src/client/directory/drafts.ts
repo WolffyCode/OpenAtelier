@@ -107,14 +107,16 @@ export class AgentDrafts implements DraftSpeaker {
   queryOf(draft: SessionId): CommandsQuery | undefined {
     const choice = this.choices.getSnapshot().get(draft)
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
-    return choice === undefined || cwd === undefined ? undefined : { hostId: this.hostId, agentId: choice.agentId, cwd }
+    if (choice === undefined || cwd === undefined) return undefined
+    const { agentId, supplierId } = choice
+    return { hostId: this.hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
   }
 
   private optionsQueryOf(draft: SessionId): OptionsQuery | undefined {
     const query = this.queryOf(draft)
     if (query === undefined) return undefined
-    const { supplierId, modelId } = this.choices.getSnapshot().get(draft) ?? {}
-    return { ...query, ...supplierId === undefined ? {} : { supplierId }, ...modelId === undefined ? {} : { modelId } }
+    const { modelId } = this.choices.getSnapshot().get(draft) ?? {}
+    return { ...query, ...modelId === undefined ? {} : { modelId } }
   }
 
   /** A command sent before the Session is there starts it, as the first message does. */

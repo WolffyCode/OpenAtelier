@@ -332,6 +332,8 @@ export type Command = {
  */
 export interface CommandsQuery extends CatalogQuery {
   readonly agentId: AgentId
+  /** The connection it will run on, which may have commands and skills of its own. */
+  readonly supplierId?: SupplierId
   /** Agent plugins the Session will carry, with the defaults of `CreateInput.pluginIds`. */
   readonly pluginIds?: readonly PluginId[]
 }

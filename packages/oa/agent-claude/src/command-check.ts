@@ -14,6 +14,17 @@ const inherited = [
   'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
 ]
 
+/** @param environment Variables of the connection.
+ * @returns The whole environment its command is started in from here.
+ */
+export function environmentOf(environment: Readonly<Record<string, string>>): Record<string, string> {
+  const own = Object.fromEntries(inherited.flatMap((name) => {
+    const value = process.env[name]
+    return value === undefined ? [] : [[name, value]]
+  }))
+  return { ...own, ...environment }
+}
+
 /** @param line The command and its first arguments.
  * @param more Arguments of the question.
  * @param environment Variables of the connection.
@@ -22,12 +33,8 @@ const inherited = [
  */
 async function outputOf(line: readonly string[], more: readonly string[], environment: Readonly<Record<string, string>>): Promise<string> {
   const [command = '', ...fixed] = line
-  const own = Object.fromEntries(inherited.flatMap((name) => {
-    const value = process.env[name]
-    return value === undefined ? [] : [[name, value]]
-  }))
   try {
-    const { stdout } = await run(command, [...fixed, ...more], { env: { ...own, ...environment }, timeout: answerMs })
+    const { stdout } = await run(command, [...fixed, ...more], { env: environmentOf(environment), timeout: answerMs })
     return stdout
   } catch (error) {
     return error instanceof Error && 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''

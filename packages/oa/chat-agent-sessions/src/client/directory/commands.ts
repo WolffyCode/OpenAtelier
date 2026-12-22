@@ -7,6 +7,7 @@ import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
+import { deepEqualJson } from '@deepseek-ai/dsh-util-values'
 import type { Command, CommandAction, CommandsQuery } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 import type { RunAction } from '../service.ts'
@@ -113,6 +114,8 @@ export class AgentCommands implements SessionSourceCommands {
     const query = this.speaker.queryOf(session)
     if (query === undefined) return { ok: true, value: [] }
     const result = await this.ctx.remote.oaAgentCatalog.commands(query)
+    // Another connection was chosen meanwhile, which has commands of its own.
+    if (!deepEqualJson(this.speaker.queryOf(session), query)) return this.offered(session)
     if (!result.ok) {
       if (WITHOUT_COMMANDS.has(result.error.code)) return { ok: true, value: [] }
       return { ok: false, error: explained(result.error, this.translate) }

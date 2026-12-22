@@ -311,7 +311,9 @@ export class AgentSessions implements SessionSource {
 
   private queryOf(sessionId: SessionId): CommandsQuery | undefined {
     const entry = this.entries.getSnapshot().get(sessionId)
-    return entry === undefined ? this.drafts?.queryOf(sessionId) : { hostId: this.hostId, agentId: entry.agentId, cwd: entry.cwd }
+    if (entry === undefined) return this.drafts?.queryOf(sessionId)
+    const { agentId, cwd, supplierId } = entry
+    return { hostId: this.hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
   }
 
   /** Send a line as the user's message, starting the conversation with it when it has not started. */

@@ -1,9 +1,11 @@
 /** The commands offered after `/`. */
 import assert from 'node:assert/strict'
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 import type { AppCommand, PaseoAgent } from '../src/agent.ts'
 import { commandList, PaseoCommands } from '../src/commands.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SupplierId } from '@openatelier/agent-contracts/public'
 import { fakePaseo, fakeRuntime, hostId, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
 const action = (name: string, does: AppCommand['action'], aliases: string[] = []): AppCommand => (
@@ -42,4 +44,24 @@ test('a directory without a Session is asked through a draft, and a failure is n
   state.entries = [providerSnapshot()]
   state.commandsError = 'no command'
   await assert.rejects(commands.draft({ ...query, cwd: '/work' }, signal), failsWith('offline'))
+})
+
+test('a connection with a command of its own is asked itself, also as the default, and the daemon is for the others', async () => {
+  const { client, calls, state } = fakePaseo()
+  const { runtime } = fakeRuntime(client)
+  state.commands = [{ name: 'own', description: '', argumentHint: '' }]
+  const commandsIn = vi.fn(() => Promise.resolve([{ name: 'color', description: '', argumentHint: '' }, { name: 'theirs', description: '', argumentHint: '' }]))
+  const supplier = (id: string) => ({ id: brandString<SupplierId>(id), label: id, models: [], environment: () => Promise.resolve({}) })
+  const suppliers = [{ ...supplier('work'), commandsIn }, supplier('relay')]
+  const namesOn = async (definition: PaseoAgent, supplierId?: string) => {
+    const asked = { hostId, agentId: agent.id, cwd: '/work', ...supplierId === undefined ? {} : { supplierId: brandString<SupplierId>(supplierId) } }
+    const listed = await new PaseoCommands(runtime, definition, [], noLaunches).draft(asked, signal)
+    return listed.filter(({ runner }) => runner === 'agent').map(({ name }) => name)
+  }
+  const both = { ...agent, suppliers }
+  assert.deepEqual([await namesOn(both, 'work'), commandsIn.mock.calls, calls.listCommands.mock.calls.length], [['theirs'], [['/work']], 0])
+  assert.deepEqual([await namesOn(both, 'relay'), await namesOn(both)], [['own'], ['own']])
+  assert.deepEqual(await namesOn({ ...both, defaultSupplierId: brandString<SupplierId>('work') }), ['theirs'])
+  commandsIn.mockRejectedValueOnce(new Error('no answer'))
+  await assert.rejects(namesOn(both, 'work'), failsWith('offline'))
 })

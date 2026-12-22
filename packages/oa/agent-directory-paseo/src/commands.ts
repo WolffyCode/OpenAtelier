@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { PluginId } from '@openatelier/agent-contracts/extensions'
 import type { Capability, Command, CommandAction, CommandsQuery } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import type { PaseoAgent } from './agent.ts'
+import type { PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { PaseoClient as Client, SlashCommand } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { PaseoLaunches } from './launches.ts'
@@ -64,9 +64,13 @@ export class PaseoCommands {
    * @returns The agent's commands there.
    */
   async draft(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]> {
-    const { cwd, pluginIds = [] } = query
+    const { cwd, pluginIds = [], supplierId = this.agent.defaultSupplierId } = query
     if (cwd === undefined) {
       throw new ProviderFailure('invalid', 'The commands depend on the directory')
+    }
+    const supplier = this.agent.suppliers.find(({ id }) => id === supplierId)
+    if (supplier?.commandsIn) {
+      return this.ofCommand(supplier, cwd, pluginIds)
     }
     const { provider } = this.agent
     return withLease(this.runtime, signal, async (guard) => {
@@ -80,6 +84,22 @@ export class PaseoCommands {
       // is sent to the model. It looks for an agent of this id first, and a draft has none.
       return this.ask(guard, { agentId: randomUUID(), draftConfig: { provider, cwd, model } }, pluginIds)
     }, ({ outcome }) => valueOf(outcome))
+  }
+
+  /** @param supplier A connection with a command of its own.
+   * @param cwd Directory of a Session not created yet.
+   * @param pluginIds Plugins it will carry.
+   * @returns The commands there.
+   */
+  private async ofCommand(supplier: PaseoSupplier, cwd: string, pluginIds: readonly PluginId[]): Promise<Command[]> {
+    let reported: readonly SlashCommand[]
+    try {
+      reported = await supplier.commandsIn?.(cwd) ?? []
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new ProviderFailure('offline', 'The connection did not list its commands', { cause: error, reason })
+    }
+    return commandList(this.agent, reported, this.offered, await this.launches.pluginCommands(pluginIds))
   }
 
   /** @param guard The asking request.

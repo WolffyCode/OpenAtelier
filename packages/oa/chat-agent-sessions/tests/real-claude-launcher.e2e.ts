@@ -32,7 +32,7 @@ async function openBroken() {
     const launcher = join(directory, 'launch')
     writeFileSync(launcher, `#!/bin/sh
 echo "$1" >> '${files.log}'
-[ -e '${files.broken}' ] && exit 1
+if [ -e '${files.broken}' ]; then echo 'launcher: the device key was not found' >&2; exit 1; fi
 export ANTHROPIC_BASE_URL='http://127.0.0.1:${String(fake.port)}' ANTHROPIC_AUTH_TOKEN='${key}'
 exec '${join(prepared.home, 'claude-bin', 'claude')}' "$@"
 `)
@@ -61,7 +61,17 @@ exec '${join(prepared.home, 'claude-bin', 'claude')}' "$@"
   await work.getByText('Its command did not answer').waitFor()
   const checks = () => existsSync(files.log) ? readFileSync(files.log, 'utf8').split('\n').filter(line => line === '--version').length : 0
   const mend = () => { rmSync(files.broken) }
-  return { page, card, work, checks, mend, shoot }
+  /** Starts on the connection although it is broken, with a message. */
+  const send = async (text: string) => {
+    await work.click()
+    await card.getByRole('menuitemradio', { name: 'Fake model' }).click()
+    await page.keyboard.press('Escape')
+    await card.locator(editor).click()
+    await page.keyboard.insertText(text)
+    await page.keyboard.press('Enter')
+    await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
+  }
+  return { page, fake, card, work, checks, mend, send, shoot }
 }
 
 it.skipIf(!isEnabled)('has a command looked at again by the refresh, and by opening the picker once it was mended', { timeout: 5 * TURN_MS }, async () => {
@@ -88,21 +98,29 @@ it.skipIf(!isEnabled)('has a command looked at again by the refresh, and by open
 })
 
 it.skipIf(!isEnabled)('sends over a command that was mended since it was looked at, without a restart', { timeout: 5 * TURN_MS }, async () => {
-  const { page, card, mend, shoot } = await openBroken()
+  const { page, card, mend, send, shoot } = await openBroken()
   const supplier = card.locator('[data-column=supplier]')
-  await card.getByRole('menuitemradio', { name: /Work/u }).click()
-  await card.getByRole('menuitemradio', { name: 'Fake model' }).click()
-  await page.keyboard.press('Escape')
-  await expect.poll(() => supplier.getAttribute('title')).toContain('Its command did not answer')
   mend()
-  await card.locator(editor).click()
-  await page.keyboard.insertText('Say hello')
-  await page.keyboard.press('Enter')
-  await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
+  await send('Say hello')
   await card.locator('[data-conversation-scroll]').getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
   // The sending had it looked at again. A small card has no room for the connection beside a started conversation.
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => supplier.getAttribute('title'), { timeout: TURN_MS }).toContain('Work')
   await expect.poll(() => supplier.getAttribute('title'), { timeout: TURN_MS }).not.toContain('did not answer')
   await shoot('sent')
+})
+
+it.skipIf(!isEnabled)('says in the command\'s own words why it does not start, and goes to no other connection', { timeout: 5 * TURN_MS }, async () => {
+  const { page, fake, card, mend, send, shoot } = await openBroken()
+  await send('Say hello')
+  await card.getByText('launcher: the device key was not found').first().waitFor({ timeout: TURN_MS })
+  await shoot('own-words')
+  // The agent's own account would reach the same endpoint, without the key.
+  expect(fake.seen).toEqual([])
+  mend()
+  await card.locator(editor).click()
+  await page.keyboard.insertText('Say hello again')
+  await page.keyboard.press('Enter')
+  await card.locator('[data-conversation-scroll]').getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
+  expect(fake.seen.every(({ isKeyed }) => isKeyed)).toBe(true)
 })

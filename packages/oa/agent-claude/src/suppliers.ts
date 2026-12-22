@@ -11,6 +11,7 @@ import { type CredentialRef, credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
 import type { PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { checkCommand } from './command-check.ts'
+import { listCommands } from './command-list.ts'
 
 /** A thinking level of a model. */
 export interface SupplierStrength {
@@ -120,7 +121,7 @@ function aliasEnvironment(aliases: ModelAliases = {}): Record<string, string> {
   }))
 }
 
-type Way = Pick<PaseoSupplier, 'environment' | 'command' | 'check' | 'places' | 'refusalIn'>
+type Way = Pick<PaseoSupplier, 'environment' | 'command' | 'check' | 'commandsIn' | 'places' | 'refusalIn'>
 
 /** @param id The connection.
  * @param launch Its command.
@@ -143,6 +144,7 @@ function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<
   return {
     places, command: line, environment: () => Promise.resolve(environment),
     check: () => checkCommand(id, line, environment, configDirectory),
+    commandsIn: directory => listCommands(line, environment, directory),
     refusalIn: () => {
       if (!isExecutable(command)) return Promise.resolve(`The command of this model provider cannot be run: ${command}`)
       return Promise.resolve(isDirectoryThere() ? undefined : `The configuration directory of this model provider is gone: ${configDirectory}`)

@@ -1,9 +1,9 @@
 /**
  * A connection with a command of its own on the real `claude` command: a script that starts it with another configuration
  * directory, as a launcher for several accounts does. Each part is optional and local only: with OA_REAL_CLAUDE_GLM=1 a whole
- * conversation on the owner's GLM relay, as in `real-glm.host.spec.ts`; with OA_REAL_CLAUDE=1 every mode, and taking over a
- * conversation made in a terminal, against a scripted endpoint of this machine; and with OA_REAL_LAUNCHERS, the path of a JSON
- * list of such connections, a greeting and one approval on each of those.
+ * conversation on the owner's GLM relay, as in `real-glm.host.spec.ts`; with OA_REAL_CLAUDE=1 every mode, the commands offered,
+ * and taking over a conversation made in a terminal, against a scripted endpoint of this machine; and with OA_REAL_LAUNCHERS,
+ * the path of a JSON list of such connections, a greeting and one approval on each of those.
  */
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
@@ -17,7 +17,7 @@ import type { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import type { SupplierConfig } from '../src/suppliers.ts'
 import { fakeAnthropic, realClaude, writeOfflineClaude } from './support/fake-anthropic.ts'
-import { relayEntry, relayModels, type RelayEntry } from './support/glm-relay.ts'
+import { claudeEnvironment, relayEntry, relayModels, type RelayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, prompt, replyMs, restartMs, scrubbed, start, until, workspace,
 } from './support/real-run.ts'
@@ -40,7 +40,9 @@ function launcherOn(run: Run, entry: RelayEntry) {
   mkdirSync(configDirectory, { recursive: true, mode: 0o700 })
   const [relay, log, command] = ['relay.env', 'started.log', 'launch'].map(name => join(directory, name)) as [string, string, string]
   const { ANTHROPIC_BASE_URL: address = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
-  writeFileSync(relay, `export ANTHROPIC_BASE_URL='${address}' ANTHROPIC_AUTH_TOKEN='${key}'\n`, { mode: 0o600 })
+  // With the quiet these runs give the daemon's command, on which the list of commands depends too.
+  const variables = { ...claudeEnvironment(configDirectory), ANTHROPIC_BASE_URL: address, ANTHROPIC_AUTH_TOKEN: key }
+  writeFileSync(relay, Object.entries(variables).map(([name, value]) => `export ${name}='${value}'\n`).join(''), { mode: 0o600 })
   writeFileSync(command, `#!/bin/sh
 [ "$1 $2" = '--account work' ] || exit 9
 shift 2
@@ -258,6 +260,36 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, 
     const sent = endpoint.seen.findLast(({ users }) => users.some(text => text.includes('third words')))?.users.join('\n') ?? ''
     assert.deepEqual(['first', 'second', 'third'].map(word => sent.includes(`${word} words`)), [true, false, true])
     await talk.close()
+  } catch (error) {
+    throw scrubbed(run.redact, error)
+  } finally {
+    await finish()
+  }
+})
+
+test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('the commands offered before a conversation starts are those it then reports, of its own connection', { timeout: 5 * 60_000 }, async () => {
+  const { run, host, connection, signal, cwd, finish } = await offline()
+  try {
+    const { configDirectory } = connection.launch!
+    mkdirSync(join(configDirectory, 'commands'))
+    writeFileSync(join(configDirectory, 'commands', 'of-work.md'), '---\ndescription: Only there\n---\nSay ok\n')
+    const listsOn = async (supplierId: SupplierId) => {
+      const query = { hostId, agentId, cwd, supplierId }
+      await trustAsShown(host, query, signal)
+      const before = (await host.commands(query, signal)).map(({ name }) => name)
+      const ref = await host.create({ operationId: operation(supplierId), ...query, modelId, strengthId }, signal)
+      const talk = talking(run, host, ref, signal)
+      await talk.say('hello')
+      run.record('state', Object.keys(talk.state.session))
+      const reported = await until(() => talk.state.session.commands, replyMs, 'the commands of the running Session')
+      await talk.close()
+      return { before, after: reported.map(({ name }) => name) }
+    }
+    const ofWork = await listsOn(work)
+    const own = await listsOn(model.supplierId)
+    run.record('commands', { ofWork, own })
+    assert.deepEqual([ofWork.before.includes('of-work'), own.before.includes('of-work')], [true, false])
+    assert.deepEqual(ofWork.before, ofWork.after)
   } catch (error) {
     throw scrubbed(run.redact, error)
   } finally {

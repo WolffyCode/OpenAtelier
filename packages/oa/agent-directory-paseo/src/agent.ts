@@ -8,7 +8,7 @@ import type {
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
-import type { AgentSnapshot } from './client.ts'
+import type { AgentSnapshot, SlashCommand } from './client.ts'
 
 /** What reading the account can find. */
 export type AccountLogin = Extract<Login, 'authenticated' | 'signed-out' | 'unknown'>
@@ -52,6 +52,9 @@ export type SearchScope = Pick<Extract<Detail, { kind: 'search' }>, 'path' | 'gl
 /** A Session of the agent's own as the agent keeps it. `key` is its id there. */
 export type KeptSession = Pick<ImportableSession, 'key' | 'title' | 'cwd' | 'updatedAt'>
 
+/** A command as an agent reports it. */
+export type ReportedCommand = SlashCommand
+
 /** What a connection's own command says of itself. */
 export interface CommandCheck {
   readonly version?: string
@@ -70,6 +73,11 @@ export interface PaseoSupplier {
   readonly command?: readonly [string, ...string[]]
   /** @returns What its own command says of itself. Present with `command`. */
   check?(): Promise<CommandCheck>
+  /**
+   * @returns The commands its own command has in a directory the user trusts, before a Session is there. Present with
+   * `command`, since the daemon asks only the command it found itself.
+   */
+  commandsIn?(directory: string): Promise<readonly ReportedCommand[]>
   /**
    * Variables, none of them secret, that say where the agent keeps the Sessions of this connection, when that is not its
    * usual place. A Session can only move between connections that keep them in the same place.
