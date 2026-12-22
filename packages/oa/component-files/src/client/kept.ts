@@ -11,7 +11,7 @@ import { z } from 'zod'
 import type { FilesView } from '../contract.ts'
 import type { Change } from './history.ts'
 import { DEFAULT_NESTING, type NestingRule } from './nesting.ts'
-import { pathIn } from './paths.ts'
+import { movedAlong, pathIn } from './paths.ts'
 import { viewSchema } from './state.ts'
 
 /** The colors a folder can have, in the order they are offered. */
@@ -156,7 +156,7 @@ export class KeptThings {
     for (const change of changes) {
       if (change.type !== 'moved') continue
       const [from, to] = [change.from, change.to].map(({ root, path }) => path === '' ? root : pathIn(root, path)) as [string, string]
-      entries = entries.map(([path, color]) => path === from || path.startsWith(`${from}/`) ? [`${to}${path.slice(from.length)}`, color] : [path, color])
+      entries = entries.map(([path, color]) => [movedAlong(path, from, to), color])
     }
     const after = Object.fromEntries(entries)
     if (JSON.stringify(after) !== JSON.stringify(before)) this.keptColors.set(after)

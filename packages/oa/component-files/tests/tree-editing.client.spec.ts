@@ -374,6 +374,45 @@ describe('what other programs bring', () => {
     expect([names(work), names(inside.path)]).toEqual([['src'], ['a']])
   })
 
+  it('knows its own files, and keeps the names of theirs, though the system takes their letters apart', async () => {
+    const it = tab()
+    const inside = folderIn(work, 'src')
+    const apart = ({ path }: TreeItem): TreeItem => item(path.normalize('NFD'))
+    const [mine, theirs] = [write(work, 'café が.txt'.normalize('NFC')), write(other, 'é 한.txt'.normalize('NFC'))]
+    expect(apart(mine).path).not.toBe(mine.path)
+    it.editing.hold('cut', [mine])
+    await it.editing.pasteIncoming({ ...NOTHING, items: [apart(mine)] }, inside.path)
+    expect([names(work), names(inside.path)]).toEqual([['src'], [mine.name]])
+    await it.editing.pasteIncoming({ ...NOTHING, items: [apart(theirs)] }, work)
+    expect(names(work)).toEqual(['src', theirs.name])
+    // Moved, and given back under the name it had.
+    await it.editing.pasteIncoming({ ...NOTHING, items: [apart(theirs)] }, inside.path, true)
+    expect([names(inside.path), names(other)]).toEqual([[mine.name, theirs.name], []])
+    await it.editing.travel('undo')
+    expect(names(other)).toEqual([theirs.name])
+  })
+
+  it('takes the very name that is on disk before one that looks the same, and guesses between none', async () => {
+    const it = tab()
+    const sent = async (name: string, onDisk: readonly string[]): Promise<unknown> => {
+      const theirs = write(other, name)
+      remote.contents.mockResolvedValueOnce({ ok: true, value: { names: onDisk } })
+      await it.editing.pasteIncoming({ ...NOTHING, items: [theirs] }, work)
+      return vi.mocked(remote.transfer).mock.lastCall?.[0]
+    }
+    expect(await sent('A\u{30a}.txt', ['A\u{30a}.txt', '\u{212b}.txt'])).toMatchObject({ name: 'A\u{30a}.txt', source: { path: 'A\u{30a}.txt' } })
+    expect(await sent('\u{212b}ngstr\u{f6}m', ['\u{c5}ngstr\u{f6}m'])).toMatchObject({ name: '\u{212b}ngstr\u{f6}m' })
+    // Two spellings of one letter with two marks, neither of them the one that came.
+    expect(await sent('a\u{323}\u{302}', ['\u{1ead}', '\u{1ea1}\u{302}'])).toMatchObject({ name: 'a\u{323}\u{302}', source: { path: 'a\u{323}\u{302}' } })
+  })
+
+  it('puts a copy beside a file pasted where it is, though the system takes the letters of its folder apart', async () => {
+    const home = folderIn(work, 'café'.normalize('NFC'))
+    const it = tab()
+    await it.editing.pasteIncoming({ ...NOTHING, items: [item(write(home.path, 'a').path.normalize('NFD'))] }, home.path)
+    expect(names(home.path)).toEqual(['a', 'a 副本'])
+  })
+
   it('copies their files, keeps held ones only while nothing else was put on the clipboard', async () => {
     const it = tab()
     const theirs = write(other, 'theirs')
@@ -436,6 +475,23 @@ describe('the trash', () => {
     expect(names(work)).toEqual(['a', 'b', 'c'])
     await it.editing.trash([c])
     expect(it.select).toHaveBeenLastCalledWith([], true)
+  })
+
+  it('gives what was replaced its own spelling back each time, however often it is done again', async () => {
+    const it = tab()
+    const [old, sub] = ['Caf\u{e9}', folderIn(work, 'sub')]
+    write(work, old, 'theirs')
+    // A disk that tells the two spellings apart has nothing to replace.
+    if (!existsSync(join(work, 'cafe\u{301}'))) return
+    const mine = write(sub.path, 'cafe\u{301}', 'mine')
+    await answering(it.editing, it.editing.drop({ root: work, items: [mine] }, work, 'move'), [['replace', false]])
+    for (let time = 0; time < 2; time += 1) {
+      await it.editing.travel('undo')
+      expect([names(work), read(work, old), names(sub.path)]).toEqual([[old, 'sub'], 'theirs', [mine.name]])
+      expect(it.select).toHaveBeenLastCalledWith([mine.path, join(work, old)], true)
+      await it.editing.travel('redo')
+      expect([names(work), read(work, mine.name), names(sub.path)]).toEqual([[mine.name, 'sub'], 'mine', []])
+    }
   })
 
   it('says that it was emptied, and does not go on to an earlier step by itself', async () => {
