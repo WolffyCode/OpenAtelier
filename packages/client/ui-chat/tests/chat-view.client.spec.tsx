@@ -2821,6 +2821,9 @@ describe('ChatView', () => {
     expect(row.textContent).toBe('本轮运行失败等一会儿再发查看原文status 429\n\ncode: rate_limit')
     expect(row.querySelector('details')?.open).toBe(false)
     expect(row.querySelector('code')).toBeNull()
+    h.setChat({ nodes: [user(1, 'try'), { ...failure, seq: 3, isOriginalOpen: true }] })
+    view.rerender(<h.ChatView {...h.props} />)
+    expect(view.getByRole('status').querySelector('details')?.open).toBe(true)
   })
 
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {

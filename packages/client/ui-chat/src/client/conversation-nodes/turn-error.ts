@@ -21,6 +21,7 @@ interface TurnErrorState {
     readonly message: string
     readonly code?: string
     readonly original?: string
+    readonly isOriginalOpen?: true
   }
 }
 
@@ -62,6 +63,7 @@ function failureFrom(match: ConversationMatch): TurnErrorState['failure'] | unde
     message: display.message,
     ...(display.code === undefined ? {} : { code: display.code }),
     ...(display.original === undefined ? {} : { original: display.original }),
+    ...(display.isOriginalOpen === undefined ? {} : { isOriginalOpen: display.isOriginalOpen }),
   }
 }
 
@@ -109,6 +111,7 @@ export const turnErrorDefinition: ConversationNodeDefinition<TurnErrorState> = {
       message: failure.message,
       ...failure.code === undefined ? {} : { code: failure.code },
       ...failure.original === undefined ? {} : { original: failure.original },
+      ...failure.isOriginalOpen === undefined ? {} : { isOriginalOpen: failure.isOriginalOpen },
     }
     return chatNode(context, 'turn-error', node.seq, node, { groupTree: 'turn' })
   },

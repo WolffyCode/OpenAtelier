@@ -141,6 +141,8 @@ export interface DisplayFailure {
   readonly message: string
   /** Never recorded by DSH; a Session source of its own may put it beside a message in the interface's language. */
   readonly original?: string
+  /** Show those words open: they say what the message does not. */
+  readonly isOriginalOpen?: true
 }
 
 /**
@@ -150,7 +152,7 @@ export interface DisplayFailure {
  */
 export function displayFailure(failure: unknown): DisplayFailure {
   if (failure === null || typeof failure !== 'object') return { message: String(failure) }
-  const record = failure as { code?: unknown; message?: unknown; original?: unknown }
+  const record = failure as { code?: unknown; message?: unknown; original?: unknown; isOriginalOpen?: unknown }
   const code = typeof record.code === 'string' ? record.code : undefined
   // Provider AUTH messages may echo a masked or partially preserved credential.
   // Keep the raw diagnostic in the Session log, but never retain it in UI state.
@@ -159,6 +161,7 @@ export function displayFailure(failure: unknown): DisplayFailure {
     ...(code === undefined ? {} : { code }),
     message: typeof record.message === 'string' ? record.message : JSON.stringify(failure),
     ...(typeof record.original === 'string' ? { original: record.original } : {}),
+    ...(record.isOriginalOpen === true ? { isOriginalOpen: true } : {}),
   }
 }
 

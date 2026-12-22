@@ -1354,6 +1354,14 @@
 | 0322-D30 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
 | 0322-D30 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
 | 0322-D31 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 原话只由自己的会话来源带进来，DSH 不存；`LlmFailure` 写进会话记录，不为显示加字段 |
+| 0322-D32 | `packages/client/ui-chat/README.i18n.yaml` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/README.md` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/README.zh.md` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/src/client/conversation-nodes/turn-error.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0322-D32 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
 
 ## 定制
 
