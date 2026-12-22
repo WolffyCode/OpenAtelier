@@ -554,3 +554,63 @@ export function storedRecord(home: string, id: string): StoredRecord | undefined
     .map(entry => storedDocument(join(entry.parentPath, entry.name)))
   return documents.find(document => document?.record?.id === id)?.record
 }
+
+/** Give a blank conversation another directory, in the window's own directory browser. */
+export async function chooseFolder(page: Page, directory: string, card: Locator = page.locator(cards)) {
+  await card.locator('[data-oa-composer] button[title="Directory"]').click()
+  await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
+  await page.getByRole('button', { name: 'Edit path' }).click()
+  await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
+  await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+}
+
+/**
+ * Keep the Host's answer to the next write of a tab's state, which a tab changing its conversation waits for.
+ * @param page - the window.
+ * @returns whether that write is waiting, and what lets its answer through.
+ */
+export async function holdStateWrite(page: Page) {
+  const answer = Promise.withResolvers<undefined>()
+  let isHeld = false
+  await page.route('**/api/canvasStore/write', async (route) => {
+    if (isHeld || !route.request().postData()?.includes('"component-state"')) return route.fallback()
+    const response = await route.fetch()
+    isHeld = true
+    await answer.promise
+    await route.fulfill({ response })
+  })
+  return { isHeld: () => isHeld, release: () => { answer.resolve(undefined) } }
+}
+
+/**
+ * A new conversation whose directory was just picked, with the pick not taken hold yet: its input is still the one of
+ * the conversation before, and another takes its place on release.
+ * @param card - the card, when there are several.
+ */
+export async function pickHeld(page: Page, home: string, card: Locator = page.locator(cards), hold = holdStateWrite) {
+  const directory = join(home, 'Picked folder')
+  mkdirSync(directory)
+  const { isHeld, release } = await hold(page)
+  await chooseFolder(page, directory, card)
+  await expect.poll(isHeld).toBe(true)
+  const input = card.locator(editor)
+  await input.evaluate((element: HTMLElement) => { element.dataset.beforePick = '' })
+  const isReplaced = () => input.evaluate((element: HTMLElement) => element.dataset.beforePick === undefined)
+  return { input, isReplaced, release }
+}
+
+/** The messages the window sends from now on, each as the Session it goes to and its text. */
+export function promptsOf(page: Page) {
+  const prompts: { session: string; text: string }[] = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/api/session/prompt')) return
+    const { payload } = request.postDataJSON() as { payload: { args: { request: { sessionId: string; content: { text: string }[] } } } }
+    const { sessionId, content } = payload.args.request
+    prompts.push({ session: sessionId, text: content.map(({ text }) => text).join('') })
+  })
+  return prompts
+}
+
+/** The Session of the tab made last. */
+export const sessionShown = async (page: Page) => (await page.evaluate(() => window.__OA_PROBE__.sessions())).at(-1)?.[1]

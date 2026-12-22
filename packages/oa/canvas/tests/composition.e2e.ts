@@ -8,7 +8,7 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
-  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown, verifyBoot,
+  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown, verifyBoot, chooseFolder, holdStateWrite, pickHeld, promptsOf, sessionShown,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 import { FIXED_ACCENT } from './support/theme-probe.ts'
@@ -886,15 +886,6 @@ it('closes the other tabs without asking while a conversation there is still run
   expect(await page.getByText('Close the other tabs?', { exact: true }).count()).toBe(0)
   expect(await page.locator(cards).count()).toBe(1)
 })
-
-async function chooseFolder(page: Page, directory: string, card: Locator = page.locator(cards)) {
-  await card.locator('[data-oa-composer] button[title="Directory"]').click()
-  await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
-  await page.getByRole('button', { name: 'Edit path' }).click()
-  await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
-  await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
-  await page.getByRole('button', { name: 'Open', exact: true }).click()
-}
 
 /** A conversation tree tab in a card of its own, made the way a user does: 新增卡片 at a clear spot, then its kind. */
 async function newTree(page: Page, spot: { readonly x: number; readonly y: number }): Promise<Locator> {
@@ -2148,41 +2139,6 @@ it.each(['open', 'closed'])('skips a blank on another canvas when switching work
   expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
 })
 
-/**
- * Keep the Host's answer to the next write of a tab's state, which a tab changing its conversation waits for.
- * @param page - the window.
- * @returns whether that write is waiting, and what lets its answer through.
- */
-async function holdStateWrite(page: Page) {
-  const answer = Promise.withResolvers<undefined>()
-  let isHeld = false
-  await page.route('**/api/canvasStore/write', async (route) => {
-    if (isHeld || !route.request().postData()?.includes('"component-state"')) return route.fallback()
-    const response = await route.fetch()
-    isHeld = true
-    await answer.promise
-    await route.fulfill({ response })
-  })
-  return { isHeld: () => isHeld, release: () => { answer.resolve(undefined) } }
-}
-
-/**
- * A new conversation whose directory was just picked, with the pick not taken hold yet: its input is still the one of
- * the conversation before, and another takes its place on release.
- * @param card - the card, when there are several.
- */
-async function pickHeld(page: Page, home: string, card: Locator = page.locator(cards), hold = holdStateWrite) {
-  const directory = join(home, 'Picked folder')
-  mkdirSync(directory)
-  const { isHeld, release } = await hold(page)
-  await chooseFolder(page, directory, card)
-  await expect.poll(isHeld).toBe(true)
-  const input = card.locator(editor)
-  await input.evaluate((element: HTMLElement) => { element.dataset.beforePick = '' })
-  const isReplaced = () => input.evaluate((element: HTMLElement) => element.dataset.beforePick === undefined)
-  return { input, isReplaced, release }
-}
-
 it.each([
   { what: 'the caret', extend: 0, typed: 'beta ', result: 'alpha beta omega' },
   { what: 'the selection', extend: 5, typed: 'beta', result: 'alpha beta' },
@@ -2235,20 +2191,6 @@ async function holdSessionMade(page: Page) {
   })
   return { isHeld: () => isHeld, release: () => { answer.resolve(undefined) } }
 }
-
-/** The messages the window sends from now on, each as the Session it goes to and its text. */
-function promptsOf(page: Page) {
-  const prompts: { session: string; text: string }[] = []
-  page.on('request', (request) => {
-    if (!request.url().endsWith('/api/session/prompt')) return
-    const { payload } = request.postDataJSON() as { payload: { args: { request: { sessionId: string; content: { text: string }[] } } } }
-    const { sessionId, content } = payload.args.request
-    prompts.push({ session: sessionId, text: content.map(({ text }) => text).join('') })
-  })
-  return prompts
-}
-
-const sessionShown = async (page: Page) => (await page.evaluate(() => window.__OA_PROBE__.sessions())).at(-1)?.[1]
 
 it.each([
   { stage: 'the new conversation is being made', hold: holdSessionMade, by: 'Enter' },
