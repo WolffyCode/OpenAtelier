@@ -62,7 +62,7 @@ it('boots the complete graph, sends on the focused card and restores it after re
   await say(page, '你好')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   const { first, second } = await addSecondCard(page)
-  await second.getByText('Default workspace', { exact: true }).waitFor()
+  await second.getByRole('button', { name: '/ No project' }).waitFor()
   // Wait for the editable hero, which can replace the settling composer after the initial focus request.
   await second.locator(focus).hover({ trial: true })
   await page.keyboard.insertText('草稿二')
@@ -225,7 +225,8 @@ it('loads bundled canvas fonts and keeps custom fonts ahead of them', async () =
   expect(fonts.family).toMatch(/^"Inter Var",/u)
   expect(fonts.codeFamily).toMatch(/^['"]JetBrains Mono Var['"],/u)
   expect(fonts.size).toBe('13px')
-  expect(fonts.height).toBe(36)
+  // The head the owner passed with the browser-like tabs (决定 205).
+  expect(fonts.height).toBe(38)
   await page.evaluate(() => {
     document.body.style.setProperty('--dsh-font-family-text', 'Arial')
     document.body.style.setProperty('--dsh-font-family-code', 'Menlo')
