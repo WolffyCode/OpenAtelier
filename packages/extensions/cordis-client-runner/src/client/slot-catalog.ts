@@ -4509,7 +4509,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.chat.content\', () => ctx.slots.register(\n      { name: \'oa.chat.content\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/component-chat/src/client/service.ts:148',
+    source: 'packages/oa/component-chat/src/client/service.ts:153',
   },
   {
     key: 'oa.chat.embedded.panel',
@@ -4519,7 +4519,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     doc: 'Session-scoped host of the embedded conversation. One renderer receives the active target and Workspace picker.',
     registerOptions: [],
     ownerProps: [
-      '/** Current conversation, the Session it shows and its Workspace switch callback. */\nexport interface EmbeddedPanel {\n  info: ChatContentInfo\n  binding: SessionBinding\n  select: WorkspaceSelectedHandler\n  directoryGiven: ComposerHost[\'directoryGiven\']\n}',
+      '/** Current conversation, the Session it shows and its Workspace switch callback. */\nexport interface EmbeddedPanel {\n  info: ChatContentInfo\n  binding: SessionBinding\n  select: WorkspaceSelectedHandler\n  directoryGiven: ComposerHost[\'directoryGiven\']\n  directoryRegistered: ComposerHost[\'directoryRegistered\']\n}',
     ],
     ownerPropsReferences: [
       'ChatContentInfo',
@@ -4562,7 +4562,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.chat.embedded.panel\', () => ctx.slots.register(\n      { name: \'oa.chat.embedded.panel\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/chat-content-embedded/src/client/body.tsx:43',
+    source: 'packages/oa/chat-content-embedded/src/client/body.tsx:45',
   },
   {
     key: 'oa.shell.bar.button',

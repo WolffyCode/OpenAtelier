@@ -12,7 +12,7 @@ afterEach(() => { vi.useRealTimers() })
 function setup() {
   const unlock = vi.fn()
   const lock = vi.fn<() => (() => void) | undefined>(() => unlock)
-  const change = new DirectoryChange({ lock, words: { busy: () => 'busy', tooLong: () => 'too long' } })
+  const change = new DirectoryChange({ lock, words: { busy: () => 'busy', changing: () => 'changing', tooLong: () => 'too long' } })
   return { unlock, lock, change }
 }
 
@@ -20,8 +20,9 @@ it.each(['made', 'refused'])('locks the conversation from the first part of a ch
   const { lock, unlock, change } = setup()
   const [registered, picked] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
   // The project is picked just before the promise of making it is through.
-  const making = change.run(session, () => registered.promise)
-  const pick = change.run(session, () => picked.promise)
+  const making = change.register(session, registered.promise)
+  let pick = Promise.resolve()
+  change.handOver(() => { pick = change.run(session, () => picked.promise) })
   registered.resolve(undefined)
   await making
   expect(lock).toHaveBeenCalledExactlyOnceWith(session)
@@ -66,4 +67,29 @@ it('gives up when nothing answers, unlocks, and lets another directory be chosen
   await change.run(session, () => Promise.resolve())
   expect(lock).toHaveBeenCalledTimes(2)
   expect(unlock).toHaveBeenCalledTimes(2)
+})
+
+it('refuses another directory while one is changed to, whether it was picked or given', async () => {
+  const { lock, unlock, change } = setup()
+  const [registered, picked] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
+  const other = vi.fn(() => Promise.resolve())
+  const refused = async () => {
+    await expect(change.run(session, other)).rejects.toThrow('changing')
+    await expect(change.register(session, Promise.resolve())).rejects.toThrow('changing')
+  }
+  const making = change.register(session, registered.promise)
+  // The project of the directory given is still being made: a pick now is of another one.
+  await refused()
+  let pick = Promise.resolve()
+  change.handOver(() => { pick = change.run(session, () => picked.promise) })
+  await refused()
+  let late = Promise.resolve()
+  change.handOver(() => { late = change.run(session, other) })
+  await expect(late).rejects.toThrow('changing')
+  registered.resolve(undefined)
+  picked.resolve(undefined)
+  await Promise.all([making, pick])
+  expect(other).not.toHaveBeenCalled()
+  expect(lock).toHaveBeenCalledOnce()
+  expect(unlock).toHaveBeenCalledOnce()
 })

@@ -172,7 +172,9 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
     {workspace && <Fragment key={picker}>{host.renderFactorySlot('workspace.picker', {
       addOnly: true, open: adding, selectedId: workspace.selectedId,
       onClose: () => { setAdding(false) },
-      onPick: (id) => { if (currentPicker.current === picker) workspace.pick(id) },
+      onPick: (id) => {
+        if (currentPicker.current === picker) host.directoryRegistered(() => { workspace.pick(id) })
+      },
       onAdopting: (registered) => {
         void host.directoryGiven(registered).then((stillCounts) => {
           if (stillCounts || currentPicker.current !== picker) return
