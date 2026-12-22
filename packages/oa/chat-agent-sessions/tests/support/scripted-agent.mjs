@@ -353,7 +353,9 @@ class Conversation {
         unshown: [{ kind: 'setting', name: 'wantsUnfiltered', value: '"yes"' }],
       })
       await ask('call', { kind: 'call', server: 'docs', tool: 'find', input: '' }, { unshown: [{ kind: 'input' }] })
-      await ask('other', { kind: 'exec', command: 'ls \u05D0\u05D1', cwd: this.cwd }, { refusalOnly: 'command-differs', actualCommand: '/tmp/bash -c ls', options: options.slice(1) })
+      await ask('other', { kind: 'exec', command: 'ls \u05D0\u05D1', cwd: `${this.cwd}/\u05D0\u05D1` }, {
+        refusalOnly: 'command-differs', actualCommand: '/tmp/bash -c \u05D0\u05D1', options: options.slice(1),
+      })
       await this.write(`${id}-after`, 'agent_message_chunk', 'All were decided.')
     },
     // A command that can be allowed from now on.
