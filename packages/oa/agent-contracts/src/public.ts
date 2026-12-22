@@ -112,8 +112,12 @@ export interface SupplierEntry {
   /** Uses the agent's own sign-in and settings, with nothing configured in OpenAtelier. */
   readonly official: boolean
   readonly status: 'ready' | 'unavailable'
-  /** Why it cannot be used or, while it is ready, may not work. */
-  readonly problem?: 'signed-out' | 'key-missing'
+  /** Why it cannot be used or, while it is ready, may not work. `command-failed`: its own command does not start. */
+  readonly problem?: 'signed-out' | 'key-missing' | 'command-failed'
+  /** Version of the command it starts, for a connection with a command of its own. */
+  readonly version?: string
+  /** Definitions a new Session can start as on it, in place of `AgentEntry.personas`, when it keeps its own. */
+  readonly personas?: readonly PersonaEntry[]
   readonly models: readonly ModelEntry[]
   readonly defaultModelId?: string
 }
@@ -163,7 +167,15 @@ export interface AgentEntry {
   /** The official connection first. */
   readonly suppliers: readonly SupplierEntry[]
   readonly modes: readonly ModeEntry[]
-  readonly defaults: { readonly supplierId?: SupplierId; readonly modeId?: string }
+  readonly defaults: {
+    readonly supplierId?: SupplierId
+    /**
+     * The deployment chose `supplierId`: every new Session starts on it, whatever was used last, and also while something is
+     * wrong with it, so none runs on another account unnoticed.
+     */
+    readonly isSupplierSet?: true
+    readonly modeId?: string
+  }
   readonly inputs: AgentInputs
   /**
    * Definitions of the user and the directory that a new Session can start as, with instructions and tools of their own.
@@ -389,7 +401,13 @@ export interface ShownTrust {
 }
 
 /** What one agent would do with a directory. */
-export interface TrustQuery { readonly hostId: HostId; readonly agentId: AgentId; readonly cwd: string }
+export interface TrustQuery {
+  readonly hostId: HostId
+  readonly agentId: AgentId
+  readonly cwd: string
+  /** The connection it would run on, since one may keep a trust of its own. The agent's own account when absent. */
+  readonly supplierId?: SupplierId
+}
 
 /** One absolute directory of a Host. */
 export interface DirectoryQuery { readonly hostId: HostId; readonly cwd: string }

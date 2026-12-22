@@ -9,7 +9,7 @@ import type { PaseoAgent, PaseoSupplier } from '../src/agent.ts'
 import { agentEntry } from '../src/catalog.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
-import { keylessSuppliers } from '../src/suppliers.ts'
+import { hasOwnSignIn, supplierFindings, withCommands } from '../src/suppliers.ts'
 import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
 import { fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
@@ -120,10 +120,10 @@ test('the catalog lists the account first, says what is missing, and offers crea
   const key: { value: string | undefined } = { value: 'secret' }
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
   const shown = async (login: 'authenticated' | 'signed-out', snapshot = providerSnapshot()) => {
-    const keyless = await keylessSuppliers(agent)
-    const check = { installation: { availability: 'installed' as const }, login, keyless, personas: [], settingsProblems: [] }
-    const { suppliers, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
-    return [suppliers.map(({ id, official, status, problem }) => [id, official, status, problem]), defaults.supplierId, capabilities.includes('create')]
+    const suppliers = await withCommands(agent, await supplierFindings(agent, cwd))
+    const check = { installation: { availability: 'installed' as const }, login, suppliers, personas: [], settingsProblems: [] }
+    const { suppliers: listed, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
+    return [listed.map(({ id, official, status, problem }) => [id, official, status, problem]), defaults.supplierId, capabilities.includes('create')]
   }
   const account = ['official', true, 'ready', undefined]
   const signedOut = ['official', true, 'ready', 'signed-out']
@@ -133,4 +133,42 @@ test('the catalog lists the account first, says what is missing, and offers crea
   assert.deepEqual(await shown('signed-out', providerSnapshot({ models: [] })), [[relay], 'relay', true])
   key.value = undefined
   assert.deepEqual(await shown('signed-out'), [[signedOut, ['relay', false, 'unavailable', 'key-missing']], 'official', true])
+})
+
+test('a connection with a command of its own has it handed over, and a Session remembers where its history is', async () => {
+  const { calls, agent, sessionsOf } = setup()
+  const places = { AGENT_HOME: '/accounts/7' }
+  const command = ['/bin/launcher', '--org', '7'] as const
+  const launching: PaseoAgent = { ...agent, suppliers: agent.suppliers.map(supplier => ({ ...supplier, command, places })) }
+  await sessionsOf(launching).create({
+    resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: agent.id, cwd, supplierId: relayId },
+  }, signal)
+  assert.deepEqual(calls.invokePluginRpc.mock.calls[0]?.[2], { supplierId: 'relay', environment: { KEY: 'secret-1' }, command })
+  assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata['oa.places'], places)
+  assert.deepEqual([hasOwnSignIn(launching, relayId), hasOwnSignIn(agent, relayId)], [true, false])
+})
+
+test('a new Session starts on the connection the deployment chose, with its defaults and whatever is wrong with it', async () => {
+  const { calls, agent, sessionsOf } = setup()
+  const [relay] = agent.suppliers
+  assert.ok(relay)
+  const models = relay.models.map(model => (model.id === 'small' ? { ...model, defaultStrengthId: 'low' } : model))
+  const checked = (problem?: 'signed-out' | 'command-failed'): PaseoAgent => ({
+    ...agent, defaultSupplierId: relayId,
+    suppliers: [{ ...relay, models, check: () => Promise.resolve({ version: '2.0.0', ...(problem === undefined ? {} : { problem }) }) }],
+  })
+  await sessionsOf(checked()).create({
+    resources: carriesNothing, proposedId: brandString<OaSessionId>('oa-1'), input: { operationId, hostId, agentId: agent.id, cwd },
+  }, signal)
+  const { model, thinkingOptionId, metadata } = calls.createAgent.mock.calls[0]![0]
+  assert.deepEqual([model, thinkingOptionId, metadata['oa.supplierId']], ['small', 'low', 'relay'])
+  for (const [problem, status] of [[undefined, 'ready'], ['signed-out', 'ready'], ['command-failed', 'unavailable']] as const) {
+    const definition = checked(problem)
+    const suppliers = await withCommands(definition, await supplierFindings(definition, cwd))
+    const check = { installation: { availability: 'installed' as const }, login: 'authenticated' as const, suppliers, personas: [], settingsProblems: [] }
+    const entry = agentEntry(definition, { hostId, cwd }, providerSnapshot(), check)
+    assert.deepEqual([entry.defaults.supplierId, entry.defaults.isSupplierSet], ['relay', true])
+    const listed = entry.suppliers.find(({ id }) => id === relayId)
+    assert.deepEqual([listed?.status, listed?.problem, listed?.version], [status, problem, '2.0.0'])
+  }
 })

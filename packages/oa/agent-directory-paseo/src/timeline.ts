@@ -21,7 +21,7 @@ import { queuedPrompt } from './message.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, requireOwnAgent, stoppedTurn, stoppedTurns } from './sessions.ts'
 import { cursorOf, publicRow, publicRows, TimelineRows } from './rows.ts'
-import { officialSupplier, supplierIdOf } from './suppliers.ts'
+import { hasOwnSignIn, supplierIdOf } from './suppliers.ts'
 import { changesTasks, type PaseoTasks, taskEvents } from './tasks.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -177,7 +177,7 @@ export class PaseoTimeline {
     // A page may begin inside a reply that goes on past a command not shown (`passOver`).
     const entries = page.entries.filter(({ seqStart }) => seqStart < anchor)
     const rows = new TimelineRows(page.epoch, entries, anchor - 1, undefined, stoppedTurns(page.agent), notes)
-    rows.isOwnAccount = page.agent === null || supplierIdOf(page.agent) === officialSupplier
+    rows.isOwnAccount = page.agent === null || hasOwnSignIn(this.agent, supplierIdOf(page.agent))
     rows.link(page.byCall)
     return { rows: publicRows(this.agent, rows), hasEarlier: page.hasOlder }
   }
@@ -314,7 +314,7 @@ export class PaseoTimeline {
         const notes = this.parts.notes.of(agentId, agent)
         const endSeq = page.endCursor?.seq ?? -1
         const rows = new TimelineRows(page.epoch, page.entries, endSeq, agent.activeTurn?.turnId, stoppedTurns(agent), notes)
-        rows.isOwnAccount = supplierIdOf(agent) === officialSupplier
+        rows.isOwnAccount = hasOwnSignIn(this.agent, supplierIdOf(agent))
         const pending = new Map(page.agent.pendingPermissions.map(request => [request.id, request]))
         const waiting = queueOf((await guard.run(() => queue.read())).take())
         const settings = await this.settings(guard, agent)
@@ -458,7 +458,7 @@ export class PaseoTimeline {
         const found = (await guard.run(client => client.fetchAgent(agentId))).take()
         const settings = found ? await this.settings(guard, found.agent) : {}
         if (found) {
-          rows.isOwnAccount = supplierIdOf(found.agent) === officialSupplier
+          rows.isOwnAccount = hasOwnSignIn(this.agent, supplierIdOf(found.agent))
         }
         const offered = found?.agent.availableModes ?? modes
         const hasOtherModes = !isDeepStrictEqual(offered, modes)

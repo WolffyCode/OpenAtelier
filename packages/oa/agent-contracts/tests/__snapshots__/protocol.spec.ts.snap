@@ -241,7 +241,7 @@ export interface AgentProvider {
     create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
     configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>;
     mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
-    inspectDirectory?(cwd: string, signal: AbortSignal): Promise<DirectoryReport>;
+    inspectDirectory?(cwd: string, supplierId: OA.SupplierId | undefined, signal: AbortSignal): Promise<DirectoryReport>;
     options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
     limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
@@ -330,7 +330,9 @@ export interface SupplierEntry {
     readonly label: string;
     readonly official: boolean;
     readonly status: 'ready' | 'unavailable';
-    readonly problem?: 'signed-out' | 'key-missing';
+    readonly problem?: 'signed-out' | 'key-missing' | 'command-failed';
+    readonly version?: string;
+    readonly personas?: readonly PersonaEntry[];
     readonly models: readonly ModelEntry[];
     readonly defaultModelId?: string;
 }
@@ -371,6 +373,7 @@ export interface AgentEntry {
     readonly modes: readonly ModeEntry[];
     readonly defaults: {
         readonly supplierId?: SupplierId;
+        readonly isSupplierSet?: true;
         readonly modeId?: string;
     };
     readonly inputs: AgentInputs;
@@ -525,6 +528,7 @@ export interface TrustQuery {
     readonly hostId: HostId;
     readonly agentId: AgentId;
     readonly cwd: string;
+    readonly supplierId?: SupplierId;
 }
 export interface DirectoryQuery {
     readonly hostId: HostId;

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
 import type {
-  Availability, CatalogQuery, Capability, Login, SupplierId,
+  Availability, CatalogQuery, Capability, Login, SupplierEntry, SupplierId,
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { PaseoAccount } from './account.ts'
@@ -14,7 +14,7 @@ import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease }
 import { imageLimits } from './message.ts'
 import { defaultModeId, modeEntries } from './modes.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-import { keylessSuppliers, supplierEntries } from './suppliers.ts'
+import { supplierEntries, supplierFindings, type SupplierFindings, withCommands } from './suppliers.ts'
 
 type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
 
@@ -22,8 +22,8 @@ type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
 export interface Check {
   readonly installation: Installation
   readonly login: CheckedLogin
-  /** Connections without a stored key. */
-  readonly keyless: ReadonlySet<SupplierId>
+  /** What was found out about the connections besides the agent's own account. */
+  readonly suppliers: ReadonlyMap<SupplierId, SupplierFindings>
   /** Definitions the command can start as. */
   readonly personas: NonNullable<AgentReport['personas']>
   /** Settings files the command leaves out. */
@@ -64,6 +64,17 @@ const states: Record<ProviderSnapshot['status'], Availability> = {
   ready: 'ready', loading: 'loading', error: 'error', unavailable: 'error',
 }
 
+/** @param agent The agent described.
+ * @param suppliers Its connections.
+ * @returns The one a new Session starts on.
+ */
+function startingSupplier({ defaultSupplierId }: PaseoAgent, [first]: readonly SupplierEntry[]): AgentReport['defaults'] {
+  if (defaultSupplierId !== undefined) {
+    return { supplierId: defaultSupplierId, isSupplierSet: true }
+  }
+  return first ? { supplierId: first.id } : {}
+}
+
 /** Build the public entry from the daemon's view. Unknown or missing information never reads as ready.
  * @param agent The agent described.
  * @param query Host and directory being described.
@@ -91,7 +102,7 @@ export function agentEntry(
   const availability = states[snapshot.status]
   const modes = modeEntries(agent, snapshot.modes ?? [])
   const defaultMode = modes.find(mode => mode.id === defaultModeId(agent))
-  const suppliers = supplierEntries(agent, snapshot, login, check.keyless)
+  const suppliers = supplierEntries(agent, snapshot, login, check.suppliers)
   // Offered once the account's check is done, so what it finds is told before the first message. It holds nothing back: without
   // a sign-in the agent may still run, as on a key of its settings. A connection with its own key does not wait for the check.
   const isSupplied = suppliers.some(({ official, status }) => !official && status === 'ready')
@@ -106,7 +117,7 @@ export function agentEntry(
     suppliers,
     modes,
     defaults: {
-      ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
+      ...startingSupplier(agent, suppliers),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),
     },
     inputs: {
@@ -323,16 +334,17 @@ export class PaseoCatalog {
       installation = { availability: 'error' }
     }
     if (installation.availability !== 'installed') {
-      yield { installation, login: 'not-applicable', keyless: new Set(), personas: [], settingsProblems: [] }
+      yield { installation, login: 'not-applicable', suppliers: new Map(), personas: [], settingsProblems: [] }
       return
     }
-    const keyless = this.agent.suppliers.length === 0 ? new Set<SupplierId>() : await keylessSuppliers(this.agent)
+    const known = await supplierFindings(this.agent, query.cwd)
     const settingsProblems = await this.agent.settingsProblems?.(query.cwd) ?? []
     const personas = await this.agent.personasIn?.(query.cwd) ?? []
-    yield { installation, login: 'checking', keyless, personas, settingsProblems }
+    yield { installation, login: 'checking', suppliers: known, personas, settingsProblems }
     if (!isCurrent()) {
       return
     }
-    yield { installation, login: await this.account.login(guard), keyless, personas, settingsProblems }
+    const [login, suppliers] = await Promise.all([this.account.login(guard), withCommands(this.agent, known)])
+    yield { installation, login, suppliers, personas, settingsProblems }
   }
 }

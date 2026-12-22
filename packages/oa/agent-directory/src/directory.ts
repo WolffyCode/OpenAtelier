@@ -51,7 +51,8 @@ function isOffered(agent: AgentEntry, input: CreateInput): boolean {
   const hasModel = modelId === undefined || model !== undefined
   const hasStrength = strengthId === undefined || !!model?.strengths.some(entry => entry.id === strengthId)
   const hasMode = modeId === undefined || agent.modes.some(entry => entry.id === modeId)
-  const hasPersona = personaId === undefined || !!agent.personas?.some(entry => entry.id === personaId)
+  const personas = supplier?.personas ?? agent.personas
+  const hasPersona = personaId === undefined || !!personas?.some(entry => entry.id === personaId)
   const others = new Set(supplier?.models.map(({ id }) => id).filter(id => id !== model?.id))
   const areDistinct = new Set(fallbackModelIds).size === fallbackModelIds.length
   const areFallbacks = agent.inputs.fallbackModels === true && areDistinct && fallbackModelIds.every(id => others.has(id))
@@ -318,7 +319,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   private inspect(query: TrustQuery, directory: string, signal: AbortSignal): Promise<DirectoryReport> {
-    return this.ask(query, 'trust', signal, (provider, scope) => provider.inspectDirectory?.(directory, scope))
+    return this.ask(query, 'trust', signal, (provider, scope) => provider.inspectDirectory?.(directory, query.supplierId, scope))
   }
 
   /** Listing commands starts the agent, which then runs what the directory brings. */
@@ -471,9 +472,11 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
       const origin = this.originOf(input, agent)
-      const cwd = await this.trusted({ ...query, agentId: input.agentId }, registration.lifetime.signal)
+      const { agentId, supplierId = agent.defaults.supplierId } = input
+      const subject = { ...query, agentId, ...supplierId === undefined ? {} : { supplierId } }
+      const cwd = await this.trusted(subject, registration.lifetime.signal)
       const directories = await Promise.all((input.directories ?? []).map(path => (
-        this.further({ ...query, cwd: path, agentId: input.agentId }, registration.lifetime.signal)
+        this.further({ ...subject, cwd: path }, registration.lifetime.signal)
       )))
       const carried = await this.extensions.choose(input, type => agent.inputs.mcp[type] === true)
       const resources = { carried, ...origin ? { origin } : {} }
@@ -535,7 +538,9 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   async addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void> {
     const { binding } = this.route(ref, 'add-directory')
-    const directory = await this.further({ hostId: ref.hostId, agentId: binding.agentId, cwd: path }, signal)
+    const { agentId, supplierId } = binding
+    const subject = { hostId: ref.hostId, agentId, cwd: path, ...supplierId === undefined ? {} : { supplierId } }
+    const directory = await this.further(subject, signal)
     await this.act(ref, 'add-directory', signal, (channel, native, scope) => channel.addDirectory?.(native, directory, scope))
   }
 

@@ -9,7 +9,7 @@ import type {
   SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import { sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import { placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
@@ -26,7 +26,7 @@ import { creationMode, defaultModeId, modeEntries, settled, startingIn, starting
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure } from './rows.ts'
-import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
+import { chosenModel, hasOwnSignIn, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
@@ -334,6 +334,7 @@ export class PaseoSessions {
       const metadata = {
         ...starting.metadata, ...chosenIn(this.agent, options.modeId),
         [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
+        ...(supplier?.places ? { [placesMetadataKey]: { ...supplier.places } } : {}),
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
       }
@@ -805,7 +806,7 @@ export class PaseoSessions {
       return false
     }
     const { entries } = (await guard.run(client => client.fetchAgentTimeline(agent.id, newestTurn))).take()
-    const failure = newestFailure(entries, this.agent, supplierIdOf(agent) === officialSupplier)
+    const failure = newestFailure(entries, this.agent, hasOwnSignIn(this.agent, supplierIdOf(agent)))
     if (failure === undefined || !signInFailures.has(failure)) {
       return false
     }
@@ -961,7 +962,7 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
   if (snapshot.status !== 'ready') {
     throw new ProviderFailure('offline', 'The agent is not ready for this directory')
   }
-  const { supplier, modelId: model } = chosenModel(agent, snapshot, input)
+  const { supplier, modelId: model, strengthId } = chosenModel(agent, snapshot, input)
   const modeId = input.modeId ?? defaultModeId(agent)
   if (!modeEntries(agent, snapshot.modes ?? []).some(mode => mode.id === modeId)) {
     throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
@@ -969,6 +970,5 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
   if (input.directories?.length && !agent.takesDirectories) {
     throw new ProviderFailure('unsupported', 'The agent takes no further directories')
   }
-  const { strengthId } = input
   return { supplier, options: { model, modeId, ...(strengthId === undefined ? {} : { thinkingOptionId: strengthId }) } }
 }

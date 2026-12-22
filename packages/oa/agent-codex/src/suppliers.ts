@@ -135,6 +135,8 @@ export function suppliersOf(configs: readonly SupplierConfig[], homes: string, k
     const reference = credentialRef(credential)
     const home = join(homes, id)
     writeHome(home, config)
+    // Codex keeps Sessions in its home, so one cannot go on from those of another connection.
+    const places = { CODEX_HOME: home }
     return {
       id: brandString<SupplierId>(id), label,
       models: models.map(({ id: modelId, label: name, description = '', strengths = [] }) => ({
@@ -142,9 +144,10 @@ export function suppliersOf(configs: readonly SupplierConfig[], homes: string, k
       })),
       ...(models[0] ? { defaultModelId: models[0].id } : {}),
       refusalIn,
+      places,
       environment: async () => {
         const key = await keys.resolve(reference)
-        return key && { CODEX_HOME: home, [keyVariable]: key.value }
+        return key && { ...places, [keyVariable]: key.value }
       },
     }
   })

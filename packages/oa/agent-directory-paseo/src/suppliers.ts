@@ -1,8 +1,9 @@
 /** The connections of an agent: its own account, offered from the daemon's models, and the configured others. */
+import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
-import type { PaseoAgent, PaseoSupplier } from './agent.ts'
+import type { CommandCheck, PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
@@ -31,14 +32,30 @@ function officialModels(snapshot: ProviderSnapshot): ModelEntry[] {
   }))
 }
 
+/** What was found out about one connection besides its configuration. */
+export type SupplierFindings = CommandCheck & Pick<SupplierEntry, 'personas'> & { readonly isKeyless?: boolean }
+
+/** @param findings What was found out about a connection.
+ * @returns What is wrong with it, if anything.
+ */
+function standingOf({ isKeyless, problem }: SupplierFindings): Pick<SupplierEntry, 'status' | 'problem'> {
+  if (isKeyless === true) {
+    return { status: 'unavailable', problem: 'key-missing' }
+  }
+  if (problem === undefined) {
+    return { status: 'ready' }
+  }
+  return { status: problem === 'command-failed' ? 'unavailable' : 'ready', problem }
+}
+
 /** @param agent The agent described.
  * @param snapshot Its daemon entry.
  * @param login Its account.
- * @param keyless Connections without a stored key.
+ * @param findings What was found out about its other connections.
  * @returns What can be chosen, the agent's own account first when the daemon reports models for it.
  */
 export function supplierEntries(
-  agent: PaseoAgent, snapshot: ProviderSnapshot, login: Login | undefined, keyless: ReadonlySet<SupplierId>,
+  agent: PaseoAgent, snapshot: ProviderSnapshot, login?: Login, findings: ReadonlyMap<SupplierId, SupplierFindings> = new Map(),
 ): SupplierEntry[] {
   const entries: SupplierEntry[] = []
   const models = officialModels(snapshot)
@@ -51,9 +68,11 @@ export function supplierEntries(
     })
   }
   for (const { id, label, models: offered, defaultModelId } of agent.suppliers) {
+    const found = findings.get(id) ?? {}
+    const { version, personas } = found
     entries.push({
-      id, label, official: false, models: offered,
-      ...(keyless.has(id) ? { status: 'unavailable', problem: 'key-missing' } : { status: 'ready' }),
+      id, label, official: false, models: offered, ...standingOf(found),
+      ...(version === undefined ? {} : { version }), ...(personas === undefined ? {} : { personas }),
       ...(defaultModelId === undefined ? {} : { defaultModelId }),
     })
   }
@@ -61,11 +80,47 @@ export function supplierEntries(
 }
 
 /** @param agent The agent described.
- * @returns Its connections without a stored key.
+ * @param directory Directory asked about, absent for the user alone.
+ * @returns What is known of each connection without starting a command.
  */
-export async function keylessSuppliers(agent: PaseoAgent): Promise<ReadonlySet<SupplierId>> {
-  const environments = await Promise.all(agent.suppliers.map(async supplier => [supplier.id, await supplier.environment()] as const))
-  return new Set(environments.filter(([, environment]) => environment === undefined).map(([id]) => id))
+export async function supplierFindings(
+  agent: PaseoAgent, directory: string | undefined,
+): Promise<ReadonlyMap<SupplierId, SupplierFindings>> {
+  return new Map(await Promise.all(agent.suppliers.map(async (supplier) => {
+    const { id, places } = supplier
+    const isKeyless = await supplier.environment() === undefined
+    const personas = places === undefined ? undefined : await agent.personasIn?.(directory, id)
+    return [id, { isKeyless, ...(personas === undefined ? {} : { personas }) }] as const
+  })))
+}
+
+/** @param agent The agent described.
+ * @param findings What is known of its connections.
+ * @returns That and what the commands of those that have one say of themselves.
+ */
+export async function withCommands(
+  agent: PaseoAgent, findings: ReadonlyMap<SupplierId, SupplierFindings>,
+): Promise<ReadonlyMap<SupplierId, SupplierFindings>> {
+  const checks = await Promise.all(agent.suppliers.map(async supplier => [supplier.id, await supplier.check?.()] as const))
+  return new Map(checks.map(([id, checked]) => [id, { ...findings.get(id), ...checked }]))
+}
+
+/** @param agent The agent described.
+ * @param from A connection.
+ * @param to Another one.
+ * @returns Whether a Session of the first is where the second looks for its own.
+ */
+export function sharesSessions({ suppliers }: PaseoAgent, from: SupplierId, to: SupplierId): boolean {
+  const placesOf = (id: SupplierId) => suppliers.find(supplier => supplier.id === id)?.places ?? {}
+  return isDeepStrictEqual(placesOf(from), placesOf(to))
+}
+
+/** @param agent The agent described.
+ * @param id A connection.
+ * @returns Whether it runs on an account signed in to in a terminal: the agent's own, or that of the connection's command.
+ */
+export function hasOwnSignIn({ suppliers }: PaseoAgent, id: SupplierId): boolean {
+  return id === officialSupplier || suppliers.find(supplier => supplier.id === id)?.command !== undefined
 }
 
 /** What a new Session runs with. Without a choice each is the default. */
@@ -73,6 +128,8 @@ export interface ChosenModel {
   /** Absent for the agent's own account. */
   readonly supplier: PaseoSupplier | undefined
   readonly modelId: string
+  /** Absent for the agent's own account without a choice, as the daemon knows its default. */
+  readonly strengthId: string | undefined
 }
 
 /** @param agent The agent asked for.
@@ -82,14 +139,16 @@ export interface ChosenModel {
  * @throws When the choice, or the default that stands for it, is not offered.
  */
 export function chosenModel(agent: PaseoAgent, snapshot: ProviderSnapshot, input: CreateInput): ChosenModel {
-  const entries = supplierEntries(agent, snapshot, undefined, new Set())
-  const entry = input.supplierId === undefined ? entries[0] : entries.find(({ id }) => id === input.supplierId)
+  const entries = supplierEntries(agent, snapshot)
+  const wanted = input.supplierId ?? agent.defaultSupplierId
+  const entry = wanted === undefined ? entries[0] : entries.find(({ id }) => id === wanted)
   const model = entry?.models.find(({ id }) => id === (input.modelId ?? entry.defaultModelId))
   const isOfferedStrength = input.strengthId === undefined || model?.strengths.some(({ id }) => id === input.strengthId) === true
   if (!entry || !model || !isOfferedStrength) {
     throw new ProviderFailure('invalid', 'No selected or default connection and model is offered for this directory')
   }
-  return { supplier: agent.suppliers.find(({ id }) => id === entry.id), modelId: model.id }
+  const supplier = agent.suppliers.find(({ id }) => id === entry.id)
+  return { supplier, modelId: model.id, strengthId: input.strengthId ?? (supplier && model.defaultStrengthId) }
 }
 
 /** @param snapshot Daemon agent.
@@ -100,7 +159,7 @@ export function supplierIdOf(snapshot: { readonly metadata?: Readonly<Record<str
   return typeof id === 'string' ? brandString<SupplierId>(id) : officialSupplier
 }
 
-/** Hands the connection's environment to the daemon's memory, before anything that may start the agent's process.
+/** Hands the connection's environment and command to the daemon's memory, before anything that may start the agent's process.
  * @param guard The request that needs it.
  * @param supplier Connection of the Session.
  * @param directory Where the Session works.
@@ -114,6 +173,7 @@ export async function supply(guard: Guard<Client>, supplier: PaseoSupplier, dire
   if (!environment) {
     throw new ProviderFailure('login-required', 'No key is stored for this connection')
   }
-  const input = { supplierId: supplier.id, environment }
+  const { id: supplierId, command } = supplier
+  const input = { supplierId, environment, ...(command === undefined ? {} : { command }) }
   ;(await guard.run(client => client.invokePluginRpc(supplierPlugin, supplyMethod, input))).take()
 }
