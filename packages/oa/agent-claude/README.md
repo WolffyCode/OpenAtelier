@@ -21,7 +21,9 @@ This module adds Claude Code to the Host's agents. It describes Claude Code to `
 
 ## Use this package
 
-Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` among the directory's agents, and enable the `claude` provider in the Paseo runtime. Set `configDirectory` when the runtime gives Claude Code its own `CLAUDE_CONFIG_DIR`. List other endpoints that speak Anthropic's API under `suppliers`: an id, a name, the address, the models and the name of the key in the credential store. The key itself is never in the configuration. Without the module, existing Claude Code Sessions stay listed with the reason they cannot be used.
+Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` among the directory's agents, and enable the `claude` provider in the Paseo runtime. Set `configDirectory` when the runtime gives Claude Code its own `CLAUDE_CONFIG_DIR`. List other endpoints that speak Anthropic's API under `suppliers`: an id, a name, the address, the models and the name of the key in the credential store. The key itself is never in the configuration. A connection can instead name a `launch`: the absolute path of another command that starts Claude Code, such as a launcher for several accounts, its first `arguments`, and the absolute `configDirectory` that command has Claude Code use. It takes no address or key, since the command has a sign-in of its own. Only the deployment's configuration can name a command; a missing command or directory fails the load.
+
+Every connection may also set, per model, the level a new Session starts with (`defaultStrength`), the models that stand for Anthropic's families (`aliases`: `opus`, `sonnet`, `haiku` and `subagent`), and the tools Claude Code may not use on it (`disallowedTools`). `defaultSupplier` names the connection every new conversation starts on, or `official` for the user's own account. It holds whatever was picked last and while something is wrong with the connection, which then shows. Without the module, existing Claude Code Sessions stay listed with the reason they cannot be used.
 
 ## Understand the implementation
 
@@ -41,6 +43,10 @@ Claude Code skips a settings file it cannot read without a word when a program d
 
 A question is keyed by its full text, as Claude Code reads the answers. Several answers to one question are joined into one text.
 
+An endpoint may not know Anthropic's model names. Measured on Claude Code 2.1.354 against a scripted endpoint: the conversation, its built-in subagents, compaction and the summary of a fetched page all take the Session's model, but a subagent the model gives a family name goes out as `claude-haiku-5-5` and the like. `aliases` replaces those names.
+
+For a connection with a command, the runtime's plugin drops the command the daemon found and starts the connection's own with the daemon's arguments, so the permission mode, the settings of the start and the Session to go on with stay as they are. The module gives it the user's name (`USER`), which the daemon does not have and without which a launcher may not find its keychain entry. It asks the command for its version and `auth status` with every check of the catalog: one that does not answer reads as `command-failed`, one without an account as `signed-out`. What the user trusts, their agents and their settings are read from the connection's directory. A conversation stays among the connections that share a directory; to another one it can only be carried as text, in a new conversation.
+
 ## Model Experience
 
 None, as the module only describes Claude Code to the adapter.
@@ -57,6 +63,9 @@ Prompts and cache keys stay unchanged.
 - When a relay refuses its key, Claude Code itself says `Not logged in · Please run /login`. The conversation says instead that the key is wrong or has expired, and keeps the original words folded below.
 - Once a command was allowed from then on, Claude Code no longer asks when it runs the same one in the background or outside the sandbox: its rules hold the command only (measured on 2.1.354).
 - The list of what a directory runs leaves out what a plugin starts besides hooks and MCP servers, such as language servers, and hooks inside skills.
+- The daemon looks for the `claude` command also for a connection with a command of its own, and decides by that one's version whether MCP servers can be given. Without it on the `PATH`, no connection can be used.
+- The commands offered before a conversation starts are those of the user's own configuration directory, whichever connection is chosen. Once it runs, they are its own.
+- Sessions made in a terminal are only listed from the user's own configuration directory, not from that of a connection with a command.
 - The agents Claude Code itself brings and those of plugins are not among the ones a Session can start as. When the file of a chosen agent is gone, Claude Code does not start and says so.
 
 ### Dev Note

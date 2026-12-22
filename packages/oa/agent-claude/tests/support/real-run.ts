@@ -25,7 +25,7 @@ import { serverResources } from '../../../paseo-runtime/src/resources.ts'
 import { agentProvider } from '../../../agent-directory-paseo/src/provider.ts'
 import { claudeCode } from '../../src/agent.ts'
 import { claudeFiles } from '../../src/directory-report.ts'
-import { suppliersOf } from '../../src/suppliers.ts'
+import { type SupplierConfig, suppliersOf } from '../../src/suppliers.ts'
 import { claudeEnvironment, redactor, type RelayEntry, relayModels } from './glm-relay.ts'
 
 export const isEnabled = process.env.OA_REAL_CLAUDE_GLM === '1'
@@ -111,8 +111,13 @@ export function workspace(entry: RelayEntry) {
 
 type Run = ReturnType<typeof workspace>
 
-/** The private daemon, the provider and the Host directory, as one Host start. */
-export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets()) {
+/** The private daemon, the provider and the Host directory, as one Host start.
+ * @param run Its workspace.
+ * @param entry The relay.
+ * @param secrets Where the keys of plugins and servers are.
+ * @param launchers Connections with a command of their own, besides the relay.
+ */
+export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets(), launchers: readonly SupplierConfig[] = []) {
   const { paths } = run
   const requireServer = createRequire(join(runtimeRoot, 'package.json'))
   const controlUrl = pathToFileURL(requireServer.resolve('@getpaseo/server/daemon-control')).href
@@ -146,8 +151,9 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
   const { ANTHROPIC_BASE_URL: baseUrl = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
   const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models: relayModels(entry) }
   const otherRelay = { ...relay, id: otherSupplier, label: 'Other relay', models: [...relay.models, { id: missingModel, label: 'Missing' }] }
-  const suppliers = suppliersOf([relay, otherRelay], { resolve: () => Promise.resolve({ value: key }) })
-  const provider = agentProvider(claudeCode(claudeFiles(paths.claude), suppliers), runtime, options, report)
+  const configs = [relay, otherRelay, ...launchers]
+  const suppliers = suppliersOf(configs, { resolve: () => Promise.resolve({ value: key }) })
+  const provider = agentProvider(claudeCode(claudeFiles(paths.claude), { configs, suppliers }), runtime, options, report)
   const host = new DirectoryHost(store, new Roster([{ id: agentId, label: 'Claude', enabled: true }]), 60_000, report, extensions)
   const unregister = host.register(provider)
   // A stop within the protection of a discovery (65 seconds) leaves the daemon to `stop-later.mjs`, which this run does

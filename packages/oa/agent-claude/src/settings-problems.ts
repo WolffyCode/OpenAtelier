@@ -44,11 +44,12 @@ async function problemOf(path: string): Promise<Problem | undefined> {
 }
 
 /** @param directory Directory of the Session, absent for the user's own settings only.
- * @param files Claude Code's own files.
+ * @param places Claude Code's own files, for each configuration directory it is started with.
  * @returns The settings files that do not apply, and why.
  */
-export async function settingsProblems(directory: string | undefined, files: ClaudeFiles): Promise<Problem[]> {
-  const paths = [files.settings, ...directory === undefined ? [] : [...projectSettings, mcpSettings].map(name => join(directory, name))]
+export async function settingsProblems(directory: string | undefined, places: readonly ClaudeFiles[]): Promise<Problem[]> {
+  const project = directory === undefined ? [] : [...projectSettings, mcpSettings].map(name => join(directory, name))
+  const paths = [...places.map(({ settings }) => settings), ...project]
   const problems = await Promise.all(paths.map(problemOf))
   return problems.filter(problem => problem !== undefined)
 }

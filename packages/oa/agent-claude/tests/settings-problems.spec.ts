@@ -20,13 +20,13 @@ function setup(context: TestContext) {
 
 test('a file that is no JSON, or holds a part of the wrong shape, is named with what is wrong', async (context) => {
   const { write, files, directory } = setup(context)
-  assert.deepEqual(await settingsProblems(directory, files), [])
+  assert.deepEqual(await settingsProblems(directory, [files]), [])
   const user = write('user/settings.json', '{ "env": [] }')
   const project = write('repo/.claude/settings.json', '{ "permissions": { "allow": "Bash" } }')
   const local = write('repo/.claude/settings.local.json', '{ "hooks": ')
   write('repo/.mcp.json', '{ "mcpServers": {} }')
-  const problems = await settingsProblems(directory, files)
+  const problems = await settingsProblems(directory, [files])
   assert.deepEqual(problems.map(({ path }) => path), [user, project, local])
   assert.deepEqual(problems.slice(0, 2).map(({ message }) => message), ['env has the wrong shape', 'permissions.allow has the wrong shape'])
-  assert.deepEqual((await settingsProblems(undefined, files)).map(({ path }) => path), [user])
+  assert.deepEqual((await settingsProblems(undefined, [files])).map(({ path }) => path), [user])
 })

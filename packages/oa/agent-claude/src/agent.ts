@@ -1,10 +1,10 @@
 /** What sets Claude Code apart from other agents in the private daemon. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
-import type { AgentId } from '@openatelier/agent-contracts/public'
+import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { appCommands, hiddenCommands } from './commands.ts'
-import { type ClaudeFiles, inspectDirectory } from './directory-report.ts'
+import { type ClaudeFiles, claudeFiles, inspectDirectory } from './directory-report.ts'
 import { loginOf } from './login.ts'
 import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
@@ -12,6 +12,7 @@ import {
   answerInput, callIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn, wideningIn,
 } from './requests.ts'
 import { settingsProblems } from './settings-problems.ts'
+import type { SupplierConfig } from './suppliers.ts'
 import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
@@ -32,11 +33,28 @@ const modes: readonly [AgentMode, ...AgentMode[]] = [
   { id: 'bypassPermissions', level: 'never-ask', practice: 'unrestricted' },
 ]
 
+/** The connections besides the user's own account. */
+export interface ClaudeConnections {
+  /** Them as the deployment writes them. */
+  readonly configs: readonly SupplierConfig[]
+  /** Them as the daemon takes them. */
+  readonly suppliers: readonly PaseoSupplier[]
+  /** The id of the one a new Session starts on. */
+  readonly defaultSupplier?: string | undefined
+}
+
 /** @param files Claude Code's own files, read for what a directory runs and where the user already trusted it.
- * @param suppliers Connections besides the user's own account.
+ * @param connections Connections besides the user's own account.
  * @returns Claude Code for the private daemon.
  */
-export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier[] = []): PaseoAgent {
+export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = { configs: [], suppliers: [] }): PaseoAgent {
+  const { configs, suppliers, defaultSupplier } = connections
+  const configOf = (supplierId: SupplierId | undefined) => configs.find(({ id }) => id === supplierId)
+  // A command of its own has Claude Code use another configuration directory.
+  const filesOf = (supplierId: SupplierId | undefined): ClaudeFiles => {
+    const launch = configOf(supplierId)?.launch
+    return launch === undefined ? files : claudeFiles(launch.configDirectory)
+  }
   return {
     id: claudeCodeId,
     provider: 'claude',
@@ -47,6 +65,7 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     commands: appCommands,
     hiddenCommands,
     suppliers,
+    ...(defaultSupplier === undefined ? {} : { defaultSupplierId: brandString<SupplierId>(defaultSupplier) }),
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
@@ -54,11 +73,12 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     openSessions: () => openSessions(files.sessions),
     takesDirectories: true,
     takesFallbackModels: true,
-    personasIn: directory => personasIn(directory, files.agents),
-    launchArguments: ({ plugins, directories, personaId, fallbackModelIds }) => [
+    personasIn: (directory, supplierId) => personasIn(directory, filesOf(supplierId).agents),
+    launchArguments: ({ supplierId, plugins, directories, personaId, fallbackModelIds }) => [
       ...plugins.map(path => `--plugin-dir=${path}`), ...directories.map(path => `--add-dir=${path}`),
       ...(personaId === undefined ? [] : [`--agent=${personaId}`]),
       ...(fallbackModelIds.length === 0 ? [] : [`--fallback-model=${fallbackModelIds.join(',')}`]),
+      ...(configOf(supplierId)?.disallowedTools ?? []).map(tool => `--disallowedTools=${tool}`),
     ],
     pluginCommandName: (plugin, name) => `${plugin}:${name}`,
     // Its shell tool takes no directory. One the model adds is shown by the daemon, and ignored by Claude Code.
@@ -76,8 +96,10 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     answerInput,
     lastingIn,
     modesAfter,
-    settingsProblems: directory => settingsProblems(directory, files),
+    settingsProblems: directory => settingsProblems(
+      directory, [files, ...configs.filter(({ launch }) => launch !== undefined).map(({ id }) => filesOf(brandString<SupplierId>(id)))],
+    ),
     searchScopeIn,
-    inspectDirectory: directory => inspectDirectory(directory, files),
+    inspectDirectory: (directory, supplierId) => inspectDirectory(directory, filesOf(supplierId)),
   }
 }
