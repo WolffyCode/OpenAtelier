@@ -82,7 +82,7 @@ it('goes to what was selected when it ends, and back to where it was without tha
   fireEvent.keyDown(field, { key: 'Escape' })
   expect([h.view.queryByRole('searchbox'), h.picked()]).toEqual([null, ['README.md']])
   await act(async () => { await Promise.resolve() })
-  expect(document.activeElement?.hasAttribute('data-files-body')).toBe(true)
+  expect(document.activeElement).toBe(h.row('README.md'))
   field = await h.find('app', twoFound)
   fireEvent.keyDown(field, { key: 'ArrowDown' })
   fireEvent.keyDown(field, { key: 'Escape' })
@@ -92,6 +92,16 @@ it('goes to what was selected when it ends, and back to where it was without tha
   field = await h.find('src', answer(['src/']))
   fireEvent.keyDown(field, { key: 'Enter' })
   expect([h.view.queryByRole('searchbox'), h.picked()]).toEqual([null, ['src']])
+})
+
+it('gives the keyboard to the directory\'s row when nothing was selected before, for the arrows to go on from', async () => {
+  const h = await open()
+  const field = await h.find('nothing', answer([]))
+  fireEvent.keyDown(field, { key: 'Escape' })
+  await act(async () => { await Promise.resolve() })
+  expect([document.activeElement, h.picked()]).toEqual([h.rootRow(), []])
+  fireEvent.keyDown(h.rootRow(), { key: 'ArrowDown' })
+  expect(document.activeElement).toBe(h.row('dist'))
 })
 
 it('marks what it found in the tree, and steps through it from the top', async () => {

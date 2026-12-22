@@ -209,6 +209,9 @@
 /* The rows go on right below it, or below the search bar. */
 .belowRoot {
   --files-scroller-top: 0px;
+
+  /* The rows show where the keyboard is; pressed beside them, this has it, and they take the keys all the same. */
+  outline: none;
 }
 
 /* The bar also stops 2px short of the body's ends, matching its 2px edge

@@ -152,7 +152,7 @@ it('searches again after a change, from files listed anew, and leaves what is se
   // Nothing is left to go on to: nothing is selected, and the best is not picked for the reader either.
   act(() => { h.controls().select([], true) })
   await act(async () => { await Promise.resolve() })
-  expect(document.activeElement).toBe(body)
+  expect(document.activeElement).toBe(h.view.container.querySelector(`[data-files-path="${ROOT}"] > div > button`))
   act(() => { h.controls().searchChanged() })
   await act(searchesSettled)
   expect(h.byKey()).toEqual([])

@@ -525,6 +525,15 @@ const EXPANDED_ROWS_AT_MOST = 1000
 /** So many directories open at once then, each with a listing and a watch of its own. */
 const EXPANDED_AT_ONCE = 50
 
+/** The row the keyboard comes to in a tree: the one it was on, else the first. */
+const ROW_TAB_STOP = '[data-files-path] > div > button[tabindex="0"]'
+
+/** That row of a pane whose tree draws its root, which then always has one; other trees take the keyboard as a whole. */
+function rowWithKeyboard({ navigator }: Pick<PaneRecord, 'navigator'>): HTMLElement | null {
+  const isRooted = navigator?.querySelector('[data-files-root-row]') != null
+  return isRooted ? navigator.querySelector<HTMLElement>(ROW_TAB_STOP) : null
+}
+
 /** `focus` asked for the search field's keyboard focus. */
 const REQUESTED = { target: 'search' } as const
 
@@ -860,8 +869,9 @@ export function filesFace(
       queueMicrotask(() => {
         if (pane.focus !== handoff) return
         pane.focus = undefined
-        const target = pane.current ?? pane.drawn?.body
-        target?.focus()
+        const target = rowWithKeyboard(pane) ?? pane.current ?? pane.drawn?.body
+        // The tree stays where it was scrolled to.
+        target?.focus({ preventScroll: target.matches(ROW_TAB_STOP) })
       })
     }
     // One step of a reveal: expand the next collapsed ancestor, wait while a

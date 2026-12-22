@@ -1394,6 +1394,11 @@
 | 0321-D1243 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
 | 0321-D1243 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
 | 0321-D1243 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
+| 0321-D1244 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
+| 0321-D1244 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
+| 0321-D1244 | `packages/client/ui-sidebar-files/src/client/face.ts` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
+| 0321-D1244 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
+| 0321-D1244 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
 
 ## 定制
 
