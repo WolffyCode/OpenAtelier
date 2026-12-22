@@ -38,7 +38,7 @@ interface Asked {
 const WITHOUT_SWITCHES: ReadonlySet<string> = new Set(['oa/unsupported'])
 
 /** The agent could not be reached, or the Host gave up waiting for its answer. */
-const UNREACHED: ReadonlySet<string> = new Set(['oa/offline'])
+const UNREACHED: ReadonlySet<string> = new Set(['oa/offline', 'oa/timeout'])
 
 /** The Host gives up after some seconds while the agent still looks at the directory; by the second time it mostly has. */
 async function askTwice<T>(ask: () => Promise<RemoteResult<T>>): Promise<RemoteResult<T>> {

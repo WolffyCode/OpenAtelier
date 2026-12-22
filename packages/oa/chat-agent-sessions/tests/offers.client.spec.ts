@@ -90,10 +90,11 @@ it('asks again only when the user does something for it, not with every change, 
 })
 
 it('asks once more by itself when the Host gave up waiting, and only once', async () => {
-  const { offers, options, lookIn, told } = setup()
+  const { offers, options, list, lookIn, told } = setup()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   const gaveUp = { ok: false, error: { code: 'oa/offline' } }
   options.mockResolvedValueOnce(gaveUp)
+  list.mockResolvedValueOnce({ ok: false, error: { code: 'oa/timeout' } } as never)
   lookIn('/a')
   await vi.waitFor(() => { expect(told()).toEqual({ personas: [writer], options: [quick] }) })
   expect(options).toHaveBeenCalledTimes(2)
