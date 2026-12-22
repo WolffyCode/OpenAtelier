@@ -316,7 +316,13 @@ export interface ModelEntry extends Choice {
     readonly strengths: readonly Choice[];
     readonly defaultStrengthId?: string;
 }
+export type ModeLevel = 'ask-always' | 'ask-beyond-workspace' | 'reviewed' | 'never-ask';
+export type ModePractice = 'asks-before-changes' | 'asks-to-leave-read-only' | 'edits-unasked' | 'works-in-sandbox' | 'model-reviews' | 'model-reviews-leaving-sandbox' | 'unrestricted';
 export interface ModeEntry extends Choice {
+    readonly standing?: {
+        readonly level: ModeLevel;
+        readonly practice: ModePractice;
+    };
     readonly unattended: boolean;
     readonly planning?: true;
 }
