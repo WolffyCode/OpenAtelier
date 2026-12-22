@@ -5,8 +5,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
-import type { AgentEntry, Answer, Detail, FailureCode, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { Answer, Detail, FailureCode, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
+import type { ModeWords } from './modes/words.ts'
 import type { PendingSink } from './source.ts'
 import { diffsOf } from './transcript/tool-call.ts'
 
@@ -22,8 +23,8 @@ export interface Asker {
   readonly directory: string
   /** The agent's name in the interface. */
   readonly agent: string
-  /** The modes it runs in. */
-  readonly modes: AgentEntry['modes']
+  /** The modes it runs in, in the words of the interface. */
+  readonly modes: readonly (ModeWords & { readonly id: string; readonly unattended: boolean })[]
 }
 
 /** What the card shows of a request. */
@@ -111,11 +112,13 @@ function choicesOf({ options, detail }: PermissionRequest, asker: Asker, transla
         const isAttended = mode?.unattended === false
         const confirmation = {
           title: translate('permission.confirmMode', { mode: name }),
-          detail: [mode?.description ?? '', translate('permission.unattended')].filter(line => line !== '').join('\n'),
+          detail: [mode?.detail ?? '', translate('permission.unattended')].filter(line => line !== '').join('\n'),
         }
         // Every way to go ahead with a plan names a mode, so the name is enough.
         const label = detail.kind === 'plan' ? name : translate('permission.continueIn', { mode: name })
-        return [{ id: option.optionId, label, ...isAttended ? {} : { confirmation } }]
+        return [{
+          id: option.optionId, label, ...mode === undefined ? {} : { detail: mode.detail }, ...isAttended ? {} : { confirmation },
+        }]
       }
     }
   })

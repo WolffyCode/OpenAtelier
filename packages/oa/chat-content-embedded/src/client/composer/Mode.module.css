@@ -1,3 +1,4 @@
+.mode { anchor-name: --oa-mode; }
 .mode, .option {
   display: flex;
   align-items: center;
@@ -17,8 +18,21 @@
   .mode:hover, .option:hover { background: var(--v-hover); color: var(--v-fg); }
 }
 .mode[data-danger=true] { background: var(--v-danger-soft); color: var(--v-danger-soft-fg); }
-.options { right: 0; left: auto; min-width: 190px; padding: 6px; }
+/* Placed on the toolbar, not on the button: a small card has no room for it on either side of the button. */
+.options {
+  --menu-width: 190px;
+  position-anchor: --oa-mode;
+  left: max(0px, min(anchor(right) - var(--menu-width), 100% - var(--menu-width)));
+  width: var(--menu-width);
+  max-width: 100%;
+  max-height: var(--popup-room);
+  padding: 6px;
+  overflow: hidden auto;
+}
+.explained { --menu-width: 340px; }
 .option { width: 100%; height: calc(var(--v-row) + 4px); padding: 0 10px; font-size: var(--v-text-base); border-radius: 9px; }
+.explained .option { flex-direction: column; align-items: flex-start; gap: 2px; height: auto; padding: 7px 10px; text-align: left; white-space: normal; }
+.detail { color: var(--v-fg-muted); font-size: var(--v-text-sm); line-height: 1.5; white-space: pre-line; }
 .option[aria-current=true] { background: var(--v-wash-3); color: var(--v-fg); }
 .option[data-danger=true] { color: var(--v-danger); }
 .dialog[open] {
@@ -36,7 +50,7 @@
 }
 .dialog::backdrop { background: var(--oa-scrim); }
 .dialog h2 { margin: 0; font-size: 16px; font-weight: 600; }
-.dialog p { margin: 0; color: var(--v-fg-muted); font-size: var(--v-text-base); line-height: 1.7; }
+.dialog p { margin: 0; white-space: pre-line; color: var(--v-fg-muted); font-size: var(--v-text-base); line-height: 1.7; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .actions button { padding: 3px 10px; border: 1px solid var(--v-card-border); border-radius: 8px; background: var(--v-island); color: var(--v-fg); font: inherit; font-size: var(--v-text-base); line-height: 1.5; cursor: pointer; }
 .actions .accept { border-color: var(--v-danger); background: var(--v-danger); color: var(--v-on-accent); }

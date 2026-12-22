@@ -1,0 +1,171 @@
+/**
+ * Optional: the modes of the real `claude` and `codex` commands in the whole window, in Chinese and in the card sizes that
+ * matter: the menu, the confirmation of one that may not ask, an approval and a plan with the modes to carry it out in.
+ * Claude runs with OA_REAL_CLAUDE_GLM=1 behind the owner's relay, Codex with OA_REAL_CODEX=1 against a scripted model.
+ */
+import { randomBytes } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, it, onTestFailed, onTestFinished } from 'vitest'
+import { relayEntry, useRelay } from '../../agent-claude/tests/support/glm-relay.ts'
+import { fakeResponses } from '../../agent-codex/tests/support/fake-responses.ts'
+import { realCodex, useOfflineCodex } from '../../agent-codex/tests/support/offline-codex.ts'
+import { cards, editor, newChat, openAnotherWindow, openCanvas } from '../../canvas/tests/support/composition-window.ts'
+import { CARD_SIZES, resizeCard } from './support/card-size.ts'
+
+const shots = process.env.OA_AGENT_SHOTS
+const TURN_MS = 180_000
+const HOST_MS = 60_000
+const VIEWPORT = { width: 1200, height: 860 }
+
+type Setup = NonNullable<Parameters<typeof openCanvas>[3]>
+type Page = Awaited<ReturnType<typeof openCanvas>>['page']
+type Card = ReturnType<Page['locator']>
+
+/** What differs between the two in this window. */
+interface Subject {
+  readonly name: string
+  /** Chooses the agent, its connection and a cheap model in the open list. */
+  readonly choose: (card: Card) => Promise<void>
+  /** A message that ends in something to approve, and one that ends in a plan. */
+  readonly change: string
+  readonly plan: string
+  /** Has the agent plan first. */
+  readonly planFirst: (page: Page, card: Card) => Promise<void>
+  /** What the small print says of the default mode. */
+  readonly practice: string
+}
+
+async function run(setup: Setup, subject: Subject): Promise<void> {
+  const { page: first } = await openCanvas('script', 'dark', [], setup)
+  const page = await openAnotherWindow(first, VIEWPORT, { locale: 'zh-CN', deviceScaleFactor: 2 })
+  const shoot = async (name: string) => {
+    if (shots === undefined) return
+    mkdirSync(shots, { recursive: true })
+    await page.screenshot({ path: join(shots, `${subject.name}-${name}.png`) })
+  }
+  onTestFailed(() => shoot('failed'))
+  await newChat(page)
+  const card = page.locator(cards).last()
+  const inBothSizes = async (name: string, check?: () => Promise<void>) => {
+    for (const size of CARD_SIZES.toReversed()) {
+      await resizeCard(page, card, size)
+      await check?.()
+      await shoot(`${name}-${String(size.width)}`)
+    }
+  }
+  const say = async (text: string) => {
+    await card.locator(editor).click()
+    await page.keyboard.insertText(text)
+    await page.keyboard.press('Enter')
+  }
+  const settled = async () => { await card.locator('[data-phase=idle]').waitFor({ timeout: TURN_MS }) }
+
+  await card.locator(editor).click()
+  await card.locator('[data-column=cli]').click()
+  await subject.choose(card)
+  await page.keyboard.press('Escape')
+
+  const mode = card.locator('[data-mode]')
+  await expect.poll(() => mode.getAttribute('aria-label'), { timeout: HOST_MS }).toContain('每次都问')
+  const menu = card.getByRole('menu')
+  await inBothSizes('1-menu', async () => {
+    if (!await menu.isVisible()) await mode.click()
+    const names = await menu.getByRole('menuitem').evaluateAll(rows => rows.map(row => row.firstChild?.textContent))
+    expect(names.slice(0, 2)).toEqual(['每次都问', '工作区内不问'])
+    expect(names).toContain('全部不问')
+    await menu.getByText(subject.practice).waitFor()
+    // The menu stays inside the card, whose edge would cut it off, and its last row can be reached.
+    const [box, shown] = [await menu.boundingBox(), await card.boundingBox()]
+    expect(box !== null && shown !== null && box.x >= shown.x && box.x + box.width <= shown.x + shown.width && box.y >= shown.y).toBe(true)
+  })
+  await menu.getByRole('menuitem').last().scrollIntoViewIfNeeded()
+  await shoot('2-menu-end')
+  await menu.getByRole('menuitem', { name: /^自动审查/u }).click()
+  const confirmation = page.getByRole('dialog', { name: '切到「自动审查」？' })
+  await confirmation.getByText('由另一个模型替你决定').waitFor()
+  await shoot('3-confirm')
+  await confirmation.getByRole('button', { name: '取消' }).click()
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('每次都问')
+
+  await say(subject.change)
+  await card.getByRole('button', { name: '信任', exact: true }).click({ timeout: TURN_MS })
+  await card.getByRole('button', { name: '拒绝' }).waitFor({ timeout: TURN_MS })
+  await inBothSizes('4-approval')
+  await card.getByRole('button', { name: '拒绝' }).click()
+  await settled()
+
+  await subject.planFirst(page, card)
+  await say(subject.plan)
+  const ways = card.locator('[data-approval-choices]')
+  await ways.waitFor({ timeout: TURN_MS })
+  expect(await ways.locator('option').allInnerTexts()).toEqual(['每次都问', '工作区内不问'])
+  await inBothSizes('5-plan')
+  await ways.selectOption({ label: '工作区内不问' })
+  await inBothSizes('6-plan-second')
+  await card.getByRole('button', { name: '按计划做' }).click()
+  await expect.poll(() => mode.getAttribute('aria-label'), { timeout: TURN_MS }).toContain('工作区内不问')
+  await shoot('7-carried-out')
+}
+
+const entry = process.env.OA_REAL_CLAUDE_GLM === '1' ? relayEntry() : undefined
+
+it.skipIf(!entry)('shows the modes of the real claude command', { timeout: 6 * TURN_MS }, async () => {
+  if (entry === undefined) return
+  let redact = (text: string): string => text
+  try {
+    await run((sandbox) => {
+      const relay = useRelay(sandbox, entry)
+      redact = relay.redact
+      onTestFinished(() => relay.stopDaemon())
+      return [relay.patch]
+    }, {
+      name: 'claude', practice: '读项目外的文件、搜网页，都先问你',
+      choose: async (card) => {
+        await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
+        await card.getByRole('menuitemradio', { name: 'GLM' }).click()
+        await card.getByRole('menuitemradio', { name: /flash/iu }).click()
+        await card.getByRole('menuitemradio', { name: /low/iu }).click()
+      },
+      change: 'Use the Write tool to create note.txt with the text one. If it is refused, stop and reply with the word done.',
+      plan: 'Plan how to create note.txt with the text one. The plan is one short line. Do not look at any file. Present it with ExitPlanMode.',
+      planFirst: async (_page, card) => {
+        await card.locator('[data-mode]').click()
+        await card.getByRole('menuitem', { name: /^先做计划/u }).click()
+        await expect.poll(() => card.locator('[data-mode]').getAttribute('aria-label'), { timeout: HOST_MS }).toContain('先做计划')
+      },
+    })
+  } catch (error) {
+    throw new Error(redact(error instanceof Error ? error.stack ?? error.message : String(error)))
+  }
+})
+
+const codex = process.env.OA_REAL_CODEX === '1' ? realCodex() : undefined
+
+it.skipIf(!codex)('shows the modes of the real codex command', { timeout: 6 * TURN_MS }, async () => {
+  if (codex === undefined) return
+  const key = `fake-${randomBytes(8).toString('hex')}`
+  const fake = await fakeResponses([key])
+  onTestFinished(() => fake.close())
+  await run((sandbox) => {
+    const offline = useOfflineCodex(sandbox, codex, fake.port, key)
+    onTestFinished(() => offline.stopDaemon())
+    return [offline.patch]
+  }, {
+    name: 'codex', practice: '命令先在只能看、不能改、不能联网的环境里跑',
+    choose: async (card) => {
+      await card.getByRole('menuitemradio', { name: 'Codex' }).click({ timeout: HOST_MS })
+      await card.getByRole('menuitemradio', { name: '官方' }).click()
+      await card.getByPlaceholder('搜模型').fill('5.5')
+      await card.getByRole('menuitemradio', { name: /5\.5/u }).first().click()
+      await card.getByRole('menuitemradio', { name: /low/iu }).click()
+    },
+    change: 'RUN touch canvas.txt', plan: 'PLAN',
+    planFirst: async (page, card) => {
+      await card.locator('[data-agent-switches]').click()
+      await card.locator('[data-agent-switch=plan_mode]').getByRole('switch').click()
+      await expect.poll(() => card.locator('[data-agent-switch=plan_mode]').getByRole('switch').getAttribute('aria-checked'), { timeout: HOST_MS }).toBe('true')
+      await page.keyboard.press('Escape')
+    },
+  })
+})

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
+import { CARD_SIZES, resizeCard } from './support/card-size.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
@@ -92,21 +93,6 @@ it('starts the chosen agent with the first message, streams, asks before a comma
   await settled()
   await shoot(page, '4-rejected')
 })
-
-/** The size the smallest card of a conversation has, and the one a new card gets. */
-const CARD_SIZES = [{ width: 440, height: 360 }, { width: 260, height: 180 }]
-
-/** Drag a card's corner until it has the wanted size. */
-async function resizeCard(page: Page, card: Locator, size: { width: number; height: number }) {
-  const box = await card.boundingBox()
-  if (box === null) throw new Error('The card is not drawn')
-  const corner = { x: box.x + box.width - 3, y: box.y + box.height - 3 }
-  await page.mouse.move(corner.x, corner.y)
-  await page.mouse.down()
-  await page.mouse.move(box.x + size.width - 3, box.y + size.height - 3, { steps: 8 })
-  await page.mouse.up()
-  await expect.poll(async () => Math.round((await card.boundingBox())?.width ?? 0)).toBe(size.width)
-}
 
 it('lets a command run whose directory the agent cannot tell, with everything the decision needs in sight', async () => {
   const { page, card, say, settled } = await agentDraft()
@@ -234,8 +220,9 @@ it('goes on with another model, strength and mode, and says how full the context
   await page.keyboard.press('Escape')
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toContain('Large')
   await card.locator('[data-mode]').click()
-  await card.getByRole('menuitem', { name: 'Accept edits' }).click()
-  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Accept edits')
+  await card.getByText('Still asks before other commands').waitFor()
+  await card.getByRole('menuitem', { name: 'Don’t ask inside the workspace' }).click()
+  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Don’t ask inside the workspace')
   await shoot(page, '30-settings')
   await page.reload()
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toMatch(/Large/u)
@@ -284,7 +271,7 @@ it('starts as a definition of the user, with models to fall back on and the agen
   // Told of before one is chosen: any conversation can hand work to it.
   await panel.getByText('reviewer may act without asking you when given work').waitFor()
   await panel.getByRole('combobox', { name: 'Start as' }).selectOption('reviewer')
-  await panel.getByText('Its file asks for “Free”').waitFor()
+  await panel.getByText('Its file asks for “Never ask”').waitFor()
   await shoot(page, '84-draft-switches')
   await isInCard()
   await panel.getByRole('checkbox', { name: 'Large' }).check()
@@ -625,7 +612,7 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('free')
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
-  const confirmation = page.getByRole('dialog', { name: 'Go on in “Free”?' })
+  const confirmation = page.getByRole('dialog', { name: 'Go on in “Never ask”?' })
   await confirmation.getByText('From then on it acts without asking').waitFor()
   await confirmation.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
   await shoot(page, '45-confirm-mode')

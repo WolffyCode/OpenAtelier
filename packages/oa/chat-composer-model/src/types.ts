@@ -42,6 +42,8 @@ export type Row = Item & {
 /** Danger and explicit acknowledgement are independent preset policies. */
 export type Mode = Item & {
   readonly isSelected: boolean
+  /** The detail tells it from the others of its name, so the menu shows it with the name. */
+  readonly showsDetail?: true
   readonly dangerous: boolean
   readonly requiresConfirmation: boolean
 }

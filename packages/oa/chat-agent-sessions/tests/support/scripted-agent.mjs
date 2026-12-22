@@ -497,7 +497,12 @@ export function apply(ctx, config) {
     }, ...conversation.isConnected ? [{
       id: 'relay', label: 'Relay', official: false, status: 'ready', defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
-    modes: [{ id: 'ask', label: 'Ask', description: '', unattended: false }, { id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'plan', label: 'Plan', description: '', unattended: false, planning: true }, { id: 'free', label: 'Free', description: 'Nothing is asked about', unattended: true }], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [], ...config?.tunable === true ? { fallbackModels: true } : {} }, upkeep: [], capabilities: [...config?.limited === true ? ['limits'] : [], ...config?.reversible === true ? ['rewind-conversation', 'rewind-files', 'fork', 'carry-in', 'import', 'add-directory'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
+    modes: [
+      { id: 'ask', label: 'Ask', description: '', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
+      { id: 'edits', label: 'Edits', description: '', standing: { level: 'ask-beyond-workspace', practice: 'edits-unasked' }, unattended: false },
+      { id: 'free', label: 'Free', description: '', standing: { level: 'never-ask', practice: 'unrestricted' }, unattended: true },
+      { id: 'plan', label: 'Plan', description: '', planning: true, unattended: false },
+    ], defaults: { modeId: 'ask' }, ...config?.misconfigured === true ? { settingsProblems: [{ path: '~/.fixture/settings.json', message: 'line 3 is not JSON' }] } : {}, inputs: { prompt: { image: true, embeddedContext: true }, images: { mediaTypes: ['image/png'], maxCount: 2, maxBytes: 1024 * 1024 }, mcp: { stdio: true }, plugins: [], ...config?.tunable === true ? { fallbackModels: true } : {} }, upkeep: [], capabilities: [...config?.limited === true ? ['limits'] : [], ...config?.reversible === true ? ['rewind-conversation', 'rewind-files', 'fork', 'carry-in', 'import', 'add-directory'] : [], 'create', 'send', 'follow', 'configure', 'queue', 'steer'],
   }
   const provider = {
     key, instance, agentIds: [agentId], presentation: 'public', pluginParts,

@@ -1,5 +1,6 @@
 /** What an agent lets the user set beyond connection, model, strength and mode, before and after the start. */
 import type { AgentChoice, DraftOffer } from '@openatelier/chat-agent-sessions/client/service'
+import type { Wording } from './agent-catalog.ts'
 import type { AgentEntry, ConfigOption, SessionEntry, SessionState } from '@openatelier/agent-contracts/public'
 import type { AgentSwitch, SwitchChange, SwitchValue } from './types.ts'
 
@@ -29,14 +30,16 @@ function modelsOf(agent: AgentEntry | undefined, supplierId: string | undefined)
   return { models, standard: supplier?.defaultModelId }
 }
 
-function personaSwitch(agent: AgentEntry, offer: DraftOffer, chosen: string | undefined): AgentSwitch {
+function personaSwitch(agent: AgentEntry, offer: DraftOffer, chosen: string | undefined, { modeWords }: Pick<Wording, 'modeWords'>): AgentSwitch {
   const persona = offer.personas.find(({ id }) => id === chosen)
   const { fileModeId } = persona ?? {}
+  const named = agent.modes.find(({ id }) => id === fileModeId)
+  const fileMode = named === undefined ? fileModeId : modeWords(named).label
   const unasked = offer.personas.filter(({ mayActUnasked }) => mayActUnasked === true).map(({ label }) => label)
   return {
     id: PERSONA_ID, kind: 'persona', name: '', type: 'select', description: persona?.description ?? '', currentValue: persona?.id ?? '',
     options: [NO_PERSONA, ...offer.personas.map(({ id, label, description }) => ({ value: id, name: label, description }))],
-    ...fileModeId === undefined ? {} : { fileMode: agent.modes.find(({ id }) => id === fileModeId)?.label ?? fileModeId },
+    ...fileMode === undefined ? {} : { fileMode },
     ...unasked.length === 0 ? {} : { unasked },
   }
 }
@@ -46,9 +49,12 @@ function personaSwitch(agent: AgentEntry, offer: DraftOffer, chosen: string | un
  * @param choice - what was chosen for it.
  * @param agent - its agent.
  * @param offer - what there is to choose from in its directory, undefined while that is not known.
+ * @param wording - says what the agent's modes are called.
  * @returns the switches, none for an agent that has none.
  */
-export function draftSwitches(choice: AgentChoice, agent: AgentEntry | undefined, offer: DraftOffer | undefined): AgentSwitch[] {
+export function draftSwitches(
+  choice: AgentChoice, agent: AgentEntry | undefined, offer: DraftOffer | undefined, wording: Pick<Wording, 'modeWords'>,
+): AgentSwitch[] {
   if (agent === undefined || offer === undefined) return []
   const { models, standard } = modelsOf(agent, choice.supplierId)
   const others = models.filter(({ value }) => value !== (choice.modelId ?? standard))
@@ -61,7 +67,7 @@ export function draftSwitches(choice: AgentChoice, agent: AgentEntry | undefined
     return typeof value === 'string' && option.options.some(entry => entry.value === value) ? { ...option, currentValue: value } : option
   })
   return [
-    ...offer.personas.length === 0 ? [] : [personaSwitch(agent, offer, choice.personaId)],
+    ...offer.personas.length === 0 ? [] : [personaSwitch(agent, offer, choice.personaId, wording)],
     ...agent.inputs.fallbackModels === true && others.length > 0 ? [fallback] : [],
     ...ownSwitches(own),
   ]

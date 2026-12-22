@@ -37,7 +37,7 @@ function setup() {
       for: () => ({ notify: (_level: string, text: string) => { composer.notices.push(text) } }),
     } },
   })
-  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', modes: [{ id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', description: 'Nothing is asked', unattended: true }] }))
+  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
   return { approve, answer, conversation, composer, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
 }
 
@@ -114,7 +114,7 @@ it('offers every way to allow a request with what it lets through, and answers w
   ] } as Pending)
   expect(approve.mock.lastCall?.[1].choices).toEqual([
     { id: 'yes', label: 'This time only' },
-    { id: 'mode', label: 'Allow, then go on in “Accept edits”' },
+    { id: 'mode', label: 'Allow, then go on in “Accept edits”', detail: 'Edits are not asked about' },
     { id: 'always', label: 'From now on in this project', detail: 'Bash(npm test:*)' },
     { id: 'all', label: 'From now on everywhere', detail: 'Every later call of Bash runs without asking' },
   ])
@@ -126,7 +126,7 @@ it('shows a plan as a document and tells the agent what to change in a refused o
   approve.mockResolvedValueOnce({ decision: 'rejected', note: 'Smaller steps' })
   show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [{ optionId: 'go', name: 'Go', kind: 'allow_once', modeId: 'edits' }, no] } as Pending)
   expect(approve.mock.lastCall?.[1]).toMatchObject({
-    document: '# Plan', allowLabel: 'Start', noteLabel: 'If you refuse it, say what to change (optional)', choices: [{ id: 'go', label: 'Accept edits' }],
+    document: '# Plan', allowLabel: 'Start', noteLabel: 'If you refuse it, say what to change (optional)', choices: [{ id: 'go', label: 'Accept edits', detail: 'Edits are not asked about' }],
   })
   await vi.waitFor(() => {
     expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no', note: 'Smaller steps' })
@@ -162,8 +162,11 @@ it('keeps the order the agent gives the ways to go on, and has one that never as
   const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
   show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [way('edits'), way('free'), way('unheard'), no] } as Pending)
   expect(approve.mock.lastCall?.[1].choices).toEqual([
-    { id: 'edits', label: 'Accept edits' },
-    { id: 'free', label: 'Free', confirmation: { title: 'Go on in “Free”?', detail: 'Nothing is asked\nFrom then on it acts without asking' } },
+    { id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about' },
+    {
+      id: 'free', label: 'Free', detail: 'Nothing is asked',
+      confirmation: { title: 'Go on in “Free”?', detail: 'Nothing is asked\nFrom then on it acts without asking' },
+    },
     { id: 'unheard', label: 'unheard', confirmation: { title: 'Go on in “unheard”?', detail: 'From then on it acts without asking' } },
   ])
 })

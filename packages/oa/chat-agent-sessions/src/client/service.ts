@@ -6,6 +6,7 @@
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
+import type { ModeWords } from './modes/words.ts'
 
 /** What a new conversation is started with. */
 export interface AgentChoice {
@@ -71,6 +72,12 @@ export interface AgentSessionsService {
    * @returns the reason in the interface's language, or undefined when nothing is wrong with it.
    */
   supplierProblemOf(supplier: AgentEntry['suppliers'][number]): string | undefined
+  /**
+   * Say what a mode of an agent is called and what the agent does in it, the same for every agent of one level.
+   * @param mode - one of the agent's modes.
+   * @returns the words, in the interface's language.
+   */
+  modeWords(mode: AgentEntry['modes'][number]): ModeWords
   /** The Sessions of agents DSH does not open itself, by the id they have in `ctx.sessions`. */
   readonly sessions: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
   /** What holds now for those of {@link sessions} that are open. */

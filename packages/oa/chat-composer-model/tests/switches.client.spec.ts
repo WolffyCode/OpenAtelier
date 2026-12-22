@@ -18,8 +18,9 @@ const offer: DraftOffer = {
     { id: 'model', name: 'Model', description: '', category: 'model', type: 'select', currentValue: 'a', options: [] },
   ],
 }
+const words = { modeWords: ({ label }: { label: string }) => ({ label: `Called ${label}`, detail: '' }) }
 const plain = { agentId: 'one', supplierId: 'own', modelId: 'b' } as AgentChoice
-const listed = (choice: AgentChoice) => Object.fromEntries(draftSwitches(choice, agent, offer).map(entry => [entry.id, entry]))
+const listed = (choice: AgentChoice) => Object.fromEntries(draftSwitches(choice, agent, offer, words).map(entry => [entry.id, entry]))
 
 it('offers definitions, the other models and the agent\'s own switches, and only what the agent has', () => {
   const shown = listed(plain)
@@ -28,20 +29,20 @@ it('offers definitions, the other models and the agent\'s own switches, and only
   expect(shown['oa:persona']).toMatchObject({ currentValue: '', unasked: ['Reviewer'] })
   expect(shown['oa:persona']).not.toHaveProperty('fileMode')
   expect(shown['oa:fallback']).toMatchObject({ currentValue: [], options: [{ value: 'a' }, { value: 'c' }] })
-  expect(draftSwitches(plain, { ...agent, inputs: {} } as AgentEntry, { personas: [], options: [] })).toEqual([])
-  expect(draftSwitches(plain, agent, undefined)).toEqual([])
+  expect(draftSwitches(plain, { ...agent, inputs: {} } as AgentEntry, { personas: [], options: [] }, words)).toEqual([])
+  expect(draftSwitches(plain, agent, undefined, words)).toEqual([])
 })
 
 it('has a switch it does not know confirmed first', () => {
   const unknown = { id: 'sandbox_off', name: 'No sandbox', description: '', type: 'boolean', currentValue: false } as const
   const alone = { ...agent, inputs: {} } as AgentEntry
-  const [known, other] = draftSwitches(plain, alone, { personas: [], options: [...offer.options, unknown] })
+  const [known, other] = draftSwitches(plain, alone, { personas: [], options: [...offer.options, unknown] }, words)
   expect(known).not.toHaveProperty('asksFirst')
   expect(other).toMatchObject({ id: 'sandbox_off', asksFirst: true })
 })
 
 it('says which mode of its file a definition does not get, by the mode\'s name where there is one', () => {
-  expect(listed(withSwitch(plain, 'oa:persona', 'reviewer'))['oa:persona']).toMatchObject({ fileMode: 'Free', description: 'Reads' })
+  expect(listed(withSwitch(plain, 'oa:persona', 'reviewer'))['oa:persona']).toMatchObject({ fileMode: 'Called Free', description: 'Reads' })
   expect(listed(withSwitch(plain, 'oa:persona', 'writer'))['oa:persona']).toMatchObject({ fileMode: 'unheard' })
 })
 
