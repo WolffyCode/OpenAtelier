@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ConfigChange, SessionRef, SupplierId } from '@openatelier/agent-contracts/public'
 import type { DirectoryHost } from '../../agent-directory/src/directory.ts'
 import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
@@ -192,7 +193,7 @@ async function offline(more: Partial<SupplierConfig> = {}) {
   return { run, host, endpoint, connection, sessions, signal, cwd: run.paths.work, finish }
 }
 
-test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('a conversation made in a terminal is taken over without the tools the connection may not use', { timeout: 5 * 60_000 }, async () => {
+test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('a conversation made in a terminal is taken over without the tools the connection may not use, also after that failed', { timeout: 5 * 60_000 }, async () => {
   const { run, host, connection, sessions, signal, cwd, finish } = await offline({ disallowedTools: ['WebSearch'] })
   try {
     const { command, arguments: first = [], configDirectory } = connection.launch!
@@ -206,7 +207,21 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('a conversation made in a termin
     const [found, ...others] = (await host.importable({ hostId, agentId }, signal)).filter(({ supplierId }) => supplierId === work)
     assert.ok(found && others.length === 0)
     assert.equal(found.cwd, cwd)
-    const ref = await host.import({ operationId: operation('take'), hostId, agentId, key: found.key, supplierId: work }, signal)
+    const take = (id: string) => host.import({ operationId: operation(id), hostId, agentId, key: found.key, supplierId: work }, signal)
+    // It starts as the daemon imports it, and not with what it brings.
+    const working = readFileSync(command, 'utf8')
+    writeFileSync(command, working.replace('exec claude', "case \"$*\" in *disallowedTools*) echo 'no device key' >&2; exit 3;; esac\nexec claude"))
+    const projects = join(configDirectory, 'projects')
+    const transcripts = () => readdirSync(projects, { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.jsonl'))
+      .map(name => [name, readFileSync(join(projects, name), 'utf8')])
+    const kept = transcripts()
+    const refusal: unknown = await take('refused').then(() => undefined, (error: unknown) => remoteErrorOf(error)?.details)
+    run.record('refused', refusal)
+    assert.match(JSON.stringify(refusal), /no device key/u)
+    assert.deepEqual(transcripts(), kept)
+    assert.deepEqual((await host.importable({ hostId, agentId }, signal)).map(({ key }) => key), [found.key])
+    writeFileSync(command, working)
+    const ref = await take('take')
     const talk = talking(run, host, ref, signal)
     await talk.say('words from here')
     // The daemon's own first start knows nothing of the connection's limits; the process that answers does.

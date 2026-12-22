@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { InstanceId, NativeOrigin } from '@openatelier/agent-contracts/host'
 import type { AccountLimit, ImportableQuery, ImportableSession, LimitsQuery, SupplierId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
+import { sessionMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { KeptSession, PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelinePage, TimelineQuery } from './client.ts'
 import { ProviderFailure } from './failure.ts'
@@ -115,16 +116,25 @@ export class PaseoHistory {
       const request = { providers: [provider], limit: importableSessions, ...(cwd === undefined ? {} : { cwd }) }
       const { entries } = (await guard.run(client => client.fetchRecentProviderSessions(request))).take()
       const agents = await agentsOf(guard)
+      const isClaimed = ({ metadata }: AgentSnapshot) => metadata?.[sessionMetadataKey] !== undefined
       // A transcript copied to another connection's directory has the same id there, and is another Session.
       const missingIn = (places: PaseoSupplier['places'], sessions: readonly KeptSession[]) => {
-        const there = agents.filter(agent => isDeepStrictEqual(placesOf(this.agent, agent), places ?? {}))
+        const there = agents.filter(agent => isClaimed(agent) && isDeepStrictEqual(placesOf(this.agent, agent), places ?? {}))
         const known = new Set(there.flatMap(({ persistence, metadata }) => [persistence?.sessionId, ...leftBehind(metadata)]))
         return sessions.filter(({ key }) => !known.has(key))
       }
-      const own = entries.map((entry): KeptSession => ({
-        key: entry.providerHandleId, title: entry.title ?? entry.firstPromptPreview ?? '', cwd: entry.cwd,
-        updatedAt: Date.parse(entry.lastActivityAt),
-      }))
+      // The daemon lists none it has an agent for, also when that was left by a take-over that did not finish.
+      const abandoned = agents.filter(agent => agent.provider === provider && !agent.internal && !agent.background && !isClaimed(agent)
+        && isDeepStrictEqual(placesOf(this.agent, agent), {}) && (cwd === undefined || agent.cwd === cwd))
+      const own = [
+        ...entries.map((entry): KeptSession => ({
+          key: entry.providerHandleId, title: entry.title ?? entry.firstPromptPreview ?? '', cwd: entry.cwd,
+          updatedAt: Date.parse(entry.lastActivityAt),
+        })),
+        ...abandoned.flatMap(({ persistence, title, cwd: directory, updatedAt }): KeptSession[] => (
+          persistence ? [{ key: persistence.sessionId, title: title ?? '', cwd: directory, updatedAt: Date.parse(updatedAt) }] : []
+        )),
+      ]
       const elsewhere = this.agent.suppliers.filter(({ places }) => places !== undefined && this.agent.keptSessions !== undefined)
       const lists = await Promise.all([
         this.listed(missingIn(undefined, own), officialSupplier),

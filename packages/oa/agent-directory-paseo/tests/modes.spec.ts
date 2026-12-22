@@ -139,11 +139,11 @@ test('one left over whose mode still cannot be set stays unoffered', async () =>
   assert.deepEqual(claims(await next(provider.sessions(signal)[Symbol.asyncIterator]())), [[undefined, 'fast']])
 })
 
-test('a Session made in a terminal is taken over by the same last step, and let go rather than removed when it fails', async () => {
+test('a Session made in a terminal is taken over by the same last step, and only the daemon\'s record of it goes when that fails', async () => {
   const { create, calls, state } = setup()
   calls.setAgentMode.mockRejectedValueOnce(new Error('no'))
-  await assert.rejects(create({}, { kind: 'import', key: 's1' }), failsWith('unsupported'))
-  assert.deepEqual([state.agents.map(({ id, metadata }) => [id, metadata]), calls.deleteAgent.mock.calls], [[['imported-s1', {}]], []])
+  await assert.rejects(create({}, { kind: 'import', key: 's1' }), (error: unknown) => failsWith('unsupported')(error) && (error as ProviderFailure).reason === 'no')
+  assert.deepEqual([state.agents, calls.deleteAgent.mock.calls], [[], [['imported-s1']]])
   const taken = await create({}, { kind: 'import', key: 's1' })
-  assert.deepEqual([taken.claimedId, taken.modeId, calls.importAgent.mock.calls.length], ['oa-1', 'careful', 1])
+  assert.deepEqual([taken.claimedId, taken.modeId, calls.importAgent.mock.calls.length], ['oa-1', 'careful', 2])
 })

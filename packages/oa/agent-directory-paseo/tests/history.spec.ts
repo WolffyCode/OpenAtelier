@@ -145,7 +145,7 @@ test('a first message goes out without an earlier conversation that is lost, say
 test('the history an agent leaves behind when it goes back is not listed as a Session made elsewhere', async () => {
   const { channel, provider, state, calls } = setup()
   const persisted = (sessionId: string) => ({ persistence: { provider: 'scripted', sessionId } })
-  state.agents = [agentSnapshot(persisted('old'))]
+  state.agents = [agentSnapshot({ ...persisted('old'), metadata: { 'oa.sessionId': 'oa-1' } })]
   state.recent = ['old', 'new', 'other'].map(providerHandleId => (
     { providerHandleId, cwd: '/work', title: providerHandleId, firstPromptPreview: null, lastActivityAt: '2026-12-22T00:00:00.000Z' }
   ))
@@ -164,7 +164,7 @@ test('Sessions made elsewhere are listed until they are here, and one taken over
   const recent = (providerHandleId: string, title: string | null) => (
     { providerHandleId, cwd: '/work', title, firstPromptPreview: 'Fix it', lastActivityAt: '2026-12-22T00:00:00.000Z' }
   )
-  state.agents = [agentSnapshot({ persistence: { provider: 'scripted', sessionId: 'here' } })]
+  state.agents = [agentSnapshot({ persistence: { provider: 'scripted', sessionId: 'here' }, metadata: { 'oa.sessionId': 'oa-here' } })]
   state.recent = [recent('here', 'Known'), recent('s1', null), recent('s2', 'Named')]
   const listed = await provider.importable!({ hostId, cwd: '/work' }, signal)
   const updatedAt = Date.parse('2026-12-22T00:00:00.000Z')
@@ -187,10 +187,11 @@ test('Sessions made elsewhere are listed until they are here, and one taken over
   assert.deepEqual(calls.refreshAgent.mock.calls.at(-1), ['imported-s1'])
   assert.equal(calls.createAgent.mock.calls.length, 0)
   await assert.rejects(create({ kind: 'import', key: 's1' }), failsWith('conflict'))
-  // One the daemon took over although its answer was lost is claimed, not taken over twice.
+  // One the daemon took over although its answer was lost is listed, and taken over anew: it may have gone on in the terminal.
   delete state.agents.find(({ id }) => id === 'imported-s1')!.metadata
+  assert.ok((await provider.importable!({ hostId, cwd: '/work' }, signal)).some(({ key, supplierId }) => key === 's1' && supplierId === 'official'))
   assert.equal((await create({ kind: 'import', key: 's1' })).native.id, 'imported-s1')
-  assert.equal(calls.importAgent.mock.calls.length, 1)
+  assert.deepEqual([calls.importAgent.mock.calls.length, calls.deleteAgent.mock.calls], [2, [['imported-s1']]])
 })
 
 test('Sessions a connection keeps in a place of its own are listed with it, and taken over on it', async () => {
@@ -206,8 +207,8 @@ test('Sessions a connection keeps in a place of its own are listed with it, and 
   const { provider, calls, state } = setup({ ...agent, launchArguments: ({ supplierId }) => [`--not=${supplierId}`] } as PaseoAgent)
   // The agent's own Session may have the same id as one of the connection, as after its file was copied.
   state.agents = [
-    agentSnapshot({ persistence: { provider: 'scripted', sessionId: 'here' }, metadata: { 'oa.supplierId': 'work', 'oa.places': supplier.places } }),
-    agentSnapshot({ id: 'agent-2', persistence: { provider: 'scripted', sessionId: 'twice' } }),
+    agentSnapshot({ persistence: { provider: 'scripted', sessionId: 'here' }, metadata: { 'oa.sessionId': 'oa-here', 'oa.supplierId': 'work', 'oa.places': supplier.places } }),
+    agentSnapshot({ id: 'agent-2', persistence: { provider: 'scripted', sessionId: 'twice' }, metadata: { 'oa.sessionId': 'oa-twice' } }),
   ]
   state.recent = [{ providerHandleId: 's1', cwd: '/work', title: 'Own', firstPromptPreview: null, lastActivityAt: '2026-12-22T00:00:00.000Z' }]
   const listed = await provider.importable!({ hostId, cwd: '/work' }, signal)
