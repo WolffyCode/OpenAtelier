@@ -45,7 +45,12 @@ export async function stopLeftDaemon(env: NodeJS.ProcessEnv): Promise<void> {
   const { pid } = JSON.parse(readFileSync(lock, 'utf8')) as { pid: number }
   if (!isRunning(pid)) return
   const processes = family(pid)
-  process.kill(pid, 'SIGTERM')
+  try {
+    process.kill(pid, 'SIGTERM')
+  } catch (error) {
+    // It can end by itself after it was looked at.
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error
+  }
   const deadline = performance.now() + stopMs
   while (processes.some(isRunning) && performance.now() < deadline) await delay(pollMs)
   assert.deepEqual(processes.filter(isRunning), [], 'the daemon or a command it started is still running')

@@ -69,11 +69,11 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
     const title = 'Chat ' + id
     await runtime.sessions.add({ id, summary: { title, displayTitle: title } })
   }
+  const receive = vi.spyOn(runtime.sessions, 'applyDetachedSessions')
   if (released) {
     await runtime.workspaces.update((draft) => {
       draft.detached = [{ sessionId: released, parentId: sid('a'), detachedAt: 1 }]
     })
-    vi.spyOn(runtime.sessions, 'applyDetachedSessions')
   }
   const plugin = await runtime.mount({ apply, inject }, syncedConfig({ contentResolveTimeoutMs: timeout }))
   const first = async () => {
@@ -87,13 +87,14 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
     return info.referenceCount - (info.retainedBy.oaCanvasInSight ?? 0)
   }
   const connectedInSight = (id: string) => runtime.sessions.retainInfo(sid(id)).getSnapshot().retainedBy.oaCanvasInSight ?? 0
-  return { runtime, canvas, first, count, connectedInSight, owner, connect, unarchive, plugin, service: ctx.chatComponent, chatTargets }
+  return {
+    runtime, canvas, first, count, connectedInSight, owner, connect, unarchive, plugin, service: ctx.chatComponent, chatTargets, receive,
+  }
 }
 
 describe('conversation card', () => {
   it('replays releases at mount and on replacement, ignores unrelated updates and unsubscribes on disposal', async () => {
-    const { runtime, plugin } = await bench(3000, undefined, sid('child'))
-    const receive = runtime.sessions.applyDetachedSessions
+    const { runtime, plugin, receive } = await bench(3000, undefined, sid('child'))
     expect(receive).toHaveBeenCalledExactlyOnceWith([sid('child')])
     await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [sid('a')] })
     expect(receive).toHaveBeenCalledTimes(1)
