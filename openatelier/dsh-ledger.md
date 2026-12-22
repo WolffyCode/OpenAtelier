@@ -2096,6 +2096,7 @@
 | 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
 | 0311-D23 | `tsconfig.base.json` | 登记 `@openatelier/agent-claude` |
 | 0311-D140 | `tsconfig.base.json` | 登记 `@openatelier/agent-codex` |
+| 0323-D41 | `tsconfig.base.json` | 加 `@openatelier/chat-composer-model/unassigned-workspace` 的编译路径：哪个是「不放项目」的工作区只在一处判断 |
 | 0313-D261 | `apps/desktop/src/backend-revival.ts` | 新增：后台退出或起不来不弹框，写诊断报告，一秒后重新拉起；两分钟里第 3 次退出就不再拉，窗口照 S16 四说连不上后台（S16 三） |
 | 0313-D261 | `apps/desktop/src/main.ts` | 后台状态变 error 交给重拉，不进原生恢复框；重拉沿用上次就绪的端口，被别的程序占了才换空闲端口并重新加载页面；刚打开起不来先把窗口（等待页）显示出来，boot IPC 等到后台下一次就绪；装更新失败后拉回后台又失败也照此重拉 |
 | 0313-D261 | `apps/desktop/src/host-process.ts` | 宿主进程选项加 `port`，有就给后台传 `--port` |
