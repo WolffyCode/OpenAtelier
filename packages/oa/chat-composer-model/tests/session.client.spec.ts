@@ -249,3 +249,16 @@ it('starts every new conversation on the connection set as the default, with its
   // One the user names is taken as it was used last.
   expect(recall.restore('host', set('ready'), 'one')).toMatchObject({ supplierId: 'one' })
 })
+
+it('lets the default connection be chosen while it does not work, and no other one', () => {
+  const { session, facts, configure } = setup()
+  const broken = { ...local, suppliers: local.suppliers.map(entry => entry.id === 'two' ? { ...entry, status: 'unavailable' as const } : entry) }
+  const choice = { cliId: broken.id, supplierId: 'two', modelId: 'b', strengthId: 'low' }
+  facts.phase = 'draft'
+  facts.clis = [broken]
+  session.commit(choice)
+  expect(configure).not.toHaveBeenCalled()
+  facts.clis = [{ ...broken, defaultSupplierId: 'two' }]
+  session.commit(choice)
+  expect(configure).toHaveBeenCalledWith(choice)
+})

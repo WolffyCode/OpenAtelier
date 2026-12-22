@@ -37,10 +37,20 @@ export interface Source extends Pick<Conversation, 'configure'> {
   allowances?(): Promise<readonly Allowance[] | undefined>
 }
 
-function available(clis: readonly Cli[], choice: Choice | null) {
+function exists(clis: readonly Cli[], choice: Choice | null) {
   const { cli, supplier, model } = resolvePath(clis, choice)
-  if (!cli || !usable(cli) || !supplier || supplier.status === 'unavailable' || !model) return false
+  if (!cli || !usable(cli) || !supplier || !model) return false
   return !choice?.strengthId || model.strengths?.some(item => item.id === choice.strengthId) === true
+}
+
+function available(clis: readonly Cli[], choice: Choice | null) {
+  return exists(clis, choice) && resolvePath(clis, choice).supplier?.status !== 'unavailable'
+}
+
+/** The default connection can be chosen while it does not work: the toolbar then says so, where a click without effect would not. */
+function choosable(clis: readonly Cli[], choice: Choice) {
+  const isDefault = resolvePath(clis, choice).cli?.defaultSupplierId === choice.supplierId
+  return isDefault ? exists(clis, choice) : available(clis, choice)
 }
 
 /** One selection transaction at a time. The original route stays authoritative until acknowledgement. */
@@ -123,7 +133,7 @@ export class ComposerSession {
 
   commit(choice: Choice, confirmed = false) {
     const { base, browse } = this.read()
-    if (this.disposed || base.isSaving || !base.canConfigure || !available(browse.clis, choice)) return
+    if (this.disposed || base.isSaving || !base.canConfigure || !choosable(browse.clis, choice)) return
     const target = resolvePath(browse.clis, choice).cli
     const mode = target?.modes.find(entry => entry.id === choice.modeId)
     if (mode?.requiresConfirmation && !confirmed && base.current?.modeId !== mode.id && this.staged?.modeId !== mode.id) return
