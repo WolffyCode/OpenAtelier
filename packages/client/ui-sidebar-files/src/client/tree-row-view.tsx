@@ -211,7 +211,7 @@ export const Entry = memo(function Entry({
 }): ReactNode {
   const { entry, kind, depth, isExpanded, run } = row
   const isDirectory = kind === 'directory'
-  const icon = <FileTypeIcon {...isDirectory ? { folder: (run[0] ?? entry).name, isOpen: isExpanded } : { path: entry.name }} size={16}
+  const icon = <FileTypeIcon {...isDirectory ? { folder: (run[0] ?? entry).path, isOpen: isExpanded } : { path: entry.path }} size={16}
     className={isDirectory ? css.icon : css.fileIcon} />
   const content = <RowContent row={row} actions={actions} highlight={highlight} t={t} icon={kind === 'other' && entry.meta?.link === undefined ? null : icon} />
   const subdued = clsx(
@@ -321,7 +321,7 @@ export function Note({ row, top, t }: { readonly row: NoteRow; readonly top: num
 
 /** A directory held at the top while its entries scroll; pressing it goes back to its own row. */
 export function StuckRow({ row, actions, t }: Omit<RowLook, 'highlight'>): ReactNode {
-  const icon = <FileTypeIcon folder={(row.run[0] ?? row.entry).name} isOpen size={16} className={css.icon} />
+  const icon = <FileTypeIcon folder={(row.run[0] ?? row.entry).path} isOpen size={16} className={css.icon} />
   return (
     <button type="button" tabIndex={-1} className={css.stuckRow} style={{ '--files-depth': row.depth } as object}
       onClick={() => { actions.goTo(row) }}>

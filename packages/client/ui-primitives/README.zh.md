@@ -90,7 +90,7 @@ kind: "package-reference"
 | `PluginArtworkTerminal`/`Loop`/`Subagent`/`Search`/`Default` | 固定配色的 36×36 插件插画；`Terminal` 为插件卡片和侧边栏开始页入口提供浅蓝色提示符。`Default` 用于没有自有插画的插件。def id 按实例生成，同一插画可在一页中安全重复。 |
 | `GuideArtworkBrowser`/`Files` | 固定配色的 36×36 浏览器与文件夹插画，用于侧栏引导入口。 |
 | `FileTypeIcon`、`classifyFileType`、`fileExtension` | 按类别着色的 28px 文件或文件夹图形，以及它背后共享的不区分大小写文件名映射。代码与配置文件使用细分的全彩技术图形；链接前置图形使用 `LinkIconMedium`，图片内容使用图片预览。`folder` 配 `isOpen` 按名字画目录。 |
-| `provideFileIcons` | 让所有 `FileTypeIcon` 改从一个图片来源画，直到调用返回的撤销函数；来源按名字、是不是文件夹、是否展开来给图。传 `path` 而不是 `kind`，来源才看得到名字。 |
+| `provideFileIcons` | 让所有 `FileTypeIcon` 改从一个图片来源画，直到调用返回的撤销函数；来源按名字、上一级目录的名字、是不是文件夹、是否展开来给图。传 `path` 而不是 `kind`，来源才看得到名字；传完整路径，来源才知道上一级是谁。 |
 | `languageForPath`、`CODE_HIGHLIGHT_EXTENSIONS`、`useCodeHighlighter` | 代码预览与 diff review 共用的惰性逐行 token 高亮。文件名 grammar 选择再导出自 `@deepseek-ai/dsh-util-code-language`，即 read 卡片持久化短 id `lang` 提示背后的同一张扩展名表。 |
 
 有四组容易混淆：
