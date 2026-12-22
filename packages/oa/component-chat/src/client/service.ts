@@ -84,6 +84,11 @@ export interface WorkspaceSwitch {
    * stays where it is: it rejects with the reason, in the user's words.
    */
   readonly carrySettings: (to: SessionId, from: SessionId) => Promise<void>
+  /**
+   * Wait until the draft can be moved, as while a word is being spelled with an input method: the tab keeps showing the
+   * Session it is typed in. It ends at the latest when the signal aborts.
+   */
+  readonly readyToMove: () => Promise<void>
   readonly moveDraft: Parameters<WorkspaceSelectedHandler>[1]
 }
 

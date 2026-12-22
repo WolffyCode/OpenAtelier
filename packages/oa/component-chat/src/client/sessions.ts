@@ -335,7 +335,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       serialized(this.workspaceQueues, request.workspace, () => this.replaceSession(request)))
   }
 
-  private async replaceSession({ info, signal, workspace, carrySettings, moveDraft }: WorkspaceSwitch): Promise<void> {
+  private async replaceSession({ info, signal, workspace, carrySettings, readyToMove, moveDraft }: WorkspaceSwitch): Promise<void> {
     const key = info.component.id
     const state = await this.initialize(this.blank(workspace), signal, 'init')
     if (!state) return
@@ -362,6 +362,7 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     try {
       const result = await info.replaceTarget(state.target)
       if (result.status !== 'written') return
+      await readyToMove()
       // Given up meanwhile, the user goes on where they were: an answer that comes late does not take them away.
       const isTakenBack = signal.aborted && (await info.replaceTarget(current)).status === 'written'
       if (!isTakenBack) moveDraft(id, source.sessionId)

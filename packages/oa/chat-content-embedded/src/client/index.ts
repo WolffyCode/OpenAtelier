@@ -74,7 +74,7 @@ export function apply(ctx: Context): void {
     tell: sessions.tell.bind(sessions),
     directoryLock: {
       lock: session => composers.lockForDirectory(session, translate('changingDirectory')),
-      words: { busy: () => translate('directoryBusy'), tooLong: () => translate('directoryTooLong') },
+      words: { busy: () => translate('directoryBusy'), changing: () => translate('changingDirectory'), tooLong: () => translate('directoryTooLong') },
     } satisfies DirectoryLock,
     carrySettings: settingsCarrier(composers, translate),
   }

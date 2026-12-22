@@ -13,5 +13,8 @@ export const OA_EMBEDDED_SETTINGS_LOST = 'OA_EMBEDDED_SETTINGS_LOST'
 /** The directory cannot change now: a setting, command or message of the conversation is still under way. */
 export const OA_EMBEDDED_DIRECTORY_BUSY = 'OA_EMBEDDED_DIRECTORY_BUSY'
 
+/** Another directory was given while the change to one is under way. */
+export const OA_EMBEDDED_DIRECTORY_CHANGING = 'OA_EMBEDDED_DIRECTORY_CHANGING'
+
 /** The change of directory took too long and was given up; the conversation is where it was. */
 export const OA_EMBEDDED_DIRECTORY_TIMEOUT = 'OA_EMBEDDED_DIRECTORY_TIMEOUT'

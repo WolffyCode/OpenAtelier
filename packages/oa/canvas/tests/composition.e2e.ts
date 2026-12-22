@@ -2158,6 +2158,26 @@ it.each([
   await page.locator('p').filter({ hasText: reply }).waitFor()
 })
 
+it('lets a word being spelled with an input method end before the directory picked takes hold', async () => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const { input, isReplaced, release } = await pickHeld(page, sandbox.home)
+  await input.click()
+  await page.keyboard.insertText('在')
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 })
+  release()
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(await isReplaced()).toBe(false)
+  await cdp.send('Input.imeSetComposition', { text: 'zhongw', selectionStart: 6, selectionEnd: 6 })
+  // Lexical keeps an invisible character after a word being spelled.
+  expect((await input.innerText()).replace('\u200B', '')).toBe('在zhongw')
+  await cdp.send('Input.insertText', { text: '中文' })
+  await expect.poll(isReplaced).toBe(true)
+  await page.keyboard.insertText('里')
+  await expect.poll(() => input.innerText()).toBe('在中文里')
+})
+
 /** Keep the Host's answer to the next new Session, which a tab changing its directory asks for first. */
 async function holdSessionMade(page: Page) {
   const answer = Promise.withResolvers<undefined>()

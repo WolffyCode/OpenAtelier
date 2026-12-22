@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -19,7 +19,7 @@ const workspace = brandString<WorkspaceId>('工作 目录')
 const target = (id: string) => ({ type: 'session' as const, session: toOaSessionId(sid(id)) })
 
 /** Nothing is under way, and every setting goes along. */
-const directoryLock: DirectoryLock = { lock: () => () => {}, words: { busy: () => 'busy', tooLong: () => 'too long' } }
+const directoryLock: DirectoryLock = { lock: () => () => {}, words: { busy: () => 'busy', changing: () => 'changing', tooLong: () => 'too long' } }
 const carrySettings = vi.fn(() => Promise.resolve())
 
 async function setup() {
@@ -50,7 +50,7 @@ async function setup() {
 
 it('cancels a change of directory when it is given up and when the tab closes', async () => {
   const { sessions, info, select, lifetime } = await setup()
-  const request = { info, workspace, carrySettings, moveDraft: vi.fn() }
+  const request = { info, workspace, carrySettings, readyToMove: () => Promise.resolve(), moveDraft: vi.fn() }
   const givenUp = new AbortController()
   await sessions.switchWorkspace({ ...request, signal: givenUp.signal })
   await sessions.switchWorkspace({ ...request, signal: new AbortController().signal })
@@ -178,6 +178,43 @@ it('says above the composer that another directory could not be chosen, where it
   await expect(choose?.(workspace, vi.fn())).rejects.toThrow('the directory is gone')
   expect(tell).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'the directory is gone')
   expect(view.queryByRole('alert')).toBeNull()
+})
+
+it.each(['ends', 'has its tab closed', 'takes too long'])('has the draft wait for a word being spelled until it %s', async (outcome) => {
+  const { sessions, info, select } = await setup()
+  let panel: EmbeddedPanel | undefined
+  const renderSlot = (_name: 'oa.chat.embedded.panel', given: EmbeddedPanel) => {
+    panel = given
+    return <div data-testid="input" />
+  }
+  const props = {
+    useChatContentInfo: () => info, SessionProvider: Provider, renderSlot, tell: vi.fn(),
+    acquire: sessions.acquire.bind(sessions), switchWorkspace: sessions.switchWorkspace.bind(sessions),
+    focus: sessions.focus.bind(sessions), directoryLock, carrySettings,
+  }
+  const view = render(<EmbeddedBody {...props as Parameters<typeof EmbeddedBody>[0]} />)
+  onTestFinished(() => { view.unmount() })
+  await waitFor(() => { expect(panel).toBeDefined() })
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const moved = vi.fn()
+  let isGivenUp: boolean | undefined
+  select.mockImplementationOnce(async ({ readyToMove, signal }) => {
+    await readyToMove()
+    isGivenUp = signal.aborted
+    moved()
+  })
+  fireEvent.compositionStart(view.getByTestId('input'))
+  const picked = panel?.select(workspace, vi.fn()).catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(DIRECTORY_CHANGE_MS - 1)
+  expect(moved).not.toHaveBeenCalled()
+  if (outcome === 'ends') fireEvent.compositionEnd(view.getByTestId('input'))
+  else if (outcome === 'has its tab closed') view.unmount()
+  else await vi.advanceTimersByTimeAsync(1)
+  const failure = await picked
+  expect(moved).toHaveBeenCalledOnce()
+  expect(isGivenUp).toBe(outcome === 'takes too long')
+  expect(failure instanceof Error ? failure.message : undefined).toBe(outcome === 'takes too long' ? 'too long' : undefined)
 })
 
 it('ignores a directory whose project is made only after that was given up, and says so', async () => {

@@ -186,8 +186,9 @@ describe('conversation card', () => {
       drafts.delete(from)
     })
     const carrySettings = vi.fn<WorkspaceSwitch['carrySettings']>(() => Promise.resolve())
+    const readyToMove = vi.fn(() => Promise.resolve())
     const pick = (workspace: WorkspaceId, signal: AbortSignal) =>
-      test.service.switchWorkspace({ info, workspace, signal, carrySettings, moveDraft })
+      test.service.switchWorkspace({ info, workspace, signal, carrySettings, readyToMove, moveDraft })
     if (settings !== undefined) carrySettings.mockReturnValueOnce(settings)
     const switchTab = pick(workspaceId, controller.signal)
     await waitFor(() => { expect(settings === undefined ? replaceTarget : carrySettings).toHaveBeenCalled() })
@@ -195,7 +196,7 @@ describe('conversation card', () => {
     const publish = (id: string) => {
       canvas.components.set(canvas.components.getSnapshot().map(item => ({ ...item, state: state(id) })))
     }
-    return { ...test, write, replaceTarget, carrySettings, moveDraft, switchTab, controller, pick, publish, drafts }
+    return { ...test, write, replaceTarget, carrySettings, readyToMove, moveDraft, switchTab, controller, pick, publish, drafts }
   }
 
   it.each(['written', 'rejected'] as const)('takes a write accepted after the change was given up back, and hands the draft over only when that is %s', async (status) => {
@@ -234,6 +235,26 @@ describe('conversation card', () => {
     expect(replaceTarget).not.toHaveBeenCalled()
     expect(moveDraft).not.toHaveBeenCalled()
     expect([count('a'), count('b')]).toEqual([1, 0])
+  })
+
+  it.each(['ends', 'is given up'])('keeps showing the Session a word is spelled in until that %s', async (outcome) => {
+    const { switchTab, controller, write, publish, replaceTarget, readyToMove, moveDraft, count } = await pendingSwitch()
+    const spelled = Promise.withResolvers<undefined>()
+    readyToMove.mockImplementationOnce(() => spelled.promise)
+    publish('b')
+    write.resolve({ status: 'written' })
+    await waitFor(() => { expect(readyToMove).toHaveBeenCalledOnce() })
+    expect(moveDraft).not.toHaveBeenCalled()
+    expect([count('a'), count('b')]).toEqual([1, 1])
+    replaceTarget.mockImplementationOnce(() => {
+      publish('a')
+      return Promise.resolve({ status: 'written' })
+    })
+    if (outcome === 'is given up') controller.abort()
+    spelled.resolve(undefined)
+    await switchTab
+    expect(moveDraft).toHaveBeenCalledTimes(outcome === 'ends' ? 1 : 0)
+    expect([count('a'), count('b')]).toEqual(outcome === 'ends' ? [0, 1] : [1, 0])
   })
 
   it('waits for the write of a change given up on the same tab, and transfers the draft from the Session it went back to', async () => {
