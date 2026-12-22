@@ -17,8 +17,13 @@ function tableOf(record: Readonly<Record<string, string>> | undefined): Readonly
   return new Map(Object.entries(record ?? {}))
 }
 
-function iconOfFile(name: string, theme: FileIconTheme, tables: IconTables): string {
-  const byName = tables.fileNames.get(name)
+/** A name with the folder it is in, as the tables have it; undefined where that folder is not known. */
+function placedName({ name, parent }: FileIconRequest): string | undefined {
+  return parent === undefined ? undefined : `${parent}/${name}`.toLowerCase()
+}
+
+function iconOfFile(name: string, placed: string | undefined, theme: FileIconTheme, tables: IconTables): string {
+  const byName = (placed === undefined ? undefined : tables.fileNames.get(placed)) ?? tables.fileNames.get(name)
   if (byName !== undefined) return byName
   // From the longest extension to the shortest: `a.test.ts` asks for `test.ts`, then `ts`.
   for (let dot = name.indexOf('.'); dot >= 0; dot = name.indexOf('.', dot + 1)) {
@@ -28,10 +33,15 @@ function iconOfFile(name: string, theme: FileIconTheme, tables: IconTables): str
   return theme.file
 }
 
-function iconOfFolder(name: string, isOpen: boolean, theme: FileIconTheme, tables: IconTables): string {
-  const closed = tables.folderNames.get(name)
-  if (!isOpen) return closed ?? theme.folder
-  return tables.folderNamesOpen.get(name) ?? closed ?? theme.folderOpen
+/** The icon a folder has by one name; undefined when no table has the name. */
+function iconOfFolderName(name: string, isOpen: boolean, { folderNames, folderNamesOpen }: IconTables): string | undefined {
+  return (isOpen ? folderNamesOpen.get(name) : undefined) ?? folderNames.get(name)
+}
+
+function iconOfFolder(name: string, placed: string | undefined, isOpen: boolean, theme: FileIconTheme, tables: IconTables): string {
+  return (placed === undefined ? undefined : iconOfFolderName(placed, isOpen, tables))
+    ?? iconOfFolderName(name, isOpen, tables)
+    ?? (isOpen ? theme.folderOpen : theme.folder)
 }
 
 /**
@@ -55,8 +65,9 @@ export function finderOf(theme: FileIconTheme): FindFileIcon {
     images.set(icon, image)
     return image
   }
-  return ({ name, isFolder, isOpen }: FileIconRequest) => {
-    const key = name.toLowerCase()
-    return imageOf(isFolder ? iconOfFolder(key, isOpen, theme, tables) : iconOfFile(key, theme, tables))
+  return (request: FileIconRequest) => {
+    const key = request.name.toLowerCase()
+    const placed = placedName(request)
+    return imageOf(request.isFolder ? iconOfFolder(key, placed, request.isOpen, theme, tables) : iconOfFile(key, placed, theme, tables))
   }
 }

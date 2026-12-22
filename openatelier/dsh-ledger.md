@@ -1362,6 +1362,14 @@
 | 0322-D32 | `packages/client/ui-chat/src/client/conversation-nodes/turn-error.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
 | 0322-D32 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
 | 0322-D32 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行可以要求原话默认展开（`isOriginalOpen`）：用量到上限、认不出原因时，要紧的话在原话里 |
+| 0321-D1240 | `packages/client/ui-primitives/README.i18n.yaml` | 文件图标的来源除了名字，还知道上一级目录叫什么 |
+| 0321-D1240 | `packages/client/ui-primitives/README.md` | 文件图标的来源除了名字，还知道上一级目录叫什么 |
+| 0321-D1240 | `packages/client/ui-primitives/README.zh.md` | 文件图标的来源除了名字，还知道上一级目录叫什么 |
+| 0321-D1240 | `packages/client/ui-primitives/src/client/FileTypeIcon.tsx` | 文件图标的来源除了名字，还知道上一级目录叫什么 |
+| 0321-D1240 | `packages/client/ui-primitives/src/client/file-icon-source.ts` | 文件图标的来源除了名字，还知道上一级目录叫什么 |
+| 0321-D1240 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 树的行按完整路径要图标，上一级目录的名字也算数 |
+| 0322-D33 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 紧凑的一行和钉在顶上的那一行，用最里面那层目录的图标，跟 VS Code 一样 |
+| 0322-D33 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 紧凑的一行按最里面那层和它的上一级要图标 |
 
 ## 定制
 

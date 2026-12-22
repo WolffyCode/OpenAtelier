@@ -123,6 +123,13 @@ function basename(path: string): string {
   return path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1)
 }
 
+/** The base name of a path, with that of the folder it is in when the path has one. */
+function placeOf(path: string): Pick<FileIconRequest, 'name' | 'parent'> {
+  const name = basename(path)
+  const parent = basename(path.slice(0, Math.max(0, path.length - name.length - 1)))
+  return parent === '' ? { name } : { name, parent }
+}
+
 /**
  * Extract the final suffix from a file path without changing its case.
  * A leading dot starts a suffix, while a missing or trailing dot returns an empty string.
@@ -286,8 +293,8 @@ const NAME_OF_KIND: Readonly<Record<TraditionalFileType, string>> = {
 }
 
 function requestOf(props: FileTypeIconProps): FileIconRequest | undefined {
-  if ('path' in props) return { name: basename(props.path), isFolder: false, isOpen: false }
-  if ('folder' in props) return { name: basename(props.folder), isFolder: true, isOpen: props.isOpen === true }
+  if ('path' in props) return { ...placeOf(props.path), isFolder: false, isOpen: false }
+  if ('folder' in props) return { ...placeOf(props.folder), isFolder: true, isOpen: props.isOpen === true }
   if (isCodeFileType(props.kind)) return undefined
   return { name: NAME_OF_KIND[props.kind], isFolder: props.kind === 'folder', isOpen: false }
 }

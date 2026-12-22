@@ -2,8 +2,9 @@
 /** The file tree over data that is not a workspace listing: a pull request's changed files. */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
+import { provideFileIcons } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { TreeFixture as FileTree } from './tree-fixture.client.tsx'
 import type { Accessory } from './tree-fixture.client.tsx'
 import { en } from '../src/client/locales.ts'
@@ -74,6 +75,14 @@ describe('FileTree', () => {
     rerender({ expanded: ['pr/src', 'pr/src/util'] })
     expect(paths(view.container)).toEqual(['pr/Assets', 'pr/src', 'pr/src/util', 'pr/src/util/a.ts', 'pr/src/file2.ts', 'pr/src/file10.ts', 'pr/link', 'pr/README.md'])
     expect(row(view.container, 'pr/src').getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('draws the icon of a compact row for its last directory, with the name of the one it is in', () => {
+    const find = vi.fn((): undefined => undefined)
+    onTestFinished(provideFileIcons({ getSnapshot: () => find, subscribe: () => () => {} }))
+    const directory = (path: string, name: string): TreeEntry => ({ path, name, meta: { kind: 'directory' } })
+    draw({ entries: [directory('pr/.github', '.github'), directory('pr/.github/workflows', 'workflows')], isCompact: true })
+    expect(find.mock.calls).toEqual([[{ name: 'workflows', parent: '.github', isFolder: true, isOpen: false }]])
   })
 
   it('asks the caller to expand a collapsed directory and to collapse an expanded one, with its entry', () => {

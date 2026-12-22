@@ -9,6 +9,8 @@ import { useSyncExternalStore } from 'react'
 export interface FileIconRequest {
   /** The base name of the file or folder. */
   readonly name: string
+  /** The base name of the folder it is in; absent where that is not known. */
+  readonly parent?: string
   readonly isFolder: boolean
   /** Whether the folder is drawn open; false for a file. */
   readonly isOpen: boolean
