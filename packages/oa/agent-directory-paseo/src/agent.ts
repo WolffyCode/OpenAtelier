@@ -29,6 +29,13 @@ export interface LastingApproval extends Pick<Extract<DecisionOption, { kind: 'a
 /** What sets an approved call apart from the agent's ordinary ones. */
 export type Widening = Pick<Extract<Pending, { kind: 'permission' }>, 'outsideSandbox' | 'runsInBackground' | 'replacesAll'>
 
+/** A command as the agent asks to run it. */
+export interface RequestedCommand {
+  readonly text: string
+  /** How else the daemon may write the same command in its detail. */
+  readonly rewritten?: string
+}
+
 /** Where a search looks and which files it takes in. */
 export type SearchScope = Pick<Extract<Detail, { kind: 'search' }>, 'path' | 'glob' | 'fileType'>
 
@@ -130,8 +137,11 @@ export interface PaseoAgent {
   detailIn?(request: PermissionRequest): Detail | undefined
   /** @returns What the user cannot be shown of a tool request, besides what is missing in the daemon's detail. */
   unshownIn(request: PermissionRequest): readonly Unshown[]
-  /** @returns Whether the command shown is not the one that would run. Such a request can only be refused. */
-  showsOtherCommand?(request: PermissionRequest): boolean
+  /**
+   * @returns The command that would run, from the request's own input, or undefined when it names none. It is what the user
+   * is shown. When the daemon's detail has another, the request can only be refused.
+   */
+  commandIn(request: PermissionRequest): RequestedCommand | undefined
   /** @returns Where a search looks, from the request's own input: the daemon's detail keeps only the text looked for. */
   searchScopeIn(request: PermissionRequest): SearchScope | undefined
   /** @returns The questions of a request, or undefined when any of them cannot be shown faithfully. */

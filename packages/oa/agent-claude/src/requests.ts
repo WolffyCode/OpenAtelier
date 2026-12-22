@@ -1,6 +1,6 @@
 /** Claude Code's requests, where its own tool input says more than the daemon's detail, and its answers. */
 import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
-import type { LastingApproval, PermissionRequest, QuestionAnswer, SearchScope, Widening } from '@openatelier/agent-directory-paseo'
+import type { LastingApproval, PermissionRequest, QuestionAnswer, RequestedCommand, SearchScope, Widening } from '@openatelier/agent-directory-paseo'
 import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Settings that make a call go further than Paseo's tool detail shows, each with the tool whose documentation says what
@@ -32,19 +32,21 @@ const scopeFields: Readonly<Record<string, Readonly<Record<string, keyof SearchS
   Grep: { path: 'path', glob: 'glob', type: 'fileType' },
   Glob: { path: 'path' },
 }
-/** Fields of a search that only change how much of what was found comes back, or leave some of it out. */
-const resultFields = [
-  'pattern', 'query', 'output_mode', '-A', '-B', '-C', '-i', '-n', '-o', 'context', 'head_limit', 'offset', 'multiline', 'max_results',
-  'allowed_domains', 'blocked_domains',
-]
-/** Input the card shows, or that changes nothing worth deciding on, for the tools whose detail drops the rest. */
-const plainFields: Readonly<Record<string, ReadonlySet<string>>> = {
-  Bash: new Set(['command', 'timeout', 'description']),
-  Edit: new Set(['file_path', 'old_string', 'new_string']),
-  Grep: new Set(resultFields),
-  Glob: new Set(resultFields),
-  WebSearch: new Set(resultFields),
-}
+const listFields = new Set(['allowed_domains', 'blocked_domains'])
+/** The tools shown in a view of their own, with the input that view shows or that changes nothing worth deciding on: how
+ * long a command may take, or how much of what is read or found comes back. From the input types of 2.1.354
+ * (sdk-tools.d.ts). Every other field is named with its value, and every other tool is shown with its whole input.
+ */
+const knownFields: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({
+  Bash: ['command', 'timeout', 'description'],
+  Edit: ['file_path', 'old_string', 'new_string'],
+  Write: ['file_path', 'content'],
+  Read: ['file_path', 'offset', 'limit', 'pages', 'allow_large'],
+  Grep: ['pattern', 'path', 'glob', 'type', 'output_mode', '-A', '-B', '-C', '-i', '-n', '-o', 'context', 'head_limit', 'offset', 'multiline'],
+  Glob: ['pattern', 'path'],
+  WebSearch: ['query', 'max_results', ...listFields],
+  WebFetch: ['url', 'prompt', 'offset'],
+}))
 
 /** @param request Daemon request.
  * @param flag One of `flagTools`.
@@ -65,23 +67,27 @@ export function wideningIn(request: PermissionRequest): Widening {
   }
 }
 
-/** @param request Daemon request of a tool of Claude Code's own.
- * @returns The settings the card has no words for: ones not known here, and known ones with a value whose meaning is not.
+/** @param value Value of a known field.
+ * @param field Its name.
+ * @returns Whether it is of a kind the view of the tool can show.
  */
-function unreadSettings(request: PermissionRequest): Unshown[] {
-  const { name, input, detail } = request
-  const plain = plainFields[name]
-  // The whole input is shown for a tool without a view of its own.
-  if (plain === undefined && (detail === undefined || detail.type === 'unknown')) {
+function isPlain(value: unknown, field: string): boolean {
+  const items = listFields.has(field) && Array.isArray(value) ? value as unknown[] : [value]
+  return items.every(item => ['string', 'number', 'boolean'].includes(typeof item))
+}
+
+/** @param request Daemon request.
+ * @returns The settings the view of the tool has no words for: ones not known here, and known ones with a value whose
+ * meaning is not.
+ */
+function unreadSettings({ name, input }: PermissionRequest): Unshown[] {
+  const known = knownFields.get(name)
+  if (known === undefined) {
     return []
   }
-  const isRead = (field: string, value: unknown): boolean => {
-    if (field in flagTools) {
-      return value === false || hasFlag(request, field)
-    }
-    const isScope = field in (scopeFields[name] ?? {}) && typeof value === 'string'
-    return plain === undefined || plain.has(field) || isScope
-  }
+  const isRead = (field: string, value: unknown) => (
+    flagTools[field] === name ? typeof value === 'boolean' : known.includes(field) && isPlain(value, field)
+  )
   return Object.entries(fieldsOf(input)).filter(([field, value]) => !isRead(field, value))
     .map(([field, value]) => ({ kind: 'setting', name: field, value: JSON.stringify(value) }))
 }
@@ -107,26 +113,31 @@ export function unshownIn(request: PermissionRequest): Unshown[] {
 }
 
 /** @param request Daemon request.
- * @returns Whether the detail shows another command than the input has, which is the one that runs.
+ * @returns The command of the call. One that is no text is given as JSON, which no detail matches.
  */
-export function showsOtherCommand({ input, detail }: PermissionRequest): boolean {
+export function commandIn({ input }: PermissionRequest): RequestedCommand | undefined {
   const { command } = fieldsOf(input)
-  return detail?.type === 'shell' && typeof command === 'string' && command.trim() !== detail.command.trim()
-}
-
-/** Paseo 0.22.2 takes an empty text for none (nonEmptyString), such as the new text of an edit that only deletes.
- * @param request Daemon request.
- * @returns The change of an Edit or a Write from its own input.
- */
-export function detailIn({ name, input }: PermissionRequest): Detail | undefined {
-  const { file_path: path, old_string: before, new_string: after, content } = fieldsOf(input)
-  if (typeof path !== 'string') {
+  if (command === undefined) {
     return undefined
   }
-  if (name === 'Edit' && typeof before === 'string' && typeof after === 'string') {
+  return { text: typeof command === 'string' ? command : JSON.stringify(command) }
+}
+
+/** @param request Daemon request.
+ * @returns The change of an Edit or a Write from its own input, since Paseo 0.22.2 takes an empty text for none
+ * (nonEmptyString), such as the new text of an edit that only deletes. The whole input of a tool without a known view.
+ */
+export function detailIn({ name, input }: PermissionRequest): Detail | undefined {
+  const fields = fieldsOf(input)
+  const { file_path: path, old_string: before, new_string: after, content } = fields
+  if (name === 'Edit' && typeof path === 'string' && typeof before === 'string' && typeof after === 'string') {
     return { kind: 'files', changes: [{ path, before, after }] }
   }
-  return name === 'Write' && typeof content === 'string' ? { kind: 'files', changes: [{ path, before: null, after: content }] } : undefined
+  if (name === 'Write' && typeof path === 'string' && typeof content === 'string') {
+    return { kind: 'files', changes: [{ path, before: null, after: content }] }
+  }
+  const hasOwnView = knownFields.has(name) || name.startsWith(mcpPrefix)
+  return hasOwnView || Object.keys(fields).length === 0 ? undefined : { kind: 'call', tool: name, input: JSON.stringify(input, null, 2) }
 }
 
 /** AskUserQuestion's input. Each question is keyed by its full text, which is how Claude Code reads the answers

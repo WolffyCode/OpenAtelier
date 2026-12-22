@@ -124,10 +124,30 @@ test('a request that is not shown whole says what is missing, and can be approve
 })
 
 test('a command shown other than it runs, and questions that cannot be shown as asked, can only be refused, with the reason', () => {
-  const other = request({ input: { other: true }, detail: { type: 'shell', command: 'ls' } })
+  // The agent's own word is shown, also when the daemon writes the same command another way.
+  for (const command of ['rm -r x', ' rm -r x ', 'sh rm -r x']) {
+    const same = pendingOf(scripted, request({ input: { command: 'rm -r x' }, detail: { type: 'shell', command } }))
+    assert.deepEqual([same.kind === 'permission' && same.detail, warned(same)], [{ kind: 'exec', command: 'rm -r x' }, [undefined, undefined, ['allow_once', 'reject_once']]])
+  }
+  const other = request({ input: { command: 'rm -r x' }, detail: { type: 'shell', command: 'ls' } })
   assert.deepEqual(warned(pendingOf(scripted, other)), [undefined, 'command-differs', ['reject_once']])
   assert.throws(() => nativeResponse(scripted, other, modes, allow), failsWith('invalid'))
   assert.deepEqual(warned(pendingOf(scripted, request({ kind: 'question', input: {} }))), [undefined, 'questions-unreadable', ['reject_once']])
+})
+
+test('characters that cannot be seen are written out wherever the request has them, and it is approved once', () => {
+  const [flip, gap] = ['\u202E', '\u200B']
+  const lasting = [{ scope: 'session', rule: 'Bash', updatedPermissions: [] }]
+  const command = `echo ${flip}gnp.sh${gap}`
+  const pending = pendingOf(scripted, request({ description: `for${gap}you`, input: { command, lasting }, detail: { type: 'shell', command } }))
+  assert.deepEqual(pending.kind === 'permission' && [pending.detail, pending.reason], [{ kind: 'exec', command: 'echo ⟨U+202E⟩gnp.sh⟨U+200B⟩' }, 'for⟨U+200B⟩you'])
+  assert.deepEqual(warned(pending), [[{ kind: 'characters' }], undefined, ['allow_once', 'reject_once']])
+  const edit = pendingOf(scripted, request({ detail: { type: 'edit', filePath: `/a${gap}.ts`, oldString: 'a', newString: `b${flip}` } }))
+  assert.deepEqual(edit.kind === 'permission' && edit.detail, { kind: 'files', changes: [{ path: '/a⟨U+200B⟩.ts', before: 'a', after: 'b⟨U+202E⟩' }] })
+  const setting = { kind: 'setting', name: `x${gap}`, value: '1' }
+  assert.deepEqual(warned(pendingOf(scripted, request({ input: { hidden: [setting] }, detail: { type: 'shell', command: 'ls' } })))?.[0], [
+    { kind: 'characters' }, { ...setting, name: 'x⟨U+200B⟩' },
+  ])
 })
 
 test('a request without a call of its own is named by its own id', () => {

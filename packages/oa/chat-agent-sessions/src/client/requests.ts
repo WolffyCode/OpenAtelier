@@ -96,7 +96,8 @@ function cautionOf(request: PermissionRequest, translate: Translate): string {
     ...runsInBackground === true ? [translate('permission.runsInBackground')] : [],
     ...replacesAll === true ? [translate('permission.replacesAll')] : [],
     ...unshown.map(part => describeUnshown(part, detail, translate)),
-  ].join('\n')
+    // A name with a line break in it would read as a warning of its own.
+  ].map(line => line.replaceAll('\n', '⟨U+000A⟩')).join('\n')
 }
 
 /** What the card says a request is about: a command as a command, changes as changes, anything else in words. */
@@ -107,7 +108,9 @@ function subjectOf(
     case 'exec': return { command: detail.command, ...describeDirectory(detail.cwd, directoryUnknown === true, asker, translate) }
     case 'read': return { description: detail.path }
     case 'search': return describeSearch(detail, translate)
-    case 'fetch': return { description: detail.url }
+    case 'fetch': return {
+      description: detail.prompt === undefined ? detail.url : `${detail.url}\n${translate('permission.fetchPrompt', { prompt: detail.prompt })}`,
+    }
     case 'task': return { description: detail.description }
     case 'files': return describeChanges(detail.changes, translate)
     // An image of a plan would load at once and tell its server that the plan was read; its source is shown instead.
@@ -183,7 +186,7 @@ function questionItem({ id, header, text, choices, multiple }: QuestionBatch['qu
 
 /** Shows and withdraws the open requests of followed conversations. */
 export class AgentRequests {
-  private readonly shown = new Map<SessionId, Map<RequestId, AbortController>>()
+  private readonly shown = new Map<SessionId, Map<RequestId, { readonly card: AbortController; readonly content: string }>>()
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -196,17 +199,18 @@ export class AgentRequests {
 
   /** Take in the requests a conversation has open now; one that is gone was answered elsewhere or ended with its turn. */
   readonly update: PendingSink = (session, ref, requests) => {
-    const current = this.shown.get(session) ?? new Map<RequestId, AbortController>()
-    const open = new Set(requests.map(request => request.requestId))
-    for (const [id, card] of current) {
-      if (open.has(id)) continue
+    const current = this.shown.get(session) ?? new Map<RequestId, { readonly card: AbortController; readonly content: string }>()
+    // A request can change while it is open, such as a plan once its modes are known, and then gets a new card.
+    const open = new Map(requests.map(request => [request.requestId, JSON.stringify(request)]))
+    for (const [id, { card, content }] of current) {
+      if (open.get(id) === content) continue
       current.delete(id)
       card.abort()
     }
     for (const request of requests) {
       if (current.has(request.requestId)) continue
       const card = new AbortController()
-      current.set(request.requestId, card)
+      current.set(request.requestId, { card, content: JSON.stringify(request) })
       this.present(session, ref, request, card.signal).catch((error: unknown) => {
         if (card.signal.aborted) return
         // The agent still waits; the next frame of the conversation shows the request again.

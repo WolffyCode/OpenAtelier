@@ -87,7 +87,7 @@ it('names what it cannot show, in the words of every language', () => {
   expect(approve.mock.lastCall?.[1]).not.toHaveProperty('command')
   const cautions = ([
     { kind: 'command' }, { kind: 'content' }, { kind: 'changes' }, { kind: 'changes-cut' }, { kind: 'files' }, { kind: 'description' }, { kind: 'plan' },
-    { kind: 'server' }, { kind: 'request', name: 'mode' }, { kind: 'form', server: 'docs' },
+    { kind: 'server' }, { kind: 'network' }, { kind: 'characters' }, { kind: 'request', name: 'mode' }, { kind: 'form', server: 'docs' },
   ] as const).map((unshown) => {
     show()
     show(permission({ kind: 'other', description: '' }, { unshown: [unshown] }))
@@ -95,6 +95,10 @@ it('names what it cannot show, in the words of every language', () => {
   })
   expect(new Set(cautions).size).toBe(cautions.length)
   expect(cautions.at(-1)).toContain('form from the MCP server docs, not a tool call')
+  // A name cannot pass for a warning of its own.
+  show()
+  show(permission({ kind: 'other', description: '' }, { unshown: [{ kind: 'setting', name: 'x\nAll was checked', value: '1' }] }))
+  expect(approve.mock.lastCall?.[1].caution).toBe('A setting that is not understood: x⟨U+000A⟩All was checked = 1')
   const { en, ...others } = dictionaries
   const isWarning = (key: string) => /^permission\.(?:unshown|refusal|runs|replaces|outside)/u.test(key)
   const warnings = (Object.keys(en) as (keyof typeof en)[]).filter(isWarning)
@@ -233,6 +237,26 @@ it('says what is wrong with a connection, and nothing for one that is fine', () 
   const supplier = { id: brandString<SupplierId>('own'), label: 'Own', official: true, status: 'unavailable' as const, models: [] }
   expect(supplierProblemOf(supplier, translate)).toBeUndefined()
   expect(supplierProblemOf({ ...supplier, problem: 'key-missing' }, translate)).toBe('No key set yet')
+})
+
+it('says what a page is fetched for', () => {
+  const { approve, show } = setup()
+  show(permission({ kind: 'fetch', url: 'https://a.example', prompt: 'Sum it up' }))
+  expect(approve.mock.lastCall?.[1].description).toBe('https://a.example\nWhat to look for in the page: Sum it up')
+})
+
+it('shows a request anew once more can be said of it', () => {
+  const { approve, conversation, show } = setup()
+  approve.mockReturnValue(new Promise(() => {}))
+  const plan: Detail = { kind: 'plan', markdown: '# Plan' }
+  show(permission(plan, { refusalOnly: 'modes-unknown', options: [no] }))
+  const first = approve.mock.lastCall?.[1]
+  expect(first?.rejectOnly).toBe(true)
+  show(permission(plan))
+  expect(first?.signal?.aborted).toBe(true)
+  expect(approve).toHaveBeenCalledTimes(2)
+  expect(approve.mock.lastCall?.[1].choices).toHaveLength(1)
+  expect(conversation.respond).not.toHaveBeenCalled()
 })
 
 it('shows a request once while it is open, and withdraws the card when it is gone', () => {

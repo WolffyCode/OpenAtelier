@@ -7,7 +7,7 @@ import type { AccountLogin, PaseoAgent, PaseoSupplier } from '@openatelier/agent
 import { inspectDirectory } from './directory-report.ts'
 import { appCommands } from './commands.ts'
 import {
-  answerInput, callIn, commandDirectoryIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
+  answerInput, callIn, commandDirectoryIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
 
 /** The id the Host's configuration lists Codex under. */
@@ -94,6 +94,7 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     callIn,
     wideningIn,
     detailIn,
+    commandIn,
     loginOf,
     unshownIn,
     searchScopeIn,

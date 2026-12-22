@@ -692,7 +692,7 @@ export interface Question {
     readonly required: boolean;
 }
 export type Unshown = {
-    readonly kind: 'command' | 'content' | 'changes' | 'changes-cut' | 'files' | 'description' | 'plan' | 'input' | 'server';
+    readonly kind: 'command' | 'content' | 'changes' | 'changes-cut' | 'files' | 'description' | 'plan' | 'input' | 'server' | 'network' | 'characters';
 } | {
     readonly kind: 'setting';
     readonly name: string;

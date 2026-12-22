@@ -9,7 +9,7 @@ import { loginOf } from './login.ts'
 import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
 import {
-  answerInput, callIn, detailIn, lastingIn, modesAfter, questionsIn, searchScopeIn, showsOtherCommand, unshownIn, wideningIn,
+  answerInput, callIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn, wideningIn,
 } from './requests.ts'
 import { settingsProblems } from './settings-problems.ts'
 
@@ -58,7 +58,7 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     callIn,
     wideningIn,
     detailIn,
-    showsOtherCommand,
+    commandIn,
     loginOf,
     unshownIn,
     questionsIn,

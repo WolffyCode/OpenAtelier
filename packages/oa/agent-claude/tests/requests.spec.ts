@@ -75,8 +75,29 @@ test('a setting with a value that is neither true nor false, or one not known, i
   assert.deepEqual([warnings(all), decisions(all)], [{ runsInBackground: true, unshown: [
     setting('dangerouslyDisableSandbox', '"yes"'), setting('replace_all', 'true'), setting('wantsUnfiltered', 'true'),
   ] }, once])
-  const agent = request({ name: 'Agent', input: { prompt: 'look', run_in_background: true }, detail: { type: 'sub_agent', description: 'Look', log: '' } })
-  assert.deepEqual(warnings(agent), { unshown: [setting('run_in_background', 'true')] })
+})
+
+test('a tool shown in its own view names every field that view does not know, and any other tool is shown whole', () => {
+  const setting = (name: string, value: string) => ({ kind: 'setting', name, value })
+  const path = '/p/a.txt'
+  for (const [asked, unshown] of [
+    [request({ name: 'Write', input: { file_path: path, content: 'x', mode: 'append', follow_symlinks: true }, detail: { type: 'write', filePath: path, content: 'x' }, suggestions }), [
+      setting('mode', '"append"'), setting('follow_symlinks', 'true'),
+    ]],
+    [request({ name: 'WebFetch', input: { url: 'https://a.example', prompt: 'Sum up', method: 'POST' }, detail: { type: 'fetch', url: 'https://a.example', prompt: 'Sum up' }, suggestions }), [setting('method', '"POST"')]],
+    [request({ name: 'Read', input: { file_path: path, limit: 5, recursive: true }, detail: { type: 'read', filePath: path, limit: 5 }, suggestions }), [setting('recursive', 'true')]],
+    // A known field with a value the view cannot show.
+    [bash({ timeout: { ms: 5 } }), [setting('timeout', '{"ms":5}')]],
+  ] as const) {
+    assert.deepEqual([warnings(asked), decisions(asked)], [{ unshown }, once], asked.name)
+  }
+  const input = { description: 'Look', prompt: 'Do it', mode: 'bypassPermissions', run_in_background: true }
+  for (const [name, detail] of [
+    ['Agent', { type: 'sub_agent', description: 'Look', log: '' }], ['Skill', { type: 'plain_text', label: 'x' }], ['constructor', { type: 'unknown', input, output: null }],
+  ] as const) {
+    const pending = pendingOf(claude, request({ name, input, detail }))
+    assert.deepEqual(pending.kind === 'permission' && [pending.detail, pending.unshown], [{ kind: 'call', tool: name, input: JSON.stringify(input, null, 2) }, undefined])
+  }
 })
 
 test('a field of an MCP tool means what its server says, and is shown with the whole input', () => {
@@ -94,6 +115,8 @@ test('a command shown other than it runs can only be refused, and a forged allow
   const other = bash({ command: 'npm test && rm -rf .', run_in_background: true })
   assert.deepEqual([warnings(other), decisions(other)], [{ runsInBackground: true, refusalOnly: 'command-differs' }, ['reject_once']])
   assert.throws(() => nativeResponse(claude, other, modes, allow), { code: 'invalid' })
+  // One that is no text cannot be compared, so it does not match either.
+  assert.equal(warnings(bash({ command: ['npm', 'test'] })).refusalOnly, 'command-differs')
 })
 
 test('an edit that only deletes and a file without content are shown, though the daemon leaves the empty text out', () => {

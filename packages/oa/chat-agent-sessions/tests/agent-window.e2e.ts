@@ -165,7 +165,12 @@ it('warns in full before a call that is out of the ordinary or not shown whole c
   expect(await caution.innerText()).toBe('The arguments of this call of docs · find are not shown')
   await expect.poll(() => shownWhole(caution)).toBe(true)
   await allow.click()
-  await card.getByText('Both were decided.').waitFor()
+  await body.getByText('ls', { exact: true }).waitFor()
+  await shoot(page, '25-other-command-260')
+  expect(await caution.innerText()).toBe('The command shown is not the one that would run, so it cannot be allowed')
+  expect(await allow.count()).toBe(0)
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await card.getByText('All were decided.').waitFor()
   await settled()
 })
 

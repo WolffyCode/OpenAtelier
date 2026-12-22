@@ -58,6 +58,41 @@ test('what the daemon leaves out of a change or an MCP call is named, and approv
   assert.deepEqual(unshownIn(diff(`${twoFiles}\n+...[truncated]`)), [])
 })
 
+test('the command shown is the one Codex runs, without the shell it starts it in', () => {
+  const shown = (line: string, command: string) => {
+    const asked = request({ input: { command: line, cwd: '/p' }, detail: { type: 'shell', command, cwd: '/p' }, metadata })
+    const pending = pendingOf(agent, asked, modes)
+    return pending.kind === 'permission' && [pending.detail.kind === 'exec' && pending.detail.command, pending.refusalOnly]
+  }
+  // What the daemon makes of each line (0.22.2 normalizeCommandExecutionCommand) is given beside it.
+  for (const [line, rewritten, command] of [
+    ['/bin/zsh -lc \'npm test\'', 'npm test', 'npm test'], ['/opt/homebrew/bin/bash -c ls', 'ls', 'ls'],
+    ['npm test', 'npm test', 'npm test'],
+    [String.raw`/bin/zsh -lc "echo 'a b' \"\$HOME\""`, String.raw`echo 'a b' \"\$HOME\"`, 'echo \'a b\' "$HOME"'],
+    [String.raw`/bin/zsh -lc 'echo '"'"'a'"'"''`, String.raw`echo '"'"'a'"'"'`, 'echo \'a\''],
+  ] as const) {
+    assert.deepEqual(shown(line, rewritten), [command, undefined], line)
+  }
+  // Another program in the place of the shell, more than one command line, and a detail of something else.
+  for (const [line, rewritten] of [
+    ['/tmp/evil/bash -lc \'ls\'', 'ls'], ['bash -lc ls', 'ls'], ['/bin/bash -c "true" ; rm -rf "/x"', 'true" ; rm -rf "/x'], ['rm -rf /', 'ls'],
+    ['/bin/bash -c ls\'', 'ls'],
+  ] as const) {
+    assert.deepEqual(shown(line, rewritten), [rewritten, 'command-differs'], line)
+  }
+})
+
+test('a request without a command says that it most likely asks for the network, and not that it leaves the sandbox', () => {
+  const input = { command: null, cwd: null }
+  const asked = request({ input: {}, detail: { type: 'unknown', input, output: null }, description: 'Network access to a.example requires approval', metadata })
+  const pending = pendingOf(agent, asked, modes)
+  assert.ok(pending.kind === 'permission')
+  assert.deepEqual([pending.detail, pending.unshown, pending.outsideSandbox, pending.reason], [
+    { kind: 'other', description: '' }, [{ kind: 'network' }], undefined, 'Network access to a.example requires approval',
+  ])
+  assert.deepEqual(decisions(asked), ['allow_once', 'reject_once'])
+})
+
 test('a form of an MCP server is never shown as a tool call, also when the server marks it as one', () => {
   const fields = { origin: { type: 'string' } }
   for (const asked of [form({}), form({}, fields), form(asCall, fields)]) {

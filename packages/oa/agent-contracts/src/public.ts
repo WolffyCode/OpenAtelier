@@ -584,11 +584,15 @@ export interface Question {
  * `command`, `content`, `changes`, `description`, `plan` and `input` did not reach OpenAtelier at all: what runs, what is
  * written, what an edit changes, what a tool or task does, the text of a plan, the arguments of a call. Of `changes-cut`
  * only a part did, and for `files` the changes do not say which files they are of. `server` is an MCP tool that names no
- * server. `setting` is one the interface has no words for, with its value as JSON. `request` is of a kind not known here.
+ * server. `network` is a request without a command, which most often is one to reach a host nobody names. `characters` are
+ * ones that cannot be seen or change the order of what is shown; the request has them written out, such as `⟨U+202E⟩`.
+ * `setting` is one the interface has no words for, with its value as JSON. `request` is of a kind not known here.
  * `form` is one an MCP server has the user fill in, not a tool call; it cannot be filled in, so allowing sends it empty.
  */
 export type Unshown =
-  | { readonly kind: 'command' | 'content' | 'changes' | 'changes-cut' | 'files' | 'description' | 'plan' | 'input' | 'server' }
+  | {
+    readonly kind: 'command' | 'content' | 'changes' | 'changes-cut' | 'files' | 'description' | 'plan' | 'input' | 'server' | 'network' | 'characters'
+  }
   | { readonly kind: 'setting'; readonly name: string; readonly value: string }
   | { readonly kind: 'request'; readonly name: string }
   | { readonly kind: 'form'; readonly server: string }

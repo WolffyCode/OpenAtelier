@@ -34,7 +34,7 @@ export const scripted: PaseoAgent = {
   searchScopeIn: ({ input }) => input?.scope as SearchScope | undefined,
   loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'required' ? diagnostic : 'unknown'),
   unshownIn: ({ input }) => (input?.hidden ?? []) as Unshown[],
-  showsOtherCommand: ({ input }) => input?.other === true,
+  commandIn: ({ input }) => (typeof input?.command === 'string' ? { text: input.command, rewritten: `sh ${input.command}` } : undefined),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
   lastingIn: ({ input }) => (input?.lasting ?? []) as LastingApproval[],
   modesAfter: ({ kind, input }) => (kind === 'plan' ? ['default', 'fast'] : (input?.modes ?? []) as string[]),

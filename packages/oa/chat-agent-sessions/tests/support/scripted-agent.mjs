@@ -340,7 +340,8 @@ class Conversation {
       this.put(`${id}-compact`, row({ status: 'completed', tokensBefore: 120_000, tokensAfter: 18_000, summary: 'The note says card.' }))
       await delay(20)
     },
-    // Requests the card has to warn of: a command with several things out of the ordinary, then a call without its arguments.
+    // Requests the card has to warn of: a command with several things out of the ordinary, then a call without its arguments,
+    // and a command that is not the one shown.
     warn: async (id) => {
       const options = [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }]
       const ask = (name, detail, warnings) => this.ask({
@@ -352,7 +353,8 @@ class Conversation {
         unshown: [{ kind: 'setting', name: 'wantsUnfiltered', value: '"yes"' }],
       })
       await ask('call', { kind: 'call', server: 'docs', tool: 'find', input: '' }, { unshown: [{ kind: 'input' }] })
-      await this.write(`${id}-after`, 'agent_message_chunk', 'Both were decided.')
+      await ask('other', { kind: 'exec', command: 'ls', cwd: this.cwd }, { refusalOnly: 'command-differs', options: options.slice(1) })
+      await this.write(`${id}-after`, 'agent_message_chunk', 'All were decided.')
     },
     // A command that can be allowed from now on.
     lasting: async (id) => {

@@ -1,6 +1,7 @@
 /** Codex's requests, where the daemon's detail shows less than the call does, and its questions and answers. */
+import { userInfo } from 'node:os'
 import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
-import type { LastingApproval, PermissionRequest, QuestionAnswer, Widening } from '@openatelier/agent-directory-paseo'
+import type { LastingApproval, PermissionRequest, QuestionAnswer, RequestedCommand, Widening } from '@openatelier/agent-directory-paseo'
 import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Names the daemon gives Codex's approvals (paseo 0.22.2 codex-app-server-agent handleCommandApprovalRequest,
@@ -17,6 +18,55 @@ const planModes = ['auto']
  * Every line of a diff's own content starts with a sign or a blank, so none of it reads as one of these.
  */
 const cutMarkers: readonly RegExp[] = [/^\.\.\.\[truncated(?: \d+ chars)?\]/mu, /^\.\.\.\[\d+ more files omitted\]/mu]
+
+/** Where Codex 0.177.4 finds the shell it starts a command in (shell_detect): it takes the user's login shell, or looks a
+ * zsh, bash or sh up on the PATH. Of a shell the model names it only takes the kind. These are the places the system and
+ * the usual package managers install shells to.
+ */
+const usualShell = /^(?:\/usr\/local|\/opt\/homebrew|\/opt\/local|\/run\/current-system\/sw|\/usr)?\/bin\/(?:zsh|bash|sh)$/u
+/** One word of a command line as Codex quotes it (Rust's shlex), and the parts of a word. */
+const quotedWord = /(?:[^\s'"\\]|\\[\s\S]|'[^']*'|"(?:[^"\\]|\\[\s\S])*")+/gu
+const wordPart = /'([^']*)'|"((?:[^"\\]|\\[\s\S])*)"|\\([\s\S])/gu
+
+/** @param line A command line.
+ * @returns Its words without their quotes, or none when a quote is left open.
+ */
+function wordsOf(line: string): string[] {
+  if (line.replace(quotedWord, '').trim() !== '') {
+    return []
+  }
+  const unquoted = (_part: string, plain?: string, quoted?: string, escaped?: string) => (
+    plain ?? quoted?.replace(/\\([\\"$`\n])/gu, '$1') ?? escaped ?? ''
+  )
+  return Array.from(line.matchAll(quotedWord), ([word]) => word.replace(wordPart, unquoted))
+}
+
+/** Codex wraps the model's command in a shell and quotes it. The daemon takes the shell and the outer quotes off, whatever
+ * program the shell is, and leaves the quotes inside as they are (codex/tool-call-mapper unwrapShellCommand).
+ * @param request Daemon request.
+ * @returns The command itself, when it is run by an ordinary shell. Otherwise the whole line.
+ */
+export function commandIn({ input }: PermissionRequest): RequestedCommand | undefined {
+  const line = textOf(fieldsOf(input).command)
+  if (line === undefined) {
+    return undefined
+  }
+  const [shell = '', flag = '', script, ...others] = wordsOf(line)
+  const isOrdinaryShell = (usualShell.test(shell) || shell === userInfo().shell) && ['-lc', '-c'].includes(flag)
+  if (!isOrdinaryShell || script === undefined || others.length > 0) {
+    return { text: line }
+  }
+  const quoted = line.trim().replace(/^\S+\s+\S+\s+/u, '')
+  return { text: script, rewritten: quoted.replace(/^(["'])([\s\S]*)\1$/u, '$2') }
+}
+
+/** Codex asks to reach a host with no command and no directory. The daemon drops the host (handleCommandApprovalRequest).
+ * @param request Daemon request.
+ * @returns Whether it is a command request that names no command.
+ */
+function isWithoutCommand({ name, input }: PermissionRequest): boolean {
+  return name === commandRequest && textOf(fieldsOf(input).command) === undefined
+}
 
 /** What an MCP server sends through Codex. Codex asks to approve a call of an MCP tool as a form of that server too. The
  * daemon names the tool (`mcp`) only for a form marked `codex_approval_kind: mcp_tool_call` (paseo 0.22.2
@@ -51,6 +101,9 @@ export function unshownIn(request: PermissionRequest): Unshown[] {
   if (asked) {
     return [asked.tool === undefined ? { kind: 'form', server: asked.server } : { kind: 'input' }]
   }
+  if (isWithoutCommand(request)) {
+    return [{ kind: 'network' }]
+  }
   if (request.name !== fileChangeRequest) {
     return []
   }
@@ -62,8 +115,8 @@ export function unshownIn(request: PermissionRequest): Unshown[] {
 }
 
 /** @param request Daemon request.
- * @returns What an MCP request or a change without its content is about. The daemon gives the server's form as the input of
- * the call, and describes such a change by its reason only.
+ * @returns What an MCP request, a change without its content or a request without a command is about. The daemon gives the
+ * server's form as the input of the call, and an input of empty fields for the others.
  */
 export function detailIn(request: PermissionRequest): Detail | undefined {
   const asked = mcpRequestIn(request)
@@ -73,6 +126,9 @@ export function detailIn(request: PermissionRequest): Detail | undefined {
   if (asked) {
     const fields = formFieldsIn(request.input)
     return { kind: 'other', description: Object.keys(fields).length === 0 ? '' : JSON.stringify(fields, null, 2) }
+  }
+  if (isWithoutCommand(request)) {
+    return { kind: 'other', description: '' }
   }
   const isChangeWithoutContent = request.name === fileChangeRequest && request.detail?.type !== 'edit'
   return isChangeWithoutContent ? { kind: 'files', changes: [] } : undefined
@@ -99,8 +155,9 @@ export function commandDirectoryIn(request: PermissionRequest): string | undefin
  * @param request Daemon request.
  * @returns That it runs outside the sandbox, for a command or a change.
  */
-export function wideningIn({ name }: PermissionRequest): Widening {
-  return name === commandRequest || name === fileChangeRequest ? { outsideSandbox: true } : {}
+export function wideningIn(request: PermissionRequest): Widening {
+  const isCommand = request.name === commandRequest && !isWithoutCommand(request)
+  return isCommand || request.name === fileChangeRequest ? { outsideSandbox: true } : {}
 }
 
 /** The daemon answers Codex with a single accept or decline: it offers no approval for the rest of the Session.

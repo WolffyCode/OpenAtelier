@@ -6,6 +6,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
@@ -13,6 +14,7 @@ import type { LastingApproval, PaseoAgent, PermissionRequest, QuestionAnswer, Se
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { changesIn } from './file-changes.ts'
+import { withHiddenShown } from './hidden-characters.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoOptions } from './options.ts'
@@ -160,14 +162,18 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes)
     const missing = missingIn(plainDetails)
     return { detail: plainCall(request, input), unshown: [{ kind: 'request', name: kind }, ...(missing ? [missing] : [])] }
   }
-  const toolDetails = request.detail ?? plainDetails
+  const reported = request.detail ?? plainDetails
+  const command = reported.type === 'shell' ? agent.commandIn(request) : undefined
+  const isOtherCommand = command !== undefined && reported.type === 'shell'
+    && ![command.text, command.rewritten].some(text => text?.trim() === reported.command.trim())
+  const toolDetails = command === undefined || isOtherCommand ? reported : { ...reported, command: command.text }
   const known = { directory: agent.commandDirectoryIn(request), scope: agent.searchScopeIn(request) }
   const ownDetail = agent.detailIn?.(request)
   const missing = ownDetail ? undefined : missingIn(toolDetails)
   return {
     detail: ownDetail ?? toolDetail(request, toolDetails, known),
     unshown: [...agent.unshownIn(request), ...(missing ? [missing] : [])],
-    ...(agent.showsOtherCommand?.(request) === true ? { refusalOnly: 'command-differs' } : {}),
+    ...(isOtherCommand ? { refusalOnly: 'command-differs' } : {}),
   }
 }
 
@@ -184,7 +190,11 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
   if (questions) {
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
   }
-  const { detail, unshown, refusalOnly } = materialOf(agent, request, modes)
+  const { unshown: missing, refusalOnly, ...material } = materialOf(agent, request, modes)
+  const asWritten = { detail: material.detail, reason: textOf(request.description), missing }
+  const { detail, reason, missing: named } = withHiddenShown(asWritten)
+  const hasHidden = !isDeepStrictEqual({ detail, reason, missing: named }, asWritten)
+  const unshown: readonly Unshown[] = hasHidden ? [{ kind: 'characters' }, ...named] : named
   const widening = agent.wideningIn(request)
   const needsWarning = unshown.length > 0 || Object.keys(widening).length > 0
   const approvals = refusalOnly === undefined ? approvalsOf(agent, request, modes) : []
@@ -192,7 +202,6 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
   const offered = needsWarning ? approvals.slice(0, 1) : approvals
   // An agent may keep its shell's directory across commands, so the Session's own directory does not answer it.
   const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined
-  const reason = textOf(request.description)
   return {
     kind: 'permission', requestId, toolCallId: toolUseId ?? request.id, detail,
     ...(unshown.length === 0 ? {} : { unshown }),

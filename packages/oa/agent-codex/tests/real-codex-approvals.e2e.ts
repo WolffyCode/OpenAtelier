@@ -88,6 +88,16 @@ it.skipIf(!isEnabled)('names what is not shown of a change, an MCP call and a fo
   await settled()
   expect(readFileSync(join(outside, 'long.txt'), 'utf8')).toBe('new file\n'.repeat(2000))
 
+  // A character that turns the text around is written out.
+  await say('RUN touch safe\u202Etxt.sh')
+  await warned('hidden', [
+    'Once allowed it runs outside the sandbox and may reach any file and the network',
+    'It has characters that cannot be seen or that change the order of the text. They are written as codes like ⟨U+202E⟩',
+  ])
+  expect(await card.locator('[data-approval-command]').innerText()).toBe('touch safe⟨U+202E⟩txt.sh')
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await settled()
+
   await say('MCP mcp__keeper read_word {"colour":"teal"}')
   await warned('mcp-call', ['The arguments of this call of keeper · read_word are not shown'])
   await allow.click()
