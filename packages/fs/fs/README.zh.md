@@ -37,6 +37,8 @@ kind: "package-reference"
 
 `watch(target, changed, signal)` 报告单个文件或目录直接子项的失效通知。观察就绪后，它返回调用方必须等待完成的异步关闭函数。signal 取消初始化；不支持监听的提供方直接拒绝，不使用轮询。
 
+`watchTree(target, observer, signal)` 报告目录下任意深度出现、消失或改变的条目，各自给出从该目录起的路径。会漏报，或者需要给每个目录各开一个监听的提供方直接拒绝，由调用方隔一段时间重新查看目录。
+
 -----
 
 <a id="understand-the-implementation"></a>

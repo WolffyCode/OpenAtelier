@@ -24,11 +24,12 @@ import type {
   FsPathInfo,
   FsScannedEntry,
   FsTarget,
+  FsTreeObserver,
   FsWriteIntent,
   FsWriteBytesOutcome,
   FsWriteOutcome,
 } from '@deepseek-ai/dsh-fs'
-import { watchDirectory } from './directory-watch.ts'
+import { watchDirectory, watchDirectoryTree } from './directory-watch.ts'
 import { describeChildren, scanDirectory } from './directory.ts'
 import { expandHomePrefix, localFileOperation, readByteWindow, streamWholeText } from './fsio.ts'
 import { fileOperations, type FileOperationHooks, type SharedFileOperations } from '@deepseek-ai/dsh-util-file-operations'
@@ -88,6 +89,17 @@ export class LocalFileSystem extends FileSystem {
       await watcher.close()
       throw error
     }
+  }
+
+  override watchTree(target: FsTarget, observer: FsTreeObserver, signal: AbortSignal): Promise<() => Promise<void>> {
+    return new Promise((watching) => {
+      signal.throwIfAborted()
+      const stop = watchDirectoryTree(resolve(this.processPath(target)), observer)
+      watching(() => {
+        stop()
+        return Promise.resolve()
+      })
+    })
   }
 
   static Config: z<Config> = z.object({

@@ -2179,6 +2179,16 @@
 | 0322-D2 | `packages/client/ui-approval/README.md` | 说明 detail 和 rule 的区别 |
 | 0322-D2 | `packages/client/ui-approval/README.zh.md` | 说明 detail 和 rule 的区别 |
 | 0322-D2 | `packages/client/ui-approval/README.i18n.yaml` | 同步 rule 说明的翻译记录 |
+| 0323-D1 | `packages/fs/fs/README.i18n.yaml` | 加 watchTree：目录下任意深度的出现、消失都通知；做不到的提供方直接拒绝，由调用方定时重看 |
+| 0323-D1 | `packages/fs/fs/README.md` | 加 watchTree：目录下任意深度的出现、消失都通知；做不到的提供方直接拒绝，由调用方定时重看 |
+| 0323-D1 | `packages/fs/fs/README.zh.md` | 加 watchTree：目录下任意深度的出现、消失都通知；做不到的提供方直接拒绝，由调用方定时重看 |
+| 0323-D1 | `packages/fs/fs/src/index.ts` | 加 watchTree：目录下任意深度的出现、消失都通知；做不到的提供方直接拒绝，由调用方定时重看 |
+| 0323-D1 | `packages/fs/fs-local/README.i18n.yaml` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/README.md` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/README.zh.md` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/src/directory-watch.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/src/index.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
 
 ## 删除
 

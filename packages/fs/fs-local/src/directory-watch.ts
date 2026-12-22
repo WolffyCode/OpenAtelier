@@ -4,6 +4,8 @@
  * So after each beginning and end every watched directory is looked at once, and one that changed unseen is told of.
  */
 import { statSync, watch } from 'node:fs'
+import { sep } from 'node:path'
+import { FsError, type FsTreeObserver } from '@deepseek-ai/dsh-fs'
 
 /** By then the new stream of events is in place. */
 const LOOK_AFTER_MS = 100
@@ -63,6 +65,30 @@ export function watchDirectory(directory: string, changed: (error?: Error) => vo
   lookSoon()
   return () => {
     watched.delete(own)
+    watcher.close()
+    lookSoon()
+  }
+}
+
+/** Where the system tells of a whole tree by one watch. On Linux Node watches each directory in it, one by one. */
+const WATCHES_TREES = process.platform === 'darwin' || process.platform === 'win32'
+
+/**
+ * Watch everything below a directory by one watch of the system's.
+ * @param directory - the directory's real path.
+ * @param observer - hears of the changes. On a Mac a change made while another watch of the process begins or ends may go
+ *   unheard, as the module says.
+ * @returns the way to stop.
+ * @throws FsError where the system has no such watch.
+ */
+export function watchDirectoryTree(directory: string, observer: FsTreeObserver): () => void {
+  if (!WATCHES_TREES) throw new FsError('This system has no watch for a whole directory tree.', 'FS_IO_ERROR')
+  const watcher = watch(directory, { persistent: false, recursive: true }, (_event, path) => {
+    observer.changed(path === null ? undefined : path.split(sep).join('/'))
+  })
+  watcher.on('error', (error) => { observer.failed(error) })
+  lookSoon()
+  return () => {
     watcher.close()
     lookSoon()
   }
