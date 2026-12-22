@@ -1,8 +1,7 @@
 /**
- * Loss, cancellation and a newer account read at every microtask after an answer arrives. A check and the step it
- * guards run in one synchronous run, so no daemon call may start once the connection is lost or the caller has left,
- * nothing goes out from a lost connection or to a caller who left, and no answer goes out that a newer account read
- * replaced, whichever microtask that happens at.
+ * Loss and cancellation at every microtask after an answer arrives. A check and the step it guards run in one
+ * synchronous run, so no daemon call may start once the connection is lost or the caller has left, and nothing goes out
+ * from a lost connection or to a caller who left, whichever microtask that happens at.
  */
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
@@ -13,11 +12,10 @@ import type { MessageId, OperationId } from '@openatelier/agent-contracts/public
 import { PaseoAccount } from '../src/account.ts'
 import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { Guard } from '../src/leases.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
 import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, noLaunches, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, hostId, noLaunches, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const agent: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
@@ -31,7 +29,6 @@ const reservation: Reservation = {
 /** Well past the deepest chain of awaits between an answer and the next call or the result. */
 const microtasks = 48
 const signedIn = 'authenticated'
-const signedOut = 'required'
 const tick = () => new Promise(resolve => setImmediate(resolve))
 /** A stream that goes quiet once its connection is lost waits this long before the test calls it silent. */
 const quiet = 20
@@ -60,7 +57,7 @@ function setup() {
   return {
     ...paseo, ...doubles, caller, account, flags, staleCalls, raw,
     sessions: new PaseoSessions(
-      doubles.runtime, instance, scripted, account, new PaseoOptions(doubles.runtime, instance, scripted, noLaunches),
+      doubles.runtime, instance, scripted, new PaseoOptions(doubles.runtime, instance, scripted, noLaunches),
       { launches: noLaunches, report: () => {} },
     ),
     catalog: new PaseoCatalog(doubles.runtime, scripted, account, () => {}),
@@ -174,62 +171,20 @@ test('the Session view never pages on a lost connection, or for a reader that le
   }, () => {}, false)
 })
 
-test('a write waits for an account read started after its last check, at whichever microtask the refresh comes', async () => {
-  for (const write of ['create', 'send'] as const) {
-    for (let delay = 0; delay <= microtasks; delay++) {
-      const doubles = setup()
-      const { account, calls, state, sessions, caller, acquire } = doubles
-      state.agents = [agentSnapshot()]
-      const release = hold(doubles, write === 'create' ? 'openProject' : 'fetchAgent')
-      const running = write === 'create'
-        ? sessions.create(reservation, caller.signal)
-        : sessions.send(agent, input, messageId, caller.signal)
-      const outcome = running.then(() => 'done', (error: unknown) => (error as { code?: string }).code)
-      await new Promise(resolve => setImmediate(resolve))
-      release()
-      for (let tick = 0; tick < delay; tick++) await Promise.resolve()
-      // A refresh starts a new account read, which will find the account signed out.
-      const writes = () => calls.createAgent.mock.calls.length + calls.sendAgentMessage.mock.calls.length
-      const before = writes()
-      const answer = Promise.withResolvers<{ diagnostic: string }>()
-      calls.getProviderDiagnostic.mockReturnValueOnce(answer.promise)
-      forgetAccount(account)
-      const newer = account.login(new Guard(await acquire(caller.signal), caller.signal))
-      await new Promise(resolve => setImmediate(resolve))
-      assert.equal(writes(), before, `${write}: nothing is written while the newer read is checking (${String(delay)})`)
-      answer.resolve({ diagnostic: 'required' })
-      await newer
-      const result = await outcome
-      assert.ok(before === 1 ? result === 'done' : result === 'login-required', `${write} after ${String(delay)}: ${String(result)}`)
-    }
-  }
-})
-
-test('an agent created while the account was found signed out, or after the connection was lost, offers no sending', async () => {
-  for (const turn of ['signed out', 'lost'] as const) {
-    const doubles = setup()
-    const { account, calls, sessions, caller, leases, state } = doubles
-    const created = Promise.withResolvers<undefined>()
-    const create = calls.createAgent.getMockImplementation()!
-    calls.createAgent.mockImplementationOnce(async (request) => {
-      await created.promise
-      return create(request)
-    })
-    const creating = sessions.create(reservation, caller.signal)
-    await new Promise(resolve => setImmediate(resolve))
-    assert.equal(calls.createAgent.mock.calls.length, 1)
-    if (turn === 'signed out') {
-      state.diagnostic = 'required'
-      forgetAccount(account)
-      assert.equal(await account.login(new Guard(await doubles.acquire(caller.signal), caller.signal)), 'required')
-    } else {
-      leases[0]!.lost.abort()
-    }
-    created.resolve(undefined)
-    const session = await creating
-    // The agent and its claim on the reserved id are kept; only today's permissions are withheld.
-    assert.deepEqual([session.claimedId, session.actions], ['oa-1', ['follow', 'earlier', 'search', 'follow-task', 'fork', 'configure', 'stop-task', 'archive-task', 'rename', 'archive']], turn)
-  }
+test('an agent created before its connection was lost is reported as created', async () => {
+  const doubles = setup()
+  const created = Promise.withResolvers<undefined>()
+  const create = doubles.calls.createAgent.getMockImplementation()!
+  doubles.calls.createAgent.mockImplementationOnce(async (request) => {
+    await created.promise
+    return create(request)
+  })
+  const creating = doubles.sessions.create(reservation, doubles.caller.signal)
+  await tick()
+  assert.equal(doubles.calls.createAgent.mock.calls.length, 1)
+  doubles.leases[0]!.lost.abort()
+  created.resolve(undefined)
+  assert.equal((await creating).claimedId, 'oa-1')
 })
 
 test('a catalog frame goes out only while its connection holds and its reader waits, whichever microtask the loss comes at', async () => {
@@ -307,105 +262,6 @@ test('a Session frame goes out only while its connection holds and its reader wa
   }
   assert.equal(reached.size, 8)
 }, 60_000)
-
-test('a sign-out that a newer read replaced refuses no write, at whichever microtask the newer read starts', async () => {
-  const reached = new Set<string>()
-  for (const write of ['create', 'send'] as const) {
-    for (let delay = 0; delay <= microtasks; delay++) {
-      const doubles = setup()
-      const { account, calls, state, sessions, caller, acquire } = doubles
-      state.agents = [agentSnapshot()]
-      const guard = new Guard(await acquire(caller.signal), caller.signal)
-      const release = hold(doubles, write === 'create' ? 'openProject' : 'fetchAgent')
-      const running = write === 'create'
-        ? sessions.create(reservation, caller.signal)
-        : sessions.send(agent, input, messageId, caller.signal)
-      const result = codeOf(running)
-      await tick()
-      // A refresh finds the account signed out while the write waits.
-      state.diagnostic = signedOut
-      forgetAccount(account)
-      release()
-      for (let step = 0; step < delay; step++) await Promise.resolve()
-      // Another refresh starts a newer read, which finds the account signed in again.
-      const wasOut = settledNow(running)
-      const answer = Promise.withResolvers<{ diagnostic: string }>()
-      calls.getProviderDiagnostic.mockReturnValueOnce(answer.promise)
-      forgetAccount(account)
-      const newer = account.login(guard)
-      await tick()
-      answer.resolve({ diagnostic: signedIn })
-      assert.equal(await newer, 'authenticated')
-      const code = await result
-      const writes = calls.createAgent.mock.calls.length + calls.sendAgentMessage.mock.calls.length
-      const trace = `${write} after ${String(delay)} microtasks: ${code}`
-      reached.add(`${write} ${code}`)
-      if (code === 'login-required') {
-        // Only a sign-out that went out while its read was still the account's.
-        assert.ok(await wasOut, trace)
-        assert.equal(writes, 0, trace)
-      } else {
-        assert.deepEqual([code, writes], ['done', 1], trace)
-      }
-    }
-  }
-  // The newer read comes both before the sign-out went out and after.
-  assert.equal(reached.size, 4)
-}, 60_000)
-
-test('a write waiting for a newer read follows it through another refresh or stops at a lost connection', async () => {
-  for (const turn of ['refreshed again', 'lost'] as const) {
-    for (const write of ['create', 'send'] as const) {
-      const doubles = setup()
-      const { account, calls, state, sessions, caller, acquire, leases } = doubles
-      state.agents = [agentSnapshot()]
-      const guard = new Guard(await acquire(caller.signal), caller.signal)
-      const release = hold(doubles, write === 'create' ? 'openProject' : 'fetchAgent')
-      const running = write === 'create'
-        ? sessions.create(reservation, caller.signal)
-        : sessions.send(agent, input, messageId, caller.signal)
-      const result = codeOf(running)
-      await tick()
-      const first = Promise.withResolvers<{ diagnostic: string }>()
-      calls.getProviderDiagnostic.mockReturnValueOnce(first.promise)
-      forgetAccount(account)
-      const newer = account.login(guard)
-      release()
-      await tick()
-      if (turn === 'lost') {
-        doubles.failures.push(new Error('daemon gone'))
-        leases[0]!.lost.abort()
-      } else {
-        // The refresh replaces the read the write waits for; the read after it finds the account signed out.
-        state.diagnostic = signedOut
-        forgetAccount(account)
-      }
-      first.resolve({ diagnostic: signedIn })
-      await newer.catch(() => {})
-      const writes = calls.createAgent.mock.calls.length + calls.sendAgentMessage.mock.calls.length
-      const expected = turn === 'lost' ? 'offline' : 'login-required'
-      assert.deepEqual([await result, writes], [expected, 0], `${write} ${turn}`)
-    }
-  }
-})
-
-test('a message the newer read let through is delivered once, and its retry is answered from the receipt', async () => {
-  const doubles = setup()
-  const { account, calls, state, sessions, caller } = doubles
-  state.agents = [agentSnapshot()]
-  const release = hold(doubles, 'fetchAgent')
-  const running = sessions.send(agent, input, messageId, caller.signal)
-  await tick()
-  state.diagnostic = signedOut
-  forgetAccount(account)
-  release()
-  // The refresh that finds the account signed in again comes before the sign-out could go out.
-  state.diagnostic = signedIn
-  forgetAccount(account)
-  assert.equal((await running).status, 'accepted')
-  assert.equal((await sessions.send(agent, input, messageId, caller.signal)).status, 'accepted')
-  assert.deepEqual([state.deliveries.size, calls.sendAgentMessage.mock.calls.length], [1, 2])
-})
 
 test('a reader who leaves while the daemon is out of reach is told nothing more, whichever microtask it leaves at', async () => {
   const reached = new Set<boolean>()

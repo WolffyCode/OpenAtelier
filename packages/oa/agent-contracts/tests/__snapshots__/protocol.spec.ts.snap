@@ -311,7 +311,7 @@ export interface Choice {
     readonly description: string;
 }
 export type Availability = 'loading' | 'ready' | 'not-connected' | 'not-installed' | 'disabled' | 'unreachable' | 'error';
-export type Login = 'checking' | 'authenticated' | 'signed-out' | 'required' | 'unknown' | 'not-applicable';
+export type Login = 'checking' | 'authenticated' | 'signed-out' | 'unknown' | 'not-applicable';
 export interface ModelEntry extends Choice {
     readonly strengths: readonly Choice[];
     readonly defaultStrengthId?: string;

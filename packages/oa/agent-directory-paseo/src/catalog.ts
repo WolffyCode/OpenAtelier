@@ -91,11 +91,10 @@ export function agentEntry(
   const modes = snapshot.modes ?? []
   const defaultMode = modes.find(mode => mode.id === agent.defaultModeId)
   const suppliers = supplierEntries(agent, snapshot, login, check.keyless)
-  // Unknown is a wrapper or an older command that does not report the account, and one that finds no sign-in may still have a
-  // key; only a confirmed sign-out blocks. A connection with its own key does not need the account at all.
-  const isAccountSettled = login === 'authenticated' || login === 'unknown' || login === 'signed-out'
+  // Offered once the account's check is done, so what it finds is told before the first message. It holds nothing back: without
+  // a sign-in the agent may still run, as on a key of its settings. A connection with its own key does not wait for the check.
   const isSupplied = suppliers.some(({ official, status }) => !official && status === 'ready')
-  const isUsable = availability === 'ready' && (isAccountSettled || isSupplied)
+  const isUsable = availability === 'ready' && (login !== 'checking' || isSupplied)
   // Creation needs a model to offer. Sending to an existing Session does not.
   const offered = usable(agent, suppliers.length > 0)
   return {

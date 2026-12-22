@@ -285,7 +285,7 @@ export type SessionEntry = Choice & SessionRef
 /** Agent capabilities and reported options for the model picker. */
 export type AgentEntry = Item & {
   readonly availability: 'ready' | 'unavailable'
-  readonly login: 'authenticated' | 'not-applicable' | 'unknown' | 'unauthenticated'
+  readonly login: 'authenticated' | 'not-applicable' | 'unknown'
   readonly capabilities: readonly ('configure' | 'carry')[]
   readonly suppliers?: readonly SupplierEntry[]
   readonly models: readonly ModelChoice[]

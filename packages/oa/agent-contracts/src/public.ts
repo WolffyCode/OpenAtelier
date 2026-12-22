@@ -58,11 +58,10 @@ export interface Choice { readonly id: string; readonly label: string; readonly 
 export type Availability = 'loading' | 'ready' | 'not-connected' | 'not-installed' | 'disabled' | 'unreachable' | 'error'
 
 /**
- * Account access reported for the selected working directory. `required`: the agent cannot run on its own account until the user
- * signs in. `signed-out`: it finds no sign-in, but may still run, as on a key of a project's settings; the user is told and
- * nothing is held back.
+ * Account access reported for the selected working directory. `signed-out`: the agent finds no sign-in, but may still run, as
+ * on a key of a project's settings; the user is told and nothing is held back.
  */
-export type Login = 'checking' | 'authenticated' | 'signed-out' | 'required' | 'unknown' | 'not-applicable'
+export type Login = 'checking' | 'authenticated' | 'signed-out' | 'unknown' | 'not-applicable'
 
 /** A model and the thinking levels it offers, from the least to the most. */
 export interface ModelEntry extends Choice {

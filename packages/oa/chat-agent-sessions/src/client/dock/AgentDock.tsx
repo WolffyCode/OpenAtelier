@@ -133,8 +133,7 @@ export function AgentDock({
     return <Strip text={t('origin.missed')} detail={t('origin.missedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeOrigin} isRemark />
   }
   if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
-  // Certain, it stands until the user signs in. Where a key may do as well, the user can put it away.
-  if (signedOut?.status === 'unavailable') return <Strip text={t('error.login')} />
+  // A key may do as well, so the user can put it away.
   if (signedOut !== undefined && !seenProblems.has(signedOutProblem)) {
     return <Strip text={t('error.login')} detail={t('account.maybeKey')} action={t('settings.seen')} onAct={seeSignedOut} isWhole />
   }

@@ -5,7 +5,6 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeSession } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { CreateInput, MessageId, OperationId, SupplierId } from '@openatelier/agent-contracts/public'
-import { PaseoAccount } from '../src/account.ts'
 import type { PaseoAgent, PaseoSupplier } from '../src/agent.ts'
 import { agentEntry } from '../src/catalog.ts'
 import { PaseoOptions } from '../src/options.ts'
@@ -36,10 +35,9 @@ function setup(login = 'authenticated') {
   const key: { value: string | undefined } = { value: 'secret-1' }
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
   const sessionsOf = (definition: PaseoAgent) => {
-    const account = new PaseoAccount(doubles.runtime, definition, vi.fn())
     const instance = brandString<InstanceId>('installation-1')
     return new PaseoSessions(
-      doubles.runtime, instance, definition, account, new PaseoOptions(doubles.runtime, instance, definition, noLaunches),
+      doubles.runtime, instance, definition, new PaseoOptions(doubles.runtime, instance, definition, noLaunches),
       { launches: noLaunches, report: () => {} },
     )
   }
@@ -54,7 +52,7 @@ function setup(login = 'authenticated') {
 const supplied = (key: string) => ['openatelier-suppliers', 'supply', { supplierId: 'relay', environment: { KEY: key } }]
 
 test('a Session on another connection gets its current key before it is created and before each message, signed in or not', async () => {
-  const { calls, key, create, send, state } = setup('required')
+  const { calls, key, create, send, state } = setup('signed-out')
   const session = await create({ strengthId: 'low' })
   assert.deepEqual([session.supplierId, session.modelId, session.actions.includes('send')], ['relay', 'small', true])
   assert.deepEqual(calls.createAgent.mock.calls[0]?.[0].metadata, {
@@ -121,19 +119,18 @@ test('a Session whose connection was removed keeps its history, says so and take
 test('the catalog lists the account first, says what is missing, and offers creation while any connection works', async () => {
   const key: { value: string | undefined } = { value: 'secret' }
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
-  const shown = async (login: 'authenticated' | 'signed-out' | 'required', snapshot = providerSnapshot()) => {
+  const shown = async (login: 'authenticated' | 'signed-out', snapshot = providerSnapshot()) => {
     const keyless = await keylessSuppliers(agent)
     const check = { installation: { availability: 'installed' as const }, login, keyless, personas: [], settingsProblems: [] }
     const { suppliers, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
     return [suppliers.map(({ id, official, status, problem }) => [id, official, status, problem]), defaults.supplierId, capabilities.includes('create')]
   }
   const account = ['official', true, 'ready', undefined]
-  const signedOut = ['official', true, 'unavailable', 'signed-out']
+  const signedOut = ['official', true, 'ready', 'signed-out']
   const relay = ['relay', false, 'ready', undefined]
   assert.deepEqual(await shown('authenticated'), [[account, relay], 'official', true])
-  assert.deepEqual(await shown('required'), [[signedOut, relay], 'official', true])
-  assert.deepEqual(await shown('signed-out'), [[['official', true, 'ready', 'signed-out'], relay], 'official', true])
-  assert.deepEqual(await shown('required', providerSnapshot({ models: [] })), [[relay], 'relay', true])
+  assert.deepEqual(await shown('signed-out'), [[signedOut, relay], 'official', true])
+  assert.deepEqual(await shown('signed-out', providerSnapshot({ models: [] })), [[relay], 'relay', true])
   key.value = undefined
-  assert.deepEqual(await shown('required'), [[signedOut, ['relay', false, 'unavailable', 'key-missing']], 'official', false])
+  assert.deepEqual(await shown('signed-out'), [[signedOut, ['relay', false, 'unavailable', 'key-missing']], 'official', true])
 })

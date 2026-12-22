@@ -7,8 +7,7 @@ import type { Choice, Item, SupplierEntry } from './types.ts'
 
 /** How the picker says the directory's login states. */
 const LOGINS: Readonly<Record<AgentEntry['login'], Cli['login']>> = {
-  authenticated: 'authenticated', 'not-applicable': 'not-applicable', unknown: 'unknown', checking: 'unknown', required: 'unauthenticated',
-  'signed-out': 'unknown',
+  authenticated: 'authenticated', 'not-applicable': 'not-applicable', unknown: 'unknown', checking: 'unknown', 'signed-out': 'unknown',
 }
 
 function itemOf({ id, label, description }: DirectoryChoice): Item {

@@ -22,7 +22,7 @@ const cwd = '/work/project'
 const query = { hostId, cwd }
 const globalKey = snapshotKey(undefined)
 const directoryKey = snapshotKey(cwd)
-const signedOut = 'required'
+const signedOut = 'signed-out'
 
 function entryOf(frame: ReportFrame): AgentReport {
   if (frame.kind === 'baseline') return frame.entries[0]!
@@ -146,13 +146,13 @@ for (const [label, patch] of [['disabled', { enabled: false }], ['absent', undef
   })
 }
 
-for (const login of ['authenticated', 'signed-out', 'required', 'unknown'] as const) {
-  test(`an account read as ${login} is shown so, and only a confirmed sign-out withholds actions`, async () => {
+for (const login of ['authenticated', 'signed-out', 'unknown'] as const) {
+  test(`an account read as ${login} is shown so and withholds nothing`, async () => {
     const { stream } = await follow(({ state }) => { state.diagnostic = login })
     await next(stream)
     const entry = entryOf(await next(stream))
     assert.equal(entry.login, login)
-    assert.deepEqual(entry.capabilities, login === 'required' ? [] : ['create', 'fork', 'carry-in', ...onceCreated])
+    assert.deepEqual(entry.capabilities, ['create', 'fork', 'carry-in', ...onceCreated])
   })
 }
 
@@ -252,7 +252,7 @@ test('the account read is protected as a probe until the daemon answers, whether
   await settle()
   assert.deepEqual(phases(probes).slice(-1), [['diagnostic', 'start']])
   resolve({ diagnostic: signedOut })
-  assert.equal(entryOf(await reading).login, 'required')
+  assert.equal(entryOf(await reading).login, 'signed-out')
   assert.deepEqual(phases(probes).slice(-2), [['diagnostic', 'start'], ['diagnostic', 'finish']])
   const [start, finish] = probes.slice(-2)
   assert.equal(start![0], finish![0])
@@ -580,8 +580,8 @@ test('an explicit refresh checks the command and account again for live views of
   await catalog.refresh(query, new AbortController().signal)
   const frames: AgentReport[] = []
   for (let index = 0; index < 3; index++) frames.push(entryOf(await next(stream)))
-  assert.deepEqual(frames.map(entry => [entry.availability, entry.login]), [['loading', 'checking'], ['ready', 'checking'], ['ready', 'required']])
-  assert.deepEqual(frames.at(-1)!.capabilities, [])
+  assert.deepEqual(frames.map(entry => [entry.availability, entry.login]), [['loading', 'checking'], ['ready', 'checking'], ['ready', 'signed-out']])
+  assert.deepEqual(frames.map(entry => entry.capabilities.includes('create')), [false, false, true])
   assert.equal(calls.inspectProviderInstallation.mock.calls.length, 2)
 })
 
@@ -621,7 +621,7 @@ test('installing the command and enabling the source are both noticed without re
   push([providerSnapshot()], cwd)
   await next(stream)
   await next(stream)
-  assert.equal(entryOf(await next(stream)).login, 'required')
+  assert.equal(entryOf(await next(stream)).login, 'signed-out')
   assert.equal(calls.inspectProviderInstallation.mock.calls.length, 3)
 })
 
@@ -718,9 +718,9 @@ test('an account read for one directory updates every live view on the connectio
   await until(other, entry => entry.login === 'authenticated')
   state.diagnostic = signedOut
   await catalog.refresh(query, new AbortController().signal)
-  await until(stream, entry => entry.login === 'required')
+  await until(stream, entry => entry.login === 'signed-out')
   // The other directory was not refreshed and runs no check of its own, yet it shows the same account.
-  assert.equal((await until(other, entry => entry.login === 'required')).availability, 'ready')
+  assert.equal((await until(other, entry => entry.login === 'signed-out')).availability, 'ready')
   const listeners = account['listeners']
   assert.equal(listeners.size, 2)
   controller.abort()
@@ -739,8 +739,8 @@ test('a view that resumes after its connection was replaced makes the newer conn
   const signal = new AbortController().signal
   const newer = new Guard(await acquire(signal), signal)
   state.diagnostic = signedOut
-  assert.equal(await account.login(newer), 'required')
+  assert.equal(await account.login(newer), 'signed-out')
   assert.equal(entryOf(await next(stream)).availability, 'unreachable')
-  assert.equal(await account.login(newer), 'required')
+  assert.equal(await account.login(newer), 'signed-out')
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
 })

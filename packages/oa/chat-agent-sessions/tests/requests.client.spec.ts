@@ -188,11 +188,7 @@ it('says why an agent cannot start, and nothing for one that can', () => {
   expect(problemOf(ready, translate)).toBeUndefined()
   expect(problemOf({ ...ready, availability: 'not-connected' }, translate)).toBe('Not connected yet')
   expect(problemOf({ ...ready, availability: 'error', detail: 'broken' }, translate)).toBe('broken')
-  const own = { id: brandString<SupplierId>('own'), label: 'Own', official: true, status: 'unavailable' as const, problem: 'signed-out' as const, models: [] }
-  const signedOut = { ...ready, login: 'required' as const, suppliers: [own] }
-  expect(problemOf(signedOut, translate)).toBe('This CLI is not signed in. Sign in from a terminal')
-  const relay = { id: brandString<SupplierId>('relay'), label: 'Relay', official: false, status: 'ready' as const, models: [] }
-  expect(problemOf({ ...signedOut, suppliers: [own, relay] }, translate)).toBeUndefined()
+  expect(problemOf({ ...ready, login: 'signed-out' }, translate)).toBeUndefined()
 })
 
 it('says what is wrong with a connection, and nothing for one that is fine', () => {

@@ -42,15 +42,13 @@ const UNAVAILABLE: Readonly<Record<Exclude<AgentEntry['availability'], 'ready'>,
 }
 
 /**
- * Say why an agent cannot start a conversation. Signed out, it still can over a connection with a key of its own.
+ * Say why an agent cannot start a conversation.
  * @param agent - what the Host reports.
  * @param translate - copy of this package.
  * @returns the reason, or undefined when it can.
  */
-export function problemOf({ availability, login, detail, suppliers }: AgentEntry, translate: Translate): string | undefined {
-  if (availability !== 'ready') return detail ?? translate(UNAVAILABLE[availability])
-  const isSupplied = suppliers.some(({ status }) => status !== 'unavailable')
-  return login === 'required' && !isSupplied ? translate('error.login') : undefined
+export function problemOf({ availability, detail }: AgentEntry, translate: Translate): string | undefined {
+  return availability === 'ready' ? undefined : detail ?? translate(UNAVAILABLE[availability])
 }
 
 type Supplier = AgentEntry['suppliers'][number]

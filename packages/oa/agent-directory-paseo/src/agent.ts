@@ -9,7 +9,7 @@ import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
 
 /** What reading the account can find. */
-export type AccountLogin = Extract<Login, 'authenticated' | 'signed-out' | 'required' | 'unknown'>
+export type AccountLogin = Extract<Login, 'authenticated' | 'signed-out' | 'unknown'>
 
 /** Why a turn failed, as the daemon tells it. */
 export interface TurnFailure {

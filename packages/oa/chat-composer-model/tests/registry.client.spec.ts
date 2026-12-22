@@ -3,8 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { createComposerRegistry } from '../src/index.ts'
 
 /** The directory's own words, short. */
-const problemOf = ({ availability, suppliers }: AgentEntry) =>
-  availability === 'ready' && (suppliers.length === 0 || suppliers.some(({ status }) => status === 'ready')) ? undefined : 'cannot start'
+const problemOf = ({ availability }: AgentEntry) => availability === 'ready' ? undefined : 'cannot start'
 
 function store<T>(initial: T) {
   const listeners = new Set<() => void>()
@@ -162,16 +161,15 @@ it('offers the agents of the directory in a draft and leaves the draft to the on
   registry.dispose()
 })
 
-it('lets an agent whose account is signed out be picked over a connection that does without it', () => {
+it('lets an agent without a sign-in be picked, on its own account as well', () => {
   const { left, agents, choose, registry } = setup(true)
-  const own = { id: 'own', label: 'Own', official: true, status: 'unavailable', models: [{ id: 'big', label: 'Big', description: '', strengths }] }
-  const relay = { ...own, id: 'relay', label: 'Relay', official: false, status: 'ready' }
-  agents.set([agent('one', { login: 'required', suppliers: [own] }), agent('two', { login: 'required', suppliers: [own, relay] })])
-  expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['one', true], ['two', false]])
+  const own = { id: 'own', label: 'Own', official: true, status: 'ready', models: [{ id: 'big', label: 'Big', description: '', strengths }] }
+  agents.set([agent('one', { login: 'signed-out', suppliers: [own] })])
+  expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['one', false]])
   left.toggle('cli')
-  left.pick('cli', 'two', false)
+  left.pick('cli', 'one', false)
   left.pick('model', 'big', false)
-  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'two', supplierId: 'relay', modelId: 'big' })
+  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
   registry.dispose()
 })
 

@@ -46,8 +46,7 @@ export function supplierEntries(
     const defaultModel = snapshot.models?.find(model => model.isDefault && models.some(({ id }) => id === model.id))
     entries.push({
       id: officialSupplier, label: agent.label, official: true, models,
-      status: login === 'required' ? 'unavailable' : 'ready',
-      ...(login === 'required' || login === 'signed-out' ? { problem: 'signed-out' } : {}),
+      status: 'ready', ...(login === 'signed-out' ? { problem: 'signed-out' } : {}),
       ...(defaultModel ? { defaultModelId: defaultModel.id } : {}),
     })
   }
