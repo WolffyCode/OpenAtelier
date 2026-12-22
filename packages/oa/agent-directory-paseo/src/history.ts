@@ -1,14 +1,15 @@
 /** Conversations beyond the one that goes on: handing one to a new Session, those made in a terminal, and the allowances they used. */
+import { isDeepStrictEqual } from 'node:util'
 import type { InstanceId, NativeOrigin } from '@openatelier/agent-contracts/host'
 import type { AccountLimit, ImportableQuery, ImportableSession, LimitsQuery, SupplierId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import type { KeptSession, PaseoAgent } from './agent.ts'
+import type { KeptSession, PaseoAgent, PaseoSupplier } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelinePage, TimelineQuery } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { isPauseSentHere } from './goals.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { leftBehind } from './sessions.ts'
-import { officialSupplier, supplierIdOf } from './suppliers.ts'
+import { officialSupplier, placesOf, supplierIdOf } from './suppliers.ts'
 
 const pageRows = 200
 const importableSessions = 200
@@ -114,31 +115,35 @@ export class PaseoHistory {
       const request = { providers: [provider], limit: importableSessions, ...(cwd === undefined ? {} : { cwd }) }
       const { entries } = (await guard.run(client => client.fetchRecentProviderSessions(request))).take()
       const agents = await agentsOf(guard)
-      const known = new Set(agents.flatMap(({ persistence, metadata }) => [persistence?.sessionId, ...leftBehind(metadata)]))
+      // A transcript copied to another connection's directory has the same id there, and is another Session.
+      const missingIn = (places: PaseoSupplier['places'], sessions: readonly KeptSession[]) => {
+        const there = agents.filter(agent => isDeepStrictEqual(placesOf(this.agent, agent), places ?? {}))
+        const known = new Set(there.flatMap(({ persistence, metadata }) => [persistence?.sessionId, ...leftBehind(metadata)]))
+        return sessions.filter(({ key }) => !known.has(key))
+      }
       const own = entries.map((entry): KeptSession => ({
         key: entry.providerHandleId, title: entry.title ?? entry.firstPromptPreview ?? '', cwd: entry.cwd,
         updatedAt: Date.parse(entry.lastActivityAt),
       }))
       const elsewhere = this.agent.suppliers.filter(({ places }) => places !== undefined && this.agent.keptSessions !== undefined)
       const lists = await Promise.all([
-        this.listed(own),
-        ...elsewhere.map(async ({ id }) => (
-          this.listed(await this.agent.keptSessions?.(id, { cwd, limit: importableSessions }) ?? [], id)
+        this.listed(missingIn(undefined, own), officialSupplier),
+        ...elsewhere.map(async ({ id, places }) => (
+          this.listed(missingIn(places, await this.agent.keptSessions?.(id, { cwd, limit: importableSessions }) ?? []), id)
         )),
       ])
-      const missing = lists.flat().filter(({ key }) => !known.has(key))
-      return missing.map(session => ({ agentId, ...session })).sort((a, b) => b.updatedAt - a.updatedAt)
+      return lists.flat().map(session => ({ agentId, ...session })).sort((a, b) => b.updatedAt - a.updatedAt)
     }, ({ outcome }) => valueOf(outcome))
   }
 
   /** @param sessions Sessions of one connection.
-   * @param supplierId The connection, or undefined for the agent's own account.
+   * @param supplierId The connection.
    * @returns Them with it, and marked where a terminal has one open.
    */
-  private async listed(sessions: readonly KeptSession[], supplierId?: SupplierId): Promise<Omit<ImportableSession, 'agentId'>[]> {
+  private async listed(sessions: readonly KeptSession[], supplierId: SupplierId): Promise<Omit<ImportableSession, 'agentId'>[]> {
     const open = await this.agent.openSessions?.(supplierId) ?? new Set<string>()
     return sessions.map(session => ({
-      ...session, ...(supplierId === undefined ? {} : { supplierId }), ...(open.has(session.key) ? { isOpen: true } : {}),
+      ...session, supplierId, ...(open.has(session.key) ? { isOpen: true } : {}),
     }))
   }
 

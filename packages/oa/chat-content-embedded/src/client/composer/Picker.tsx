@@ -108,7 +108,7 @@ function Menu({ model, picker, single, snapshot }: {
     <footer className={css.footer} data-caution={picker.applies === 'otherSupplier'}>
       <Icon name={picker.applies === 'otherSupplier' ? 'lucide/shield-alert' : 'lucide/zap'} size={14} />
       <span>{t(picker.applies === 'draft' ? 'before' : picker.applies, { name: supplier === undefined ? '' : namesOf(supplier, t).name })}</span>
-      {snapshot.canRefresh && picker.rows.cli.some(row => row.isDisabled || row.isWarning) &&
+      {snapshot.canRefresh && [...picker.rows.cli, ...picker.rows.supplier].some(row => row.isDisabled || row.isWarning) &&
         <button type="button" disabled={snapshot.isRefreshing} onClick={() => { void model.refresh() }}>
           <Icon name="lucide/rotate-ccw" size={13} />{t('refresh')}
         </button>}

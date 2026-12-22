@@ -273,6 +273,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         const result = await scope.remote.oaAgentCatalog.refresh({ hostId })
         if (!result.ok) throw result.error
       },
+      recheck: () => {
+        const troubled = agents.getSnapshot().filter(({ suppliers }) => suppliers.some(({ problem }) => problem !== undefined))
+        for (const { id: agentId } of troubled) {
+          void scope.remote.oaAgentCatalog.recheck({ hostId, agentId }).then((result) => {
+            if (!result.ok) console.warn('[agent-sessions] the connections were not looked at again', result.error)
+          })
+        }
+      },
     } satisfies AgentSessionsService)
   })
   return unmount

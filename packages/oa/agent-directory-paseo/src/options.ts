@@ -5,7 +5,7 @@ import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SessionStat
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
-import type { PaseoAgent, PaseoSupplier } from './agent.ts'
+import type { PaseoAgent } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
@@ -16,7 +16,7 @@ import { loadedProvider } from './loaded-provider.ts'
 import { isStricter, modeEntries } from './modes.ts'
 import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
-import { sharesSessions, supplierEntries, supplierIdOf, supply } from './suppliers.ts'
+import { connectionOf, sharesSessions, supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
 type SelectOption = Extract<ConfigOption, { type: 'select' }>
 
@@ -268,7 +268,7 @@ export class PaseoOptions {
         await this.reconnect(guard, found.agent, String(change.value))
       } else {
         // The daemon starts a closed agent to change it.
-        const supplier = this.supplierWith(supplierIdOf(found.agent))
+        const supplier = connectionOf(this.agent, found.agent)
         if (supplier) {
           await supply(guard, supplier, found.agent.cwd)
         }
@@ -352,7 +352,7 @@ export class PaseoOptions {
    * @param patch The change of its metadata.
    */
   private async restart(guard: Guard<Client>, agent: AgentSnapshot, patch: Record<string, JsonValue>): Promise<void> {
-    const supplier = this.supplierWith(supplierIdOf(agent))
+    const supplier = connectionOf(this.agent, agent)
     if (supplier) {
       await supply(guard, supplier, agent.cwd)
     }
@@ -403,7 +403,7 @@ export class PaseoOptions {
    */
   private async move(guard: Guard<Client>, agent: AgentSnapshot, supplierId: string, model: string | null): Promise<void> {
     const { metadata, id: agentId } = agent
-    const mark = { [supplierMetadataKey]: this.supplierWith(supplierId)?.id ?? null }
+    const mark = { [supplierMetadataKey]: this.agent.suppliers.find(({ id }) => id === supplierId)?.id ?? null }
     await this.restart(guard, { ...agent, metadata: { ...metadata, ...mark } }, mark)
     if (model === null) {
       return
@@ -423,13 +423,6 @@ export class PaseoOptions {
   private keepsSessionFrom(agent: AgentSnapshot, value: ConfigChange['value']): boolean {
     const current = supplierIdOf(agent)
     return typeof value === 'string' && !sharesSessions(this.agent, current, brandString<SupplierId>(value))
-  }
-
-  /** @param id A connection.
-   * @returns It, or undefined for the agent's own account.
-   */
-  private supplierWith(id: string): PaseoSupplier | undefined {
-    return this.agent.suppliers.find(supplier => supplier.id === id)
   }
 
   /** @param query Host, directory and model of a Session not created yet.

@@ -187,11 +187,14 @@ export class AgentSessions implements SessionSource {
   /** See `AgentSessionsService.startingSettingsOf`. */
   startingSettingsOf(session: SessionId): AgentChoice | undefined {
     const settings = this.settingsOf(session)
-    const agent = settings && this.agentOf(settings.agentId)
-    if (settings === undefined || agent?.defaults.isSupplierSet !== true) return settings
+    if (settings === undefined) return undefined
     const { agentId, modeId, personaId } = settings
-    const { supplierId } = agent.defaults
-    const supplier = agent.suppliers.find(({ id }) => id === supplierId)
+    const { availability, defaults, suppliers } = this.agentOf(agentId) ?? { availability: 'loading', defaults: {}, suppliers: [] }
+    const isUnknown = availability !== 'ready' && defaults.isSupplierSet === undefined
+    if (defaults.isSupplierSet !== true && !isUnknown) return settings
+    // While it is not known which connection the Host sets, none is named: the other conversation's may be the wrong account.
+    const { supplierId } = isUnknown ? {} : defaults
+    const supplier = suppliers.find(({ id }) => id === supplierId)
     const model = supplier?.models.find(({ id }) => id === supplier.defaultModelId)
     return {
       agentId, ...supplierId === undefined ? {} : { supplierId }, ...model === undefined ? {} : { modelId: model.id },

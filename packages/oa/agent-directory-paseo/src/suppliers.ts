@@ -2,9 +2,10 @@
 import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
-import { supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
+import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
+import { placesMetadataKey, supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
 import type { CommandCheck, PaseoAgent, PaseoSupplier } from './agent.ts'
-import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
+import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
 
@@ -42,10 +43,8 @@ function standingOf({ isKeyless, problem }: SupplierFindings): Pick<SupplierEntr
   if (isKeyless === true) {
     return { status: 'unavailable', problem: 'key-missing' }
   }
-  if (problem === undefined) {
-    return { status: 'ready' }
-  }
-  return { status: problem === 'command-failed' ? 'unavailable' : 'ready', problem }
+  // Whether its command starts is only known when a Session starts it: a check that failed holds nothing back.
+  return { status: 'ready', ...(problem === undefined ? {} : { problem }) }
 }
 
 /** @param agent The agent described.
@@ -92,14 +91,6 @@ export async function supplierFindings(
     const personas = places === undefined ? undefined : await agent.personasIn?.(directory, id)
     return [id, { isKeyless, ...(personas === undefined ? {} : { personas }) }] as const
   })))
-}
-
-/** @param agent The agent described.
- * @returns What the commands of the connections that have one say of themselves. It starts each of them.
- */
-export async function commandChecks(agent: PaseoAgent): Promise<ReadonlyMap<SupplierId, CommandCheck>> {
-  const checks = await Promise.all(agent.suppliers.map(async supplier => [supplier.id, await supplier.check?.()] as const))
-  return new Map(checks.flatMap(([id, check]) => (check === undefined ? [] : [[id, check] as const])))
 }
 
 /** @param findings What is known of the connections.
@@ -164,6 +155,36 @@ export function chosenModel(agent: PaseoAgent, snapshot: ProviderSnapshot, input
 export function supplierIdOf(snapshot: { readonly metadata?: Readonly<Record<string, unknown>> | undefined }): SupplierId {
   const id = snapshot.metadata?.[supplierMetadataKey]
   return typeof id === 'string' ? brandString<SupplierId>(id) : officialSupplier
+}
+
+/** @param agent The agent described.
+ * @param snapshot Daemon agent. One just taken over names its connection by a label only.
+ * @returns Where its Session is kept, by the variables of its connection; empty for the agent's own directory.
+ */
+export function placesOf(agent: PaseoAgent, { metadata, labels }: Pick<AgentSnapshot, 'metadata' | 'labels'>): Fields {
+  const id = metadata?.[supplierMetadataKey] ?? labels[supplierMetadataKey]
+  return fieldsOf(metadata?.[placesMetadataKey] ?? agent.suppliers.find(supplier => supplier.id === id)?.places)
+}
+
+/** @param agent The agent described.
+ * @param snapshot Daemon agent.
+ * @returns The connection its Session goes on with, or undefined for the agent's own account.
+ * @throws When the connection is no longer configured, or keeps its Sessions elsewhere since this one was made.
+ */
+export function connectionOf(
+  agent: PaseoAgent, snapshot: { readonly metadata?: Readonly<Record<string, unknown>> | undefined },
+): PaseoSupplier | undefined {
+  const id = supplierIdOf(snapshot)
+  const supplier = agent.suppliers.find(candidate => candidate.id === id)
+  if (!supplier && id !== officialSupplier) {
+    throw new ProviderFailure('unsupported', 'The connection of this Session was removed')
+  }
+  const kept = snapshot.metadata?.[placesMetadataKey]
+  if (kept !== undefined && !isDeepStrictEqual(kept, supplier?.places)) {
+    const reason = 'This model provider now keeps its conversations in another directory than the one this conversation is in, so it cannot go on here.'
+    throw new ProviderFailure('unsupported', 'The connection keeps its Sessions elsewhere by now', { reason })
+  }
+  return supplier
 }
 
 /** Hands the connection's environment and command to the daemon's memory, before anything that may start the agent's process.

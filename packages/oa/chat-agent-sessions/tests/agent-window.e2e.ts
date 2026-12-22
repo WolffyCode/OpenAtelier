@@ -419,7 +419,7 @@ it('starts every new conversation on the connection set as the default, also aft
   const chosen = next.locator('[data-column=supplier]')
   await expect.poll(() => chosen.innerText()).toContain('Relay')
   await shoot(page, '41-default-connection')
-  await expect.poll(() => chosen.getAttribute('title')).toContain('Its command does not start')
+  await expect.poll(() => chosen.getAttribute('title')).toContain('Its command did not answer')
 })
 
 it('lets every one of many models be reached and chosen in a small card, before and after the start', async () => {

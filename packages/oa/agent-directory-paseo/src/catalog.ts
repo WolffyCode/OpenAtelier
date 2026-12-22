@@ -7,14 +7,14 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { PaseoAccount } from './account.ts'
-import type { AccountLogin, PaseoAgent } from './agent.ts'
+import type { AccountLogin, CommandCheck, PaseoAgent } from './agent.ts'
 import { inspectInstallation, type Installation } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
 import { imageLimits } from './message.ts'
 import { defaultModeId, modeEntries } from './modes.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-import { commandChecks, supplierEntries, supplierFindings, type SupplierFindings, withChecks } from './suppliers.ts'
+import { supplierEntries, supplierFindings, type SupplierFindings, withChecks } from './suppliers.ts'
 
 type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
 
@@ -72,7 +72,7 @@ function startingSupplier({ defaultSupplierId }: PaseoAgent, [first]: readonly S
   if (defaultSupplierId !== undefined) {
     return { supplierId: defaultSupplierId, isSupplierSet: true }
   }
-  return first ? { supplierId: first.id } : {}
+  return { ...(first ? { supplierId: first.id } : {}), isSupplierSet: false }
 }
 
 /** Build the public entry from the daemon's view. Unknown or missing information never reads as ready.
@@ -87,7 +87,7 @@ export function agentEntry(
 ): AgentReport {
   const entry: AgentReport = {
     hostId: query.hostId, id: agent.id, availability: 'disabled', login: 'not-applicable',
-    suppliers: [], modes: [], defaults: {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
+    suppliers: [], modes: [], defaults: startingSupplier(agent, []), inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
   }
   if (!snapshot?.enabled) {
     return entry
@@ -138,11 +138,15 @@ function unreachable(agent: PaseoAgent, query: CatalogQuery): AgentReport {
 /** Streams the agent's entry and reports every observed discovery to the runtime's exit protection. */
 export class PaseoCatalog {
   private readonly views = new Set<View>()
+  /** The questions to the connections' own commands that run now, one at a time for each: a launcher may go over the network. */
+  private readonly asking = new Map<SupplierId, Promise<void>>()
   /**
-   * What the connections' own commands say of themselves, asked once for every view: a launcher may go over the network to
-   * answer, and every blank conversation looks at the catalog. An explicit refresh asks again.
+   * Those found in order, which are not asked again before a refresh. What was wrong with another one may have been the
+   * network at the start, or was put right in a terminal since, so the next reader asks it again.
    */
-  private checks: ReturnType<typeof commandChecks> | undefined
+  private readonly inOrder = new Set<SupplierId>()
+  /** The latest answers, which every view shows. */
+  private readonly answers = new Map<SupplierId, CommandCheck>()
 
   /** @param runtime Shared private daemon.
    * @param agent The agent described.
@@ -190,6 +194,36 @@ export class PaseoCatalog {
     }
   }
 
+  /** Asks a command again that had something wrong with it. Every view shows what it answers.
+   * @param id The connection it belongs to, or every one.
+   */
+  recheck(id?: SupplierId): void {
+    const wrong = [...this.answers].filter(([asked, { problem }]) => problem !== undefined && (id === undefined || asked === id))
+    wrong.forEach(([asked]) => { void this.ask(asked) })
+  }
+
+  /** @param id A connection.
+   * @returns Settles once its command has answered, now or before.
+   */
+  private ask(id: SupplierId): Promise<void> {
+    const supplier = this.agent.suppliers.find(candidate => candidate.id === id)
+    if (supplier?.check === undefined || this.inOrder.has(id)) {
+      return Promise.resolve()
+    }
+    const running = this.asking.get(id) ?? this.take(id, supplier.check()).catch(this.report).finally(() => { this.asking.delete(id) })
+    this.asking.set(id, running)
+    return running
+  }
+
+  private async take(id: SupplierId, question: Promise<CommandCheck>): Promise<void> {
+    const answer = await question
+    if (answer.problem === undefined) {
+      this.inOrder.add(id)
+    }
+    this.answers.set(id, answer)
+    this.views.forEach(({ watch }) => { watch.notify() })
+  }
+
   /** An explicit refresh is protected from its start until the daemon answers, even when nothing changed. The account
    * and live views of the same directory then check again. A disabled source is not probed.
    * @param query Directory to refresh.
@@ -217,7 +251,7 @@ export class PaseoCatalog {
         this.runtime.recordProbe(key, generation, 'finish')
       }
       this.account.forget(guard)
-      this.checks = undefined
+      this.inOrder.clear()
       for (const view of this.views) {
         const isSameView = view.query.hostId === query.hostId && view.query.cwd === query.cwd && view.generation === generation
         if (isSameView) {
@@ -309,12 +343,15 @@ export class PaseoCatalog {
 
   /** @param check The view's latest check.
    * @param moment Where its frame is handed out.
-   * @returns The check, showing the account's latest answer once the account is known.
+   * @returns The check, showing the latest answers of the account and of the connections' commands once the account is known.
    */
   private shown(check: Check | undefined, moment: Moment): Check | undefined {
     const isAccountShown = check?.installation.availability === 'installed' && check.login !== 'checking'
-    const login = isAccountShown ? this.account.shown(moment) : undefined
-    return check && login !== undefined ? { ...check, login } : check
+    if (!isAccountShown) {
+      return check
+    }
+    const suppliers = withChecks(check.suppliers, this.answers)
+    return { ...check, suppliers, login: this.account.shown(moment) ?? check.login }
   }
 
   /** Inspection comes first. The account is read only for an installed command. No command starts once the check is
@@ -350,8 +387,12 @@ export class PaseoCatalog {
     if (!isCurrent()) {
       return
     }
-    this.checks ??= commandChecks(this.agent)
-    const [login, checks] = await Promise.all([this.account.login(guard), this.checks])
-    yield { installation, login, suppliers: withChecks(known, checks), personas, settingsProblems }
+    const unanswered = this.agent.suppliers.flatMap(({ id }) => {
+      const asked = this.ask(id)
+      // A command that hangs would otherwise hold up every directory opened, for something that is shown already.
+      return this.answers.has(id) ? [] : [asked]
+    })
+    const [login] = await Promise.all([this.account.login(guard), ...unanswered])
+    yield { installation, login, suppliers: known, personas, settingsProblems }
   }
 }

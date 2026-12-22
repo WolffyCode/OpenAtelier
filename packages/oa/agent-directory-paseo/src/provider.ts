@@ -41,7 +41,7 @@ export function agentProvider(
   const settings = new PaseoOptions(runtime, instance, agent, launches)
   const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
   const notes = new CallNotes(agent)
-  const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report })
+  const sessions = new PaseoSessions(runtime, instance, agent, settings, { launches, report, recheck: (id) => { catalog.recheck(id) } })
   const history = new PaseoHistory(runtime, agent)
   const tasks = new PaseoTasks(runtime, instance, agent, options)
   const timeline = new PaseoTimeline(runtime, instance, agent, {
@@ -82,6 +82,7 @@ export function agentProvider(
     ...(agent.reportsLimits ? { limits: (query, signal) => history.limits(query, signal) } : {}),
     sessions: signal => sessions.follow(signal),
     ...(agent.inspectDirectory ? { inspectDirectory: agent.inspectDirectory.bind(agent) } : {}),
+    recheck: () => { catalog.recheck() },
     create: (request, signal) => sessions.create(request, signal),
     mutate: (native, change, signal) => interactions.mutate(native, change, signal),
   }

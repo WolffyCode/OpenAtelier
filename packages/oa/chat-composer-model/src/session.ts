@@ -30,6 +30,8 @@ export interface Source extends Pick<Conversation, 'configure'> {
   read(): Facts
   subscribe(listener: () => void): () => void
   refresh(): Promise<void>
+  /** Has the connections something is wrong with looked at again; what is found arrives through {@link read}. */
+  recheck?(): void
   setDraft(text: string, instance: string): void
   /** Gives one of the switches another value; the change arrives through {@link read}. */
   setSwitch?(id: string, value: SwitchChange): Promise<void>
@@ -107,7 +109,8 @@ export class ComposerSession {
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry,
-      canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error,
+      canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error
+        || resolvePath(clis, selected).cli?.suppliers.some(({ problem }) => problem !== undefined) === true,
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
       error: this.error ?? facts.error,
     }

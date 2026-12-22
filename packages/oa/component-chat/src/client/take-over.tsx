@@ -61,7 +61,7 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
   /** The agent, and the connection when it is not the agent's own account: the same agent may be there for several accounts. */
   const madeBy = ({ agentId, supplierId }: ImportableSession): string => {
     const agent = agents.find(({ id }) => id === agentId)
-    const supplier = agent?.suppliers.find(({ id }) => id === supplierId)
+    const supplier = agent?.suppliers.find(({ id, official }) => id === supplierId && !official)
     return [agent?.label ?? agentId, supplier?.label].filter(Boolean).join(' · ')
   }
   return <section className={css.list} aria-label={t('takeOver.title')} data-oa-take-over="">

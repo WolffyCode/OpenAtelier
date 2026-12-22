@@ -55,7 +55,7 @@ export type KeptSession = Pick<ImportableSession, 'key' | 'title' | 'cwd' | 'upd
 /** What a connection's own command says of itself. */
 export interface CommandCheck {
   readonly version?: string
-  readonly problem?: 'signed-out' | 'command-failed'
+  readonly problem?: 'signed-out' | 'command-failed' | 'directory-mismatch'
 }
 
 /** Another connection of an agent, such as a relay with its own address, key and models. */

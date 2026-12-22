@@ -2,7 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentChoice, AgentSessionsService } from '@openatelier/chat-agent-sessions/client/service'
 import type { AgentEntry, AgentId, Choice as DirectoryChoice, ConfigOption, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
-import { resolveCli, type Cli } from './catalog.ts'
+import { resolveCli, withModel, type Cli } from './catalog.ts'
 import type { Choice, Item, SupplierEntry } from './types.ts'
 
 /** How the picker says the directory's login states. */
@@ -119,9 +119,14 @@ export function agentChoiceOf({ cliId, supplierId, modelId, strengthId, modeId }
 /**
  * Read what a draft will be started with as a selection of the picker.
  * @param chosen - the choice made for it.
- * @param cli - its agent, whose default connection, or else its first, stands for one the choice does not name.
+ * @param cli - its agent, whose default connection, or else its first, stands for one the choice does not name, with the model
+ * that connection starts on.
  * @returns the selection.
  */
 export function pickedChoice({ agentId, supplierId, ...settings }: AgentChoice, cli: Cli | undefined): Choice {
-  return { ...settings, cliId: agentId, supplierId: supplierId ?? cli?.defaultSupplierId ?? cli?.suppliers[0]?.id ?? '' }
+  if (supplierId !== undefined) return { ...settings, cliId: agentId, supplierId }
+  const supplier = cli?.suppliers.find(({ id }) => id === cli.defaultSupplierId) ?? cli?.suppliers[0]
+  const route = { ...settings, cliId: agentId, supplierId: supplier?.id ?? '' }
+  const modelId = settings.modelId ?? supplier?.defaultModelId
+  return withModel(route, supplier?.models.find(({ id }) => id === modelId) ?? supplier?.models[0])
 }

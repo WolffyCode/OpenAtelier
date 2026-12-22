@@ -61,4 +61,9 @@ it('offers a started conversation only the connections it can move to, and a new
   const cli = agentCli(wide, wording)
   expect([cli.defaultSupplierId, agentCli({ ...wide, defaults: { supplierId: work!.id } }, wording).defaultSupplierId]).toEqual(['work', undefined])
   expect(pickedChoice({ agentId }, cli).supplierId).toBe('work')
+  // What the Host will start it on is shown, model and strength included.
+  const level = { id: 'low', label: 'Low', description: '' }
+  const [fast, big] = ['fast', 'big'].map(id => ({ id, label: id, description: '', strengths: [level], defaultStrengthId: 'low' }))
+  const offering = agentCli({ ...wide, suppliers: [own!, { ...work!, models: [fast!, big!], defaultModelId: 'big' }] }, wording)
+  expect(pickedChoice({ agentId, modeId: 'ask' }, offering)).toEqual({ cliId: agentId, supplierId: 'work', modelId: 'big', strengthId: 'low', modeId: 'ask' })
 })

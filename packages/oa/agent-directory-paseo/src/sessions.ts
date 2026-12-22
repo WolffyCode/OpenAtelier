@@ -1,4 +1,5 @@
 /** An agent's Sessions in the private daemon: the directory's native view, empty creation and message delivery. */
+import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -26,7 +27,7 @@ import { creationMode, defaultModeId, modeEntries, settled, startingIn, starting
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure } from './rows.ts'
-import { chosenModel, hasOwnSignIn, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
+import { chosenModel, connectionOf, hasOwnSignIn, placesOf, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
@@ -282,7 +283,12 @@ export class PaseoSessions {
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
     private readonly options: PaseoOptions,
-    private readonly parts: { readonly launches: PaseoLaunches; readonly report: (error: unknown) => void },
+    private readonly parts: {
+      readonly launches: PaseoLaunches
+      readonly report: (error: unknown) => void
+      /** Has what was wrong with a connection looked at again, while the Session starts on it all the same. */
+      readonly recheck: (id: SupplierId) => void
+    },
   ) {}
 
   /** @param signal Ends the stream.
@@ -363,7 +369,7 @@ export class PaseoSessions {
       } catch (error) {
         throw delivered(error)
       }
-      return this.inOwnMode(guard, created, () => guard.write(client => client.deleteAgent(created.id)))
+      return this.inOwnMode(() => this.enterOwnMode(guard, created), () => guard.write(client => client.deleteAgent(created.id)))
     }, ({ outcome }) => {
       if ('error' in outcome) {
         throw translate(outcome.error)
@@ -604,8 +610,12 @@ export class PaseoSessions {
    */
   private async takeOver(guard: Guard<Client>, request: Reservation, key: string): Promise<AgentSnapshot> {
     const { input: { cwd, supplierId = officialSupplier }, proposedId, resources } = request
-    const supplier = this.supplierWith(supplierId)
+    const supplier = connectionOf(this.agent, { metadata: { [supplierMetadataKey]: supplierId } })
     const known = await importedAs(guard, this.agent, key)
+    if (known && !isDeepStrictEqual(placesOf(this.agent, known), supplier?.places ?? {})) {
+      const reason = 'A conversation with the same id that another model provider keeps is already here, so this one cannot be taken over.'
+      throw new ProviderFailure('conflict', 'The daemon has another Session of this id', { reason })
+    }
     if (known?.metadata?.[sessionMetadataKey] !== undefined) {
       throw new ProviderFailure('conflict', 'The Session is already here')
     }
@@ -616,6 +626,7 @@ export class PaseoSessions {
     }
     const claim = (agentId: string, patch: Record<string, JsonValue>) => guard.write(client => client.setAgentMetadata(agentId, patch))
     await this.admit(guard, supplier, cwd)
+    await this.parts.launches.prepare(guard, { cwd, metadata })
     let taken: AgentSnapshot
     try {
       const agent = known ?? await this.import(guard, key, cwd, supplier)
@@ -625,20 +636,19 @@ export class PaseoSessions {
       throw delivered(error)
     }
     // It is the user's conversation, so it is only let go: taking it over again finds it.
-    return this.inOwnMode(guard, taken, async () => {
+    return this.inOwnMode(() => this.enterOwnMode(guard, taken, true), async () => {
       await claim(taken.id, Object.fromEntries(Object.keys(metadata).map(name => [name, null])))
     })
   }
 
   /** The last step of every way a Session comes about. One that cannot be put in its own mode is not left behind in another.
-   * @param guard The creating request.
-   * @param agent The daemon's agent.
+   * @param enter Puts it in its mode.
    * @param discard Takes back what was made.
    * @returns The agent in its own mode.
    */
-  private async inOwnMode(guard: Guard<Client>, agent: AgentSnapshot, discard: () => Promise<void>): Promise<AgentSnapshot> {
+  private async inOwnMode(enter: () => Promise<AgentSnapshot>, discard: () => Promise<void>): Promise<AgentSnapshot> {
     try {
-      return await this.enterOwnMode(guard, agent)
+      return await enter()
     } catch (error) {
       try {
         await discard()
@@ -653,16 +663,21 @@ export class PaseoSessions {
   /** Sets a Session to the mode it is to start in, after which it is offered. Doing it again changes nothing.
    * @param guard The request, which prepared the agent's start.
    * @param agent The agent, as created or taken over.
+   * @param isStartedBefore Whether its process may be from before the daemon knew what the Session brings. One the daemon takes
+   * over starts without the instructions, the tools it may not use and all else, and would keep to that.
    * @returns The agent in its own mode.
    * @throws When the daemon does not set the mode, or the agent is in another one all the same.
    */
-  private async enterOwnMode(guard: Guard<Client>, agent: AgentSnapshot): Promise<AgentSnapshot> {
+  private async enterOwnMode(guard: Guard<Client>, agent: AgentSnapshot, isStartedBefore = false): Promise<AgentSnapshot> {
     const modeId = startingMode(agent.metadata)
     if (modeId === undefined) {
       return agent
     }
     // One taken over may already go on by itself, in the mode it had there.
     await guard.write(client => pauseGoal(client, this.agent, agent))
+    if (isStartedBefore) {
+      await guard.write(client => startAnew(client, this.agent, agent.id))
+    }
     await guard.write(client => client.setAgentMode(agent.id, modeId))
     const found = (await guard.run(client => client.fetchAgent(agent.id))).take()
     if (found?.agent.currentModeId !== modeId) {
@@ -690,12 +705,12 @@ export class PaseoSessions {
           if (now === undefined || startingMode(now.metadata) === undefined) {
             return
           }
-          const supplier = this.supplierOf(now)
+          const supplier = connectionOf(this.agent, now)
           if (supplier) {
             await supply(guard, supplier, now.cwd)
           }
           await this.parts.launches.prepare(guard, now)
-          await this.enterOwnMode(guard, now)
+          await this.enterOwnMode(guard, now, true)
         }, ({ outcome }) => { valueOf(outcome) }))
       } catch (error) {
         // A lost connection explains it, and the next one finds the Session again.
@@ -730,7 +745,7 @@ export class PaseoSessions {
       if (isBusy(found.agent)) {
         throw new ProviderFailure('busy', 'The conversation can only go back between turns')
       }
-      await this.admit(guard, this.supplierOf(found.agent), found.agent.cwd)
+      await this.admit(guard, connectionOf(this.agent, found.agent), found.agent.cwd)
       await this.parts.launches.prepare(guard, found.agent)
       const left = found.agent.persistence?.sessionId
       if (scope !== 'files' && left !== undefined) {
@@ -749,26 +764,6 @@ export class PaseoSessions {
     }, ({ outcome }) => { valueOf(outcome) })
   }
 
-  /** @param agent Daemon agent.
-   * @returns The connection its Session runs on, or undefined for the agent's own account.
-   * @throws When the connection is no longer configured.
-   */
-  private supplierOf(agent: AgentSnapshot): PaseoSupplier | undefined {
-    return this.supplierWith(supplierIdOf(agent))
-  }
-
-  /** @param id A connection.
-   * @returns It, or undefined for the agent's own account.
-   * @throws When it is not configured.
-   */
-  private supplierWith(id: SupplierId): PaseoSupplier | undefined {
-    const supplier = this.agent.suppliers.find(candidate => candidate.id === id)
-    if (!supplier && id !== officialSupplier) {
-      throw new ProviderFailure('unsupported', 'The connection of this Session was removed')
-    }
-    return supplier
-  }
-
   /** The step before a write: the key of a connection other than the agent's own account is in place.
    * @param guard The writing request.
    * @param supplier Connection of the Session, or undefined for the agent's own account.
@@ -776,6 +771,7 @@ export class PaseoSessions {
    */
   private async admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined, directory: string): Promise<void> {
     if (supplier) {
+      this.parts.recheck(supplier.id)
       await supply(guard, supplier, directory)
     }
   }
@@ -787,7 +783,7 @@ export class PaseoSessions {
    * @returns Whether its process was started anew.
    */
   private async makeReady(guard: Guard<Client>, agent: AgentSnapshot): Promise<boolean> {
-    await this.admit(guard, this.supplierOf(agent), agent.cwd)
+    await this.admit(guard, connectionOf(this.agent, agent), agent.cwd)
     await this.parts.launches.prepare(guard, agent)
     if (!await this.holdsOldSignIn(guard, agent)) {
       return false

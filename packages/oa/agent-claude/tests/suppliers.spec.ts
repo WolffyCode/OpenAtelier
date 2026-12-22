@@ -1,9 +1,9 @@
 /** Configured connections: only a key's name is in the configuration, and the key is read each time it is needed. */
 import assert from 'node:assert/strict'
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
-import { onTestFinished, test } from 'vitest'
+import { onTestFinished, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from '@openatelier/agent-directory-paseo'
@@ -57,7 +57,7 @@ const noKeys: KeyStore = { resolve: () => Promise.resolve(undefined) }
 /** A directory with a command that answers as a launcher of Claude Code does.
  * @param answers What it prints for the version and for the account.
  */
-function launcher(answers: { version?: string; status?: string } = {}) {
+function launcher(answers: { version?: string; status?: string | ((root: string) => string) } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'oa-launcher-')))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
   const { version = '2.1.360 (Claude Code)', status = '{"loggedIn": true, "email": "someone@example.invalid"}' } = answers
@@ -65,7 +65,7 @@ function launcher(answers: { version?: string; status?: string } = {}) {
   writeFileSync(command, `#!/bin/sh
 [ "$1 $2 $3" = "--org 7 cli" ] && [ -n "$USER" ] && [ "$CLAUDE_CONFIG_DIR" = '${root}/config' ] || exit 9
 shift 3
-case "$1" in --version) echo '${version}';; auth) echo 'Syncing'; echo '${status}'; exit 1;; esac
+case "$1" in --version) echo '${version}';; auth) echo 'Syncing {1}'; echo '${typeof status === 'string' ? status : status(root)}'; echo '{done}'; exit 1;; esac
 `)
   chmodSync(command, 0o755)
   const configDirectory = join(root, 'config')
@@ -84,6 +84,8 @@ test('a connection with a command of its own brings the command, its directory a
   assert.deepEqual(await supplier?.environment(), { USER: userInfo().username, CLAUDE_CONFIG_DIR: configDirectory })
   assert.deepEqual(await supplier?.check?.(), { version: '2.1.360' })
   assert.equal(await supplier?.refusalIn?.('/anywhere'), undefined)
+  rmSync(configDirectory, { recursive: true })
+  assert.match(await supplier?.refusalIn?.('/anywhere') ?? '', /directory of this model provider is gone/u)
   chmodSync(command, 0o600)
   assert.match(await supplier?.refusalIn?.('/anywhere') ?? '', /cannot be run/u)
   assert.deepEqual(await supplier?.check?.(), { problem: 'command-failed' })
@@ -94,6 +96,21 @@ test('a command that is signed out, or never gets to Claude Code, is told apart'
   assert.deepEqual(await checked({ status: '{"loggedIn": false}' }), { version: '2.1.360', problem: 'signed-out' })
   assert.deepEqual(await checked({ status: 'device key not found' }), { version: '2.1.360', problem: 'command-failed' })
   assert.deepEqual(await checked({ version: 'launcher 1.0' }), { problem: 'command-failed' })
+  assert.deepEqual(await checked({ status: '{\n  "loggedIn": true,\n  "org": {"id": 7}\n}' }), { version: '2.1.360' })
+})
+
+test('a command that uses another directory than the configured one is told apart, and only the log names the two', async () => {
+  const warned = vi.spyOn(process, 'emitWarning').mockImplementation(() => {})
+  onTestFinished(() => { warned.mockRestore() })
+  const using = async (directory: (root: string) => string) => {
+    const { root, config } = launcher({ status: place => JSON.stringify({ loggedIn: true, configDirectory: directory(place) }) })
+    symlinkSync(join(root, 'config'), join(root, 'link'))
+    return suppliersOf([config], noKeys)[0]?.check?.()
+  }
+  assert.deepEqual(await using(root => join(root, 'link')), { version: '2.1.360' })
+  assert.equal(warned.mock.calls.length, 0)
+  assert.deepEqual(await using(() => '/accounts/8'), { version: '2.1.360', problem: 'directory-mismatch' })
+  assert.match(String(warned.mock.calls[0]?.[0]), /work is configured with .*config, but its command uses \/accounts\/8/u)
 })
 
 test('a command or directory that is not there, or a second way to connect, fails the load and is named', () => {

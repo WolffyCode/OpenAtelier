@@ -50,6 +50,7 @@ export interface ClaudeConnections {
  */
 export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = { configs: [], suppliers: [] }): PaseoAgent {
   const { configs, suppliers, defaultSupplier } = connections
+  const defaultId = defaultSupplier === undefined ? undefined : brandString<SupplierId>(defaultSupplier)
   const configOf = (supplierId: SupplierId | undefined) => configs.find(({ id }) => id === supplierId)
   // A command of its own has Claude Code use another configuration directory.
   const filesOf = (supplierId: SupplierId | undefined): ClaudeFiles => {
@@ -66,7 +67,7 @@ export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = 
     commands: appCommands,
     hiddenCommands,
     suppliers,
-    ...(defaultSupplier === undefined ? {} : { defaultSupplierId: brandString<SupplierId>(defaultSupplier) }),
+    ...(defaultId === undefined ? {} : { defaultSupplierId: defaultId }),
     pluginParts,
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
@@ -102,6 +103,6 @@ export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = 
       directory, [files, ...configs.filter(({ launch }) => launch !== undefined).map(({ id }) => filesOf(brandString<SupplierId>(id)))],
     ),
     searchScopeIn,
-    inspectDirectory: (directory, supplierId) => inspectDirectory(directory, filesOf(supplierId)),
+    inspectDirectory: (directory, supplierId = defaultId) => inspectDirectory(directory, filesOf(supplierId)),
   }
 }

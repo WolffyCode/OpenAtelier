@@ -41,15 +41,16 @@ function setup() {
     publish()
   })
   const setDraft = vi.fn()
+  const recheck = vi.fn()
   const source: Source = {
     read: () => facts,
     subscribe(listener) { publish = listener; return () => { publish = () => {} } },
-    refresh: vi.fn(async () => {}), setDraft, configure,
+    refresh: vi.fn(async () => {}), recheck, setDraft, configure,
   }
   const recall = new Recall()
   const session = new ComposerSession(source, recall)
   const view = new Surface(session, 'first')
-  return { view, session, facts, configure, setDraft, recall, update: () => { publish() } }
+  return { view, session, recheck, facts, configure, setDraft, recall, update: () => { publish() } }
 }
 
 it('browses without changing the toolbar and uses the provider default before the first pick', async () => {
@@ -261,4 +262,21 @@ it('lets the default connection be chosen while it does not work, and no other o
   facts.clis = [{ ...broken, defaultSupplierId: 'two' }]
   session.commit(choice)
   expect(configure).toHaveBeenCalledWith(choice)
+})
+
+it('looks again at a troubled connection as the picker opens, and offers a refresh while its CLI has one', () => {
+  const { view, recheck, facts, configure, update } = setup()
+  view.toggle('supplier')
+  view.open('cli')
+  expect(recheck).toHaveBeenCalledTimes(1)
+  expect(view.getSnapshot().canRefresh).toBe(true)
+  // It may work by now, so it can be chosen and started on.
+  facts.phase = 'draft'
+  view.pick('supplier', 'two', false)
+  view.pick('model', 'b', false)
+  view.pick('strength', 'low', false)
+  expect(configure).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 'two', modelId: 'b' }))
+  facts.clis = [resolveCli({ ...local, suppliers: local.suppliers.map(({ problem: _problem, ...entry }) => ({ ...entry, status: 'ready' as const })) })]
+  update()
+  expect(view.getSnapshot().canRefresh).toBe(false)
 })

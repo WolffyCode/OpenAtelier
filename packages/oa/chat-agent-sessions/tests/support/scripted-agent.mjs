@@ -511,7 +511,7 @@ const commands = [
 
 /**
  * @param config - `untrusted` has the directory bring a hook, so the user is asked before anything starts there;
- * `forgetful` has a conversation go on without the earlier one; `tunable` gives it switches of its own; `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `standard` has every conversation start on that one, whose command does not start; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
+ * `forgetful` has a conversation go on without the earlier one; `tunable` gives it switches of its own; `reversible` lets it go back, be gone on from and take conversations over; `limited` has its account report allowances; `connected` gives the agent a second connection; `standard` has every conversation start on that one, whose command did not answer; `models` that many models more; `keyless` has it go without an MCP server; `store` keeps the conversation in a file; `slow` takes that many milliseconds to make it; `paged` opens it with its last turn and hands out the ones before it.
  */
 export function apply(ctx, config) {
   const { id: hostId } = ctx.oaHostSource.local()
@@ -519,7 +519,7 @@ export function apply(ctx, config) {
   const conversation = new Conversation(config?.store)
   const isStandard = config?.standard === true
   conversation.isConnected = config?.connected === true || isStandard
-  const relayStanding = isStandard ? { status: 'unavailable', problem: 'command-failed' } : { status: 'ready' }
+  const relayStanding = isStandard ? { status: 'ready', problem: 'command-failed' } : { status: 'ready' }
   conversation.isTunable = config?.tunable === true
   conversation.isReversible = config?.reversible === true
   const second = new Conversation()

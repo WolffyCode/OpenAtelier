@@ -56,7 +56,7 @@ type Supplier = AgentEntry['suppliers'][number]
 
 const SUPPLIER_PROBLEMS: Readonly<Record<NonNullable<Supplier['problem']>, AgentSessionsKey>> = {
   'signed-out': 'supplier.signedOut', 'key-missing': 'supplier.keyMissing',
-  'command-failed': 'supplier.commandFailed',
+  'command-failed': 'supplier.commandFailed', 'directory-mismatch': 'supplier.directoryMismatch',
 }
 
 /**

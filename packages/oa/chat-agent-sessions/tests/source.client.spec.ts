@@ -196,12 +196,12 @@ it('starts a new conversation on the connection the Host sets, and like the one 
   const { agentId } = entryOf([])
   const [relayId, workId] = [brandString<SupplierId>('relay'), brandString<SupplierId>('work')]
   const model = { id: 'opus', label: 'Opus', description: '', strengths: [], defaultStrengthId: 'medium' }
-  const agent = (defaults: AgentEntry['defaults']): AgentEntry => ({
-    hostId, id: agentId, order: 0, label: 'One', availability: 'ready', login: 'unknown', modes: [], capabilities: [], inputs, defaults,
-    suppliers: [{ id: workId, label: 'Work', official: false, status: 'unavailable', models: [model], defaultModelId: 'opus' }],
+  const agent = (defaults: AgentEntry['defaults'], availability: AgentEntry['availability']): AgentEntry => ({
+    hostId, id: agentId, order: 0, label: 'One', availability, login: 'unknown', modes: [], capabilities: [], inputs, defaults,
+    suppliers: availability !== 'ready' ? [] : [{ id: workId, label: 'Work', official: false, status: 'ready', models: [model], defaultModelId: 'opus' }],
   })
-  const startingWith = (defaults: AgentEntry['defaults']) => {
-    const sessions = new AgentSessions(scopeWith({}).ctx, hostId, vi.fn(), translate, () => agent(defaults))
+  const startingWith = (defaults: AgentEntry['defaults'] | undefined, availability: AgentEntry['availability'] = 'ready') => {
+    const sessions = new AgentSessions(scopeWith({}).ctx, hostId, vi.fn(), translate, () => defaults && agent(defaults, availability))
     sessions.update([entryOf(['send'], { supplierId: relayId, modelId: 'glm', modeId: 'plan' })])
     return [sessions.startingSettingsOf(sessionId), sessions.settingsOf(sessionId)]
   }
@@ -209,5 +209,10 @@ it('starts a new conversation on the connection the Host sets, and like the one 
   expect(startingWith({ supplierId: workId, isSupplierSet: true })).toEqual([
     { agentId, supplierId: workId, modelId: 'opus', strengthId: 'medium', modeId: 'plan' }, before,
   ])
+  expect(startingWith({ supplierId: workId, isSupplierSet: false })).toEqual([before, before])
   expect(startingWith({ supplierId: workId })).toEqual([before, before])
+  // Before the catalog has arrived the one before is not copied: it may run on the wrong account.
+  expect(startingWith({ supplierId: workId, isSupplierSet: true }, 'loading')[0]).toEqual({ agentId, supplierId: workId, modeId: 'plan' })
+  expect(startingWith({}, 'loading')[0]).toEqual({ agentId, modeId: 'plan' })
+  expect(startingWith(undefined)[0]).toEqual({ agentId, modeId: 'plan' })
 })

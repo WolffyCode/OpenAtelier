@@ -132,8 +132,8 @@ function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<
   if (!isAbsolute(command) || !isExecutable(command)) {
     throw misconfigured(`Connection ${id} needs the absolute path of a command that can be run: ${command}`)
   }
-  const isDirectory = isAbsolute(configDirectory) && statSync(configDirectory, { throwIfNoEntry: false })?.isDirectory() === true
-  if (!isDirectory) {
+  const isDirectoryThere = () => statSync(configDirectory, { throwIfNoEntry: false })?.isDirectory() === true
+  if (!isAbsolute(configDirectory) || !isDirectoryThere()) {
     throw misconfigured(`Connection ${id} needs the absolute path of an existing configuration directory: ${configDirectory}`)
   }
   const places = { CLAUDE_CONFIG_DIR: configDirectory }
@@ -142,8 +142,11 @@ function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<
   const line = [command, ...fixed] as const
   return {
     places, command: line, environment: () => Promise.resolve(environment),
-    check: () => checkCommand(line, environment),
-    refusalIn: () => Promise.resolve(isExecutable(command) ? undefined : `The command of this connection cannot be run: ${command}`),
+    check: () => checkCommand(id, line, environment, configDirectory),
+    refusalIn: () => {
+      if (!isExecutable(command)) return Promise.resolve(`The command of this model provider cannot be run: ${command}`)
+      return Promise.resolve(isDirectoryThere() ? undefined : `The configuration directory of this model provider is gone: ${configDirectory}`)
+    },
   }
 }
 
