@@ -68,10 +68,10 @@ it('says why the agent asks and what approving opens, before anything else', () 
 
 it('shows what would be written, and names a file it can show nothing of', () => {
   const { approve, show } = setup()
-  show(permission({ kind: 'files', changes: [{ path: '/work/src/note.txt', before: null, after: 'canvas' }] }))
+  show(permission({ kind: 'files', changes: [{ path: '/started/src/note.txt', before: null, after: 'canvas' }] }))
   const asked = approve.mock.lastCall?.[1]
   expect(asked).toMatchObject({
-    location: { label: 'File:', path: '/work/src/note.txt' }, changes: [{ path: 'note.txt', oldText: null, newText: 'canvas' }],
+    location: { label: 'File:', path: '/started/src/note.txt' }, changes: [{ path: 'note.txt', oldText: null, newText: 'canvas' }],
   })
   expect(asked).not.toHaveProperty('description')
   show()
@@ -79,7 +79,7 @@ it('shows what would be written, and names a file it can show nothing of', () =>
     { path: '/a.txt', diff: '@@ -1 +1 @@\n-one\n+two' }, { path: '/b.txt', movedTo: '/c.txt', diff: '' },
   ] }))
   expect(approve.mock.lastCall?.[1]).toMatchObject({
-    changes: [{ path: '/a.txt', oldText: 'one', newText: 'two' }], description: '/b.txt → /c.txt',
+    changes: [{ path: '/a.txt', oldText: 'one', newText: 'two' }], description: 'This is outside the project\n/b.txt → /c.txt',
   })
   expect(approve.mock.lastCall?.[1]).not.toHaveProperty('location')
 })
@@ -119,6 +119,23 @@ it('offers every way to allow a request with what it lets through, and answers w
     { id: 'all', label: 'From now on everywhere', detail: 'Every later call of Bash runs without asking' },
   ])
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'always' }) })
+})
+
+it('says which files of a change are outside the project', () => {
+  const { approve, show } = setup()
+  const change = (path: string, movedTo?: string) => ({ path, before: 'a', after: 'b', ...movedTo === undefined ? {} : { movedTo } })
+  const said = (...changes: ReturnType<typeof change>[]) => {
+    show()
+    show(permission({ kind: 'files', changes }))
+    return approve.mock.lastCall?.[1].description
+  }
+  expect(said(change('/started/src/a.ts'))).toBeUndefined()
+  expect(said(change('src/a.ts'))).toBeUndefined()
+  // Beside it, with a name that begins the same.
+  expect(said(change('/started-too/a.ts'))).toBe('This is outside the project')
+  expect(said(change('/started/../a.ts'))).toBe('This is outside the project')
+  expect(said(change('/started/a.ts', '/elsewhere/a.ts'))).toBe('This is outside the project')
+  expect(said(change('/started/a.ts'), change('/elsewhere/b.ts'))).toBe('Outside the project: /elsewhere/b.ts')
 })
 
 it('shows a plan as a document and tells the agent what to change in a refused one', async () => {

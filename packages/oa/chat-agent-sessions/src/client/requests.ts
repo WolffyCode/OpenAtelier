@@ -56,6 +56,25 @@ function describeSearch({ query, path, glob, fileType }: Extract<Detail, { kind:
   }
 }
 
+/** macOS gives the same directory with and without this. */
+const SYSTEM_ALIAS = /^\/private(?=\/(?:tmp|var)\/)/u
+
+/** Whether a file is outside the directory of the conversation, as far as its name says. A path that climbs counts as outside. */
+function isOutside(path: string, directory: string): boolean {
+  if (path.split(/[/\\]/u).includes('..')) return true
+  const isAbsolute = /^(?:[/\\]|[a-z]:[/\\])/iu.test(path)
+  const [file, root] = [path, directory].map(name => name.replace(SYSTEM_ALIAS, '').replace(/[/\\]+$/u, ''))
+  return isAbsolute && file !== root && !['/', '\\'].some(separator => file?.startsWith(`${root ?? ''}${separator}`))
+}
+
+/** Which of the files a request changes are outside the directory of the conversation, in words, or nothing. */
+function outsideIn(changes: readonly FileChange[], directory: string, translate: Translate): readonly string[] {
+  const outside = changes.filter(({ path, movedTo }) => [path, movedTo].some(name => name !== undefined && isOutside(name, directory)))
+  if (outside.length === 0) return []
+  if (outside.length === changes.length) return [translate('permission.outside')]
+  return [translate('permission.outsideSome', { files: outside.map(({ path, movedTo }) => movedTo ?? path).join(', ') })]
+}
+
 /** The files a request changes and how; one file is named on a line of its own, several above their changes. */
 function describeChanges(changes: readonly FileChange[], translate: Translate): Subject {
   const nameOf = ({ path, movedTo }: FileChange) => movedTo === undefined ? path : `${path} → ${movedTo}`
@@ -82,7 +101,11 @@ function subjectOf(
     case 'search': return describeSearch(detail, translate)
     case 'fetch': return { description: detail.url }
     case 'task': return { description: detail.description }
-    case 'files': return describeChanges(detail.changes, translate)
+    case 'files': {
+      const { description, ...subject } = describeChanges(detail.changes, translate)
+      const lines = [...outsideIn(detail.changes, asker.directory, translate), ...description === undefined ? [] : [description]]
+      return { ...subject, ...lines.length === 0 ? {} : { description: lines.join('\n') } }
+    }
     // An image of a plan would load at once and tell its server that the plan was read; its source is shown instead.
     case 'plan': return { document: detail.markdown, allowLabel: translate('permission.startPlan') }
     case 'call': return {
