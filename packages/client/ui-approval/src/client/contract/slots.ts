@@ -74,6 +74,8 @@ export interface ApprovalChoice {
   readonly detail?: string
   /** Asked once more before the request is allowed this way, such as when the agent asks for nothing afterwards. */
   readonly confirmation?: { readonly title: string; readonly detail: string }
+  /** Chosen as the card opens in place of the first, such as what held before. */
+  readonly isPreselected?: true
 }
 
 /** Client-visible fields of an approval request projected through Remote Events. */

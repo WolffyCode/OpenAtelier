@@ -484,6 +484,16 @@ describe('ApprovalPanel', () => {
     expect(second.answerOf(await second.result)).toEqual({ decision: 'allowed-once', choiceId: 'free' })
   })
 
+  it('opens with the way the request marks, in the order given', async () => {
+    const choices = [{ id: 'ask', label: 'Ask' }, { id: 'edits', label: 'Edits', isPreselected: true as const }]
+    const pending = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Go?', choices })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    const ways = screen.getByRole<HTMLSelectElement>('combobox')
+    expect([ways.value, [...ways.options].map(({ value }) => value)]).toEqual(['edits', ['ask', 'edits']])
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    expect(pending.answerOf(await pending.result)).toEqual({ decision: 'allowed-once', choiceId: 'edits' })
+  })
+
   it('draws a document and sends the words written to its refusal', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Go?', document: '# The plan', noteLabel: 'What to change' })
     render(<ApprovalPanel {...panelProps(pending)} />)

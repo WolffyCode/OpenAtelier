@@ -42,7 +42,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
   const Portal = props.useDocumentPortal()
   const [answered, setAnswered] = useState(false)
   const [remembered, setRemembered] = useState(false)
-  const [choiceId, setChoiceId] = useState(choices?.[0]?.id)
+  const [choiceId, setChoiceId] = useState((choices?.find(choice => choice.isPreselected) ?? choices?.[0])?.id)
   const [note, setNote] = useState('')
   const [isNoting, setNoting] = useState(false)
   const startNote = useCallback(() => { setNoting(true) }, [])
