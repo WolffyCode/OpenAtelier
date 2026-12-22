@@ -9,7 +9,7 @@ import type { AgentSnapshot, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { goalCommand } from '../src/goals.ts'
 import { agentProvider } from '../src/provider.ts'
-import { TimelineRows } from '../src/rows.ts'
+import { newestFailure, publicRows, TimelineRows } from '../src/rows.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, next, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -198,32 +198,79 @@ test('while any turn runs the goal it may have set is paused before the mode cha
   }
 })
 
-test('the conversation holds no pause the user did not type nor its answer, and the reply it came into stays whole', () => {
-  const at = '2026-12-22T00:00:00.000Z'
-  const user = (text: string, messageId: string): TimelineEntry['item'] => ({ type: 'user_message', text, messageId })
-  const reply = (text: string, messageId?: string): TimelineEntry['item'] => (
-    { type: 'assistant_message', text, ...messageId === undefined ? {} : { messageId } }
-  )
-  const events = (pauseId: string): [TimelineEntry['item'], string?][] => [
-    [user('hello', 'message-1'), 'turn-1'], [reply('at ', 'reply-1'), 'turn-1'], [user('/goal pause', pauseId)], [reply('wo', 'reply-1'), 'turn-1'],
-    [reply('Goal paused.')], [reply('rk', 'reply-1'), 'turn-1'], [reply('Said without a turn')],
-  ]
-  const textsOf = (rows: TimelineRows) => rows.held().map(({ item }) => ('text' in item ? item.text : item.type))
-  /** As the daemon pages it, and as it arrives. */
-  const read = (pauseId: string) => {
-    const entries = events(pauseId).map(([item, turnId], index): TimelineEntry => (
-      { item, ...turnId === undefined ? {} : { turnId }, timestamp: at, seqStart: index + 1, seqEnd: index + 1 }
-    ))
-    const live = new TimelineRows('epoch-1', [], 0)
-    events(pauseId).forEach(([item, turnId], index) => {
-      if (!live.passOver(index + 1, item, turnId)) live.fold(index + 1, item, turnId, Date.parse(at))
-    })
-    return [textsOf(new TimelineRows('epoch-1', entries, entries.length)), textsOf(live)]
+type Event = readonly [item: TimelineEntry['item'], turnId?: string]
+const typed = (text: string, messageId: string): TimelineEntry['item'] => ({ type: 'user_message', text, messageId })
+const words = (text: string, messageId?: string): TimelineEntry['item'] => (
+  { type: 'assistant_message', text, ...messageId === undefined ? {} : { messageId } }
+)
+const pause: Event = [typed('/goal pause', 'oa-goal-pause-1')]
+/** As Paseo 0.22.2 ends what it answers to a command. */
+const noGoal: Event = [words('Failed to update goal: cannot update goal for thread t: no goal exists\n\n')]
+const failure: Event = [words('[System Error] No quota.\n\ncode: used-up')]
+
+/** The rows as the daemon pages them, which joins replies that follow each other in one turn, or both without one (timeline-projection). */
+function paged(events: readonly Event[]): TimelineEntry[] {
+  const entries: TimelineEntry[] = []
+  for (const [index, [item, turnId]] of events.entries()) {
+    const seq = index + 1
+    const previous = entries.at(-1)
+    const before = previous?.item
+    if (previous && before?.type === 'assistant_message' && item.type === 'assistant_message' && previous.turnId === turnId
+      && (item.messageId === undefined || item.messageId === before.messageId)) {
+      entries[entries.length - 1] = { ...previous, seqEnd: seq, item: { ...before, text: `${before.text}${item.text}` } }
+    } else {
+      entries.push({ item, ...turnId === undefined ? {} : { turnId }, timestamp: '2026-12-22T00:00:00.000Z', seqStart: seq, seqEnd: seq })
+    }
   }
-  const whole = ['hello', 'at work', 'Said without a turn']
-  assert.deepEqual(read('oa-goal-pause-1'), [whole, whole])
+  return entries
+}
+
+/** What the conversation shows, as it arrives and as it is read later. */
+function shown(events: readonly Event[]): { live: string[]; reopened: string[] } {
+  const live = new TimelineRows('epoch-1', [], 0)
+  events.forEach(([item, turnId], index) => {
+    if (!live.passOver(index + 1, item, turnId)) live.fold(index + 1, item, turnId, 0)
+  })
+  const textsOf = (rows: TimelineRows) => publicRows(driven, rows).map(({ item }) => {
+    if (item.kind === 'error') return `failed: ${item.code}`
+    return item.kind === 'update' && 'content' in item.update && item.update.content?.type === 'text' ? item.update.content.text : item.kind
+  })
+  return { live: textsOf(live), reopened: textsOf(new TimelineRows('epoch-1', paged(events), events.length)) }
+}
+
+test('the conversation shows no pause the user did not type nor its answer, and the reply it came into stays whole', () => {
+  const said = (command: Event): Event[] => [
+    [typed('hello', 'message-1'), 'turn-1'], [words('at ', 'reply-1'), 'turn-1'], command, [words('wo', 'reply-1'), 'turn-1'],
+    [words('Goal paused.\n\n')], [words('rk', 'reply-1'), 'turn-1'],
+  ]
+  const whole = ['hello', 'at work']
+  assert.deepEqual(shown(said(pause)), { live: whole, reopened: whole })
   // What the user typed is shown with its answer.
-  assert.ok(read('message-2').every(texts => texts.includes('/goal pause')))
+  const { live, reopened } = shown(said([typed('/goal pause', 'message-2')]))
+  assert.ok([live, reopened].every(texts => texts.includes('/goal pause') && texts.includes('Goal paused.\n\n')))
+})
+
+test('a turn that fails around a pause is told as failed, and found as the newest failure', () => {
+  const asked: Event = [typed('hello', 'message-1'), 'turn-1']
+  const told = ['hello', 'failed: usage-limit']
+  // The daemon joins the answer and the failure in one row.
+  const answeredFirst = [asked, pause, noGoal, failure]
+  assert.equal(paged(answeredFirst).length, 3)
+  assert.deepEqual(shown(answeredFirst), { live: told, reopened: told })
+  assert.equal(newestFailure(paged(answeredFirst), driven, true), 'usage-limit')
+  // Joined the other way round the answer hides the code, and the failure is still told.
+  assert.deepEqual(shown([asked, pause, failure, noGoal]), { live: told, reopened: ['hello', 'failed: turn-failed'] })
+  // An answer that never came is not looked for in a later turn, not in the failure of this one either.
+  const later: Event[] = [asked, pause, failure, [typed('again', 'message-2'), 'turn-2'], [words('done', 'reply-2'), 'turn-2'], failure]
+  const both = [...told, 'again', 'done', 'failed: usage-limit']
+  assert.deepEqual(shown(later), { live: both, reopened: both })
+  const cleared: Event[] = [asked, pause, [typed('/goal clear', 'message-2')], [words('Goal cleared.\n\n')]]
+  const answered = ['hello', '/goal clear', 'Goal cleared.\n\n']
+  assert.deepEqual(shown(cleared), { live: answered, reopened: answered })
+  // One that follows a reply without a turn does not go on in it.
+  const beside: Event[] = [asked, [words('Goal set: write it\n\n')], pause, noGoal, failure]
+  const apart = ['hello', 'Goal set: write it\n\n', 'failed: usage-limit']
+  assert.deepEqual(shown(beside), { live: apart, reopened: apart })
 })
 
 test('a goal command never waits in the queue, where the mode could change before it', async () => {

@@ -174,7 +174,9 @@ export class PaseoTimeline {
       throw new ProviderFailure('stale', 'The conversation was replaced since the row was read')
     }
     const notes = this.parts.notes.of(native.id, page.agent)
-    const rows = new TimelineRows(page.epoch, page.entries, anchor - 1, undefined, stoppedTurns(page.agent), notes)
+    // A page may begin inside a reply that goes on past a command not shown (`passOver`).
+    const entries = page.entries.filter(({ seqStart }) => seqStart < anchor)
+    const rows = new TimelineRows(page.epoch, entries, anchor - 1, undefined, stoppedTurns(page.agent), notes)
     rows.isOwnAccount = page.agent === null || supplierIdOf(page.agent) === officialSupplier
     rows.link(page.byCall)
     return { rows: publicRows(this.agent, rows), hasEarlier: page.hasOlder }
@@ -199,7 +201,7 @@ export class PaseoTimeline {
    * @param guard The reading request.
    * @param agentId Read agent.
    * @param locations Messages found, oldest first.
-   * @returns The same messages by the place of their rows. One taken out of the history since is left out.
+   * @returns The same messages by the place of their rows. One taken out of the history since, or not shown, is left out.
    */
   private async placed(guard: Guard<Client>, agentId: string, locations: TimelineMatches['locations']): Promise<SearchPage['matches']> {
     const messages = { user: 'user_message', assistant: 'assistant_message' } as const
@@ -214,9 +216,9 @@ export class PaseoTimeline {
           direction: 'before', cursor: { epoch, seq: seq + 1 }, limit: this.parts.limits.windowRows, wholeTurns: true,
         }))).take()
       }
-      const row = window.entries.find(holds)
+      const row = new TimelineRows(window.epoch, window.entries, seq).holding(messages[role], seq)
       if (row) {
-        anchors.set(seq, row.seqStart)
+        anchors.set(seq, row.anchor)
       }
     }
     return locations.flatMap(({ seq, role }) => {

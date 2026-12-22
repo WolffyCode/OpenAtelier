@@ -169,13 +169,21 @@ const systemErrorPrefix = '[System Error] '
 /** The daemon tells a failed turn, such as one whose endpoint refused the key, as an assistant message, which would read as
  * the agent's reply. An agent's own reply has a message id, also one that starts with the same words, and this has none.
  * Nor does the daemon record a turn for it, and it writes none into a subagent's conversation, whose rows all have one.
+ * The answer to a command has none of them either, so the daemon joins the two in one row when they follow each other.
  * @param item Daemon row.
  * @param isTurnless Whether the daemon recorded no turn for it.
  * @returns Why the turn failed, or undefined for any other row.
  */
 function turnFailureIn(item: Item, isTurnless: boolean): string | undefined {
-  const isFailure = isTurnless && item.type === 'assistant_message' && item.messageId === undefined && item.text.startsWith(systemErrorPrefix)
-  return isFailure ? item.text.slice(systemErrorPrefix.length) : undefined
+  if (!isTurnless || item.type !== 'assistant_message' || item.messageId !== undefined) {
+    return undefined
+  }
+  const { text } = item
+  if (text.startsWith(systemErrorPrefix)) {
+    return text.slice(systemErrorPrefix.length)
+  }
+  const joinedAt = text.indexOf(`\n\n${systemErrorPrefix}`)
+  return joinedAt < 0 ? undefined : text.slice(joinedAt + 2 + systemErrorPrefix.length)
 }
 
 /** The daemon puts the agent's code after the agent's words (paseo 0.22.2 agent-manager formatTurnFailedMessage). */
@@ -356,6 +364,8 @@ export class TimelineRows {
   private tasks: ReadonlyMap<string, TaskId> = new Map()
   /** Whether the answer to a pause sent here is still to come. */
   private isPausing = false
+  /** The events of such commands and their answers. */
+  private readonly passed = new Set<number>()
   /** Whether the Session runs on the agent's own account now. The history does not tell on which connection a turn ran. */
   isOwnAccount = true
 
@@ -390,7 +400,8 @@ export class TimelineRows {
       const isMerged = seqEnd > seqStart
       const isSettled = item.type === 'tool_call' ? item.status !== 'running' : turnId !== runningTurn
       // The daemon ends a reply's row at the command.
-      const cut = isAfterPause ? this.continued(seqStart, item, turnId, recordedTurnId === undefined) : undefined
+      const isCut = isAfterPause && turnFailureIn(item, recordedTurnId === undefined) === undefined
+      const cut = isCut ? this.continued(seqStart, item, turnId, recordedTurnId === undefined) : undefined
       isAfterPause = false
       if (cut && lengthen(cut, item, seqEnd)) {
         cut.endedAt = isSettled ? recordedAt : undefined
@@ -411,24 +422,41 @@ export class TimelineRows {
   }
 
   /** A change of the mode pauses the goal first (`pauseGoal`). The user typed no such command, and it may come in the middle of
-   * a reply, so neither it nor its answer is held, and what surrounds them goes on as if they were not there.
+   * a reply, so neither it nor its answer is held, and what surrounds them goes on as if they were not there. A failure of the
+   * turn is no answer, also in one row with it, and an answer that did not come before the next message is not waited for.
    * @param seq The event's place.
    * @param item Its row.
    * @param recordedTurnId Its turn as recorded; the command and its answer have none.
    * @returns Whether it was that command or the answer.
    */
   passOver(seq: number, item: Item, recordedTurnId: string | undefined): boolean {
-    const isAnswer = this.isPausing && item.type === 'assistant_message'
-    const isPassed = recordedTurnId === undefined && (isPauseSentHere(item) || isAnswer)
-    if (isPassed) {
-      this.isPausing = !isAnswer
-      this.endSeq = Math.max(this.endSeq, seq)
-      const last = this.rows.at(-1)
-      if (last) {
-        last.seqEnd = seq
-      }
+    const isPause = isPauseSentHere(item)
+    if (item.type === 'user_message') {
+      this.isPausing = isPause
     }
-    return isPassed
+    const isAnswer = this.isPausing && recordedTurnId === undefined && item.type === 'assistant_message' && turnFailureIn(item, true) === undefined
+    if (!isPause && !isAnswer) {
+      return false
+    }
+    this.isPausing = isPause
+    this.passed.add(seq)
+    this.endSeq = Math.max(this.endSeq, seq)
+    const last = this.rows.at(-1)
+    if (last) {
+      last.seqEnd = Math.max(last.seqEnd, seq)
+    }
+    return true
+  }
+
+  /** @param type Kind of a message.
+   * @param seq One of its events.
+   * @returns The row that holds it, or undefined for one that is not held.
+   */
+  holding(type: 'user_message' | 'assistant_message', seq: number): HeldRow | undefined {
+    if (this.passed.has(seq)) {
+      return undefined
+    }
+    return this.rows.find(({ item, anchor, seqEnd }) => item.type === type && anchor <= seq && seq <= seqEnd)
   }
 
   /** The daemon records no turn for the history of a conversation made in a terminal, and none for why a turn failed. There
