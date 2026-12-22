@@ -643,6 +643,8 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   }
   const rootId = useId()
   const rootPlace = rootRow?.place ?? null
+  // The root's row is drawn elsewhere in the document, and is still the tree's to a screen reader.
+  const ownedRow = rootPlace === null ? undefined : rootId
   return (
     <div className={css.tree} onKeyDown={onKeyDown} onFocus={onFocus}>
       {rootPlace !== null && createPortal(<ul id={rootId} role="none" className={clsx(css.tree, css.level)}>{drawRow(0, undefined)}</ul>, rootPlace)}
@@ -660,7 +662,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
           </span>
         </div>
       )}
-      <ul ref={list} {...label === undefined ? {} : { 'role': 'tree', 'aria-label': label, 'aria-multiselectable': true, 'aria-owns': rootPlace === null ? undefined : rootId }}
+      <ul ref={list} {...label === undefined ? {} : { 'role': 'tree', 'aria-label': label, 'aria-multiselectable': true, 'aria-owns': ownedRow }}
         className={css.level} style={drawsAll ? undefined : { height: (rows.length - firstListed) * rowHeight }}>
         {drawsAll
           ? rows.slice(firstListed, drawnAtMost).map((_, at) => drawRow(at + firstListed, undefined))

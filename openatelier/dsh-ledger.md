@@ -1390,6 +1390,7 @@
 | 0321-D1241 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
 | 0321-D1241 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
 | 0321-D1241 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1242 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 目录树的根画在别处的一行，对读屏仍归这棵树：条件不嵌套着写 |
 
 ## 定制
 
