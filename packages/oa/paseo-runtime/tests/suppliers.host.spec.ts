@@ -109,6 +109,36 @@ test('a connection\'s environment reaches only its own Sessions, stays out of ev
   assert.deepEqual(filesWithKey(env.OA_DATA_ROOT), [])
 })
 
+test('a connection\'s own command is started with the daemon\'s arguments in place of the agent\'s, and nothing is without it', { timeout: startMs + stopMs }, async (context) => {
+  let started = ''
+  let other = ''
+  const { client, run, stop } = await daemon(context, 'commands', (bin, place) => {
+    started = join(place, 'started')
+    recordingCommand(bin, join(place, 'started.log'), started)
+    other = join(place, "it's another")
+    writeFileSync(other, `#!/bin/sh\nprintf '%s\\n' "$CLAUDE_CONFIG_DIR" "$@" >> '${started}.other'\nexit 1\n`, { mode: 0o700 })
+  })
+  try {
+    const work = { [supplierMetadataKey]: 'work', [sessionMetadataKey]: 'one', [launchMetadataKey]: {} }
+    await assert.rejects(run('early', work), /This connection has no key/)
+    await client.invokePluginRpc(supplierPlugin, supplyMethod, {
+      supplierId: 'work', environment: { CLAUDE_CONFIG_DIR: '/accounts/7' }, command: [other, '--org', "7's", 'cli'],
+    })
+    await client.observePluginRpc(supplierPlugin, holdMethod, { holdId: 'h1' }, { signal: AbortSignal.timeout(startMs) }).ready
+    await client.invokePluginRpc(supplierPlugin, prepareMethod, {
+      sessionId: 'one', requestId: 'r1', holdId: 'h1', forMs: 60_000, arguments: ['--add-dir=/more'], instructions: '', mcpServers: {},
+    })
+    await run('work', work)
+    const given = readFileSync(`${started}.other`, 'utf8').trim().split('\n')
+    assert.deepEqual(given.slice(0, 4), ['/accounts/7', '--org', "7's", 'cli'])
+    assert.ok(given[4]?.startsWith('--'), 'the command the daemon found is gone')
+    assert.equal(given.at(-1), '--add-dir=/more')
+    assert.equal(given[given.indexOf('--settings') + 1], '{"useAutoModeDuringPlan":false}')
+    assert.ok(given.includes('--permission-mode=default') && given.includes('--permission-prompt-tool=stdio'))
+    assert.equal(existsSync(`${started}.arguments`), false)
+  } finally { await stop() }
+})
+
 test('what a Session brings reaches its agent only, a server\'s key stays out of every file and argument, and nothing starts without it', { timeout: startMs + stopMs }, async (context) => {
   let started = ''
   const { root, env, client, run, stop } = await daemon(context, 'launches', (bin, place) => {

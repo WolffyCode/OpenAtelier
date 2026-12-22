@@ -42,8 +42,9 @@ export interface ProviderModel {
 /**
  * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
  * such as another endpoint and its token, the models it offers and the tools it may not use.
- * Nothing else Paseo accepts for a provider is allowed here, because a replacement command, provider options or
- * Paseo's own tools would change what runs in the private daemon.
+ * Nothing else Paseo accepts for a provider is allowed here, because provider options or Paseo's own tools would change
+ * what runs in the private daemon, and a command set here would run for every connection. A connection's own command
+ * comes through the runtime's plugin (`supplier-names.ts`).
  */
 export interface ProviderSettings {
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */
