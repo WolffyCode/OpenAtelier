@@ -94,7 +94,10 @@ test('a ready, signed-in agent offers selectable models and modes, and marks the
       id: 'official', label: 'Scripted', official: true, status: 'ready', defaultModelId: 'opus',
       models: [{ id: 'opus', label: 'Opus', description: '', strengths: [] }, { id: 'sonnet', label: 'Sonnet', description: 'Fast', strengths: [] }],
     }],
-    modes: [{ id: 'plan', label: 'Plan Mode', description: '', unattended: false, planning: true }, { id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
+    modes: [
+      { id: 'default', label: 'Always Ask', description: 'Ask first', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
+      { id: 'plan', label: 'Plan Mode', description: '', unattended: false, planning: true },
+    ],
     defaults: { supplierId: 'official', modeId: 'default' },
     inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
     capabilities: ['create', 'fork', 'carry-in', ...onceCreated],

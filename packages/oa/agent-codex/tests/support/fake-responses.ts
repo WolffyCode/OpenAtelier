@@ -27,6 +27,8 @@ export interface SeenRequest {
   readonly users: readonly string[]
   /** The names of the tools the model was offered. */
   readonly tools: readonly string[]
+  /** The sandbox Codex tells the model it works in. */
+  readonly sandbox: string | undefined
 }
 
 type Item = Readonly<Record<string, unknown>>
@@ -214,7 +216,9 @@ export async function fakeResponses(keys: readonly string[]) {
       const newest = data.input.findLast(item => item.type === 'message' && item.role === 'user')
       const parts = Array.isArray(newest?.content) ? newest.content as Item[] : []
       const images = parts.filter(part => part.type === 'input_image').length
-      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users, tools })
+      const told = data.input.filter(item => item.role === 'developer').map(textOf).join('\n')
+      const sandbox = [...told.matchAll(/`sandbox_mode` is `([\w-]+)`/gu)].at(-1)?.[1]
+      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users, tools, sandbox })
       const { reply, delayMs } = replyTo(data.input, String(++serial))
       void reply.send(response, delayMs)
     })

@@ -184,6 +184,8 @@ export interface PaseoClient {
   observePluginRpc(pluginId: string, method: string, input: unknown, options: { signal: AbortSignal }): Observation
   updateAgent(agentId: string, updates: { name: string }): Promise<void>
   archiveAgent(agentId: string): Promise<unknown>
+  /** Closes the agent and removes it with its history in the daemon. */
+  deleteAgent(agentId: string): Promise<void>
   unarchiveAgent(agentId: string): Promise<void>
   clearAgentAttention(agentId: string): Promise<void>
   listProviderSubagents(agentId: string): Promise<{ readonly subagents: readonly Subagent[] }>

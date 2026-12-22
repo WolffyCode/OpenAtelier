@@ -14,6 +14,7 @@ import { delivered, ProviderFailure } from './failure.ts'
 import { changesIn } from './file-changes.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
+import { modeEntries, planModes } from './modes.ts'
 import type { PaseoOptions } from './options.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
 
@@ -209,8 +210,9 @@ interface Approval {
  */
 function approvalsOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes): Approval[] {
   const { id } = request
-  const offered = modes.filter(({ isUnattended }) => isUnattended !== true).map(mode => mode.id)
-  const inMode = agent.modesAfter(request).filter(modeId => offered.includes(modeId)).map((modeId): Approval => (
+  const offered = modeEntries(agent, modes).filter(({ unattended }) => !unattended).map(mode => mode.id)
+  const wanted = request.kind === 'plan' ? planModes(agent) : agent.modesAfter(request)
+  const inMode = wanted.filter(modeId => offered.includes(modeId)).map((modeId): Approval => (
     { option: { optionId: `${id}:mode:${modeId}`, name: `Allow and continue in ${modeId}`, kind: 'allow_once', modeId } }
   ))
   if (request.kind === 'plan') {
@@ -487,6 +489,11 @@ export class PaseoInteractions {
       throw new ProviderFailure('stale', 'The request is no longer waiting for an answer')
     }
     const { response, modeId } = nativeResponse(this.agent, request, found.agent.availableModes, answer)
+    const isPlan = request.kind === 'plan'
+    const isModeFirst = isPlan && this.agent.plansKeepMode === true
+    if (isModeFirst && modeId !== undefined) {
+      await this.enter(guard, native.id, modeId)
+    }
     const notedCall = this.parts.notes.add(native.id, request, response.behavior === 'deny')
     // Refused before it goes out, or sent; once sent, only the daemon knows whether it landed.
     const answering = guard.write(client => client.respondToPermissionAndWait(native.id, requestId, response, this.parts.answerTimeoutMs))
@@ -499,11 +506,11 @@ export class PaseoInteractions {
     if (notedCall !== undefined) {
       await this.keepNote(guard, found.agent, notedCall)
     }
-    if (modeId !== undefined) {
-      await this.continueIn(guard, native.id, modeId, request.kind === 'plan')
+    if (!isModeFirst && modeId !== undefined) {
+      await this.continueIn(guard, native.id, modeId, isPlan)
     }
     const note = answer.kind === 'permission' ? textOf(answer.note)?.trim() : undefined
-    const isDropped = this.agent.dropsPlanNote === true && request.kind === 'plan' && response.behavior === 'deny'
+    const isDropped = this.agent.dropsPlanNote === true && isPlan && response.behavior === 'deny'
     return isDropped ? note : undefined
   }
 
@@ -520,6 +527,21 @@ export class PaseoInteractions {
       // The answer stands all the same. Only after a restart would the call read as one that failed, or say no place.
       this.parts.report(error)
     }
+  }
+
+  /** @param guard The answering request.
+   * @param agentId Agent with a plan to approve.
+   * @param modeId Mode the plan is carried out in, set while nothing runs.
+   * @throws When it was not set. The plan still waits then.
+   */
+  private async enter(guard: Guard<Client>, agentId: string, modeId: string): Promise<void> {
+    try {
+      const setting = guard.write(client => client.setAgentMode(agentId, modeId))
+      await setting
+    } catch (error) {
+      throw new ProviderFailure('offline', 'The mode of the plan was not set, so it was not approved', { cause: error })
+    }
+    this.parts.options.announce(agentId)
   }
 
   /** The daemon picks the mode itself when it approves a plan, so the one the user chose is set right after.

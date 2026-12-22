@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-新会话用每次使用工具前都询问的模式。Paseo 自己的默认模式会让分类器替用户批准。批准计划时要同时选执行时用的模式：每次都问，或允许编辑。
+新会话用会来问的 `default`。Paseo 自己的默认是 `auto`，让分类器替用户批准。在 Claude Code 2.1.354 上实测（`tests/real-glm-modes.host.spec.ts`）：`default` 下，改文件、跑会改东西的命令、读目录外的文件（用命令读也算）、搜网页，都先问；读目录里的文件、在目录里跑只看不改的命令，不问。`acceptEdits` 下，改目录里的文件不问，`touch` 这类简单命令也不问；跑其他命令、读目录外的文件，仍先问。
 
 Claude Code 会随请求建议权限规则。这些规则可以只对本会话批准；Claude Code 自己会存盘的，也可以对项目批准，存在项目的本地设置里。不带内容的规则等于放行这个工具的所有调用，工具名写在 `wholeTools` 里。只在 Claude Code 自己的终端界面里有用的命令，由 OpenAtelier 执行，或不列出。
 

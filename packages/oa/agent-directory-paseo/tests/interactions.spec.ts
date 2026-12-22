@@ -431,3 +431,21 @@ test('the mode the user approved with is set after the approval, and a plan whos
   await assert.rejects(interactions.respond(native, requestId, { kind: 'permission', optionId: 'p1:mode:fast' }, signal), failsWith('unknown-result'))
   assert.equal(calls.cancelAgent.mock.calls.length, 1)
 })
+
+test('where the daemon goes on with a plan at once, its mode is set first, and without it the plan is not approved', async () => {
+  const plan = request({ kind: 'plan', input: { plan: 'do it' }, metadata: {} })
+  const approve: Answer = { kind: 'permission', optionId: 'p1:mode:fast' }
+  const { interactions, calls, state } = setup({ ...scripted, plansKeepMode: true })
+  const { signal } = new AbortController()
+  state.agents = [agentSnapshot({ pendingPermissions: [plan] })]
+  calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
+  await assert.rejects(interactions.respond(native, requestId, approve, signal), failsWith('offline'))
+  assert.deepEqual([calls.respondToPermissionAndWait.mock.calls, calls.cancelAgent.mock.calls], [[], []])
+  await interactions.respond(native, requestId, approve, signal)
+  assert.ok(calls.setAgentMode.mock.invocationCallOrder[1]! < calls.respondToPermissionAndWait.mock.invocationCallOrder[0]!)
+  assert.equal(calls.setAgentMode.mock.calls.length, 2)
+  // A refused plan changes no mode.
+  state.agents = [agentSnapshot({ pendingPermissions: [plan] })]
+  await interactions.respond(native, requestId, { kind: 'permission', optionId: 'p1:reject' }, signal)
+  assert.equal(calls.setAgentMode.mock.calls.length, 2)
+})

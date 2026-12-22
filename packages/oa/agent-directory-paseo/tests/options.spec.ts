@@ -36,7 +36,7 @@ test('a Session has its mode, model and thinking level, then the switches with a
   assert.deepEqual(options.map(({ category }) => category), ['mode', 'model', 'thought_level', 'speed', undefined])
   // What is in use stays listed when the daemon no longer offers it.
   const gone = configOptions(scripted, agentSnapshot({ currentModeId: 'old' }), providerSnapshot())[0]
-  assert.deepEqual(gone?.type === 'select' && gone.options.map(({ value }) => value), ['old', 'plan', 'default'])
+  assert.deepEqual(gone?.type === 'select' && gone.options.map(({ value }) => value), ['old', 'default', 'plan'])
   assert.deepEqual(configOptions(scripted, agentSnapshot({ model: null, currentModeId: null }), undefined), [])
 })
 

@@ -77,12 +77,17 @@ test.skipIf(!isEnabled)('the list, the model, the effort, the queue, an interrup
     await host.send(ref, prompt('PLAN'), signal)
     const plan = await until(() => conversation.state.pending.find(request => request.kind === 'permission' && request.detail.kind === 'plan'), replyMs, 'the plan')
     assert.ok(conversation.users() > planned && plan.kind === 'permission')
-    const carry = plan.options.find(option => option.kind === 'allow_once' && 'modeId' in option && option.modeId === 'auto')
-    assert.ok(carry, JSON.stringify(plan.options))
+    // The most cautious first, and none that does not ask.
+    assert.deepEqual(plan.options.map(option => ('modeId' in option ? option.modeId : option.kind)), ['read-only', 'auto', 'reject_once'])
+    const carry = plan.options[1]!
+    assert.equal(fake.seen.at(-1)?.sandbox, 'read-only')
     const asked = fake.seen.length
     await host.respond(ref, plan.requestId, { kind: 'permission', optionId: carry.optionId }, signal)
     await until(() => optionValue(conversation.state.session.config, 'plan_mode') === false, replyMs, 'the plan switch off')
     await until(() => fake.seen.length > asked, replyMs, 'the plan carried out')
+    // The turn the daemon starts for it is in the mode the user chose already, not in the one the plan was made in.
+    assert.equal(fake.seen[asked]?.sandbox, 'workspace-write')
+    assert.equal(optionValue(conversation.state.session.config, 'mode'), 'auto')
     await conversation.close()
   } finally {
     if (first) await first.stop().catch((error: unknown) => { console.warn(`stop failed: ${String(error)}`) })

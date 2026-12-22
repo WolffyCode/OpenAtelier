@@ -21,6 +21,7 @@ import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type
 import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
 import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
+import { creationMode, defaultModeId, modeEntries, settled, startingIn, startingMode } from './modes.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
@@ -130,7 +131,8 @@ export function nativeSession(
   if (agent.provider !== definition.provider || agent.internal || agent.background) {
     return undefined
   }
-  const claimed = agent.metadata?.[sessionMetadataKey]
+  // One that is not in its own mode yet claims no Session, so nothing offers it and nothing can be sent to it.
+  const claimed = startingMode(agent.metadata) === undefined ? agent.metadata?.[sessionMetadataKey] : undefined
   const isClosed = agent.status === 'closed'
   const needsInput = agent.pendingPermissions.length > 0
   const reachable = agent.providerUnavailable !== true
@@ -252,6 +254,8 @@ export class PaseoSessions {
   private readonly claims = new Map<string, DeliveryClaim>()
   /** Sessions made elsewhere that are being taken over. The daemon would take one over once for each request. */
   private readonly taking = new Set<string>()
+  /** Agents left over from an earlier start that are being set to their mode. */
+  private readonly settling = new Set<string>()
 
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
@@ -321,7 +325,9 @@ export class PaseoSessions {
       const providerOptions = Object.fromEntries(config.map(({ configId, value }) => [configId, value]))
       const text = origin && await textOfSession(guard, origin, this.instance)
       const workspaceId = await this.workspaceOf(guard, input.cwd)
+      const starting = creationMode(this.agent, options.modeId)
       const metadata = {
+        ...starting.metadata,
         [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
@@ -331,16 +337,21 @@ export class PaseoSessions {
         await earlier.keep(proposedId, text)
       }
       const write = (client: Client) => client.createAgent({
-        provider, cwd: input.cwd, workspaceId, ...options, ...(config.length > 0 ? { providerOptions } : {}),
+        provider, cwd: input.cwd, workspaceId, ...options, modeId: starting.modeId, ...(config.length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
       const { sent } = supplier ? this.account.bypass(guard, write) : await this.account.permit(guard, write)
+      let created: AgentSnapshot
       try {
-        return await sent
+        created = await sent
       } catch (error) {
         throw delivered(error)
       }
+      return this.inOwnMode(guard, created, async () => {
+        const { sent: deleting } = this.account.bypass(guard, client => client.deleteAgent(created.id))
+        await deleting
+      })
     }, ({ outcome, moment }) => {
       if ('error' in outcome) {
         throw translate(outcome.error)
@@ -561,20 +572,98 @@ export class PaseoSessions {
     if (known?.metadata?.[sessionMetadataKey] !== undefined) {
       throw new ProviderFailure('conflict', 'The Session is already here')
     }
+    // The daemon would let it go on in a mode of its own choice.
+    const metadata = {
+      ...startingIn(defaultModeId(this.agent)), [sessionMetadataKey]: proposedId,
+      ...launchMetadata({ ...resources.carried, directories: [] }),
+    }
+    const claim = (agentId: string, patch: Record<string, JsonValue>) => (
+      this.account.bypass(guard, client => client.setAgentMetadata(agentId, patch)).sent
+    )
+    let taken: AgentSnapshot
     try {
       const agent = known ?? await this.import(guard, key, cwd)
-      const metadata = { [sessionMetadataKey]: proposedId, ...launchMetadata({ ...resources.carried, directories: [] }) }
-      const { sent: claiming } = this.account.bypass(guard, client => client.setAgentMetadata(agent.id, metadata))
-      await claiming
-      // The daemon would let it go on in a mode of its own choice.
-      const { defaultModeId } = this.agent
-      if (agent.currentModeId !== defaultModeId) {
-        const { sent: choosing } = this.account.bypass(guard, client => client.setAgentMode(agent.id, defaultModeId))
-        await choosing
-      }
-      return { ...agent, metadata, currentModeId: defaultModeId }
+      await claim(agent.id, metadata)
+      taken = { ...agent, metadata: { ...agent.metadata, ...metadata } }
     } catch (error) {
       throw delivered(error)
+    }
+    // It is the user's conversation, so it is only let go: taking it over again finds it.
+    return this.inOwnMode(guard, taken, async () => {
+      await claim(taken.id, Object.fromEntries(Object.keys(metadata).map(name => [name, null])))
+    })
+  }
+
+  /** The last step of every way a Session comes about. One that cannot be put in its own mode is not left behind in another.
+   * @param guard The creating request.
+   * @param agent The daemon's agent.
+   * @param discard Takes back what was made.
+   * @returns The agent in its own mode.
+   */
+  private async inOwnMode(guard: Guard<Client>, agent: AgentSnapshot, discard: () => Promise<void>): Promise<AgentSnapshot> {
+    try {
+      return await this.enterOwnMode(guard, agent)
+    } catch (error) {
+      try {
+        await discard()
+      } catch (failure) {
+        // Nothing offers it, and it is set to its mode with the next connection (`settleLeft`).
+        throw new ProviderFailure('unknown-result', 'The Session was not put in its mode', { cause: [error, failure] })
+      }
+      throw new ProviderFailure('unsupported', 'The Session could not be put in its mode', { cause: error })
+    }
+  }
+
+  /** Sets a Session to the mode it is to start in, after which it is offered. Doing it again changes nothing.
+   * @param guard The request, which prepared the agent's start.
+   * @param agent The agent, as created or taken over.
+   * @returns The agent in its own mode.
+   * @throws When the daemon does not set the mode, or the agent is in another one all the same.
+   */
+  private async enterOwnMode(guard: Guard<Client>, agent: AgentSnapshot): Promise<AgentSnapshot> {
+    const modeId = startingMode(agent.metadata)
+    if (modeId === undefined) {
+      return agent
+    }
+    const { sent: setting } = this.account.bypass(guard, client => client.setAgentMode(agent.id, modeId))
+    await setting
+    const found = (await guard.run(client => client.fetchAgent(agent.id))).take()
+    if (found?.agent.currentModeId !== modeId) {
+      throw new ProviderFailure('unsupported', 'The daemon did not set the mode of the Session')
+    }
+    const reached = settled({ ...agent, currentModeId: modeId })
+    const { sent: offering } = this.account.bypass(guard, client => client.setAgentMetadata(agent.id, reached.patch))
+    await offering
+    return reached.agent
+  }
+
+  /** Finishes Sessions whose Host or daemon ended before they were in their own mode. Until then nothing offers them.
+   * @param agents The daemon's agents as a connection finds them.
+   * @param signal Ends with the connection.
+   */
+  private async settleLeft(agents: readonly AgentSnapshot[], signal: AbortSignal): Promise<void> {
+    const left = agents.filter(({ id, provider, metadata }) => (
+      provider === this.agent.provider && startingMode(metadata) !== undefined && !this.settling.has(id)
+    ))
+    left.forEach(({ id }) => { this.settling.add(id) })
+    for (const agent of left) {
+      try {
+        await withLease(this.runtime, signal, async (guard) => {
+          const supplier = this.supplierOf(agent)
+          if (supplier) {
+            await supply(guard, supplier, agent.cwd)
+          }
+          await this.parts.launches.prepare(guard, agent)
+          await this.enterOwnMode(guard, agent)
+        }, ({ outcome }) => { valueOf(outcome) })
+      } catch (error) {
+        // A lost connection explains it, and the next one finds the Session again.
+        if (!signal.aborted) {
+          this.parts.report(error)
+        }
+      } finally {
+        this.settling.delete(agent.id)
+      }
     }
   }
 
@@ -760,6 +849,8 @@ export class PaseoSessions {
         page = (await guard.run(client => client.fetchAgents({ ...query, page: { limit: pageSize, cursor } }))).take()
       }
       const baseline = [...agents.values()]
+      // It goes on when this reader leaves: the next one would only find the same Sessions unfinished.
+      void this.settleLeft(baseline, lease.lost)
       yield offer(moment => ({
         kind: 'baseline',
         entries: baseline.map(agent => project(moment, agent)).filter(session => session !== undefined),
@@ -812,8 +903,8 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
     throw new ProviderFailure('offline', 'The agent is not ready for this directory')
   }
   const { supplier, modelId: model } = chosenModel(agent, snapshot, input)
-  const modeId = input.modeId ?? agent.defaultModeId
-  if (!(snapshot.modes ?? []).some(mode => mode.id === modeId)) {
+  const modeId = input.modeId ?? defaultModeId(agent)
+  if (!modeEntries(agent, snapshot.modes ?? []).some(mode => mode.id === modeId)) {
     throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
   }
   if (input.directories?.length && !agent.takesDirectories) {

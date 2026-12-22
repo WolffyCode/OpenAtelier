@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId } from '@openatelier/agent-contracts/public'
-import type { AccountLogin, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
+import type { AccountLogin, AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { inspectDirectory } from './directory-report.ts'
 import { appCommands } from './commands.ts'
 import {
@@ -46,6 +46,17 @@ const pluginParts: readonly PartSupport[] = [
   )),
 ]
 
+/** Codex's approval policy asks when a command is to leave its sandbox, so what a mode asks about is what its sandbox does
+ * not let through (measured on 0.177.4). Paseo 0.22.2 has the mode with the sandbox that only reads (MODE_PRESETS) but does
+ * not list it (CODEX_MODES), and refuses it for a new Session.
+ */
+const modes: readonly [AgentMode, ...AgentMode[]] = [
+  { id: 'read-only', level: 'ask-always', practice: 'asks-to-leave-read-only', createdIn: 'auto' },
+  { id: 'auto', level: 'ask-beyond-workspace', practice: 'works-in-sandbox' },
+  { id: 'auto-review', level: 'reviewed', practice: 'model-reviews-leaving-sandbox' },
+  { id: 'full-access', level: 'never-ask', practice: 'unrestricted' },
+]
+
 /** The daemon's Codex diagnostic names the command and its version, never the account (paseo 0.22.2
  * codex-app-server-agent getDiagnostic).
  * @returns Unknown, which never blocks a Session.
@@ -63,15 +74,15 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     id: codexId,
     provider: 'codex',
     label: 'Codex',
-    // Codex's own default: edits in the workspace and commands in the sandbox run without asking, and the user is asked
-    // only before a command leaves the sandbox. Paseo 0.22.2 offers no mode that asks before each one, and defaults to
-    // auto-review where Codex supports it, which hands the user's approvals to a reviewer agent.
-    defaultModeId: 'auto',
+    modes,
     // Planning is a switch of its own beside the mode (paseo 0.22.2 CodexProviderOptionsSchema `plan_mode`).
     switchCategories: { plan_mode: 'planning' },
     // Paseo 0.22.2 makes up Codex's plan approval after the turn and, on a refusal, tells Codex nothing
     // (handlePlanPermissionResponse), so the user's note on what to change is sent as the next message.
     dropsPlanNote: true,
+    // The daemon starts the turn that carries out a plan as it takes the approval (respondToAgentPermission), and Codex is
+    // told the mode with each turn's start (buildTurnStartParams).
+    plansKeepMode: true,
     commands: appCommands,
     hiddenCommands: [],
     // A Session's history is in the Codex home of the connection it was created on, which another one cannot read.

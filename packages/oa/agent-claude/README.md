@@ -25,7 +25,7 @@ Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` a
 
 ## Understand the implementation
 
-New Sessions start in the mode that asks before each tool use. Paseo's own default lets a classifier approve on the user's behalf. A plan is approved together with the mode it is carried out in: asking each time, or with edits allowed.
+New Sessions start in `default`, which asks. Paseo's own default, `auto`, lets a classifier approve on the user's behalf. Measured on Claude Code 2.1.354 (`tests/real-glm-modes.host.spec.ts`): `default` asks before a change of a file, a command that changes something, a file read outside the directory, also by a command, and a search of the web; reading in the directory and commands that only read there are not asked about. `acceptEdits` changes files of the directory unasked, also with a plain command such as `touch`, and still asks before other commands and before reading outside the directory.
 
 Claude Code suggests permission rules with a request. They are offered for the Session, and for the project when Claude Code would save them itself, in the project's local settings. A rule without content covers every call of its tool, and names that tool in `wholeTools`. Commands that only exist in Claude Code's own terminal interface are carried out by OpenAtelier or left out.
 

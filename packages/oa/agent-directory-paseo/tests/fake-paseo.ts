@@ -25,7 +25,11 @@ type Installation = Awaited<ReturnType<PaseoClient['inspectProviderInstallation'
  * questions and answers have the public shape already.
  */
 export const scripted: PaseoAgent = {
-  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', defaultModeId: 'default', planningModeId: 'plan', suppliers: [],
+  id: brandString<AgentId>('scripted'), provider: 'scripted', label: 'Scripted', planningModeId: 'plan', suppliers: [],
+  modes: [
+    { id: 'default', level: 'ask-always', practice: 'asks-before-changes' },
+    { id: 'fast', level: 'ask-beyond-workspace', practice: 'edits-unasked' },
+  ],
   switchCategories: { quick: 'speed' }, pluginParts: [], mcpTransports: {}, commands: [], hiddenCommands: [],
   namesCommandDirectory: true, opensMentionsInLastTextOnly: false,
   commandDirectoryIn: ({ detail }) => (detail?.type === 'shell' ? detail.cwd : undefined),
@@ -36,7 +40,7 @@ export const scripted: PaseoAgent = {
   unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
   lastingIn: ({ input }) => (input?.lasting ?? []) as LastingApproval[],
-  modesAfter: ({ kind, input }) => (kind === 'plan' ? ['default', 'fast'] : (input?.modes ?? []) as string[]),
+  modesAfter: ({ input }) => (input?.modes ?? []) as string[],
   answerInput: answers => ({ picked: answers.map(({ question, values }) => [question.id, ...values]) }),
 }
 /** Launches of Sessions that bring nothing. */
@@ -232,6 +236,7 @@ export function fakePaseo() {
     })),
     updateAgent: vi.fn(async (_agentId: string, _updates: { name: string }) => {}),
     archiveAgent: vi.fn(async (_agentId: string): Promise<unknown> => ({})),
+    deleteAgent: vi.fn(async (agentId: string) => { state.agents = state.agents.filter(({ id }) => id !== agentId) }),
     unarchiveAgent: vi.fn(async (_agentId: string) => {}),
     clearAgentAttention: vi.fn(async (_agentId: string) => {}),
     setAgentMetadata: vi.fn(async (agentId: string, patch: Parameters<PaseoClient['setAgentMetadata']>[1]) => {

@@ -9,6 +9,7 @@ import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot }
 import { delivered, ProviderFailure } from './failure.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
+import { modeEntries } from './modes.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
 import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
@@ -63,7 +64,7 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   const select = (id: SelectOption['category'] & string, name: string, currentValue: string, values: readonly ConfigValue[]) => {
     options.push({ id, name, description: '', category: id, type: 'select', currentValue, options: values })
   }
-  const modes = provider?.modes ?? snapshot.availableModes
+  const modes = modeEntries(agent, provider?.modes ?? snapshot.availableModes)
   if (snapshot.currentModeId !== null && modes.length > 0) {
     select(modeOption, 'Mode', snapshot.currentModeId, valuesOf(modes, snapshot.currentModeId))
   }

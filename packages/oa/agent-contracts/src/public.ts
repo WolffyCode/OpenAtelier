@@ -66,9 +66,39 @@ export interface ModelEntry extends Choice {
   readonly defaultStrengthId?: string
 }
 
+/**
+ * How much a mode lets the agent do without the user, the same four levels for every agent, the most cautious first:
+ * `ask-always` asks before anything is changed, `ask-beyond-workspace` leaves work in the directory of the Session to the
+ * agent, `reviewed` has another model decide in the user's place, and `never-ask` asks for nothing.
+ */
+export type ModeLevel = 'ask-always' | 'ask-beyond-workspace' | 'reviewed' | 'never-ask'
+
+/**
+ * How a mode keeps to its level, since agents of one level still differ. The interface has the words for each.
+ *
+ * - `asks-before-changes`: asks before each change of a file, each command that is not known to only read, each file read
+ *   outside the directory and each search of the web.
+ * - `asks-to-leave-read-only`: asks before each change of a file. Commands run in a sandbox that can only read, without
+ *   network, and the agent asks to run one outside it. Reading any file and searching the web is not asked about.
+ * - `edits-unasked`: changes files in the directory without asking, also with plain commands on files such as `touch`, and asks
+ *   before other commands.
+ * - `works-in-sandbox`: changes files and runs commands without asking in a sandbox that can write in the directory only,
+ *   without network, and asks to leave it.
+ * - `model-reviews`: another model decides about every step the user would be asked about.
+ * - `model-reviews-leaving-sandbox`: `works-in-sandbox`, where another model decides about leaving the sandbox.
+ * - `unrestricted`: asks for nothing, with no sandbox around it.
+ */
+export type ModePractice = 'asks-before-changes' | 'asks-to-leave-read-only' | 'edits-unasked' | 'works-in-sandbox'
+  | 'model-reviews' | 'model-reviews-leaving-sandbox' | 'unrestricted'
+
 /** A mode the agent runs in. */
 export interface ModeEntry extends Choice {
-  /** The agent acts without asking, so the user confirms the choice first. */
+  /**
+   * What the interface names and explains the mode by, in place of `label` and `description`, which are the agent's own.
+   * Absent for a mode nothing is known of, and for an agent with levels of its own.
+   */
+  readonly standing?: { readonly level: ModeLevel; readonly practice: ModePractice }
+  /** The agent acts without asking the user, or may, so the user confirms the choice first. */
   readonly unattended: boolean
   /** The agent plans first and changes nothing until the user approves. */
   readonly planning?: true

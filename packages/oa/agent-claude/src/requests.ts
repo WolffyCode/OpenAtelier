@@ -132,14 +132,10 @@ export function lastingIn(request: PermissionRequest): LastingApproval[] {
   return [approval('session', 'session'), ...isSaved ? [approval('project', 'localSettings')] : []]
 }
 
-/** @param request Daemon request.
- * @returns For a plan, the modes it can be carried out in: asking each time, or with edits allowed. For an edit, the mode
- * that allows the next ones, when Claude Code suggests it.
+/** @param request Daemon request that is not a plan.
+ * @returns For an edit, the mode that allows the next ones, when Claude Code suggests it.
  */
 export function modesAfter(request: PermissionRequest): string[] {
-  if (request.kind === 'plan') {
-    return ['default', 'acceptEdits']
-  }
   const suggestsEdits = listOf(request.suggestions).map(fieldsOf).some(({ type, mode }) => type === 'setMode' && mode === 'acceptEdits')
   return suggestsEdits ? ['acceptEdits'] : []
 }
