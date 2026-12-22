@@ -12,6 +12,8 @@ const modelsRow = '\n  Models: '
 const failedRun = /\nCommand failed: [^\n]*$/u
 
 /** Only one explicit `loggedIn` answer from the resolved command counts. Anything else is unknown, not signed out.
+ * A sign-out is never certain: `claude auth status` (2.1.354) leaves out a token or key in the `env` of a project's settings,
+ * also in that project, and the daemon asks it in no project at all, where an `apiKeyHelper` of a project is left out too.
  * @param diagnostic The daemon's Claude diagnostic.
  * @returns Account state.
  */
@@ -33,5 +35,5 @@ export function loginOf(diagnostic: string): AccountLogin {
   if (typeof loggedIn !== 'boolean') {
     return 'unknown'
   }
-  return loggedIn ? 'authenticated' : 'required'
+  return loggedIn ? 'authenticated' : 'signed-out'
 }

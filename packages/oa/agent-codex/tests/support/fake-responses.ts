@@ -9,7 +9,8 @@
  * as many times as given; `MCPTWO <namespace> <tool> [arguments]` calls it twice in one answer; `ECHO` answers with the
  * whole newest user message; `TODO` updates the plan with two steps; `FAIL 401`, `FAIL 429`, `FAIL 500` answer with
  * that status and OpenAI's error body, `FAIL timeout` starts the answer and sends nothing more, `FAIL drop` closes the
- * connection. After a tool call it reports what the tool gave back. It costs nothing and reaches nothing outside this machine.
+ * connection, `FAIL cut` closes it in the middle of the answer. After a tool call it reports what the tool gave back. It
+ * costs nothing and reaches nothing outside this machine.
  */
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
@@ -51,6 +52,8 @@ function outputText(output: unknown): string {
   return (output as Item[]).map(part => (typeof part.text === 'string' ? part.text : '')).join(' ')
 }
 
+const cutAfterMs = 300
+
 /** One scripted answer, as Responses events. */
 class Reply {
   private readonly events: Item[] = []
@@ -84,6 +87,22 @@ class Reply {
   item(item: Item): this {
     this.events.push({ type: 'response.output_item.done', output_index: 0, item })
     return this
+  }
+
+  /** Starts a message and closes the connection in the middle of it.
+   * @param response Where the events go.
+   * @param text The part that still arrives.
+   */
+  cut(response: ServerResponse, text: string): void {
+    const id = `msg_${this.id}_${this.serial++}`
+    this.events.push(
+      { type: 'response.output_item.added', output_index: 0, item: { type: 'message', id, role: 'assistant', content: [] } },
+      { type: 'response.output_text.delta', item_id: id, output_index: 0, content_index: 0, delta: text },
+    )
+    response.writeHead(200, { 'content-type': 'text/event-stream' })
+    const sent = this.events.map(event => `event: ${String(event.type)}\ndata: ${JSON.stringify(event)}\n\n`).join('')
+    // Closed at once, the connection may be reset before Codex has read what came.
+    response.write(sent, () => { setTimeout(() => { response.socket?.destroy() }, cutAfterMs) })
   }
 
   /** @param response Where the events go. */
@@ -249,6 +268,10 @@ export async function fakeResponses(keys: readonly string[]) {
       const images = parts.filter(part => part.type === 'input_image').length
       seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users, tools })
       const failure = /^FAIL (\w+)/u.exec(users.at(-1) ?? '')?.[1]
+      if (failure === 'cut') {
+        new Reply(String(++serial)).cut(response, 'The first half')
+        return
+      }
       if (failure !== undefined) {
         fail(response, failure)
         return

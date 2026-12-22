@@ -50,8 +50,9 @@ Prompts and cache keys stay unchanged.
 ## Known Limitations and Deferred Work
 
 - The account status comes from the JSON `loggedIn` field of `claude auth status`, which Paseo appends to its diagnostic. Any other output reads as unknown. Signed out was checked with the real command, 2.1.354, in a configuration directory of its own; signed in only with synthetic output.
-- A connection's key is handed over only when a Session starts, so the account reads as signed out where only a relay is set up. The relay can be chosen all the same.
-- When a relay refuses its key, Claude Code itself says `Not logged in · Please run /login`, and that is what the conversation shows.
+- `claude auth status` (2.1.354) does not see every key. It reports a sign-out for a token or key in the `env` of a project's settings, also when it is asked in that project, and for a project's `apiKeyHelper` when it is asked elsewhere, as the daemon does. A Session there runs all the same, so a missing sign-in is told and holds nothing back. A key in the user's own settings is seen.
+- The daemon gets no key from the environment of the Host, so one set only in a shell neither counts as a sign-in nor reaches a Session.
+- When a relay refuses its key, Claude Code itself says `Not logged in · Please run /login`. The conversation says instead that the key is wrong or has expired, and keeps the original words folded below.
 - A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, a shell command that runs in the background, outside the sandbox or with other text than shown, or a search with a setting not shown. A flag counts as set unless it is a plain `false`. Paseo 0.22.2 drops these fields from the detail, so approving would allow more than the user saw.
 - The list of what a directory runs leaves out what a plugin starts besides hooks and MCP servers, such as language servers, and hooks inside skills.
 - The agents Claude Code itself brings and those of plugins are not among the ones a Session can start as. When the file of a chosen agent is gone, Claude Code does not start and says so.

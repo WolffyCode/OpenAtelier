@@ -148,7 +148,7 @@ export function Segments({ snapshot, model, layout }: Inputs) {
   </div>
   const { cli, supplier, strengths, level } = chosen
   let supplierLabel = supplier.label
-  if (supplier.kind === 'official') supplierLabel = t('official')
+  if (supplier.isOfficial || supplier.kind === 'official') supplierLabel = t('official')
   if (supplier.kind === 'missing') supplierLabel = t('missing')
   const name = chosen.isModelLoading ? t('loading') : chosen.model?.label ?? t('model')
   const strength = strengths[level]?.label ?? ''

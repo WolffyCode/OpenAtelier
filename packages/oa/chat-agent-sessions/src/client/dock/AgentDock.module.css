@@ -16,7 +16,7 @@
 }
 
 .strip > :first-child,
-.strip > :last-child { flex: none; }
+.strip > button { flex: none; }
 
 .words {
   flex: 1;
@@ -33,4 +33,4 @@
   white-space: nowrap;
 }
 
-.strip[data-remark='true'] .detail { white-space: normal; }
+.strip[data-whole='true'] .detail { white-space: normal; }

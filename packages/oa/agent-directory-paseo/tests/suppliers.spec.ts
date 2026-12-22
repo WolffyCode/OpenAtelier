@@ -121,7 +121,7 @@ test('a Session whose connection was removed keeps its history, says so and take
 test('the catalog lists the account first, says what is missing, and offers creation while any connection works', async () => {
   const key: { value: string | undefined } = { value: 'secret' }
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
-  const shown = async (login: 'authenticated' | 'required', snapshot = providerSnapshot()) => {
+  const shown = async (login: 'authenticated' | 'signed-out' | 'required', snapshot = providerSnapshot()) => {
     const keyless = await keylessSuppliers(agent)
     const check = { installation: { availability: 'installed' as const }, login, keyless, personas: [], settingsProblems: [] }
     const { suppliers, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
@@ -132,6 +132,7 @@ test('the catalog lists the account first, says what is missing, and offers crea
   const relay = ['relay', false, 'ready', undefined]
   assert.deepEqual(await shown('authenticated'), [[account, relay], 'official', true])
   assert.deepEqual(await shown('required'), [[signedOut, relay], 'official', true])
+  assert.deepEqual(await shown('signed-out'), [[['official', true, 'ready', 'signed-out'], relay], 'official', true])
   assert.deepEqual(await shown('required', providerSnapshot({ models: [] })), [[relay], 'relay', true])
   key.value = undefined
   assert.deepEqual(await shown('required'), [[signedOut, ['relay', false, 'unavailable', 'key-missing']], 'official', false])

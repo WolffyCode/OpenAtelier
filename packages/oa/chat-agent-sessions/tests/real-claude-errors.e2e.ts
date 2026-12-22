@@ -86,7 +86,6 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
   }
   await card.locator('[data-column=cli]').click()
   await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
-  // Signed out of the user's own account, Claude Code still runs on a connection with a key of its own.
   await card.getByRole('menuitemradio', { name: /Official/u }).getByText('Not signed in. Sign in from a terminal').waitFor({ timeout: HOST_MS })
   await shoot('suppliers')
   await card.getByRole('menuitemradio', { name: 'Fake' }).click()
@@ -109,7 +108,21 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
     said.push(`== FAIL ${failure}\n${text.slice(text.lastIndexOf(`FAIL ${failure}`))}`)
     expect(fake.seen.slice(before).some(request => request.script === failure)).toBe(true)
   }
-  for (const failure of ['429', '500', 'timeout', 'drop', 'cut']) await tell(failure)
+  const says = async (sentence: string) => {
+    expect(await scroll.locator('[role=status]', { hasText: 'This turn failed' }).last().innerText()).toContain(sentence)
+  }
+  const told = {
+    429: 'Too many requests in a short time', 500: 'The model service had an error', timeout: 'The model did not answer in time',
+    drop: 'The connection to the model service was lost', cut: 'The connection to the model service was lost',
+  }
+  for (const failure of ['429', '500', 'timeout', 'drop', 'cut'] as const) {
+    const before = await scroll.getByText('This turn failed').count()
+    await tell(failure)
+    expect(await scroll.getByText('This turn failed').count()).toBe(before + 1)
+    await says(told[failure])
+  }
+  // What came before the connection was lost stays.
+  await scroll.getByText('The first half').last().waitFor()
   // After them the conversation goes on.
   const answered = await scroll.getByText(/^ok$/u).count()
   await write('Say hello again')
@@ -118,16 +131,20 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
   await shoot('after')
   // Last, as Claude Code takes a refused key as being signed out and asks nothing more of the endpoint after it.
   await tell('401')
+  await says('The key of this model provider is wrong or has expired')
+  await scroll.getByText('Show the original message').last().click()
+  await scroll.getByText('authentication_failed').waitFor()
+  await shoot('401-opened')
   if (shots !== undefined) writeFileSync(join(shots, 'errors-said.txt'), said.join('\n\n'))
   expect(fake.seen.every(request => request.isKeyed)).toBe(true)
 })
 
-it.skipIf(!isEnabled)('says the user\'s own account is not signed in and to sign in from a terminal', { timeout: 3 * TURN_MS }, async () => {
-  // Nothing answers here: a Claude directory of its own, signed in nowhere, and only an unused port to reach.
-  const fake = await fakeAnthropic(`fake-${randomBytes(8).toString('hex')}`)
+it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a key of the project\'s settings still works', { timeout: 4 * TURN_MS }, async () => {
+  const key = `fake-${randomBytes(8).toString('hex')}`
+  const fake = await fakeAnthropic(key)
   onTestFinished(() => fake.close())
-  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
-    const { home, env } = sandbox
+  const { page, sandbox } = await openCanvas('script', 'dark', [], (prepared) => {
+    const { home, env } = prepared
     const bin = join(home, 'claude-bin')
     const claude = join(home, 'claude')
     mkdirSync(bin, { mode: 0o700 })
@@ -135,10 +152,11 @@ it.skipIf(!isEnabled)('says the user\'s own account is not signed in and to sign
     writeOfflineClaude(bin, command!, fake.port)
     env.PATH = `${bin}:${env.PATH ?? ''}`
     const patch = join(home, 'signed-out.patch.yml')
+    const settings = { env: { ...claudeEnvironment(claude), ...limits, NO_PROXY: '127.0.0.1,localhost' } }
     writeFileSync(patch, `- id: oa-paseo-runtime
   config:
     providers:
-      claude: ${JSON.stringify({ env: claudeEnvironment(claude) })}
+      claude: ${JSON.stringify(settings)}
 - id: oa-agent-claude
   config:
     configDirectory: ${JSON.stringify(claude)}
@@ -152,12 +170,45 @@ it.skipIf(!isEnabled)('says the user\'s own account is not signed in and to sign
     await page.screenshot({ path: join(shots, `login-${name}.png`) })
   }
   onTestFailed(() => shoot('failed'))
-  await newChat(page)
-  const card = page.locator(cards).last()
-  await card.locator('[data-column=cli]').click()
-  const row = card.getByRole('menuitemradio', { name: 'Claude' })
-  await expect.poll(() => row.getAttribute('title'), { timeout: HOST_MS }).toBe('This CLI is not signed in. Sign in from a terminal')
-  expect(await row.isDisabled()).toBe(true)
-  await shoot('signed-out')
+  /** A conversation on the user's own account, with its first message sent. */
+  const start = async (text: string, isTrusted: boolean) => {
+    await newChat(page)
+    const card = page.locator(cards).last()
+    await card.locator('[data-column=cli]').click()
+    await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
+    const own = card.getByRole('menuitemradio', { name: /Official/u })
+    await own.getByText('Not signed in. Sign in from a terminal').waitFor({ timeout: HOST_MS })
+    await shoot('suppliers')
+    await own.click()
+    await card.getByRole('menuitemradio', { name: /Sonnet/u }).first().click()
+    await page.keyboard.press('Escape')
+    await card.getByText('This CLI is not signed in. Sign in from a terminal').waitFor({ timeout: HOST_MS })
+    await shoot('draft')
+    await card.locator(editor).click()
+    await page.keyboard.insertText(text)
+    await page.keyboard.press('Enter')
+    if (!isTrusted) await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
+    return card
+  }
+  // Without any key it fails, and the conversation says what to do. Nothing was sent anywhere.
+  const without = await start('Say hello', false)
+  await without.locator('[role=status]', { hasText: 'This turn failed' }).getByText('Not signed in, or the key in the settings is wrong')
+    .waitFor({ timeout: TURN_MS })
+  await without.locator('[data-agent-dock]', { hasText: 'This CLI is not signed in' }).waitFor()
+  await shoot('failed-turn')
   expect(fake.seen).toEqual([])
+  // `claude auth status` does not see a key in a project's settings, but the conversation runs on it.
+  const work = join(sandbox.home, 'documents', 'OpenAtelier Alpha', 'default-workspace', '.claude')
+  mkdirSync(work, { recursive: true })
+  writeFileSync(join(work, 'settings.json'), JSON.stringify({
+    env: { ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(fake.port)}` },
+  }))
+  const keyed = await start('Say hello with the key', true)
+  await keyed.locator('[data-conversation-scroll]').getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
+  // Told once, the user can put it away for good.
+  await keyed.locator('[data-agent-dock]').getByRole('button').click()
+  await expect.poll(() => keyed.locator('[data-agent-dock]').count()).toBe(0)
+  await shoot('project-key')
+  expect(fake.seen.length).toBeGreaterThan(0)
+  expect(fake.seen.every(request => request.isKeyed)).toBe(true)
 })

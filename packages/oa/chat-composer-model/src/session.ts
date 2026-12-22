@@ -85,13 +85,15 @@ export class ComposerSession {
     const canEdit = !facts.busy && !facts.blocked && location.host?.online === true
     let readiness: Snapshot['readiness'] = 'none'
     if (facts.loading) readiness = 'loading'
-    // A conversation that cannot change what it runs with goes on with it, listed or not. One that can has to be able to
+    // A started conversation shows what it runs with, also when that stopped working, and a blank one has to be able to
     // leave a connection that stopped working for another of its CLI.
-    else if (available(clis, selected) || (cli !== undefined && (!canConfigure || usable(cli)))) readiness = 'ready'
+    else if (available(clis, selected) || (cli !== undefined && (!draft || usable(cli)))) readiness = 'ready'
+    // Enter sends nothing on a connection that cannot be used.
+    const canSend = !draft || readiness !== 'ready' || available(clis, selected)
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && location.project && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
-      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, readiness),
+      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none'),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry,

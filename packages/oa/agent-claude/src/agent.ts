@@ -10,6 +10,7 @@ import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
 import { answerInput, callIn, lastingIn, modesAfter, questionsIn, searchScopeIn, unshownIn } from './requests.ts'
 import { settingsProblems } from './settings-problems.ts'
+import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Claude Code under. */
 export const claudeCodeId = brandString<AgentId>('claude-code')
@@ -57,6 +58,7 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     // A command that would leave the sandbox can only be refused (`unshownIn`).
     leavesSandbox: () => false,
     loginOf,
+    turnFailureCode,
     unshownIn,
     questionsIn,
     answerInput,

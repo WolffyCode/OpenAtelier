@@ -9,6 +9,8 @@ import { chmodSync, writeFileSync } from 'node:fs'
 import { createServer, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 
+/** Closed at once, the connection may be reset before the command has read what came. */
+const cutAfterMs = 300
 const sandboxCommand = '/usr/bin/sandbox-exec'
 
 /** What one request carried, as far as a run checks it. */
@@ -40,13 +42,19 @@ function lastText(message: Message): string {
 
 /** @param response Where the answer goes.
  * @param model The model asked for.
+ * @param serial Number of the request, for an id of its own.
  * @param isStreamed Whether the request asked for server-sent events.
  * @param isCut Whether the connection closes after the first words.
  */
-function answer(response: ServerResponse, model: string, isStreamed: boolean, isCut = false): void {
+function answer(response: ServerResponse, model: string, serial: number, isStreamed: boolean, isCut = false): void {
   const usage = { input_tokens: 1, output_tokens: 1 }
-  const message = { id: 'msg_fake', type: 'message', role: 'assistant', model, stop_sequence: null, usage }
+  const message = { id: `msg_${String(serial)}`, type: 'message', role: 'assistant', model, stop_sequence: null, usage }
   if (!isStreamed) {
+    // Claude Code asks for the whole answer at once when the streamed one was cut off.
+    if (isCut) {
+      response.socket?.destroy()
+      return
+    }
     response.writeHead(200, { 'content-type': 'application/json' })
     response.end(JSON.stringify({ ...message, content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }))
     return
@@ -54,7 +62,7 @@ function answer(response: ServerResponse, model: string, isStreamed: boolean, is
   const events = [
     { type: 'message_start', message: { ...message, content: [], stop_reason: null } },
     { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: isCut ? 'The first half' : 'ok' } },
     { type: 'content_block_stop', index: 0 },
     { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1 } },
     { type: 'message_stop' },
@@ -63,7 +71,7 @@ function answer(response: ServerResponse, model: string, isStreamed: boolean, is
   const sent = isCut ? events.slice(0, 3) : events
   const text = sent.map(event => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`).join('')
   response.write(text, () => {
-    if (isCut) response.socket?.destroy()
+    if (isCut) setTimeout(() => { response.socket?.destroy() }, cutAfterMs)
     else response.end()
   })
 }
@@ -100,7 +108,7 @@ export async function fakeAnthropic(key: string) {
         request.socket.destroy()
         return
       }
-      answer(response, data.model, data.stream === true, script === 'cut')
+      answer(response, data.model, seen.length, data.stream === true, script === 'cut')
     })
   })
   server.listen(0, '127.0.0.1')

@@ -72,7 +72,23 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint limits, fails, sto
     const text = await scroll.innerText()
     said.push(`== FAIL ${failure}\n${text.slice(text.lastIndexOf(`FAIL ${failure}`))}`)
   }
-  for (const failure of ['429', '500', 'timeout', 'drop', '401']) await tell(failure)
+  const told = {
+    429: 'Too many requests in a short time', 500: 'The model service had an error', timeout: 'The model did not answer in time',
+    drop: 'The connection to the model service was lost', cut: 'The connection to the model service was lost',
+    401: 'The key of this model provider is wrong or has expired',
+  }
+  for (const failure of ['429', '500', 'timeout', 'drop', 'cut', '401'] as const) {
+    const before = await scroll.getByText('This turn failed').count()
+    await tell(failure)
+    expect(await scroll.getByText('This turn failed').count()).toBe(before + 1)
+    const row = scroll.locator('[role=status]', { hasText: 'This turn failed' }).last()
+    expect(await row.innerText()).toContain(told[failure])
+  }
+  // The turn ran no tool, whatever the daemon made of the new connections.
+  expect(await scroll.getByText('Called tools').count()).toBe(0)
+  await scroll.getByText('Show the original message').last().click()
+  await scroll.getByText('Incorrect API key provided').last().waitFor()
+  await shoot('401-opened')
   if (shots !== undefined) writeFileSync(join(shots, 'codex-errors-said.txt'), said.join('\n\n'))
   // After them the conversation goes on.
   await write('SAY again')
@@ -110,7 +126,7 @@ it.skipIf(!isEnabled)('says that the user\'s own account is not signed in when a
   await page.keyboard.press('Enter')
   await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   const scroll = card.locator('[data-conversation-scroll]')
-  await scroll.getByText('This CLI is not signed in. Sign in from a terminal').waitFor({ timeout: TURN_MS })
+  await scroll.getByText('Not signed in, or the key in the settings is wrong').waitFor({ timeout: TURN_MS })
   await shoot('failed-turn')
   if (shots !== undefined) writeFileSync(join(shots, 'codex-login-said.txt'), await scroll.innerText())
 })

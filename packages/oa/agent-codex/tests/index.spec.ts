@@ -24,9 +24,6 @@ test('Codex is registered for as long as the module lives', async () => {
   assert.deepEqual([agent?.keepsSupplier, agent?.opensMentionsInLastTextOnly, transports], [true, false, { stdio: true, http: true }])
   assert.deepEqual(agent?.pluginParts.filter(({ support }) => support !== 'unsupported'), [{ part: 'mcp-servers', support: 'converted' }])
   assert.equal(agent?.loginOf('Codex\n  Version: 0.177.4'), 'unknown')
-  const refused = 'unexpected status 401 Unauthorized: '
-  assert.equal(agent?.isSignedOutFailure?.(`${refused}Missing bearer or basic authentication in header, url: https://host/v1/responses`), true)
-  assert.equal(agent?.isSignedOutFailure?.(`${refused}Incorrect API key provided, url: https://host/v1/responses`), false)
   assert.deepEqual(await agent?.inspectDirectory?.('/none/repo'), { trusted: [], runs: [], plugins: [], widens: [], unreadable: [], layers: [] })
   dispose()
   assert.equal(unregister.mock.calls.length, 1)

@@ -3,13 +3,22 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Question, SupplierId,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Question, SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
 
 /** What reading the account can find. */
-export type AccountLogin = Extract<Login, 'authenticated' | 'required' | 'unknown'>
+export type AccountLogin = Extract<Login, 'authenticated' | 'signed-out' | 'required' | 'unknown'>
+
+/** Why a turn failed, as the daemon tells it. */
+export interface TurnFailure {
+  /** The agent's own code for it. */
+  readonly code?: string | undefined
+  readonly words: string
+  /** Whether the Session runs on the agent's own account rather than on another connection. */
+  readonly isOwnAccount: boolean
+}
 
 /** A request of the agent that waits for the user, as the daemon keeps it. */
 export type PermissionRequest = AgentSnapshot['pendingPermissions'][number]
@@ -122,8 +131,8 @@ export interface PaseoAgent {
   leavesSandbox(request: PermissionRequest): boolean
   /** @returns The account state, from the daemon's diagnostic text. Anything unexpected is unknown, not signed out. */
   loginOf(diagnostic: string): AccountLogin
-  /** @returns Whether a turn failed because the account is signed out, for an agent whose diagnostic does not tell. */
-  isSignedOutFailure?(message: string): boolean
+  /** @returns What a failed turn came from, by the agent's own code; `turn-failed` for one it does not know. */
+  turnFailureCode(failure: TurnFailure): TurnFailureCode
   /** @returns Why a call can only be refused although its detail is complete, such as input the detail leaves out. */
   unshownIn(request: PermissionRequest): string | undefined
   /** @returns Where a search looks, from the request's own input: the daemon's detail keeps only the text looked for. */

@@ -146,7 +146,7 @@ for (const [label, patch] of [['disabled', { enabled: false }], ['absent', undef
   })
 }
 
-for (const login of ['authenticated', 'required', 'unknown'] as const) {
+for (const login of ['authenticated', 'signed-out', 'required', 'unknown'] as const) {
   test(`an account read as ${login} is shown so, and only a confirmed sign-out withholds actions`, async () => {
     const { stream } = await follow(({ state }) => { state.diagnostic = login })
     await next(stream)

@@ -1,7 +1,7 @@
 /** The rows of a conversation: what one row of the daemon's history shows, and the folding of live events into rows. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
-  ConversationItem, Cursor, FailureCode, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnId,
+  ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnId,
 } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from './agent.ts'
 import type { CallNote } from './call-notes.ts'
@@ -26,7 +26,11 @@ const toolStatuses: Record<ToolCall['status'], ToolUpdate['status']> = {
 }
 
 /** What a row alone does not say. */
-export interface RowContext extends Pick<PaseoAgent, 'namesCommandDirectory' | 'isSignedOutFailure'> {
+export interface RowContext extends Pick<PaseoAgent, 'namesCommandDirectory' | 'turnFailureCode'> {
+  /** Whether the Session runs on the agent's own account. */
+  readonly isOwnAccount: boolean
+  /** Whether the daemon recorded no turn for the row. */
+  readonly isTurnless?: boolean
   readonly notes: ReadonlyMap<string, CallNote>
   /** The task each call started. */
   readonly tasks?: ReadonlyMap<string, TaskId>
@@ -157,20 +161,46 @@ function planEntry(task: Extract<Item, { type: 'todo' }>['items'][number]): Plan
   return { content: task.text, priority: 'medium', status }
 }
 
-/** A turn the model or provider ended with an error. Whether it can be retried is the row's own business. */
-const TURN_FAILED_CODE: FailureCode = 'turn-failed'
-
 /** Starts the message the daemon writes for a turn that failed (paseo 0.22.2 agent-manager appendSystemErrorTimelineMessage). */
 const systemErrorPrefix = '[System Error] '
 
 /** The daemon tells a failed turn, such as one whose endpoint refused the key, as an assistant message, which would read as
  * the agent's reply. An agent's own reply has a message id, also one that starts with the same words, and this has none.
+ * Nor does the daemon record a turn for it, and it writes none into a subagent's conversation, whose rows all have one.
  * @param item Daemon row.
+ * @param isTurnless Whether the daemon recorded no turn for it.
  * @returns Why the turn failed, or undefined for any other row.
  */
-function turnFailureIn(item: Item): string | undefined {
-  const isFailure = item.type === 'assistant_message' && item.messageId === undefined && item.text.startsWith(systemErrorPrefix)
+function turnFailureIn(item: Item, isTurnless: boolean): string | undefined {
+  const isFailure = isTurnless && item.type === 'assistant_message' && item.messageId === undefined && item.text.startsWith(systemErrorPrefix)
   return isFailure ? item.text.slice(systemErrorPrefix.length) : undefined
+}
+
+/** The daemon puts the agent's code after the agent's words (paseo 0.22.2 agent-manager formatTurnFailedMessage). */
+const failureCodeIn = /\n\ncode: (\S+)(?=\n\n|$)/u
+
+/** @param message Why a turn failed.
+ * @param context What the row alone does not say.
+ * @returns The failure as shown.
+ */
+function failedTurn(message: string, { turnFailureCode, isOwnAccount }: RowContext): ConversationItem {
+  const code = failureCodeIn.exec(message)?.[1]
+  return { kind: 'error', code: turnFailureCode({ code, words: message, isOwnAccount }), message }
+}
+
+/** Paseo 0.22.2 tells each time Codex connects again as a call of a tool (codex-app-server-agent
+ * mapCodexStreamRetryToStatusLine). No tool ran.
+ */
+const retrySource = 'codex_stream_retry'
+
+/** @param call Daemon tool call.
+ * @returns The retry it stands for, or undefined for a call of a tool.
+ */
+function retryIn({ detail, metadata }: ToolCall): Extract<PublicUpdate, { sessionUpdate: 'model_retry' }> | undefined {
+  if (metadata?.source !== retrySource || detail.type !== 'plain_text') {
+    return undefined
+  }
+  return { sessionUpdate: 'model_retry', reason: detail.text ?? detail.label ?? '' }
 }
 
 /** @param item Merged daemon row.
@@ -197,20 +227,17 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
       }
     }
     case 'assistant_message': {
-      const failure = turnFailureIn(item)
-      if (failure === undefined) {
-        return text('agent_message_chunk', item.text, item.messageId)
-      }
-      return { kind: 'error', code: context.isSignedOutFailure?.(failure) ? 'login-required' : TURN_FAILED_CODE, message: failure }
+      const failure = turnFailureIn(item, context.isTurnless === true)
+      return failure === undefined ? text('agent_message_chunk', item.text, item.messageId) : failedTurn(failure, context)
     }
     case 'reasoning':
       return text('agent_thought_chunk', item.text, undefined)
     case 'tool_call':
-      return { kind: 'update', update: toolUpdate(item, context) }
+      return { kind: 'update', update: retryIn(item) ?? toolUpdate(item, context) }
     case 'todo':
       return { kind: 'update', update: { sessionUpdate: 'plan', entries: item.items.map(planEntry) } }
     case 'error':
-      return { kind: 'error', code: TURN_FAILED_CODE, message: item.message }
+      return failedTurn(item.message, context)
     case 'compaction':
       return {
         kind: 'update',
@@ -232,6 +259,8 @@ export interface HeldRow {
   readonly anchor: number
   seqEnd: number
   readonly turnId: string
+  /** Whether the daemon recorded no turn for it. */
+  readonly isTurnless: boolean
   /** When its first event was recorded. Unknown for a row the daemon already merged. */
   readonly startedAt: number | undefined
   /** When it stopped changing. */
@@ -268,7 +297,7 @@ function mergeToolCall(existing: ToolCall, incoming: ToolCall): ToolCall {
  */
 function continuesReply(previous: HeldRow, item: Item, turnId: string): boolean {
   return previous.item.type === 'assistant_message' && item.type === 'assistant_message' && previous.turnId === turnId
-    && turnFailureIn(item) === undefined && (item.messageId === undefined || item.messageId === previous.item.messageId)
+    && (item.messageId === undefined || item.messageId === previous.item.messageId)
 }
 
 /**
@@ -280,10 +309,14 @@ export class TimelineRows {
   private rows: HeldRow[]
   private readonly calls = new Map<string, HeldRow>()
   private readonly stopped: Set<string>
+  /** Turns that ran to their end. */
+  private readonly completed = new Set<string>()
   /** What is known of calls besides their rows. */
   readonly notes: Map<string, CallNote>
   /** The task each call started. */
   private tasks: ReadonlyMap<string, TaskId> = new Map()
+  /** Whether the Session runs on the agent's own account now. The history does not tell on which connection a turn ran. */
+  isOwnAccount = true
 
   /** @param epoch Timeline the rows belong to.
    * @param entries Merged rows of the newest page.
@@ -297,9 +330,13 @@ export class TimelineRows {
     this.stopped = new Set(stopped)
     this.notes = new Map(notes)
     this.rows = []
-    for (const { seqStart, seqEnd, turnId: recordedTurnId, timestamp, item } of entries) {
+    for (const { seqStart, seqEnd, turnId: recordedTurnId, timestamp, item, turnMetrics } of entries) {
       const recordedAt = Date.parse(timestamp)
       const turnId = recordedTurnId ?? this.turnAt(seqStart, item)
+      // The daemon puts metrics on each turn that completed, with the model at least (paseo 0.22.2 agent-manager withTurnMetrics).
+      if (turnMetrics) {
+        this.completed.add(turnId)
+      }
       if (this.compacted(seqEnd, item, recordedAt)) {
         continue
       }
@@ -307,7 +344,7 @@ export class TimelineRows {
       const isMerged = seqEnd > seqStart
       const isSettled = item.type === 'tool_call' ? item.status !== 'running' : turnId !== runningTurn
       this.rows.push({
-        anchor: seqStart, seqEnd, turnId, item,
+        anchor: seqStart, seqEnd, turnId, isTurnless: recordedTurnId === undefined, item,
         startedAt: isMerged ? undefined : recordedAt,
         endedAt: isMerged && isSettled ? recordedAt : undefined,
         isSteered: this.joins(item, turnId),
@@ -321,14 +358,26 @@ export class TimelineRows {
   }
 
   /** The daemon records no turn for the history of a conversation made in a terminal, and none for why a turn failed. There
-   * a message of the user starts a turn, and what follows it belongs to that turn.
+   * a message of the user starts a turn, and what follows it belongs to that turn. A failure ends the turn before it, unless
+   * that one is over: Claude Code may stop later, between turns, and then the failure stands for itself.
    * @param seq The first event of a new row.
    * @param item The row.
    * @returns The turn it belongs to.
    */
   private turnAt(seq: number, item: Item): string {
-    const current = item.type === 'user_message' ? undefined : this.rows.at(-1)?.turnId
-    return current ?? `${this.epoch}:${String(seq)}`
+    const last = this.rows.at(-1)
+    const isFailure = turnFailureIn(item, true) !== undefined
+    const isOver = last !== undefined && (this.completed.has(last.turnId) || turnFailureIn(last.item, last.isTurnless) !== undefined)
+    const isOwnTurn = last === undefined || item.type === 'user_message' || (isFailure && isOver)
+    return isOwnTurn ? `${this.epoch}:${String(seq)}` : last.turnId
+  }
+
+  /** @param turnId A turn that ran to its end, or undefined when the daemon does not name it: then it is the newest one. */
+  complete(turnId: string | undefined): void {
+    const id = turnId ?? this.rows.at(-1)?.turnId
+    if (id !== undefined) {
+      this.completed.add(id)
+    }
   }
 
   /** @returns Rows in display order. */
@@ -438,7 +487,8 @@ export class TimelineRows {
       }
       return call
     }
-    const continued = this.continued(seq, item, turnId)
+    const isTurnless = recordedTurnId === undefined
+    const continued = turnFailureIn(item, isTurnless) === undefined ? this.continued(seq, item, turnId) : undefined
     if (continued && (continued.item.type === 'assistant_message' || continued.item.type === 'reasoning')
       && (item.type === 'assistant_message' || item.type === 'reasoning')) {
       continued.item = { ...continued.item, text: `${continued.item.text}${item.text}` }
@@ -446,7 +496,7 @@ export class TimelineRows {
       return continued
     }
     const isSteered = this.joins(item, turnId)
-    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, startedAt: time, endedAt: undefined, isSteered, item }
+    const row: HeldRow = { anchor: seq, seqEnd: seq, turnId, isTurnless, startedAt: time, endedAt: undefined, isSteered, item }
     this.rows.push(row)
     if (item.type === 'tool_call') {
       this.calls.set(item.callId, row)
@@ -509,7 +559,8 @@ export function publicRow(agent: PaseoAgent, rows: TimelineRows, row: HeldRow): 
   const id = `${rows.epoch}:${String(row.anchor)}`
   const isStopped = rows.end(row.turnId) !== undefined
   const item = conversationItem(row.item, id, {
-    ...agent, notes: rows.notes, tasks: rows.started, isSteered: row.isSteered, isStopped,
+    ...agent, isOwnAccount: rows.isOwnAccount, isTurnless: row.isTurnless, isSteered: row.isSteered, isStopped,
+    notes: rows.notes, tasks: rows.started,
   })
   return item && {
     id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId), order: row.anchor,

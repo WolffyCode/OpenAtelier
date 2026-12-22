@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, SessionEntry, SessionState } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, SessionEntry, SessionState, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import type { Delivery } from '../directory/deliveries.ts'
 import type { AgentChoice } from '../service.ts'
 import { canGoOnFrom, sessionOf, type DraftOrigins } from '../directory/origins.ts'
@@ -47,6 +47,12 @@ function receiverOf(agent: AgentEntry | undefined, choice: AgentChoice | undefin
   return [agent?.label, supplier?.official === false ? supplier.label : undefined].filter(Boolean).join(' · ')
 }
 
+/** @returns the connection in use when nobody is signed in to its account. */
+function signedOutOf(agent: AgentEntry | undefined, supplierId: SupplierId | undefined): SupplierEntry | undefined {
+  const supplier = agent?.suppliers.find(({ id }) => id === (supplierId ?? agent.defaults.supplierId))
+  return supplier?.problem === 'signed-out' ? supplier : undefined
+}
+
 /** @returns how many the user has seen, which draws the strip again. */
 function see(problem: string): number {
   return seenProblems.add(problem).size
@@ -78,6 +84,9 @@ export function AgentDock({
   const choice = useChoices(choices => choices.get(sessionId))
   const chosen = choice?.agentId
   const problems = useAgents(agents => describeProblems(agents.find(agent => agent.id === (startedWith ?? chosen))))
+  const supplierId = useEntries(entries => entries.get(sessionId)?.supplierId) ?? choice?.supplierId
+  const signedOut = useAgents(agents => signedOutOf(agents.find(agent => agent.id === (startedWith ?? chosen)), supplierId))
+  const signedOutProblem = `signed-out ${String(startedWith ?? chosen)}`
   const origin = useOrigins(origins => origins.get(sessionId))
   const source = useEntries(entries => origin === undefined ? undefined : entries.get(sessionOf(origin.ref)))
   const taker = useAgents(agents => agents.find(agent => chosen === undefined ? agent.embedded === true : agent.id === chosen))
@@ -98,6 +107,7 @@ export function AgentDock({
   const again = useCallback(() => { run(resend) }, [run, resend])
   const goOn = useCallback(() => { run(sendWaiting) }, [run, sendWaiting])
   const seeProblems = useCallback(() => { setSeen(see(problems)) }, [problems])
+  const seeSignedOut = useCallback(() => { setSeen(see(signedOutProblem)) }, [signedOutProblem])
   const seeUnusable = useCallback(() => { setSeen(see(unusable)) }, [unusable])
   const seeSecret = useCallback(() => { setSeen(see(withoutSecret)) }, [withoutSecret])
 
@@ -123,6 +133,11 @@ export function AgentDock({
     return <Strip text={t('origin.missed')} detail={t('origin.missedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeOrigin} isRemark />
   }
   if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
+  // Certain, it stands until the user signs in. Where a key may do as well, the user can put it away.
+  if (signedOut?.status === 'unavailable') return <Strip text={t('error.login')} />
+  if (signedOut !== undefined && !seenProblems.has(signedOutProblem)) {
+    return <Strip text={t('error.login')} detail={t('account.maybeKey')} action={t('settings.seen')} onAct={seeSignedOut} isWhole />
+  }
   if (problems !== '' && !seenProblems.has(problems)) {
     return <Strip text={t('settings.problem')} detail={problems} action={t('settings.seen')} isBusy={false} onAct={seeProblems} />
   }
@@ -139,24 +154,29 @@ interface StripProps {
   readonly text: string
   /** What it is about, such as the message. */
   readonly detail?: string
-  readonly action: string
+  /** Left out where only something outside this window helps. */
+  readonly action?: string
   /** What pointing at the action says. */
   readonly hint?: string
-  readonly isBusy: boolean
-  readonly onAct: () => void
+  readonly isBusy?: boolean
+  readonly onAct?: () => void
   /** There is nothing to put right: it only says what will happen or did, all of it. */
   readonly isRemark?: boolean
+  /** The detail is an explanation to read in full. */
+  readonly isWhole?: boolean
 }
 
-function Strip({ text, detail, action, hint, isBusy, onAct, isRemark = false }: StripProps) {
+function Strip({ text, detail, action, hint, isBusy, onAct, isRemark = false, isWhole = isRemark }: StripProps) {
   return (
-    <div className={css.strip} role="status" data-agent-dock="" data-remark={isRemark}>
+    <div className={css.strip} role="status" data-agent-dock="" data-remark={isRemark} data-whole={isWhole}>
       <StateDot state={isRemark ? 'idle' : 'warning'} />
       <div className={css.words}>
         <div>{text}</div>
         {detail !== undefined && <div className={css.detail} title={detail}>{detail}</div>}
       </div>
-      <Button size={isRemark ? 'sm' : 'md'} variant="outline" title={hint} disabled={isBusy} onClick={onAct}>{action}</Button>
+      {action !== undefined && <Button size={isRemark ? 'sm' : 'md'} variant="outline" title={hint} disabled={isBusy} onClick={onAct}>
+        {action}
+      </Button>}
     </div>
   )
 }

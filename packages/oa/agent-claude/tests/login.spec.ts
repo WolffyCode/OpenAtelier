@@ -19,9 +19,9 @@ const signedOut = diagnosticOf('{"loggedIn":false}')
 
 test.each([
   ['pretty JSON signed in', diagnosticOf('{\n  "loggedIn": true,\n  "authMethod": "claude.ai"\n}'), 'authenticated'],
-  ['compact JSON signed out', signedOut, 'required'],
+  ['compact JSON signed out', signedOut, 'signed-out'],
   // As the released command and daemon give it: signed out, the command exits 1 and the daemon adds the failure.
-  ['signed out with the failed run after it', diagnosticOf('{\n  "loggedIn": false,\n  "authMethod": "none"\n}\nCommand failed: /private/bin/claude auth status'), 'required'],
+  ['signed out with the failed run after it', diagnosticOf('{\n  "loggedIn": false,\n  "authMethod": "none"\n}\nCommand failed: /private/bin/claude auth status'), 'signed-out'],
   ['a failed run with more after it', diagnosticOf('{"loggedIn": false}\nCommand failed: /private/bin/claude auth status\nmore'), 'unknown'],
   ['text output', diagnosticOf('Logged in as someone'), 'unknown'],
   ['JSON mixed with a warning', diagnosticOf('{"loggedIn": true}\nwarning: update available'), 'unknown'],

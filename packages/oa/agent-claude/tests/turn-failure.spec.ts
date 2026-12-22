@@ -1,0 +1,22 @@
+/** What the user is told a failed turn came from, by the words and codes real Claude Code gave (2.1.354). */
+import assert from 'node:assert/strict'
+import { test } from 'vitest'
+import { turnFailureCode } from '../src/turn-failure.ts'
+
+const codeOf = (code: string | undefined, words = '', isOwnAccount = true) => turnFailureCode({ code, words, isOwnAccount })
+
+test('Claude Code\'s own codes tell what a failed turn came from, and an unknown one is not guessed at', () => {
+  assert.equal(codeOf('rate_limit', 'API Error: Request rejected (429)'), 'rate-limited')
+  assert.equal(codeOf('server_error', 'API Error: 500 Internal server error.'), 'service-error')
+  assert.equal(codeOf('server_error', 'Request timed out. If the API is slow to answer'), 'timeout')
+  assert.equal(codeOf('server_error', 'API Error: Connection dropped (ECONNRESET).'), 'disconnected')
+  assert.equal(codeOf('server_error', 'API Error: Connection to the API was lost (ECONNRESET).'), 'disconnected')
+  assert.equal(codeOf('model_not_found', 'API Error: Connection dropped'), 'turn-failed')
+  assert.equal(codeOf(undefined, 'Request timed out.'), 'turn-failed')
+})
+
+test('a refused key asks for a sign-in only on the agent\'s own account', () => {
+  const words = 'Not logged in · Please run /login'
+  assert.equal(codeOf('authentication_failed', words), 'login-required')
+  assert.equal(codeOf('authentication_failed', words, false), 'key-refused')
+})

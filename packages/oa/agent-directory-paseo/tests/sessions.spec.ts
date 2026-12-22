@@ -462,6 +462,14 @@ test('a write is refused for a signed-out account, even without a catalog reader
   assert.equal(account.known(leases[0]!.generation), 'authenticated')
 })
 
+test('an account without a sign-in, which may have a key all the same, holds nothing back', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot()]
+  state.diagnostic = 'signed-out'
+  assert.equal((await sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)).status, 'accepted')
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
+})
+
 test('the view withdraws sending, but not moving to another connection, when the account is found signed out, and restores it when it is back', async () => {
   const { sessions, state, account, acquire } = setup()
   state.agents = [agentSnapshot(), agentSnapshot({ id: 'codex-1', provider: 'codex' })]

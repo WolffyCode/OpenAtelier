@@ -109,7 +109,7 @@ export function chosenOf(clis: readonly Cli[], choice: Choice | null, loading: b
       ...cli ?? { id: choice.cliId, label: choice.cliId },
       isDisabled: !cli || !usable(cli), ...cli?.detail ? { problem: cli.detail } : {},
     },
-    supplier: { id: choice.supplierId, label: supplier?.label ?? '', kind,
+    supplier: { id: choice.supplierId, label: supplier?.label ?? '', kind, isOfficial: supplier?.official === true,
       ...supplier?.problem ? { problem: supplier.problem } : {} },
     model: selected, isModelLoading: loading && !model, strengths, level,
     mode: cli?.modes.find(mode => mode.id === choice.modeId) ?? null,

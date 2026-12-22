@@ -11,7 +11,9 @@ import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
+import type {
+  ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnFailureCode, TurnId,
+} from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
 import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
@@ -48,8 +50,10 @@ export interface TranscriptContext {
   now(): number
   readonly words: ToolWords
   readonly compaction: CompactionWords
-  /** Said for a turn that failed because the agent's account is signed out. */
-  readonly signedOut: string
+  /** Said for a failed turn, by what it came from. */
+  readonly failures: Readonly<Record<TurnFailureCode, string>>
+  /** Said where a model request failed and was made again. */
+  readonly retried: string
   /** What the conversation goes on from, said below its first message. */
   readonly origin?: { readonly title: string; readonly session?: SessionId } | undefined
 }
@@ -188,8 +192,10 @@ export class RowTranscript {
       case 'error':
         if (this.settled.has(row.id)) return true
         this.settled.set(row.id, item.message)
+        // Said after its turn was closed, it opens one more: a failure is never left out.
+        if (this.closedTurn === row.turn) this.closedTurn = undefined
         this.enterTurn(row)
-        this.endTurn({ kind: 'error', error: { message: item.code === 'login-required' ? this.context.signedOut : item.message, code: item.code } })
+        this.endTurn({ kind: 'error', error: { message: this.context.failures[item.code], code: item.code, original: item.message } })
         return true
       case 'permission':
       case 'question':
@@ -215,7 +221,7 @@ export class RowTranscript {
       case 'notice':
         return this.applyNotice(row, { severity: update.severity, title: update.title, description: update.description ?? '' })
       case 'model_retry':
-        return this.applyNotice(row, { severity: 'warning', title: update.reason, description: '' })
+        return this.applyNotice(row, { severity: 'info', title: this.context.retried, description: '' })
       case 'plan':
         // The plan reaches the interface as Session state.
         return true

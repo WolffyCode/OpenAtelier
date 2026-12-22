@@ -139,9 +139,28 @@ it('lets a conversation leave a connection that stopped working for another of i
   view.pick('supplier', 'two', false)
   view.pick('model', 'b', false)
   expect(configure).toHaveBeenLastCalledWith({ cliId: 'local', supplierId: 'two', modelId: 'b', strengthId: 'low' })
-  facts.clis = [{ ...local, availability: 'unavailable' }]
+})
+
+it('shows what a started conversation runs with when nothing of its CLI works, and says so in a blank one', () => {
+  const { view, facts, update } = setup()
+  const [one] = local.suppliers
+  facts.clis = [{ ...local, availability: 'unavailable', suppliers: [{ ...one!, status: 'unavailable', problem: 'signed out' }] }]
+  update()
+  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', chosen: { supplier: { kind: 'warning', problem: 'signed out' } } })
+  facts.phase = 'draft'
   update()
   expect(view.getSnapshot().readiness).toBe('none')
+})
+
+it('tells a blank conversation on a connection that stopped working that Enter sends nothing', () => {
+  const { view, facts, update } = setup()
+  facts.phase = 'draft'
+  update()
+  expect(view.getSnapshot().hint.parts).not.toEqual([{ key: null, action: 'cliMissing' }])
+  const [one, two] = local.suppliers
+  facts.clis = [{ ...local, suppliers: [{ ...one!, status: 'unavailable' }, two!] }]
+  update()
+  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', hint: { parts: [{ key: null, action: 'cliMissing' }] } })
 })
 
 it('projects only advertised efforts and labels and preserves failures independently', () => {
