@@ -173,6 +173,8 @@ export interface PaseoClient {
   setAgentModel(agentId: string, modelId: string): Promise<void>
   setAgentThinkingOption(agentId: string, thinkingOptionId: string): Promise<unknown>
   setAgentOptions(agentId: string, patch: Record<string, string | boolean>): Promise<unknown>
+  /** Answers once the daemon has looked at the directory. */
+  listProviderModes(provider: string, options: { cwd: string }): Promise<unknown>
   listProviderControls(draft: Draft): Promise<Pick<Result<'listProviderControls'>, 'controls' | 'options' | 'error'>>
   listCommands(options: { agentId: string; draftConfig?: Draft }): Promise<{
     readonly commands: readonly SlashCommand[]

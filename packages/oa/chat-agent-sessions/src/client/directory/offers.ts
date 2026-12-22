@@ -5,30 +5,55 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { OptionsQuery } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, DraftOffer } from '../service.ts'
 
 /**
  * Leave out what is not offered any more, as after another directory or model was chosen: the Host would refuse it all.
+ * What is not known to be gone stays, so nothing the user set is dropped without a word.
  * @param choice - what was chosen.
- * @param offer - what there is to choose from now, undefined while it is not known.
+ * @param offer - what there is to choose from now.
  * @returns the choice as it can be sent.
  */
-export function stillOffered(choice: AgentChoice, offer: DraftOffer | undefined): AgentChoice {
-  if (offer === undefined) return choice
+export function stillOffered(choice: AgentChoice, { personas, options }: DraftOffer = {}): AgentChoice {
   const { personaId, config = [], ...rest } = choice
-  const kept = config.filter(({ configId, value }) => offer.options.some(option => option.id === configId
+  const isPersonaKept = personaId !== undefined && (personas === undefined || personas.some(({ id }) => id === personaId))
+  const kept = options === undefined ? config : config.filter(({ configId, value }) => options.some(option => option.id === configId
     && (option.type === 'select' ? option.options.some(entry => entry.value === value) : typeof value === 'boolean')))
-  return {
-    ...rest, ...offer.personas.some(({ id }) => id === personaId) && personaId !== undefined ? { personaId } : {},
-    ...kept.length === 0 ? {} : { config: kept },
-  }
+  return { ...rest, ...isPersonaKept ? { personaId } : {}, ...kept.length === 0 ? {} : { config: kept } }
+}
+
+/** What was asked about a blank conversation, and what is known of it by now. */
+interface Asked {
+  readonly key: string
+  readonly query: OptionsQuery
+  offer: DraftOffer
+  /** Settles once every part was asked for, whether or not it could be read. */
+  answer: Promise<DraftOffer>
+  isOver: boolean
+}
+
+/** An agent without switches of its own refuses the question, which is an answer as well. */
+const WITHOUT_SWITCHES: ReadonlySet<string> = new Set(['oa/unsupported'])
+
+/** The agent could not be reached, or the Host gave up waiting for its answer. */
+const UNREACHED: ReadonlySet<string> = new Set(['oa/offline', 'oa/timeout'])
+
+/** The Host gives up after some seconds while the agent still looks at the directory; by the second time it mostly has. */
+async function askTwice<T>(ask: () => Promise<RemoteResult<T>>): Promise<RemoteResult<T>> {
+  const first = await ask()
+  return !first.ok && UNREACHED.has(first.error.code) ? ask() : first
+}
+
+function warn(error: unknown): void {
+  console.warn('[agent-sessions] what a conversation can start with could not be read', error)
 }
 
 /** The offers of the blank conversations on screen. */
 export class DraftOffers {
   readonly current = createSnapshotStore<ReadonlyMap<SessionId, DraftOffer>>(new Map())
-  private readonly asked = new Map<SessionId, { readonly key: string; readonly answer: Promise<DraftOffer | undefined> }>()
+  private readonly asked = new Map<SessionId, Asked>()
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -36,45 +61,79 @@ export class DraftOffers {
    */
   constructor(private readonly ctx: Context, private readonly queryOf: (draft: SessionId) => OptionsQuery | undefined) {}
 
-  /** Ask again when the choice or the directory changed. */
+  /** Ask again when the choice or the directory changed. Called on every change of the conversation, typing included. */
   look(draft: SessionId): void {
     const query = this.queryOf(draft)
-    const key = query === undefined ? undefined : JSON.stringify(query)
-    if (this.asked.get(draft)?.key === key) return
-    this.tell(draft, undefined)
-    if (query === undefined || key === undefined) {
+    if (query === undefined) {
       this.asked.delete(draft)
+      this.tell(draft, undefined)
       return
     }
-    const answer = this.ask(query).then((offer) => {
-      if (this.asked.get(draft)?.key === key) this.tell(draft, offer)
-      return offer
-    }, (error: unknown) => {
-      console.warn('[agent-sessions] what a conversation can start with could not be read', error)
-      return undefined
+    const key = JSON.stringify(query)
+    if (this.asked.get(draft)?.key === key) return
+    const asked: Asked = { key, query, offer: {}, answer: Promise.resolve({}), isOver: false }
+    this.asked.set(draft, asked)
+    this.tell(draft, asked.offer)
+    this.fill(draft, asked)
+  }
+
+  /** Ask also for what could not be read. Every time may start the agent, so only for something the user does. */
+  lookAgain(draft: SessionId): void {
+    const before = this.asked.get(draft)
+    this.look(draft)
+    const asked = this.asked.get(draft)
+    if (asked !== undefined && asked === before && asked.isOver) this.fill(draft, asked)
+  }
+
+  /** Ask for the parts not known yet. Each shows as soon as it is there: the agent is started to say what switches it has. */
+  private fill(draft: SessionId, asked: Asked): void {
+    const { query, offer: { personas, options } } = asked
+    const learn = (part: DraftOffer): void => {
+      asked.offer = { ...asked.offer, ...part }
+      if (this.asked.get(draft) === asked) this.tell(draft, asked.offer)
+    }
+    const parts: Promise<void>[] = []
+    if (personas === undefined) parts.push(this.personasOf(query).then(learn))
+    if (options === undefined) parts.push(this.optionsOf(query).then(learn))
+    if (parts.length === 0) return
+    asked.isOver = false
+    asked.answer = Promise.all(parts).then(() => {
+      asked.isOver = true
+      return asked.offer
     })
-    this.asked.set(draft, { key, answer })
   }
 
   /**
    * Wait for what a blank conversation can be started with.
    * @param draft - the conversation.
-   * @returns the offer, undefined for one no agent starts or when it could not be read.
+   * @returns the offer, without the parts that could not be read; undefined for one no agent starts.
    */
   async of(draft: SessionId): Promise<DraftOffer | undefined> {
-    this.look(draft)
+    this.lookAgain(draft)
     return this.asked.get(draft)?.answer
   }
 
-  private async ask(query: OptionsQuery): Promise<DraftOffer> {
-    const { hostId, agentId, cwd } = query
-    const { oaAgentCatalog } = this.ctx.remote
-    const [listed, options] = await Promise.all([
-      oaAgentCatalog.list({ hostId, ...cwd === undefined ? {} : { cwd } }), oaAgentCatalog.options(query),
-    ])
-    const agent = listed.ok ? listed.value.find(({ id }) => id === agentId) : undefined
-    // An agent without switches of its own refuses the question, which is an answer as well.
-    return { personas: agent?.personas ?? [], options: options.ok ? options.value : [] }
+  private async personasOf({ hostId, agentId, cwd }: OptionsQuery): Promise<DraftOffer> {
+    try {
+      const listed = await askTwice(() => this.ctx.remote.oaAgentCatalog.list({ hostId, agentId, ...cwd === undefined ? {} : { cwd } }))
+      if (!listed.ok) throw listed.error
+      return { personas: listed.value.find(({ id }) => id === agentId)?.personas ?? [] }
+    } catch (error) {
+      warn(error)
+      return {}
+    }
+  }
+
+  private async optionsOf(query: OptionsQuery): Promise<DraftOffer> {
+    try {
+      const options = await askTwice(() => this.ctx.remote.oaAgentCatalog.options(query))
+      if (options.ok) return { options: options.value }
+      if (WITHOUT_SWITCHES.has(options.error.code)) return { options: [] }
+      throw options.error
+    } catch (error) {
+      warn(error)
+      return {}
+    }
   }
 
   private tell(draft: SessionId, offer: DraftOffer | undefined): void {

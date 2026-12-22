@@ -14,6 +14,30 @@ import { agentId, follow, hostId, isEnabled, model, operation, prompt, replyMs, 
 
 const caseMs = 10 * 60_000
 
+// Nothing is sent to the model.
+test.skipIf(!isEnabled)('planning first is offered in a directory the daemon has not looked at yet', { timeout: caseMs }, async () => {
+  const entry = relayEntry()
+  assert.ok(entry, 'the relay entry exists')
+  const run = workspace(entry)
+  const signal = AbortSignal.timeout(caseMs)
+  const current = await start(run, entry)
+  try {
+    const { host } = current
+    for (const name of ['first', 'second']) {
+      const cwd = join(run.paths.work, name)
+      mkdirSync(cwd)
+      const query = { hostId, agentId, cwd, modelId: model.modelId }
+      const options = await host.ask(query, 'options', signal, (provider, scope) => provider.options?.(query, scope))
+      assert.deepEqual(options.map(({ id }) => id), ['plan_mode'])
+    }
+  } catch (error) {
+    throw scrubbed(run.redact, error)
+  } finally {
+    await current.stop()
+    for (const directory of [run.root, run.evidence]) rmSync(directory, { recursive: true, force: true })
+  }
+})
+
 test.skipIf(!isEnabled)('what is asked about in the mode that always asks and in the one for edits', { timeout: caseMs }, async () => {
   const found = relayEntry()
   assert.ok(found, 'the relay entry exists')

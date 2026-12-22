@@ -234,6 +234,9 @@ export type Change<T, K> =
 /** Select agents for a Host and optionally a working directory. */
 export interface CatalogQuery { readonly hostId: HostId; readonly cwd?: string }
 
+/** Ask once. The answer waits until the agent named is known in the directory; any other may still be `loading`. */
+export interface ListQuery extends CatalogQuery { readonly agentId?: AgentId }
+
 /** Restrict the Session view to a Host and matching filters. */
 export interface IndexQuery {
   readonly hostId: HostId
@@ -396,7 +399,7 @@ export interface TrustInput extends DirectoryQuery { readonly shown: ShownTrust 
 
 /** Discover agents and explicitly request a fresh probe. */
 export interface AgentCatalog {
-  list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>
+  list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>
   follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>
   refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>
   trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>

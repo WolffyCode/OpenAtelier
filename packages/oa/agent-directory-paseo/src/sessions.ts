@@ -19,6 +19,7 @@ import { goalCommand, goalNoted, knowsMode, LostProcesses, modeSetNow, pauseGoal
 import { importedAs, textOfSession } from './history.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
 import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
+import { loadedProvider } from './loaded-provider.ts'
 import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
 import { creationMode, defaultModeId, modeEntries, settled, startingIn, startingMode } from './modes.ts'
@@ -313,8 +314,7 @@ export class PaseoSessions {
           this.taking.delete(origin.key)
         }
       }
-      const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: input.cwd }))).take()
-      const snapshot = entries.find(entry => entry.provider === provider)
+      const snapshot = await loadedProvider(guard, this.agent, input.cwd)
       const { supplier, options } = creationOptions(this.agent, snapshot, input)
       await this.admit(guard, supplier, input.cwd)
       const config = input.config ?? []

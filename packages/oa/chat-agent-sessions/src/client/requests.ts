@@ -302,11 +302,11 @@ export class AgentRequests {
     const composer = input.for(binding.ctx)
     // It may have arrived, so it is not given back to be sent twice.
     if (failure === 'unknown-result') {
-      composer.notify('error', this.translate('plan.noteUnsure'))
+      composer.notify('error', this.translate('plan.noteUnsure'), 'seen')
       return
     }
     const isReturned = input.requestDraftInitialization(binding, { prompt: note, whenDraftExists: 'keep' }) === 'applied'
-    composer.notify('error', this.translate(isReturned ? 'plan.noteReturned' : 'plan.noteFailed'))
+    composer.notify('error', this.translate(isReturned ? 'plan.noteReturned' : 'plan.noteFailed'), 'seen')
   }
 
   /**
@@ -323,7 +323,7 @@ export class AgentRequests {
       ? this.translate('plan.modeNotSet.unsure') : this.translate('plan.modeNotSet.in', { mode: nameOf(modeId) })
     const binding = this.ctx.sessions.binding(session)
     // Only a conversation on screen has a composer; the Host keeps the warning all the same.
-    if (binding !== undefined) this.ctx.conversation.input.for(binding.ctx).notify('error', happened + now)
+    if (binding !== undefined) this.ctx.conversation.input.for(binding.ctx).notify('error', happened + now, 'seen')
   }
 
   private async ask(session: SessionId, request: Pending, signal: AbortSignal): Promise<Answer> {

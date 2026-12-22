@@ -1,7 +1,7 @@
 /** The composer of a canvas conversation card: the 'conversation.composer.bar.view' entry. */
 import { useCallback, useContext, useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { DraftEditor, InputBarView, type ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { DraftEditor, InputBarView, type ComposerBarViewProps, type InputNotice } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { FixedPlace, LocationStrip, QuickStarts } from './Location.tsx'
 import { Icon } from '@openatelier/ui-brand/client/icons'
@@ -79,8 +79,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       data-oa-composer-ready={snapshot?.readiness}
       data-phase={snapshot?.phase}
     >
-      {bar.notice?.level === 'info' && <Remark key={bar.notice.seq} text={bar.notice.text} />}
-      {bar.toast && <Alert key={bar.toast.seq} text={bar.toast.text} dismiss={bar.dismissToast} />}
+      {bar.notice && <Notice key={bar.notice.seq} notice={bar.notice} dismiss={bar.dismissNotice} />}
       <div className={css.tray}>
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
         <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card="" data-session-drop-instance={host.instance}
@@ -108,28 +107,26 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   )
 }
 
-
 /** Long enough to read a sentence and look back at the draft. */
-const ALERT_MS = 6000
+const NOTICE_MS = 6000
 
-/** What was done, for as long as it takes to read. */
-function Remark({ text }: { text: string }) {
-  const [isRead, setRead] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => { setRead(true) }, ALERT_MS)
-    return () => { clearTimeout(timer) }
-  }, [])
-  return isRead ? null : <div role="status" className={css.notice}>{text}</div>
-}
-
-/** What went wrong with the draft, in place above it, until it was read or clicked away. */
-function Alert({ text, dismiss }: { text: string; dismiss: () => void }) {
+/** What was done or went wrong, above the draft, until it was read or put away. */
+function Notice({ notice, dismiss }: { readonly notice: InputNotice; readonly dismiss: () => void }) {
+  const t = useWords()
+  const { level, text, until } = notice
+  const hasToBeSeen = until === 'seen'
   const done = useEffectEvent(dismiss)
   useEffect(() => {
-    const timer = setTimeout(done, ALERT_MS)
+    if (hasToBeSeen) return
+    const timer = setTimeout(done, NOTICE_MS)
     return () => { clearTimeout(timer) }
-  }, [])
-  return <div role="alert" className={css.notice} onClick={dismiss}>{text}</div>
+  }, [hasToBeSeen])
+  return <div role={level === 'error' ? 'alert' : 'status'} className={css.notice} onClick={hasToBeSeen ? undefined : dismiss}>
+    <span className={css.noticeText}>{text}</span>
+    {hasToBeSeen && <button type="button" className={css.closeNotice} aria-label={t('closeNotice')} title={t('closeNotice')} onClick={dismiss}>
+      <Icon name="lucide/x" size={12} />
+    </button>}
+  </div>
 }
 
 function SessionReferences({ bar, host }: { bar: ComposerBarViewProps; host: ComposerHost }) {

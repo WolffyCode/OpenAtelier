@@ -31,7 +31,7 @@ export function ownCommands(sessions: AgentSessions, drafts: AgentDrafts, transl
     const offer = await drafts.offers.of(session)
     // It may have been given another agent or started meanwhile.
     const choice = drafts.choices.getSnapshot().get(session)
-    if (offer === undefined || choice === undefined) throw /* plain-error: Shown to the user as it is. */ new Error(translate('error.offline'))
+    if (offer?.options === undefined || choice === undefined) throw /* plain-error: Shown to the user as it is. */ new Error(translate('error.offline'))
     const configId = planningIn(offer.options)
     const others = (choice.config ?? []).filter(chosen => chosen.configId !== configId)
     drafts.choose(session, { ...choice, config: [...others, { configId, value: true }] })

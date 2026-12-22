@@ -356,6 +356,21 @@ it('waits for each catalog baseline but isolates a failed source and its stale d
   expect(await chat.create(local.input, live)).toMatchObject({ hostId })
 })
 
+it('waits for the agent asked about until it is known in the directory', async () => {
+  const known = Promise.withResolvers<undefined>()
+  const persona = { id: 'writer', label: 'Writer', description: '' }
+  fake.adapter.catalog.mockImplementation(async function* (_query, signal) {
+    yield { kind: 'baseline', entries: [{ ...fake.entry, availability: 'loading' }] }
+    await known.promise
+    yield* fake.catalog.read(signal, { kind: 'baseline', entries: [{ ...fake.entry, personas: [persona] }] })
+  })
+  const asked = { hostId, cwd: '/unread' }
+  expect(await listed(asked)).toMatchObject([{ availability: 'loading' }])
+  const listing = catalog.list({ ...asked, agentId: fake.entry.id }, live)
+  known.resolve(undefined)
+  expect((await listing).filter(isConnected)).toMatchObject([{ availability: 'ready', personas: [persona] }])
+})
+
 it('signals removal and reactivation on an existing subscription', async () => {
   const reader = catalog.follow(query, live)[Symbol.asyncIterator]()
   await reader.next()

@@ -466,6 +466,8 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await card.getByText(/2 images/u).waitFor()
   await say('hold on')
   await card.getByText('Still working on it').waitFor()
+  // Answered by the message that was sent, long before the time to read it is over.
+  expect(await card.getByText(/2 images/u).count()).toBe(0)
   await paste(1)
   await card.getByRole('button', { name: /remove.*pasted-0\.png/iu }).waitFor()
   await page.keyboard.insertText('look later')
@@ -1045,6 +1047,8 @@ it('takes a conversation over from the terminal and shows it', async () => {
   await shoot(page, '77-terminal-trust')
   await recent.getByRole('button', { name: 'Trust', exact: true }).click()
   await page.locator(cards).filter({ hasText: 'Started in the terminal' }).getByText('asked in the terminal').waitFor()
+  // The list goes away with the question it asked, a moment after the conversation shows.
+  await recent.waitFor({ state: 'hidden' })
   await shoot(page, '78-terminal-open')
 })
 

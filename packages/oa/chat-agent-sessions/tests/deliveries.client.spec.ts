@@ -112,6 +112,18 @@ it('remembers that the first message went without the earlier conversation, unti
   expect(localStorage).toHaveLength(0)
 })
 
+it('no longer asks to say in the next message what matters once that message arrived', async () => {
+  const { conversation, send, told } = setup()
+  conversation.send.mockReturnValueOnce(succeeded({ messageId: 'm1', status: 'accepted', withoutOrigin: true }))
+  await send('r1', 'hello')
+  conversation.send.mockReturnValueOnce(refused('oa/busy'))
+  await send('r2', 'what matters')
+  expect(told()).toEqual({ isWithoutOrigin: true })
+  conversation.send.mockReturnValueOnce(succeeded({ messageId: 'm2', status: 'accepted' }))
+  await send('r3', 'what matters')
+  expect(told()).toBeUndefined()
+})
+
 it('looks an unclear message up at once: it arrived, or the text stays with the composer', async () => {
   const { conversation, send, told, sentAs } = setup()
   conversation.send.mockReturnValueOnce(receipt('unknown'))

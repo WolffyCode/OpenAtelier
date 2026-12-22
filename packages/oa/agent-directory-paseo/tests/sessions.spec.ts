@@ -230,6 +230,14 @@ test('creation asks before each tool use whatever the daemon defaults to, takes 
   assert.equal(calls.openProject.mock.calls.length, 2)
 })
 
+test('a first message sent while the daemon still looks at the directory is not refused', async () => {
+  const { sessions, state, calls } = setup()
+  state.entries = [providerSnapshot({ status: 'loading', models: undefined, modes: undefined })]
+  state.loaded = [providerSnapshot()]
+  await sessions.create(reservation({ config: [{ configId: 'plan_mode', value: true }] }), signal)
+  assert.equal(calls.createAgent.mock.calls[0]?.[0].modeId, 'plan')
+})
+
 const refusals = [
   ['an unknown mode', { modeId: 'nope' }, () => {}, 'invalid'],
   ['an unknown model', { modelId: 'gpt', modeId: 'default' }, () => {}, 'invalid'],

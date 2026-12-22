@@ -12,6 +12,7 @@ import { delivered, ProviderFailure } from './failure.ts'
 import { HandedMessages, pauseGoal, startAnew } from './goals.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
+import { loadedProvider } from './loaded-provider.ts'
 import { isStricter, modeEntries } from './modes.ts'
 import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
@@ -94,14 +95,20 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   ]
 }
 
+function isOffered(options: readonly ConfigOption[], change: ConfigChange): boolean {
+  const option = options.find(({ id }) => id === change.configId)
+  if (option?.type === 'select') {
+    return option.options.some(({ value }) => value === change.value)
+  }
+  return option !== undefined && typeof change.value === 'boolean'
+}
+
 /** @param options Everything that can be changed.
  * @param change What the user changed.
  * @throws When there is no such option, or the value is not one of its own.
  */
 export function checkChange(options: readonly ConfigOption[], change: ConfigChange): void {
-  const option = options.find(({ id }) => id === change.configId)
-  const isOffered = option?.type === 'select' ? option.options.some(({ value }) => value === change.value) : typeof change.value === 'boolean'
-  if (!option || !isOffered) {
+  if (!isOffered(options, change)) {
     throw new ProviderFailure('invalid', 'The option or its value is not offered')
   }
 }
@@ -255,7 +262,7 @@ export class PaseoOptions {
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
-      checkChange(await this.read(guard, found.agent), change)
+      await this.admit(guard, found.agent, change)
       if (change.configId === supplierOption) {
         await this.reconnect(guard, found.agent, String(change.value))
       } else {
@@ -287,6 +294,20 @@ export class PaseoOptions {
       this.announce(native.id)
       return valueOf(outcome)
     }))
+  }
+
+  /** Checks a change against what is known now. Only one that is not offered, as a model, waits for a daemon that has not
+   * looked at the directory yet: what is asked of the Session after it waits too, and the modes are known without that.
+   * @param guard The changing request.
+   * @param agent Daemon agent as just read.
+   * @param change One option's new value.
+   */
+  private async admit(guard: Guard<Client>, agent: AgentSnapshot, change: ConfigChange): Promise<void> {
+    if (isOffered(await this.read(guard, agent), change)) {
+      return
+    }
+    const provider = await loadedProvider(guard, this.agent, agent.cwd)
+    checkChange(configOptions(this.agent, agent, provider), change)
   }
 
   /** The agent takes further directories only as it starts, so its process is started anew and goes on from its history.
@@ -355,8 +376,7 @@ export class PaseoOptions {
     if (isBusy(agent)) {
       throw new ProviderFailure('busy', 'The connection can only be changed between turns')
     }
-    const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: agent.cwd }))).take()
-    const provider = entries.find(entry => entry.provider === this.agent.provider)
+    const provider = await loadedProvider(guard, this.agent, agent.cwd)
     const target = provider && supplierEntries(this.agent, provider, undefined, new Set()).find(({ id }) => id === supplierId)
     const model = target && (target.defaultModelId ?? target.models[0]?.id)
     if (!target || model === undefined) {
@@ -429,9 +449,11 @@ export class PaseoOptions {
     if (this.agent.planningModeId === undefined) {
       return own
     }
-    const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd }))).take()
-    const listed = entries.find(({ provider }) => provider === this.agent.provider)?.modes ?? []
-    return [...own, ...planningSwitch(this.agent, listed, false)]
+    const provider = await loadedProvider(guard, this.agent, cwd)
+    if (provider?.status !== 'ready') {
+      throw new ProviderFailure('offline', 'The agent is not ready for this directory')
+    }
+    return [...own, ...planningSwitch(this.agent, provider.modes ?? [], false)]
   }
 
   private async current(guard: Guard<Client>, agentId: string): Promise<ConfigOption[]> {

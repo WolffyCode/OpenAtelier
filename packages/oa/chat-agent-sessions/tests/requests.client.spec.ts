@@ -26,7 +26,7 @@ function setup(modeId?: string) {
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
     Promise.resolve<QuestionAnswer>({ answers: [{ id: 'color', selected: ['Blue'] }] }))
-  const composer = { draft: '', notices: [] as string[] }
+  const composer = { draft: '', notices: [] as string[], ends: new Set<string | undefined>() }
   const { ctx, conversation } = scopeWith({
     approvalRequests: { ask: approve }, questionRequests: { ask: answer }, sessions: { binding: () => ({ ctx: {} }) },
     conversation: { input: {
@@ -35,7 +35,10 @@ function setup(modeId?: string) {
         composer.draft = prompt
         return 'applied'
       },
-      for: () => ({ notify: (_level: string, text: string) => { composer.notices.push(text) } }),
+      for: () => ({ notify: (_level: string, text: string, until?: string) => {
+        composer.notices.push(text)
+        composer.ends.add(until)
+      } }),
     } },
   })
   const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', ...modeId === undefined ? {} : { modeId }, modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
@@ -218,6 +221,8 @@ it('says when the note on a refused plan did not reach the agent, and gives it b
   expect(await refuse('unknown-result', '')).toEqual([
     'The plan was refused. Your note may not have reached the agent: check the conversation before sending it again', '',
   ])
+  // None of them goes away before the user saw it.
+  expect([...composer.ends]).toEqual(['seen'])
 })
 
 it('says where an agent stands that did not get into the mode a plan was approved with', async () => {

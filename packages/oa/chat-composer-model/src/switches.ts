@@ -1,7 +1,7 @@
 /** What an agent lets the user set beyond connection, model, strength and mode, before and after the start. */
 import type { AgentChoice, DraftOffer } from '@openatelier/chat-agent-sessions/client/service'
 import type { Wording } from './agent-catalog.ts'
-import type { AgentEntry, ConfigOption, SessionEntry, SessionState } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, ConfigOption, PersonaEntry, SessionEntry, SessionState } from '@openatelier/agent-contracts/public'
 import type { AgentSwitch, SwitchChange, SwitchValue } from './types.ts'
 
 /** Categories with a place of their own in the composer. */
@@ -37,15 +37,15 @@ function modelsOf(agent: AgentEntry | undefined, supplierId: string | undefined)
   return { models, standard: supplier?.defaultModelId }
 }
 
-function personaSwitch(agent: AgentEntry, offer: DraftOffer, chosen: string | undefined, { modeWords }: Pick<Wording, 'modeWords'>): AgentSwitch {
-  const persona = offer.personas.find(({ id }) => id === chosen)
+function personaSwitch(agent: AgentEntry, personas: readonly PersonaEntry[], chosen: string | undefined, { modeWords }: Pick<Wording, 'modeWords'>): AgentSwitch {
+  const persona = personas.find(({ id }) => id === chosen)
   const { fileModeId } = persona ?? {}
   const named = agent.modes.find(({ id }) => id === fileModeId)
   const fileMode = named === undefined ? fileModeId : modeWords(named).label
-  const unasked = offer.personas.filter(({ mayActUnasked }) => mayActUnasked === true).map(({ label }) => label)
+  const unasked = personas.filter(({ mayActUnasked }) => mayActUnasked === true).map(({ label }) => label)
   return {
     id: PERSONA_ID, kind: 'persona', name: '', type: 'select', description: persona?.description ?? '', currentValue: persona?.id ?? '',
-    options: [NO_PERSONA, ...offer.personas.map(({ id, label, description }) => ({ value: id, name: label, description }))],
+    options: [NO_PERSONA, ...personas.map(({ id, label, description }) => ({ value: id, name: label, description }))],
     ...fileMode === undefined ? {} : { fileMode },
     ...unasked.length === 0 ? {} : { unasked },
   }
@@ -55,7 +55,7 @@ function personaSwitch(agent: AgentEntry, offer: DraftOffer, chosen: string | un
  * List what a conversation that has not started can be started with.
  * @param choice - what was chosen for it.
  * @param agent - its agent.
- * @param offer - what there is to choose from in its directory, undefined while that is not known.
+ * @param offer - what there is to choose from in its directory, as far as it is known.
  * @param wording - says what the agent's modes and switches are called.
  * @returns the switches, none for an agent that has none.
  */
@@ -64,18 +64,19 @@ export function draftSwitches(
   wording: Pick<Wording, 'modeWords' | 'switchWords'>,
 ): AgentSwitch[] {
   if (agent === undefined || offer === undefined) return []
+  const { personas = [], options = [] } = offer
   const { models, standard } = modelsOf(agent, choice.supplierId)
   const others = models.filter(({ value }) => value !== (choice.modelId ?? standard))
   const fallback: AgentSwitch = {
     id: FALLBACK_ID, kind: 'fallback', name: '', description: '', type: 'order', currentValue: choice.fallbackModelIds ?? [], options: others,
   }
-  const own = offer.options.map((option): ConfigOption => {
+  const own = options.map((option): ConfigOption => {
     const value = choice.config?.find(({ configId }) => configId === option.id)?.value
     if (option.type === 'boolean') return typeof value === 'boolean' ? { ...option, currentValue: value } : option
     return typeof value === 'string' && option.options.some(entry => entry.value === value) ? { ...option, currentValue: value } : option
   })
   return [
-    ...offer.personas.length === 0 ? [] : [personaSwitch(agent, offer, choice.personaId, wording)],
+    ...personas.length === 0 ? [] : [personaSwitch(agent, personas, choice.personaId, wording)],
     ...agent.inputs.fallbackModels === true && others.length > 0 ? [fallback] : [],
     ...ownSwitches(own, wording),
   ]

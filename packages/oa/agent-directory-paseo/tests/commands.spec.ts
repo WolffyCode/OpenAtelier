@@ -32,6 +32,11 @@ test('a directory without a Session is asked through a draft, and a failure is n
   assert.deepEqual((await commands.draft({ ...query, cwd: '/work' }, signal)).map(({ name }) => name), ['compact'])
   assert.deepEqual(calls.listCommands.mock.calls[0]?.[0].draftConfig, { provider: 'scripted', cwd: '/work', model: 'opus' })
   await assert.rejects(commands.draft(query, signal), failsWith('invalid'))
+  // The models come once the daemon has looked at the directory.
+  state.entries = [providerSnapshot({ status: 'loading', models: undefined })]
+  state.loaded = [providerSnapshot()]
+  await commands.draft({ ...query, cwd: '/new' }, signal)
+  assert.deepEqual(calls.listCommands.mock.lastCall?.[0].draftConfig, { provider: 'scripted', cwd: '/new', model: 'opus' })
   state.entries = []
   await assert.rejects(commands.draft({ ...query, cwd: '/work' }, signal), failsWith('offline'))
   state.entries = [providerSnapshot()]

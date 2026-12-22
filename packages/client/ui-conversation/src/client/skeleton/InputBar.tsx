@@ -14,7 +14,7 @@
  * inert as the Workspace-picker trigger instead of a parallel tree.
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
 import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: the `useMobile` standard prop merge.
@@ -123,16 +123,11 @@ export const InputBar = memo(function InputBar({
   const uploadsPending = attachments.some(attachment => attachment.kind === 'file'
     ? uploads[attachment.id]?.status !== 'ready'
     : uploads[attachment.id] !== undefined && uploads[attachment.id]?.status !== 'ready')
-  // Transient error banner (machine notices, image-intake rejections, and
-  // prompt failures): the seq keys the Toast so an identical repeated message
-  // restarts the hold-then-fade cycle instead of reusing the faded one.
-  const [toast, setToast] = useState<{ seq: number; text: string } | null>(null)
-  const toastSeq = useRef(0)
-  const showToast = useCallback((text: string) => {
-    toastSeq.current += 1
-    setToast({ seq: toastSeq.current, text })
-  }, [])
-  const dismissToast = useCallback(() => { setToast(null) }, [])
+  const dismissNotice = useCallback(() => {
+    if (notice !== null) keyboard?.dismissNotice(notice.seq)
+  }, [notice, keyboard])
+  /** About the attachments, so changing them answers it. */
+  const refuseAttachments = useCallback((text: string) => { keyboard?.notify('error', text, 'attachments') }, [keyboard])
   // The deployment's image-intake limits (absent while no attachment service
   // is composed — the pre-check below then defers entirely to the host).
   const imageLimits = useProjection('imageLimits')
@@ -142,31 +137,37 @@ export const InputBar = memo(function InputBar({
     ? t('file.stillUploading')
     : failedUpload.reason === undefined ? t('file.uploadFailed') : attachmentErrorText(t, failedUpload.reason, imageLimits)
   // Prompt failures are ordinary failures (no create/attach transaction exists
-  // anymore): the toast announces promptError, the draft stays in the machine,
+  // anymore): a notice announces promptError, the draft stays in the machine,
   // and the user resubmits. A remount over a session whose machine still holds
   // an unresolved promptError deliberately re-announces it once — the failure
-  // is still pending, and a transient banner is its only surface. Attachment
+  // is still pending, and the notice is its only surface. Attachment
   // rejections show product copy keyed by the wire reason — whichever domain
   // refused them. Writer contention has localized recovery guidance, and
   // a Session source words its own; other failures retain the diagnostic message and code.
+  const announced = useRef({ sessionId, promptError })
+  const announce = useEffectEvent((text: string, isAgain: boolean) => {
+    // Said before, so it must not take the place of what the user has yet to see.
+    if (isAgain && notice?.until === 'seen') return
+    keyboard?.notify('error', text, attachments.length > 0 ? 'attachments' : undefined)
+  })
   useEffect(() => {
+    const before = announced.current
+    announced.current = { sessionId, promptError }
     if (promptError === null) return
+    const isAgain = before.sessionId !== sessionId || before.promptError === promptError
     const { error } = promptError
     if (error.code === 'session/writer-held') {
-      showToast(t('error.sessionInUse'))
+      announce(t('error.sessionInUse'), isAgain)
       return
     }
     if (error.code === 'session/source-refused') {
-      if (error.message !== '') showToast(error.message)
+      if (error.message !== '') announce(error.message, isAgain)
       return
     }
-    showToast(error.code === 'session/attachment-invalid' || error.code === 'subagent/attachment-invalid'
+    announce(error.code === 'session/attachment-invalid' || error.code === 'subagent/attachment-invalid'
       ? attachmentErrorText(t, error.details.reason, imageLimits)
-      : `${error.message} (${error.code})`)
-  }, [promptError, showToast, t, imageLimits])
-  useEffect(() => {
-    if (notice?.level === 'error') showToast(notice.text)
-  }, [notice, showToast])
+      : `${error.message} (${error.code})`, isAgain)
+  }, [sessionId, promptError, t, imageLimits])
   const cardRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
@@ -292,8 +293,8 @@ export const InputBar = memo(function InputBar({
       }
       return addFiles(files, directories)
     })()
-    if (rejected !== null) showToast(rejected)
-  }, [uploadDenied, locked, machineBusy, subagent, continuable, addFiles, attachments, imageLimits, showToast, t])
+    if (rejected !== null) refuseAttachments(rejected)
+  }, [uploadDenied, locked, machineBusy, subagent, continuable, addFiles, attachments, imageLimits, refuseAttachments, t])
 
   const canAcceptDrop = !uploadDenied && (subagent === null || continuable) && !locked && !machineBusy && addFiles !== undefined
 
@@ -309,11 +310,11 @@ export const InputBar = memo(function InputBar({
   // registration survives re-renders without re-arming per keystroke.
   const gate = useRef({
     locked, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter,
-    intakeFiles, uploadsPending, uploadsHeldText, showToast, canAcceptDrop,
+    intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop,
   })
   gate.current = {
     locked, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter,
-    intakeFiles, uploadsPending, uploadsHeldText, showToast, canAcceptDrop,
+    intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop,
   }
 
   useEffect(() => {
@@ -492,9 +493,8 @@ export const InputBar = memo(function InputBar({
       hint,
       showPlaceholder: draft === '' && attachments.length === 0 && !claimActive,
     },
-    toast,
-    dismissToast,
     notice,
+    dismissNotice,
     accessory,
     workspace,
     typingElsewhere,

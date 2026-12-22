@@ -211,7 +211,10 @@ export class SubmitMachine {
     const effects: InputEffect[] = ev.ok ? [{ type: 'commit-draft', retainSuffixOf: null }] : []
     const text = ev.message ?? ev.outcome?.text
     if (text !== undefined) {
-      effects.push({ type: 'notice', level: ev.ok && ev.outcome?.kind !== 'error' ? 'info' : 'error', text })
+      const level = ev.ok && ev.outcome?.kind !== 'error' ? 'info' : 'error'
+      // What was refused may be the attachments, so changing them answers it.
+      const isAnswerable = !ev.ok && flight.attempt.attachmentIds.length > 0
+      effects.push({ type: 'notice', level, text, ...isAnswerable ? { until: 'attachments' } : {} })
     }
     return effects
   }

@@ -81,6 +81,35 @@ test('a Session not created yet offers the switches of its model in its director
   await assert.rejects(options.draft({ ...query, cwd: '/work' }, signal), failsWith('offline'))
 })
 
+test('a daemon that has not looked at the directory yet is waited for, and is not taken for an agent without modes', async () => {
+  const { options, calls, state } = setup()
+  const { models: _models, modes: _modes, ...unread } = providerSnapshot({ status: 'loading' })
+  const query = { hostId, agentId: scripted.id, cwd: '/work' }
+  state.entries = [unread]
+  state.loaded = [providerSnapshot()]
+  assert.deepEqual(values(await options.draft(query, signal)), [['plan_mode', false]])
+  assert.deepEqual(calls.listProviderModes.mock.calls, [['scripted', { cwd: '/work' }]])
+  state.entries = [unread]
+  await options.configure(native, { configId: 'model', value: 'sonnet' }, signal)
+  assert.deepEqual(calls.setAgentModel.mock.calls, [['agent-1', 'sonnet']])
+  // The modes are known without it, so nothing waits: neither the change nor what is asked of the Session after it.
+  state.entries = [unread]
+  calls.listProviderModes.mockReturnValue(new Promise(() => {}))
+  await options.configure(native, { configId: 'mode', value: 'default' }, signal)
+  await options.configure(native, { configId: 'mode', value: 'default' }, signal)
+  assert.equal(calls.setAgentMode.mock.calls.length, 2)
+  calls.listProviderModes.mockReset()
+  calls.listProviderModes.mockImplementation(async () => {
+    state.entries = state.loaded ?? state.entries
+    return {}
+  })
+  for (const status of ['error', 'loading'] as const) {
+    state.entries = [unread]
+    state.loaded = [{ ...unread, status }]
+    await assert.rejects(options.draft(query, signal), failsWith('offline'))
+  }
+})
+
 test('a Session moves to another connection between turns, on that one\'s model, and goes back when the agent does not start', async () => {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)

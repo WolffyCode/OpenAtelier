@@ -8,6 +8,7 @@ import type { PaseoClient as Client, SlashCommand } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
+import { loadedProvider } from './loaded-provider.ts'
 
 /** What the provider must be able to do for an action. Every Session can be renamed, and the interface has the others to itself. */
 const needed: Partial<Record<CommandAction, Capability>> = {
@@ -69,8 +70,7 @@ export class PaseoCommands {
     }
     const { provider } = this.agent
     return withLease(this.runtime, signal, async (guard) => {
-      const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd }))).take()
-      const own = entries.find(entry => entry.provider === provider)?.models ?? []
+      const own = (await loadedProvider(guard, this.agent, cwd))?.models ?? []
       const others = this.agent.suppliers.flatMap(({ models }) => models)
       const model = (own.find(({ isDefault }) => isDefault) ?? own[0] ?? others[0])?.id
       if (model === undefined) {

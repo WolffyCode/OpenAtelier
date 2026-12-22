@@ -2,7 +2,7 @@
 import type { LexicalEditor } from 'lexical'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InputState } from './input.ts'
+import type { InputState, NoticeEnd } from './input.ts'
 import type { InputSubmitMode } from './composer-submission.ts'
 
 /** Pick-time draft span guarded by the input revision. */
@@ -138,6 +138,10 @@ export interface ComposerKeyboard {
    * inside a key command it runs after that update, and the caller consumes the key.
    */
   recallHistory(direction: 'older' | 'newer'): boolean
+  /** See `SessionInput.notify`. */
+  notify(level: 'info' | 'error', text: string, until?: NoticeEnd): void
+  /** Put away the notice of this `seq`: it was read, or the time for that is over. A later one stays. */
+  dismissNotice(seq: number): void
 }
 
 /** Half-open [start, end) range/selection in detect-projection coordinates. */

@@ -44,8 +44,8 @@ function PrimaryGlyph({ kind }: { readonly kind: ComposerPrimaryAction['kind'] }
  * @returns the composer's markup.
  */
 export function InputBarView({
-  variant, sessionId, hasInput, t, renderChild, useProjection, Portal, cardRef, fileInputRef, draft, toast, dismissToast,
-  notice, accessory, typingElsewhere, workspaceTrigger, onRequestWorkspace, onCardMouseDown, keepFocus, attachments,
+  variant, sessionId, hasInput, t, renderChild, useProjection, Portal, cardRef, fileInputRef, draft,
+  notice, dismissNotice, accessory, typingElsewhere, workspaceTrigger, onRequestWorkspace, onCardMouseDown, keepFocus, attachments,
   locked, modelSeatLocked, commandMenu, filePicker, activity, onActivityChange, stopKeys, stop, showsInterrupt, primary,
 }: ComposerBarViewProps): ReactNode {
   // The model text collapses by measuring this row's children, so the measuring belongs to the markup that has them.
@@ -56,22 +56,24 @@ export function InputBarView({
     return observeControlRow(row)
   }, [])
   const hasSessionInput = hasInput && sessionId !== undefined
+  const hasToBeSeen = notice?.until === 'seen'
   const activityClass = activity ? css.activityExpanded : css.activity
 
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>
-      {toast !== null && (
+      {notice?.level === 'error' && !hasToBeSeen && (
         <Toast
-          key={toast.seq}
-          text={toast.text}
+          key={notice.seq}
+          text={notice.text}
           icon={<IconWarningOutlineRegular />}
           anchor={cardRef.current}
-          onDone={dismissToast}
+          onDone={dismissNotice}
         />
       )}
-      {notice?.level === 'info' && (
-        <div className={css.notice} role="status">
+      {notice !== null && (notice.level === 'info' || hasToBeSeen) && (
+        <div className={css.notice} role={notice.level === 'error' ? 'alert' : 'status'}>
           {notice.text}
+          {hasToBeSeen && <button type="button" className={css.closeNotice} onClick={dismissNotice}>{t('close')}</button>}
         </div>
       )}
       {/* Trigger clicks land on the card, not the editor: the toolbar row's

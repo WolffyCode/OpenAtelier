@@ -5,7 +5,7 @@ import type {
   AccountLimit, AgentCatalog, AgentEntry, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
   ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryTrust, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
-  OptionsQuery, HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
+  ListQuery, OptionsQuery, HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
   SessionEntry, SessionIndex, SessionRef, TaskId, TrustInput, TrustQuery, WhenBusy,
 } from '@openatelier/agent-contracts/public'
 import type {
@@ -31,8 +31,9 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   }
 
   @Remote
-  async list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]> {
-    return this.host.listAgents(query, signal)
+  async list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]> {
+    const { agentId, ...directory } = query
+    return this.host.listAgents(directory, signal, agentId)
   }
 
   @Remote({ mode: 'stream' })

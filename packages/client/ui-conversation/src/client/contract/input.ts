@@ -225,8 +225,9 @@ export interface SessionInput extends InputTarget {
    * session switch still reaches its own session.
    * @param level - severity tier.
    * @param text - notice body.
+   * @param until - what else ends it; absent, the time to read it.
    */
-  notify(level: 'info' | 'error', text: string): void
+  notify(level: 'info' | 'error', text: string, until?: NoticeEnd): void
 
   /**
    * Return the keyboard to a composer with the caret it last held, for
@@ -312,11 +313,18 @@ export interface InputActions {
   submit(): void
 }
 
+/**
+ * What ends a notice besides a later one, the next message sent and the user: `attachments` is about the draft's
+ * attachments and ends when they change; `seen` has to be seen, so time does not end it.
+ */
+export type NoticeEnd = 'attachments' | 'seen'
+
 /** One surfaced notice (command results, adjudication failures). seq keys re-render of repeats. */
 export interface InputNotice {
   readonly level: 'info' | 'error'
   readonly text: string
   readonly seq: number
+  readonly until?: NoticeEnd
 }
 
 /** Guard union of the scoped consume-token event, checked by the shell. */
@@ -421,7 +429,7 @@ export type InputEffect =
     readonly draft: string
     readonly mode: InputSubmitMode
   }
-  | { readonly type: 'notice'; readonly level: 'info' | 'error'; readonly text: string }
+  | { readonly type: 'notice'; readonly level: 'info' | 'error'; readonly text: string; readonly until?: NoticeEnd }
   /**
    * Clear the committed draft in the editor and cut undo history. A string
    * snapshot keeps a pure suffix typed during the Host round-trip (content

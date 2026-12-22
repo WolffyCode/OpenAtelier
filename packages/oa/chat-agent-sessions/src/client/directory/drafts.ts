@@ -163,7 +163,11 @@ export class AgentDrafts implements DraftSpeaker {
     const origin = this.originOf(draft, choice.agentId)
     const made = { ...choice, ...origin === undefined ? {} : { origin } }
     const created = await this.create(draft, { ...made, hostId: this.hostId, cwd }, message.signal)
-    if ('text' in created) return created
+    if ('text' in created) {
+      // It may be a switch that could not be read, which the user can only take back once it shows.
+      this.offers.lookAgain(draft)
+      return created
+    }
     // Taken back meanwhile; the Session waits for the message the user sends instead.
     if (message.signal.aborted) return { kind: 'error', text: this.translate('start.takenBack') }
     const session = this.sessions.adopt(created, made, cwd)

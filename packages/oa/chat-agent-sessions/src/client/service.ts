@@ -24,10 +24,10 @@ export interface AgentChoice {
   readonly config?: readonly ConfigChange[]
 }
 
-/** What a blank conversation can be started with beyond connection, model and mode. */
+/** What a blank conversation can be started with beyond connection, model and mode. A part is absent while it is not known. */
 export interface DraftOffer {
-  readonly personas: readonly PersonaEntry[]
-  readonly options: readonly ConfigOption[]
+  readonly personas?: readonly PersonaEntry[]
+  readonly options?: readonly ConfigOption[]
 }
 
 /** Shows, in place of a draft, the Session made for it. */
@@ -129,6 +129,11 @@ export interface AgentSessionsService {
    * @param draft - the blank conversation.
    */
   look(draft: SessionId): void
+  /**
+   * The same, and once more for what could not be read. Only for something the user does, never for every change.
+   * @param draft - the blank conversation.
+   */
+  lookAgain(draft: SessionId): void
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**

@@ -55,6 +55,7 @@ function setup(blank = false) {
   const ctx = {
     agentSessions: { agents, sessions: store(new Map()), choices, choose, states: store(new Map()), offers: store(new Map()),
       look: () => {},
+      lookAgain: () => {},
       onCommand: () => () => {}, limits: async () => undefined,
       problemOf, supplierProblemOf: () => undefined, modeWords, switchWords: () => undefined, refresh: async () => {} },
     permissionOptions: { subscribe: on, read: () => [] },

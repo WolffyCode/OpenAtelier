@@ -106,13 +106,14 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
         }
         listener()
       }
-      const lookAgain = () => {
+      const changed = () => {
         ctx.agentSessions.look(sessionId)
         listener()
       }
-      ctx.agentSessions.look(sessionId)
+      // The conversation was opened.
+      ctx.agentSessions.lookAgain(sessionId)
       const disposers = [
-        surroundings.subscribe(lookAgain), choices.subscribe(lookAgain),
+        surroundings.subscribe(changed), choices.subscribe(changed),
         ...[agents, offers, permissions, pressure, breakdown, usage, stats].map(store => store.subscribe(listener)),
         directory.store.subscribe(() => {
           generation++
@@ -140,6 +141,7 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
       if (!response.ok) throw response.error
       refreshed = response.value
       await looking
+      ctx.agentSessions.lookAgain(sessionId)
     },
     async configure(choice) {
       if (choice.cliId !== embedded().id) {
