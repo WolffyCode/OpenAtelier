@@ -142,11 +142,11 @@
   cursor: pointer;
 }
 
-.forget:focus-visible {
+.item:focus-within > .forget {
   opacity: 1;
 }
 
-.item:has(> .forget:focus-visible) .time {
+.item:focus-within .time {
   visibility: hidden;
 }
 
