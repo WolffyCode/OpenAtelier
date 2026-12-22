@@ -1377,10 +1377,11 @@
 | 0322-D34 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 附件没传完时的说明也走同一份提示 |
 | 0322-D34 | `packages/client/ui-conversation/src/client/input/facade.ts` | 消息发出就收起发送前已有的提示，附件变了收起跟附件有关的，收起后重新挂上不再冒出来 |
 | 0322-D34 | `packages/client/ui-conversation/src/client/input/machine.ts` | 带附件的消息被拒时，那句话算跟附件有关 |
-| 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 自己不再另存一份横幅，都放进会话的提示 |
-| 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 默认画面照同一份提示画横幅 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 自己不再另存一份横幅，都放进会话的提示；重新挂上时补报的旧失败不顶掉要用户看到的 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 默认画面照同一份提示画横幅；要用户看到的画成一行，带关闭 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` | 提示那一行的关闭按钮 |
 | 0322-D34 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 夹具跟着改名 |
-| 0322-D34 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 验证提示什么时候收、什么时候不收 |
+| 0322-D34 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 验证提示什么时候收、什么时候不收，补报的旧失败不顶掉要用户看到的 |
 | 0321-D1241 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
 | 0321-D1241 | `packages/client/ui-sidebar-files/README.md` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
 | 0321-D1241 | `packages/client/ui-sidebar-files/README.zh.md` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |

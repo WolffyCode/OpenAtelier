@@ -51,6 +51,16 @@
   line-height: 18px;
 }
 
+.closeNotice {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
 .card {
   box-sizing: border-box;
   position: relative; /* overlay anchor positioning context */

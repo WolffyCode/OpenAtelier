@@ -144,24 +144,30 @@ export const InputBar = memo(function InputBar({
   // rejections show product copy keyed by the wire reason — whichever domain
   // refused them. Writer contention has localized recovery guidance, and
   // a Session source words its own; other failures retain the diagnostic message and code.
-  const announce = useEffectEvent((text: string) => {
+  const announced = useRef({ sessionId, promptError })
+  const announce = useEffectEvent((text: string, isAgain: boolean) => {
+    // Said before, so it must not take the place of what the user has yet to see.
+    if (isAgain && notice?.until === 'seen') return
     keyboard?.notify('error', text, attachments.length > 0 ? 'attachments' : undefined)
   })
   useEffect(() => {
+    const before = announced.current
+    announced.current = { sessionId, promptError }
     if (promptError === null) return
+    const isAgain = before.sessionId !== sessionId || before.promptError === promptError
     const { error } = promptError
     if (error.code === 'session/writer-held') {
-      announce(t('error.sessionInUse'))
+      announce(t('error.sessionInUse'), isAgain)
       return
     }
     if (error.code === 'session/source-refused') {
-      if (error.message !== '') announce(error.message)
+      if (error.message !== '') announce(error.message, isAgain)
       return
     }
     announce(error.code === 'session/attachment-invalid' || error.code === 'subagent/attachment-invalid'
       ? attachmentErrorText(t, error.details.reason, imageLimits)
-      : `${error.message} (${error.code})`)
-  }, [promptError, t, imageLimits])
+      : `${error.message} (${error.code})`, isAgain)
+  }, [sessionId, promptError, t, imageLimits])
   const cardRef = useRef<HTMLDivElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
 

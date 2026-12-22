@@ -56,11 +56,12 @@ export function InputBarView({
     return observeControlRow(row)
   }, [])
   const hasSessionInput = hasInput && sessionId !== undefined
+  const hasToBeSeen = notice?.until === 'seen'
   const activityClass = activity ? css.activityExpanded : css.activity
 
   return (
     <div className={clsx(css.root, variant === 'hero' && css.hero)}>
-      {notice?.level === 'error' && (
+      {notice?.level === 'error' && !hasToBeSeen && (
         <Toast
           key={notice.seq}
           text={notice.text}
@@ -69,9 +70,10 @@ export function InputBarView({
           onDone={dismissNotice}
         />
       )}
-      {notice?.level === 'info' && (
-        <div className={css.notice} role="status">
+      {notice !== null && (notice.level === 'info' || hasToBeSeen) && (
+        <div className={css.notice} role={notice.level === 'error' ? 'alert' : 'status'}>
           {notice.text}
+          {hasToBeSeen && <button type="button" className={css.closeNotice} onClick={dismissNotice}>{t('close')}</button>}
         </div>
       )}
       {/* Trigger clicks land on the card, not the editor: the toolbar row's

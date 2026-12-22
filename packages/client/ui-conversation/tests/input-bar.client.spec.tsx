@@ -2213,6 +2213,34 @@ describe('strips and variants', () => {
     expect(view.getByRole('alert').textContent).toContain('路上才发生的')
   })
 
+  it('does not have an old failure, told again as the composer is mounted, replace what is still to be seen', () => {
+    const failed = (message: string) => ({ op: 'send' as const, error: new RemoteError('session/agent-busy', message, { reason: message }) })
+    const { view, shell, props } = bench({ promptError: failed('旧的失败') })
+    expect(view.getByRole('alert').textContent).toContain('旧的失败')
+    act(() => { shell.notify('error', '没进到所选的档', 'seen') })
+    view.unmount()
+    const again = render(<InputBar {...props} />)
+    expect(again.getByRole('alert').textContent).toContain('没进到所选的档')
+    // A failure of a message sent since is news.
+    const useSession = bindSnapshotSelector(createSnapshotStore<SessionSnapshot>(snapshotOf({ promptError: failed('新的失败') })))
+    again.rerender(<InputBar {...props} useSession={useSession} />)
+    expect(again.getByRole('alert').textContent).toContain('新的失败')
+  })
+
+  it('keeps a notice that has to be seen until the user closes it', () => {
+    vi.useFakeTimers()
+    try {
+      const { view, shell } = bench()
+      act(() => { shell.notify('error', '没进到所选的档', 'seen') })
+      act(() => { vi.advanceTimersByTime(600_000) })
+      expect(view.getByRole('alert').textContent).toContain('没进到所选的档')
+      fireEvent.click(view.getByRole('button', { name: '关闭' }))
+      expect(view.queryByRole('alert')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('ends what was said about the attachments once they change, and nothing else', async () => {
     const image = (id: string) => ({
       kind: 'image' as const, id: id as DraftAttachmentId, file: new File(['x'], `${id}.png`, { type: 'image/png' }), previewUrl: '',
