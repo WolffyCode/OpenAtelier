@@ -5,7 +5,7 @@
  * folders on the way to it, as long as another is in the name.
  * @module @deepseek-ai/dsh-util-text-search/file-names
  */
-import { pinyinInitialsRange } from './pinyin.ts'
+import { chineseInitials, pinyinInitialsRange } from './pinyin.ts'
 
 /** How far a match goes: `words` for runs of characters alone, `loose` for humps too. */
 export type FileNameMatching = 'words' | 'loose'
@@ -48,6 +48,36 @@ export function lowered(text: string): string {
   }).join('')
 }
 
+/** What is no letter from `a` to `z` has a bit after theirs. */
+const OTHER_ASCII_BIT = 1 << 26
+const OTHER_BIT = 1 << 27
+const [CODE_OF_A, CODE_OF_Z, LAST_ASCII_CODE] = [97, 122, 127]
+
+function bitOf(code: number): number {
+  if (code >= CODE_OF_A && code <= CODE_OF_Z) return 1 << (code - CODE_OF_A)
+  return code <= LAST_ASCII_CODE ? OTHER_ASCII_BIT : OTHER_BIT
+}
+
+/** Chinese stands for itself here, however it is read. */
+function lettersTyped(text: string): number {
+  let letters = 0
+  for (let at = 0; at < text.length; at += 1) letters |= bitOf(text.charCodeAt(at))
+  return letters
+}
+
+/**
+ * Which letters a name can be found by, those its Chinese is read with among them, for {@link FileNameQuery.mayFind} to
+ * pass over most names without reading them.
+ * @param lower - the name in {@link lowered} case.
+ * @returns a set of bits.
+ */
+export function lettersOf(lower: string): number {
+  let letters = lettersTyped(lower)
+  if ((letters & OTHER_BIT) === 0) return letters
+  for (const char of lower) for (const initial of chineseInitials(char)) letters |= bitOf(initial.charCodeAt(0))
+  return letters
+}
+
 function isWordStart(text: string, at: number): boolean {
   if (at === 0) return true
   const previous = text.charAt(at - 1)
@@ -67,10 +97,10 @@ function runScore(name: string, at: number): number {
 /** Whether the characters come in this order at all, which most names fail at once. */
 function comeInOrder(lower: string, piece: string): boolean {
   let from = 0
-  for (const char of piece) {
-    const at = lower.indexOf(char, from)
+  for (let index = 0; index < piece.length; index += 1) {
+    const at = lower.indexOf(piece.charAt(index), from)
     if (at < 0) return false
-    from = at + char.length
+    from = at + 1
   }
   return true
 }
@@ -128,6 +158,8 @@ function joinedRanges(places: ReadonlySet<number>): FileNameRanges {
 /** A query to put to many files. */
 export class FileNameQuery {
   private readonly pieces: readonly string[]
+  /** What a name must hold to hold each piece; nothing for one that reaches into the folders. */
+  private readonly lettersNeeded: readonly number[]
 
   /**
    * @param text - what was typed.
@@ -135,6 +167,17 @@ export class FileNameQuery {
    */
   constructor(text: string, private readonly matching: FileNameMatching) {
     this.pieces = lowered(text).split(/\s+/u).filter(piece => piece !== '')
+    this.lettersNeeded = this.pieces.map(piece => piece.includes('/') ? 0 : lettersTyped(piece))
+  }
+
+  /**
+   * Whether a name can match at all, told without reading it.
+   * @param letters - what {@link lettersOf} says of the name.
+   * @returns false when it does not match, in whatever folder it is.
+   */
+  mayFind(letters: number): boolean {
+    for (const needed of this.lettersNeeded) if ((letters & needed) === needed) return true
+    return false
   }
 
   /**
@@ -165,7 +208,7 @@ export class FileNameQuery {
 /** A query put to the files of one folder. */
 export class FolderNameQuery {
   /** The pieces the way to the folder holds, for those asked about so far. */
-  private readonly onTheWay = new Map<string, boolean>()
+  private onTheWay: Map<string, boolean> | undefined
   private readonly lowerPrefix: string
 
   constructor(private readonly pieces: readonly string[], private readonly matching: FileNameMatching, lowerFolder: string) {
@@ -220,9 +263,12 @@ export class FolderNameQuery {
   }
 
   private isOnTheWay(piece: string): boolean {
-    const known = this.onTheWay.get(piece)
+    // Nothing is found in a name on the strength of its folders alone.
+    if (this.pieces.length === 1) return false
+    const known = this.onTheWay?.get(piece)
     if (known !== undefined) return known
     const isThere = this.lowerPrefix.includes(piece)
+    this.onTheWay ??= new Map()
     this.onTheWay.set(piece, isThere)
     return isThere
   }

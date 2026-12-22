@@ -2262,6 +2262,12 @@
 | 0323-D5 | `packages/fs/fs-local/src/directory-watch.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
 | 0323-D5 | `packages/fs/fs-local/src/index.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
 | 0323-D5 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D6 | `packages/util/text-search/README.i18n.yaml` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/README.md` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/README.zh.md` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/src/file-names.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/src/pinyin.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/tests/file-names.spec.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
 
 ## 删除
 

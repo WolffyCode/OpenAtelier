@@ -1,6 +1,6 @@
 /** Finding files by name: pieces, folders on the way, Chinese by its first letters, and humps when loose. */
 import { describe, expect, it } from 'vitest'
-import { FileNameQuery, lowered, type FileNameMatching, type FileNameRanges } from '../src/file-names.ts'
+import { FileNameQuery, lettersOf, lowered, type FileNameMatching, type FileNameRanges } from '../src/file-names.ts'
 
 const matchOf = (query: FileNameQuery, path: string): { readonly score: number; readonly ranges: FileNameRanges } | undefined => {
   const nameAt = path.lastIndexOf('/') + 1
@@ -73,6 +73,18 @@ describe('several pieces', () => {
     expect(marked('src app', 'src/app.ts')).toBe('[app].ts')
     expect(marked('app missing', 'src/app.ts')).toBeUndefined()
   })
+})
+
+it('passes over a name without reading it only when it does not match', () => {
+  const names = ['FilePickerMenu.tsx', '登录流程.md', '重命名 v2.ts', 'İstanbul-9.ts', 'a_b.c', '𠮷野家.txt', 'ÉCLAIR.md', 'x']
+  const queries = ['f', 'fpm', 'dllc', 'cmm', 'zmm', '登录', 'v2', '9', 'é', 'İ', '𠮷', 'a_b', 'menu src', 'src/a', 'zz', 'src']
+  for (const query of queries) {
+    const asked = new FileNameQuery(query, 'loose')
+    const missed = names.filter(name => matchOf(asked, `src/${name}`) !== undefined && !asked.mayFind(lettersOf(lowered(name))))
+    expect(missed, query).toEqual([])
+  }
+  expect(new FileNameQuery('fpm', 'loose').mayFind(lettersOf('file-picker.ts'))).toBe(false)
+  expect(new FileNameQuery('dl', 'loose').mayFind(lettersOf('画布.ts'))).toBe(false)
 })
 
 it('keeps every mark in its place where lower case is longer', () => {
