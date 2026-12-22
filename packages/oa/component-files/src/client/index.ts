@@ -242,7 +242,7 @@ export function apply(ctx: Context): void {
     },
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-files: kind')
-  const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag, facts }
+  const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag, facts, home: () => ctx.remote.$host.home }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: FILES_IMPLEMENTATION, locale: LOCALE, inject: () => injected,
   }, FilesTab)), 'component-files: body')

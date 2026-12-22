@@ -8,8 +8,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 /** Simplified Chinese dictionary and key-set source of truth. */
 export const zh = {
   kind: '目录树',
-  choose: '选择目录…',
-  empty: '还没选目录',
+  choose: '选择文件夹…',
+  empty: '打开一个文件夹',
+  'empty.drop': '也可以把文件夹拖到这里',
   search: '搜索',
   change: '切换目录',
   'change.other': '选择其他文件夹…',
@@ -229,7 +230,8 @@ export type FilesLocaleKey = keyof typeof zh
 export const en = {
   kind: 'File tree',
   choose: 'Choose a folder…',
-  empty: 'No folder chosen yet',
+  empty: 'Open a folder',
+  'empty.drop': 'Or drag a folder here',
   search: 'Search',
   change: 'Change Folder',
   'change.other': 'Choose Another Folder…',
@@ -445,7 +447,8 @@ export const en = {
 const ja = {
   kind: 'ファイルツリー',
   choose: 'フォルダーを選択…',
-  empty: 'フォルダーが未選択です',
+  empty: 'フォルダーを開く',
+  'empty.drop': 'ここにフォルダーをドラッグすることもできます',
   search: '検索',
   change: 'フォルダーを変更',
   'change.other': 'ほかのフォルダーを選択…',
@@ -661,7 +664,8 @@ const ja = {
 const es = {
   kind: 'Árbol de archivos',
   choose: 'Elegir una carpeta…',
-  empty: 'Aún no se ha elegido una carpeta',
+  empty: 'Abre una carpeta',
+  'empty.drop': 'También puedes arrastrar una carpeta aquí',
   search: 'Buscar',
   change: 'Cambiar de carpeta',
   'change.other': 'Elegir otra carpeta…',
@@ -877,7 +881,8 @@ const es = {
 const fr = {
   kind: 'Arborescence',
   choose: 'Choisir un dossier…',
-  empty: 'Aucun dossier choisi',
+  empty: 'Ouvrir un dossier',
+  'empty.drop': 'Vous pouvez aussi glisser un dossier ici',
   search: 'Rechercher',
   change: 'Changer de dossier',
   'change.other': 'Choisir un autre dossier…',
@@ -1093,7 +1098,8 @@ const fr = {
 const de = {
   kind: 'Dateibaum',
   choose: 'Ordner auswählen…',
-  empty: 'Noch kein Ordner ausgewählt',
+  empty: 'Einen Ordner öffnen',
+  'empty.drop': 'Oder einen Ordner hierher ziehen',
   search: 'Suchen',
   change: 'Ordner wechseln',
   'change.other': 'Anderen Ordner auswählen…',
@@ -1309,7 +1315,8 @@ const de = {
 const ru = {
   kind: 'Дерево файлов',
   choose: 'Выбрать папку…',
-  empty: 'Папка ещё не выбрана',
+  empty: 'Откройте папку',
+  'empty.drop': 'Или перетащите папку сюда',
   search: 'Поиск',
   change: 'Сменить папку',
   'change.other': 'Выбрать другую папку…',
@@ -1525,7 +1532,8 @@ const ru = {
 const pt = {
   kind: 'Árvore de arquivos',
   choose: 'Escolher uma pasta…',
-  empty: 'Nenhuma pasta escolhida ainda',
+  empty: 'Abra uma pasta',
+  'empty.drop': 'Ou arraste uma pasta para cá',
   search: 'Pesquisar',
   change: 'Trocar de pasta',
   'change.other': 'Escolher outra pasta…',
