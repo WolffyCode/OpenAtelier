@@ -154,7 +154,7 @@ test('characters that cannot be seen are written out wherever the request has th
 
 test('a blank that only looks like a space is written out in commands, paths and addresses, and left alone in other text', () => {
   const [blank, code] = ['\u00A0', '⟨U+00A0⟩']
-  const shown = (detail: Request['detail'], input?: Request['input']) => {
+  const shown = (detail: NonNullable<Request['detail']>, input: NonNullable<Request['input']> = {}) => {
     const pending = pendingOf(scripted, request({ detail, input }))
     return pending.kind === 'permission' && [pending.detail, pending.unshown]
   }
