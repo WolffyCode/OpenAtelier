@@ -6,7 +6,8 @@
  * @module
  */
 import {
-  useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
+  useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent,
 } from 'react'
 import { Icon, type IconName } from '@openatelier/ui-brand/client/icons'
 import type { CannotOpen, CardStatus, ReadOnlyStatus, TabStatus } from '../../contract.ts'
@@ -16,6 +17,7 @@ import type { CanvasLocaleKey } from '../locales.ts'
 import type { StageController } from '../stage.ts'
 import css from './Canvas.module.css'
 import type { CardContext } from './CardContent.tsx'
+import { FLOW_COLOR_PROPERTY, flowLightOf } from './flow-light.ts'
 import { useObserved } from './use-observed.ts'
 
 /**
@@ -112,10 +114,10 @@ function flowStartOf(cardId: CardId): number {
  * The line of light on a card's edge, as the stylesheet draws it: `focused` in the canvas's color, `waiting` for the user
  * and `running` in the state's, `still` in the state's at the top of the card.
  */
-type FlowLine = 'focused' | 'waiting' | 'running' | 'still'
+type FlowLineKind = 'focused' | 'waiting' | 'running' | 'still'
 
 /** The line each state draws; a state here goes before the focus, which the shown tab says too. */
-const STATUS_LINES: Readonly<Record<ShownKind, FlowLine | undefined>> = {
+const STATUS_LINES: Readonly<Record<ShownKind, FlowLineKind | undefined>> = {
   error: 'still',
   failed: 'still',
   approval: 'waiting',
@@ -127,7 +129,7 @@ const STATUS_LINES: Readonly<Record<ShownKind, FlowLine | undefined>> = {
   'cannot-open': undefined,
 }
 
-function flowLineOf(status: CardStatus | undefined, isFocused: boolean): FlowLine | undefined {
+function flowLineOf(status: CardStatus | undefined, isFocused: boolean): FlowLineKind | undefined {
   const kind = status?.status.kind
   const statusLine = kind !== undefined && isMarkedKind(kind) ? STATUS_LINES[kind] : undefined
   if (statusLine !== undefined) return statusLine
@@ -151,13 +153,46 @@ export function StatusFlow({ cardId, status, isFocused, stage }: {
   const isInView = useObserved(stage.model.view.visible, visible => visible.has(cardId))
   const line = flowLineOf(status, isFocused)
   if (line === undefined) return null
-  const isPaused = !isWindowInFront || !isInView
+  return <FlowLine line={line} isPaused={!isWindowInFront || !isInView} start={flowStartOf(cardId)} />
+}
+
+/** The parts of the ring the light shows through; the top and the bottom have the corners. */
+const RING_PARTS = ['top', 'right', 'bottom', 'left'] as const
+
+/**
+ * The line itself: one picture of the light, turning behind each part of the ring. Each part is narrow, so nothing
+ * here is painted or masked at the card's size (flow-light.ts).
+ * @param props - how the line is drawn, whether it stands where it is, and the share of the round it starts at.
+ * @returns the line.
+ */
+function FlowLine({ line, isPaused, start }: { readonly line: FlowLineKind; readonly isPaused: boolean; readonly start: number }) {
+  const ring = useRef<HTMLSpanElement>(null)
+  const [light, setLight] = useState<string>()
+  useLayoutEffect(() => {
+    const element = ring.current
+    /* v8 ignore next -- the effect runs after the line mounted */
+    if (element === null) return undefined
+    const draw = (): void => { setLight(flowLightOf(element)) }
+    draw()
+    // The color comes from the theme, the canvas and the card's state, all through the stylesheet, which says when it
+    // has changed by ending the property's transition.
+    const onTransitionEnd = (event: TransitionEvent): void => {
+      if (event.propertyName === FLOW_COLOR_PROPERTY) draw()
+    }
+    element.addEventListener('transitionend', onTransitionEnd)
+    return () => { element.removeEventListener('transitionend', onTransitionEnd) }
+  }, [])
   return <span
+    ref={ring}
     className={css.statusFlow}
     data-oa-status-flow={line}
     data-oa-flow-paused={isPaused ? '' : undefined}
-    style={{ '--oa-flow-start': flowStartOf(cardId) } as CSSProperties}
-  />
+    style={{ '--oa-flow-start': start } as CSSProperties}
+  >
+    {light !== undefined && RING_PARTS.map(part => <span key={part} className={css.flowPart} data-part={part}>
+      <img className={css.flowLight} src={light} alt='' draggable={false} />
+    </span>)}
+  </span>
 }
 
 /**

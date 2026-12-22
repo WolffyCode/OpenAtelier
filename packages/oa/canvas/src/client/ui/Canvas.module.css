@@ -131,12 +131,17 @@
   border-radius: var(--oa-radius-island);
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: 0 0 0 1px var(--oa-card-ring), var(--oa-card-shadow);
-  /* The card keeps what is inside it in, yet leaves room around it for the paired ring; its header and body round
-     their own corners. */
-  overflow: clip;
-  overflow-clip-margin: 8px;
+  /* No clip here: the header and the body keep in what is in them and round their own corners, and one more rounded clip
+     is one more mask layer as large as the card (.body, 0323). */
   isolation: isolate;
   user-select: text;
+}
+
+/* What a card seen from far away or maximized draws past its edge stays within the card: the face's shadow, which the
+   card has its own of, and a head tucked away over the top. */
+.card:is([data-oa-face='summary'], [data-oa-face='block'], [data-maximized]) {
+  overflow: clip;
+  overflow-clip-margin: 8px;
 }
 
 .card::after {
@@ -279,7 +284,7 @@
 }
 
 .card[data-oa-flight] > .statusFlow {
-  transition: opacity 260ms cubic-bezier(0.2, 0, 0, 1);
+  transition-duration: 1ms, 260ms;
 }
 
 .card[data-oa-flight='arriving'] > .statusFlow {
@@ -1211,8 +1216,11 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: 0 0 var(--oa-radius-island) var(--oa-radius-island);
   overflow: hidden;
+  /* Rounds the bottom corners. The box goes a radius up under the header so all its corners are alike and its top is
+     cut straight: that clip the compositor draws by itself, while two corners of a border-radius, or the theme's corner
+     curve, take a mask layer as large as the body over content that scrolls (0323). */
+  clip-path: inset(calc(-1 * var(--oa-radius-island)) 0 0 round var(--oa-radius-island));
 }
 /* An inactive timeline (no overflow) leaves both edges unmasked. */
 @property --oa-fade-top {
@@ -1419,7 +1427,7 @@
   touch-action: none;
 }
 
-/* Inside the card, which clips what sticks out: edges 5px (the top 4px) clear of the corners, corners 14 and 12 (frozen
+/* Inside the card: edges 5px (the top 4px) clear of the corners, corners 14 and 12 (frozen
    spec 整窗画布.html「改大小：四边四角」 .rz). */
 .resize[data-edge='n'], .resize[data-edge='s'] { left: 14px; right: 14px; cursor: ns-resize; }
 .resize[data-edge='e'], .resize[data-edge='w'] { top: 14px; bottom: 14px; width: 5px; cursor: ew-resize; }
@@ -1541,9 +1549,34 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+/* Typed, so a script reads each shade as a color and a change of it is a transition. */
+@property --oa-flow-tail {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --oa-flow-middle {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --oa-flow-body {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+@property --oa-flow-head {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
 @keyframes statusFlow {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
 /*
@@ -1551,55 +1584,109 @@
  * tail, in shades of one color, never whiter than that color's lighter shade. The focused card's is the canvas's color
  * and what waits for the user is amber, once round in 8 s; running goes in 4.8 s; an error and a reply stay at the top.
  * The card sets where in the round it starts (--oa-flow-start), and says when it stands still: the window out of front or
- * the card out of the viewport (StatusFlow). The ring is masked once; inside it the light stands still in a square wide
- * enough to reach the card's corners and turns by transform, which the compositor plays without the card being painted
- * again each frame (审查 1.9: an animated custom property repainted every running card, and the canvas under it, at 60 fps).
+ * the card out of the viewport (StatusFlow). The light turns by transform, which the compositor plays without the card
+ * being painted again each frame (审查 1.9: an animated custom property repainted every running card, and the canvas under
+ * it, at 60 fps). What it costs does not grow with the card (0323): the light is one small picture (flow-light.ts), and
+ * the ring it shows through is masked in four narrow parts. One mask over the whole ring is a layer as large as the card.
  */
 .statusFlow {
   --oa-flow-color: var(--oa-st);
   --oa-flow-round: 8s;
+  --oa-flow-width: 1.5px;
+  --oa-flow-corner: var(--oa-radius-island);
+  --oa-flow-tail: color-mix(in srgb, oklch(from var(--oa-flow-color) calc(l - .16) calc(c * .8) calc(h - 16)) 60%, transparent);
+  --oa-flow-middle: oklch(from var(--oa-flow-color) calc(l - .08) calc(c * .85) calc(h - 8));
+  --oa-flow-body: oklch(from var(--oa-flow-color) l calc(c * .85) h);
+  --oa-flow-head: oklch(from var(--oa-flow-color) min(l + .08, .73) calc(c * .75) calc(h + 14));
 
   position: absolute;
   inset: 0;
   z-index: 4;
-  padding: 1.5px;
-  overflow: hidden;
-  border-radius: inherit;
   pointer-events: none;
   container-type: size;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
+  /* The end of the color's transition tells the line to draw its picture again (CardStatus.tsx FlowLine). */
+  transition: --oa-flow-head 1ms, opacity 0s cubic-bezier(0.2, 0, 0, 1);
 }
 
 .statusFlow[data-oa-status-flow='focused'] { --oa-flow-color: var(--oa-canvas-tone); }
 .statusFlow[data-oa-status-flow='running'] { --oa-flow-round: 4.8s; }
 
-.statusFlow::before {
+/* A part of the ring: --at-x and --at-y are its place from the card's top left, so the light in it turns about the
+   card's middle. The top and the bottom have the corners, a radius high; the sides stand between them, as wide. */
+.flowPart {
+  --at-x: 0px;
+  --at-y: 0px;
+
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: calc(100cqw + 100cqh);
-  aspect-ratio: 1;
-  content: '';
-  background: conic-gradient(
-    from 75deg,
-    transparent 0 50%,
-    color-mix(in srgb, oklch(from var(--oa-flow-color) calc(l - .16) calc(c * .8) calc(h - 16)) 60%, transparent) 64%,
-    oklch(from var(--oa-flow-color) calc(l - .08) calc(c * .85) calc(h - 8)) 78%,
-    oklch(from var(--oa-flow-color) l calc(c * .85) h) 88%,
-    oklch(from var(--oa-flow-color) min(l + .08, .73) calc(c * .75) calc(h + 14)) 95%,
-    transparent 100%
-  );
-  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  overflow: hidden;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
 }
 
-.statusFlow:not([data-oa-status-flow='still'])::before {
+.flowPart:is([data-part='top'], [data-part='bottom']) {
+  left: 0;
+  right: 0;
+  height: var(--oa-flow-corner);
+  padding: 0 var(--oa-flow-width);
+}
+
+.flowPart[data-part='top'] {
+  top: 0;
+  padding-top: var(--oa-flow-width);
+  border-radius: var(--oa-flow-corner) var(--oa-flow-corner) 0 0;
+}
+
+.flowPart[data-part='bottom'] {
+  --at-y: calc(100cqh - var(--oa-flow-corner));
+
+  bottom: 0;
+  padding-bottom: var(--oa-flow-width);
+  border-radius: 0 0 var(--oa-flow-corner) var(--oa-flow-corner);
+}
+
+.flowPart:is([data-part='left'], [data-part='right']) {
+  --at-y: var(--oa-flow-corner);
+
+  top: var(--oa-flow-corner);
+  bottom: var(--oa-flow-corner);
+  width: var(--oa-flow-corner);
+}
+
+.flowPart[data-part='left'] {
+  left: 0;
+  padding-left: var(--oa-flow-width);
+}
+
+.flowPart[data-part='right'] {
+  --at-x: calc(100cqw - var(--oa-flow-corner));
+
+  right: 0;
+  padding-right: var(--oa-flow-width);
+}
+
+/* Scaled to be as wide as the card is wide and high together: it reaches the card's corners however it is turned. The
+   box itself keeps one size, so the compositor keeps the picture as it is; a box that took the card's size came out a
+   pixel wider than high at some sizes and was painted whole, at full size. */
+.flowLight {
+  --light-size: 256px;
+
+  position: absolute;
+  top: calc(50cqh - var(--at-y) - var(--light-size) / 2);
+  left: calc(50cqw - var(--at-x) - var(--light-size) / 2);
+  width: var(--light-size);
+  height: var(--light-size);
+  max-width: none;
+  scale: calc((100cqw + 100cqh) / var(--light-size));
+}
+
+.statusFlow:not([data-oa-status-flow='still']) .flowLight {
   will-change: transform;
   animation: statusFlow var(--oa-flow-round) linear infinite;
   animation-delay: calc(var(--oa-flow-start, 0) * -1 * var(--oa-flow-round));
 }
 
-.statusFlow[data-oa-flow-paused]::before {
+.statusFlow[data-oa-flow-paused] .flowLight {
   animation-play-state: paused;
 }
 
@@ -1994,7 +2081,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .statusFlow:not([data-oa-status-flow='still'])::before,
+  .statusFlow:not([data-oa-status-flow='still']) .flowLight,
   .statusRing,
   .skeleton > i {
     animation: none;
