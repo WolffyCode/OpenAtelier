@@ -8,6 +8,7 @@ import { CallNotes } from '../src/call-notes.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { AgentLine } from '../src/agent-line.ts'
 import { ProviderFailure } from '../src/failure.ts'
+import { HandedMessages } from '../src/goals.ts'
 import type { PaseoAgent } from '../src/agent.ts'
 import { PaseoInteractions, missingIn, planNoteIntro, nativeResponse, refusalNoteIntro, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
 import { stoppedTurns } from '../src/sessions.ts'
@@ -274,7 +275,7 @@ function setup(agent = scripted) {
   const send = vi.fn((_native: NativeRef, _input: SendInput, _id: MessageId, _signal: AbortSignal) => Promise.resolve())
   const interactions = new PaseoInteractions(doubles.runtime, instance, agent, {
     answerTimeoutMs: 1234, notes, send,
-    options: { announce: (agentId) => { announced.push(agentId) }, line: new AgentLine() },
+    options: { announce: (agentId) => { announced.push(agentId) }, line: new AgentLine(), handed: new HandedMessages() },
     report: (error) => { reported.push(error) },
   })
   return { ...paseo, ...doubles, reported, announced, interactions, notes, send }

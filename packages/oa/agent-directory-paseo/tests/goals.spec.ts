@@ -45,10 +45,14 @@ function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   }
   const said = (text: string, turnId?: string, at?: number) => { add({ type: 'assistant_message', text }, turnId, at) }
   const asked = (text: string, turnId?: string, at?: number) => { add({ type: 'user_message', text, messageId: text }, turnId, at) }
+  /** The commands and modes the daemon was given. */
   const events: string[] = []
+  /** The turn an ordinary message starts or joins, and when the daemon records it. */
+  let turn: { id?: string; at?: number } = {}
   calls.sendAgentMessage.mockImplementation(async (_agentId, text, { messageId }) => {
-    events.push(text)
-    add({ type: 'user_message', text, messageId })
+    const isCommand = text.startsWith('/goal')
+    if (isCommand) events.push(text)
+    add({ type: 'user_message', text, messageId }, isCommand ? undefined : turn.id, turn.at)
     if (text === '/goal pause') said(pauses)
     return {}
   })
@@ -63,9 +67,14 @@ function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   const send = (text: string, how: Partial<SendInput> = {}) => provider.channel!.send(native, {
     operationId: brandString<OperationId>(`op-${String(++sent)}`), prompt: [{ type: 'text', text }], ...how,
   }, brandString<MessageId>(`message-${String(sent)}`), signal)
+  const ask = async (text: string, id: string, at?: number) => {
+    turn = { id, ...at === undefined ? {} : { at } }
+    await send(text)
+    turn = {}
+  }
   const change = (configId: string, value: ConfigChange['value']) => provider.channel!.configure!(native, { configId, value }, signal)
   const kept = (key: string) => state.agents[0]!.metadata?.[key]
-  return { ...paseo, provider, leases, send, change, said, asked, events, kept }
+  return { ...paseo, provider, leases, send, ask, change, add, said, asked, events, kept }
 }
 
 test('a goal command is told as the daemon reads it', () => {
@@ -78,19 +87,19 @@ test('a goal command is told as the daemon reads it', () => {
 })
 
 test('a goal starts only once an ordinary turn has told the agent the mode it is in now', async () => {
-  const { send, change, said, asked, events } = setup()
+  const { send, ask, change, said, events } = setup()
   for (const text of ['/goal write it', '/goal resume']) await assert.rejects(send(text), failsWith('message-first'))
   // Its own turns, one that joined them and one that failed before the agent said anything tell it nothing.
   said('at work', 'autonomous-1')
-  asked('look at this too', 'autonomous-1')
-  asked('hello', 'turn-1')
+  await ask('look at this too', 'autonomous-1')
+  await ask('hello', 'turn-1')
   await assert.rejects(send('/goal write it'), failsWith('message-first'))
   said('hello', 'turn-1')
   await send('/goal write it')
   assert.deepEqual(events, ['/goal write it'])
   await change('mode', 'default')
   await assert.rejects(send('/goal resume'), failsWith('message-first'))
-  asked('go on', 'turn-2')
+  await ask('go on', 'turn-2')
   said('going on', 'turn-2')
   await send('/goal resume')
   // Pausing and ending one need nothing.
@@ -98,10 +107,27 @@ test('a goal starts only once an ordinary turn has told the agent the mode it is
   await send('/goal clear')
 })
 
+test('a turn that was starting as the mode changed has not told it, although the daemon records its message later', async () => {
+  const { send, ask, change, add, said, calls } = setup()
+  const record = calls.sendAgentMessage.getMockImplementation()!
+  // The daemon has read the mode for the turn and waits for the agent to take it.
+  calls.sendAgentMessage.mockImplementationOnce(async () => ({}))
+  await send('hello')
+  const { messageId } = calls.sendAgentMessage.mock.lastCall![2]
+  await change('mode', 'default')
+  add({ type: 'user_message', text: 'hello', messageId }, 'turn-1')
+  said('hello', 'turn-1')
+  await assert.rejects(send('/goal write it'), failsWith('message-first'))
+  calls.sendAgentMessage.mockImplementation(record)
+  await ask('go on', 'turn-2')
+  said('going on', 'turn-2')
+  await send('/goal write it')
+})
+
 test('a running goal is paused before the mode or the switch to plan first changes, and the user is told until going on', async () => {
   for (const [configId, value] of [['mode', 'default'], ['think', true]] as const) {
-    const { send, change, said, asked, events, kept, calls } = setup()
-    asked('hello', 'turn-1')
+    const { send, ask, change, said, events, kept, calls } = setup()
+    await ask('hello', 'turn-1')
     said('hello', 'turn-1')
     await send('/goal write it')
     assert.equal(kept('oa.goal'), true)
@@ -141,25 +167,22 @@ test('one the agent set itself is found by its turns, and one that does not paus
 test('a process that started since was told nothing: anew for a sign-in, with the daemon, or after it was gone', async () => {
   const hour = 3_600_000
   const refused = setup()
-  refused.asked('hello', 'turn-1', Date.now() - hour)
-  refused.said('hello', 'turn-1', Date.now() - hour)
-  refused.asked('more', 'turn-2', Date.now() - hour)
-  refused.said('[System Error] No.\n\ncode: refused', undefined, Date.now() - hour)
+  await refused.ask('hello', 'turn-1')
+  refused.said('hello', 'turn-1')
+  await refused.ask('more', 'turn-2')
+  refused.said('[System Error] No.\n\ncode: refused')
   refused.state.agents = [{ ...refused.state.agents[0]!, status: 'error', lastError: 'No.' }]
   await assert.rejects(refused.send('/goal write it'), failsWith('message-first'))
   assert.equal(refused.calls.refreshAgent.mock.calls.length, 1)
   assert.deepEqual(refused.events, [])
   assert.equal(typeof refused.kept('oa.modeSetAt'), 'number')
 
-  const { provider, send, said, asked, state, observers } = setup()
+  const { provider, send, ask, said, state, observers } = setup()
   const reading = new AbortController()
   const sessions = provider.sessions(reading.signal)[Symbol.asyncIterator]()
   assert.equal((await next(sessions)).kind, 'baseline')
-  const turn = (id: string) => {
-    asked(id, id)
-    said(id, id)
-  }
-  turn('turn-1')
+  await ask('hello', 'turn-1')
+  said('hello', 'turn-1')
   await send('/goal write it')
   // The daemon says that the agent was put away in the meantime.
   const showGone = async (at: number) => {
@@ -171,7 +194,7 @@ test('a process that started since was told nothing: anew for a sign-in, with th
   }
   await showGone(Date.now() + hour)
   await assert.rejects(send('/goal resume'), failsWith('message-first'))
-  asked('back', 'turn-2', Date.now() + 2 * hour)
+  await ask('back', 'turn-2', Date.now() + 2 * hour)
   said('back', 'turn-2', Date.now() + 2 * hour)
   // Still gone, it changes once more as the message is on its way to it.
   await showGone(Date.now() + 3 * hour)
@@ -179,8 +202,8 @@ test('a process that started since was told nothing: anew for a sign-in, with th
   reading.abort()
 
   const again = setup()
-  again.asked('hello', 'turn-1', Date.now() - hour)
-  again.said('hello', 'turn-1', Date.now() - hour)
+  await again.ask('hello', 'turn-1')
+  again.said('hello', 'turn-1')
   // Read only now, the list of Sessions says nothing of when the daemon started.
   await next(again.provider.sessions(AbortSignal.timeout(5_000))[Symbol.asyncIterator]())
   await again.send('/goal write it')
@@ -281,9 +304,9 @@ test('a turn that fails around a pause is told as failed, and found as the newes
 })
 
 test('a goal command never waits in the queue, where the mode could change before it', async () => {
-  const { send, said, asked, calls } = setup()
-  asked('hello', 'turn-1')
+  const { send, ask, said, calls } = setup()
+  await ask('hello', 'turn-1')
   said('hello', 'turn-1')
   await send('/goal write it', { whenBusy: 'queue' })
-  assert.equal(calls.sendAgentMessage.mock.calls[0]![2].activeTurnBehavior, 'steer')
+  assert.equal(calls.sendAgentMessage.mock.lastCall![2].activeTurnBehavior, 'steer')
 })

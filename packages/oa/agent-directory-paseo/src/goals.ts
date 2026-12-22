@@ -80,6 +80,37 @@ export async function startAnew(client: Client, agent: PaseoAgent, agentId: stri
   await mark()
 }
 
+/**
+ * The messages handed to each agent since its mode, or the switch to plan first, was last set here. The daemon reads the mode
+ * as it starts a turn and records the message only once the agent has taken the turn, so by the times alone a turn that was
+ * starting as the mode changed would seem to have been told the new one.
+ */
+export class HandedMessages {
+  private readonly byAgent = new Map<string, Set<string>>()
+
+  /** @param agentId Agent it goes to.
+   * @param messageId A message handed over for the first time.
+   */
+  add(agentId: string, messageId: string): void {
+    const handed = this.byAgent.get(agentId) ?? new Set()
+    this.byAgent.set(agentId, handed.add(messageId))
+  }
+
+  /** @param agentId Agent whose mode is about to be set. */
+  forget(agentId: string): void {
+    this.byAgent.delete(agentId)
+  }
+
+  /** @param agentId Agent asked about.
+   * @param item A row of its history.
+   * @returns Whether it is one of those messages.
+   */
+  has(agentId: string, item: Extract<TimelineEntry['item'], { type: 'user_message' }>): boolean {
+    const handed = this.byAgent.get(agentId)
+    return handed !== undefined && [item.clientMessageId, item.messageId].some(id => id !== undefined && handed.has(id))
+  }
+}
+
 /** When the process of an agent was last seen to go, other than for a start made here, which is marked on the agent. */
 export class LostProcesses {
   private readonly goneAt = new Map<string, number>()
@@ -131,10 +162,13 @@ const isOwn = (turnId: string | undefined): boolean => turnId?.startsWith(ownTur
 /** @param client Connected daemon.
  * @param snapshot Daemon agent as just read.
  * @param processSince Since when its process may have been running.
+ * @param handed What was handed to it since the mode was set.
  * @returns Whether a turn the daemon started has run in this process since the mode was set: the agent answered in it, so it
  * had its start.
  */
-export async function knowsMode(client: Client, { id, metadata }: AgentSnapshot, processSince: number): Promise<boolean> {
+export async function knowsMode(
+  client: Client, { id, metadata }: AgentSnapshot, processSince: number, handed: HandedMessages,
+): Promise<boolean> {
   const setAt = metadata?.[modeSetKey]
   const since = Math.max(processSince, typeof setAt === 'number' ? setAt : 0)
   const { entries } = await client.fetchAgentTimeline(id, { direction: 'tail', limit: rows, wholeTurns: true })
@@ -142,7 +176,7 @@ export async function knowsMode(client: Client, { id, metadata }: AgentSnapshot,
   const isStart = (entry: TimelineEntry) => entries.find(({ turnId }) => turnId === entry.turnId) === entry
   return entries.some((entry) => {
     const { item, turnId, timestamp } = entry
-    const isMessage = item.type === 'user_message' && turnId !== undefined && !isOwn(turnId)
+    const isMessage = item.type === 'user_message' && handed.has(id, item) && turnId !== undefined && !isOwn(turnId)
     const isAnswered = () => entries.some(other => other.turnId === turnId && !['user_message', 'error'].includes(other.item.type))
     return isMessage && Date.parse(timestamp) > since && isStart(entry) && isAnswered()
   })
