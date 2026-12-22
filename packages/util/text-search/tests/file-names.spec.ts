@@ -1,16 +1,24 @@
 /** Finding files by name: pieces, folders on the way, Chinese by its first letters, and humps when loose. */
 import { describe, expect, it } from 'vitest'
-import { FileNameQuery, type FileNameMatching } from '../src/file-names.ts'
+import { FileNameQuery, lowered, type FileNameMatching, type FileNameRanges } from '../src/file-names.ts'
 
+const matchOf = (query: FileNameQuery, path: string): { readonly score: number; readonly ranges: FileNameRanges } | undefined => {
+  const nameAt = path.lastIndexOf('/') + 1
+  const name = path.slice(nameAt)
+  const lower = lowered(name)
+  const inFolder = query.inFolder(lowered(path.slice(0, Math.max(0, nameAt - 1))))
+  const score = inFolder.score(name, lower)
+  return score === undefined ? undefined : { score, ranges: inFolder.ranges(name, lower) }
+}
 const marked = (query: string, path: string, matching: FileNameMatching = 'loose'): string | undefined => {
-  const match = new FileNameQuery(query, matching).match(path)
+  const match = matchOf(new FileNameQuery(query, matching), path)
   if (match === undefined) return undefined
   const name = path.slice(path.lastIndexOf('/') + 1)
   return match.ranges.toReversed().reduce((text, [start, end]) => `${text.slice(0, start)}[${text.slice(start, end)}]${text.slice(end)}`, name)
 }
 const best = (query: string, paths: readonly string[], matching: FileNameMatching = 'loose'): readonly string[] => {
   const names = new FileNameQuery(query, matching)
-  return paths.map(path => ({ path, match: names.match(path) })).filter(each => each.match !== undefined)
+  return paths.map(path => ({ path, match: matchOf(names, path) })).filter(each => each.match !== undefined)
     .sort((first, second) => (second.match?.score ?? 0) - (first.match?.score ?? 0)).map(each => each.path)
 }
 
@@ -69,4 +77,22 @@ describe('several pieces', () => {
 
 it('keeps every mark in its place where lower case is longer', () => {
   expect(marked('b', 'İb.ts')).toBe('İ[b].ts')
+})
+
+describe('a query that goes on with another', () => {
+  const continues = (text: string, before: string): boolean => new FileNameQuery(text, 'loose').continues(new FileNameQuery(before, 'loose'))
+
+  it('finds only what that one found', () => {
+    expect(continues('menu', 'men')).toBe(true)
+    expect(continues('src menu', 'src men')).toBe(true)
+  })
+
+  it.each([
+    ['me', 'm', 'a letter alone is not looked for by its spelling'],
+    ['app me', 'app', 'the name may hold the new piece alone'],
+    ['src/a', 'src', 'a slash changes what counts as the name'],
+    ['bmenu', 'menu', 'it does not begin the same'],
+  ])('finds others for %s after %s: %s', (text, before) => {
+    expect(continues(text, before)).toBe(false)
+  })
 })

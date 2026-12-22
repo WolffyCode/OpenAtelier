@@ -10,19 +10,17 @@ import { pinyinInitialsRange } from './pinyin.ts'
 /** How far a match goes: `words` for runs of characters alone, `loose` for humps too. */
 export type FileNameMatching = 'words' | 'loose'
 
-/** One name found. */
-export interface FileNameMatch {
-  /** Higher for a better match. */
-  readonly score: number
-  /** Where the name matched, `[start, end)` in UTF-16 units, from left to right and apart. */
-  readonly ranges: readonly (readonly [number, number])[]
-}
+/** Pieces of a name, `[start, end)` in UTF-16 units, from left to right and apart. */
+export type FileNameRanges = readonly (readonly [number, number])[]
 
 /** What one piece of the query came to. */
 interface PieceMatch {
   readonly score: number
-  /** Positions in the name; none for a piece found on the way to it. */
-  readonly positions: readonly number[]
+  /** Where it is in the name, `[start, end)`; empty for a piece found on the way to it. */
+  readonly start: number
+  readonly end: number
+  /** Each character's place, for one whose characters are apart. */
+  readonly positions?: readonly number[]
 }
 
 const SEPARATORS = new Set(['/', '\\', '-', '_', '.', ' '])
@@ -36,8 +34,12 @@ const HUMP_TRIES = 2000
 /** One letter runs along the pinyin of most Chinese names, and is a hump of most names. */
 const SHORTEST_SPELLING = 2
 
-/** Lower case with every character where it was; the few that grow keep their case. */
-function lowered(text: string): string {
+/**
+ * Lower case with every character where it was; the few that grow keep their case.
+ * @param text - a name or a path.
+ * @returns what {@link FileNameQuery} compares.
+ */
+export function lowered(text: string): string {
   const lower = text.toLowerCase()
   if (lower.length === text.length) return lower
   return Array.from(text, (char) => {
@@ -60,10 +62,6 @@ function isWordStart(text: string, at: number): boolean {
 function runScore(name: string, at: number): number {
   if (at === 0) return SCORES.start
   return isWordStart(name, at) ? SCORES.wordStart : SCORES.run - at
-}
-
-function run(start: number, length: number): readonly number[] {
-  return Array.from({ length }, (_, offset) => start + offset)
 }
 
 /** Whether the characters come in this order at all, which most names fail at once. */
@@ -113,9 +111,13 @@ function humpBonus(text: string, positions: readonly number[]): number {
   return bonus - Math.min(HUMP.widestGap, width - positions.length)
 }
 
-function rangesOf(positions: ReadonlySet<number>): readonly (readonly [number, number])[] {
+function placesOf({ start, end, positions }: PieceMatch): readonly number[] {
+  return positions ?? Array.from({ length: end - start }, (_, offset) => start + offset)
+}
+
+function joinedRanges(places: ReadonlySet<number>): FileNameRanges {
   const ranges: [number, number][] = []
-  for (const at of [...positions].sort((first, second) => first - second)) {
+  for (const at of [...places].sort((first, second) => first - second)) {
     const last = ranges.at(-1)
     if (last !== undefined && last[1] === at) last[1] = at + 1
     else ranges.push([at, at + 1])
@@ -136,46 +138,103 @@ export class FileNameQuery {
   }
 
   /**
-   * Put the query to one file or folder.
-   * @param path - where it is, names joined by `/`; its own name is the last.
-   * @returns how well it matches, or undefined when it does not.
+   * Whether everything this query finds was found by another, so that it need only be put to those.
+   * @param before - the other query.
+   * @returns true when this one only goes on with the last piece of the other.
    */
-  match(path: string): FileNameMatch | undefined {
-    const name = path.slice(path.lastIndexOf('/') + 1)
-    const lowerPath = lowered(path)
-    const lowerName = lowerPath.slice(lowerPath.length - name.length)
-    const positions = new Set<number>()
-    let score = -path.length
-    for (const piece of this.pieces) {
-      const found = this.matchPiece(piece, name, lowerName, lowerPath)
-      if (found === undefined) return undefined
-      score += found.score
-      for (const at of found.positions) positions.add(at)
-    }
-    return positions.size === 0 ? undefined : { score, ranges: rangesOf(positions) }
+  continues(before: FileNameQuery): boolean {
+    const last = before.pieces.length - 1
+    const [piece, piecePrevious] = [this.pieces[last], before.pieces[last]]
+    if (piece === undefined || piecePrevious === undefined || this.pieces.length !== before.pieces.length) return false
+    // A shorter piece is not looked for by its spelling, and one with a slash marks less of the name than before it.
+    const isLookedForAlike = piecePrevious.length >= SHORTEST_SPELLING && !piece.includes('/')
+    return isLookedForAlike && this.matching === before.matching && piece.startsWith(piecePrevious)
+      && before.pieces.every((each, at) => at === last || each === this.pieces[at])
   }
 
-  private matchPiece(piece: string, name: string, lowerName: string, lowerPath: string): PieceMatch | undefined {
-    if (piece.includes('/')) return pathMatch(piece, name, lowerPath)
-    const at = lowerName.indexOf(piece)
-    if (at >= 0) {
-      return { score: runScore(name, at), positions: run(at, piece.length) }
-    }
-    if (piece.length >= SHORTEST_SPELLING) {
-      const spelled = pinyinInitialsRange(name, piece)
-      if (spelled !== undefined) return { score: SCORES.pinyin, positions: run(spelled.start, spelled.end - spelled.start) }
-      const humps = this.matching === 'loose' ? humpPositions(name, lowerName, piece) : undefined
-      if (humps !== undefined) return { score: SCORES.humps + humpBonus(name, humps) * HUMP.weight, positions: humps }
-    }
-    return lowerPath.includes(piece) ? { score: SCORES.folders, positions: [] } : undefined
+  /**
+   * Put the query to the files of one folder.
+   * @param lowerFolder - the folder's path in {@link lowered} case, names joined by `/`; empty for the root.
+   * @returns the query as it stands there.
+   */
+  inFolder(lowerFolder: string): FolderNameQuery {
+    return new FolderNameQuery(this.pieces, this.matching, lowerFolder)
   }
 }
 
+/** A query put to the files of one folder. */
+export class FolderNameQuery {
+  /** The pieces the way to the folder holds, for those asked about so far. */
+  private readonly onTheWay = new Map<string, boolean>()
+  private readonly lowerPrefix: string
+
+  constructor(private readonly pieces: readonly string[], private readonly matching: FileNameMatching, lowerFolder: string) {
+    this.lowerPrefix = lowerFolder === '' ? '' : `${lowerFolder}/`
+  }
+
+  /**
+   * How well a file or folder matches.
+   * @param name - its name.
+   * @param lower - the name in {@link lowered} case, which whoever asks of the same names again keeps.
+   * @returns higher for a better match, or undefined for none.
+   */
+  score(name: string, lower: string): number | undefined {
+    let score = -(this.lowerPrefix.length + name.length)
+    let isInName = false
+    for (const piece of this.pieces) {
+      const found = this.matchPiece(piece, name, lower)
+      if (found === undefined) return undefined
+      score += found.score
+      isInName ||= found.end > found.start
+    }
+    return isInName ? score : undefined
+  }
+
+  /**
+   * Where a name that matches does so.
+   * @param name - a name {@link score} gave a score.
+   * @param lower - the name in {@link lowered} case.
+   * @returns `[start, end)` in UTF-16 units, from left to right and apart.
+   */
+  ranges(name: string, lower: string): FileNameRanges {
+    const found = this.pieces.map(piece => this.matchPiece(piece, name, lower)).filter(match => match !== undefined)
+    const [only] = found
+    if (found.length === 1 && only?.positions === undefined) return only === undefined ? [] : [[only.start, only.end]]
+    return joinedRanges(new Set(found.flatMap(placesOf)))
+  }
+
+  private matchPiece(piece: string, name: string, lower: string): PieceMatch | undefined {
+    if (piece.includes('/')) return pathMatch(piece, this.lowerPrefix, lower)
+    const at = lower.indexOf(piece)
+    if (at >= 0) return { score: runScore(name, at), start: at, end: at + piece.length }
+    if (piece.length >= SHORTEST_SPELLING) {
+      const spelled = pinyinInitialsRange(name, piece)
+      if (spelled !== undefined) return { score: SCORES.pinyin, ...spelled }
+      const positions = this.matching === 'loose' ? humpPositions(name, lower, piece) : undefined
+      const [start, last] = [positions?.[0], positions?.at(-1)]
+      if (positions !== undefined && start !== undefined && last !== undefined) {
+        return { score: SCORES.humps + humpBonus(name, positions) * HUMP.weight, start, end: last + 1, positions }
+      }
+    }
+    return this.isOnTheWay(piece) ? ON_THE_WAY : undefined
+  }
+
+  private isOnTheWay(piece: string): boolean {
+    const known = this.onTheWay.get(piece)
+    if (known !== undefined) return known
+    const isThere = this.lowerPrefix.includes(piece)
+    this.onTheWay.set(piece, isThere)
+    return isThere
+  }
+}
+
+const ON_THE_WAY: PieceMatch = { score: SCORES.folders, start: 0, end: 0 }
+
 /** A piece of the way, `src/app`: it is found where the path holds it, and marks what of it is in the name. */
-function pathMatch(piece: string, name: string, lowerPath: string): PieceMatch | undefined {
+function pathMatch(piece: string, lowerPrefix: string, lowerName: string): PieceMatch | undefined {
   // The last one is the one that may reach into the name.
-  const at = lowerPath.lastIndexOf(piece)
+  const at = (lowerPrefix + lowerName).lastIndexOf(piece)
   if (at < 0) return undefined
-  const before = lowerPath.length - name.length
-  return { score: SCORES.path - at, positions: run(at, piece.length).map(each => each - before).filter(each => each >= 0) }
+  const [start, end] = [Math.max(0, at - lowerPrefix.length), Math.max(0, at + piece.length - lowerPrefix.length)]
+  return { score: SCORES.path - at, start, end }
 }

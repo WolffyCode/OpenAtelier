@@ -57,7 +57,7 @@ const next = index.update([...rows, { id: 'session-search' }], keys)
 | `index.update(items, keys)` | 基于完整的新列表返回一个新索引；新增、删除、重排和键的变化都由这份列表表达。本索引已预处理的键字符串会被复用，不再被任何条目使用的字符串会被丢弃，本索引仍然有效。 |
 | `localizedValues(text)` | `LocalizedText` 的所有语言值；参数为 `undefined` 时返回 `[]`。 |
 | `SearchKeys` | `{ fuzzy?, substring? }`；`undefined` 和空值永远不会匹配。 |
-| `./file-names`：`new FileNameQuery(text, matching).match(path)` | 按名称找文件：文本的每一段按连续字符、拼音首字母匹配，`loose` 还按名称的驼峰匹配。返回分数和名称里对上的范围。Host 的工作区搜索用它。 |
+| `./file-names`：`new FileNameQuery(text, matching).inFolder(lowerFolder)` | 按名称找文件，一次问一个文件夹：文本的每一段按连续字符、拼音首字母匹配，`loose` 还按名称的驼峰匹配。`score(name, lower)` 给出名称匹配得多好，`ranges(name, lower)` 给出对上的位置；`continues(before)` 说明找到的是否都在较短的那次查询里。Host 的工作区搜索用它。 |
 | `./pinyin`：`pinyinInitials`、`pinyinInitialsRange`、`holdsChinese` | 按拼音首字母读中文，每个字的所有读音都算（`pinyin-pro`）。 |
 
 匹配规则：

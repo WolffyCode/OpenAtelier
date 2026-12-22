@@ -2189,6 +2189,13 @@
 | 0323-D1 | `packages/fs/fs-local/src/directory-watch.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
 | 0323-D1 | `packages/fs/fs-local/src/index.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
 | 0323-D1 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D2 | `packages/util/text-search/README.i18n.yaml` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/README.md` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/README.zh.md` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/src/file-names.ts` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/src/pinyin.ts` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/tests/file-names.spec.ts` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/tests/pinyin.spec.ts` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
 
 ## 删除
 
