@@ -420,6 +420,9 @@ export interface CatalogQuery {
     readonly hostId: HostId;
     readonly cwd?: string;
 }
+export interface ListQuery extends CatalogQuery {
+    readonly agentId?: AgentId;
+}
 export interface IndexQuery {
     readonly hostId: HostId;
     readonly cwd?: string;
@@ -531,7 +534,7 @@ export interface TrustInput extends DirectoryQuery {
     readonly shown: ShownTrust;
 }
 export interface AgentCatalog {
-    list(query: CatalogQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
+    list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
     follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
     refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
     trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>;

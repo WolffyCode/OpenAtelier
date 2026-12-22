@@ -81,6 +81,24 @@ test('a Session not created yet offers the switches of its model in its director
   await assert.rejects(options.draft({ ...query, cwd: '/work' }, signal), failsWith('offline'))
 })
 
+test('a daemon that has not looked at the directory yet is waited for, and is not taken for an agent without modes', async () => {
+  const { options, calls, state } = setup()
+  const { models: _models, modes: _modes, ...unread } = providerSnapshot({ status: 'loading' })
+  const query = { hostId, agentId: scripted.id, cwd: '/work' }
+  state.entries = [unread]
+  state.loaded = [providerSnapshot()]
+  assert.deepEqual(values(await options.draft(query, signal)), [['plan_mode', false]])
+  assert.deepEqual(calls.listProviderModes.mock.calls, [['scripted', { cwd: '/work' }]])
+  state.entries = [unread]
+  await options.configure(native, { configId: 'model', value: 'sonnet' }, signal)
+  assert.deepEqual(calls.setAgentModel.mock.calls, [['agent-1', 'sonnet']])
+  for (const status of ['error', 'loading'] as const) {
+    state.entries = [unread]
+    state.loaded = [{ ...unread, status }]
+    await assert.rejects(options.draft(query, signal), failsWith('offline'))
+  }
+})
+
 test('a Session moves to another connection between turns, on that one\'s model, and goes back when the agent does not start', async () => {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)

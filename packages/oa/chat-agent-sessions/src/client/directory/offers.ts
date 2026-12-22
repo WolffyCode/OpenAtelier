@@ -10,25 +10,36 @@ import type { AgentChoice, DraftOffer } from '../service.ts'
 
 /**
  * Leave out what is not offered any more, as after another directory or model was chosen: the Host would refuse it all.
+ * What is not known to be gone stays, so nothing the user set is dropped without a word.
  * @param choice - what was chosen.
- * @param offer - what there is to choose from now, undefined while it is not known.
+ * @param offer - what there is to choose from now.
  * @returns the choice as it can be sent.
  */
-export function stillOffered(choice: AgentChoice, offer: DraftOffer | undefined): AgentChoice {
-  if (offer === undefined) return choice
+export function stillOffered(choice: AgentChoice, { personas, options }: DraftOffer = {}): AgentChoice {
   const { personaId, config = [], ...rest } = choice
-  const kept = config.filter(({ configId, value }) => offer.options.some(option => option.id === configId
+  const isPersonaKept = personaId !== undefined && (personas === undefined || personas.some(({ id }) => id === personaId))
+  const kept = options === undefined ? config : config.filter(({ configId, value }) => options.some(option => option.id === configId
     && (option.type === 'select' ? option.options.some(entry => entry.value === value) : typeof value === 'boolean')))
-  return {
-    ...rest, ...offer.personas.some(({ id }) => id === personaId) && personaId !== undefined ? { personaId } : {},
-    ...kept.length === 0 ? {} : { config: kept },
-  }
+  return { ...rest, ...isPersonaKept ? { personaId } : {}, ...kept.length === 0 ? {} : { config: kept } }
+}
+
+/** One question about a blank conversation. */
+interface Asked {
+  readonly key: string
+  readonly answer: Promise<DraftOffer>
+}
+
+/** An agent without switches of its own refuses the question, which is an answer as well. */
+const WITHOUT_SWITCHES: ReadonlySet<string> = new Set(['oa/unsupported'])
+
+function warn(error: unknown): void {
+  console.warn('[agent-sessions] what a conversation can start with could not be read', error)
 }
 
 /** The offers of the blank conversations on screen. */
 export class DraftOffers {
   readonly current = createSnapshotStore<ReadonlyMap<SessionId, DraftOffer>>(new Map())
-  private readonly asked = new Map<SessionId, { readonly key: string; readonly answer: Promise<DraftOffer | undefined> }>()
+  private readonly asked = new Map<SessionId, Asked>()
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -36,45 +47,62 @@ export class DraftOffers {
    */
   constructor(private readonly ctx: Context, private readonly queryOf: (draft: SessionId) => OptionsQuery | undefined) {}
 
-  /** Ask again when the choice or the directory changed. */
+  /** Ask again when the choice or the directory changed, or when something could not be read the last time. */
   look(draft: SessionId): void {
     const query = this.queryOf(draft)
-    const key = query === undefined ? undefined : JSON.stringify(query)
-    if (this.asked.get(draft)?.key === key) return
-    this.tell(draft, undefined)
-    if (query === undefined || key === undefined) {
+    if (query === undefined) {
       this.asked.delete(draft)
+      this.tell(draft, undefined)
       return
     }
-    const answer = this.ask(query).then((offer) => {
-      if (this.asked.get(draft)?.key === key) this.tell(draft, offer)
-      return offer
-    }, (error: unknown) => {
-      console.warn('[agent-sessions] what a conversation can start with could not be read', error)
-      return undefined
+    const key = JSON.stringify(query)
+    if (this.asked.get(draft)?.key === key) return
+    this.tell(draft, {})
+    // Each part shows as soon as it is there: the agent is started to say what switches it has.
+    const learn = (part: DraftOffer): DraftOffer => {
+      if (this.asked.get(draft) === asked) this.tell(draft, { ...this.current.getSnapshot().get(draft), ...part })
+      return part
+    }
+    const parts = [this.personasOf(query), this.optionsOf(query)].map(part => part.then(learn))
+    const asked: Asked = { key, answer: Promise.all(parts).then(([personas, options]) => ({ ...personas, ...options })) }
+    this.asked.set(draft, asked)
+    void asked.answer.then(({ personas, options }) => {
+      const isKnown = personas !== undefined && options !== undefined
+      if (!isKnown && this.asked.get(draft) === asked) this.asked.delete(draft)
     })
-    this.asked.set(draft, { key, answer })
   }
 
   /**
    * Wait for what a blank conversation can be started with.
    * @param draft - the conversation.
-   * @returns the offer, undefined for one no agent starts or when it could not be read.
+   * @returns the offer, without the parts that could not be read; undefined for one no agent starts.
    */
   async of(draft: SessionId): Promise<DraftOffer | undefined> {
     this.look(draft)
     return this.asked.get(draft)?.answer
   }
 
-  private async ask(query: OptionsQuery): Promise<DraftOffer> {
-    const { hostId, agentId, cwd } = query
-    const { oaAgentCatalog } = this.ctx.remote
-    const [listed, options] = await Promise.all([
-      oaAgentCatalog.list({ hostId, ...cwd === undefined ? {} : { cwd } }), oaAgentCatalog.options(query),
-    ])
-    const agent = listed.ok ? listed.value.find(({ id }) => id === agentId) : undefined
-    // An agent without switches of its own refuses the question, which is an answer as well.
-    return { personas: agent?.personas ?? [], options: options.ok ? options.value : [] }
+  private async personasOf({ hostId, agentId, cwd }: OptionsQuery): Promise<DraftOffer> {
+    try {
+      const listed = await this.ctx.remote.oaAgentCatalog.list({ hostId, agentId, ...cwd === undefined ? {} : { cwd } })
+      if (!listed.ok) throw listed.error
+      return { personas: listed.value.find(({ id }) => id === agentId)?.personas ?? [] }
+    } catch (error) {
+      warn(error)
+      return {}
+    }
+  }
+
+  private async optionsOf(query: OptionsQuery): Promise<DraftOffer> {
+    try {
+      const options = await this.ctx.remote.oaAgentCatalog.options(query)
+      if (options.ok) return { options: options.value }
+      if (WITHOUT_SWITCHES.has(options.error.code)) return { options: [] }
+      throw options.error
+    } catch (error) {
+      warn(error)
+      return {}
+    }
   }
 
   private tell(draft: SessionId, offer: DraftOffer | undefined): void {

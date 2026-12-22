@@ -113,6 +113,8 @@ type TimelineObserver = Parameters<Observation['subscribe']>[0]
 export function fakePaseo() {
   const state = {
     entries: [providerSnapshot()] as ProviderSnapshot[],
+    /** What the daemon has once it has looked at the directory, when that is still to come. */
+    loaded: undefined as ProviderSnapshot[] | undefined,
     installation: { inspection: { status: 'installed', version: '2.1.326' } } as Installation,
     inspectionError: null as string | null,
     diagnostic: 'authenticated',
@@ -341,6 +343,10 @@ export function fakePaseo() {
     setAgentThinkingOption: vi.fn(async (agentId: string, id: string) => { change(agentId, { effectiveThinkingOptionId: id }) }),
     setAgentOptions: vi.fn(async (agentId: string, patch: Record<string, string | boolean>) => {
       change(agentId, { options: { ...state.agents.find(agent => agent.id === agentId)?.options, ...patch } })
+    }),
+    listProviderModes: vi.fn(async (_provider: string, _options: { cwd: string }): Promise<unknown> => {
+      state.entries = state.loaded ?? state.entries
+      return {}
     }),
     listProviderControls: vi.fn(async (_draft: Draft) => ({ controls: state.controls, options: {}, error: state.controlsError })),
     listCommands: vi.fn(async (_options: { agentId: string; draftConfig?: Draft }) => (

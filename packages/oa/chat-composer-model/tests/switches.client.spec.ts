@@ -8,7 +8,7 @@ const agent: AgentEntry = {
   id: 'one', label: 'One', defaults: { supplierId: 'own' }, modes: [{ id: 'free', label: 'Free' }], inputs: { fallbackModels: true },
   suppliers: [{ id: 'own', defaultModelId: 'a', models: ['a', 'b', 'c'].map(id => ({ id, label: id.toUpperCase() })) }],
 } as never
-const offer: DraftOffer = {
+const offer: Required<DraftOffer> = {
   personas: [
     { id: 'reviewer', label: 'Reviewer', description: 'Reads', fileModeId: 'free', mayActUnasked: true },
     { id: 'writer', label: 'Writer', description: 'Writes', fileModeId: 'unheard' },
@@ -36,6 +36,11 @@ it('offers definitions, the other models and the agent\'s own switches, and only
   expect(shown['oa:fallback']).toMatchObject({ currentValue: [], options: [{ value: 'a' }, { value: 'c' }] })
   expect(draftSwitches(plain, { ...agent, inputs: {} } as AgentEntry, { personas: [], options: [] }, words)).toEqual([])
   expect(draftSwitches(plain, agent, undefined, words)).toEqual([])
+})
+
+it('shows what does not depend on the agent\'s answer while that is awaited', () => {
+  expect(draftSwitches(plain, agent, {}, words).map(({ id }) => id)).toEqual(['oa:fallback'])
+  expect(draftSwitches(plain, agent, { options: offer.options }, words).map(({ id }) => id)).toEqual(['oa:fallback', 'fast_mode'])
 })
 
 it('has a switch it does not know confirmed first', () => {

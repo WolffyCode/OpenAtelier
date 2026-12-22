@@ -24,10 +24,10 @@ export interface AgentChoice {
   readonly config?: readonly ConfigChange[]
 }
 
-/** What a blank conversation can be started with beyond connection, model and mode. */
+/** What a blank conversation can be started with beyond connection, model and mode. A part is absent while it is not known. */
 export interface DraftOffer {
-  readonly personas: readonly PersonaEntry[]
-  readonly options: readonly ConfigOption[]
+  readonly personas?: readonly PersonaEntry[]
+  readonly options?: readonly ConfigOption[]
 }
 
 /** Shows, in place of a draft, the Session made for it. */

@@ -12,6 +12,7 @@ import { delivered, ProviderFailure } from './failure.ts'
 import { pauseGoal, startAnew } from './goals.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
+import { loadedProvider } from './loaded-provider.ts'
 import { isStricter, modeEntries } from './modes.ts'
 import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
@@ -251,7 +252,8 @@ export class PaseoOptions {
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
-      checkChange(await this.read(guard, found.agent), change)
+      const provider = await loadedProvider(guard, this.agent, found.agent.cwd)
+      checkChange(configOptions(this.agent, found.agent, provider), change)
       if (change.configId === supplierOption) {
         await this.reconnect(guard, found.agent, String(change.value))
       } else {
@@ -348,8 +350,7 @@ export class PaseoOptions {
     if (isBusy(agent)) {
       throw new ProviderFailure('busy', 'The connection can only be changed between turns')
     }
-    const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd: agent.cwd }))).take()
-    const provider = entries.find(entry => entry.provider === this.agent.provider)
+    const provider = await loadedProvider(guard, this.agent, agent.cwd)
     const target = provider && supplierEntries(this.agent, provider, undefined, new Set()).find(({ id }) => id === supplierId)
     const model = target && (target.defaultModelId ?? target.models[0]?.id)
     if (!target || model === undefined) {
@@ -422,9 +423,11 @@ export class PaseoOptions {
     if (this.agent.planningModeId === undefined) {
       return own
     }
-    const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd }))).take()
-    const listed = entries.find(({ provider }) => provider === this.agent.provider)?.modes ?? []
-    return [...own, ...planningSwitch(this.agent, listed, false)]
+    const provider = await loadedProvider(guard, this.agent, cwd)
+    if (provider?.status !== 'ready') {
+      throw new ProviderFailure('offline', 'The agent is not ready for this directory')
+    }
+    return [...own, ...planningSwitch(this.agent, provider.modes ?? [], false)]
   }
 
   private async current(guard: Guard<Client>, agentId: string): Promise<ConfigOption[]> {
