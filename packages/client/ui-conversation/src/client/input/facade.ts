@@ -329,13 +329,27 @@ export class SessionInputShell implements SessionInput {
       this.rev += 1
       this.dispatchRun(({ type: 'draft-changed', command: this.projection.command }))
     }
-    const caret = this.projection.caret
-    if (caret !== null) {
-      this.deps.inputTriggers?.()?.track(
-        this.projection.detectText, caret, { tier: guardOf(this.core.state.phase) }, this.rev,
-      )
-    }
+    this.trackCaret()
     return isContentChange
+  }
+
+  /** While the composer is blocked no trigger acts: picking a command from its menu runs it. */
+  private trackCaret(): void {
+    const { caret } = this.projection
+    if (caret === null) return
+    const tier = this.isBlocked() ? 'frozen' : guardOf(this.core.state.phase)
+    this.deps.inputTriggers?.()?.track(this.projection.detectText, caret, { tier }, this.rev)
+  }
+
+  private isBlocked(): boolean {
+    return this.deps.composerBlock?.() !== undefined
+  }
+
+  /** The Session's composer block was raised or cleared. */
+  blockChanged(): void {
+    if (this.disposed) return
+    if (this.isBlocked()) this.dismissPopup()
+    this.trackCaret()
   }
 
   // ---- SessionInput face ----
@@ -457,7 +471,7 @@ export class SessionInputShell implements SessionInput {
     const session = this.deps.session?.()
     if (session !== undefined && (session.removed
       || (session.subagent !== null && session.subagent.address.mode !== 'continuable'))) return false
-    return this.deps.composerBlock?.() === undefined
+    return !this.isBlocked()
   }
 
   /** Append ordered attachment ids unless an admission transaction is locked. */
@@ -547,7 +561,7 @@ export class SessionInputShell implements SessionInput {
    * @param allowEmpty - explicitly admit empty continuation input through the default sink.
    */
   submit(mode: InputSubmitMode = 'queue', source?: 'click' | 'enter', allowEmpty = false): void {
-    if (this.disposed) return
+    if (this.disposed || this.isBlocked()) return
     const timestamp = Date.now()
     let state: MessageSubmissionState | undefined
     if (this.snapshot.phase === 'plain' && (this.snapshot.draft.trim() !== '' || this.attachmentIds.length > 0)) {

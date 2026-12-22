@@ -79,6 +79,12 @@ export const zh = {
   limitsFailed: '读不到额度',
   limitsAgain: '刷新',
   limitsLater: '开一个用官方账号的对话后可以看',
+  planning: '先做计划',
+  listComma: '、',
+  settingsLost: '「{names}」没能带到新文件夹，所以没有换，还在原来的文件夹',
+  changingDirectory: '正在换文件夹',
+  directoryBusy: '还有设置或消息没弄完，文件夹没有换，请再选一次',
+  directoryTooLong: '换文件夹等得太久，没有换，还在原来的文件夹，字和设置都没变',
 } satisfies Record<string, string>
 
 /** en composer strings. */
@@ -159,6 +165,12 @@ export const en = {
   limitsFailed: 'The limits could not be read',
   limitsAgain: 'Refresh',
   limitsLater: 'Shown once a conversation on the official account runs',
+  planning: 'Plan first',
+  listComma: ', ',
+  settingsLost: '“{names}” could not be taken to the new directory, so the conversation stays in the one it was in',
+  changingDirectory: 'Changing the directory',
+  directoryBusy: 'A setting or message is still under way, so the directory was not changed. Choose it again',
+  directoryTooLong: 'Changing the directory took too long. The conversation stays in the one it was in, with its text and settings',
 } satisfies Record<keyof typeof zh, string>
 
 /** ja composer strings. */
@@ -239,6 +251,12 @@ export const ja = {
   limitsFailed: '上限を取得できません',
   limitsAgain: '更新',
   limitsLater: '公式アカウントの会話を開くと表示されます',
+  planning: '先に計画',
+  listComma: '、',
+  settingsLost: '「{names}」を新しいフォルダーに引き継げなかったため、元のフォルダーのままです',
+  changingDirectory: 'フォルダーを変更しています',
+  directoryBusy: '設定またはメッセージの処理中のため、フォルダーは変更されていません。もう一度選んでください',
+  directoryTooLong: 'フォルダーの変更に時間がかかりすぎました。元のフォルダーのままで、入力内容と設定も変わっていません',
 } satisfies Record<keyof typeof zh, string>
 
 /** es composer strings. */
@@ -319,6 +337,12 @@ export const es = {
   limitsFailed: 'No se pudieron leer los límites',
   limitsAgain: 'Actualizar',
   limitsLater: 'Se muestran cuando hay una conversación en la cuenta oficial',
+  planning: 'Planificar primero',
+  listComma: ', ',
+  settingsLost: 'No se pudo llevar «{names}» a la nueva carpeta, así que la conversación sigue en la anterior',
+  changingDirectory: 'Cambiando de carpeta',
+  directoryBusy: 'Hay un ajuste o mensaje en curso, así que no se cambió la carpeta. Vuelve a elegirla',
+  directoryTooLong: 'El cambio de carpeta tardó demasiado. La conversación sigue en la anterior, con su texto y sus ajustes',
 } satisfies Record<keyof typeof zh, string>
 
 /** fr composer strings. */
@@ -399,6 +423,12 @@ export const fr = {
   limitsFailed: 'Limites illisibles',
   limitsAgain: 'Actualiser',
   limitsLater: 'Affichées dès qu’une conversation utilise le compte officiel',
+  planning: 'Planifier d’abord',
+  listComma: ', ',
+  settingsLost: '« {names} » n’a pas pu suivre dans le nouveau dossier : la conversation reste dans le précédent',
+  changingDirectory: 'Changement de dossier en cours',
+  directoryBusy: 'Un réglage ou un message est en cours : le dossier n’a pas été changé. Choisissez-le à nouveau',
+  directoryTooLong: 'Le changement de dossier a pris trop de temps. La conversation reste dans le précédent, avec son texte et ses réglages',
 } satisfies Record<keyof typeof zh, string>
 
 /** de composer strings. */
@@ -479,6 +509,12 @@ export const de = {
   limitsFailed: 'Limits nicht lesbar',
   limitsAgain: 'Aktualisieren',
   limitsLater: 'Sichtbar, sobald eine Unterhaltung über das offizielle Konto läuft',
+  planning: 'Zuerst planen',
+  listComma: ', ',
+  settingsLost: '„{names}“ ließ sich nicht in den neuen Ordner mitnehmen; die Unterhaltung bleibt im bisherigen',
+  changingDirectory: 'Ordner wird gewechselt',
+  directoryBusy: 'Eine Einstellung oder Nachricht ist noch unterwegs, der Ordner wurde nicht gewechselt. Bitte erneut wählen',
+  directoryTooLong: 'Der Ordnerwechsel dauerte zu lange. Die Unterhaltung bleibt im bisherigen Ordner, mit Text und Einstellungen',
 } satisfies Record<keyof typeof zh, string>
 
 /** ru composer strings. */
@@ -559,6 +595,12 @@ export const ru = {
   limitsFailed: 'Не удалось прочитать лимиты',
   limitsAgain: 'Обновить',
   limitsLater: 'Появятся, когда запустится диалог с официальным аккаунтом',
+  planning: 'Сначала план',
+  listComma: ', ',
+  settingsLost: '«{names}» не удалось перенести в новую папку, поэтому беседа остаётся в прежней',
+  changingDirectory: 'Папка меняется',
+  directoryBusy: 'Настройка или сообщение ещё обрабатывается, папка не изменена. Выберите её ещё раз',
+  directoryTooLong: 'Смена папки заняла слишком много времени. Беседа остаётся в прежней, текст и настройки сохранены',
 } satisfies Record<keyof typeof zh, string>
 
 /** pt composer strings. */
@@ -639,6 +681,12 @@ export const pt = {
   limitsFailed: 'Não foi possível ler os limites',
   limitsAgain: 'Atualizar',
   limitsLater: 'Aparecem quando uma conversa usa a conta oficial',
+  planning: 'Planejar primeiro',
+  listComma: ', ',
+  settingsLost: 'Não foi possível levar “{names}” para a nova pasta, então a conversa continua na anterior',
+  changingDirectory: 'Trocando de pasta',
+  directoryBusy: 'Há um ajuste ou mensagem em andamento, então a pasta não foi trocada. Escolha-a de novo',
+  directoryTooLong: 'A troca de pasta demorou demais. A conversa continua na anterior, com o texto e os ajustes',
 } satisfies Record<keyof typeof zh, string>
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -650,8 +698,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 /** Registered when the conversation card mounts its plugin. */
 export const dictionaries = { zh, en, ja, es, fr, de, ru, pt }
 
+/** The composer's words in the language of the interface. */
+export type ComposerWords = Translate<keyof typeof zh>
+
 /** Translation supplied by the owner of this card. */
-export const ComposerLanguage = createContext<Translate<keyof typeof zh>>(key => zh[key])
+export const ComposerLanguage = createContext<ComposerWords>(key => zh[key])
 
 /**
  * Read the card's locale binding.

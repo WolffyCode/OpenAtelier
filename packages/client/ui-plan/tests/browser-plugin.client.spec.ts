@@ -68,6 +68,7 @@ async function bench() {
   const commandsRemote = { execute }
   ctx.provide('remote', { commands: commandsRemote })
   ctx.provide('remote.commands', commandsRemote)
+  ctx.provide('sessionSources', { execute })
   ctx.provide('locale', new LocaleRuntime(ctx))
   return { ctx, slots, execute, ...preview }
 }
@@ -144,7 +145,7 @@ describe('ui-plan browser apply', () => {
   })
 
   it('declares every service it binds', () => {
-    expect(inject).toEqual(['slots', 'remote', 'remote.commands', 'remote.session', 'sessions', 'locale', 'uiConversation', 'resources', 'sidebarRight', 'sidebarRightTabs'])
+    expect(inject).toEqual(['slots', 'remote', 'remote.commands', 'remote.session', 'sessions', 'sessionSources', 'locale', 'uiConversation', 'resources', 'sidebarRight', 'sidebarRightTabs'])
   })
 
   it('node-half apply is an intentional no-op', () => {
@@ -157,6 +158,7 @@ describe('ui-plan browser apply', () => {
     await ctx.plugin(SlotRegistry).await()
     ctx.provide('remote', { commands: {} })
     ctx.provide('remote.commands', {})
+    ctx.provide('sessionSources', {})
     ctx.provide('locale', new LocaleRuntime(ctx))
     const fiber = ctx.plugin({ inject: [...inject], apply })
     await fiber.await()

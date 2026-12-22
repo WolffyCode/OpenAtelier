@@ -447,7 +447,7 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
     line: string,
     attachments: readonly SubmitAttachment[] = [],
   ): Promise<SubmitOutcome> {
-    const result = await this.commandsOf(session.sessionId).execute(session.sessionId, line, attachments)
+    const result = await this.ctx.sessionSources.execute(session.sessionId, line, attachments)
     if (!result.ok) {
       // A Session source words its refusals for the user.
       const isWorded = result.error.code === 'session/source-refused'

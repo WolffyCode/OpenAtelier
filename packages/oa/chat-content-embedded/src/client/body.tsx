@@ -12,8 +12,8 @@ import { referencedSessionId } from './session-reference.ts'
 import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
-import { Composition } from './composition.ts'
-import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
+import { DirectoryChange, type DirectoryLock } from './directory-change.ts'
+import { OA_EMBEDDED_DIRECTORY_TIMEOUT, OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -27,6 +27,7 @@ export interface EmbeddedPanel {
   info: ChatContentInfo
   binding: SessionBinding
   select: WorkspaceSelectedHandler
+  directoryGiven: ComposerHost['directoryGiven']
 }
 
 /** What the panel's registration hands it: the plugin's composer models. */
@@ -48,7 +49,7 @@ function ChatView(props: ConversationViewsProps) {
 }
 
 export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> & PropsRenderFactories & EmbeddedPanelInjected) {
-  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, composers } = props
+  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, directoryGiven, composers } = props
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
   const blank = conversationPhase(session, conversation) === 'blank'
@@ -60,8 +61,8 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
   const composerHost = useMemo<ComposerHost>(() => ({
     openReference: (ref) => { props.openReference(info, ref) },
-    composers, binding, instance: id, renderFactorySlot, home: props.home,
-  }), [composers, binding, id, renderFactorySlot, props.home, props.openReference, info])
+    composers, binding, instance: id, renderFactorySlot, home: props.home, directoryGiven,
+  }), [composers, binding, id, renderFactorySlot, props.home, directoryGiven, props.openReference, info])
   return (
     <ComposerLanguage.Provider value={props.translate}>
       <ComposerHostContext.Provider value={composerHost}>
@@ -99,14 +100,9 @@ export class EmbeddedSessions {
     })
   }
 
-  picker(info: ChatContentInfo): (workspace: WorkspaceSwitch['workspace'], moveDraft: WorkspaceSwitch['moveDraft']) => Promise<void> {
-    let latest: AbortController | undefined
-    return async (workspace, moveDraft) => {
-      latest?.abort()
-      latest = new AbortController()
-      const signal = AbortSignal.any([latest.signal, info.component.signal])
-      await this.ctx.chatComponent.switchWorkspace({ info, workspace, signal, moveDraft })
-    }
+  /** Give a tab's blank conversation another workspace until the signal aborts or the tab closes. */
+  async switchWorkspace({ info, signal, ...request }: WorkspaceSwitch): Promise<void> {
+    await this.ctx.chatComponent.switchWorkspace({ info, signal: AbortSignal.any([signal, info.component.signal]), ...request })
   }
 
   /**
@@ -118,7 +114,7 @@ export class EmbeddedSessions {
   }
 
   tell(reference: SessionReference, text: string): void {
-    this.ctx.conversation.input.for(reference.binding.ctx).notify('error', text)
+    this.ctx.conversation.input.for(reference.binding.ctx).notify('error', text, 'seen')
   }
 }
 
@@ -131,42 +127,50 @@ function isTypingIn(body: HTMLElement | null): boolean {
 interface Mount {
   reference: SessionReference
   select: WorkspaceSelectedHandler
+  directoryGiven: ComposerHost['directoryGiven']
 }
 
 interface EmbeddedProps {
   acquire: (info: ChatContentInfo) => SessionReference
-  picker: EmbeddedSessions['picker']
+  switchWorkspace: EmbeddedSessions['switchWorkspace']
   focus: (reference: SessionReference, instance: string) => void
   /** Says above the composer what went wrong. */
   tell: (reference: SessionReference, text: string) => void
+  directoryLock: DirectoryLock
+  carrySettings: WorkspaceSwitch['carrySettings']
 }
 
 export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps) {
-  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell } = props
+  const { useChatContentInfo, SessionProvider, renderSlot, acquire, switchWorkspace, focus, tell, directoryLock, carrySettings } = props
   const info = useChatContentInfo()
   const [mount, setMount] = useState<Mount>()
   const [failure, setFailure] = useState<string>()
   const body = useRef<HTMLDivElement>(null)
-  const [composition] = useState(() => new Composition())
-  // Before the effect that lets the Session go: a draft waiting for a word to end moves while its Session is still held.
-  useLayoutEffect(() => () => { composition.end() }, [composition])
+  const [change] = useState(() => new DirectoryChange(directoryLock))
   // In the commit that mounts the body, not after it: React draws the conversation before the browser takes the next
   // key, so a tab moved to another card has its input in the same task its old card went away in.
   useLayoutEffect(() => {
     const reference = acquire(info)
-    const select = picker(info)
+    const { sessionId } = reference.binding
     // DSH draws every Session anew, so the input being typed in leaves the page with the Session shown before, and the
     // keyboard with it. It is still here now; the new input takes the keyboard in the same task.
     if (isTypingIn(body.current)) focus(reference, info.component.id)
     setMount({
       reference,
+      directoryGiven: async (registered) => {
+        try {
+          await change.run(sessionId, () => registered)
+        } catch (error) {
+          // Not begun, as something else is under way: the pick that follows begins the change, or says so.
+          if (!(error instanceof HarnessError) || error.code !== OA_EMBEDDED_DIRECTORY_TIMEOUT) return true
+          tell(reference, error.message)
+          return false
+        }
+        return true
+      },
       select: async (workspace, moveDraft) => {
         try {
-          await select(workspace, async (to, from) => {
-            // Half a word goes with neither input: the draft, and the tab after it, wait until it is spelled.
-            await composition.ended()
-            moveDraft(to, from)
-          })
+          await change.run(sessionId, signal => switchWorkspace({ info, workspace, signal, carrySettings, moveDraft }))
         } catch (error) {
           tell(reference, error instanceof Error ? error.message : String(error))
           throw error
@@ -180,7 +184,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       // merge loses no key). Held across the commit, the new body gets the live session with the same draft editor.
       queueMicrotask(() => { reference.release() })
     }
-  }, [acquire, picker, focus, tell, composition, info.target, info.component.signal])
+  }, [acquire, switchWorkspace, focus, tell, change, carrySettings, info.target, info.component.signal])
 
   // The keyboard request is answered in the commit that mounts the body, not once the session reports ready: that
   // waits on the Host even for a session already open, and a key typed meanwhile found no input. The input takes the
@@ -210,12 +214,10 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
   return <div
     ref={body}
     className={css.root}
-    onCompositionStart={() => { composition.start() }}
-    onCompositionEnd={() => { composition.end() }}
   >
     {failure && <div role="alert">{failure}</div>}
     {mount && <SessionProvider session={mount.reference}>
-      {renderSlot('oa.chat.embedded.panel', { info, binding: mount.reference.binding, select: mount.select })}
+      {renderSlot('oa.chat.embedded.panel', { info, binding: mount.reference.binding, select: mount.select, directoryGiven: mount.directoryGiven })}
     </SessionProvider>}
   </div>
 }

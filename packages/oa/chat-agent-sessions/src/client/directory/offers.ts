@@ -6,7 +6,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { OptionsQuery } from '@openatelier/agent-contracts/public'
+import type { ConfigOption, OptionsQuery } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, DraftOffer } from '../service.ts'
 
 /**
@@ -22,6 +22,21 @@ export function stillOffered(choice: AgentChoice, { personas, options }: DraftOf
   const kept = options === undefined ? config : config.filter(({ configId, value }) => options.some(option => option.id === configId
     && (option.type === 'select' ? option.options.some(entry => entry.value === value) : typeof value === 'boolean')))
   return { ...rest, ...isPersonaKept ? { personaId } : {}, ...kept.length === 0 ? {} : { config: kept } }
+}
+
+/**
+ * Tell what {@link stillOffered} leaves out.
+ * @param choice - what was chosen.
+ * @param offer - what there is to choose from now.
+ * @returns the definition and the switches that are known to be gone; empty when none is.
+ */
+export function notOffered(choice: AgentChoice, offer?: DraftOffer): Pick<AgentChoice, 'personaId' | 'config'> {
+  const { personaId, config = [] } = choice
+  const kept = stillOffered(choice, offer)
+  const gone = config.filter(change => kept.config?.includes(change) !== true)
+  return {
+    ...personaId === undefined || kept.personaId === personaId ? {} : { personaId }, ...gone.length === 0 ? {} : { config: gone },
+  }
 }
 
 /** What was asked about a blank conversation, and what is known of it by now. */
@@ -53,6 +68,8 @@ function warn(error: unknown): void {
 /** The offers of the blank conversations on screen. */
 export class DraftOffers {
   readonly current = createSnapshotStore<ReadonlyMap<SessionId, DraftOffer>>(new Map())
+  /** Every switch offered so far by its id, to name one that is not offered any more. */
+  readonly seen = new Map<string, ConfigOption>()
   private readonly asked = new Map<SessionId, Asked>()
 
   /**
@@ -142,7 +159,10 @@ export class DraftOffers {
     const next = new Map(this.current.getSnapshot())
     if (offer === undefined) {
       if (!next.delete(draft)) return
-    } else next.set(draft, offer)
+    } else {
+      next.set(draft, offer)
+      for (const option of offer.options ?? []) this.seen.set(option.id, option)
+    }
     this.current.set(next)
   }
 }

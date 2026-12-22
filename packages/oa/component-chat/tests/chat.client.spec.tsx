@@ -69,11 +69,11 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
     const title = 'Chat ' + id
     await runtime.sessions.add({ id, summary: { title, displayTitle: title } })
   }
+  const receive = vi.spyOn(runtime.sessions, 'applyDetachedSessions')
   if (released) {
     await runtime.workspaces.update((draft) => {
       draft.detached = [{ sessionId: released, parentId: sid('a'), detachedAt: 1 }]
     })
-    vi.spyOn(runtime.sessions, 'applyDetachedSessions')
   }
   const plugin = await runtime.mount({ apply, inject }, syncedConfig({ contentResolveTimeoutMs: timeout }))
   const first = async () => {
@@ -87,13 +87,14 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
     return info.referenceCount - (info.retainedBy.oaCanvasInSight ?? 0)
   }
   const connectedInSight = (id: string) => runtime.sessions.retainInfo(sid(id)).getSnapshot().retainedBy.oaCanvasInSight ?? 0
-  return { runtime, canvas, first, count, connectedInSight, owner, connect, unarchive, plugin, service: ctx.chatComponent, chatTargets }
+  return {
+    runtime, canvas, first, count, connectedInSight, owner, connect, unarchive, plugin, service: ctx.chatComponent, chatTargets, receive,
+  }
 }
 
 describe('conversation card', () => {
   it('replays releases at mount and on replacement, ignores unrelated updates and unsubscribes on disposal', async () => {
-    const { runtime, plugin } = await bench(3000, undefined, sid('child'))
-    const receive = runtime.sessions.applyDetachedSessions
+    const { runtime, plugin, receive } = await bench(3000, undefined, sid('child'))
     expect(receive).toHaveBeenCalledExactlyOnceWith([sid('child')])
     await runtime.workspaces.update((draft) => { draft.archivedSessionIds = [sid('a')] })
     expect(receive).toHaveBeenCalledTimes(1)
@@ -163,7 +164,7 @@ describe('conversation card', () => {
     expect(count('a')).toBe(0)
   })
 
-  async function pendingSwitch() {
+  async function pendingSwitch(settings?: Promise<void>) {
     const test = await bench()
     const { first, canvas, connect } = test
     const { cardId, componentId } = await first()
@@ -184,45 +185,64 @@ describe('conversation card', () => {
       drafts.set(id, drafts.get(from) ?? '')
       drafts.delete(from)
     })
-    const pick = (workspace: WorkspaceId, signal: AbortSignal) => test.service.switchWorkspace({ info, workspace, signal, moveDraft })
+    const carrySettings = vi.fn<WorkspaceSwitch['carrySettings']>(() => Promise.resolve())
+    const pick = (workspace: WorkspaceId, signal: AbortSignal) =>
+      test.service.switchWorkspace({ info, workspace, signal, carrySettings, moveDraft })
+    if (settings !== undefined) carrySettings.mockReturnValueOnce(settings)
     const switchTab = pick(workspaceId, controller.signal)
-    await waitFor(() => { expect(replaceTarget).toHaveBeenCalledWith(state('b').target) })
+    await waitFor(() => { expect(settings === undefined ? replaceTarget : carrySettings).toHaveBeenCalled() })
+    if (settings === undefined) expect(replaceTarget).toHaveBeenCalledWith(state('b').target)
     const publish = (id: string) => {
       canvas.components.set(canvas.components.getSnapshot().map(item => ({ ...item, state: state(id) })))
     }
-    return { ...test, write, replaceTarget, moveDraft, switchTab, controller, pick, publish, drafts }
+    return { ...test, write, replaceTarget, carrySettings, moveDraft, switchTab, controller, pick, publish, drafts }
   }
 
-  it('hands off a committed draft even when the pick was aborted during its write', async () => {
-    const { switchTab, controller, write, publish, drafts, count } = await pendingSwitch()
+  it.each(['written', 'rejected'] as const)('takes a write accepted after the change was given up back, and hands the draft over only when that is %s', async (status) => {
+    const { switchTab, controller, write, publish, replaceTarget, moveDraft, count } = await pendingSwitch()
     publish('b')
     controller.abort()
+    replaceTarget.mockImplementationOnce(() => {
+      if (status === 'rejected') return Promise.resolve({ status, reason: 'refused' })
+      publish('a')
+      return Promise.resolve({ status })
+    })
     write.resolve({ status: 'written' })
     await switchTab
-    expect([...drafts]).toEqual([['b', 'follow the tab']])
-    expect([count('a'), count('b')]).toEqual([0, 1])
+    expect(replaceTarget).toHaveBeenLastCalledWith(state('a').target)
+    expect(moveDraft).toHaveBeenCalledTimes(status === 'written' ? 0 : 1)
+    expect([count('a'), count('b')]).toEqual(status === 'written' ? [1, 0] : [0, 1])
   })
 
-  it('keeps showing the Session typed in until the draft is handed over', async () => {
-    const { switchTab, write, publish, moveDraft, count } = await pendingSwitch()
-    const handedOver = Promise.withResolvers<undefined>()
-    moveDraft.mockImplementationOnce(() => handedOver.promise)
-    publish('b')
+  it('sets the new Session like the one shown before any tab shows it', async () => {
+    const settings = Promise.withResolvers<undefined>()
+    const { switchTab, write, replaceTarget, carrySettings, moveDraft } = await pendingSwitch(settings.promise)
+    expect(carrySettings).toHaveBeenCalledExactlyOnceWith(sid('b'), sid('a'))
+    expect(replaceTarget).not.toHaveBeenCalled()
+    settings.resolve(undefined)
+    await waitFor(() => { expect(replaceTarget).toHaveBeenCalledWith(state('b').target) })
     write.resolve({ status: 'written' })
-    await waitFor(() => { expect(moveDraft).toHaveBeenCalledOnce() })
-    expect([count('a'), count('b')]).toEqual([1, 1])
-    handedOver.resolve(undefined)
     await switchTab
-    expect([count('a'), count('b')]).toEqual([0, 1])
+    expect(moveDraft).toHaveBeenCalledOnce()
   })
 
-  it('waits for the previous write on the same tab and transfers its draft from the committed Session', async () => {
+  it('stays on the Session shown, with its draft, when the new one cannot be set like it', async () => {
+    const settings = Promise.withResolvers<undefined>()
+    const { switchTab, replaceTarget, moveDraft, count } = await pendingSwitch(settings.promise)
+    settings.reject(new Error('the mode was lost'))
+    await expect(switchTab).rejects.toThrow('the mode was lost')
+    expect(replaceTarget).not.toHaveBeenCalled()
+    expect(moveDraft).not.toHaveBeenCalled()
+    expect([count('a'), count('b')]).toEqual([1, 0])
+  })
+
+  it('waits for the write of a change given up on the same tab, and transfers the draft from the Session it went back to', async () => {
     const { pick, switchTab, controller, write, publish, drafts, count, connect, replaceTarget, service, owner } = await pendingSwitch()
     publish('b')
     controller.abort()
     connect.mockResolvedValueOnce(sid('child'))
-    replaceTarget.mockImplementationOnce(async () => {
-      publish('child')
+    for (const id of ['a', 'child']) replaceTarget.mockImplementationOnce(async () => {
+      publish(id)
       return { status: 'written' }
     })
     const later = pick(brandString<WorkspaceId>('second'), new AbortController().signal)
@@ -259,6 +279,40 @@ describe('conversation card', () => {
     }
     expect(moveDraft).not.toHaveBeenCalled()
     await expect(next).resolves.toBe('b')
+  })
+
+  it.each([
+    { left: 'a new one\'s settings', isReset: () => Promise.resolve(true), used: 'left' },
+    { left: 'more than a new one has', isReset: () => Promise.resolve(false), used: 'made' },
+    { left: 'nobody can tell what', isReset: () => Promise.reject(new Error('offline')), used: 'made' },
+  ])('uses a blank conversation that was left for a new one only as a new one: left with $left', async ({ isReset, used }) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { owner, runtime, service, canvas } = await bench()
+    for (const id of ['left', 'older']) await runtime.sessions.add({ id, summary: { blank: true } })
+    const resetBlank = vi.fn(isReset)
+    service.registerContentProvider({ id: 'probe', resolve: () => Promise.resolve('mine'), resetBlank })
+    const create = vi.fn((exclude: readonly SessionId[]) => {
+      expect(canvas.components.getSnapshot()).toEqual([])
+      return Promise.resolve(exclude.includes(sid('left')) ? sid('made') : sid('left'))
+    })
+    await runtime.sessions.add({ id: 'made', summary: { blank: false } })
+    await expect(owner.create({ cause: 'new', workspaceId, create })).resolves.toBe(used)
+    expect(resetBlank).toHaveBeenCalledExactlyOnceWith(state('left').target, 'local')
+    // Every blank one there was is passed over, so that the one made is new.
+    if (used === 'made') expect(create).toHaveBeenLastCalledWith([sid('left'), sid('older')])
+    else expect(create).toHaveBeenCalledOnce()
+  })
+
+  it('asks nobody to set a Session just made back', async () => {
+    const { owner, runtime, service } = await bench()
+    const resetBlank = vi.fn(() => Promise.resolve(true))
+    service.registerContentProvider({ id: 'probe', resolve: () => Promise.resolve('mine'), resetBlank })
+    const create = async () => {
+      await runtime.sessions.add({ id: 'made', summary: { blank: true } })
+      return sid('made')
+    }
+    await expect(owner.create({ cause: 'new', workspaceId, create })).resolves.toBe('made')
+    expect(resetBlank).not.toHaveBeenCalled()
   })
 
   it('serializes creation, prepares only retained drafts and excludes closed cards', async () => {
@@ -495,6 +549,7 @@ it('mounts the shared conversation factory and gives keyboard focus to the embed
   }))
   ctx.provide('permissionOptions', { read: () => [], subscribe: () => () => {} })
   ctx.provide('modelDirectories', {} as never)
+  ctx.provide('sessionSources', { isKeptElsewhere: () => false, commandsRunning: createSnapshotStore(new Set()) } as never)
   ctx.provide('remote.models', {} as never)
   ctx.provide('remote.permissionPresets', {} as never)
   await runtime.mount({ inject: [...embeddedInject], apply: embedded })

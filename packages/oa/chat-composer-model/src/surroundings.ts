@@ -9,7 +9,7 @@ import type { Facts } from './session.ts'
 import type { Phase } from './types.ts'
 
 /** The facts every conversation has. */
-export type SharedFacts = Pick<Facts, 'phase' | 'places' | 'busy' | 'draft' | 'attachments' | 'blocked'>
+export type SharedFacts = Pick<Facts, 'phase' | 'places' | 'busy' | 'draft' | 'attachments' | 'blocked' | 'isCommandRunning'>
 
 /** Reads and follows {@link SharedFacts} of one Session. */
 export interface Surroundings {
@@ -35,6 +35,7 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
   const block = ctx.conversation.blocks.storeFor(sessionId)
   const statuses = ctx.uiSession.sessionStatus
   const workspaces = ctx.workspaces.list
+  const { commandsRunning } = ctx.sessionSources
   const { hosts, hostStatus: links } = ctx
   return {
     read(directory, further = []) {
@@ -51,6 +52,7 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
       return {
         phase, busy: draft.phase !== 'plain' && draft.phase !== 'claimed',
         draft: draft.draft, attachments: draft.attachmentIds.length > 0,
+        isCommandRunning: commandsRunning.getSnapshot().has(sessionId),
         blocked: !!block.getSnapshot() || snapshot.removed || snapshot.openState === 'error',
         places: {
           sessionId, hostId: hosts.local, hosts: computers, workspaces: workspaces.getSnapshot().items,
@@ -69,7 +71,7 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
       }
       followLinks()
       const stops = [
-        ...[session, input.state, block, statuses, workspaces].map(store => store.subscribe(listener)),
+        ...[session, input.state, block, statuses, workspaces, commandsRunning].map(store => store.subscribe(listener)),
         hosts.list.subscribe(() => { followLinks(); listener() }),
       ]
       return () => { for (const stop of [...linkStops, ...stops]) stop() }

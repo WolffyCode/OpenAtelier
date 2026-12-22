@@ -69,7 +69,8 @@ export function Tools({ bar, model, snapshot, layout }: {
 }) {
   const t = useWords()
   const active = bar.hasInput && bar.sessionId !== undefined
-  return <div className={css.toolbar} data-compact={layout.isCompact ? '' : undefined}>
+  return <div className={css.toolbar} data-compact={layout.isCompact ? '' : undefined}
+    data-changing-directory={snapshot?.isChangingDirectory ? '' : undefined}>
     {bar.typingElsewhere && <span data-composer-typing-elsewhere="" role="status">{bar.t('input.typingElsewhere')}</span>}
     <div className={css.controls} hidden={bar.activity || bar.typingElsewhere}>
       <Attach bar={bar} />

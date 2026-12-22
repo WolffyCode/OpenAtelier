@@ -103,3 +103,26 @@ it('has a source answer for the commands of a Session it only offers them to', (
   remove()
   expect(service.commandsOf(own)).toBeUndefined()
 })
+
+it('names the Sessions with a command not answered yet, whoever sent it, until the last one is', async ({ service }) => {
+  const added = source()
+  service.register(added.session)
+  const answers = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()] as const
+  for (const answer of answers) added.commands.execute.mockImplementationOnce(() => answer.promise.then(() => ok(undefined as never)))
+  const reference = service.retain(other, { source: 'controllerOperation', connection: false })
+  const first = reference.binding.session.command('/plan')
+  const second = service.execute(other, '/plan off', [])
+  expect([...service.commandsRunning.getSnapshot()]).toEqual([other])
+  answers[0].resolve(undefined)
+  await first
+  expect([...service.commandsRunning.getSnapshot()]).toEqual([other])
+  answers[1].resolve(undefined)
+  await second
+  expect(service.commandsRunning.getSnapshot().size).toBe(0)
+  added.commands.execute.mockRejectedValueOnce(new Error('offline'))
+  const lost = service.execute(other, '/plan', [])
+  expect([...service.commandsRunning.getSnapshot()]).toEqual([other])
+  await expect(lost).rejects.toThrow('offline')
+  expect(service.commandsRunning.getSnapshot().size).toBe(0)
+  reference.release()
+})

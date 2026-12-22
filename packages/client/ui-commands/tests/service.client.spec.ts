@@ -115,7 +115,10 @@ async function bench(opts: BenchOptions = {}) {
   })
   const removeSessions = ctx.provide('sessions', sessions)
   const owned = new Map<SessionId, SessionSourceCommands>()
-  ctx.provide('sessionSources', { register: () => () => {}, commandsOf: (id: SessionId) => owned.get(id) })
+  ctx.provide('sessionSources', {
+    register: () => () => {}, commandsOf: (id: SessionId) => owned.get(id),
+    execute: (...call: Parameters<SessionSourceCommands['execute']>) => (owned.get(call[0]) ?? ctx.remote.commands).execute(...call),
+  })
   for (const id of new Set(['s1', 's2', 'other', 'ghost', ...opts.addressed === undefined ? [] : [opts.addressed]])) {
     await sessions.add({
       id,

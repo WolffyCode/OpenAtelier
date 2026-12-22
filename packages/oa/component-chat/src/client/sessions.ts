@@ -238,6 +238,19 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     return [...taken]
   }
 
+  /**
+   * Make the Session of a new conversation. The blank one used for it may be one the user left, set to more than a new
+   * one has, such as doing everything unasked: it is set back first, or another one is made.
+   */
+  private async createFresh(request: WorkspaceCreateRequest, taken: readonly SessionId[], signal: AbortSignal): Promise<SessionId> {
+    const { ids, byId } = this.ctx.sessions.list.getSnapshot()
+    const id = await request.create(taken)
+    if (byId[id]?.blank !== true) return id
+    if (await this.starting.resetBlank(conversationTargetOf(id), this.ctx.hosts.local, signal)) return id
+    if (signal.aborted) return id
+    return request.create([...new Set([...taken, ...ids.filter(known => byId[known]?.blank === true)])])
+  }
+
   private async initialize(
     request: WorkspaceCreateRequest,
     signal: AbortSignal,
@@ -286,7 +299,8 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
   private async startSession(
     request: WorkspaceCreateRequest, signal: AbortSignal, origin: 'init' | 'picker',
   ): Promise<ChatState | undefined> {
-    const state = await this.initialize(request, signal, origin)
+    const fresh = { ...request, create: (taken: readonly SessionId[]) => this.createFresh(request, taken, signal) }
+    const state = await this.initialize(fresh, signal, origin)
     if (state !== undefined) await this.starting.settle(signal, state.target, this.ctx.hosts.local)
     return state
   }
@@ -321,14 +335,25 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
       serialized(this.workspaceQueues, request.workspace, () => this.replaceSession(request)))
   }
 
-  private async replaceSession({ info, signal, workspace, moveDraft }: WorkspaceSwitch): Promise<void> {
+  private async replaceSession({ info, signal, workspace, carrySettings, moveDraft }: WorkspaceSwitch): Promise<void> {
     const key = info.component.id
     const state = await this.initialize(this.blank(workspace), signal, 'init')
     if (!state) return
     const id = toDshSessionId(state.target.session)
     const reservation = this.pending.get(id)
     const source = this.held.get(key)
-    if (!source || signal.aborted || this.lifetime.signal.aborted) {
+    const isOver = (): boolean => this.held.get(key) !== source || signal.aborted || this.lifetime.signal.aborted
+    if (!source || isOver()) {
+      reservation?.cancel()
+      return
+    }
+    try {
+      await carrySettings(id, source.sessionId)
+    } catch (error) {
+      reservation?.cancel()
+      throw error
+    }
+    if (isOver()) {
       reservation?.cancel()
       return
     }
@@ -336,8 +361,10 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     this.switching.set(new Map(this.switching.getSnapshot()).set(key, current))
     try {
       const result = await info.replaceTarget(state.target)
-      // Once written, the draft belongs to this Session even if another pick superseded the request.
-      if (result.status === 'written') await moveDraft(id, source.sessionId)
+      if (result.status !== 'written') return
+      // Given up meanwhile, the user goes on where they were: an answer that comes late does not take them away.
+      const isTakenBack = signal.aborted && (await info.replaceTarget(current)).status === 'written'
+      if (!isTakenBack) moveDraft(id, source.sessionId)
     } finally {
       const remaining = new Map(this.switching.getSnapshot())
       remaining.delete(key)

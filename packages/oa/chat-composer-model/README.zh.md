@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-插件调用一次 `createComposerRegistry(ctx)`，每个会话视图调用 `open(binding, instance)`。通过 `getSnapshot` 读取快照并订阅变化，视图卸载时释放实例。插件卸载时释放整个注册表。
+插件调用一次 `createComposerRegistry(ctx)`，每个会话视图调用 `open(binding, instance)`。通过 `getSnapshot` 读取快照并订阅变化，视图卸载时释放实例。插件卸载时释放整个注册表。`carry(from, to)` 把一个空白对话设成跟另一个一样：agent 的部分走 `ctx.agentSessions.copyDraft`，DSH 自己的部分设在会话上，再读回来核对，返回没带成的那几样。`lockForDirectory(session, reason)` 在空白对话换目录期间让它什么都不能设、不能发；它还有设置、命令或消息没弄完时，返回空、不锁。`reset(session)` 把以前留下的空白对话设回新对话的模型、模式和不做计划，并告诉调用方是不是都设成了。
 
 `@openatelier/chat-composer-model/unassigned-workspace` 的 `isUnassignedWorkspace(workspace)` 回答哪个工作区代表「不放项目」：DSH 首次使用时建的那个，标题没改过的。输入框和对话树都问它。
 

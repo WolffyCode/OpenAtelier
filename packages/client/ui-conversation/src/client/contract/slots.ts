@@ -611,8 +611,8 @@ export interface ComposerBarOwnerProps {
    * composer, editor and caret per instance over its one draft. The main occurrence has none and is `main`.
    */
   instance?: string
-  /** A feature-owned reason that makes message input inert while leaving model selection live. */
-  blocked?: { readonly reason: string }
+  /** A feature-owned block that keeps messages from being sent while leaving model selection live. */
+  blocked?: ComposerBlock
   /** Lock all message actions while preserving the resident composer surface. */
   disabled?: boolean
   /** Whether the shared Workspace picker is expanded. */

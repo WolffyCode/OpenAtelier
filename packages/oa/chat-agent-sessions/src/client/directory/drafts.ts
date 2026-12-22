@@ -10,13 +10,13 @@ import type { ComposerMessage, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentEntry, AgentId, CommandsQuery, CreateInput, HostId, OperationId, OptionsQuery, Origin, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, CommandsQuery, ConfigOption, CreateInput, HostId, OperationId, OptionsQuery, Origin, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, ShowStarted } from '../service.ts'
 import type { AgentSessions, DraftSpeaker } from '../source.ts'
 import { explain, NEVER_MADE, type Translate } from '../errors.ts'
 import { storedMap, storeMap } from '../stored.ts'
 import { refusalOf } from './images.ts'
-import { DraftOffers, stillOffered } from './offers.ts'
+import { DraftOffers, notOffered, stillOffered } from './offers.ts'
 import { canGoOnFrom, OriginStore, sessionOf } from './origins.ts'
 import { askTrust, inConversation, UNTRUSTED } from './trust.ts'
 
@@ -62,10 +62,12 @@ export class AgentDrafts implements DraftSpeaker {
    * @param sessions - receives each Session made here before the index lists it.
    * @param translate - copy of this package.
    * @param agentOf - an agent of the catalog.
+   * @param nameOf - what the interface calls a switch.
    */
   constructor(
     private readonly ctx: Context, private readonly hostId: HostId, private readonly sessions: AgentSessions,
     private readonly translate: Translate, private readonly agentOf: (agent: AgentId) => AgentEntry | undefined,
+    private readonly nameOf: (option: ConfigOption) => string,
   ) {
     this.offers = new DraftOffers(ctx, draft => this.optionsQueryOf(draft))
     sessions.speakForDrafts(this)
@@ -100,6 +102,38 @@ export class AgentDrafts implements DraftSpeaker {
     const isOther = before?.agentId !== choice?.agentId || before?.supplierId !== choice?.supplierId
     if (isOther) this.sessions.commands.changed(draft)
     storeMap(CHOICES_KEY, next)
+  }
+
+  choiceOf(draft: SessionId): AgentChoice | undefined {
+    return this.choices.getSnapshot().get(draft)
+  }
+
+  /** See `AgentSessionsService.copyDraft`. */
+  async copy(from: SessionId, to: SessionId): Promise<Pick<AgentChoice, 'personaId' | 'config'>> {
+    const choice = this.choiceOf(from)
+    this.choose(to, choice)
+    this.origins.set(to, this.origins.current.getSnapshot().get(from))
+    const { personaId, config = [] } = choice ?? {}
+    if (choice === undefined || (personaId === undefined && config.length === 0)) return {}
+    return notOffered(choice, await this.offers.of(to))
+  }
+
+  /**
+   * Take out of a choice what its directory or model turned out not to offer. The user set it, so they are told, and the
+   * conversation starts without it only when they send again.
+   */
+  private dropped(draft: SessionId, chosen: AgentChoice): string | undefined {
+    const offer = this.offers.current.getSnapshot().get(draft)
+    const { personaId, config = [] } = notOffered(chosen, offer)
+    const names = [...personaId === undefined ? [] : [personaId], ...config.map(({ configId }) => this.switchName(configId))]
+    if (names.length === 0) return undefined
+    this.choose(draft, stillOffered(chosen, offer))
+    return this.translate('start.dropped', { names: names.join(', ') })
+  }
+
+  private switchName(id: string): string {
+    const option = this.offers.seen.get(id)
+    return option === undefined ? id : this.nameOf(option)
   }
 
   queryOf(draft: SessionId): CommandsQuery | undefined {
@@ -156,7 +190,9 @@ export class AgentDrafts implements DraftSpeaker {
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
     if (chosen === undefined || cwd === undefined) return { kind: 'error', text: this.translate('start.noDirectory') }
     if (message.attachments.some(attachment => attachment.kind === 'file')) return { kind: 'error', text: this.translate('start.filesByPath') }
-    const choice = stillOffered(chosen, this.offers.current.getSnapshot().get(draft))
+    const dropped = this.dropped(draft, chosen)
+    if (dropped !== undefined) return { kind: 'error', text: dropped }
+    const choice = chosen
     const images = message.attachments.map(({ file }) => ({ mediaType: file.type, bytes: file.size }))
     const refusal = refusalOf(images, this.sessions.inputsOf(choice.agentId), this.translate)
     if (refusal !== undefined) return { kind: 'error', text: refusal }

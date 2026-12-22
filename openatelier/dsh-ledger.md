@@ -1414,6 +1414,37 @@
 | 0323-D40 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 输入框能按位置放光标和选区 |
 | 0323-D40 | `packages/client/ui-conversation/src/client/input/facade.ts` | 输入框能按位置放光标和选区 |
 | 0323-D40 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 核对搬草稿后的光标、选区位置 |
+| 0323-D43 | `packages/client/ui-workspace/src/client/WorkspacePicker.tsx` | 用户给出目录、登记工作区之前就告诉调用方，登记完或失败时再告诉一次 |
+| 0323-D43 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 选工作区的口子加 `onAdopting` |
+| 0323-D43 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 核对登记成功、失败时调用方听到的 |
+| 0323-D44 | `packages/experimental/liveshare/tests/viewer-share-not-writable-artifact.client.spec.tsx` | 运行中按回车默认是插话（决定 191），用例按新的按钮名找 |
+| 0323-D45 | `packages/api/session-controller/README.i18n.yaml` | 同步翻译记录 |
+| 0323-D45 | `packages/api/session-controller/README.md` | 说明命令统一执行的入口和「还没回来的命令」 |
+| 0323-D45 | `packages/api/session-controller/README.zh.md` | 说明命令统一执行的入口和「还没回来的命令」 |
+| 0323-D45 | `packages/api/session-controller/src/client/sessions/remotes.ts` | 命令执行的结果写成确切的类型 |
+| 0323-D45 | `packages/api/session-controller/src/client/sessions/service.ts` | `ctx.sessionSources` 能执行命令、告诉哪些会话有命令还没回来 |
+| 0323-D45 | `packages/api/session-controller/src/client/sessions/sources.ts` | 命令从一处执行，记下哪些会话有命令还没回来 |
+| 0323-D45 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 核对有命令没回来的会话 |
+| 0323-D45 | `packages/client/ui-commands/src/client/service.ts` | 斜杠命令改从 `ctx.sessionSources` 执行，算进还没回来的命令 |
+| 0323-D45 | `packages/client/ui-commands/tests/service.client.spec.ts` | 替身跟着改 |
+| 0323-D45 | `packages/client/ui-conversation/README.i18n.yaml` | 同步翻译记录 |
+| 0323-D45 | `packages/client/ui-conversation/README.md` | 说明锁住发送、仍可打字 |
+| 0323-D45 | `packages/client/ui-conversation/README.zh.md` | 说明锁住发送、仍可打字 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/apply.ts` | 锁上、解开时告诉输入框 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/contract/composer-blocks.ts` | 锁住输入框时可以只锁发送，字照常能打 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 锁的类型用同一个 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/input/blocks.ts` | 锁变了告诉登记的人，锁的范围变了也算 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 能不能粘贴看能不能打字 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/input/facade.ts` | 锁着时所有发送入口都不发，命令菜单也不动作 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/input/hub.ts` | 把锁的变化交给对应的输入框 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 注释跟上：锁着时只是不发送 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 只锁发送时字照常能打，按钮和附件仍锁着 |
+| 0323-D45 | `packages/client/ui-conversation/tests/composer-blocks.client.spec.ts` | 核对锁的范围变了会重发、会告诉登记的人 |
+| 0323-D45 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 替身加能不能打字 |
+| 0323-D45 | `packages/client/ui-conversation/tests/reference-insertion.client.spec.ts` | 核对锁着时怎么发都不发、命令菜单不动作，解开也不自动发 |
+| 0323-D45 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 核对锁着时字能打、回车和按钮都不发 |
+| 0323-D45 | `packages/client/ui-plan/src/client/index.ts` | 关掉计划的按钮改从 `ctx.sessionSources` 执行，算进还没回来的命令 |
+| 0323-D45 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 替身和声明的服务跟着改 |
 
 ## 定制
 
@@ -2726,6 +2757,9 @@
 | 0311-P114 | `pnpm-lock.yaml` | chat-agent-sessions 加图标包的开发依赖 |
 | 0311-D115 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 | 0321-D1239 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 从废纸篓放回时告诉名字，进接口目录，生成的 |
+| 0323-P1 | `pnpm-lock.yaml` | component-chat-tree 加 chat-composer-model 的开发依赖 |
+| 0323-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡两处登记的行号变了 |
+| 0323-P3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0323-D4 | `scripts/gen-cordis-catalog.ts` | 登记搜索流和整树监听的类型归哪篇说明 |
 | 0323-D4 | `docs/config-catalog.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
 | 0323-D4 | `docs/config-catalog.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
@@ -2743,9 +2777,11 @@
 | 0323-D12 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成：搜索请求改成 isByName |
 | 0323-D20 | `docs/config-catalog.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
 | 0323-D20 | `docs/config-catalog.zh.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
-| 0323-P1 | `pnpm-lock.yaml` | component-chat-tree 加 chat-composer-model 的开发依赖 |
+| 0323-P4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：选工作区的新口子、对话卡登记的行号 |
+| 0323-P5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
+| 0323-P6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
+| 0323-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：锁输入框的类型、对话卡登记的行号变了 |
 | 0326-D1 | `pnpm-lock.yaml` | tsdown 0.22.2 带补丁的解析 |
-| 0323-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡两处登记的行号变了 |
 
 ## 迁走
 

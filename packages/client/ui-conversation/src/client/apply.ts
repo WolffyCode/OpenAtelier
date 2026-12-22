@@ -302,7 +302,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
   })
 
   const inputHub = new InputHub(ctx, t)
-  const composerBlocks = new ComposerBlockRegistry()
+  const composerBlocks = new ComposerBlockRegistry((sessionId) => { inputHub.blockChanged(sessionId) })
 
   ctx.inject(['commandUi'], (scope) => {
     const commands = scope.get('commandUi') as FileCommandRegistry

@@ -47,7 +47,7 @@ function OrderedChoice({ name, options, chosen, isLocked, choose }: OrderProps) 
   </div>
 }
 
-function SwitchRow({ entry, model, isSaving }: { entry: AgentSwitch; model: ComposerModel; isSaving: boolean }) {
+function SwitchRow({ entry, model, isBusy }: { entry: AgentSwitch; model: ComposerModel; isBusy: boolean }) {
   const t = useWords()
   const noteId = useId()
   const { id, description, type, isFixed, asksFirst } = entry
@@ -63,7 +63,7 @@ function SwitchRow({ entry, model, isSaving }: { entry: AgentSwitch; model: Comp
     if (wanted !== undefined) model.setSwitch(id, wanted)
     setWanted(undefined)
   }, [model, id, wanted])
-  const isLocked = isSaving || isFixed === true
+  const isLocked = isBusy || isFixed === true
   const labelOf = ({ value, name: label }: SwitchValue) => value === '' ? t('noPersona') : label
   const { fileMode, unasked } = type === 'select' ? entry : {}
   return <div className={css.entry} data-agent-switch={id}>
@@ -96,9 +96,10 @@ function Panel({ snapshot, model }: { snapshot: Snapshot; model: ComposerModel }
   const t = useWords()
   const root = useRef<HTMLDivElement>(null)
   useRoomInCard(root)
+  const isBusy = snapshot.isSaving || snapshot.isChangingDirectory
   return <MenuSurface ref={root} role="dialog" aria-label={t('advanced')} className={[shared.popover, css.panel].join(' ')}>
     <div className={css.entries}>
-      {snapshot.switches.map(entry => <SwitchRow key={entry.id} entry={entry} model={model} isSaving={snapshot.isSaving} />)}
+      {snapshot.switches.map(entry => <SwitchRow key={entry.id} entry={entry} model={model} isBusy={isBusy} />)}
       {snapshot.error !== null && <p role="alert" className={css.failure}>{snapshot.error.message}</p>}
     </div>
   </MenuSurface>

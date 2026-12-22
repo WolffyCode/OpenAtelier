@@ -4,6 +4,8 @@ import { createComposerRegistry } from '@openatelier/chat-composer-model'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
 import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
+import { settingsCarrier } from './carried-settings.ts'
+import type { DirectoryLock } from './directory-change.ts'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { dictionaries } from './composer/locales.ts'
@@ -17,7 +19,7 @@ const COMPOSER_VIEW_PRIORITY = -1
 export const inject = [
   'agentSessions', 'locale', 'permissionOptions', 'chatComponent', 'canvas',
   'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
-  'uiSession', 'uiSession.sessionStatus', 'remote', 'remote.models', 'remote.permissionPresets',
+  'uiSession', 'uiSession.sessionStatus', 'sessionSources', 'remote', 'remote.models', 'remote.permissionPresets',
 ]
 
 /**
@@ -55,6 +57,10 @@ export function apply(ctx: Context): void {
       if (binding === undefined) return
       ctx.conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'replace', releaseAttachments: true })
     },
+    resetBlank: (target) => {
+      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
+      return target.type === 'session' ? composers.reset(toDshSessionId(target.session)) : Promise.resolve(true)
+    },
     canAttach: target => inputOf(target)?.canInsertReferences() ?? false,
     attach: (target, _host, references) => inputOf(target)?.addReferences(references) ?? false,
     quote: (target, _host, { path, lines, text, label }) =>
@@ -63,9 +69,14 @@ export function apply(ctx: Context): void {
   const input = {
     composers,
     acquire: sessions.acquire.bind(sessions),
-    picker: sessions.picker.bind(sessions),
+    switchWorkspace: sessions.switchWorkspace.bind(sessions),
     focus: sessions.focus.bind(sessions),
     tell: sessions.tell.bind(sessions),
+    directoryLock: {
+      lock: session => composers.lockForDirectory(session, translate('changingDirectory')),
+      words: { busy: () => translate('directoryBusy'), tooLong: () => translate('directoryTooLong') },
+    } satisfies DirectoryLock,
+    carrySettings: settingsCarrier(composers, translate),
   }
   ctx.effect(() => ctx.slots.inject(CHAT_CONTENT_SLOT, () => ctx.slots.register({
     name: CHAT_CONTENT_SLOT, key: provider.id, inject: () => input,

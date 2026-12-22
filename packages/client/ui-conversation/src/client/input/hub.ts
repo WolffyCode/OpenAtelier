@@ -193,7 +193,9 @@ export class InputHub implements SessionInputResolver {
       defaultSink: (text, attachmentIds, mode, signal, accept) => this.sink(session, text, attachmentIds, mode, signal, accept),
       quoteRemoveLabel: () => this.t('quote.remove'),
       session: () => session.getSnapshot(),
-      composerBlock: () => this.conversation().blocks.storeFor(session.sessionId).getSnapshot(),
+      // A draft is restored before the conversation service is up; nobody can have raised a block by then.
+      composerBlock: () => (this.rootCtx.get('conversation') as ConversationAttachmentFace | undefined)
+        ?.blocks.storeFor(session.sessionId).getSnapshot(),
       steerQueue: () => { void this.steerQueue(session, shell) },
       commandAttachments: {
         serialize: async (ids) => {
@@ -332,6 +334,15 @@ export class InputHub implements SessionInputResolver {
       || inbox?.['next-step'].some(message => message.source.kind === 'user')
       || this.conversation().blocks.storeFor(id).getSnapshot() !== undefined) return
     shell.submit('queue', 'click', true)
+  }
+
+  /**
+   * Tell a Session's input that its composer block was raised or cleared.
+   * @param id - the Session.
+   */
+  blockChanged(id: SessionId): void {
+    const binding = this.sessions().binding(id)
+    if (binding !== undefined) this.shells.get(binding)?.blockChanged()
   }
 
   /**

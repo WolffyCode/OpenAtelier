@@ -1,5 +1,5 @@
 /** Card workspace selection. The workspace service owns the move, including the draft. */
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { ComposerModel, Location, Snapshot } from '@openatelier/chat-composer-model'
 import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
@@ -43,7 +43,7 @@ export function QuickStarts({ snapshot, model }: { snapshot: Snapshot; model: Co
   const t = useWords()
   if (snapshot.phase !== 'draft') return null
   return <div className={css.starters} data-hidden={!snapshot.quickStarts.length}>
-    {snapshot.quickStarts.map(item => <button key={item.id} type="button" onClick={() => { model.applyQuickStart(item.id) }}>
+    {snapshot.quickStarts.map(item => <button key={item.id} type="button" disabled={!snapshot.canEdit} onClick={() => { model.applyQuickStart(item.id) }}>
       <Icon name={starterIcons.get(item.icon) ?? 'lucide/sparkles'} size={14} />{t(item.id)}
     </button>)}
   </div>
@@ -145,6 +145,10 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
     model.setWorkspace(workspace?.selectedId)
   }, [model, workspace?.selectedId])
   const [adding, setAdding] = useState(false)
+  // A directory given up on may still be made a project later. The picker that waits for it is replaced, so another
+  // directory can be chosen, and what it picks then is not the user's wish any more.
+  const [picker, setPicker] = useState(0)
+  const currentPicker = useRef(picker)
   const root = useRef<HTMLDivElement>(null)
   usePopup(root, active !== undefined, () => { setActive(undefined) })
   useEffect(() => model.onLocationRequest((request) => {
@@ -162,12 +166,20 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
     <div className={css.buttons} ref={root}>
       {button('host', 'lucide/laptop', computerName(location.host, t('local')))}
       {button('project', project ? 'lucide/folder' : 'lucide/messages-square', project?.name ?? t('none'))}
-      {active && <Places location={location} model={model} active={active} home={host.home} />}
+      {active && location.canChange && <Places location={location} model={model} active={active} home={host.home} />}
     </div>
     <span className={css.path} title={project?.path}>{project && abbreviateHomePath(project.path, host.home)}</span>
-    {workspace && host.renderFactorySlot('workspace.picker', {
+    {workspace && <Fragment key={picker}>{host.renderFactorySlot('workspace.picker', {
       addOnly: true, open: adding, selectedId: workspace.selectedId,
-      onClose: () => { setAdding(false) }, onPick: workspace.pick,
-    })}
+      onClose: () => { setAdding(false) },
+      onPick: (id) => { if (currentPicker.current === picker) workspace.pick(id) },
+      onAdopting: (registered) => {
+        void host.directoryGiven(registered).then((stillCounts) => {
+          if (stillCounts || currentPicker.current !== picker) return
+          currentPicker.current += 1
+          setPicker(currentPicker.current)
+        })
+      },
+    })}</Fragment>}
   </div>
 }

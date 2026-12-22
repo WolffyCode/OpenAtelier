@@ -5,8 +5,8 @@
  * @module @deepseek-ai/dsh-api-session-controller/client/sessions/sources
  */
 
-import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { CommandDescriptor, CommandExecution, CommandSubmitAttachment } from '@deepseek-ai/dsh-commands/types'
+import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import type { CommandDescriptor } from '@deepseek-ai/dsh-commands/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { SessionAddress, SessionSummary } from '../../types.ts'
@@ -36,9 +36,6 @@ export interface SessionSourceCommands extends SessionCommandsRemote {
    * @param sessionId - one of the source's Sessions.
    */
   list(sessionId: SessionId): Promise<RemoteResult<readonly CommandDescriptor[]>>
-  execute(
-    sessionId: SessionId, line: string, attachments: readonly CommandSubmitAttachment[], signal?: AbortSignal,
-  ): Promise<RemoteResult<CommandExecution | undefined>>
 }
 
 /** Owner of Sessions that this Host's Session log does not contain. */
@@ -77,6 +74,14 @@ export interface SessionSourceRegistry {
    */
   commandsOf(sessionId: SessionId): SessionSourceCommands | undefined
   /**
+   * Execute one slash-command line of a Session, through the source that answers for its commands or the Host.
+   * @param call - Session, full command line and attachments.
+   * @returns the execution's admission.
+   */
+  execute(...call: Parameters<SessionSourceCommands['execute']>): ReturnType<SessionSourceCommands['execute']>
+  /** The Sessions with a command sent and not answered yet, whoever sent it: it may still change a setting. */
+  readonly commandsRunning: ObservableSnapshot<ReadonlySet<SessionId>>
+  /**
    * Tell the Sessions of a source from this Host's own, which alone has an Agent that can take uploads for a message.
    * @param sessionId - Session asked about.
    * @returns whether a source keeps it.
@@ -87,6 +92,10 @@ export interface SessionSourceRegistry {
 /** Registered sources and the Remote surface that routes each call to the owner of its Session. */
 export class SessionSources {
   private readonly sources = new Set<SessionSource>()
+  /** How many commands of a Session are not answered yet; a Session without any has no entry. */
+  private readonly unanswered = new Map<SessionId, number>()
+  /** The Sessions with a command sent and not answered yet. */
+  readonly commandsRunning = createSnapshotStore<ReadonlySet<SessionId>>(new Set())
   /** The Host's Remote surface with Session-addressed calls routed by ownership. */
   readonly remotes: SessionRemotes
 
@@ -96,9 +105,7 @@ export class SessionSources {
       // The Host surface is a traced service member; reading it per call keeps the caller's connection.
       $stream: options => host.$stream(options),
       subagents: host.subagents,
-      commands: {
-        execute: (sessionId, ...rest) => (this.commandsOf(sessionId) ?? host.commands).execute(sessionId, ...rest),
-      },
+      commands: { execute: (...call) => this.execute(...call) },
       session: this.routedCalls(),
     }
   }
@@ -121,6 +128,28 @@ export class SessionSources {
   commandsOf(sessionId: SessionId): SessionSourceCommands | undefined {
     const source = this.ownerOf(sessionId) ?? [...this.sources].find(candidate => candidate.offersCommands?.(sessionId) === true)
     return source?.commands
+  }
+
+  /**
+   * Execute one slash-command line of a Session.
+   * @param call - Session, full command line and attachments.
+   * @returns the execution's admission.
+   */
+  async execute(...call: Parameters<SessionSourceCommands['execute']>): ReturnType<SessionSourceCommands['execute']> {
+    const [sessionId] = call
+    this.countUnanswered(sessionId, 1)
+    try {
+      return await (this.commandsOf(sessionId) ?? this.host.commands).execute(...call)
+    } finally {
+      this.countUnanswered(sessionId, -1)
+    }
+  }
+
+  private countUnanswered(sessionId: SessionId, change: 1 | -1): void {
+    const count = (this.unanswered.get(sessionId) ?? 0) + change
+    if (count === 0) this.unanswered.delete(sessionId)
+    else this.unanswered.set(sessionId, count)
+    this.commandsRunning.set(new Set(this.unanswered.keys()))
   }
 
   /**

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { act, render, waitFor } from '@testing-library/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -11,11 +11,16 @@ import type { ChatComponentService, ChatContentInfo } from '@openatelier/compone
 import { CHAT_KIND } from '@openatelier/component-chat/contract'
 import type { ComponentId, CardId } from '@openatelier/canvas/client/contract'
 import { toOaSessionId } from '../src/session-ids.ts'
+import { DIRECTORY_CHANGE_MS, type DirectoryLock } from '../src/client/directory-change.ts'
 import { EmbeddedSessions, EmbeddedBody, ConversationPanel, type EmbeddedPanel } from '../src/client/body.tsx'
 
 const sid = (id: string) => brandString<SessionId>(id)
 const workspace = brandString<WorkspaceId>('工作 目录')
 const target = (id: string) => ({ type: 'session' as const, session: toOaSessionId(sid(id)) })
+
+/** Nothing is under way, and every setting goes along. */
+const directoryLock: DirectoryLock = { lock: () => () => {}, words: { busy: () => 'busy', tooLong: () => 'too long' } }
+const carrySettings = vi.fn(() => Promise.resolve())
 
 async function setup() {
   const runtime = await SlotTestRuntime.create()
@@ -23,8 +28,9 @@ async function setup() {
   for (const id of ['old', 'new', 'late']) await runtime.sessions.add({ id })
   const select = vi.fn<ChatComponentService['switchWorkspace']>().mockResolvedValue(undefined)
   const focus = vi.fn()
+  const notify = vi.fn()
   runtime.ctx.provide('chatComponent', { switchWorkspace: select } as never)
-  runtime.ctx.provide('conversation', { input: { for: () => ({ focus }) } } as never)
+  runtime.ctx.provide('conversation', { input: { for: () => ({ focus, notify }) } } as never)
   const lifetime = new AbortController()
   const sessions = new EmbeddedSessions(runtime.ctx)
   const focusRequest = createSnapshotStore({ seq: 1, taken: 0 })
@@ -39,23 +45,21 @@ async function setup() {
     },
   }
   const count = (id: string) => runtime.sessions.retainInfo(sid(id)).getSnapshot().referenceCount
-  return { sessions, info, select, count, lifetime, focus, focusRequest, runtime }
+  return { sessions, info, select, count, lifetime, focus, focusRequest, runtime, notify }
 }
 
-it('cancels the previous selection and the current one when the tab closes', async () => {
+it('cancels a change of directory when it is given up and when the tab closes', async () => {
   const { sessions, info, select, lifetime } = await setup()
-  const pick = sessions.picker(info)
-  const moveDraft = vi.fn()
-  await pick(workspace, moveDraft)
-  const first = select.mock.calls[0]![0]
-  expect(first).toMatchObject({ info, workspace, moveDraft })
-  expect(first.signal.aborted).toBe(false)
-  await pick(workspace, moveDraft)
-  expect(first.signal.aborted).toBe(true)
-  const second = select.mock.calls[1]![0]
-  expect(second.signal.aborted).toBe(false)
+  const request = { info, workspace, carrySettings, moveDraft: vi.fn() }
+  const givenUp = new AbortController()
+  await sessions.switchWorkspace({ ...request, signal: givenUp.signal })
+  await sessions.switchWorkspace({ ...request, signal: new AbortController().signal })
+  const [first, second] = select.mock.calls.map(([call]) => call.signal)
+  expect(select.mock.calls[0]?.[0]).toMatchObject(request)
+  givenUp.abort()
+  expect([first?.aborted, second?.aborted]).toEqual([true, false])
   lifetime.abort()
-  expect(second.signal.aborted).toBe(true)
+  expect(second?.aborted).toBe(true)
 })
 
 it('restores parent routing before the catalog has its mode', async () => {
@@ -75,7 +79,8 @@ it('takes a pending keyboard request once across remounts and ignores focus alon
   const { sessions, info, focus, focusRequest, count } = await setup()
   const props = {
     useChatContentInfo: () => info, SessionProvider: Provider, renderSlot: () => null,
-    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+    acquire: sessions.acquire.bind(sessions), switchWorkspace: sessions.switchWorkspace.bind(sessions),
+    focus: sessions.focus.bind(sessions), directoryLock, carrySettings,
   }
   const mount = () => render(<EmbeddedBody {...props as Parameters<typeof EmbeddedBody>[0]} />)
   const first = mount()
@@ -96,7 +101,8 @@ it('keeps the session open for a body of the same session mounted in the same co
   const { sessions, info, count, runtime } = await setup()
   const props = {
     useChatContentInfo: () => info, SessionProvider: Provider, renderSlot: () => null,
-    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+    acquire: sessions.acquire.bind(sessions), switchWorkspace: sessions.switchWorkspace.bind(sessions),
+    focus: sessions.focus.bind(sessions), directoryLock, carrySettings,
   }
   const Body = EmbeddedBody as (props: unknown) => ReactNode
   const view = render(<div><Body key='old-card' {...props} /></div>)
@@ -113,10 +119,8 @@ it('keeps the session open for a body of the same session mounted in the same co
 
 /** A body whose conversation has a message input and another box, rebuilt for every Session as DSH rebuilds them. */
 async function typing() {
-  const { sessions, info, focus, select } = await setup()
-  let choose: EmbeddedPanel['select'] | undefined
-  const renderSlot = (_name: 'oa.chat.embedded.panel', { select: given, binding }: EmbeddedPanel) => {
-    choose = given
+  const { sessions, info, focus } = await setup()
+  const renderSlot = (_name: 'oa.chat.embedded.panel', { binding }: EmbeddedPanel) => {
     return <div key={binding.sessionId}>
       <div data-composer-input="" tabIndex={0} data-testid="input" />
       <input data-testid="other box" />
@@ -125,7 +129,8 @@ async function typing() {
   let shown = info
   const props = {
     useChatContentInfo: () => shown, SessionProvider: Provider, renderSlot,
-    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+    acquire: sessions.acquire.bind(sessions), switchWorkspace: sessions.switchWorkspace.bind(sessions),
+    focus: sessions.focus.bind(sessions), directoryLock, carrySettings,
   }
   const bodyProps = props as Parameters<typeof EmbeddedBody>[0]
   const view = render(<div><EmbeddedBody {...bodyProps} /><input data-testid="another card" /></div>)
@@ -135,8 +140,7 @@ async function typing() {
     view.rerender(<div><EmbeddedBody {...bodyProps} /><input data-testid="another card" /></div>)
   }
   focus.mockClear()
-  const pick = (moveDraft: Parameters<EmbeddedPanel['select']>[1]) => choose?.(workspace, moveDraft)
-  return { view, show, focus, select, pick }
+  return { view, show, focus }
 }
 
 it('hands the keyboard to the input of the conversation that takes the place of the one typed in', async () => {
@@ -155,31 +159,6 @@ it.each(['other box', 'another card'])('leaves the keyboard in %s when the conve
   expect(focus).not.toHaveBeenCalled()
 })
 
-it('hands the draft over only once the word being spelled with an input method is done', async () => {
-  const { view, select, pick } = await typing()
-  select.mockImplementationOnce(async ({ moveDraft }) => { await moveDraft(sid('new'), sid('old')) })
-  const moveDraft = vi.fn()
-  fireEvent.compositionStart(view.getByTestId('input'))
-  const picked = pick(moveDraft)
-  await act(async () => { await Promise.resolve() })
-  expect(select).toHaveBeenCalledOnce()
-  expect(moveDraft).not.toHaveBeenCalled()
-  fireEvent.compositionEnd(view.getByTestId('input'))
-  await picked
-  expect(moveDraft).toHaveBeenCalledExactlyOnceWith(sid('new'), sid('old'))
-})
-
-it('does not wait for a word whose tab was closed', async () => {
-  const { view, select, pick } = await typing()
-  select.mockImplementationOnce(async ({ moveDraft }) => { await moveDraft(sid('new'), sid('old')) })
-  const moveDraft = vi.fn()
-  fireEvent.compositionStart(view.getByTestId('input'))
-  const picked = pick(moveDraft)
-  view.unmount()
-  await picked
-  expect(moveDraft).toHaveBeenCalledOnce()
-})
-
 it('says above the composer that another directory could not be chosen, where it ends like any other notice', async () => {
   const { sessions, info, select } = await setup()
   select.mockRejectedValueOnce(new Error('the directory is gone'))
@@ -191,13 +170,39 @@ it('says above the composer that another directory could not be chosen, where it
   }
   const props = {
     useChatContentInfo: () => info, SessionProvider: Provider, renderSlot, tell,
-    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+    acquire: sessions.acquire.bind(sessions), switchWorkspace: sessions.switchWorkspace.bind(sessions),
+    focus: sessions.focus.bind(sessions), directoryLock, carrySettings,
   }
   const view = render(<EmbeddedBody {...props as Parameters<typeof EmbeddedBody>[0]} />)
   await waitFor(() => { expect(choose).toBeDefined() })
   await expect(choose?.(workspace, vi.fn())).rejects.toThrow('the directory is gone')
   expect(tell).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'the directory is gone')
   expect(view.queryByRole('alert')).toBeNull()
+})
+
+it('ignores a directory whose project is made only after that was given up, and says so', async () => {
+  const { sessions, info, select } = await setup()
+  const tell = vi.fn()
+  let panel: EmbeddedPanel | undefined
+  const renderSlot = (_name: 'oa.chat.embedded.panel', given: EmbeddedPanel) => {
+    panel = given
+    return null
+  }
+  const props = {
+    useChatContentInfo: () => info, SessionProvider: Provider, renderSlot, tell,
+    acquire: sessions.acquire.bind(sessions), switchWorkspace: sessions.switchWorkspace.bind(sessions),
+    focus: sessions.focus.bind(sessions), directoryLock, carrySettings,
+  }
+  render(<EmbeddedBody {...props as Parameters<typeof EmbeddedBody>[0]} />)
+  await waitFor(() => { expect(panel).toBeDefined() })
+  await expect(panel?.directoryGiven(Promise.resolve())).resolves.toBe(true)
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const waiting = panel?.directoryGiven(new Promise(() => {}))
+  await vi.advanceTimersByTimeAsync(DIRECTORY_CHANGE_MS)
+  await expect(waiting).resolves.toBe(false)
+  expect(tell).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'too long')
+  expect(select).not.toHaveBeenCalled()
 })
 
 it('passes the actual instance and visibility to the factory and assigns workspace selection to the composer', async () => {

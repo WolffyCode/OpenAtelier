@@ -29,7 +29,7 @@ export function PlanningMark({ snapshot, model, showName }: { snapshot: Snapshot
   if (planning === undefined) return null
   const words = t('planningOn', { name: planning.name })
   return <button type="button" className={css.mark} data-planning="" aria-label={words} title={words}
-    disabled={snapshot.isSaving} onClick={turnOff}>
+    disabled={snapshot.isSaving || snapshot.isChangingDirectory} onClick={turnOff}>
     <IconPlanOutlineRegular className={css.rest} size={ICON_SIZE} />
     <IconCloseCircleFillRegular className={css.close} size={ICON_SIZE} />
     {showName && planning.name}

@@ -8,7 +8,7 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
-  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown,
+  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown, verifyBoot, chooseFolder, holdStateWrite, pickHeld, promptsOf, sessionShown,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 import { FIXED_ACCENT } from './support/theme-probe.ts'
@@ -886,15 +886,6 @@ it('closes the other tabs without asking while a conversation there is still run
   expect(await page.getByText('Close the other tabs?', { exact: true }).count()).toBe(0)
   expect(await page.locator(cards).count()).toBe(1)
 })
-
-async function chooseFolder(page: Page, directory: string, card: Locator = page.locator(cards)) {
-  await card.locator('[data-oa-composer] button[title="Directory"]').click()
-  await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
-  await page.getByRole('button', { name: 'Edit path' }).click()
-  await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
-  await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
-  await page.getByRole('button', { name: 'Open', exact: true }).click()
-}
 
 /** A conversation tree tab in a card of its own, made the way a user does: 新增卡片 at a clear spot, then its kind. */
 async function newTree(page: Page, spot: { readonly x: number; readonly y: number }): Promise<Locator> {
@@ -2148,41 +2139,6 @@ it.each(['open', 'closed'])('skips a blank on another canvas when switching work
   expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
 })
 
-/**
- * Keep the Host's answer to the next write of a tab's state, which a tab changing its conversation waits for.
- * @param page - the window.
- * @returns whether that write is waiting, and what lets its answer through.
- */
-async function holdStateWrite(page: Page) {
-  const answer = Promise.withResolvers<undefined>()
-  let isHeld = false
-  await page.route('**/api/canvasStore/write', async (route) => {
-    if (isHeld || !route.request().postData()?.includes('"component-state"')) return route.fallback()
-    const response = await route.fetch()
-    isHeld = true
-    await answer.promise
-    await route.fulfill({ response })
-  })
-  return { isHeld: () => isHeld, release: () => { answer.resolve(undefined) } }
-}
-
-/**
- * A new conversation whose directory was just picked, with the pick not taken hold yet: its input is still the one of
- * the conversation before, and another takes its place on release.
- * @param card - the card, when there are several.
- */
-async function pickHeld(page: Page, home: string, card: Locator = page.locator(cards)) {
-  const directory = join(home, 'Picked folder')
-  mkdirSync(directory)
-  const { isHeld, release } = await holdStateWrite(page)
-  await chooseFolder(page, directory, card)
-  await expect.poll(isHeld).toBe(true)
-  const input = card.locator(editor)
-  await input.evaluate((element: HTMLElement) => { element.dataset.beforePick = '' })
-  const isReplaced = () => input.evaluate((element: HTMLElement) => element.dataset.beforePick === undefined)
-  return { input, isReplaced, release }
-}
-
 it.each([
   { what: 'the caret', extend: 0, typed: 'beta ', result: 'alpha beta omega' },
   { what: 'the selection', extend: 5, typed: 'beta', result: 'alpha beta' },
@@ -2202,24 +2158,236 @@ it.each([
   await page.locator('p').filter({ hasText: reply }).waitFor()
 })
 
-it('lets a word being spelled with an input method end before the directory picked takes hold', async () => {
+/** Keep the Host's answer to the next new Session, which a tab changing its directory asks for first. */
+async function holdSessionMade(page: Page) {
+  const answer = Promise.withResolvers<undefined>()
+  let isHeld = false
+  await page.route('**/api/session/create', async (route) => {
+    if (isHeld) return route.fallback()
+    const response = await route.fetch()
+    isHeld = true
+    await answer.promise
+    await route.fulfill({ response })
+  })
+  return { isHeld: () => isHeld, release: () => { answer.resolve(undefined) } }
+}
+
+/** The buttons that set what a blank conversation runs with, and the one for its directory. */
+const settingButtons = (card: Locator) => [
+  ...['cli', 'model'].map(column => card.locator(`[data-column=${column}]`)), card.locator('[data-mode]'), card.locator('button[title="Directory"]'),
+]
+
+it.each([
+  { stage: 'the new conversation is being made', hold: holdSessionMade },
+  { stage: 'the tab is being given it', hold: holdStateWrite },
+])('sends nothing by any way and has nothing set while $stage, and leaves the sending to the user', async ({ hold }) => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
-  const { input, isReplaced, release } = await pickHeld(page, sandbox.home)
+  const card = page.locator(cards)
+  const left = await sessionShown(page)
+  const { input, isReplaced, release } = await pickHeld(page, sandbox.home, card, hold)
+  const prompts = promptsOf(page)
+  const commands: string[] = []
+  page.on('request', (request) => { if (request.url().endsWith('/api/commands/execute')) commands.push(request.url()) })
+  await card.getByRole('status').getByText('Changing the directory').waitFor()
+  for (const button of settingButtons(card)) expect(await button.isDisabled()).toBe(true)
+  const send = page.getByRole('button', { name: 'Send message', exact: true })
+  // As a hand does it: the press goes to whatever is there.
+  const press = async (button: Locator) => {
+    const box = await button.boundingBox()
+    if (!box) throw new Error('No button')
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  }
   await input.click()
-  await page.keyboard.insertText('在')
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 })
+  for (const text of ['/plan', 'work in the folder']) {
+    await page.keyboard.press('Meta+KeyA')
+    await page.keyboard.type(text)
+    for (const key of ['Enter', 'Meta+Enter', 'Control+Enter']) await page.keyboard.press(key)
+    expect(await send.isDisabled()).toBe(true)
+    // The keyboard stays in the input.
+    for (const button of [send, card.locator('[data-mode]')]) {
+      await press(button)
+      await page.locator(focus).waitFor()
+    }
+    expect(await input.innerText()).toBe(text)
+  }
+  if (process.env.OA_CHANGING_SHOTS !== undefined) await page.screenshot({ path: join(process.env.OA_CHANGING_SHOTS, 'changing.png') })
+  release()
+  await expect.poll(isReplaced).toBe(true)
+  await expect.poll(() => input.innerText()).toBe('work in the folder')
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(prompts).toEqual([])
+  expect(commands).toEqual([])
+  for (const button of settingButtons(card)) await expect.poll(() => button.isEnabled()).toBe(true)
+  // The keyboard is in the input: the user sends it from the directory picked.
+  await page.locator(focus).waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionShown(page)
+  expect(session).not.toBe(left)
+  expect(prompts).toEqual([{ session, text: 'work in the folder' }])
+})
+
+it('goes on in the directory it was in when the change is refused', async () => {
+  const { page, sandbox } = await openCanvas()
+  const directory = join(sandbox.home, 'Picked folder')
+  mkdirSync(directory)
+  await newChat(page)
+  const card = page.locator(cards)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  const answer = Promise.withResolvers<undefined>()
+  let isRefused = false
+  // The Host refuses a state update for a tab that has gone.
+  await page.route('**/api/canvasStore/write', async (route) => {
+    const body = route.request().postData() ?? ''
+    if (isRefused || !body.includes('"component-state"')) return route.fallback()
+    isRefused = true
+    await answer.promise
+    await route.continue({ postData: body.replace(/"id":"[^"]+"/u, '"id":"00000000-0000-4000-8000-000000000000"') })
+  })
+  await chooseFolder(page, directory)
+  await expect.poll(() => isRefused).toBe(true)
+  await card.locator(editor).click()
+  await page.keyboard.insertText('stay here')
+  await page.keyboard.press('Enter')
+  answer.resolve(undefined)
+  for (const button of settingButtons(card)) await expect.poll(() => button.isEnabled()).toBe(true)
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(await card.locator(editor).innerText()).toBe('stay here')
+  expect(prompts).toEqual([])
+  await page.locator(focus).waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  expect(prompts).toEqual([{ session: left, text: 'stay here' }])
+})
+
+/** Past the time after which a change of directory is given up. */
+const GIVEN_UP_MS = 25_000
+
+it.each([
+  { stage: 'the new conversation is being made', hold: holdSessionMade },
+  { stage: 'the tab is being given it', hold: holdStateWrite },
+])('goes back to the directory it was in when the Host does not answer while $stage, for good', { timeout: 90_000 }, async ({ hold }) => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const left = await sessionShown(page)
+  const { input, isReplaced, release } = await pickHeld(page, sandbox.home, card, hold)
+  const prompts = promptsOf(page)
+  await input.click()
+  await page.keyboard.insertText('stay here')
+  await card.getByText('Changing the directory took too long').waitFor({ timeout: GIVEN_UP_MS })
+  for (const button of settingButtons(card)) await expect.poll(() => button.isEnabled()).toBe(true)
+  expect(await isReplaced()).toBe(false)
+  expect(await input.innerText()).toBe('stay here')
+  await input.click()
+  await page.keyboard.press('Enter')
+  await card.locator('p').filter({ hasText: reply }).waitFor()
+  expect(prompts).toEqual([{ session: left, text: 'stay here' }])
+  // The answer that comes after all takes the user nowhere.
   release()
   await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
-  expect(await isReplaced()).toBe(false)
-  await cdp.send('Input.imeSetComposition', { text: 'zhongw', selectionStart: 6, selectionEnd: 6 })
-  // Lexical keeps an invisible character after a word being spelled.
-  expect((await input.innerText()).replace('\u200B', '')).toBe('在zhongw')
-  await cdp.send('Input.insertText', { text: '中文' })
-  await expect.poll(isReplaced).toBe(true)
-  await page.keyboard.insertText('里')
-  await expect.poll(() => input.innerText()).toBe('在中文里')
+  await expect.poll(() => sessionShown(page)).toBe(left)
+  await card.locator('p').filter({ hasText: reply }).waitFor()
+})
+
+/**
+ * Give the window the desktop application's way to a directory: the system's own chooser, which the page only asks. Here
+ * it answers what the test says, and nothing is shown.
+ */
+async function withSystemChooser(page: Page) {
+  await page.addInitScript(() => {
+    // The Host's page says it has none; that word does not count here.
+    Object.defineProperty(window, '__DSH_DIRECTORY_PICKER_BACKEND__', { get: () => ({ kind: 'native' }), set: () => {} })
+    window.__DSH_DIRECTORY_PICKER__ = { pick: () => new Promise((resolve) => { window.__chooserAnswers = resolve }) }
+  })
+  await page.reload()
+  await verifyBoot(page)
+  return {
+    ask: async () => {
+      await page.locator('[data-oa-composer] button[title="Directory"]').click()
+      await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
+      await page.waitForFunction('!!window.__chooserAnswers')
+    },
+    answer: (path: string | null) => page.evaluate((given) => {
+      window.__chooserAnswers?.(given)
+      delete window.__chooserAnswers
+    }, path),
+  }
+}
+
+it.each(['made', 'refused'])('sends nothing from the moment the system chooser gives a directory whose project is then %s', async (outcome) => {
+  const { page, sandbox } = await openCanvas()
+  const directory = join(sandbox.home, 'Picked folder')
+  mkdirSync(directory)
+  const chooser = await withSystemChooser(page)
+  await newChat(page)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  const registered = Promise.withResolvers<undefined>()
+  let isRegistering = false
+  await page.route('**/api/workspace/create', async (route) => {
+    isRegistering = true
+    await registered.promise
+    if (outcome === 'made') await route.fallback()
+    else await route.continue({ postData: (route.request().postData() ?? '').replace(directory, join(directory, 'gone')) })
+  })
+  await chooser.ask()
+  await chooser.answer(directory)
+  await expect.poll(() => isRegistering).toBe(true)
+  const card = page.locator(cards)
+  const input = card.locator(editor)
+  await input.click()
+  await page.keyboard.insertText('work in the folder')
+  await page.keyboard.press('Enter')
+  for (const button of settingButtons(card)) expect(await button.isDisabled()).toBe(true)
+  registered.resolve(undefined)
+  if (outcome === 'made') await expect.poll(() => sessionShown(page)).not.toBe(left)
+  else await page.getByRole('dialog').getByRole('alert').waitFor()
+  for (const button of settingButtons(card)) await expect.poll(() => button.isEnabled()).toBe(true)
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(await input.innerText()).toBe('work in the folder')
+  expect(prompts).toEqual([])
+})
+
+it('ignores a directory whose project is made only after that was given up, and lets another be chosen', { timeout: 90_000 }, async () => {
+  const { page, sandbox } = await openCanvas()
+  const [late, other] = [join(sandbox.home, 'Late folder'), join(sandbox.home, 'Other folder')]
+  for (const directory of [late, other]) mkdirSync(directory)
+  const chooser = await withSystemChooser(page)
+  await newChat(page)
+  const card = page.locator(cards)
+  const left = await sessionShown(page)
+  const registered = Promise.withResolvers<undefined>()
+  await page.route('**/api/workspace/create', async (route) => {
+    if ((route.request().postData() ?? '').includes('Late folder')) await registered.promise
+    await route.fallback()
+  })
+  await chooser.ask()
+  await chooser.answer(late)
+  await card.getByText('Changing the directory took too long').waitFor({ timeout: GIVEN_UP_MS })
+  registered.resolve(undefined)
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(await sessionShown(page)).toBe(left)
+  await chooser.ask()
+  await chooser.answer(other)
+  await card.getByRole('button', { name: '/ Other folder' }).waitFor()
+})
+
+it('sends as ever once the system chooser was cancelled', async () => {
+  const { page } = await openCanvas()
+  const chooser = await withSystemChooser(page)
+  await newChat(page)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  await page.keyboard.insertText('stay here')
+  await chooser.ask()
+  await chooser.answer(null)
+  await page.locator(cards).locator(editor).click()
+  await page.keyboard.press('Enter')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  expect(prompts).toEqual([{ session: left, text: 'stay here' }])
 })
 
 it('leaves the keyboard in another card when the directory picked takes hold', async () => {
@@ -2235,28 +2403,6 @@ it('leaves the keyboard in another card when the directory picked takes hold', a
   await page.keyboard.insertText(' it')
   await expect.poll(() => beside.innerText()).toBe('beside it')
   expect((await second.locator(editor).innerText()).trim()).toBe('')
-})
-
-it('carries a draft through two workspace picks on one tab while the first write awaits confirmation', async () => {
-  const { page, sandbox } = await openCanvas()
-  const folder = 'Intermediate workspace'
-  const directory = join(sandbox.home, folder)
-  mkdirSync(directory)
-  await newChat(page)
-  const [original] = await blankSessions(page, 1)
-  await page.keyboard.insertText('follow both picks')
-  const { isHeld, release } = await holdStateWrite(page)
-  try {
-    await chooseFolder(page, directory)
-    await expect.poll(isHeld).toBe(true)
-    await page.locator(cards).getByText(folder, { exact: true }).click()
-    await page.getByRole('menuitem', { name: 'No project', exact: true }).click()
-    await page.locator(cards).getByText('No project', { exact: true }).waitFor()
-  } finally {
-    release()
-  }
-  await expect.poll(() => page.evaluate(() => window.__OA_PROBE__.sessions().map(([, id]) => id))).toEqual([original])
-  await expect.poll(() => page.locator(editor).innerText()).toBe('follow both picks')
 })
 
 it.each(['written', 'rejected'])('isolates concurrent workspace switches when the first write is %s', async (outcome) => {

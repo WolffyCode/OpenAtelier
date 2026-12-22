@@ -1352,9 +1352,10 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     doc: 'Resident composer body, including the no-Session inert state; fixed overlays must portal to\nthe document body because the docked composer contains them.',
     registerOptions: [],
     ownerProps: [
-      '/** Owner share of the resident composer bar. */\nexport interface ComposerBarOwnerProps {\n  /** Hero uses centered placement; composer uses the active bottom placement. */\n  variant: \'hero\' | \'composer\'\n  /** Conversation content occurrence rendering this composer; an unaddressed document paste reaches the main one. */\n  occurrence: ConversationContentInputProps[\'variant\']\n  /**\n   * The surface instance of the occurrence (its host\'s identity for it); one Session shown in several occurrences has a\n   * composer, editor and caret per instance over its one draft. The main occurrence has none and is `main`.\n   */\n  instance?: string\n  /** A feature-owned reason that makes message input inert while leaving model selection live. */\n  blocked?: { readonly reason: string }\n  /** Lock all message actions while preserving the resident composer surface. */\n  disabled?: boolean\n  /** Whether the shared Workspace picker is expanded. */\n  workspacePickerOpen?: boolean\n  /** Open the Workspace picker from the inert composer surface. */\n  onRequestWorkspace?: () => void\n  placeholder?: string\n  /** Optional content rendered above the composer surface. */\n  accessory?: ReactNode\n  /** The occurren /* …truncated — full shape in source */',
+      '/** Owner share of the resident composer bar. */\nexport interface ComposerBarOwnerProps {\n  /** Hero uses centered placement; composer uses the active bottom placement. */\n  variant: \'hero\' | \'composer\'\n  /** Conversation content occurrence rendering this composer; an unaddressed document paste reaches the main one. */\n  occurrence: ConversationContentInputProps[\'variant\']\n  /**\n   * The surface instance of the occurrence (its host\'s identity for it); one Session shown in several occurrences has a\n   * composer, editor and caret per instance over its one draft. The main occurrence has none and is `main`.\n   */\n  instance?: string\n  /** A feature-owned block that keeps messages from being sent while leaving model selection live. */\n  blocked?: ComposerBlock\n  /** Lock all message actions while preserving the resident composer surface. */\n  disabled?: boolean\n  /** Whether the shared Workspace picker is expanded. */\n  workspacePickerOpen?: boolean\n  /** Open the Workspace picker from the inert composer surface. */\n  onRequestWorkspace?: () => void\n  placeholder?: string\n  /** Optional content rendered above the composer surface. */\n  accessory?: ReactNode\n  /** The occurrence\'s Works /* …truncated — full shape in source */',
     ],
     ownerPropsReferences: [
+      'ComposerBlock',
       'ComposerWorkspacePicker',
       'ConversationContentInputProps',
     ],
@@ -4508,7 +4509,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.chat.content\', () => ctx.slots.register(\n      { name: \'oa.chat.content\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/component-chat/src/client/service.ts:139',
+    source: 'packages/oa/component-chat/src/client/service.ts:148',
   },
   {
     key: 'oa.chat.embedded.panel',
@@ -4518,10 +4519,11 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     doc: 'Session-scoped host of the embedded conversation. One renderer receives the active target and Workspace picker.',
     registerOptions: [],
     ownerProps: [
-      '/** Current conversation, the Session it shows and its Workspace switch callback. */\nexport interface EmbeddedPanel {\n  info: ChatContentInfo\n  binding: SessionBinding\n  select: WorkspaceSelectedHandler\n}',
+      '/** Current conversation, the Session it shows and its Workspace switch callback. */\nexport interface EmbeddedPanel {\n  info: ChatContentInfo\n  binding: SessionBinding\n  select: WorkspaceSelectedHandler\n  directoryGiven: ComposerHost[\'directoryGiven\']\n}',
     ],
     ownerPropsReferences: [
       'ChatContentInfo',
+      'ComposerHost',
       'SessionBinding',
       'WorkspaceSelectedHandler',
     ],
@@ -4560,7 +4562,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.chat.embedded.panel\', () => ctx.slots.register(\n      { name: \'oa.chat.embedded.panel\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/chat-content-embedded/src/client/body.tsx:42',
+    source: 'packages/oa/chat-content-embedded/src/client/body.tsx:43',
   },
   {
     key: 'oa.shell.bar.button',

@@ -34,7 +34,10 @@ function registry() {
     chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),
     cancelSwitch: vi.fn(), refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]), setSwitch: vi.fn(),
   }))
-  return { composers: { open: opened, dispose: vi.fn() } as ComposerRegistry, opened, disposed }
+  const composers: ComposerRegistry = {
+    open: opened, lockForDirectory: vi.fn(), carry: vi.fn(), reset: vi.fn(), dispose: vi.fn(),
+  }
+  return { composers, opened, disposed }
 }
 
 const binding = {} as SessionBinding
@@ -55,7 +58,7 @@ it('keeps DSH\'s view without a card around it', () => {
 
 it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card', () => {
   const { composers, opened } = registry()
-  const host: ComposerHost = { composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1' }
+  const host: ComposerHost = { composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn() }
   render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('main')} /></ComposerHostContext.Provider>)
   expect(document.querySelector('[data-oa-composer]')).toBeNull()
   expect(opened).not.toHaveBeenCalled()
@@ -66,7 +69,7 @@ it('puts a notice away once there was time to read it, and one that has to be se
   onTestFinished(() => { vi.useRealTimers() })
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const host: ComposerHost = {
-    composers: registry().composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',
+    composers: registry().composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(),
   }
   const dismissNotice = vi.fn()
   const show = (notice: ComposerBarViewProps['notice']) => (
@@ -86,7 +89,7 @@ it('puts a notice away once there was time to read it, and one that has to be se
 
 it('opens the card\'s own model under its instance and releases it with the view', () => {
   const { composers, opened, disposed } = registry()
-  const host: ComposerHost = { composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1' }
+  const host: ComposerHost = { composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn() }
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const view = render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
   const root = document.querySelector('[data-oa-composer]')

@@ -97,7 +97,8 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       </div>
       <div className={css.below}>
         {snapshot && snapshot.phase !== 'draft' && <FixedPlace location={snapshot.location} />}
-        {hint && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
+        {snapshot?.isChangingDirectory && <span className={css.hint} role="status">{t('changingDirectory')}</span>}
+        {hint && !snapshot.isChangingDirectory && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
       </div>
       {bar.variant === 'composer' && bar.hasInput && bar.sessionId !== undefined && <div className={css.stats} data-composer-dock="">
         {bar.renderChild('conversation.composer.dock', {})}

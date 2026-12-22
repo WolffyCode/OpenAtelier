@@ -6,6 +6,7 @@ import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { agentSource } from './agent-source.ts'
 import { Recall } from './catalog.ts'
+import { carrySettings, resetSettings, type LostSetting } from './carry.ts'
 import { pickerCommands } from './commands.ts'
 import { dshSource } from './dsh-source.ts'
 import { ComposerSession } from './session.ts'
@@ -15,6 +16,26 @@ import { Surface } from './surface.ts'
 /** A Session may have multiple editors, each with its own picker. */
 export interface ComposerRegistry {
   open(binding: SessionBinding, instance: string): ComposerModel
+  /**
+   * Lock a blank conversation while its directory changes: nothing can be set or sent, its text can still be typed.
+   * @param session - the conversation.
+   * @param reason - what the user reads meanwhile.
+   * @returns what unlocks it again; undefined when a setting, command or message of it is still under way.
+   */
+  lockForDirectory(session: SessionId, reason: string): (() => void) | undefined
+  /**
+   * Set a blank conversation to everything another one is set to.
+   * @param from - the conversation the user set, retained by the caller.
+   * @param to - the one that takes its place, retained by the caller.
+   * @returns what the other one does not have in the end; empty when it has everything.
+   */
+  carry(from: SessionId, to: SessionId): Promise<readonly LostSetting[]>
+  /**
+   * Set a blank conversation used before back to what a new one has.
+   * @param session - the conversation.
+   * @returns whether it has all of that, read back from it.
+   */
+  reset(session: SessionId): Promise<boolean>
   dispose(): void
 }
 
@@ -48,6 +69,18 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
       surfaces.set(binding.sessionId, surface)
       return surface
     },
+    lockForDirectory(session, reason) {
+      const binding = ctx.sessions.binding(session)
+      const unlock = binding === undefined ? undefined : sessions.get(binding)?.lockForDirectory()
+      if (unlock === undefined) return undefined
+      ctx.conversation.blocks.set(session, { reason, acceptsText: true })
+      return () => {
+        ctx.conversation.blocks.set(session, undefined)
+        unlock()
+      }
+    },
+    carry: (from, to) => carrySettings(ctx, from, to),
+    reset: session => resetSettings(ctx, session),
     dispose() {
       disposed = true
       stopCommands()

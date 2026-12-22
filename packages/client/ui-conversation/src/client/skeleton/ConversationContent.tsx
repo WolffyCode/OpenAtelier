@@ -208,7 +208,7 @@ export function ConversationContent(props: ConversationContentProps) {
         onRequestWorkspace: () => { setPickerOpen(true) },
       }
       : blocked
-        // `blocked`, not `disabled`: the bar refuses input either way, but a
+        // `blocked`, not `disabled`: the bar sends nothing either way, but a
         // block keeps the model seat live because choosing a model is how the
         // user clears it.
         ? { blocked: composerBlock, placeholder: composerBlock.reason }

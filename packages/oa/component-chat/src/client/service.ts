@@ -1,6 +1,7 @@
 /** Browser registrations, content slots and chat service. @module @openatelier/component-chat/client/service */
 import type { ReferenceInsert, WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { HostObservable, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { z } from 'zod'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { HostId } from '@openatelier/hosts/client/contract'
@@ -51,6 +52,12 @@ export interface ChatContentProvider {
    */
   adoptDraft?(target: ConversationTarget, host: HostId | undefined, text: string): void
   /**
+   * Set a blank conversation that was left and is used again for a new one back to what a new one has: model, planning
+   * and what the agent may do unasked. Without it, a blank conversation is not used again.
+   * @returns whether it is as a new one, read back from it; one that is not is not used.
+   */
+  resetBlank?(target: ConversationTarget, host: HostId | undefined): Promise<boolean>
+  /**
    * Whether the conversation's draft takes references now (「添加到对话…」, S9 七): not while it is sending, nor before
    * its conversation exists. Without it, the conversation is not offered.
    */
@@ -73,10 +80,11 @@ export interface WorkspaceSwitch {
   readonly signal: AbortSignal
   readonly workspace: Parameters<WorkspaceSelectedHandler>[0]
   /**
-   * Hand the draft over. It may take a while (a word still being spelled with an input method); the tab keeps showing
-   * the Session the user is typing in until it is done.
+   * Set the new Session, which no tab shows yet, to everything the tab's Session is set to. While it cannot be, the tab
+   * stays where it is: it rejects with the reason, in the user's words.
    */
-  readonly moveDraft: (...args: Parameters<Parameters<WorkspaceSelectedHandler>[1]>) => void | Promise<void>
+  readonly carrySettings: (to: SessionId, from: SessionId) => Promise<void>
+  readonly moveDraft: Parameters<WorkspaceSelectedHandler>[1]
 }
 
 /** `ctx.chatComponent`. */
@@ -96,7 +104,8 @@ export interface ChatComponentService {
   /**
    * Reserve a blank through the same queue as a new conversation.
    * @param request - the selection and the tab that made it.
-   * @returns Resolves after handoff on every accepted write. A refusal or cancellation before writing leaves the draft in place.
+   * @returns Resolves after handoff. A refusal leaves the draft in place, and so does an aborted signal at any time: a
+   * write accepted after that is taken back.
    */
   switchWorkspace(request: WorkspaceSwitch): Promise<void>
   /** Sessions on the current canvas, closed cards included. */

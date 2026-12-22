@@ -19,6 +19,7 @@
 }
 .buttons > button:first-child { flex: none; }
 .buttons > button svg { flex: none; color: var(--v-fg-muted); }
+.buttons > button:disabled { opacity: .5; cursor: default; }
 .buttons > button[aria-expanded=true] { background: var(--v-wash-3); }
 @media (hover: hover) and (pointer: fine) {
   .buttons > button:hover { background: var(--v-wash-3); }

@@ -1,5 +1,5 @@
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { createComposerRegistry } from '../src/index.ts'
 
 /** The directory's own words, short. */
@@ -40,6 +40,7 @@ function setup(blank = false) {
     block.set(next)
   })
   const on = () => () => {}
+  const commandsRunning = store<ReadonlySet<string>>(new Set())
   const agents = store<readonly unknown[]>([])
   const choices = store(new Map<string, unknown>())
   const choose = vi.fn((id: string, choice: unknown) => {
@@ -64,6 +65,7 @@ function setup(blank = false) {
       input: { for: () => ({ state: store({ draft: 'message', phase: 'plain', attachmentIds: [] }) }) },
       blocks: { storeFor: () => block, set },
     },
+    sessions: { binding: () => binding }, sessionSources: { commandsRunning },
     uiSession: { sessionStatus: store(new Map()) }, workspaces: { list: store({ items: [] }) },
     hosts: { local: 'h', list: store([{ id: 'h', name: 'Test host' }]) },
     hostStatus: { of: () => ({ status: store({ state: 'connected' }) }) },
@@ -76,7 +78,7 @@ function setup(blank = false) {
   const registry = createComposerRegistry(ctx as never)
   const left = registry.open(binding as never, 'left')
   const right = registry.open(binding as never, 'right')
-  return { registry, left, right, agents, choose, select, directory, directoryFor, catalog, block, set, initial }
+  return { registry, left, right, agents, choose, select, directory, directoryFor, catalog, block, set, initial, commandsRunning }
 }
 
 it('shares the current selection and ignores obsolete detection replies', async () => {
@@ -180,5 +182,24 @@ it('keeps the other agents out of a conversation that already started', () => {
   const { left, agents, registry } = setup()
   agents.set([agent('dsh', { embedded: true }), agent('one')])
   expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['dsh', false], ['one', true]])
+  registry.dispose()
+})
+
+it('blocks sending, not typing, while the directory changes, and does not begin while a command is not answered', () => {
+  const { registry, left, block, commandsRunning } = setup(true)
+  const session = 's' as never
+  onTestFinished(left.subscribe(() => {}))
+  commandsRunning.set(new Set(['s']))
+  expect(left.getSnapshot().location.canChange).toBe(false)
+  expect(registry.lockForDirectory(session, 'one moment')).toBeUndefined()
+  expect(block.getSnapshot()).toBeUndefined()
+  commandsRunning.set(new Set(['another']))
+  expect(left.getSnapshot().location.canChange).toBe(true)
+  const unlock = registry.lockForDirectory(session, 'one moment')
+  expect(block.getSnapshot()).toEqual({ reason: 'one moment', acceptsText: true })
+  expect(left.getSnapshot()).toMatchObject({ isChangingDirectory: true, canConfigure: false })
+  unlock?.()
+  expect(block.getSnapshot()).toBeUndefined()
+  expect(left.getSnapshot()).toMatchObject({ isChangingDirectory: false, canConfigure: true })
   registry.dispose()
 })
