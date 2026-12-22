@@ -184,6 +184,25 @@ export class AgentSessions implements SessionSource {
     return id
   }
 
+  /** See `AgentSessionsService.startingSettingsOf`. */
+  startingSettingsOf(session: SessionId): AgentChoice | undefined {
+    const settings = this.settingsOf(session)
+    if (settings === undefined) return undefined
+    const { agentId, modeId, personaId } = settings
+    const { availability, defaults, suppliers } = this.agentOf(agentId) ?? { availability: 'loading', defaults: {}, suppliers: [] }
+    const isUnknown = availability !== 'ready' && defaults.isSupplierSet === undefined
+    if (defaults.isSupplierSet !== true && !isUnknown) return settings
+    // While it is not known which connection the Host sets, none is named: the other conversation's may be the wrong account.
+    const { supplierId } = isUnknown ? {} : defaults
+    const supplier = suppliers.find(({ id }) => id === supplierId)
+    const model = supplier?.models.find(({ id }) => id === supplier.defaultModelId)
+    return {
+      agentId, ...supplierId === undefined ? {} : { supplierId }, ...model === undefined ? {} : { modelId: model.id },
+      ...model?.defaultStrengthId === undefined ? {} : { strengthId: model.defaultStrengthId },
+      ...modeId === undefined ? {} : { modeId }, ...personaId === undefined ? {} : { personaId },
+    }
+  }
+
   /** See `AgentSessionsService.settingsOf`. */
   settingsOf(session: SessionId): AgentChoice | undefined {
     const entry = this.entries.getSnapshot().get(session)
@@ -292,7 +311,9 @@ export class AgentSessions implements SessionSource {
 
   private queryOf(sessionId: SessionId): CommandsQuery | undefined {
     const entry = this.entries.getSnapshot().get(sessionId)
-    return entry === undefined ? this.drafts?.queryOf(sessionId) : { hostId: this.hostId, agentId: entry.agentId, cwd: entry.cwd }
+    if (entry === undefined) return this.drafts?.queryOf(sessionId)
+    const { agentId, cwd, supplierId } = entry
+    return { hostId: this.hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
   }
 
   /** Send a line as the user's message, starting the conversation with it when it has not started. */

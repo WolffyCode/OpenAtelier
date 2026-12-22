@@ -104,11 +104,18 @@ export interface AgentSessionsService {
    */
   limits(session: SessionId): Promise<readonly AccountLimit[] | undefined>
   /**
-   * Read what a conversation runs with, to start another one the same way.
+   * Read what a conversation runs with, to go on from it the same way.
    * @param session - one of {@link sessions}.
    * @returns its agent and settings, undefined for any other conversation.
    */
   settingsOf(session: SessionId): AgentChoice | undefined
+  /**
+   * Read what a new conversation with the agent of another one starts with.
+   * @param session - one of {@link sessions}.
+   * @returns the settings of that one, but on the agent's own choice of connection and its defaults where the Host sets
+   * one, and without a connection while that is not known; undefined for any other conversation.
+   */
+  startingSettingsOf(session: SessionId): AgentChoice | undefined
   /**
    * Give one setting of an open conversation another value.
    * @param session - one of {@link states}.
@@ -191,6 +198,11 @@ export interface AgentSessionsService {
    * @returns once the Host looked; the found agents arrive through `agents`.
    */
   refresh(): Promise<void>
+  /**
+   * Have the Host look again at the connections something is wrong with, as before the user chooses one. Nothing waits for it:
+   * what it finds arrives through `agents`.
+   */
+  recheck(): void
 }
 
 declare module '@deepseek-ai/cordis' {

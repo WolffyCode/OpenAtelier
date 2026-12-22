@@ -5,9 +5,10 @@ import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/d
 import type { ComposerMessage, ComposerSender } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentDrafts } from '../src/client/directory/drafts.ts'
+import { Continuations } from '../src/client/directory/origins.ts'
 import { AgentSessions } from '../src/client/source.ts'
 import { hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
@@ -41,7 +42,7 @@ function setup() {
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
     return sender({ text: 'hello', attachments: [], mode: 'queue', signal: new AbortController().signal, ...changes })
   }
-  return { drafts, sessions, conversation, catalog, index, approve, senders, input, takeAttachments, send }
+  return { ctx, drafts, sessions, conversation, catalog, index, approve, senders, input, takeAttachments, send }
 }
 
 beforeEach(() => { localStorage.clear() })
@@ -61,6 +62,37 @@ it('makes the Session with the first message, shows it in place of the draft and
   expect(input.submit).toHaveBeenCalledWith('queue')
   expect(drafts.choices.getSnapshot().size).toBe(0)
   expect(senders.has(draft)).toBe(false)
+})
+
+it('has the commands listed again after another agent or connection was chosen, and not for a model or mode', () => {
+  const { drafts, sessions } = setup()
+  const changed = vi.spyOn(sessions.commands, 'changed')
+  const relay = brandString<SupplierId>('relay')
+  drafts.choose(draft, choice)
+  drafts.choose(draft, { ...choice, modelId: 'large', modeId: 'plan', strengthId: 'low' })
+  expect(changed).toHaveBeenCalledTimes(1)
+  drafts.choose(draft, { ...choice, supplierId: relay })
+  drafts.choose(draft, { ...choice, supplierId: relay, modelId: 'large' })
+  expect(changed).toHaveBeenCalledTimes(2)
+  drafts.choose(draft, undefined)
+  expect(changed).toHaveBeenCalledTimes(3)
+})
+
+it('takes a Session over as another operation once the one before is known to have failed, and as the same one otherwise', async () => {
+  const { ctx, drafts, sessions, index, catalog } = setup()
+  const importing = vi.fn<(input: { operationId: string }) => Promise<unknown>>()
+  Object.assign(index, { import: importing })
+  catalog.trust.mockReturnValue(succeeded({ trusted: true }))
+  const continuations = new Continuations({ ctx, hostId, sessions, drafts, translate, nameOf: agent => agent })
+  const found = { agentId: choice.agentId, key: 'k', title: 'Kept', cwd: '/work', updatedAt: 1 }
+  const take = () => continuations.takeOver(found, () => Promise.resolve(true))
+  importing.mockReturnValueOnce(refused('oa/unknown-result')).mockReturnValueOnce(refused('oa/unsupported')).mockReturnValueOnce(succeeded(ref))
+  await expect(take()).rejects.toThrow()
+  await expect(take()).rejects.toThrow()
+  expect(await take()).toBe(sessionId)
+  const [lost, asked, next] = importing.mock.calls.map(([{ operationId }]) => operationId)
+  expect(asked).toBe(lost)
+  expect(next).not.toBe(asked)
 })
 
 it('looks again for the switches it could not read when the Session is refused, so that the user can take one back', async () => {

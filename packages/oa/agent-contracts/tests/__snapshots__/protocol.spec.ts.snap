@@ -241,7 +241,8 @@ export interface AgentProvider {
     create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
     configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>;
     mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
-    inspectDirectory?(cwd: string, signal: AbortSignal): Promise<DirectoryReport>;
+    inspectDirectory?(cwd: string, supplierId: OA.SupplierId | undefined, signal: AbortSignal): Promise<DirectoryReport>;
+    recheck?(): void;
     options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
     limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>;
@@ -330,7 +331,9 @@ export interface SupplierEntry {
     readonly label: string;
     readonly official: boolean;
     readonly status: 'ready' | 'unavailable';
-    readonly problem?: 'signed-out' | 'key-missing';
+    readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch';
+    readonly version?: string;
+    readonly personas?: readonly PersonaEntry[];
     readonly models: readonly ModelEntry[];
     readonly defaultModelId?: string;
 }
@@ -371,6 +374,7 @@ export interface AgentEntry {
     readonly modes: readonly ModeEntry[];
     readonly defaults: {
         readonly supplierId?: SupplierId;
+        readonly isSupplierSet?: boolean;
         readonly modeId?: string;
     };
     readonly inputs: AgentInputs;
@@ -477,6 +481,7 @@ export type Command = {
 });
 export interface CommandsQuery extends CatalogQuery {
     readonly agentId: AgentId;
+    readonly supplierId?: SupplierId;
     readonly pluginIds?: readonly PluginId[];
 }
 export interface AccountLimit {
@@ -521,10 +526,15 @@ export interface ShownTrust {
     readonly layers: readonly string[];
     readonly id: string;
 }
+export interface AgentQuery {
+    readonly hostId: HostId;
+    readonly agentId: AgentId;
+}
 export interface TrustQuery {
     readonly hostId: HostId;
     readonly agentId: AgentId;
     readonly cwd: string;
+    readonly supplierId?: SupplierId;
 }
 export interface DirectoryQuery {
     readonly hostId: HostId;
@@ -537,6 +547,7 @@ export interface AgentCatalog {
     list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
     follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
     refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
+    recheck(query: AgentQuery, signal: AbortSignal): Promise<void>;
     trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>;
     trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void>;
     options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>;
@@ -546,6 +557,7 @@ export interface AgentCatalog {
 export interface ImportableSession {
     readonly agentId: AgentId;
     readonly key: string;
+    readonly supplierId?: SupplierId;
     readonly title: string;
     readonly cwd: string;
     readonly updatedAt: number;
@@ -561,6 +573,7 @@ export interface ImportInput {
     readonly hostId: HostId;
     readonly agentId: AgentId;
     readonly key: string;
+    readonly supplierId?: SupplierId;
 }
 export interface SessionIndex {
     list(query: IndexQuery, signal: AbortSignal): Promise<readonly SessionEntry[]>;

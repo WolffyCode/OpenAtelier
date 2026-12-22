@@ -1,11 +1,11 @@
 /** What can be changed about a Session: the mode, connection, model and thinking level every agent has, and the agent's own switches. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SessionState, SupplierEntry, TurnId } from '@openatelier/agent-contracts/public'
+import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SessionState, SupplierEntry, SupplierId, TurnId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
-import type { PaseoAgent, PaseoSupplier } from './agent.ts'
+import type { PaseoAgent } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
@@ -16,7 +16,7 @@ import { loadedProvider } from './loaded-provider.ts'
 import { isStricter, modeEntries } from './modes.ts'
 import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
-import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
+import { connectionOf, sharesSessions, supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
 type SelectOption = Extract<ConfigOption, { type: 'select' }>
 
@@ -75,10 +75,11 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   if (modeId !== null && modes.length > 0) {
     select(modeOption, 'Mode', modeId, valuesOf(modes, modeId))
   }
-  const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider, undefined, new Set()) : []
+  const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider) : []
   const supplier = suppliers.find(({ id }) => id === supplierIdOf(snapshot))
-  if (supplier && suppliers.length > 1 && !agent.keepsSupplier) {
-    select(supplierOption, 'Connection', supplier.id, valuesOf(suppliers, supplier.id))
+  const reachable = supplier ? suppliers.filter(({ id }) => sharesSessions(agent, supplier.id, id)) : []
+  if (supplier && reachable.length > 1) {
+    select(supplierOption, 'Connection', supplier.id, valuesOf(reachable, supplier.id))
   }
   const modelId = snapshot.model ?? supplier?.defaultModelId
   if (modelId !== undefined) {
@@ -254,20 +255,20 @@ export class PaseoOptions {
     if (foreign) {
       throw foreign
     }
-    if (change.configId === supplierOption && this.agent.keepsSupplier) {
-      throw new ProviderFailure('unsupported', 'The agent keeps a Session on the connection it was created with')
-    }
     return this.line.run(native.id, () => withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
+      }
+      if (change.configId === supplierOption && this.keepsSessionFrom(found.agent, change.value)) {
+        throw new ProviderFailure('unsupported', 'The other connection does not see the history of this Session')
       }
       await this.admit(guard, found.agent, change)
       if (change.configId === supplierOption) {
         await this.reconnect(guard, found.agent, String(change.value))
       } else {
         // The daemon starts a closed agent to change it.
-        const supplier = this.supplierWith(supplierIdOf(found.agent))
+        const supplier = connectionOf(this.agent, found.agent)
         if (supplier) {
           await supply(guard, supplier, found.agent.cwd)
         }
@@ -351,7 +352,7 @@ export class PaseoOptions {
    * @param patch The change of its metadata.
    */
   private async restart(guard: Guard<Client>, agent: AgentSnapshot, patch: Record<string, JsonValue>): Promise<void> {
-    const supplier = this.supplierWith(supplierIdOf(agent))
+    const supplier = connectionOf(this.agent, agent)
     if (supplier) {
       await supply(guard, supplier, agent.cwd)
     }
@@ -377,7 +378,7 @@ export class PaseoOptions {
       throw new ProviderFailure('busy', 'The connection can only be changed between turns')
     }
     const provider = await loadedProvider(guard, this.agent, agent.cwd)
-    const target = provider && supplierEntries(this.agent, provider, undefined, new Set()).find(({ id }) => id === supplierId)
+    const target = provider && supplierEntries(this.agent, provider).find(({ id }) => id === supplierId)
     const model = target && (target.defaultModelId ?? target.models[0]?.id)
     if (!target || model === undefined) {
       throw new ProviderFailure('invalid', 'The connection has no model to go on with')
@@ -402,7 +403,7 @@ export class PaseoOptions {
    */
   private async move(guard: Guard<Client>, agent: AgentSnapshot, supplierId: string, model: string | null): Promise<void> {
     const { metadata, id: agentId } = agent
-    const mark = { [supplierMetadataKey]: this.supplierWith(supplierId)?.id ?? null }
+    const mark = { [supplierMetadataKey]: this.agent.suppliers.find(({ id }) => id === supplierId)?.id ?? null }
     await this.restart(guard, { ...agent, metadata: { ...metadata, ...mark } }, mark)
     if (model === null) {
       return
@@ -415,11 +416,13 @@ export class PaseoOptions {
     }
   }
 
-  /** @param id A connection.
-   * @returns It, or undefined for the agent's own account.
+  /** @param agent Daemon agent as just read.
+   * @param value The connection asked for.
+   * @returns Whether that is one of the agent's that keeps its Sessions elsewhere.
    */
-  private supplierWith(id: string): PaseoSupplier | undefined {
-    return this.agent.suppliers.find(supplier => supplier.id === id)
+  private keepsSessionFrom(agent: AgentSnapshot, value: ConfigChange['value']): boolean {
+    const current = supplierIdOf(agent)
+    return typeof value === 'string' && !sharesSessions(this.agent, current, brandString<SupplierId>(value))
   }
 
   /** @param query Host, directory and model of a Session not created yet.

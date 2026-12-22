@@ -209,7 +209,13 @@ export interface PaseoClient {
   fetchRecentProviderSessions(options: { cwd?: string; providers: string[]; limit: number }): Promise<{
     readonly entries: readonly RecentSession[]
   }>
-  importAgent(input: { providerId: string; providerHandleId: string; cwd: string; workspaceId: string }): Promise<AgentSnapshot>
+  importAgent(input: {
+    providerId: string
+    providerHandleId: string
+    cwd: string
+    workspaceId: string
+    labels?: Record<string, string>
+  }): Promise<AgentSnapshot>
   listUsageReports(options: { agentId: string }): Promise<{ readonly reports: readonly UsageReport[] }>
   /** `null` removes a key. */
   setAgentMetadata(agentId: string, patch: Record<string, JsonValue>): Promise<unknown>

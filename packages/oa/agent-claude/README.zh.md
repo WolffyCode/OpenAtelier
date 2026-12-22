@@ -22,7 +22,9 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `claude-code`，并在 Paseo 运行时里启用 `claude` 提供方。运行时给 Claude Code 单独设了 `CLAUDE_CONFIG_DIR` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Anthropic 接口的端点：标识、名称、地址、模型，以及密钥在凭据库里的名字。配置里从不写密钥本身。去掉模块后，已有的 Claude Code 会话仍列在那里，并写明为什么用不了。
+在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `claude-code`，并在 Paseo 运行时里启用 `claude` 提供方。运行时给 Claude Code 单独设了 `CLAUDE_CONFIG_DIR` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Anthropic 接口的端点：标识、名称、地址、模型，以及密钥在凭据库里的名字。配置里从不写密钥本身。供应商也可以改写 `launch`：另一条能启动 Claude Code 的命令（比如管多个账号的启动器）的绝对路径、放在最前面的 `arguments`，以及这条命令让 Claude Code 使用的 `configDirectory`（绝对路径）。这种供应商不写地址和密钥，因为命令有自己的登录。命令只能由部署配置指定；命令或目录不存在时，加载就报错。
+
+每个供应商还可以写：每个模型新会话默认的强度（`defaultStrength`）、代替 Anthropic 各系列的模型（`aliases`：`opus`、`sonnet`、`haiku`、`subagent`）、在它上面不许 Claude Code 用的工具（`disallowedTools`）。`defaultSupplier` 指定每个新对话从哪个供应商开始，写 `official` 就是用户自己的账号。不管上次选了什么，也不管这个供应商有没有问题，都从它开始，有问题就显示出来。去掉模块后，已有的 Claude Code 会话仍列在那里，并写明为什么用不了。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现
@@ -43,6 +45,10 @@ Claude Code 从插件目录整包加载 agent 插件，附加目录用 `--add-di
 
 问题按完整题目文本作键，Claude Code 就是这样读答案的。一道题的多个答案合成一段文字。
 
+别的端点可能不认识 Anthropic 的模型名。用 Claude Code 2.1.354 打按脚本回复的端点实测：对话、自带的子 agent、压缩、网页摘要都用会话的模型；但模型给子 agent 指定系列名时，发出去的是 `claude-haiku-5-5` 这类名字。`aliases` 用来换掉这些名字。
+
+供应商有自己的命令时，运行时的插件丢掉守护进程找到的命令，用守护进程给的参数启动供应商的命令，所以权限模式、这次启动的设置、要接着的会话都不变。模块还给它用户名（`USER`）：守护进程没有这个变量，而少了它，启动器可能找不到自己在钥匙串里的条目。模块向这条命令问版本和 `auth status`，结果正常时整个清单只问一次。不回答的标 `command-failed`，没有账号的标 `signed-out`，自报的配置目录和部署里写的不同的标 `directory-mismatch`，两个路径只写进 Host 的日志。有问题的，下次有人看时再问，而且都不拦消息，还没回答的也不拦。每次问（`bounded-command.ts`）最多等 30 秒，没人等了也结束，结束时停掉为它单独起的进程组，因为启动器可能把 Claude Code 留作子进程、又不转发信号。每次启动前，除了命令，也核对这个目录还在。用户信任过的目录、用户的 agent 和设置，都从这个供应商的目录读。对话开始前列出的命令也来自供应商的命令（`command-list.ts`）：守护进程问命令时不经过插件，问到的会是它自己找到的那条，所以模块自己发 stream-JSON 协议的第一条请求，不会到模型那里。用这条命令在终端里建的会话，也从它的目录列出来，只取编号、标题、目录和时间（`kept-sessions.ts`，对话内容不解析、不带出），接手后继续用这个供应商。对话只能在共用同一个目录的供应商之间换；换到别的供应商，只能新开对话、把前文当文字带过去。
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -62,6 +68,7 @@ Claude Code 从插件目录整包加载 agent 插件，附加目录用 `--add-di
 - 中转拒绝密钥时，Claude Code 自己说的是 `Not logged in · Please run /login`。对话里改说密钥不对或已过期，原文收在下面。
 - 一条命令允许过“以后都允许”以后，Claude Code 在后台或沙箱外运行同一条命令时也不再询问：它的规则只记命令（2.1.354 实测）。
 - 目录会运行什么的清单，不包括插件里 hooks 和 MCP 服务器以外会启动的东西（如语言服务器），也不包括写在技能里的 hooks。
+- 供应商有自己的命令时，守护进程仍会去找 `claude` 命令，并按那一份的版本决定能不能给 MCP 服务器。`PATH` 里没有它，哪个供应商都用不了。
 - 能用来开会话的 agent 里，不列 Claude Code 自带的和插件带的。选中的 agent 文件没了时，Claude Code 起不来，并会说明原因。
 
 <a id="dev-note"></a>

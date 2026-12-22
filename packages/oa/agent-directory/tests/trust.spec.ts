@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport } from '@openatelier/agent-contracts/host'
-import type { OperationId } from '@openatelier/agent-contracts/public'
+import type { OperationId, SupplierId } from '@openatelier/agent-contracts/public'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { DirectoryHost } from '../src/directory.ts'
@@ -30,11 +30,11 @@ let own: string[]
 let layers: string[]
 const reported = (): DirectoryReport => ({ trusted: own, runs, plugins, widens: [], unreadable: [], layers })
 
-async function start() {
+async function start(inspectDirectory: () => Promise<DirectoryReport> = () => Promise.resolve(reported())) {
   host = new DirectoryHost(await IndexStore.open(join(root, 'desktop'), hostId), roster, 500, vi.fn(), memoryExtensions().extensions)
   ctx = new Context()
   catalog = new Catalog(ctx, host)
-  host.register({ ...fake.adapter, inspectDirectory: () => Promise.resolve(reported()) })
+  host.register({ ...fake.adapter, inspectDirectory })
 }
 async function stop() {
   await host.close()
@@ -252,4 +252,15 @@ it('lists commands only in a trusted directory, and gives the provider its real 
   await trust(cwd)
   await expect(host.commands(asked(link), live)).resolves.toEqual([])
   expect(commands).toHaveBeenCalledExactlyOnceWith({ ...asked(cwd), pluginIds: [] }, expect.anything())
+})
+
+it('asks about the directory for the connection the Session runs on, the default one when none is chosen', async () => {
+  const cwd = directory('repo')
+  own = [cwd]
+  const inspectDirectory = vi.fn(() => Promise.resolve(reported()))
+  await stop()
+  await start(inspectDirectory)
+  await catalog.trust({ ...asked(cwd), supplierId: brandString<SupplierId>('work') }, live)
+  await create(cwd, 'one')
+  expect(inspectDirectory.mock.calls.map(call => (call as unknown[])[1])).toEqual(['work', 'official'])
 })
