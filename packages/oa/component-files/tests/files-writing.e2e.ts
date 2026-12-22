@@ -101,7 +101,9 @@ it('carries files to another card, asks for the names that are taken, and says w
   await shoot(page, '27-粘贴完')
   await page.keyboard.press('Meta+KeyZ')
   await expect.poll(() => names(other), { timeout: ANSWER_TIMEOUT }).toEqual(['data.csv', 'notes.txt', 'only.md'])
-  expect([readFileSync(join(other, 'data.csv'), 'utf8'), readFileSync(join(project, 'notes.txt'), 'utf8')]).toEqual(['theirs', 'plain words\n'])
+  // The names are right once the copy is gone, before the file that was replaced is back.
+  await expect.poll(() => [readFileSync(join(other, 'data.csv'), 'utf8'), readFileSync(join(project, 'notes.txt'), 'utf8')], { timeout: ANSWER_TIMEOUT })
+    .toEqual(['theirs', 'plain words\n'])
 
   // A folder cannot go into itself; the file beside it does.
   await rowOf(left, join(project, 'readme.md')).click({ modifiers: ['Meta'] })
