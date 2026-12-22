@@ -109,7 +109,14 @@ test('a command that uses another directory than the configured one is told apar
   }
   assert.deepEqual(await using(root => join(root, 'link')), { version: '2.1.360' })
   assert.equal(warned.mock.calls.length, 0)
-  assert.deepEqual(await using(() => '/accounts/8'), { version: '2.1.360', problem: 'directory-mismatch' })
+  const { root, config } = launcher({ status: JSON.stringify({ loggedIn: true, configDirectory: '/accounts/8' }) })
+  const [elsewhere] = suppliersOf([config], noKeys)
+  // It is asked again and again, and the log told once.
+  for (let time = 0; time < 2; time++) {
+    assert.deepEqual(await elsewhere?.check?.(), { version: '2.1.360', problem: 'directory-mismatch' })
+  }
+  assert.equal(warned.mock.calls.length, 1)
+  assert.ok(String(warned.mock.calls[0]?.[0]).includes(root))
   assert.match(String(warned.mock.calls[0]?.[0]), /work is configured with .*config, but its command uses \/accounts\/8/u)
 })
 

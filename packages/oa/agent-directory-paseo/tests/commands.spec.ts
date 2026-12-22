@@ -59,9 +59,39 @@ test('a connection with a command of its own is asked itself, also as the defaul
     return listed.filter(({ runner }) => runner === 'agent').map(({ name }) => name)
   }
   const both = { ...agent, suppliers }
-  assert.deepEqual([await namesOn(both, 'work'), commandsIn.mock.calls, calls.listCommands.mock.calls.length], [['theirs'], [['/work']], 0])
+  assert.deepEqual([await namesOn(both, 'work'), commandsIn.mock.calls.length, calls.listCommands.mock.calls.length], [['theirs'], 1, 0])
   assert.deepEqual([await namesOn(both, 'relay'), await namesOn(both)], [['own'], ['own']])
   assert.deepEqual(await namesOn({ ...both, defaultSupplierId: brandString<SupplierId>('work') }), ['theirs'])
   commandsIn.mockRejectedValueOnce(new Error('no answer'))
   await assert.rejects(namesOn(both, 'work'), failsWith('offline'))
+})
+
+test('a connection\'s command is asked once for everyone waiting, and ends with the last of them', async () => {
+  const { client } = fakePaseo()
+  const { runtime } = fakeRuntime(client)
+  const answers: PromiseWithResolvers<{ name: string; description: string; argumentHint: string }[]>[] = []
+  const commandsIn = vi.fn((_directory: string, _signal: AbortSignal) => {
+    const answer = Promise.withResolvers<{ name: string; description: string; argumentHint: string }[]>()
+    answers.push(answer)
+    return answer.promise
+  })
+  const supplierId = brandString<SupplierId>('work')
+  const supplier = { id: supplierId, label: 'Work', models: [], environment: () => Promise.resolve({}), commandsIn }
+  const commands = new PaseoCommands(runtime, { ...agent, suppliers: [supplier] }, [], noLaunches)
+  const ask = (asker: AbortSignal, cwd = '/work') => commands.draft({ hostId, agentId: agent.id, cwd, supplierId }, asker)
+  const [first, second] = [new AbortController(), new AbortController()]
+  const [one, two, three] = [ask(first.signal), ask(second.signal), ask(signal, '/other')]
+  assert.deepEqual(commandsIn.mock.calls.map(([directory]) => directory), ['/work', '/other'])
+  const [, ofFirst] = commandsIn.mock.calls[0]!
+  first.abort(new Error('left'))
+  await assert.rejects(one, /left/u)
+  assert.equal(ofFirst.aborted, false)
+  second.abort(new Error('left too'))
+  await assert.rejects(two, /left too/u)
+  assert.equal(ofFirst.aborted, true)
+  // The next one is not given what was ended for the others.
+  const again = ask(signal)
+  answers.forEach(({ resolve }) => { resolve([{ name: 'theirs', description: '', argumentHint: '' }]) })
+  assert.ok((await Promise.all([again, three])).every(listed => listed.some(({ name }) => name === 'theirs')))
+  assert.equal(commandsIn.mock.calls.length, 3)
 })

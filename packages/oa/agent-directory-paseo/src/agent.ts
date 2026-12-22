@@ -74,10 +74,11 @@ export interface PaseoSupplier {
   /** @returns What its own command says of itself. Present with `command`. */
   check?(): Promise<CommandCheck>
   /**
+   * @param signal Nobody waits for them any more.
    * @returns The commands its own command has in a directory the user trusts, before a Session is there. Present with
    * `command`, since the daemon asks only the command it found itself.
    */
-  commandsIn?(directory: string): Promise<readonly ReportedCommand[]>
+  commandsIn?(directory: string, signal: AbortSignal): Promise<readonly ReportedCommand[]>
   /**
    * Variables, none of them secret, that say where the agent keeps the Sessions of this connection, when that is not its
    * usual place. A Session can only move between connections that keep them in the same place.

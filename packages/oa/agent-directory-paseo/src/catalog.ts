@@ -387,12 +387,9 @@ export class PaseoCatalog {
     if (!isCurrent()) {
       return
     }
-    const unanswered = this.agent.suppliers.flatMap(({ id }) => {
-      const asked = this.ask(id)
-      // A command that hangs would otherwise hold up every directory opened, for something that is shown already.
-      return this.answers.has(id) ? [] : [asked]
-    })
-    const [login] = await Promise.all([this.account.login(guard), ...unanswered])
+    // Not waited for: one that hangs would keep a Session from being created, on every other connection too.
+    this.agent.suppliers.forEach(({ id }) => { void this.ask(id) })
+    const login = await this.account.login(guard)
     yield { installation, login, suppliers: known, personas, settingsProblems }
   }
 }

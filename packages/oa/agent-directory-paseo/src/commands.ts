@@ -44,8 +44,18 @@ export function commandList(
   return [...actions, ...listed, ...missing].sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** A question to a connection's command that several callers wait for. */
+interface Asking {
+  readers: number
+  readonly leaving: AbortController
+  readonly answer: Promise<readonly SlashCommand[]>
+}
+
 /** Asks one agent for its commands. */
 export class PaseoCommands {
+  /** What connections' commands are being asked, by connection and directory. */
+  private readonly asking = new Map<string, Asking>()
+
   /** @param runtime Shared private daemon.
    * @param agent The agent served.
    * @param offered What the provider can do.
@@ -70,7 +80,7 @@ export class PaseoCommands {
     }
     const supplier = this.agent.suppliers.find(({ id }) => id === supplierId)
     if (supplier?.commandsIn) {
-      return this.ofCommand(supplier, cwd, pluginIds)
+      return this.ofCommand(supplier, { cwd, pluginIds }, signal)
     }
     const { provider } = this.agent
     return withLease(this.runtime, signal, async (guard) => {
@@ -87,19 +97,52 @@ export class PaseoCommands {
   }
 
   /** @param supplier A connection with a command of its own.
-   * @param cwd Directory of a Session not created yet.
-   * @param pluginIds Plugins it will carry.
+   * @param draft Directory of a Session not created yet, and the plugins it will carry.
+   * @param signal Caller cancellation.
    * @returns The commands there.
    */
-  private async ofCommand(supplier: PaseoSupplier, cwd: string, pluginIds: readonly PluginId[]): Promise<Command[]> {
+  private async ofCommand(
+    supplier: PaseoSupplier, { cwd, pluginIds }: { readonly cwd: string; readonly pluginIds: readonly PluginId[] }, signal: AbortSignal,
+  ): Promise<Command[]> {
     let reported: readonly SlashCommand[]
     try {
-      reported = await supplier.commandsIn?.(cwd) ?? []
+      reported = await this.reportedIn(supplier, cwd, signal)
     } catch (error) {
+      signal.throwIfAborted()
       const reason = error instanceof Error ? error.message : String(error)
       throw new ProviderFailure('offline', 'The connection did not list its commands', { cause: error, reason })
     }
     return commandList(this.agent, reported, this.offered, await this.launches.pluginCommands(pluginIds))
+  }
+
+  /** Asks a connection's command once for everyone who wants its commands in one directory at a time.
+   * @param supplier A connection with a command of its own.
+   * @param cwd The directory.
+   * @param signal Caller cancellation. The command goes on for the others, and ends with the last of them.
+   * @returns What it reports.
+   */
+  private async reportedIn(supplier: PaseoSupplier, cwd: string, signal: AbortSignal): Promise<readonly SlashCommand[]> {
+    signal.throwIfAborted()
+    const key = JSON.stringify([supplier.id, cwd])
+    const leaving = new AbortController()
+    const question = this.asking.get(key) ?? {
+      readers: 0, leaving, answer: supplier.commandsIn?.(cwd, leaving.signal) ?? Promise.resolve([]),
+    }
+    this.asking.set(key, question)
+    question.readers++
+    const { promise: left, reject } = Promise.withResolvers<never>()
+    const leave = () => { reject(signal.reason) }
+    signal.addEventListener('abort', leave, { once: true })
+    try {
+      return await Promise.race([question.answer, left])
+    } finally {
+      signal.removeEventListener('abort', leave)
+      question.readers--
+      if (question.readers === 0) {
+        this.asking.delete(key)
+        question.leaving.abort()
+      }
+    }
   }
 
   /** @param guard The asking request.

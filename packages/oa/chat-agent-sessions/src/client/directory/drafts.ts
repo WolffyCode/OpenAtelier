@@ -13,7 +13,7 @@ import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol
 import type { AgentEntry, AgentId, CommandsQuery, CreateInput, HostId, OperationId, OptionsQuery, Origin, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, ShowStarted } from '../service.ts'
 import type { AgentSessions, DraftSpeaker } from '../source.ts'
-import { explain, type Translate } from '../errors.ts'
+import { explain, NEVER_MADE, type Translate } from '../errors.ts'
 import { storedMap, storeMap } from '../stored.ts'
 import { refusalOf } from './images.ts'
 import { DraftOffers, stillOffered } from './offers.ts'
@@ -31,11 +31,6 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 const CREATION_MS = 60_000
 /** How long reading what such a Session holds may take; without an answer it stays. */
 const READ_MS = 10_000
-
-/** Answers that settle that no Session was made; after any other one there may be one. */
-const NEVER_MADE: ReadonlySet<string> = new Set([
-  'oa/invalid', 'oa/unsupported', 'oa/not-found', 'oa/login-required', 'oa/busy',
-])
 
 /** A creation whose answer has not come: what was asked for, and the id that keeps it one Session. */
 interface Attempt { readonly key: string; readonly operationId: OperationId; readonly at: number }
@@ -91,6 +86,7 @@ export class AgentDrafts implements DraftSpeaker {
    * @param choice - the agent, or undefined to leave the conversation to DSH.
    */
   choose(draft: SessionId, choice: AgentChoice | undefined): void {
+    const before = this.choices.getSnapshot().get(draft)
     const next = new Map(this.choices.getSnapshot())
     if (choice === undefined) {
       next.delete(draft)
@@ -100,7 +96,9 @@ export class AgentDrafts implements DraftSpeaker {
       this.takeMessages(draft)
     }
     this.choices.set(next)
-    this.sessions.commands.changed(draft)
+    // Asking again starts the connection's command, and with it what the directory runs at each start.
+    const isOther = before?.agentId !== choice?.agentId || before?.supplierId !== choice?.supplierId
+    if (isOther) this.sessions.commands.changed(draft)
     storeMap(CHOICES_KEY, next)
   }
 

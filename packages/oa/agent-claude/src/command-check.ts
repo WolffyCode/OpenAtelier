@@ -1,45 +1,12 @@
 /** What the command of a connection says of itself: its version and whether it is signed in. */
-import { execFile } from 'node:child_process'
 import { realpath } from 'node:fs/promises'
-import { promisify } from 'node:util'
+import { text } from 'node:stream/consumers'
 import type { CommandCheck } from '@openatelier/agent-directory-paseo'
 import { fieldsIn, textOf } from '@openatelier/agent-directory/parsing'
+import { askCommand } from './bounded-command.ts'
 
-const run = promisify(execFile)
-/** A launcher may bring its account up to date over the network before it answers. */
-const answerMs = 30_000
-/** What a command needs besides its own variables: to be found, to find its files and to reach the network. */
-const inherited = [
-  'HOME', 'PATH', 'TMPDIR', 'LANG', 'LC_ALL', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
-  'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
-]
-
-/** @param environment Variables of the connection.
- * @returns The whole environment its command is started in from here.
- */
-export function environmentOf(environment: Readonly<Record<string, string>>): Record<string, string> {
-  const own = Object.fromEntries(inherited.flatMap((name) => {
-    const value = process.env[name]
-    return value === undefined ? [] : [[name, value]]
-  }))
-  return { ...own, ...environment }
-}
-
-/** @param line The command and its first arguments.
- * @param more Arguments of the question.
- * @param environment Variables of the connection.
- * @returns What it printed, also when it exits with a failure, as `auth status` does when signed out; empty when it did
- * not start or answer in time.
- */
-async function outputOf(line: readonly string[], more: readonly string[], environment: Readonly<Record<string, string>>): Promise<string> {
-  const [command = '', ...fixed] = line
-  try {
-    const { stdout } = await run(command, [...fixed, ...more], { env: environmentOf(environment), timeout: answerMs })
-    return stdout
-  } catch (error) {
-    return error instanceof Error && 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
-  }
-}
+/** Mismatches the log has, since a connection with one is asked again and again. */
+const told = new Set<string>()
 
 /** What `auth status` says. */
 interface AccountStatus {
@@ -80,9 +47,10 @@ function realPathOf(directory: string): Promise<string> {
 export async function checkCommand(
   id: string, line: readonly string[], environment: Readonly<Record<string, string>>, configDirectory: string,
 ): Promise<CommandCheck> {
-  const [versionText, statusText] = await Promise.all([
-    outputOf(line, ['--version'], environment), outputOf(line, ['auth', 'status'], environment),
-  ])
+  const [versionText = '', statusText = ''] = await Promise.all([
+    // `auth status` answers with a failure when signed out, so only what is printed counts.
+    ['--version'], ['auth', 'status'],
+  ].map(more => askCommand([...line, ...more], { environment }, text).catch(() => '')))
   const version = /(\d+\.\d+\.\d+)\s+\(Claude Code\)/u.exec(versionText)?.[1]
   const status = statusIn(statusText)
   if (version === undefined || status === undefined) {
@@ -91,7 +59,9 @@ export async function checkCommand(
   const { directory, isSignedIn } = status
   if (directory !== undefined && await realPathOf(directory) !== await realPathOf(configDirectory)) {
     // The paths are for whoever writes the deployment's settings; the interface only says that they differ.
-    process.emitWarning(`Connection ${id} is configured with ${configDirectory}, but its command uses ${directory}`)
+    const warning = `Connection ${id} is configured with ${configDirectory}, but its command uses ${directory}`
+    if (!told.has(warning)) process.emitWarning(warning)
+    told.add(warning)
     return { version, problem: 'directory-mismatch' }
   }
   return { version, ...(isSignedIn ? {} : { problem: 'signed-out' }) }

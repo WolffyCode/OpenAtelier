@@ -144,7 +144,7 @@ function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<
   return {
     places, command: line, environment: () => Promise.resolve(environment),
     check: () => checkCommand(id, line, environment, configDirectory),
-    commandsIn: directory => listCommands(line, environment, directory),
+    commandsIn: (directory, signal) => listCommands(line, environment, directory, signal),
     refusalIn: () => {
       if (!isExecutable(command)) return Promise.resolve(`The command of this model provider cannot be run: ${command}`)
       return Promise.resolve(isDirectoryThere() ? undefined : `The configuration directory of this model provider is gone: ${configDirectory}`)
