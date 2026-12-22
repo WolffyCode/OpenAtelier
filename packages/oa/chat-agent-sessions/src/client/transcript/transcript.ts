@@ -12,7 +12,7 @@ import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deeps
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
-  ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnFailureCode, TurnId,
+  ConversationItem, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnFailureCode, TurnId,
 } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
@@ -93,6 +93,11 @@ interface OpenTurn {
 const RUNNING = 'running'
 const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
+
+/** @returns the failure in the user's words, with the agent's own beside them for the failure row to keep (ui-chat DisplayFailure). */
+function failureOf({ code, message }: Extract<ConversationItem, { kind: 'error' }>, { failures }: TranscriptContext) {
+  return { message: failures[code], code, original: message }
+}
 
 /** The text a reply row shows; a file the agent made reads as a link to it, and an image is shown. */
 function replyText({ content }: TextUpdate): string {
@@ -195,7 +200,7 @@ export class RowTranscript {
         // Said after its turn was closed, it opens one more: a failure is never left out.
         if (this.closedTurn === row.turn) this.closedTurn = undefined
         this.enterTurn(row)
-        this.endTurn({ kind: 'error', error: { message: this.context.failures[item.code], code: item.code, original: item.message } })
+        this.endTurn({ kind: 'error', error: failureOf(item, this.context) })
         return true
       case 'permission':
       case 'question':

@@ -27,7 +27,7 @@ const empty = scene === '12-empty'
 const pickerOpen = ['07', '08', '10', '11', '19', '20'].includes(scene)
 const chosen: Snapshot['chosen'] = {
   cli: { label: long ? '工作室自定义的命令行工具' : 'Claude', id: 'Claude', icon: 'claude', isDisabled: false },
-  supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: scene === '11-missing' ? 'missing' : kind },
+  supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: scene === '11-missing' ? 'missing' : kind, isOfficial: false },
   model: { label: 'GLM 5.4 (1M)', id: 'glm' }, mode: modes[1] ?? null, level: 5, strengths, isModelLoading: scene === '12-model',
 }
 const picker: Snapshot['picker'] = {

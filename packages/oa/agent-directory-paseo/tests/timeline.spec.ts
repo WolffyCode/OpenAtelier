@@ -145,7 +145,7 @@ test('an agent that stops after its turn completed fails no turn that went well'
   const live = new TimelineRows('e', done, 2, 'turn-1')
   live.complete('turn-1')
   live.fold(3, reply(failure), undefined, recordedAt)
-  const model = { ...done[1]!, turnMetrics: [{ id: 'model', label: 'Model', value: 'opus' }] } as TimelineEntry
+  const model = { ...done[1]!, turnMetrics: [{ label: 'Model', value: 'opus' }] }
   const read = new TimelineRows('e', [done[0]!, model, turnless(3, reply(failure))], 3)
   for (const rows of [live, read]) assert.deepEqual(told(rows), [['turn-1', 'hi'], ['turn-1', 'Hello'], ['e:3', 'turn-failed']])
   // One more failure after a failed turn is another one.
