@@ -1,7 +1,7 @@
 /** The rows of a conversation: what one row of the daemon's history shows, and the folding of live events into rows. */
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
-  ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnId,
+  ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnFailureCode, TurnId,
 } from '@openatelier/agent-contracts/public'
 import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
 import type { PaseoAgent } from './agent.ts'
@@ -188,6 +188,24 @@ function failedTurn(message: string, { turnFailureCode, isOwnAccount }: RowConte
   const code = failureCodeIn.exec(message)?.[1]
   // An endpoint may repeat a part of the key it refused.
   return { kind: 'error', code: turnFailureCode({ code, words: message, isOwnAccount }), message: proseWithoutKeys(message) }
+}
+
+/** @param entries The newest rows of an agent's history, the oldest first.
+ * @param agent Reads the agent's codes.
+ * @param isOwnAccount Whether the Session runs on the agent's own account.
+ * @returns What the newest turn failed from, or undefined when nothing tells that it failed.
+ */
+export function newestFailure(
+  entries: readonly TimelineEntry[], agent: Pick<PaseoAgent, 'turnFailureCode'>, isOwnAccount: boolean,
+): TurnFailureCode | undefined {
+  const newestPrompt = entries.findLastIndex(({ item }) => item.type === 'user_message')
+  for (const { item, turnId } of entries.slice(newestPrompt + 1).toReversed()) {
+    const words = turnFailureIn(item, turnId === undefined)
+    if (words !== undefined) {
+      return agent.turnFailureCode({ code: failureCodeIn.exec(words)?.[1], words, isOwnAccount })
+    }
+  }
+  return undefined
 }
 
 /** Paseo 0.22.2 tells each time Codex connects again as a call of a tool (codex-app-server-agent

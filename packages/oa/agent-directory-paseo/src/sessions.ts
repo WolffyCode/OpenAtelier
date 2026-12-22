@@ -6,7 +6,7 @@ import type {
 } from '@openatelier/agent-contracts/host'
 import type {
   Capability, CreateInput, FailureCode, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
-  SupplierId,
+  SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
 import { sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
@@ -21,6 +21,7 @@ import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
 import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
+import { newestFailure } from './rows.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
@@ -104,6 +105,11 @@ function rewindFailure(words: string, scope: RewindInput['scope']): FailureCode 
   }
   return rewindRefusals.find(([pattern]) => pattern.test(words))?.[1] ?? 'unknown-result'
 }
+
+/** Failures that a new sign-in or another key mends. */
+const signInFailures: ReadonlySet<TurnFailureCode> = new Set(['login-required', 'key-refused'])
+
+const newestTurn = { direction: 'tail', limit: 1, wholeTurns: true } as const
 
 /** What one delivery attempt established about its message. */
 type Attempt = 'not-sent' | 'answered' | 'unsettled'
@@ -213,7 +219,7 @@ function startedLatestTurn(client: Client, agentId: string, messageId: MessageId
  * @returns Whether the agent took the message in one of them.
  */
 async function isInHistory(client: Client, agentId: string, messageId: MessageId, rows: number): Promise<boolean> {
-  const page = await client.fetchAgentTimeline(agentId, { direction: 'tail', limit: rows, wholeTurns: true })
+  const page = await client.fetchAgentTimeline(agentId, { ...newestTurn, limit: rows })
   return page.entries.some(({ item }) => item.type === 'user_message'
     && (item.messageId === messageId || item.clientMessageId === messageId))
 }
@@ -387,9 +393,7 @@ export class PaseoSessions {
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
-      const supplier = this.supplierOf(found.agent)
-      await this.admit(guard, supplier, found.agent.cwd)
-      await this.parts.launches.prepare(guard, found.agent)
+      await this.makeReady(guard, found.agent)
       // Paseo would interrupt a busy agent, which a plain send never asks for. A retry of the message that started the
       // current turn goes through: the daemon answers it from its receipt without interrupting.
       const isRefused = input.whenBusy === undefined && isBusy(found.agent)
@@ -490,9 +494,7 @@ export class PaseoSessions {
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
       }
-      const supplier = this.supplierOf(found.agent)
-      await this.admit(guard, supplier, found.agent.cwd)
-      await this.parts.launches.prepare(guard, found.agent)
+      await this.makeReady(guard, found.agent)
     })
   }
 
@@ -626,6 +628,48 @@ export class PaseoSessions {
     if (supplier) {
       await supply(guard, supplier, directory)
     }
+  }
+
+  /** What goes before a message: the key of its connection, what its process starts with, and a new process where the one that
+   * runs may hold on to a refused sign-in.
+   * @param guard The delivering request.
+   * @param agent Daemon agent as just read.
+   */
+  private async makeReady(guard: Guard<Client>, agent: AgentSnapshot): Promise<void> {
+    await this.admit(guard, this.supplierOf(agent), agent.cwd)
+    await this.parts.launches.prepare(guard, agent)
+    if (!await this.holdsRefusedSignIn(guard, agent)) {
+      return
+    }
+    const starting = guard.write(client => client.refreshAgent(agent.id))
+    try {
+      await starting
+    } catch (error) {
+      // The message was not handed over, so this is no unknown outcome.
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new ProviderFailure('offline', 'The agent did not start anew', { cause: error, reason })
+    }
+  }
+
+  /** The daemon keeps an agent's process from one turn to the next. The process has the key of a connection from its start, Codex
+   * 0.177.4 never reads a sign-in again that took the place of a refused one, and Claude Code 2.1.354 takes over a second to
+   * notice changed settings. So a user who signed in or corrected the key would be refused again.
+   * @param guard The delivering request.
+   * @param agent Daemon agent as just read.
+   * @returns Whether its newest turn failed for its sign-in or key and its process still runs, with nothing else under way.
+   */
+  private async holdsRefusedSignIn(guard: Guard<Client>, agent: AgentSnapshot): Promise<boolean> {
+    if (agent.lastError === undefined || agent.status === 'closed' || isBusy(agent)) {
+      return false
+    }
+    const { entries } = (await guard.run(client => client.fetchAgentTimeline(agent.id, newestTurn))).take()
+    const failure = newestFailure(entries, this.agent, supplierIdOf(agent) === officialSupplier)
+    if (failure === undefined || !signInFailures.has(failure)) {
+      return false
+    }
+    // The daemon sends what waits by itself. Starting anew would cut that turn off.
+    const { items, held } = (await guard.run(client => client.listAgentQueue(agent.id))).take()
+    return items.length === 0 || held
   }
 
   /** The held message counts as delivered only once the agent's newest turn shows it. Only then is the agent claimed

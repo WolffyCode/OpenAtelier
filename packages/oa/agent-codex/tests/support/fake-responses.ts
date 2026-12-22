@@ -261,15 +261,25 @@ export async function fakeResponses(keys: readonly string[]) {
         response.end('{"data":[],"models":[]}')
         return
       }
-      // Codex on the user's own account first tries a web socket, a request without a body.
-      if (keys.length === 0) {
+      const { authorization } = request.headers
+      if (authorization === undefined) {
         fail(response, 'keyless')
+        return
+      }
+      const key = keys.find(candidate => authorization === `Bearer ${candidate}`)
+      if (key === undefined) {
+        fail(response, '401')
+        return
+      }
+      // Codex on the user's own account first tries a web socket, a request without a body.
+      if (body === '') {
+        response.writeHead(426)
+        response.end()
         return
       }
       const data = JSON.parse(body) as { model: string; input: Item[]; reasoning?: { effort?: string }; tools?: Item[] }
       const tools = (data.tools ?? []).map(tool => String(tool.name ?? tool.type))
       const users = data.input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
-      const key = keys.find(candidate => request.headers.authorization === `Bearer ${candidate}`)
       const newest = data.input.findLast(item => item.type === 'message' && item.role === 'user')
       const parts = Array.isArray(newest?.content) ? newest.content as Item[] : []
       const images = parts.filter(part => part.type === 'input_image').length

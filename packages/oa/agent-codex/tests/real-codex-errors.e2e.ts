@@ -19,6 +19,17 @@ const limits = { request_max_retries: 1, stream_max_retries: 1, stream_idle_time
 const TURN_MS = 90_000
 const HOST_MS = 60_000
 
+type Window = Awaited<ReturnType<typeof openCanvas>>['page']
+
+/** @returns Sends a message from the card's input. */
+function writerOf(page: Window, card: ReturnType<Window['locator']>) {
+  return async (text: string) => {
+    await card.locator(editor).click()
+    await page.keyboard.insertText(text)
+    await page.keyboard.press('Enter')
+  }
+}
+
 it.skipIf(!isEnabled)('says what went wrong when the endpoint limits, fails, stops answering, drops or refuses the key', { timeout: 10 * TURN_MS }, async () => {
   const key = `fake-${randomBytes(8).toString('hex')}`
   const fake = await fakeResponses([key])
@@ -37,11 +48,7 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint limits, fails, sto
   onTestFailed(() => shoot('failed'))
   await newChat(page)
   const card = page.locator(cards).last()
-  const write = async (text: string) => {
-    await card.locator(editor).click()
-    await page.keyboard.insertText(text)
-    await page.keyboard.press('Enter')
-  }
+  const write = writerOf(page, card)
   const settled = async () => {
     await card.locator('[data-phase=idle]').waitFor({ timeout: TURN_MS })
     await card.getByText('Running', { exact: true }).waitFor({ state: 'hidden', timeout: TURN_MS })
@@ -129,4 +136,46 @@ it.skipIf(!isEnabled)('says that the user\'s own account is not signed in when a
   await scroll.getByText('Not signed in, or the key in the settings is wrong').waitFor({ timeout: TURN_MS })
   await shoot('failed-turn')
   if (shots !== undefined) writeFileSync(join(shots, 'codex-login-said.txt'), await scroll.innerText())
+})
+
+it.skipIf(!isEnabled)('goes on in the same conversation once the user signed in anew', { timeout: 4 * TURN_MS }, async () => {
+  const key = `fake-${randomBytes(8).toString('hex')}`
+  const fake = await fakeResponses([key])
+  onTestFinished(() => fake.close())
+  let signIn: (value: string) => void = () => {}
+  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+    const offline = useOfflineCodex(sandbox, command!, fake.port, 'unused', signedOutConfig(fake.port))
+    onTestFinished(() => offline.stopDaemon())
+    signIn = offline.signIn
+    signIn('wrong-key')
+    return [offline.patch]
+  })
+  const shoot = async (name: string) => {
+    if (shots === undefined) return
+    mkdirSync(shots, { recursive: true })
+    await page.screenshot({ path: join(shots, `codex-relogin-${name}.png`) })
+  }
+  onTestFailed(() => shoot('failed'))
+  await newChat(page)
+  const card = page.locator(cards)
+  await card.locator('[data-column=cli]').click()
+  await card.getByRole('menuitemradio', { name: 'Codex' }).click({ timeout: HOST_MS })
+  await card.getByRole('menuitemradio', { name: 'Official' }).click()
+  await card.getByPlaceholder('Search models').fill('5.5')
+  await card.getByRole('menuitemradio', { name: /5\.5/u }).first().click()
+  await page.keyboard.press('Escape')
+  const write = writerOf(page, card)
+  await write('SAY first')
+  await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
+  const scroll = card.locator('[data-conversation-scroll]')
+  const failures = scroll.locator('[role=status]', { hasText: 'This turn failed' })
+  await failures.getByText('The key of this model provider is wrong or has expired').waitFor({ timeout: TURN_MS })
+  await shoot('refused')
+  signIn(key)
+  await write('SAY second')
+  await scroll.getByText('second', { exact: true }).waitFor({ timeout: TURN_MS })
+  await shoot('signed-in')
+  expect(await failures.count()).toBe(1)
+  expect(await scroll.getByText('SAY first', { exact: true }).count()).toBe(1)
+  expect(fake.seen.at(-1)!.users.filter(text => text.startsWith('SAY '))).toEqual(['SAY first', 'SAY second'])
 })

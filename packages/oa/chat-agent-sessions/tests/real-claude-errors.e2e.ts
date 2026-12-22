@@ -4,25 +4,12 @@
  * 127.0.0.1 (support/fake-anthropic.ts) and the command may reach nothing else, so the run costs nothing and uses no
  * account. Runs with OA_REAL_CLAUDE=1.
  */
-import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
-import { fakeAnthropic, writeOfflineClaude } from '../../agent-claude/tests/support/fake-anthropic.ts'
-import { claudeEnvironment } from '../../agent-claude/tests/support/glm-relay.ts'
+import { fakeAnthropic, fakeSupplier, realClaude, useOfflineClaude } from '../../agent-claude/tests/support/fake-anthropic.ts'
 import { addSecondCard, cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
-import { stopLeftDaemon } from '../../paseo-runtime/tests/support/left-daemon.ts'
-
-/** @returns The real command on the PATH, or undefined when there is none. */
-function realClaude(): string | undefined {
-  try {
-    return execFileSync('/usr/bin/which', ['claude'], { encoding: 'utf8' }).trim() || undefined
-  } catch {
-    // `which` exits non-zero when there is no such command, which only means the run is skipped.
-    return undefined
-  }
-}
 
 const command = realClaude()
 const isEnabled = process.env.OA_REAL_CLAUDE === '1' && command !== undefined
@@ -38,34 +25,11 @@ it.skipIf(!isEnabled)('says what went wrong when the endpoint refuses the key, l
   const fake = await fakeAnthropic(key)
   onTestFinished(() => fake.close())
   const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
-    const { home, env } = sandbox
-    const bin = join(home, 'claude-bin')
-    const claude = join(home, 'claude')
-    mkdirSync(bin, { mode: 0o700 })
-    mkdirSync(claude, { mode: 0o700 })
-    writeOfflineClaude(bin, command!, fake.port)
-    env.PATH = `${bin}:${env.PATH ?? ''}`
-    env[keyVariable] = key
-    const local = '127.0.0.1,localhost'
-    const settings = { env: { ...claudeEnvironment(claude), ...limits, NO_PROXY: local, no_proxy: local } }
-    const patch = join(home, 'fake.patch.yml')
-    writeFileSync(patch, `- id: oa-paseo-runtime
-  config:
-    providers:
-      claude: ${JSON.stringify(settings)}
-- id: oa-agent-claude
-  config:
-    configDirectory: ${JSON.stringify(claude)}
-    suppliers:
-      - id: fake
-        label: Fake
-        baseUrl: ${JSON.stringify(`http://127.0.0.1:${String(fake.port)}`)}
-        credential: ${keyVariable}
-        models: [{ id: fake-model, label: Fake model, strengths: [] }]
-`, { mode: 0o600 })
+    sandbox.env[keyVariable] = key
+    const offline = useOfflineClaude(sandbox, command!, fake.port, { env: limits, suppliers: fakeSupplier(fake.port, keyVariable) })
     // Registered before the Host starts, so it runs after the Host stopped.
-    onTestFinished(() => stopLeftDaemon(env))
-    return [patch]
+    onTestFinished(() => offline.stopDaemon())
+    return [offline.patch]
   })
   const shoot = async (name: string) => {
     if (shots === undefined) return
@@ -144,25 +108,9 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
   const fake = await fakeAnthropic(key)
   onTestFinished(() => fake.close())
   const { page, sandbox } = await openCanvas('script', 'dark', [], (prepared) => {
-    const { home, env } = prepared
-    const bin = join(home, 'claude-bin')
-    const claude = join(home, 'claude')
-    mkdirSync(bin, { mode: 0o700 })
-    mkdirSync(claude, { mode: 0o700 })
-    writeOfflineClaude(bin, command!, fake.port)
-    env.PATH = `${bin}:${env.PATH ?? ''}`
-    const patch = join(home, 'signed-out.patch.yml')
-    const settings = { env: { ...claudeEnvironment(claude), ...limits, NO_PROXY: '127.0.0.1,localhost' } }
-    writeFileSync(patch, `- id: oa-paseo-runtime
-  config:
-    providers:
-      claude: ${JSON.stringify(settings)}
-- id: oa-agent-claude
-  config:
-    configDirectory: ${JSON.stringify(claude)}
-`, { mode: 0o600 })
-    onTestFinished(() => stopLeftDaemon(env))
-    return [patch]
+    const offline = useOfflineClaude(prepared, command!, fake.port, { env: limits })
+    onTestFinished(() => offline.stopDaemon())
+    return [offline.patch]
   })
   const shoot = async (name: string) => {
     if (shots === undefined) return

@@ -307,7 +307,7 @@ export function fakePaseo() {
         return () => { queueListeners.delete(listener) }
       },
     })),
-    listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items })),
+    listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items, held: state.queue.held })),
     withdrawAgentQueueItem: vi.fn(async (_agentId: string, messageId: string) => ({ withdrawn: isWaiting(messageId) })),
     promoteAgentQueueItem: vi.fn(async (_agentId: string, messageId: string, _how: 'steer' | 'interrupt') => ({
       promoted: isWaiting(messageId),
