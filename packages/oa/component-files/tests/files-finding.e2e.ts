@@ -224,3 +224,31 @@ it('leaves the reader where they are when more is found above', { timeout: TIMEO
   await expect.poll(() => card.locator(SAID).textContent(), { timeout: ANSWER_TIMEOUT }).toBe('455 个')
   expect(await row('a-above/needle-000.ts').count()).toBe(0)
 })
+
+it('searches no more than once for what was typed while nobody types and no file changes', { timeout: TIMEOUT }, async () => {
+  const { page, probe, card, project } = await openRepository()
+  let searches = 0
+  await page.exposeFunction('oaSearched', () => { searches += 1 })
+  await page.evaluate(`
+    const send = WebSocket.prototype.send
+    WebSocket.prototype.send = function (data) {
+      const said = typeof data === 'string' ? data : new TextDecoder().decode(data)
+      if (said.includes('workspaceFiles') && said.includes('"query"')) window.oaSearched()
+      return send.call(this, data)
+    }`)
+  const { cardId } = await probe.openTree({ directory: project })
+  const other = cardOf(page, cardId)
+  for (const each of [card, other]) {
+    await find(each, 'app')
+    await each.locator('[data-files-path$="/web/app.ts"]').waitFor({ timeout: ANSWER_TIMEOUT })
+  }
+  // A listing under way when the search began may be told of after it, and what was written before may still be heard of.
+  await page.waitForTimeout(8000)
+  const before = searches
+  expect(before).toBeGreaterThanOrEqual(2)
+  // Another watch of the Host begins, after which the files are listed again.
+  const { cardId: third } = await probe.openTree({ directory: join(project, 'web') })
+  await cardOf(page, third).locator('[data-files-path$="/web/app.ts"]').waitFor({ timeout: ANSWER_TIMEOUT })
+  await page.waitForTimeout(15_000)
+  expect(searches).toBe(before)
+})
