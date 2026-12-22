@@ -17,7 +17,7 @@ import type { PutOnClipboard } from './clipboard.ts'
 import { copyItem } from './copy.ts'
 import { failure, failureOf, systemCodeOf } from './failures.ts'
 import { assertMarked, isAmong, markOf, placeAndHolders, type MarkKind } from './marks.ts'
-import { firstFree, namesBeside } from './names.ts'
+import { firstFree, nameOnDisk, namesBeside } from './names.ts'
 import { absentWhenMissing, assertName, folderToChange, isThere, itemToChange, NAME_SEPARATOR, type ItemPlace } from './places.ts'
 import { putInPlace } from './put-in-place.ts'
 import { leaveWhenUsed, stagingPlace } from './staging.ts'
@@ -355,7 +355,9 @@ export class FileChanges {
     // The one in the way is the item itself, or holds it.
     if (await isAmong(target, await placeAndHolders(source.path))) throw failure('file-change/into-itself', source.path)
     if (await isAmong(target, await this.protectedPlaces())) throw failure('file-change/protected', target)
-    const [replaced] = await this.putInTrash([{ path: target, mark: await markOf(target, 'item') }])
+    // It goes, and comes back, under its own spelling and not that of what replaces it.
+    const occupant = join(folder, await nameOnDisk(folder, name))
+    const [replaced] = await this.putInTrash([{ path: occupant, mark: await markOf(occupant, 'item') }])
     if (replaced?.status !== 'trashed') throw failure(replaced?.code ?? 'file-change/failed', target)
     try {
       await putInPlace(ready, target)

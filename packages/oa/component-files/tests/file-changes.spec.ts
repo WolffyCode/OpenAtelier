@@ -442,6 +442,19 @@ describe('replacing', () => {
     expect(await run(transfer('move', 'a', 'sub', 'b', { type: 'replace' }))).toEqual([doneAs('b')])
   })
 
+  it('gives back what it replaced under its own spelling', async () => {
+    write('Caf\u00e9', 'theirs')
+    // A disk that tells the two spellings apart has nothing to replace.
+    if (!existsSync(join(root, 'cafe\u0301'))) return
+    mkdirSync(join(root, 'sub'))
+    write('sub/cafe\u0301', 'mine')
+    const [done] = await run(transfer('move', 'sub/cafe\u0301', '', 'cafe\u0301', { type: 'replace' }))
+    expect([names(), read('cafe\u0301')]).toEqual([['cafe\u0301', 'sub'], 'mine'])
+    await run(transfer('move', 'cafe\u0301', 'sub', 'cafe\u0301'))
+    await changes.restore([done?.type === 'done' ? done.replaced ?? '' : ''])
+    expect([names(), read('Caf\u00e9')]).toEqual([['Caf\u00e9', 'sub'], 'theirs'])
+  })
+
   it('does not replace the item itself, a folder it is in, or anything when the trash refuses', async () => {
     mkdirSync(join(root, 'a', 'a'), { recursive: true })
     write('a/a/x', 'x')
