@@ -181,6 +181,21 @@ export interface InputTarget {
   insertReference(ref: ReferenceInsert, span: TokenSpan): boolean
 }
 
+/** How the message in the draft was to be sent while sending was held. */
+export interface WaitingSubmission {
+  readonly mode: InputSubmitMode
+  readonly source?: 'click' | 'enter' | undefined
+}
+
+/** Sending held back in one Session's composer. */
+export interface SendingHold {
+  /**
+   * Let messages leave again and make the draft editable. Nothing is sent by it.
+   * @returns the message the user sent meanwhile, for the caller to send where it belongs; undefined when there was none.
+   */
+  end(): WaitingSubmission | undefined
+}
+
 /** Per-session input facade owned by the conversation wiring layer. */
 export interface SessionInput extends InputTarget {
   /**
@@ -217,6 +232,13 @@ export interface SessionInput extends InputTarget {
    * @param mode - delivery intent retained through asynchronous adjudication and serialization.
    */
   submit(mode?: InputSubmitMode, source?: 'click' | 'enter'): void
+  /**
+   * Have nothing leave this composer for now, as when its draft is about to move to another Session. What the user
+   * sends meanwhile, by a key, the button or a command, stays in the draft, and the composer shows it as being sent.
+   * @param waiting - a message already waiting, taken over from the composer the draft came from.
+   * @returns the hold.
+   */
+  holdSending(waiting?: WaitingSubmission): SendingHold
   /**
    * Surface a notice outside the machine's own effect stream: detached
    * command results and business notifications render through here.

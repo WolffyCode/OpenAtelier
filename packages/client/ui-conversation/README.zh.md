@@ -108,6 +108,8 @@ root 作用域的 `conversation.session.header.views.actions` list 有注册项�
 
 输入框通过会话作用域的 `useAccess` 钩子读取所在 Session 的访问答案：访问快照不含 `session/prompt` 时隐藏发送，不含 `session/cancel` 时隐藏停止，附件接收跟随 `fileUploads/upload`。没有 Session 的输入框尚无答案，保留普通控件。发送与停止都只对按钮生效——键盘提交或 Esc-Esc 序列仍会到达 Host，由 Host 拒绝并上报失败。这些界面判断不替代 Host 授权。
 
+`ctx.conversation.input.for(ctx).holdSending()` 让一个 Session 的输入框先什么都不发，命令行也不发，直到放开为止，例如草稿正要搬到另一个 Session 的时候：用户这期间发送的内容留在草稿里、显示为正在发送，放开时交还给调用方，由它发到该去的地方。`ctx.conversation.draftFilesReady(binding)` 等这份草稿的附件传完。
+
 `ctx.conversation.senders.set(sessionId, sender)` 把一个 Session 的普通消息交给别的归属方，例如由另一个服务来开始对话的空白 Session。sender 代替该 Session 的 prompt 调用，收到文字、附件 id、模式和取消信号；返回 `success` 会清空草稿，返回 `error` 会保留草稿并显示原因。命令行仍走自己的路径，清除 sender 后恢复该 Session 自己的发送。显示高度很小的宿主可以用 `--dsh-composer-text-room` 给出输入区滚动文字可用的高度；共享上限不会超过默认值。
 
 `SessionInputShell` 通过私有 [DraftEditorRuntime](src/client/input/editor/runtime.ts) 为每个 Session 持有一个 Lexical editor，同时保留提交、附件选择和恢复决策。[DraftEditor](src/client/input/editor/DraftEditor.tsx) 呈现借用的 editor；InputBar 保留钩子与 refs，并通过 [view-binding](src/client/input/editor/view-binding.ts) 安装 DOM 行为。编辑器类型位于 [draft-editor.ts](src/client/contract/draft-editor.ts)，共享输入和提交类型位于 [input.ts](src/client/contract/input.ts)。编辑器后台更新会保留草稿选区，不修改文档选区或从其他控件夺回焦点；显式聚焦 Composer 时恢复其选区。`SessionInput.focus()` 在 `drop` 事件内或任何事件之外调用时同样恢复该选区，而此时编辑器原本会采用文档选区。同一 Session 可以同时显示在几个 composer 里，比如一个 Session 开在画布的几张卡里：每个 composer 经 `ComposerKeyboard.attachView(instance)` 加入，各有自己的编辑器、光标和撤销历史（第一个用 Session 的编辑器，之后每个是一个装着同样内容的新编辑器），它们在同一个 `DraftDocument` 里汇合，所以在一个里打的字会出现在其他几个里、不画光标，草稿操作作用在用户最后打字的那一个上。同一个 instance 挂了两次（比如页签挪到另一张卡时）只用一个编辑器。`typingIn` 写着哪个 composer 拿着键盘，其他几个显示一行「在别处输入」；`SessionInput.focus(instance)` 把键盘给某一个 composer，还没挂上的就给这个 instance 下一个挂上的。撤销只撤回在这个 composer 里打的字。

@@ -1416,6 +1416,15 @@
 | 0323-D40 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 输入框能按位置放光标和选区 |
 | 0323-D40 | `packages/client/ui-conversation/src/client/input/facade.ts` | 输入框能按位置放光标和选区 |
 | 0323-D40 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 核对搬草稿后的光标、选区位置 |
+| 0323-D42 | `packages/client/ui-conversation/README.md` | 说明输入框的「先别发」和等附件传完 |
+| 0323-D42 | `packages/client/ui-conversation/README.zh.md` | 说明输入框的「先别发」和等附件传完 |
+| 0323-D42 | `packages/client/ui-conversation/README.i18n.yaml` | 同步翻译记录 |
+| 0323-D42 | `packages/client/ui-conversation/src/client/contract/input.ts` | 输入框能被要求先别发：这期间发送的留在草稿里、显示为正在发送，放开时交还 |
+| 0323-D42 | `packages/client/ui-conversation/src/client/index.ts` | 导出「先别发」的类型 |
+| 0323-D42 | `packages/client/ui-conversation/src/client/input/facade.ts` | 发送的唯一入口上先扣住，命令也不发 |
+| 0323-D42 | `packages/client/ui-conversation/src/client/service.ts` | 能等一份草稿的附件传完 |
+| 0323-D42 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 核对附件传完、传失败 |
+| 0323-D42 | `packages/client/ui-conversation/tests/draft-document.client.spec.ts` | 核对扣住、放开、交接 |
 
 ## 定制
 
