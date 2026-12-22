@@ -748,6 +748,8 @@ export function NavigatorView({
       data-files-state="tree"
       data-files-root={cwd}
       onKeyDown={(event) => {
+        // A menu of the root's row is drawn elsewhere in the document, and its keys are its own.
+        if (!event.currentTarget.contains(event.target as Node)) return
         moveBetweenFieldAndRows(event)
         // A settings panel keeps its own Escape; a menu or anything else that prevented it keeps it too.
         if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return

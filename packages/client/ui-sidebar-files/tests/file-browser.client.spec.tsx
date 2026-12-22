@@ -211,6 +211,25 @@ it('reads nothing of a directory that starts closed until it opens, and goes on 
   expect(h.button(`${ROOT}/src/a.ts`)).not.toBeNull()
 })
 
+it('starts a directory it comes back to where the owner says then, not where it was at first', async () => {
+  const h = openWithControls({ startAt: { expanded: [], scrollTop: 0, isRootClosed: true } })
+  const isOpen = () => h.row(h.given.directory).getAttribute('aria-expanded')
+  expect(isOpen()).toBe('false')
+  h.given.startAt = { expanded: [], scrollTop: 0 }
+  h.given.directory = OTHER
+  h.rerender()
+  await act(async () => { await Promise.resolve() })
+  expect(isOpen()).toBe('true')
+  h.given.directory = ROOT
+  h.rerender()
+  await act(async () => { await Promise.resolve() })
+  expect(isOpen()).toBe('true')
+  // What the owner keeps while it is drawn moves nothing.
+  h.given.startAt = { expanded: [], scrollTop: 0, isRootClosed: true }
+  h.rerender()
+  expect(isOpen()).toBe('true')
+})
+
 it('has the directory\'s row for what it is: no menu, drag or decoration of an entry, and a place for what is dropped', async () => {
   const menuTarget = vi.fn(() => ({ kind: 'test', value: [] }) as never)
   const h = openWithControls({ isDraggable: true, menuTarget, decorate: () => ({ letter: 'M', title: 'M' }) })

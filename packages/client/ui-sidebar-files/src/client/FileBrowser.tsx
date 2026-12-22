@@ -281,9 +281,10 @@ export function FileBrowser({
       triggerProps: (_path, _kind, entries) => getTriggerProps(() => menuTarget(entries().map(commandEntry))),
     },
   }), [onOpen, onRename, onExpandAll, menuTarget, getTriggerProps, directory])
-  // The place is where a tree starts; what the owner keeps of it afterwards does not move the one drawn.
-  const [start] = useState({ directory, place: startAt })
-  const place = start.directory === directory ? start.place : undefined
+  // The place is where a tree starts, each time its directory comes; what the owner keeps of it afterwards does not move the one drawn.
+  const [start, setStart] = useState({ directory, place: startAt })
+  if (start.directory !== directory) setStart({ directory, place: startAt })
+  const { place } = start
   const treeNaming = useMemo((): NavigatorLook['naming'] => {
     if (naming === undefined) return undefined
     const { type, path, field } = naming
