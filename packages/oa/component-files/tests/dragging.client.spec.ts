@@ -76,3 +76,16 @@ it('knows the same paths in another order, and with their letters taken apart as
   expect(haveSamePaths([accented], [accented, plain])).toBe(false)
   expect(haveSamePaths([accented, plain], [accented, { path: '/b' }])).toBe(false)
 })
+
+it.each([['\u{fa19}', '\u{795e}'], ['\u{212b}', '\u{c5}'], ['\u{2260}', '=\u{338}']])('takes %s and %s, which look the same, for two', (one, other) => {
+  expect(one.normalize('NFC')).toBe(other.normalize('NFC'))
+  expect(haveSamePaths([{ path: `/w/${one}` }], [{ path: `/w/${other}` }])).toBe(false)
+})
+
+it('lets a color go where its folder went, though the system takes the letters of the way there apart', () => {
+  const kept = new KeptThings(keepingWindow().window)
+  const home = '/w/caf\u{e9}'
+  kept.setColor([`${home}/src`, `${home}/src/d\u{e9}j\u{e0}`, `${home}/src2`], 'red')
+  kept.follow([{ type: 'moved', from: { root: home.normalize('NFD'), path: 'src' }, to: { root: '/o', path: 'lib' }, mark: '' }])
+  expect(kept.colors.getSnapshot()).toEqual({ '/o/lib': 'red', '/o/lib/d\u{e9}j\u{e0}': 'red', [`${home}/src2`]: 'red' })
+})

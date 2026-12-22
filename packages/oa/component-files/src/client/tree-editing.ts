@@ -19,7 +19,7 @@ import type { IncomingFiles } from './host-files.ts'
 import type { FilesLocaleKey } from './locales.ts'
 import type { FilesTranslate } from './menu.ts'
 import { checkNewName, checkOtherName, type NameVerdict } from './names.ts'
-import { composed, folderPathOf, pathIn } from './paths.ts'
+import { folderPathOf, pathIn, spelledApart } from './paths.ts'
 
 /** An entry being named in the tree. */
 export type Naming =
@@ -419,7 +419,7 @@ export class TreeEditing {
         if (carrying.isStopped) break
         if (items.length > 1) report({ done: index })
         const home = folderPathOf(item.path)
-        const isBeside = into === undefined || composed(into) === composed(home)
+        const isBeside = into === undefined || spelledApart(into) === spelledApart(home)
         // Moving an entry to where it is changes nothing.
         if (isBeside && mode === 'move') continue
         const carried = { name: item.name, place: this.placeOf(item.path, root ?? home) }
@@ -441,10 +441,12 @@ export class TreeEditing {
 
   /** Another program's files under the names they have on disk, which a copy keeps and undoing gives back. */
   private async asOnDisk(items: readonly TreeItem[]): Promise<readonly TreeItem[]> {
-    const namesIn = new Map<string, ReadonlyMap<string, string>>()
+    const namesIn = new Map<string, readonly string[]>()
     const found: TreeItem[] = []
     for (const item of items) {
-      if (item.name.normalize('NFD') === composed(item.name)) {
+      const apart = spelledApart(item.name)
+      const hasOneSpelling = apart === item.name.normalize('NFC')
+      if (hasOneSpelling) {
         found.push(item)
         continue
       }
@@ -452,10 +454,12 @@ export class TreeEditing {
       let names = namesIn.get(home)
       if (names === undefined) {
         const listed = await this.ports.disk.contents({ root: home, path: '' })
-        names = new Map(listed.ok ? listed.value.names.map(name => [composed(name), name]) : [])
+        names = listed.ok ? listed.value.names : []
         namesIn.set(home, names)
       }
-      const name = names.get(composed(item.name)) ?? item.name
+      const alike = names.includes(item.name) ? [item.name] : names.filter(name => spelledApart(name) === apart)
+      // Which of several was meant nobody knows: under its own name it is not found, rather than another one taken.
+      const [name = item.name] = alike.length === 1 ? alike : []
       found.push({ ...item, name, path: pathIn(home, name) })
     }
     return found

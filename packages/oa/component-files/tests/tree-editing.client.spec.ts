@@ -392,6 +392,20 @@ describe('what other programs bring', () => {
     expect(names(other)).toEqual([theirs.name])
   })
 
+  it('takes the very name that is on disk before one that looks the same, and guesses between none', async () => {
+    const it = tab()
+    const sent = async (name: string, onDisk: readonly string[]): Promise<unknown> => {
+      const theirs = write(other, name)
+      remote.contents.mockResolvedValueOnce({ ok: true, value: { names: onDisk } })
+      await it.editing.pasteIncoming({ ...NOTHING, items: [theirs] }, work)
+      return vi.mocked(remote.transfer).mock.lastCall?.[0]
+    }
+    expect(await sent('A\u{30a}.txt', ['A\u{30a}.txt', '\u{212b}.txt'])).toMatchObject({ name: 'A\u{30a}.txt', source: { path: 'A\u{30a}.txt' } })
+    expect(await sent('\u{212b}ngstr\u{f6}m', ['\u{c5}ngstr\u{f6}m'])).toMatchObject({ name: '\u{212b}ngstr\u{f6}m' })
+    // Two spellings of one letter with two marks, neither of them the one that came.
+    expect(await sent('a\u{323}\u{302}', ['\u{1ead}', '\u{1ea1}\u{302}'])).toMatchObject({ name: 'a\u{323}\u{302}', source: { path: 'a\u{323}\u{302}' } })
+  })
+
   it('puts a copy beside a file pasted where it is, though the system takes the letters of its folder apart', async () => {
     const home = folderIn(work, 'café'.normalize('NFC'))
     const it = tab()
