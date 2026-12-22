@@ -5,7 +5,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
-import type { Answer, Detail, FailureCode, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { Answer, Detail, FailureCode, FileChange, Pending, RequestId, Responded, SessionRef } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
 import type { ModeWords } from './modes/words.ts'
 import type { PendingSink } from './source.ts'
@@ -205,7 +205,11 @@ export class AgentRequests {
     const answer = await this.ask(session, request, signal)
     const result = await this.ctx.remote.oaConversation.respond(ref, request.requestId, answer)
     if (!result.ok) throw result.error
-    const { noteFailed } = result.value
+    const { noteFailed, modeNotSet } = result.value
+    if (modeNotSet !== undefined && request.kind === 'permission' && answer.kind === 'permission') {
+      const option = request.options.find(({ optionId }) => optionId === answer.optionId)
+      this.tellModeNotSet(session, modeNotSet, option?.kind === 'allow_once' ? option.modeId : undefined)
+    }
     const note = answer.kind === 'permission' ? answer.note?.trim() : undefined
     if (noteFailed !== undefined && note !== undefined && note !== '') this.tellNoteFailed(session, noteFailed, note)
   }
@@ -230,6 +234,23 @@ export class AgentRequests {
     }
     const isReturned = input.requestDraftInitialization(binding, { prompt: note, whenDraftExists: 'keep' }) === 'applied'
     composer.notify('error', this.translate(isReturned ? 'plan.noteReturned' : 'plan.noteFailed'))
+  }
+
+  /**
+   * The plan was approved and the agent did not get into the mode chosen for it: say whether it stopped and where it is.
+   * @param session - the conversation.
+   * @param failed - what became of the agent.
+   * @param chosen - the mode chosen.
+   */
+  private tellModeNotSet(session: SessionId, { modeId, isStopped }: NonNullable<Responded['modeNotSet']>, chosen = ''): void {
+    const { modes } = this.askerOf(session)
+    const nameOf = (id: string) => modes.find(mode => mode.id === id)?.label ?? id
+    const happened = this.translate(isStopped ? 'plan.modeNotSet.stopped' : 'plan.modeNotSet.running', { chosen: nameOf(chosen) })
+    const now = modeId === undefined
+      ? this.translate('plan.modeNotSet.unsure') : this.translate('plan.modeNotSet.in', { mode: nameOf(modeId) })
+    const binding = this.ctx.sessions.binding(session)
+    // Only a conversation on screen has a composer; the Host keeps the warning all the same.
+    if (binding !== undefined) this.ctx.conversation.input.for(binding.ctx).notify('error', happened + now)
   }
 
   private async ask(session: SessionId, request: Pending, signal: AbortSignal): Promise<Answer> {

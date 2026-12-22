@@ -157,6 +157,27 @@ it('says when the note on a refused plan did not reach the agent, and gives it b
   ])
 })
 
+it('says where an agent stands that did not get into the mode a plan was approved with', async () => {
+  const { approve, conversation, composer, show } = setup()
+  const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
+  const plan = { ...permission({ kind: 'plan', markdown: '# Plan' }), options: [way('edits'), no] } as Pending
+  const told = async (modeNotSet: { modeId?: string; isStopped: boolean }) => {
+    composer.notices.length = 0
+    approve.mockResolvedValueOnce({ decision: 'allowed-once', choiceId: 'edits' })
+    conversation.respond.mockReturnValueOnce(succeeded({ modeNotSet }))
+    show()
+    show(plan)
+    await vi.waitFor(() => { expect(composer.notices).toHaveLength(1) })
+    return composer.notices[0]
+  }
+  expect(await told({ modeId: 'free', isStopped: true })).toBe(
+    'The plan was approved, but the switch to “Accept edits” failed, so it was stopped. It is in “Free” now: change the mode before you send anything',
+  )
+  expect(await told({ isStopped: false })).toBe(
+    'The plan was approved, but the switch to “Accept edits” failed and it could not be stopped. Press Stop now. It is not clear which mode it is in now: check before you send anything',
+  )
+})
+
 it('keeps the order the agent gives the ways to go on, and has one that never asks confirmed', () => {
   const { approve, show } = setup()
   const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })

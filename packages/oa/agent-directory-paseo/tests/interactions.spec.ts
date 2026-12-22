@@ -406,7 +406,7 @@ test('a Session is renamed, put away, brought back and marked read by the daemon
   await assert.rejects(interactions.mutate(other, { kind: 'archive' }, signal), failsWith('not-found'))
 })
 
-test('the mode the user approved with is set after the approval, and a plan whose mode was not set is stopped', async () => {
+test('the mode the user approved with is set after the approval, and only one that asks can be chosen', async () => {
   const plan = request({ kind: 'plan', input: { plan: 'do it' }, metadata: {} })
   const approve: Answer = { kind: 'permission', optionId: 'p1:mode:default' }
   const { interactions, calls, state } = setup()
@@ -424,15 +424,57 @@ test('the mode the user approved with is set after the approval, and a plan whos
     await assert.rejects(interactions.respond(native, requestId, approve, signal), failsWith('invalid'))
   }
   assert.equal(calls.respondToPermissionAndWait.mock.calls.length, 1)
-  state.agents = [agentSnapshot({ pendingPermissions: [plan] })]
-  calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
-  await assert.rejects(interactions.respond(native, requestId, approve, signal), failsWith('unknown-result'))
-  assert.deepEqual(calls.cancelAgent.mock.calls, [['agent-1']])
   // Another call keeps the stricter mode it had, so it may go on.
   state.agents = [agentSnapshot({ pendingPermissions: [request({ input: { modes: ['fast'] }, detail: { type: 'shell', command: 'ls' } })] })]
   calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
   await assert.rejects(interactions.respond(native, requestId, { kind: 'permission', optionId: 'p1:mode:fast' }, signal), failsWith('unknown-result'))
-  assert.equal(calls.cancelAgent.mock.calls.length, 1)
+  assert.equal(calls.cancelAgent.mock.calls.length, 0)
+})
+
+test('a plan is approved with its mode kept before and set first after, tried twice, and stopped with the mode it is left in', async () => {
+  const plan = request({ kind: 'plan', input: { plan: 'do it' }, metadata: {} })
+  const approve: Answer = { kind: 'permission', optionId: 'p1:mode:default' }
+  const { signal } = new AbortController()
+  const gone = new Error('socket closed')
+  const start = () => {
+    const session = setup()
+    session.state.agents = [agentSnapshot({ currentModeId: 'plan', metadata: { 'oa.chosenMode': 'fast' }, pendingPermissions: [plan] })]
+    // As Paseo does: approved, the agent may edit without asking.
+    const answer = session.calls.respondToPermissionAndWait.getMockImplementation()!
+    session.calls.respondToPermissionAndWait.mockImplementation(async (...args) => {
+      const answered = await answer(...args)
+      session.state.agents[0]!.currentModeId = 'fast'
+      return answered
+    })
+    return { ...session, respond: () => session.interactions.respond(native, requestId, approve, signal) }
+  }
+  const fine = start()
+  assert.deepEqual(await fine.respond(), {})
+  const { setAgentMetadata: keep, respondToPermissionAndWait: answer, setAgentMode: set } = fine.calls
+  const order = [keep, answer, set].map(call => call.mock.invocationCallOrder[0]!)
+  assert.deepEqual(order, order.toSorted((a, b) => a - b))
+  assert.deepEqual([fine.state.agents[0]!.currentModeId, fine.state.agents[0]!.metadata?.['oa.chosenMode']], ['default', 'default'])
+  assert.equal(fine.calls.setAgentMetadata.mock.calls.length, 1)
+
+  const once = start()
+  once.calls.setAgentMode.mockRejectedValueOnce(gone)
+  assert.deepEqual([await once.respond(), once.state.agents[0]!.currentModeId, once.calls.cancelAgent.mock.calls], [{}, 'default', []])
+
+  const twice = start()
+  twice.calls.setAgentMode.mockRejectedValue(gone)
+  assert.deepEqual(await twice.respond(), { modeNotSet: { modeId: 'fast', isStopped: true } })
+  assert.deepEqual([twice.calls.setAgentMode.mock.calls.length, twice.calls.cancelAgent.mock.calls], [2, [['agent-1']]])
+
+  const lost = start()
+  lost.calls.setAgentMode.mockRejectedValue(gone)
+  lost.calls.cancelAgent.mockRejectedValue(gone)
+  assert.deepEqual(await lost.respond(), { modeNotSet: { modeId: 'fast', isStopped: false } })
+
+  // Not kept, it is not approved, and still waits.
+  const unkept = start()
+  unkept.calls.setAgentMetadata.mockRejectedValueOnce(gone)
+  await assert.rejects(unkept.respond(), failsWith('offline'))
+  assert.deepEqual([unkept.calls.respondToPermissionAndWait.mock.calls, unkept.state.agents[0]!.currentModeId], [[], 'plan'])
 })
 
 test('where the daemon goes on with a plan at once, its mode is set first, and without it the plan is not approved', async () => {

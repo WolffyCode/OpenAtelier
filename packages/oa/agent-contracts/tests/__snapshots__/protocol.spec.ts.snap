@@ -728,6 +728,10 @@ export type Answer = {
 };
 export interface Responded {
     readonly noteFailed?: FailureCode;
+    readonly modeNotSet?: {
+        readonly modeId?: string;
+        readonly isStopped: boolean;
+    };
 }
 export type PublicUpdate = {
     sessionUpdate: 'user_message_chunk';

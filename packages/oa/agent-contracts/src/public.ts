@@ -647,6 +647,11 @@ export interface Responded {
    * and that message failed: `unknown-result` when it may have arrived. The refusal stands.
    */
   readonly noteFailed?: FailureCode
+  /**
+   * The plan was approved, but the agent did not get into the mode chosen for it, so it was told to stop. `modeId` is the
+   * mode it is in now, absent when that is not known. Unless it `isStopped`, it goes on in that mode.
+   */
+  readonly modeNotSet?: { readonly modeId?: string; readonly isStopped: boolean }
 }
 
 /** Selected ACP fields with OpenAtelier message ids and tool details. */
