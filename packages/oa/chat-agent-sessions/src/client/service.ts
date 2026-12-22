@@ -7,6 +7,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AccountLimit, AgentEntry, AgentId, CommandAction, ConfigChange, ConfigOption, ImportableSession, PersonaEntry, SessionEntry, SessionState, SupplierId } from '@openatelier/agent-contracts/public'
 import type { ModeWords } from './modes/words.ts'
+import type { SwitchWords } from './switches/words.ts'
 
 /** What a new conversation is started with. */
 export interface AgentChoice {
@@ -79,10 +80,11 @@ export interface AgentSessionsService {
    */
   modeWords(mode: AgentEntry['modes'][number]): ModeWords
   /**
-   * Say what the option of the category `planning` is called and what the agent does while it is on.
-   * @returns the words, in the interface's language.
+   * Say what one of an agent's own switches is called and what it does, the same for every agent that has it.
+   * @param option - the switch as the agent describes it.
+   * @returns the words, in the interface's language; undefined for one nothing is known of, which keeps the agent's own.
    */
-  planningWords(): ModeWords
+  switchWords(option: Pick<ConfigOption, 'id' | 'category'>): SwitchWords | undefined
   /** The Sessions of agents DSH does not open itself, by the id they have in `ctx.sessions`. */
   readonly sessions: HostObservable<ReadonlyMap<SessionId, SessionEntry>>
   /** What holds now for those of {@link sessions} that are open. */

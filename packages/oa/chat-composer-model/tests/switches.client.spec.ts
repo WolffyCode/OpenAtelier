@@ -19,7 +19,10 @@ const offer: DraftOffer = {
   ],
 }
 const words = {
-  modeWords: ({ label }: { label: string }) => ({ label: `Called ${label}`, detail: '' }), planningWords: () => ({ label: 'Plan first', detail: 'Only looks' }),
+  modeWords: ({ label }: { label: string }) => ({ label: `Called ${label}`, detail: '' }),
+  switchWords: ({ id }: { id: string }) => (
+    id === 'service_tier' ? { label: 'Pace', detail: 'How soon', values: new Map([['flex', 'Economy']]) } : undefined
+  ),
 }
 const plain = { agentId: 'one', supplierId: 'own', modelId: 'b' } as AgentChoice
 const listed = (choice: AgentChoice) => Object.fromEntries(draftSwitches(choice, agent, offer, words).map(entry => [entry.id, entry]))
@@ -74,13 +77,23 @@ it('shows what a started conversation was settled on, and sets only the agent\'s
   expect(runningSwitches({ ...entry, actions: [] }, { config: offer.options }, agent, words)).toEqual([])
 })
 
-it('names planning the same for every agent, known by its category', () => {
-  const planning = { id: 'think', name: 'Raw', description: 'Raw', category: 'planning', type: 'boolean', currentValue: true } as const
-  const shown = { id: 'think', name: 'Plan first', description: 'Only looks', category: 'planning', currentValue: true }
-  const draft = draftSwitches(plain, { ...agent, inputs: {} } as AgentEntry, { personas: [], options: [planning] }, words)
-  const running = runningSwitches({ actions: ['configure'] } as never, { config: [planning] }, agent, words)
+it('names the switches it knows itself, and leaves the others and values it does not know as the agent has them', () => {
+  const values = [{ value: 'flex', name: 'Flex', description: '' }, { value: 'later', name: 'Later', description: '' }]
+  const tier = { id: 'service_tier', name: 'Speed', description: 'Raw', type: 'select', currentValue: 'flex', options: values } as const
+  const config = [tier, { id: 'other', name: 'Other', description: 'Its own', type: 'boolean', currentValue: false } as const]
+  const draft = draftSwitches(plain, { ...agent, inputs: {} } as AgentEntry, { personas: [], options: config }, words)
+  const running = runningSwitches({ actions: ['configure'] } as never, { config }, agent, words)
   for (const switches of [draft, running]) {
-    expect(switches).toMatchObject([shown])
-    expect(switches[0]).not.toHaveProperty('asksFirst')
+    expect(switches).toMatchObject([
+      { name: 'Pace', description: 'How soon', currentValue: 'flex', options: [{ value: 'flex', name: 'Economy' }, { value: 'later', name: 'Later' }] },
+      { name: 'Other', description: 'Its own', asksFirst: true },
+    ])
   }
+})
+
+it('has planning go on and off without a question, whatever its id', () => {
+  const planning = { id: 'think', name: 'Raw', description: '', category: 'planning', type: 'boolean', currentValue: true } as const
+  const [shown] = runningSwitches({ actions: ['configure'] } as never, { config: [planning] }, agent, words)
+  expect(shown).toMatchObject({ category: 'planning', currentValue: true })
+  expect(shown).not.toHaveProperty('asksFirst')
 })

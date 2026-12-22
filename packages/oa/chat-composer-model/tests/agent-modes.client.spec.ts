@@ -20,7 +20,7 @@ const entry: AgentEntry = {
 const wording: Wording = {
   problemOf: () => undefined, supplierProblemOf: () => undefined,
   modeWords: ({ standing, label, description }) => ({ label: standing?.level ?? label, detail: standing?.practice ?? description }),
-  planningWords: () => ({ label: 'Plan first', detail: '' }),
+  switchWords: () => undefined,
 }
 const session: SessionEntry = {
   ref: { hostId, id: brandString<OaSessionId>('session') }, agentId, title: '', cwd: '/work', updatedAt: 0, archived: false, unread: false,

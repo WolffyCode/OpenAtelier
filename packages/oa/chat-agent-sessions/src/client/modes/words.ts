@@ -1,4 +1,4 @@
-/** The one place that words an agent's modes and the switch to plan first, never by the agent. */
+/** The one place that words an agent's modes, by their level and never by the agent. */
 import type { ModeEntry } from '@openatelier/agent-contracts/public'
 import type { ModesKey } from './locales.ts'
 
@@ -17,13 +17,4 @@ export interface ModeWords {
 export function modeWords({ standing, label, description }: ModeEntry, translate: (key: ModesKey) => string): ModeWords {
   if (standing !== undefined) return { label: translate(`level.${standing.level}`), detail: translate(`practice.${standing.practice}`) }
   return { label, detail: [description, translate('unknown')].filter(line => line !== '').join('\n') }
-}
-
-/**
- * Say what planning first is called and what the agent does then, the same for every agent.
- * @param translate - copy of the modes.
- * @returns the words.
- */
-export function planningWords(translate: (key: ModesKey) => string): ModeWords {
-  return { label: translate('planning'), detail: translate('planning.detail') }
 }

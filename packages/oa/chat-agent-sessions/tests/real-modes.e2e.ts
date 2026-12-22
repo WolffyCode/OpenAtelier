@@ -30,6 +30,8 @@ interface Subject {
   /** A message that ends in something to approve, and two that end in a plan. */
   readonly change: string
   readonly plans: readonly [string, string]
+  /** The agent's own switches, in the words of the interface. */
+  readonly switches: readonly string[]
   /** What the small print says of the default mode. */
   readonly practice: string
 }
@@ -110,6 +112,8 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await inBothSizes('4-switches', async () => {
     if (!await planning.isVisible()) await switches.click()
     await card.getByText('只看不改，先写出计划，你同意后才动手').waitFor()
+    const shown = (await card.locator('[data-agent-switch]').allInnerTexts()).join('\n')
+    for (const name of subject.switches) expect(shown).toContain(name)
   })
   await page.keyboard.press('Escape')
   // The toolbar keeps the mark in the smallest card, inside its edge.
@@ -179,7 +183,7 @@ it.skipIf(!entry)('shows the modes of the real claude command', { timeout: 6 * T
       onTestFinished(() => relay.stopDaemon())
       return [relay.patch]
     }, {
-      name: 'claude', practice: '读项目外的文件、搜网页，都先问你',
+      name: 'claude', switches: ['先做计划'], practice: '读项目外的文件、搜网页，都先问你',
       choose: async (card) => {
         await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
         await card.getByRole('menuitemradio', { name: 'GLM' }).click()
@@ -206,7 +210,7 @@ it.skipIf(!codex)('shows the modes of the real codex command', { timeout: 6 * TU
     onTestFinished(() => offline.stopDaemon())
     return [offline.patch]
   }, {
-    name: 'codex', practice: '命令先在只能看、不能改、不能联网的环境里跑',
+    name: 'codex', switches: ['处理速度', '标准', '先做计划'], practice: '命令先在只能看、不能改、不能联网的环境里跑',
     choose: async (card) => {
       await card.getByRole('menuitemradio', { name: 'Codex' }).click({ timeout: HOST_MS })
       await card.getByRole('menuitemradio', { name: '官方' }).click()

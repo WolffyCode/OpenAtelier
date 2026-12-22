@@ -13,8 +13,6 @@ const zh = {
   'practice.model-reviews': '本来该问你的，由另一个模型替你决定放不放行，不问你',
   'practice.model-reviews-leaving-sandbox': '在沙箱里改文件、跑命令都不问；要出沙箱时，由另一个模型替你决定，不问你。沙箱是只能改这个项目、不能联网的隔离环境',
   'practice.unrestricted': '什么都不问，直接做；能改任何文件，也能联网',
-  planning: '先做计划',
-  'planning.detail': '只看不改，先写出计划，你同意后才动手',
   unknown: '这一档是新出的，OpenAtelier 还不认识；它可能不问你就动手',
 } satisfies Record<string, string>
 
@@ -33,8 +31,6 @@ const en: Record<ModesKey, string> = {
   'practice.model-reviews': 'Another model decides in your place about everything you would be asked. You are not asked',
   'practice.model-reviews-leaving-sandbox': 'Edits files and runs commands in a sandbox without asking. Another model decides in your place about leaving it. The sandbox is a closed-off environment that can only change this project and cannot go online',
   'practice.unrestricted': 'Does everything without asking. It can change any file and go online',
-  planning: 'Plan first',
-  'planning.detail': 'Only looks and writes a plan, and starts once you agree',
   unknown: 'This mode is new and OpenAtelier does not know it yet. It may act without asking you',
 }
 
@@ -50,8 +46,6 @@ const ja: Record<ModesKey, string> = {
   'practice.model-reviews': '本来確認することを、別のモデルが代わりに判断します。確認はしません',
   'practice.model-reviews-leaving-sandbox': 'プロジェクト内のファイルの変更と、サンドボックス内でのコマンドは確認しません。サンドボックスは、このプロジェクトだけを変更でき、通信できない隔離環境です。その外に出るかは、別のモデルが代わりに判断します',
   'practice.unrestricted': '何も確認せずに実行します。どのファイルも変更でき、通信もできます',
-  planning: '先に計画する',
-  'planning.detail': '見るだけで計画を書き、同意してから始めます',
   unknown: '新しいモードで、OpenAtelier はまだ知りません。確認せずに実行する可能性があります',
 }
 
@@ -67,8 +61,6 @@ const es: Record<ModesKey, string> = {
   'practice.model-reviews': 'Otro modelo decide por ti todo lo que se te preguntaría. A ti no te pregunta',
   'practice.model-reviews-leaving-sandbox': 'Cambia archivos del proyecto y ejecuta comandos en un entorno aislado sin preguntar. Ese entorno solo puede cambiar este proyecto y no se conecta a la red. Otro modelo decide por ti si puede salir de él',
   'practice.unrestricted': 'Lo hace todo sin preguntar. Puede cambiar cualquier archivo y conectarse a la red',
-  planning: 'Planificar primero',
-  'planning.detail': 'Solo mira y escribe un plan; empieza cuando estés de acuerdo',
   unknown: 'Este modo es nuevo y OpenAtelier aún no lo conoce. Puede actuar sin preguntarte',
 }
 
@@ -84,8 +76,6 @@ const fr: Record<ModesKey, string> = {
   'practice.model-reviews': 'Un autre modèle décide à votre place de tout ce qui vous serait demandé. Rien ne vous est demandé',
   'practice.model-reviews-leaving-sandbox': 'Modifie les fichiers du projet et lance des commandes dans un bac à sable sans demander. Ce bac à sable est un environnement isolé qui ne peut modifier que ce projet et ne peut pas se connecter. Un autre modèle décide à votre place s’il peut en sortir',
   'practice.unrestricted': 'Fait tout sans demander. Peut modifier n’importe quel fichier et se connecter',
-  planning: 'Planifier d’abord',
-  'planning.detail': 'Regarde seulement et écrit un plan, puis commence quand vous êtes d’accord',
   unknown: 'Ce mode est nouveau et OpenAtelier ne le connaît pas encore. Il peut agir sans vous demander',
 }
 
@@ -101,8 +91,6 @@ const de: Record<ModesKey, string> = {
   'practice.model-reviews': 'Ein anderes Modell entscheidet an deiner Stelle über alles, was du sonst gefragt würdest. Du wirst nicht gefragt',
   'practice.model-reviews-leaving-sandbox': 'Ändert Dateien des Projekts und führt Befehle in einer Sandbox ohne Frage aus. Die Sandbox ist eine abgeschottete Umgebung, die nur dieses Projekt ändern und nicht ins Netz kann. Ob er sie verlassen darf, entscheidet ein anderes Modell an deiner Stelle',
   'practice.unrestricted': 'Macht alles ohne Frage. Kann jede Datei ändern und ins Netz gehen',
-  planning: 'Erst planen',
-  'planning.detail': 'Sieht sich nur um und schreibt einen Plan; beginnt, wenn du zustimmst',
   unknown: 'Dieser Modus ist neu, und OpenAtelier kennt ihn noch nicht. Er handelt vielleicht, ohne dich zu fragen',
 }
 
@@ -118,8 +106,6 @@ const ru: Record<ModesKey, string> = {
   'practice.model-reviews': 'Всё, о чём спросили бы вас, за вас решает другая модель. Вас не спрашивают',
   'practice.model-reviews-leaving-sandbox': 'Меняет файлы проекта и выполняет команды в песочнице без вопросов. Песочница — это изолированная среда, которая может менять только этот проект и не имеет доступа к сети. Можно ли из неё выйти, за вас решает другая модель',
   'practice.unrestricted': 'Делает всё без вопросов. Может менять любые файлы и выходить в сеть',
-  planning: 'Сначала план',
-  'planning.detail': 'Только смотрит и пишет план, а начинает после вашего согласия',
   unknown: 'Это новый режим, OpenAtelier его ещё не знает. Он может действовать, не спрашивая вас',
 }
 
@@ -135,8 +121,6 @@ const pt: Record<ModesKey, string> = {
   'practice.model-reviews': 'Outro modelo decide por você tudo o que seria perguntado. Você não é consultado',
   'practice.model-reviews-leaving-sandbox': 'Altera arquivos do projeto e executa comandos em uma sandbox sem perguntar. A sandbox é um ambiente isolado que só pode mudar este projeto e não acessa a rede. Outro modelo decide por você se ele pode sair dela',
   'practice.unrestricted': 'Faz tudo sem perguntar. Pode alterar qualquer arquivo e usar a rede',
-  planning: 'Planejar primeiro',
-  'planning.detail': 'Só olha e escreve um plano; começa quando você concordar',
   unknown: 'Este modo é novo e o OpenAtelier ainda não o conhece. Ele pode agir sem perguntar a você',
 }
 

@@ -17,13 +17,16 @@ const FALLBACK_ID = 'oa:fallback'
 /** The agent as it is, without a definition of the user's. */
 const NO_PERSONA: SwitchValue = { value: '', name: '' }
 
-function ownSwitches(options: readonly ConfigOption[], { planningWords }: Pick<Wording, 'planningWords'>): AgentSwitch[] {
+function ownSwitches(options: readonly ConfigOption[], { switchWords }: Pick<Wording, 'switchWords'>): AgentSwitch[] {
   return options.filter(option => !PLACED.has(option.category)).map((option): AgentSwitch => {
-    if (option.category === 'planning') {
-      const { label, detail } = planningWords()
-      return { ...option, kind: 'own', name: label, description: detail }
-    }
-    return { ...option, kind: 'own', ...HARMLESS.has(option.id) ? {} : { asksFirst: true } }
+    const isHarmless = option.category === 'planning' || HARMLESS.has(option.id)
+    const caution: Pick<AgentSwitch, 'asksFirst'> = isHarmless ? {} : { asksFirst: true }
+    const own = { ...option, ...caution, kind: 'own' as const }
+    const words = switchWords(option)
+    if (words === undefined) return own
+    const worded = { ...own, name: words.label, description: words.detail }
+    if (worded.type === 'boolean') return worded
+    return { ...worded, options: worded.options.map(entry => ({ ...entry, name: words.values.get(entry.value) ?? entry.name })) }
   })
 }
 
@@ -53,12 +56,12 @@ function personaSwitch(agent: AgentEntry, offer: DraftOffer, chosen: string | un
  * @param choice - what was chosen for it.
  * @param agent - its agent.
  * @param offer - what there is to choose from in its directory, undefined while that is not known.
- * @param wording - says what the agent's modes and planning are called.
+ * @param wording - says what the agent's modes and switches are called.
  * @returns the switches, none for an agent that has none.
  */
 export function draftSwitches(
   choice: AgentChoice, agent: AgentEntry | undefined, offer: DraftOffer | undefined,
-  wording: Pick<Wording, 'modeWords' | 'planningWords'>,
+  wording: Pick<Wording, 'modeWords' | 'switchWords'>,
 ): AgentSwitch[] {
   if (agent === undefined || offer === undefined) return []
   const { models, standard } = modelsOf(agent, choice.supplierId)
@@ -116,11 +119,11 @@ export function keepSwitches(before: AgentChoice | undefined, next: AgentChoice)
  * @param entry - the conversation.
  * @param state - what is known of it while it is open.
  * @param agent - its agent.
- * @param wording - says what planning is called.
+ * @param wording - says what the switches are called.
  * @returns the switches; the ones settled at the start are only shown.
  */
 export function runningSwitches(
-  entry: SessionEntry, state: Partial<SessionState>, agent: AgentEntry | undefined, wording: Pick<Wording, 'planningWords'>,
+  entry: SessionEntry, state: Partial<SessionState>, agent: AgentEntry | undefined, wording: Pick<Wording, 'switchWords'>,
 ): AgentSwitch[] {
   const { personaId, fallbackModelIds = [], config = [] } = state
   const { models } = modelsOf(agent, entry.supplierId)

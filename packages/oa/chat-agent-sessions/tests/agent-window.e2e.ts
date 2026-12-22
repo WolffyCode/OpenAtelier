@@ -275,7 +275,7 @@ it('starts as a definition of the user, with models to fall back on and the agen
   await shoot(page, '84-draft-switches')
   await isInCard()
   await panel.getByRole('checkbox', { name: 'Large' }).check()
-  const quick = panel.getByRole('switch', { name: 'Quick answers' })
+  const quick = panel.getByRole('switch', { name: 'Fast mode' })
   await quick.click()
   await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
   await panel.getByRole('combobox', { name: 'Tone' }).selectOption('warm')
