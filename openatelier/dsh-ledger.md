@@ -2286,6 +2286,14 @@
 | 0323-D7 | `packages/api/workspace-files/README.md` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
 | 0323-D7 | `packages/api/workspace-files/README.zh.md` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
 | 0323-D7 | `packages/api/workspace-files/tsconfig.host.json` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
+| 0323-D8 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 按清单是不是换了一份决定重搜，不比大小；截断的清单跟主机一样换；收和画分开，中间不歇 |
+| 0323-D8 | `packages/client/ui-sidebar-files/src/client/search-tree.ts` | 排次序跟着收进来的那一段做；跟旧结果的差别边到边比 |
+| 0323-D8 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 注释挪回它说的那一行 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/search-fixture.client.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/search-tree.client.spec.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/search.client.spec.tsx` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
 
 ## 删除
 

@@ -4,10 +4,11 @@
  * matches leave the page to its reader.
  */
 import type {
-  WorkspaceDirectoryOrder, WorkspaceFileFilters, WorkspaceFileSearchFrame, WorkspaceFileSearchMatch, WorkspaceFileSearchRequest,
+  WorkspaceDirectoryOrder, WorkspaceFileFilters, WorkspaceFileListingFrame, WorkspaceFileSearchFrame, WorkspaceFileSearchMatch,
+  WorkspaceFileSearchRequest,
 } from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { FoundTree } from './search-tree.ts'
+import { FoundTree, type FoundDifference } from './search-tree.ts'
 import type { WorkspaceSearch } from './search-workspace.ts'
 import { treeRootOf } from './workspace-tree.ts'
 
@@ -39,11 +40,16 @@ export interface SearchDrawing {
   failed(run: SearchRun, error: unknown): void
 }
 
-/** How many entries the first drawing brings, and the least and the most any does. */
-const DRAWN_AT_ONCE = { first: 1000, least: 1000, most: 4000 } as const
+/** How many entries are drawn at once at least, and in the first drawing. */
+const DRAWN_AT_LEAST = 3000
 /** A drawing that took longer than the most brings fewer entries the next time, and one that took less than the least more. */
-const DRAWING_MS = { least: 18, most: 32 } as const
-/** A rule that is gone has the files listed anew; one that is typed goes with every letter, and this long after the last is waited. */
+const DRAWING_MS = { least: 20, most: 35 } as const
+/** While more pages come, what came is drawn this often. The pages of files listed already all come sooner. */
+const DRAWING_GAP_MS = 200
+/** Entries are brought into the tree this long before the page has its turn, and this many before the clock is read. */
+const TAKING_MS = 10
+const TAKEN_AT_ONCE = 250
+/** Some rules have the files listed anew; one that is typed goes with every letter, and this long after the last is waited. */
 const RULES_SETTLE_MS = 400
 
 /** Whether files were left out of a listing by a rule that is not among those of a search. */
@@ -51,17 +57,24 @@ function lacksRuleOf(filters: WorkspaceFileFilters, listed: WorkspaceFileFilters
   return listed.excludedPaths.some(path => !filters.excludedPaths.includes(path))
 }
 
-/** Whether the files listed for some filters hold all that others ask for. */
-function isCoveredBy(filters: WorkspaceFileFilters, listed: WorkspaceFileFilters): boolean {
-  return filters.includeHidden === listed.includeHidden && filters.respectGitignore === listed.respectGitignore
-    && !lacksRuleOf(filters, listed)
-}
-
 interface Listing {
   readonly place: SearchPlace
   readonly controller: AbortController
   /** The last listing the Host told of. */
-  revision: number
+  told: WorkspaceFileListingFrame | undefined
+}
+
+function isOfSameKinds(filters: WorkspaceFileFilters, listed: WorkspaceFileFilters): boolean {
+  return filters.includeHidden === listed.includeHidden && filters.respectGitignore === listed.respectGitignore
+}
+
+/** Whether the files listed hold all that a search asks for. */
+function isCoveredBy({ root, sessionId, filters }: SearchPlace, { place, told }: Listing): boolean {
+  const listed = place.filters
+  if (place.root !== root || place.sessionId !== sessionId) return false
+  // A listing that was cut lacks files that leaving out others makes room for.
+  if (told?.isCut === true && lacksRuleOf(listed, filters)) return false
+  return isOfSameKinds(filters, listed) && !lacksRuleOf(filters, listed)
 }
 
 interface Running {
@@ -69,18 +82,29 @@ interface Running {
   readonly controller: AbortController
 }
 
-/** Brings what a search found into the drawn tree, a part at a time, with a rest after each. */
+/**
+ * Brings what a search found into the drawn tree. The first page is drawn as it comes, as it holds what is in sight; the
+ * rest is brought into the tree a slice at a time, and drawn all at once unless that would take too long.
+ */
 class Growth {
   /** Everything told of is drawn, the last page included. */
   readonly whole: Promise<void>
   private readonly ending = Promise.withResolvers<undefined>()
   private coming: WorkspaceFileSearchMatch[] = []
+  private comingFrom = 0
   /** Gone before any more comes, as one entry may have become another by the same name. */
-  private going: string[] = []
+  private going: readonly string[] = []
+  /** Set while what comes is to take the place of what is drawn. */
+  private instead: FoundDifference | undefined
   private frame: WorkspaceFileSearchFrame | undefined
-  private isDrawing = false
   private isFirst = true
-  private size: number = DRAWN_AT_ONCE.first
+  private isWorking = false
+  /** Until it is time to draw, with nothing left to take; whatever comes ends it. */
+  private waiting: ReturnType<typeof setTimeout> | undefined
+  private undrawn = 0
+  private drawnAt = 0
+  private drawnFrame: WorkspaceFileSearchFrame | undefined
+  private most = DRAWN_AT_LEAST
 
   constructor(
     private readonly run: SearchRun, private readonly found: FoundTree, private readonly drawing: SearchDrawing,
@@ -94,50 +118,112 @@ class Growth {
 
   /** @param frame - another page. */
   add(frame: WorkspaceFileSearchFrame): void {
+    if (this.instead === undefined) {
+      for (const match of frame.matches) this.coming.push(match)
+    } else {
+      this.instead.take(frame.matches)
+      if (!frame.isLast) return
+      this.coming = this.instead.added
+      this.going = this.instead.removed()
+      this.instead = undefined
+    }
     this.frame = frame
-    for (const match of frame.matches) this.coming.push(match)
-    if (!this.isDrawing) this.draw()
+    this.workNow()
   }
 
-  /** @param frame - the last page. @param matches - all there are to be in the tree. */
-  replace(frame: WorkspaceFileSearchFrame, matches: readonly WorkspaceFileSearchMatch[]): void {
-    const { added, removed } = this.found.differenceTo(matches)
-    this.frame = frame
-    this.coming = [...added]
-    this.going = [...removed]
-    if (!this.isDrawing) this.draw()
+  /** What comes from now on takes the place of all that came before, once it is whole. */
+  startOver(): void {
+    this.coming = []
+    this.comingFrom = 0
+    this.instead = this.found.difference()
   }
 
-  private draw(): void {
-    const { frame, signal } = this
-    if (frame === undefined || signal.aborted) return
-    this.isDrawing = true
+  private get isAllTaken(): boolean {
+    return this.going.length === 0 && this.comingFrom === this.coming.length
+  }
+
+  private workNow(): void {
+    if (this.isWorking && this.waiting === undefined) return
+    clearTimeout(this.waiting)
+    this.waiting = undefined
+    this.work()
+  }
+
+  /** One turn: draw when it is time, or take some of what came. */
+  private work(): void {
+    if (this.signal.aborted) return
+    this.isWorking = true
     const started = performance.now()
     try {
-      const removed = this.going.splice(0, this.size)
-      this.found.remove(removed)
-      this.found.add(this.coming.splice(0, this.size - removed.length))
-      const isAll = this.coming.length + this.going.length === 0
-      this.drawing.found(this.run, this.found, { ...frame, isLast: frame.isLast && isAll }, this.isFirst)
-      this.isFirst = false
+      const wasDue = this.isTimeToDraw(started)
+      if (!wasDue) this.take(started + TAKING_MS)
+      // Taking and drawing are a turn each, but for the first page, which nobody waits for longer than they must.
+      if (wasDue || (this.isFirst && this.isTimeToDraw(started))) {
+        this.draw(started)
+        return
+      }
     } catch (error) {
       this.ending.reject(error)
       return
     }
-    // The page draws at the end of this task, so the next one tells how long all of it took.
-    setTimeout(() => { this.rest(frame, performance.now() - started) }, 0)
-  }
-
-  private rest(drawn: WorkspaceFileSearchFrame, took: number): void {
-    if (took > DRAWING_MS.most) this.size = Math.max(DRAWN_AT_ONCE.least, Math.round(this.size * 0.7))
-    else if (took < DRAWING_MS.least) this.size = Math.min(DRAWN_AT_ONCE.most, Math.round(this.size * 1.5))
-    const isUpToDate = drawn === this.frame && this.coming.length + this.going.length === 0
-    if (!isUpToDate) {
-      setTimeout(() => { this.draw() }, took / 2)
+    if (!this.isAllTaken || this.isTimeToDraw(started)) {
+      this.workAgain()
       return
     }
-    this.isDrawing = false
-    if (drawn.isLast) this.ending.resolve(undefined)
+    this.waiting = setTimeout(() => { this.workNow() }, this.drawnAt + DRAWING_GAP_MS - started)
+  }
+
+  private workAgain(): void {
+    const isIdle = this.isAllTaken && this.undrawn === 0 && this.drawnFrame === this.frame
+    if (isIdle) {
+      this.isWorking = false
+      if (this.frame?.isLast === true) this.ending.resolve(undefined)
+      return
+    }
+    setTimeout(() => { this.work() }, 0)
+  }
+
+  private take(until: number): void {
+    do {
+      if (this.going.length > 0) {
+        this.found.remove(this.going.slice(0, TAKEN_AT_ONCE))
+        this.undrawn += Math.min(TAKEN_AT_ONCE, this.going.length)
+        this.going = this.going.slice(TAKEN_AT_ONCE)
+        continue
+      }
+      const taken = this.coming.slice(this.comingFrom, this.comingFrom + TAKEN_AT_ONCE)
+      this.found.add(taken)
+      this.comingFrom += taken.length
+      this.undrawn += taken.length
+    } while (!this.isAllTaken && this.undrawn < this.most && performance.now() < until)
+    if (!this.isAllTaken) return
+    this.coming = []
+    this.comingFrom = 0
+  }
+
+  private isTimeToDraw(now: number): boolean {
+    const isUpToDate = this.undrawn === 0 && this.drawnFrame === this.frame
+    if (isUpToDate) return false
+    if (this.undrawn >= this.most) return true
+    if (!this.isAllTaken) return false
+    return this.isFirst || this.frame?.isLast === true || now - this.drawnAt >= DRAWING_GAP_MS
+  }
+
+  private draw(started: number): void {
+    const { frame } = this
+    if (frame === undefined) return
+    this.drawing.found(this.run, this.found, { ...frame, isLast: frame.isLast && this.isAllTaken }, this.isFirst)
+    this.isFirst = false
+    this.undrawn = 0
+    this.drawnAt = started
+    this.drawnFrame = this.isAllTaken ? frame : undefined
+    // The page draws at the end of this task, so the next one tells how long all of it took.
+    setTimeout(() => {
+      const took = performance.now() - started
+      if (took > DRAWING_MS.most) this.most = Math.max(DRAWN_AT_LEAST, Math.round(this.most * DRAWING_MS.most / took))
+      else if (took < DRAWING_MS.least) this.most *= 2
+      this.workAgain()
+    }, 0)
   }
 }
 
@@ -145,8 +231,11 @@ class Growth {
 export class PaneSearch {
   private listing: Listing | undefined
   private running: Running | undefined
-  /** The last search that came to its end, and the listing it looked through. */
-  private ended: { readonly run: SearchRun; readonly revision: number; readonly found: FoundTree } | undefined
+  /**
+   * The last search that came to its end, with the listings it is up to date with: the one it looked through, and the last
+   * one told of before it began, as the Host may answer from another it keeps.
+   */
+  private ended: { readonly run: SearchRun; readonly upTo: readonly (number | undefined)[]; readonly found: FoundTree } | undefined
   private rulesSettledAt = 0
 
   /**
@@ -166,9 +255,8 @@ export class PaneSearch {
       this.listing = undefined
       return
     }
-    const isSamePlace = listing?.place.root === place.root && listing.place.sessionId === place.sessionId
-    if (listing !== undefined && isSamePlace && isCoveredBy(place.filters, listing.place.filters)) return
-    const next: Listing = { place, controller: new AbortController(), revision: 0 }
+    if (listing !== undefined && isCoveredBy(place, listing)) return
+    const next: Listing = { place, controller: new AbortController(), told: undefined }
     this.listing = next
     void this.follow(next)
     listing?.controller.abort()
@@ -198,8 +286,8 @@ export class PaneSearch {
   private async follow(listing: Listing): Promise<void> {
     const { place: { sessionId, filters }, controller: { signal } } = listing
     try {
-      for await (const { revision } of this.remote.keepListed(sessionId, filters, signal)) {
-        listing.revision = revision
+      for await (const told of this.remote.keepListed(sessionId, filters, signal)) {
+        listing.told = told
         this.catchUp()
       }
     } catch (error) {
@@ -209,10 +297,13 @@ export class PaneSearch {
     if (this.listing === listing) this.listing = undefined
   }
 
-  /** Search again what was found in a listing that has a later one. */
+  /** Search again what was found when there is another listing since. */
   private catchUp(): void {
     const { ended, listing } = this
-    if (this.running !== undefined || ended === undefined || listing === undefined || listing.revision <= ended.revision) return
+    if (this.running !== undefined || ended === undefined || listing === undefined) return
+    // One that turned out to be cut may not do for the rules of this search.
+    if (!isCoveredBy(ended.run, listing)) this.expect(ended.run)
+    if (listing.told === undefined || ended.upTo.includes(listing.told.revision)) return
     const { isListedAnew: _isListedAnew, ...run } = ended.run
     this.start({ ...run, isAfterChange: true })
   }
@@ -221,17 +312,19 @@ export class PaneSearch {
     const { run, controller: { signal } } = running
     const { listing, rulesSettledAt } = this
     const now = performance.now()
-    const isRuleGone = listing !== undefined && listing.place.root === run.root && lacksRuleOf(run.filters, listing.place.filters)
-    if (isRuleGone) this.rulesSettledAt = now + RULES_SETTLE_MS
+    const isAnotherRule = listing !== undefined && listing.place.root === run.root
+      && isOfSameKinds(run.filters, listing.place.filters) && !isCoveredBy(run, listing)
+    if (isAnotherRule) this.rulesSettledAt = now + RULES_SETTLE_MS
     try {
-      if (isRuleGone && now < rulesSettledAt) await new Promise((resolve) => { setTimeout(resolve, RULES_SETTLE_MS) })
+      if (isAnotherRule && now < rulesSettledAt) await new Promise((resolve) => { setTimeout(resolve, RULES_SETTLE_MS) })
       if (signal.aborted) return
       this.expect(run)
+      const known = this.listing?.told?.revision
       const found = this.ended?.found ?? new FoundTree(treeRootOf(run.root), run.order)
       const { revision } = await this.gather(run, found, signal)
       if (this.running !== running) return
       this.running = undefined
-      this.ended = { run, revision, found }
+      this.ended = { run, upTo: [revision, known], found }
       this.catchUp()
     } catch (error) {
       if (this.running !== running) return
@@ -242,20 +335,17 @@ export class PaneSearch {
 
   /** Draw the pages as they come. @returns the last one. */
   private async gather(run: SearchRun, found: FoundTree, signal: AbortSignal): Promise<WorkspaceFileSearchFrame> {
-    const { sessionId, query, matching, isListedAnew, filters } = run
+    const { sessionId, query, matching, order, isListedAnew, filters } = run
     const request: WorkspaceFileSearchRequest = {
-      query, ...filters, ...matching === undefined ? {} : { matching }, ...isListedAnew === true ? { isListedAnew } : {},
+      query, order, ...filters, ...matching === undefined ? {} : { matching }, ...isListedAnew === true ? { isListedAnew } : {},
     }
     const growth = new Growth(run, found, this.drawing, signal)
-    /** All of the results, where they take the place of others. */
-    let instead: WorkspaceFileSearchMatch[] | undefined = run.isAfterChange ? [] : undefined
+    if (run.isAfterChange) growth.startOver()
     for await (const frame of this.remote.search(sessionId, request, signal)) {
       signal.throwIfAborted()
-      if (frame.startsOver === true) instead = []
-      if (instead === undefined) growth.add(frame)
-      else instead = instead.concat(frame.matches)
+      if (frame.startsOver === true) growth.startOver()
+      growth.add(frame)
       if (!frame.isLast) continue
-      if (instead !== undefined) growth.replace(frame, instead)
       await growth.whole
       return frame
     }

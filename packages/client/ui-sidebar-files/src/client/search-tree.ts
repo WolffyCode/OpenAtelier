@@ -47,11 +47,39 @@ function merged(
   return parts.flat()
 }
 
-/** What makes one search's results another's. */
-export interface FoundDifference {
-  readonly added: readonly WorkspaceFileSearchMatch[]
-  /** Relative paths. */
-  readonly removed: readonly string[]
+/** What it takes for a tree to hold other results instead, which are told a part at a time while the tree stays as it is. */
+export class FoundDifference {
+  /** Those of the other results that the tree does not hold. */
+  readonly added: WorkspaceFileSearchMatch[] = []
+  private readonly kept = new Set<string>()
+
+  /**
+   * @param found - what the tree holds, by its keys.
+   * @param root - the tree key of the workspace root.
+   */
+  constructor(private readonly found: ReadonlyMap<string, FoundEntry>, private readonly root: string) {}
+
+  /**
+   * Hold some more of the other results against the tree.
+   * @param matches - more of them.
+   */
+  take(matches: readonly WorkspaceFileSearchMatch[]): void {
+    for (const match of matches) {
+      const key = `${this.root}/${match.path}`
+      if (this.found.get(key)?.type === match.type) this.kept.add(key)
+      else this.added.push(match)
+    }
+  }
+
+  /**
+   * What has to go, once all of the other results were taken.
+   * @returns the relative paths of what the tree holds and they do not.
+   */
+  removed(): readonly string[] {
+    const removed: string[] = []
+    for (const key of this.found.keys()) if (!this.kept.has(key)) removed.push(key.slice(this.root.length + 1))
+    return removed
+  }
 }
 
 /** What a {@link FoundTree} held at one time. A class, which the store keeps as it is instead of going through all of it. */
@@ -92,6 +120,8 @@ export class FoundTree {
   private readonly found = new Map<string, FoundEntry>()
   private readonly marks = new Map<string, NameRanges>()
   private readonly changed = new Set<FoundLevel>()
+  /** Those of {@link changed} to be put in order, which takes too long to be left for the drawing. */
+  private readonly disordered = new Set<FoundLevel>()
   private readonly rootLevel: FoundLevel
   private readonly isBefore: (first: TreeEntry, second: TreeEntry) => boolean
   private serial = 0
@@ -105,6 +135,7 @@ export class FoundTree {
     const orderable = ({ name, meta }: TreeEntry) => ({ name, type: meta?.kind ?? 'file' })
     this.isBefore = (first, second) => compare(orderable(first), orderable(second)) < 0
     this.rootLevel = this.addLevel(root, undefined)
+    this.putAllInOrder()
   }
 
   /**
@@ -121,6 +152,7 @@ export class FoundTree {
       this.addEntry(level, path.slice(slash + 1), type)
       if (type === 'directory' && !this.levels.has(key)) this.addLevel(key, level)
     }
+    this.putAllInOrder()
   }
 
   /**
@@ -135,23 +167,15 @@ export class FoundTree {
       const slash = path.lastIndexOf('/')
       this.removeEntry(this.levelAt(path.slice(0, Math.max(0, slash))), path.slice(slash + 1))
     }
+    this.putAllInOrder()
   }
 
   /**
-   * What it takes to hold other results instead.
-   * @param matches - all of them.
-   * @returns the matches to add and the relative paths to remove.
+   * Begin to hold other results against these.
+   * @returns what tells the way from these to them.
    */
-  differenceTo(matches: readonly WorkspaceFileSearchMatch[]): FoundDifference {
-    const kept = new Set<string>()
-    const added = matches.filter(({ path, type }) => {
-      const key = `${this.root}/${path}`
-      const isHeld = this.found.get(key)?.type === type
-      if (isHeld) kept.add(key)
-      return !isHeld
-    })
-    const removed = [...this.found.keys()].filter(key => !kept.has(key)).map(key => key.slice(this.root.length + 1))
-    return { added, removed }
+  difference(): FoundDifference {
+    return new FoundDifference(this.found, this.root)
   }
 
   /**
@@ -162,10 +186,7 @@ export class FoundTree {
     const changed = [...this.changed]
     this.changed.clear()
     this.serial += 1
-    for (const level of changed) {
-      if (this.levels.get(level.path) === level) this.putInOrder(level)
-      this.renew(level)
-    }
+    for (const level of changed) this.renew(level)
     const { marks } = this
     return new FoundShape(this, this.serial, changed.map(({ path }) => path), new Map(this.drawn), new Map(this.versions), {
       get: path => marks.get(path), has: path => marks.has(path),
@@ -178,6 +199,16 @@ export class FoundTree {
     if (isThere && this.versions.get(level.path) === this.serial) return
     if (isThere) this.versions.set(level.path, this.serial)
     if (level.above !== undefined) this.renew(level.above)
+  }
+
+  private putAllInOrder(): void {
+    for (const level of this.disordered) if (this.levels.get(level.path) === level) this.putInOrder(level)
+    this.disordered.clear()
+  }
+
+  private hasChanged(level: FoundLevel): void {
+    this.changed.add(level)
+    this.disordered.add(level)
   }
 
   private putInOrder(level: FoundLevel): void {
@@ -204,7 +235,7 @@ export class FoundTree {
   private addLevel(path: string, above: FoundLevel | undefined): FoundLevel {
     const level: FoundLevel = { path, above, kinds: new Map(), entries: [], added: [], removed: new Set() }
     this.levels.set(path, level)
-    this.changed.add(level)
+    this.hasChanged(level)
     return level
   }
 
@@ -212,7 +243,7 @@ export class FoundTree {
     const known = level.kinds.get(name)
     if (known !== undefined && (kind !== 'directory' || known === 'directory')) return
     level.kinds.set(name, kind)
-    this.changed.add(level)
+    this.hasChanged(level)
     if (known === undefined) {
       level.added.push(name)
       return
@@ -230,12 +261,12 @@ export class FoundTree {
       this.levels.delete(key)
       this.drawn.delete(key)
       this.versions.delete(key)
-      this.changed.add(below)
+      this.hasChanged(below)
     }
     level.kinds.delete(name)
     level.removed.add(name)
     level.added = level.added.filter(each => each !== name)
-    this.changed.add(level)
+    this.hasChanged(level)
     // A directory that was only the way to it goes too.
     const { above } = level
     if (level.kinds.size === 0 && above !== undefined && !this.found.has(level.path)) {

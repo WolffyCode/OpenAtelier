@@ -1,5 +1,6 @@
 /** The face's search: when it runs, the preferences it follows, what it aborts and drops, and the store writes it makes. */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -56,7 +57,7 @@ describe('the face\'s search', () => {
     h.searches.answerWith(undefined)
     h.face.setQuery(PANE, ROOT, '  a ')
     expect(h.search).toHaveBeenCalledExactlyOnceWith('s-1', {
-      query: 'a', excludedPaths: enabledPaths(defaultSearchPreferences().rules), includeHidden: false, respectGitignore: true,
+      query: 'a', order: DEFAULT_DIRECTORY_ORDER, excludedPaths: enabledPaths(defaultSearchPreferences().rules), includeHidden: false, respectGitignore: true,
     }, expect.any(AbortSignal))
     expect(h.state()).toEqual({ pending: true, result: undefined })
     h.searches.started[0]!.settle(answer(['src/a.ts'], { truncated: true, incomplete: true }))
@@ -168,7 +169,7 @@ describe('the face\'s search', () => {
     const before = one.face.keyedHooks.searchPreferences('/work/other').getSnapshot()
     one.face.setSearchPreferences(ROOT, { rules: [], showHidden: true })
     expect(two.search).toHaveBeenLastCalledWith(
-      's-2', { query: 'a', excludedPaths: [], includeHidden: true, respectGitignore: true }, expect.any(AbortSignal),
+      's-2', { query: 'a', order: DEFAULT_DIRECTORY_ORDER, excludedPaths: [], includeHidden: true, respectGitignore: true }, expect.any(AbortSignal),
     )
     await searchesSettled()
     expect(two.result()).toMatchObject({ hiddenLeftOut: false, excluded: false })
@@ -249,7 +250,7 @@ describe('results that come in pages', () => {
   afterEach(() => { vi.useRealTimers() })
   const settle = (ms = 0): Promise<unknown> => vi.advanceTimersByTimeAsync(ms)
 
-  it('are drawn at once, and what comes during a drawing with the next, the best selected', async () => {
+  it('are drawn at once, and what comes soon after with the next drawing, the best selected', async () => {
     const h = finding()
     h.face.setQuery(PANE, ROOT, 'a')
     const search = h.searches.started[0]!
@@ -258,12 +259,17 @@ describe('results that come in pages', () => {
     await searchesSettled()
     expect(h.state()).toMatchObject({ pending: true, result: { count: 1, total: 1 } })
     expect(h.selected()).toBe(`${ROOT}/src/xa.ts`)
-    await settle(10)
+    await settle(199)
+    expect(h.result()).toMatchObject({ count: 1, total: 1 })
+    await settle(2)
     expect(h.result()).toMatchObject({ count: 2, total: 2 })
     expect(h.selected()).toBe(`${ROOT}/a.ts`)
-    search.settle(answer(['lib/a.ts'], { best: 'a.ts', total: 3 }))
+    search.send(page(['lib/x/a.ts'], { best: 'a.ts', isLast: false, total: 3 }))
+    await settle(10)
+    // The last page waits for nothing.
+    search.settle(answer(['lib/a.ts'], { best: 'a.ts', total: 4 }))
     await settle()
-    expect(h.state()).toMatchObject({ pending: false, result: { count: 3 } })
+    expect(h.state()).toMatchObject({ pending: false, result: { count: 4 } })
   })
 
   it('leave what the reader selected and collapsed as it is', async () => {
@@ -304,12 +310,12 @@ describe('results that come in pages', () => {
   it('come a part at a time when there are thousands, and are whole in the end', async () => {
     const h = finding()
     h.face.setQuery(PANE, ROOT, 'a')
-    const paths = Array.from({ length: 5000 }, (_, at) => `${at % 50}/a${at}.ts`)
+    const paths = Array.from({ length: 25_000 }, (_, at) => `${at % 50}/a${at}.ts`)
     h.searches.started[0]!.settle(answer(paths))
     await searchesSettled()
-    expect(h.state()).toMatchObject({ pending: true, result: { count: 1000, total: 5000 } })
+    expect(h.state()).toMatchObject({ pending: true, result: { count: 3000, total: 25_000 } })
     await settle(100)
-    expect(h.state()).toMatchObject({ pending: false, result: { count: 5000 } })
+    expect(h.state()).toMatchObject({ pending: false, result: { count: 25_000 } })
   })
 
   it('say how many files were searched when the workspace has more', async () => {
@@ -373,6 +379,58 @@ describe('the listing a search looks through', () => {
     await settle()
     expect(h.result()).toMatchObject({ count: 3 })
     expect(h.selected()).toBe(`${ROOT}/b/a.ts`)
+  })
+
+  it('is searched again after the last change alone, whichever listing the Host answers from', async () => {
+    const h = finding()
+    h.face.openRules(PANE)
+    h.searches.listings[0]!.tell(7)
+    await settle()
+    h.face.setQuery(PANE, ROOT, 'a')
+    // One that the Host keeps for another pane.
+    h.searches.started[0]!.settle(answer(['a.ts'], { revision: 3 }))
+    await settle(60_000)
+    expect(h.search).toHaveBeenCalledOnce()
+    // A Host that was started again may count from below.
+    h.searches.listings[0]!.tell(2)
+    await settle(60_000)
+    expect(h.search).toHaveBeenCalledTimes(2)
+  })
+
+  it('is another for a search that leaves out more when it was cut', async () => {
+    const h = finding()
+    h.face.setSearchPreferences(ROOT, { rules: [{ path: 'dist', enabled: true }] })
+    h.face.openRules(PANE)
+    h.searches.listings[0]!.tell(7, true)
+    await settle()
+    h.searches.answerWith(answer(['a.ts'], { revision: 7, isCut: true }))
+    h.face.setQuery(PANE, ROOT, 'a')
+    await settle()
+    expect(h.searches.listings).toHaveLength(1)
+    h.face.setSearchPreferences(ROOT, { rules: [{ path: '*.md', enabled: true }, { path: 'dist', enabled: true }] })
+    await settle()
+    expect(h.searches.listings.map(({ signal }) => signal.aborted)).toEqual([true, false])
+    expect(h.search).toHaveBeenCalledTimes(2)
+  })
+
+  it('is another as soon as it turns out to be cut, and is searched once more then', async () => {
+    const h = finding()
+    h.face.setSearchPreferences(ROOT, { rules: [{ path: 'dist', enabled: true }] })
+    h.face.openRules(PANE)
+    h.face.setSearchPreferences(ROOT, { rules: [{ path: '*.md', enabled: true }, { path: 'dist', enabled: true }] })
+    h.searches.answerWith(answer(['a.ts'], { revision: 7, isCut: true }))
+    h.face.setQuery(PANE, ROOT, 'a')
+    await settle()
+    expect(h.searches.listings).toHaveLength(1)
+    h.searches.listings[0]!.tell(7, true)
+    await settle()
+    expect(h.searches.listings.map(({ signal }) => signal.aborted)).toEqual([true, false])
+    expect(h.search).toHaveBeenCalledOnce()
+    h.searches.answerWith(answer(['a.ts'], { revision: 8 }))
+    h.searches.listings[1]!.tell(8)
+    await settle(60_000)
+    expect(h.search).toHaveBeenCalledTimes(2)
+    expect(h.searches.listings).toHaveLength(2)
   })
 
   it('serves a rule more at once, and is asked for anew when one is gone, no sooner than typing stops', async () => {

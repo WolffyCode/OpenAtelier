@@ -62,8 +62,8 @@ export interface StartedSearch {
 export interface KeptListed {
   readonly filters: WorkspaceFileFilters
   readonly signal: AbortSignal
-  /** Tell of a whole listing. @param revision - which. */
-  readonly tell: (revision: number) => void
+  /** Tell of a whole listing. @param revision - which. @param isCut - there were more files. */
+  readonly tell: (revision: number, isCut?: boolean) => void
 }
 
 /** A search the face calls: it answers at once with a fixed answer, or leaves each call open for the spec to settle. */
@@ -135,7 +135,7 @@ export function scriptedSearch(paths: readonly string[] = []): ScriptedSearch {
   const keepListed: WorkspaceSearch['keepListed'] = (_sessionId, filters, signal) => {
     const pipe = new Pipe<WorkspaceFileListingFrame>()
     signal.addEventListener('abort', () => { pipe.fail(signal.reason) })
-    listings.push({ filters, signal, tell: (revision) => { pipe.send({ revision, listed: 100 }, false) } })
+    listings.push({ filters, signal, tell: (revision, isCut = false) => { pipe.send({ revision, listed: 100, isCut }, false) } })
     return pipe.read()
   }
   return { search, keepListed, started, listings, answerWith: (result) => { fixed = result } }

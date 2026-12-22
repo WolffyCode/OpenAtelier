@@ -81,7 +81,12 @@ describe('FoundTree', () => {
     const after = [file('a/2.ts'), file('d/x.ts'), file('new/1.ts'), { path: 'c.ts', type: 'directory' as const }, directories[0]!]
     const found = treeOf(...before, ...directories)
     found.shape()
-    const { added, removed } = found.differenceTo(after)
+    const differenceTo = (matches: readonly WorkspaceFileSearchMatch[]) => {
+      const difference = found.difference()
+      for (const match of matches) difference.take([match])
+      return { added: difference.added, removed: difference.removed() }
+    }
+    const { added, removed } = differenceTo(after)
     expect(added.map(({ path }) => path)).toEqual(['d/x.ts', 'new/1.ts', 'c.ts'])
     expect(removed).toEqual(['a/1.ts', 'b/deep/1.ts', 'c.ts', 'd', 'e'])
     found.remove(removed)
@@ -90,7 +95,7 @@ describe('FoundTree', () => {
     expect(namesOf(shape)).toEqual(namesOf(alone))
     expect(new Set(shape.versions.keys())).toEqual(new Set(alone.versions.keys()))
     expect([shape.count, shape.entries().length]).toEqual([after.length, after.length])
-    expect(found.differenceTo(after)).toEqual({ added: [], removed: [] })
+    expect(differenceTo(after)).toEqual({ added: [], removed: [] })
   })
 
   it('keeps a directory that is no longer found while something in it is', () => {

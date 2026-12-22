@@ -261,9 +261,9 @@ export class TreeRowBuilder {
   private readonly nested = new WeakMap<TreeLevel, NestedLevel>()
   /** The files listed under a file, by its key. */
   private nests = new Map<string, TreeLevel>()
-  /** The root's row with all below it, as last made. */
   /** Stands for everything but the levels that rows are made from, and is another once any of it is. */
   private setting: { readonly input: TreeRowsInput } | undefined
+  /** The root's row with all below it, as last made. */
   private rooted: { readonly row: EntryRow; readonly below: readonly TreeRow[]; readonly rows: readonly TreeRow[] } | undefined
 
   /**

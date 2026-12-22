@@ -2,6 +2,7 @@
 /** Finding by name in a tree whose owner chose how: filtering, marking in the tree, the rules, and what is selected after. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
+import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { FileBrowserControls, FileBrowserInput } from '../src/client/FileBrowser.tsx'
 import type { TreeFinding } from '../src/client/FindBar.tsx'
@@ -62,7 +63,7 @@ it('asks for names, never in what is not looked into, and selects the best of th
   const h = await open()
   const field = await h.find('app', twoFound)
   expect(h.searches.started.at(-1)?.request).toEqual({
-    query: 'app', excludedPaths: ['.git', 'node_modules'], includeHidden: true, respectGitignore: true, matching: 'loose',
+    query: 'app', order: DEFAULT_DIRECTORY_ORDER, excludedPaths: ['.git', 'node_modules'], includeHidden: true, respectGitignore: true, matching: 'loose',
   })
   expect([h.rows(), h.picked(), h.said()]).toEqual([['src', 'src/lib', 'src/lib/app.ts', 'src/app.ts'], ['src/lib/app.ts'], '2 个'])
   fireEvent.keyDown(field, { key: 'ArrowDown' })
