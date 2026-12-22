@@ -13,6 +13,7 @@ import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
 import { Composition } from './composition.ts'
+import { DirectoryChange, type DraftPlaces } from './directory-change.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
 
@@ -120,6 +121,18 @@ export class EmbeddedSessions {
   tell(reference: SessionReference, text: string): void {
     this.ctx.conversation.input.for(reference.binding.ctx).notify('error', text)
   }
+
+  /** The conversations as a tab changing its directory needs them. */
+  readonly places: DraftPlaces = {
+    inputOf: (session) => {
+      const binding = this.ctx.sessions.binding(session)
+      return binding === undefined ? undefined : this.ctx.conversation.input.for(binding.ctx)
+    },
+    filesReady: async (session) => {
+      const binding = this.ctx.sessions.binding(session)
+      return binding !== undefined && this.ctx.conversation.draftFilesReady(binding)
+    },
+  }
 }
 
 /** Whether the keyboard is in this card's message input, and not in another box of the card or anywhere else. */
@@ -139,15 +152,17 @@ interface EmbeddedProps {
   focus: (reference: SessionReference, instance: string) => void
   /** Says above the composer what went wrong. */
   tell: (reference: SessionReference, text: string) => void
+  places: DraftPlaces
 }
 
 export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps) {
-  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell } = props
+  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell, places } = props
   const info = useChatContentInfo()
   const [mount, setMount] = useState<Mount>()
   const [failure, setFailure] = useState<string>()
   const body = useRef<HTMLDivElement>(null)
   const [composition] = useState(() => new Composition())
+  const [change] = useState(() => new DirectoryChange(places))
   // Before the effect that lets the Session go: a draft waiting for a word to end moves while its Session is still held.
   useLayoutEffect(() => () => { composition.end() }, [composition])
   // In the commit that mounts the body, not after it: React draws the conversation before the browser takes the next
@@ -162,11 +177,11 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       reference,
       select: async (workspace, moveDraft) => {
         try {
-          await select(workspace, async (to, from) => {
+          await change.run(reference.binding.sessionId, move => select(workspace, async (to, from) => {
             // Half a word goes with neither input: the draft, and the tab after it, wait until it is spelled.
             await composition.ended()
-            moveDraft(to, from)
-          })
+            move(to, () => { moveDraft(to, from) })
+          }))
         } catch (error) {
           tell(reference, error instanceof Error ? error.message : String(error))
           throw error
@@ -180,7 +195,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       // merge loses no key). Held across the commit, the new body gets the live session with the same draft editor.
       queueMicrotask(() => { reference.release() })
     }
-  }, [acquire, picker, focus, tell, composition, info.target, info.component.signal])
+  }, [acquire, picker, focus, tell, composition, change, info.target, info.component.signal])
 
   // The keyboard request is answered in the commit that mounts the body, not once the session reports ready: that
   // waits on the Host even for a session already open, and a key typed meanwhile found no input. The input takes the

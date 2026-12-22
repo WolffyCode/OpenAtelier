@@ -24,7 +24,7 @@ async function setup() {
   const select = vi.fn<ChatComponentService['switchWorkspace']>().mockResolvedValue(undefined)
   const focus = vi.fn()
   runtime.ctx.provide('chatComponent', { switchWorkspace: select } as never)
-  runtime.ctx.provide('conversation', { input: { for: () => ({ focus }) } } as never)
+  runtime.ctx.provide('conversation', { input: { for: () => ({ focus, holdSending: () => ({ end: () => undefined }) }) } } as never)
   const lifetime = new AbortController()
   const sessions = new EmbeddedSessions(runtime.ctx)
   const focusRequest = createSnapshotStore({ seq: 1, taken: 0 })
@@ -75,7 +75,8 @@ it('takes a pending keyboard request once across remounts and ignores focus alon
   const { sessions, info, focus, focusRequest, count } = await setup()
   const props = {
     useChatContentInfo: () => info, SessionProvider: Provider, renderSlot: () => null,
-    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions),
+    focus: sessions.focus.bind(sessions), places: sessions.places,
   }
   const mount = () => render(<EmbeddedBody {...props as Parameters<typeof EmbeddedBody>[0]} />)
   const first = mount()
@@ -96,7 +97,8 @@ it('keeps the session open for a body of the same session mounted in the same co
   const { sessions, info, count, runtime } = await setup()
   const props = {
     useChatContentInfo: () => info, SessionProvider: Provider, renderSlot: () => null,
-    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions),
+    focus: sessions.focus.bind(sessions), places: sessions.places,
   }
   const Body = EmbeddedBody as (props: unknown) => ReactNode
   const view = render(<div><Body key='old-card' {...props} /></div>)
@@ -125,7 +127,8 @@ async function typing() {
   let shown = info
   const props = {
     useChatContentInfo: () => shown, SessionProvider: Provider, renderSlot,
-    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions),
+    focus: sessions.focus.bind(sessions), places: sessions.places,
   }
   const bodyProps = props as Parameters<typeof EmbeddedBody>[0]
   const view = render(<div><EmbeddedBody {...bodyProps} /><input data-testid="another card" /></div>)
@@ -191,7 +194,8 @@ it('says above the composer that another directory could not be chosen, where it
   }
   const props = {
     useChatContentInfo: () => info, SessionProvider: Provider, renderSlot, tell,
-    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions),
+    focus: sessions.focus.bind(sessions), places: sessions.places,
   }
   const view = render(<EmbeddedBody {...props as Parameters<typeof EmbeddedBody>[0]} />)
   await waitFor(() => { expect(choose).toBeDefined() })

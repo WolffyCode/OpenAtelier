@@ -66,6 +66,7 @@ export function apply(ctx: Context): void {
     picker: sessions.picker.bind(sessions),
     focus: sessions.focus.bind(sessions),
     tell: sessions.tell.bind(sessions),
+    places: sessions.places,
   }
   ctx.effect(() => ctx.slots.inject(CHAT_CONTENT_SLOT, () => ctx.slots.register({
     name: CHAT_CONTENT_SLOT, key: provider.id, inject: () => input,
