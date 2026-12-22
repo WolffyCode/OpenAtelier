@@ -76,7 +76,8 @@ export function wideningIn(request: PermissionRequest): Widening {
  */
 function isPlain(tool: string, field: string, value: unknown): boolean {
   if (field in (scopeFields[tool] ?? {})) {
-    return textOf(value) !== undefined
+    // An empty text names no place, as if the field was left out.
+    return value === '' || textOf(value) !== undefined
   }
   if (textFields.has(field)) {
     return typeof value === 'string'

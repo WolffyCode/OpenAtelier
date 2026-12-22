@@ -177,16 +177,23 @@ it('warns in full before a call that is out of the ordinary or not shown whole c
   await expect.poll(() => shownWhole(caution)).toBe(true)
   await allow.click()
   await body.getByText('ls \u05D0\u05D1', { exact: true }).waitFor()
-  // Hebrew letters stand in the order they are written, as everything else of the command.
-  const [first = 0, second = 0] = await command.evaluate(element => [3, 4].map((at) => {
-    const letter = document.createRange()
-    letter.setStart(element.firstChild!, at)
-    letter.setEnd(element.firstChild!, at + 1)
-    return letter.getBoundingClientRect().left
-  }))
-  expect(first).toBeLessThan(second)
+  // Hebrew letters stand in the order they are written: in the command, in the path and in the warning.
+  const directory = card.locator('[data-approval-location]')
+  for (const part of [command, directory.getByText('/\u05D0\u05D1'), caution]) {
+    const [first = 0, second = 0] = await part.evaluate((element) => {
+      const text = element.firstChild!
+      const start = text.textContent!.indexOf('\u05D0')
+      return [start, start + 1].map((at) => {
+        const letter = document.createRange()
+        letter.setStart(text, at)
+        letter.setEnd(text, at + 1)
+        return letter.getBoundingClientRect().left
+      })
+    })
+    expect(first).toBeLessThan(second)
+  }
   await shoot(page, '25-other-command-260')
-  expect(await caution.innerText()).toBe('The command shown is not the one that would run, so it cannot be allowed\nWhat would run: /tmp/bash -c ls')
+  expect(await caution.innerText()).toBe('The command shown is not the one that would run, so it cannot be allowed\nWhat would run: /tmp/bash -c \u05D0\u05D1')
   expect(await allow.count()).toBe(0)
   await card.getByRole('button', { name: 'Reject' }).click()
   await card.getByText('All were decided.').waitFor()

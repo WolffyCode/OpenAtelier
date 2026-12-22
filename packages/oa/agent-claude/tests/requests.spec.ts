@@ -143,7 +143,7 @@ test('a search is approved with the place it looks in, and names a setting that 
   assert.deepEqual(shown(grep({ path: '/Users/me/.config', glob: '*.json', type: 'js', output_mode: 'content', '-n': true, head_limit: 5 })), [
     { ...content, path: '/Users/me/.config', glob: '*.json', fileType: 'js' }, 2,
   ])
-  assert.deepEqual(shown(grep({})), [content, 2])
+  for (const nowhere of [{}, { path: '', glob: '', type: '' }]) assert.deepEqual([shown(grep(nowhere)), warnings(grep(nowhere))], [[content, 2], {}])
   const glob = request({ name: 'Glob', input: { pattern: 'token', path: '/etc' }, detail: { ...detail, toolName: 'glob' } })
   assert.deepEqual(shown(glob), [{ kind: 'search', where: 'files', query: 'token', path: '/etc' }, 2])
   const web = request({ name: 'WebSearch', input: { query: 'token', blocked_domains: ['a.example'] }, detail: { ...detail, toolName: 'web_search' } })
