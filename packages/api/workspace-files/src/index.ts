@@ -434,8 +434,8 @@ export class WorkspaceFiles extends TypertRemoteService {
     try {
       const files = request.isListedAnew === true ? await listing.listedAnew(signal) : listing.files
       yield* searchListed(files, {
-        query, matching: request.matching, order: request.order, exclusions: listing.exclusions, exclusionsKey: listing.exclusionsKey,
-        maxResults: this.config.search.maxResults,
+        query, isByName: request.isByName === true, order: request.order,
+        exclusions: listing.exclusions, exclusionsKey: listing.exclusionsKey, maxResults: this.config.search.maxResults,
       }, signal)
     } finally {
       listing.release()

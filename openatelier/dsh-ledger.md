@@ -2294,6 +2294,20 @@
 | 0323-D8 | `packages/client/ui-sidebar-files/tests/search-fixture.client.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
 | 0323-D8 | `packages/client/ui-sidebar-files/tests/search-tree.client.spec.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
 | 0323-D8 | `packages/client/ui-sidebar-files/tests/search.client.spec.tsx` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D10 | `packages/util/text-search/README.i18n.yaml` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/README.md` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/README.zh.md` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/src/file-names.ts` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/tests/file-names.spec.ts` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/api/workspace-files/README.i18n.yaml` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/README.md` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/README.zh.md` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/index.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/never-listed.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/search.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/types.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/tests/search-frames.spec.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
 
 ## 删除
 

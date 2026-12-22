@@ -35,7 +35,7 @@ Remote 方法传 Session 身份的地方，也可以传 `directoryPlace(director
 | `read(path, { offset?, limit? })` | `WorkspaceFileText` = stat + `{ offset, text, lines, eof }` | UTF-8 文本文件的一个行窗口；`lines` 计行数，使单个空行与越过文件末尾的页可区分 |
 | `readBytes(path, { range?, baseFile? })` | `WorkspaceFileBytes` = stat + `{ offset, data, eof }` | 以 `Uint8Array` 返回完整文件或有界字节范围；可从另一个文件所在目录解析目标 |
 | `list(path, order)` | 逐页的流 `WorkspaceDirectoryPage { path, entries, total, isLast }` | 一个目录的直接子项，按要求的顺序 |
-| `search({ query, excludedPaths, includeHidden, respectGitignore, matching?, isListedAnew? })` | `WorkspaceFileSearchFrame { matches, best?, total, listed, revision, startsOver?, isLast, truncated, isCut, incomplete }` 的流 | 工作区任意位置中名称或相对路径包含查询的条目 |
+| `search({ query, excludedPaths, includeHidden, respectGitignore, isByName?, order?, isListedAnew? })` | `WorkspaceFileSearchFrame { matches, best?, total, listed, revision, startsOver?, isLast, truncated, isCut, incomplete }` 的流 | 工作区任意位置中名称或相对路径包含查询的条目 |
 | `searchListing({ excludedPaths, includeHidden, respectGitignore })` | `WorkspaceFileListingFrame { revision, listed, isCut }` 的流 | 打开期间为搜索保留工作区的文件清单 |
 | `changes(path)` | `WorkspaceFileWatchFrame` 流 | 订阅就绪确认，随后为单个文件或目录直接子项的失效通知 |
 
@@ -62,7 +62,7 @@ Host 的 `ctx.desktopFiles.hostDesktop()` 返回桌面名称、文件管理器�
 <a id="search"></a>
 ### 搜索
 
-`search` 对 `query` 做 trim，结果为空时以 `gateway/bad-request` 拒绝。不含 `/` 的查询按名称匹配，含 `/` 的查询按以 `/` 连接的工作区相对路径匹配；两者都为不区分大小写的子串匹配。给出 `matching` 时，查询按空格分成几段，每段都要找到，其中至少一段在名称里：`words` 找连续的字符和中文的拼音首字母，`loose` 还认名称的驼峰（`fpm` 找到 `FilePickerMenu`）；每项带上名称里对上的 `ranges`。匹配包含文件与从文件推导并去重的祖先目录；空目录不出现。`excludedPaths` 不含 `/` 的值按任意深度的名称排除，含 `/` 的值只排除根下的精确相对路径；`*` 代表除 `/` 外的任意字符，其他 glob 元字符均按字面处理。`includeHidden` 为 false 时跳过隐藏文件与目录；VCS 元数据和 `.DS_Store` 始终排除。
+`search` 对 `query` 做 trim，结果为空时以 `gateway/bad-request` 拒绝。不含 `/` 的查询按名称匹配，含 `/` 的查询按以 `/` 连接的工作区相对路径匹配；两者都为不区分大小写的子串匹配。给出 `isByName` 时，查询按空格分成几段，每段都要找到，其中至少一段在名称里：可以是连续的字符、中文的拼音首字母，或名称的驼峰（`fpm` 找到 `FilePickerMenu`）；每项带上名称里对上的 `ranges`。匹配包含文件与从文件推导并去重的祖先目录；空目录不出现。`excludedPaths` 不含 `/` 的值按任意深度的名称排除，含 `/` 的值只排除根下的精确相对路径；`*` 代表除 `/` 外的任意字符，其他 glob 元字符均按字面处理。`includeHidden` 为 false 时跳过隐藏文件与目录；VCS 元数据、`.DS_Store` 和 `Thumbs.db` 始终排除。
 
 `search` 分页答复。第一次列文件期间，已列出的文件里有匹配就陆续送出；列完以后一次给全，第一页 500 条，之后每页 2,000 条。请求里写明所画的树按什么 `order` 排时，匹配超过 500 条的第一页改为树里紧挨最合适那条的匹配：它前面 100 条、后面 100 条，以及沿途匹配的文件夹；这样其余匹配到来时，看着的那些行不变。文件还没列完时送出的匹配做不到这样挑选。各页合起来是全部匹配，先后没有含义；`best` 指出目前最合适的一条，依次比匹配程度、深度、路径。匹配数超过 `search.maxResults` 时置 `truncated`，返回其中最合适的那些；在此之前送出的匹配由带 `startsOver` 的那一页及其后各页取代。同样的文件不论按什么先后列出，得到的匹配都一样。
 

@@ -1,14 +1,11 @@
 /**
  * How a file is found by its name. What was typed is split at its spaces, and every piece must be found: as a run of
- * characters in the name, as the pinyin first letters of Chinese in it, or, when loose, as an IDE finds a class by the
+ * characters in the name, as the pinyin first letters of Chinese in it, or as an IDE finds a class by the
  * humps of its name, `fpm` for `FilePickerMenu` and `file-picker-menu`. A piece the name does not hold may be in the
  * folders on the way to it, as long as another is in the name.
  * @module @deepseek-ai/dsh-util-text-search/file-names
  */
 import { chineseInitials, pinyinInitialsRange } from './pinyin.ts'
-
-/** How far a match goes: `words` for runs of characters alone, `loose` for humps too. */
-export type FileNameMatching = 'words' | 'loose'
 
 /** Pieces of a name, `[start, end)` in UTF-16 units, from left to right and apart. */
 export type FileNameRanges = readonly (readonly [number, number])[]
@@ -161,11 +158,8 @@ export class FileNameQuery {
   /** What a name must hold to hold each piece; nothing for one that reaches into the folders. */
   private readonly lettersNeeded: readonly number[]
 
-  /**
-   * @param text - what was typed.
-   * @param matching - how far a match goes.
-   */
-  constructor(text: string, private readonly matching: FileNameMatching) {
+  /** @param text - what was typed. */
+  constructor(text: string) {
     this.pieces = lowered(text).split(/\s+/u).filter(piece => piece !== '')
     this.lettersNeeded = this.pieces.map(piece => piece.includes('/') ? 0 : lettersTyped(piece))
   }
@@ -191,7 +185,7 @@ export class FileNameQuery {
     if (piece === undefined || piecePrevious === undefined || this.pieces.length !== before.pieces.length) return false
     // A shorter piece is not looked for by its spelling, and one with a slash marks less of the name than before it.
     const isLookedForAlike = piecePrevious.length >= SHORTEST_SPELLING && !piece.includes('/')
-    return isLookedForAlike && this.matching === before.matching && piece.startsWith(piecePrevious)
+    return isLookedForAlike && piece.startsWith(piecePrevious)
       && before.pieces.every((each, at) => at === last || each === this.pieces[at])
   }
 
@@ -201,7 +195,7 @@ export class FileNameQuery {
    * @returns the query as it stands there.
    */
   inFolder(lowerFolder: string): FolderNameQuery {
-    return new FolderNameQuery(this.pieces, this.matching, lowerFolder)
+    return new FolderNameQuery(this.pieces, lowerFolder)
   }
 }
 
@@ -211,7 +205,7 @@ export class FolderNameQuery {
   private onTheWay: Map<string, boolean> | undefined
   private readonly lowerPrefix: string
 
-  constructor(private readonly pieces: readonly string[], private readonly matching: FileNameMatching, lowerFolder: string) {
+  constructor(private readonly pieces: readonly string[], lowerFolder: string) {
     this.lowerPrefix = lowerFolder === '' ? '' : `${lowerFolder}/`
   }
 
@@ -253,7 +247,7 @@ export class FolderNameQuery {
     if (piece.length >= SHORTEST_SPELLING) {
       const spelled = pinyinInitialsRange(name, piece)
       if (spelled !== undefined) return { score: SCORES.pinyin, ...spelled }
-      const positions = this.matching === 'loose' ? humpPositions(name, lower, piece) : undefined
+      const positions = humpPositions(name, lower, piece)
       const [start, last] = [positions?.[0], positions?.at(-1)]
       if (positions !== undefined && start !== undefined && last !== undefined) {
         return { score: SCORES.humps + humpBonus(name, positions) * HUMP.weight, start, end: last + 1, positions }

@@ -8,7 +8,7 @@ import { pagesOf, signal } from './harness.ts'
 import { wholeSearch } from './search-harness.ts'
 
 const spec = (query: string, options: Partial<SearchSpec> = {}): SearchSpec => ({
-  query, matching: 'loose', exclusions: new PathExclusions([]), exclusionsKey: '', maxResults: 10_000, ...options,
+  query, isByName: true, exclusions: new PathExclusions([]), exclusionsKey: '', maxResults: 10_000, ...options,
 })
 const END = { isCut: false, isPartial: false }
 const listedWhole = (paths: readonly string[]): ListedFiles => {

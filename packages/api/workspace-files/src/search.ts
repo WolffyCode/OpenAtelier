@@ -1,6 +1,6 @@
 /** Workspace-relative name and path discovery over listed files, while they are listed and after. */
 import { setImmediate as nextTurn } from 'node:timers/promises'
-import { FileNameQuery, type FileNameMatching, type FileNameRanges } from '@deepseek-ai/dsh-util-text-search/file-names'
+import { FileNameQuery, type FileNameRanges } from '@deepseek-ai/dsh-util-text-search/file-names'
 import { entriesAround } from './around.ts'
 import type { PathExclusions } from './excluded-paths.ts'
 import type { ListedFiles, ListedFolder } from './listed-files.ts'
@@ -11,8 +11,8 @@ import type { WorkspaceDirectoryOrder, WorkspaceFileSearchFrame, WorkspaceFileSe
 export interface SearchSpec {
   /** Non-empty query without surrounding whitespace. */
   readonly query: string
-  /** How names are found; the query is one run of characters without it. */
-  readonly matching?: FileNameMatching | undefined
+  /** Find files by their names; the query is one run of characters otherwise. */
+  readonly isByName: boolean
   /** What to leave out of the files listed. */
   readonly exclusions: PathExclusions
   /** Tells apart searches that leave out other files of one listing. */
@@ -78,8 +78,8 @@ class RunQuery implements Query {
 class NameQuery implements Query {
   private readonly names: FileNameQuery
 
-  constructor(query: string, matching: FileNameMatching) {
-    this.names = new FileNameQuery(query, matching)
+  constructor(query: string) {
+    this.names = new FileNameQuery(query)
   }
 
   mayFind(letters: number): boolean {
@@ -240,7 +240,7 @@ class Scan {
 }
 
 /**
- * Match names, or relative paths for queries containing `/`, without case, or as `matching` finds a file by its name.
+ * Match names, or relative paths for queries containing `/`, without case, or find files by their names with `isByName`.
  * Directories derive only from listed files; empty directories and links are absent. A listing under way is searched as
  * far as it is, and what else it lists is told of as it comes; a listing that fails rejects here with its reason.
  *
@@ -254,7 +254,7 @@ class Scan {
 export async function* searchListed(files: ListedFiles, spec: SearchSpec, signal: AbortSignal): AsyncIterable<WorkspaceFileSearchFrame> {
   signal.throwIfAborted()
   const { exclusionsKey, maxResults, order } = spec
-  const query = spec.matching === undefined ? new RunQuery(spec.query) : new NameQuery(spec.query, spec.matching)
+  const query = spec.isByName ? new NameQuery(spec.query) : new RunQuery(spec.query)
   const before = lastAnswers.get(files)
   const isGoingOn = before !== undefined && before.exclusionsKey === exclusionsKey && query.continues(before.query)
   const scan = new Scan(files, query, spec.exclusions, isGoingOn ? before.found : undefined)
@@ -286,7 +286,7 @@ export async function* searchListed(files: ListedFiles, spec: SearchSpec, signal
   if (rest.length > FIRST_PAGE_MATCHES && order !== undefined) {
     // What comes later than these is out of the reader's sight, who would see it push the rows about.
     const all = toldCount === 0 || isStartingOver ? rest : found
-    const around = entriesAround(files, all, spec.matching === undefined ? undefined : scan.best, order)
+    const around = entriesAround(files, all, spec.isByName ? scan.best : undefined, order)
     const [near, far] = [rest.filter(entry => around.has(entry)), rest.filter(entry => !around.has(entry))]
     rest = near.concat(far)
     end = Math.max(1, near.length)
