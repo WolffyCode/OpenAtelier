@@ -11,8 +11,8 @@ import { DEFAULT_WORKSPACE_DIRECTORY } from '@deepseek-ai/dsh-api-workspace-cont
  * @param workspace - its directory and its stored title.
  * @returns true for the first-use workspace while it keeps its automatic title: renamed, it is a project like any other.
  */
-export function isUnassignedWorkspace({ path, title }: { readonly path: string; readonly title: string }): boolean {
-  const directory = path.replaceAll('\\', '/').replace(/\/+$/, '')
+export function isUnassignedWorkspace(workspace: { readonly path: string; readonly title: string }): boolean {
+  const directory = workspace.path.replaceAll('\\', '/').replace(/\/+$/, '')
   const name = directory.slice(directory.lastIndexOf('/') + 1)
-  return name === DEFAULT_WORKSPACE_DIRECTORY && title === DEFAULT_WORKSPACE_DIRECTORY
+  return name === DEFAULT_WORKSPACE_DIRECTORY && workspace.title === DEFAULT_WORKSPACE_DIRECTORY
 }

@@ -2558,6 +2558,7 @@
 | 0311-D115 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 | 0321-D1239 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 从废纸篓放回时告诉名字，进接口目录，生成的 |
 | 0323-P1 | `pnpm-lock.yaml` | component-chat-tree 加 chat-composer-model 的开发依赖 |
+| 0323-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡两处登记的行号变了 |
 
 ## 迁走
 

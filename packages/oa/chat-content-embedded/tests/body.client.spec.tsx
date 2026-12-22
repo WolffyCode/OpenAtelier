@@ -127,12 +127,12 @@ async function typing() {
     useChatContentInfo: () => shown, SessionProvider: Provider, renderSlot,
     acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
   }
-  const Body = EmbeddedBody as (props: unknown) => ReactNode
-  const view = render(<div><Body {...props} /><input data-testid="another card" /></div>)
+  const bodyProps = props as Parameters<typeof EmbeddedBody>[0]
+  const view = render(<div><EmbeddedBody {...bodyProps} /><input data-testid="another card" /></div>)
   onTestFinished(() => { view.unmount() })
   const show = (id: string) => {
     shown = { ...info, target: target(id) }
-    view.rerender(<div><Body {...props} /><input data-testid="another card" /></div>)
+    view.rerender(<div><EmbeddedBody {...bodyProps} /><input data-testid="another card" /></div>)
   }
   focus.mockClear()
   const pick = (moveDraft: Parameters<EmbeddedPanel['select']>[1]) => choose?.(workspace, moveDraft)
