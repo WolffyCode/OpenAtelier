@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
-  cards, chooseFolder, editor, newChat, openCanvas, pickHeld, promptsOf, reply, sessionShown,
+  addSecondCard, cards, chooseFolder, editor, newChat, openCanvas, pickHeld, promptsOf, reply, sessionShown,
 } from '../../canvas/tests/support/composition-window.ts'
 
 /** The product's directory listing the scripted agent in place of the installed ones. */
@@ -37,6 +37,16 @@ async function setMode(page: Page, card: Locator, name: string) {
   await page.getByRole('menuitem', { name }).click()
   await expect.poll(() => card.locator('[data-mode]').getAttribute('aria-label')).toContain(name)
 }
+
+/** Let the agent do everything unasked, which is asked about first. */
+async function allowEverything(page: Page, card: Locator) {
+  await card.locator('[data-mode]').click()
+  await page.getByRole('menuitem', { name: /full access/iu }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Switch', exact: true }).click()
+  await expect.poll(() => modeOf(card)).toMatch(/full access/iu)
+}
+
+const modeOf = (card: Locator) => card.locator('[data-mode]').getAttribute('aria-label')
 
 async function send(page: Page, card: Locator, text: string) {
   await card.locator(editor).click()
@@ -178,4 +188,66 @@ it('sends a word half spelled as it stands when Send is pressed while the direct
   release()
   await page.locator('p').filter({ hasText: reply }).waitFor()
   expect(prompts).toEqual([{ session: await sessionShown(page), text: '在zhong' }])
+})
+
+it('sends read-only what was sent after Full access was taken back while the new conversation was being set', async () => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  await allowEverything(page, card)
+  const commands = commandsOf(page)
+  const [asked, answer] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
+  await page.route('**/api/commands/execute', async (route) => {
+    if (!(route.request().postData() ?? '').includes('danger-full-access')) return route.fallback()
+    const response = await route.fetch()
+    asked.resolve(undefined)
+    await answer.promise
+    await route.fulfill({ response })
+  })
+  const prompts = promptsOf(page)
+  const setBefore: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/session/prompt')) setBefore.push(...commands.map(({ session, line }) => session + ' ' + line))
+  })
+  const left = await sessionShown(page)
+  mkdirSync(join(sandbox.home, 'Picked folder'))
+  await chooseFolder(page, join(sandbox.home, 'Picked folder'))
+  await asked.promise
+  await setMode(page, card, 'Read Only')
+  await send(page, card, 'look around')
+  await page.locator('[data-action="sending"]').waitFor()
+  answer.resolve(undefined)
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionShown(page)
+  expect(session).not.toBe(left)
+  expect(prompts).toEqual([{ session, text: 'look around' }])
+  expect(setBefore.filter(line => line.startsWith(String(session)))).toEqual([
+    `${String(session)} /permission danger-full-access`, `${String(session)} /permission read-only`,
+  ])
+  expect(await modeOf(card)).toContain('Read Only')
+})
+
+it('starts a new conversation with the usual mode on a blank one left with Full access, and asks before allowing it again', async () => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const usual = await modeOf(second)
+  await allowEverything(page, second)
+  const left = await sessionShown(page)
+  mkdirSync(join(sandbox.home, 'Picked folder'))
+  await chooseFolder(page, join(sandbox.home, 'Picked folder'), second)
+  await expect.poll(() => sessionShown(page)).not.toBe(left)
+  await expect.poll(() => modeOf(second)).toMatch(/full access/iu)
+  const known = await page.locator(cards).evaluateAll(all => all.map(card => card.getAttribute('data-oa-card')))
+  // A new one goes to the directory of the conversation the user is in: the one left.
+  await first.locator(editor).click()
+  await newChat(page)
+  const third = page.locator(cards + known.map(id => `:not([data-oa-card="${String(id)}"])`).join(''))
+  await third.locator('[data-mode]').waitFor()
+  expect(await sessionShown(page)).toBe(left)
+  expect(await modeOf(third)).toBe(usual)
+  await third.locator('[data-mode]').click()
+  await page.getByRole('menuitem', { name: /full access/iu }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
+  expect(await modeOf(third)).toBe(usual)
 })

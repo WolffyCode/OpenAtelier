@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
-import { carrySettings, settingsKey } from '../src/carry.ts'
+import { carrySettings, resetSettings, settingsKey } from '../src/carry.ts'
 
 const [from, to] = [brandString<SessionId>('from'), brandString<SessionId>('to')]
 
@@ -56,18 +56,21 @@ function setup(before: Own, after: Own, deaf?: readonly string[]) {
   const all = { [from]: session(before), [to]: session(after, deaf) }
   const copyDraft = vi.fn(() => Promise.resolve({}))
   const bindingOf = (id: SessionId) => ({ sessionId: id, ...all[id]!.binding })
+  const models = vi.fn<() => Promise<unknown>>(() => Promise.resolve({ ok: true, value: { groups, failures: [], default: { provider: 'p', model: 'big' } } }))
+  const modes = vi.fn<() => Promise<unknown>>(() => Promise.resolve({ ok: true, value: { options: [], defaultPreset: 'workspace-write' } }))
   const ctx = {
     sessions: {
       binding: bindingOf, list: store({ byId: { [to]: { cwd: '/new' } } }),
       using: (id: SessionId, _options: unknown, use: (reference: unknown) => unknown) => Promise.resolve(use({ binding: bindingOf(id) })),
     },
     modelDirectories: { directoryFor: (id: SessionId) => all[id]!.directory },
+    remote: { models: { catalog: models }, permissionPresets: { catalog: modes } },
     agentSessions: {
-      copyDraft, settingsOf: () => undefined, switchWords: ({ id }: { id: string }) => id === 'tone' ? { label: '语气' } : undefined,
+      copyDraft, draftKey: () => 'none', switchWords: ({ id }: { id: string }) => id === 'tone' ? { label: '语气' } : undefined,
       offers: store(new Map([[from, { options: [{ id: 'tone', name: 'Tone' }] }]])),
     },
   } as never as Context
-  return { ctx, copyDraft, lines: all[to]!.lines }
+  return { ctx, copyDraft, models, modes, lines: all[to]!.lines }
 }
 
 const usual: Own = { model: 'big', mode: 'workspace-write', isPlanning: false }
@@ -94,6 +97,7 @@ it('takes back what a blank conversation used before was set to', async () => {
 
 it('tells of a setting the Host said it took and did not', async () => {
   vi.useFakeTimers()
+  vi.spyOn(console, 'warn').mockImplementationOnce(() => {})
   const { ctx } = setup({ ...usual, mode: 'read-only' }, usual, ['permission'])
   const carried = carrySettings(ctx, from, to)
   await vi.runAllTimersAsync()
@@ -112,4 +116,26 @@ it('names what the agent does not offer in the other directory, and sets nothing
   copyDraft.mockResolvedValueOnce({ personaId: 'reviewer', config: [{ configId: 'tone', value: 'warm' }] })
   expect(await carrySettings(ctx, from, to)).toEqual([{ kind: 'switch', name: '语气' }, { kind: 'persona' }])
   expect(lines).toEqual([])
+})
+
+const left: Own = { model: 'small', mode: 'danger-full-access', isPlanning: true }
+
+it('sets a blank conversation that was left back to what a new one has', async () => {
+  const { ctx, lines } = setup(usual, left)
+  expect(await resetSettings(ctx, to)).toBe(true)
+  expect(lines).toEqual(['model', '/plan off', '/permission workspace-write'])
+  expect(settingsKey(ctx, to)).toBe(settingsKey(ctx, from))
+  expect(await resetSettings(ctx, to)).toBe(true)
+  expect(lines).toHaveLength(3)
+})
+
+it('does not take a blank conversation for a new one when what a new one has is not known or was not set', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  expect(await resetSettings(setup(usual, left, ['model']).ctx, to)).toBe(false)
+  const unknown = setup(usual, left)
+  unknown.modes.mockResolvedValueOnce({ ok: false, error: new Error('offline') })
+  expect(await resetSettings(unknown.ctx, to)).toBe(false)
+  unknown.models.mockResolvedValueOnce({ ok: false, error: new Error('offline') })
+  expect(await resetSettings(unknown.ctx, to)).toBe(false)
+  expect(unknown.lines).toEqual([])
 })

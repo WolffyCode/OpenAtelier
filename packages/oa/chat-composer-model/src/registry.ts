@@ -6,7 +6,7 @@ import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { agentSource } from './agent-source.ts'
 import { Recall } from './catalog.ts'
-import { carrySettings, settingsKey, type LostSetting } from './carry.ts'
+import { carrySettings, resetSettings, settingsKey, type LostSetting } from './carry.ts'
 import { pickerCommands } from './commands.ts'
 import { dshSource } from './dsh-source.ts'
 import { ComposerSession } from './session.ts'
@@ -16,8 +16,10 @@ import { Surface } from './surface.ts'
 /** A Session may have multiple editors, each with its own picker. */
 export interface ComposerRegistry {
   open(binding: SessionBinding, instance: string): ComposerModel
+  /** @returns once the choice made last in the conversation's composer is through, whether or not it could be saved. */
+  saved(session: SessionId): Promise<void>
   /**
-   * Set a blank conversation to everything another one is set to, a choice just being saved included.
+   * Set a blank conversation to everything another one is set to.
    * @param from - the conversation the user set, retained by the caller.
    * @param to - the one that takes its place, retained by the caller.
    * @returns what the other one does not have in the end; empty when it has everything.
@@ -25,6 +27,12 @@ export interface ComposerRegistry {
   carry(from: SessionId, to: SessionId): Promise<readonly LostSetting[]>
   /** @returns a text that stays the same as long as nothing about the blank conversation was set differently. */
   settingsKey(session: SessionId): string
+  /**
+   * Set a blank conversation used before back to what a new one has.
+   * @param session - the conversation.
+   * @returns whether it has all of that, read back from it.
+   */
+  reset(session: SessionId): Promise<boolean>
   dispose(): void
 }
 
@@ -58,12 +66,13 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
       surfaces.set(binding.sessionId, surface)
       return surface
     },
-    async carry(from, to) {
-      const binding = ctx.sessions.binding(from)
+    async saved(session) {
+      const binding = ctx.sessions.binding(session)
       if (binding !== undefined) await sessions.get(binding)?.saved()
-      return carrySettings(ctx, from, to)
     },
+    carry: (from, to) => carrySettings(ctx, from, to),
     settingsKey: session => settingsKey(ctx, session),
+    reset: session => resetSettings(ctx, session),
     dispose() {
       disposed = true
       stopCommands()

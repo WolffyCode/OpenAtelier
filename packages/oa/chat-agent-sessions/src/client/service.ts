@@ -159,6 +159,12 @@ export interface AgentSessionsService {
    */
   copyDraft(from: SessionId, to: SessionId): Promise<Pick<AgentChoice, 'personaId' | 'config'>>
   /**
+   * Tell whether something was chosen for a blank conversation since: what it starts with, or what it goes on from.
+   * @param draft - the blank conversation.
+   * @returns a text that is the same as long as nothing was.
+   */
+  draftKey(draft: SessionId): string
+  /**
    * Say how the interface shows the Session a draft became.
    * @param show - has every tab on the draft show the Session; resolves once they do.
    * @returns the disposer.

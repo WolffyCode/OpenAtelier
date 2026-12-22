@@ -26,13 +26,27 @@ function namesOf(lost: readonly LostSetting[], t: ComposerWords): string {
  * @param t - the composer's words.
  * @returns its settings.
  */
-export function carriedSettings(composers: Pick<ComposerRegistry, 'carry' | 'settingsKey'>, t: ComposerWords): CarriedSettings {
+export function carriedSettings(
+  composers: Pick<ComposerRegistry, 'carry' | 'settingsKey' | 'saved'>, t: ComposerWords,
+): CarriedSettings {
   let carried: string | undefined
+  /** What the conversation shown is set to, a choice still being saved included. */
+  const setNow = async (from: SessionId): Promise<string> => {
+    await composers.saved(from)
+    return composers.settingsKey(from)
+  }
+  /** The user can go on setting the conversation shown all the while: over again until nothing was set meanwhile. */
   const carry = async (to: SessionId, from: SessionId): Promise<string | undefined> => {
-    const lost = await composers.carry(from, to)
-    // Read now: a choice that was being saved when the directory was picked is part of it.
-    carried = composers.settingsKey(from)
-    return lost.length === 0 ? undefined : namesOf(lost, t)
+    let before = await setNow(from)
+    for (;;) {
+      const lost = await composers.carry(from, to)
+      const after = await setNow(from)
+      if (after === before) {
+        carried = after
+        return lost.length === 0 ? undefined : namesOf(lost, t)
+      }
+      before = after
+    }
   }
   return {
     async carry(to, from) {
@@ -40,7 +54,7 @@ export function carriedSettings(composers: Pick<ComposerRegistry, 'carry' | 'set
       if (names !== undefined) throw new HarnessError(t('settingsLost', { names }), OA_EMBEDDED_SETTINGS_LOST)
     },
     async catchUp(to, from) {
-      if (composers.settingsKey(from) === carried) return undefined
+      if (await setNow(from) === carried) return undefined
       try {
         const names = await carry(to, from)
         return names === undefined ? undefined : t('settingsLate', { names })

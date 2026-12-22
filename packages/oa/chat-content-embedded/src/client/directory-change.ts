@@ -11,8 +11,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 export interface DraftPlaces {
   /** @returns the Session's composer; undefined once the Session is let go. */
   inputOf(session: SessionId): Pick<SessionInput, 'holdSending' | 'submit' | 'state' | 'notify'> | undefined
-  /** @returns once the files of the Session's draft are uploaded: whether every one of them can go with a message. */
-  filesReady(session: SessionId): Promise<boolean>
+  /** @returns once nothing about the Session's draft is under way: whether every file of it can go with a message. */
+  ready(session: SessionId): Promise<boolean>
 }
 
 /** Moves the draft into a Session; `isSendable` tells whether that Session is all the user set, so a message may leave by itself. */
@@ -64,7 +64,7 @@ export class DirectoryChange {
   private async send(session: SessionId, waiting: WaitingSubmission): Promise<void> {
     const input = this.places.inputOf(session)
     const hold = input?.holdSending(waiting)
-    const isReady = await this.places.filesReady(session)
+    const isReady = await this.places.ready(session)
     const still = hold?.end()
     if (isReady && still !== undefined) input?.submit(still.mode, still.source)
   }

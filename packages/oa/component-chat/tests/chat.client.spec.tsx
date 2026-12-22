@@ -288,6 +288,40 @@ describe('conversation card', () => {
     await expect(next).resolves.toBe('b')
   })
 
+  it.each([
+    { left: 'a new one\'s settings', isReset: () => Promise.resolve(true), used: 'left' },
+    { left: 'more than a new one has', isReset: () => Promise.resolve(false), used: 'made' },
+    { left: 'nobody can tell what', isReset: () => Promise.reject(new Error('offline')), used: 'made' },
+  ])('uses a blank conversation that was left for a new one only as a new one: left with $left', async ({ isReset, used }) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { owner, runtime, service, canvas } = await bench()
+    for (const id of ['left', 'older']) await runtime.sessions.add({ id, summary: { blank: true } })
+    const resetBlank = vi.fn(isReset)
+    service.registerContentProvider({ id: 'probe', resolve: () => Promise.resolve('mine'), resetBlank })
+    const create = vi.fn((exclude: readonly SessionId[]) => {
+      expect(canvas.components.getSnapshot()).toEqual([])
+      return Promise.resolve(exclude.includes(sid('left')) ? sid('made') : sid('left'))
+    })
+    await runtime.sessions.add({ id: 'made', summary: { blank: false } })
+    await expect(owner.create({ cause: 'new', workspaceId, create })).resolves.toBe(used)
+    expect(resetBlank).toHaveBeenCalledExactlyOnceWith(state('left').target, 'local')
+    // Every blank one there was is passed over, so that the one made is new.
+    if (used === 'made') expect(create).toHaveBeenLastCalledWith([sid('left'), sid('older')])
+    else expect(create).toHaveBeenCalledOnce()
+  })
+
+  it('asks nobody to set a Session just made back', async () => {
+    const { owner, runtime, service } = await bench()
+    const resetBlank = vi.fn(() => Promise.resolve(true))
+    service.registerContentProvider({ id: 'probe', resolve: () => Promise.resolve('mine'), resetBlank })
+    const create = async () => {
+      await runtime.sessions.add({ id: 'made', summary: { blank: true } })
+      return sid('made')
+    }
+    await expect(owner.create({ cause: 'new', workspaceId, create })).resolves.toBe('made')
+    expect(resetBlank).not.toHaveBeenCalled()
+  })
+
   it('serializes creation, prepares only retained drafts and excludes closed cards', async () => {
     const { canvas, count, owner, service } = await bench()
     const create = vi.fn(async (exclude: readonly SessionId[]) => exclude.includes(sid('a')) ? sid('b') : sid('a'))

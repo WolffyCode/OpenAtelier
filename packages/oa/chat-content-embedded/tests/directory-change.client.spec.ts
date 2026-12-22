@@ -33,7 +33,7 @@ function conversations({ areFilesReady = true } = {}) {
       else sent.push(session)
     },
   })
-  const change = new DirectoryChange({ inputOf, filesReady: () => Promise.resolve(areFilesReady) })
+  const change = new DirectoryChange({ inputOf, ready: () => Promise.resolve(areFilesReady) })
   const pick = (shown: string, to: string, isSendable = true) => {
     const written = Promise.withResolvers<boolean>()
     const move = vi.fn()

@@ -1,4 +1,8 @@
-/** Settings going along when a conversation that has not started changes its directory, which gives it another Session. */
+/**
+ * Settings a conversation has before it started, taken to another Session or back to what a new one has: they go along
+ * when a conversation that has not started changes its directory, which gives it another Session, and do not stay on a
+ * blank one that is used again.
+ */
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -27,7 +31,7 @@ const KIND_OF: Readonly<Record<DshSetting, 'model' | 'mode' | 'planning'>> = { m
 export function settingsKey(ctx: Context, session: SessionId): string {
   const binding = ctx.sessions.binding(session)
   const own = binding === undefined ? {} : new DshSessionSettings(ctx, binding).read()
-  return JSON.stringify([ctx.agentSessions.settingsOf(session) ?? null, own])
+  return JSON.stringify([ctx.agentSessions.draftKey(session), own])
 }
 
 /**
@@ -59,4 +63,25 @@ export function carrySettings(ctx: Context, from: SessionId, to: SessionId): Pro
     const missing = await new DshSessionSettings(ctx, after.binding).take(own.read())
     return missing.map(setting => ({ kind: KIND_OF[setting] }))
   }))
+}
+
+/**
+ * Set a blank conversation used before back to what a new one has: DSH uses one that was left again, and what was set
+ * for it then, such as letting the agent do everything unasked, was not set for the conversation the user opens now.
+ * @param ctx - embedded chat plugin scope.
+ * @param session - the conversation; no agent of the directory is chosen for it.
+ * @returns whether it has all of that, read back from it.
+ */
+export function resetSettings(ctx: Context, session: SessionId): Promise<boolean> {
+  return ctx.sessions.using(session, { source: 'oaComposerCarry' }, async ({ binding }) => {
+    const [models, modes] = await Promise.all([ctx.remote.models.catalog(), ctx.remote.permissionPresets.catalog()])
+    if (!models.ok || !modes.ok) return false
+    const own = new DshSessionSettings(ctx, binding)
+    if (!await own.known()) return false
+    const missing = await own.take({
+      model: models.value.default, modeId: modes.value.defaultPreset,
+      ...own.read().isPlanning === undefined ? {} : { isPlanning: false },
+    })
+    return missing.length === 0
+  })
 }

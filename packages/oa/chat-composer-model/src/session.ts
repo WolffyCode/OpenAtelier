@@ -152,8 +152,13 @@ export class ComposerSession {
     if (configure) this.lastSave = this.save(choice, configure, kind)
   }
 
-  async setSwitch(id: string, value: SwitchChange) {
-    if (this.disposed || this.saving) return
+  setSwitch(id: string, value: SwitchChange): Promise<void> {
+    if (this.disposed || this.saving) return Promise.resolve()
+    this.lastSave = this.saveSwitch(id, value)
+    return this.lastSave
+  }
+
+  private async saveSwitch(id: string, value: SwitchChange) {
     this.saving = true
     this.error = null
     this.publish()
@@ -167,7 +172,7 @@ export class ComposerSession {
     }
   }
 
-  /** @returns once the choice saved last is through, whether or not it could be saved. */
+  /** @returns once the choice or switch saved last is through, whether or not it could be saved. */
   saved(): Promise<void> {
     return this.lastSave
   }

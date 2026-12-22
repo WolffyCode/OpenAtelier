@@ -132,7 +132,7 @@ export class EmbeddedSessions {
       const binding = this.ctx.sessions.binding(session)
       return binding === undefined ? undefined : this.ctx.conversation.input.for(binding.ctx)
     },
-    filesReady: async (session) => {
+    ready: async (session) => {
       const binding = this.ctx.sessions.binding(session)
       return binding !== undefined && this.ctx.conversation.draftFilesReady(binding)
     },

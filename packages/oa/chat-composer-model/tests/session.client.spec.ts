@@ -50,7 +50,7 @@ function setup() {
   const recall = new Recall()
   const session = new ComposerSession(source, recall)
   const view = new Surface(session, 'first')
-  return { view, session, recheck, facts, configure, setDraft, recall, update: () => { publish() } }
+  return { view, session, source, recheck, facts, configure, setDraft, recall, update: () => { publish() } }
 }
 
 it('browses without changing the toolbar and uses the provider default before the first pick', async () => {
@@ -279,4 +279,26 @@ it('looks again at a troubled connection as the picker opens, and offers a refre
   facts.clis = [resolveCli({ ...local, suppliers: local.suppliers.map(({ problem: _problem, ...entry }) => ({ ...entry, status: 'ready' as const })) })]
   update()
   expect(view.getSnapshot().canRefresh).toBe(false)
+})
+
+it('tells when a choice or a switch is through, also one that could not be saved', async () => {
+  const { session, view, configure, source } = setup()
+  const [choice, change] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
+  const through: string[] = []
+  configure.mockReturnValueOnce(choice.promise)
+  session.commit({ ...initial, modelId: 'b', strengthId: 'low' })
+  void session.saved().then(() => through.push('choice'))
+  await Promise.resolve()
+  expect(through).toEqual([])
+  choice.reject(new Error('offline'))
+  await session.saved()
+  source.setSwitch = () => change.promise
+  void session.setSwitch('fast', true)
+  void session.saved().then(() => through.push('switch'))
+  await Promise.resolve()
+  expect(through).toEqual(['choice'])
+  change.resolve(undefined)
+  await session.saved()
+  expect(through).toEqual(['choice', 'switch'])
+  view.close()
 })

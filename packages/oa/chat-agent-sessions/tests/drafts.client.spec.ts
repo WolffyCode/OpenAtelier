@@ -36,7 +36,7 @@ function setup() {
   const sessions = new AgentSessions(ctx, hostId, () => {}, translate, () => ({
     inputs: { prompt: { image: true }, images: { mediaTypes: ['image/png'], maxCount: 1, maxBytes: 10 }, mcp: {}, plugins: [] },
   }) as never)
-  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => ({ label: 'Fixture' }) as AgentEntry)
+  const drafts = new AgentDrafts(ctx, hostId, sessions, translate, () => ({ label: 'Fixture' }) as AgentEntry, ({ name }) => name)
   const send = async (changes: Partial<ComposerMessage> = {}) => {
     const sender = senders.get(draft)
     if (sender === undefined) throw new Error('The draft is not the agent\'s')
@@ -89,6 +89,35 @@ it('copies what a blank conversation is to start with, the connection and the ea
   expect(sessions.settingsOf(other)).toBeUndefined()
   expect(drafts.origins.current.getSnapshot().size).toBe(0)
   expect(offer).toHaveBeenCalledTimes(2)
+})
+
+it('says which switch the directory turned out not to offer, and starts without it only when sent again', async () => {
+  const { drafts, conversation, send } = setup()
+  const [quick, tone] = [{ configId: 'fast_mode', value: true }, { configId: 'tone', value: 'warm' }]
+  const [fastMode, toneOption] = [
+    { id: 'fast_mode', name: 'Fast', description: '', type: 'boolean' as const, currentValue: false },
+    { id: 'tone', name: 'Tone', description: '', type: 'boolean' as const, currentValue: false },
+  ]
+  drafts.choose(draft, { ...choice, personaId: 'reviewer', config: [quick, tone] })
+  drafts.offers.seen.set('tone', toneOption)
+  drafts.offers.current.set(new Map([[draft, { personas: [], options: [fastMode] }]]))
+  expect(await send()).toEqual({ kind: 'error', text: expect.stringContaining('“reviewer, Tone” is not offered here') as string })
+  expect(conversation.create).not.toHaveBeenCalled()
+  expect(drafts.choiceOf(draft)).toEqual({ ...choice, config: [quick] })
+  conversation.create.mockReturnValueOnce(succeeded(ref))
+  expect(await send()).toEqual({ kind: 'success' })
+  expect(conversation.create.mock.lastCall?.[0]).toMatchObject({ config: [quick] })
+})
+
+it('tells apart what a blank conversation is to start with and what it goes on from', () => {
+  const { drafts } = setup()
+  const none = drafts.keyOf(draft)
+  drafts.choose(draft, choice)
+  const chosen = drafts.keyOf(draft)
+  drafts.origins.set(draft, { ref, title: 'Earlier' })
+  expect(new Set([none, chosen, drafts.keyOf(draft)]).size).toBe(3)
+  drafts.origins.set(draft, undefined)
+  expect(drafts.keyOf(draft)).toBe(chosen)
 })
 
 it('has the commands listed again after another agent or connection was chosen, and not for a model or mode', () => {

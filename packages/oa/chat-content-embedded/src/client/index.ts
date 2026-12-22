@@ -5,6 +5,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
 import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
 import { carriedSettings } from './carried-settings.ts'
+import type { DraftPlaces } from './directory-change.ts'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { dictionaries } from './composer/locales.ts'
@@ -56,6 +57,10 @@ export function apply(ctx: Context): void {
       if (binding === undefined) return
       ctx.conversation.input.requestDraftInitialization(binding, { prompt: text, whenDraftExists: 'replace', releaseAttachments: true })
     },
+    resetBlank: (target) => {
+      // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
+      return target.type === 'session' ? composers.reset(toDshSessionId(target.session)) : Promise.resolve(true)
+    },
     canAttach: target => inputOf(target)?.canInsertReferences() ?? false,
     attach: (target, _host, references) => inputOf(target)?.addReferences(references) ?? false,
     quote: (target, _host, { path, lines, text, label }) =>
@@ -67,7 +72,15 @@ export function apply(ctx: Context): void {
     picker: sessions.picker.bind(sessions),
     focus: sessions.focus.bind(sessions),
     tell: sessions.tell.bind(sessions),
-    places: sessions.places,
+    places: {
+      inputOf: session => sessions.places.inputOf(session),
+      // The new conversation can be set by the user as soon as the tab shows it, also while files are uploaded.
+      ready: async (session) => {
+        const isReady = await sessions.places.ready(session)
+        await composers.saved(session)
+        return isReady
+      },
+    } satisfies DraftPlaces,
     carriedSettings: () => carriedSettings(composers, translate),
   }
   ctx.effect(() => ctx.slots.inject(CHAT_CONTENT_SLOT, () => ctx.slots.register({

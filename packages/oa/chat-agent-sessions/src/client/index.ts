@@ -101,7 +101,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const canPick = createSnapshotStore(false)
     const requests = new AgentRequests(scope, translate, askerOf)
     const sessions: AgentSessions = new AgentSessions(scope, hostId, requests.update, translate, agentOf)
-    const drafts = new AgentDrafts(scope, hostId, sessions, translate, agentOf)
+    const drafts = new AgentDrafts(
+      scope, hostId, sessions, translate, agentOf, option => switchWords(option, translateSwitch)?.label ?? option.name,
+    )
     const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, nameOf })
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
     const update = (): void => {
@@ -257,7 +259,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       startingSettingsOf: session => sessions.startingSettingsOf(session),
       change: (session, change) => sessions.states.change(session, change),
       choose: (draft, choice) => { drafts.choose(draft, choice) },
-      copyDraft: (from, to) => drafts.copy(from, to),
+      copyDraft: (from, to) => drafts.copy(from, to), draftKey: draft => drafts.keyOf(draft),
       showStarted: show => drafts.showStarted(show),
       showSessions: (bring) => {
         showSession = bring

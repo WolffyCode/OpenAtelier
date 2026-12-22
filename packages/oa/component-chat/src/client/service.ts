@@ -52,6 +52,12 @@ export interface ChatContentProvider {
    */
   adoptDraft?(target: ConversationTarget, host: HostId | undefined, text: string): void
   /**
+   * Set a blank conversation that was left and is used again for a new one back to what a new one has: model, planning
+   * and what the agent may do unasked. Without it, a blank conversation is not used again.
+   * @returns whether it is as a new one, read back from it; one that is not is not used.
+   */
+  resetBlank?(target: ConversationTarget, host: HostId | undefined): Promise<boolean>
+  /**
    * Whether the conversation's draft takes references now (「添加到对话…」, S9 七): not while it is sending, nor before
    * its conversation exists. Without it, the conversation is not offered.
    */

@@ -67,21 +67,30 @@ export class DshSessionSettings {
     return shows(this.directory.store, ({ status }) => status !== 'idle' && status !== 'loading' && status !== 'selecting')
   }
 
-  /** Set the model and its strength; rejects with the Host's reason. */
+  /** Set the model and its strength, until the Session shows them; rejects with the Host's reason. */
   async setModel(selection: ModelSelection): Promise<void> {
     if (this.hasModel(selection)) return
     const result = await this.directory.select(selection)
     if (!result.ok) throw result.error
-  }
-
-  /** Set what the agent may do unasked; rejects with the Host's reason. */
-  async setMode(modeId: string): Promise<void> {
-    if (modeOf(this.permissions.getSnapshot()) === modeId) return
-    await this.command('/permission ' + modeId)
+    if (!await shows(this.directory.store, () => this.hasModel(selection))) {
+      throw new HarnessError('模型没有切换过去', 'OA_COMPOSER_MODEL_UNAVAILABLE')
+    }
   }
 
   /**
-   * Give the Session these settings, and see that it has them: a command that was accepted may still have changed nothing.
+   * Set what the agent may do unasked, until the Session shows it: the Host answers before it tells the new mode, and a
+   * command it took may have changed nothing. Rejects with the Host's reason.
+   */
+  async setMode(modeId: string): Promise<void> {
+    if (modeOf(this.permissions.getSnapshot()) === modeId) return
+    await this.command('/permission ' + modeId)
+    if (!await shows(this.permissions, value => modeOf(value) === modeId)) {
+      throw new HarnessError('权限没有切换过去', 'OA_COMPOSER_MODE_UNAVAILABLE')
+    }
+  }
+
+  /**
+   * Give the Session these settings, and see that it has them.
    * @param wanted - the settings.
    * @returns the ones it does not have in the end.
    */
@@ -99,7 +108,7 @@ export class DshSessionSettings {
     if (model !== undefined) await attempt('model', async () => {
       if (!await this.known()) return false
       await this.setModel(model)
-      return shows(this.directory.store, () => this.hasModel(model))
+      return true
     })
     if (isPlanning !== undefined) await attempt('isPlanning', async () => {
       if (planningOf(this.plan.getSnapshot()) !== isPlanning) await this.command(isPlanning ? '/plan' : '/plan off')
@@ -108,7 +117,7 @@ export class DshSessionSettings {
     // Last, so a Session that did not take everything is not left behind with more than the usual allowed.
     if (modeId !== undefined && missing.length === 0) await attempt('modeId', async () => {
       await this.setMode(modeId)
-      return shows(this.permissions, value => modeOf(value) === modeId)
+      return true
     })
     return missing
   }
