@@ -190,6 +190,34 @@ test('Sessions made elsewhere are listed until they are here, and one taken over
   assert.equal(calls.importAgent.mock.calls.length, 1)
 })
 
+test('Sessions a connection keeps in a place of its own are listed with it, and taken over on it', async () => {
+  const id = brandString<SupplierId>('work')
+  const kept = (key: string, updatedAt: number) => ({ key, title: key, cwd: '/work', updatedAt })
+  const keptSessions = vi.fn(() => Promise.resolve([kept('here', 9), kept('far', Date.parse('2027-01-01'))]))
+  const supplier = {
+    id, label: 'Work', models: [], places: { AGENT_HOME: '/accounts/7' }, command: ['/bin/launcher'] as const,
+    environment: () => Promise.resolve({ AGENT_HOME: '/accounts/7' }),
+  }
+  const openSessions = (supplierId?: SupplierId) => Promise.resolve(new Set(supplierId === id ? ['far'] : []))
+  const agent = { ...able, suppliers: [supplier, { ...supplier, id: brandString<SupplierId>('relay'), places: undefined }], keptSessions, openSessions }
+  const { provider, calls, state } = setup(agent as PaseoAgent)
+  state.agents = [agentSnapshot({ persistence: { provider: 'scripted', sessionId: 'here' } })]
+  state.recent = [{ providerHandleId: 's1', cwd: '/work', title: 'Own', firstPromptPreview: null, lastActivityAt: '2026-12-22T00:00:00.000Z' }]
+  const listed = await provider.importable!({ hostId, cwd: '/work' }, signal)
+  assert.deepEqual(listed.map(({ key, supplierId, isOpen }) => [key, supplierId, isOpen]), [['far', 'work', true], ['s1', undefined, undefined]])
+  assert.deepEqual(keptSessions.mock.calls, [['work', { cwd: '/work', limit: 200 }]])
+  const taken = await provider.create({
+    proposedId: brandString<OaSessionId>('oa-1'), resources: { carried: { pluginIds: [], mcpServerIds: [] }, origin: { kind: 'import', key: 'far' } },
+    input: { operationId, hostId, agentId: scripted.id, cwd: '/work', supplierId: id },
+  }, signal)
+  assert.equal(taken.supplierId, 'work')
+  // The connection is in place before the daemon opens the Session, and named to the runtime's plugin.
+  assert.deepEqual(calls.importAgent.mock.calls[0]?.[0].labels, { 'oa.supplierId': 'work' })
+  const supplied = calls.invokePluginRpc.mock.calls.findIndex(([, method]) => method === 'supply')
+  assert.ok(calls.invokePluginRpc.mock.invocationCallOrder[supplied]! < calls.importAgent.mock.invocationCallOrder[0]!)
+  assert.deepEqual(state.agents.find(({ id: key }) => key === 'imported-far')?.metadata?.['oa.places'], supplier.places)
+})
+
 test('a directory is given to a Session by starting its agent anew, and taken back when it does not start', async () => {
   const { channel, calls, state } = setup()
   state.agents[0]!.metadata = { 'oa.sessionId': 'oa-1' }

@@ -21,7 +21,10 @@ function setup(context: TestContext) {
     return file
   }
   const state = write('state/.claude.json', { projects: { '/yes': { hasTrustDialogAccepted: true }, '/no': { hasTrustDialogAccepted: false }, '/odd': 1 } })
-  const files = { state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins'), sessions: '/none', agents: '/none/agents' }
+  const files = {
+    state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins'), sessions: '/none', projects: '/none',
+    agents: '/none/agents',
+  }
   return { root, repo: join(root, 'repo/app'), write, files }
 }
 
@@ -201,7 +204,8 @@ test('the directories it takes files from are those above that hold any, its MCP
 
 test('Claude Code keeps its state beside its directory, or inside one set for it', () => {
   assert.deepEqual(claudeFiles('/set'), {
-    state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins', sessions: '/set/sessions', agents: '/set/agents',
+    state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins', sessions: '/set/sessions',
+    projects: '/set/projects', agents: '/set/agents',
   })
   assert.ok(claudeFiles(undefined).plugins.endsWith('/.claude/plugins'))
 })

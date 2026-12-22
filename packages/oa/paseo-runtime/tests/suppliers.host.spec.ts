@@ -112,7 +112,7 @@ test('a connection\'s environment reaches only its own Sessions, stays out of ev
 test('a connection\'s own command is started with the daemon\'s arguments in place of the agent\'s, and nothing is without it', { timeout: startMs + stopMs }, async (context) => {
   let started = ''
   let other = ''
-  const { client, run, stop } = await daemon(context, 'commands', (bin, place) => {
+  const { env, client, run, stop } = await daemon(context, 'commands', (bin, place) => {
     started = join(place, 'started')
     recordingCommand(bin, join(place, 'started.log'), started)
     other = join(place, "it's another")
@@ -136,6 +136,14 @@ test('a connection\'s own command is started with the daemon\'s arguments in pla
     assert.equal(given[given.indexOf('--settings') + 1], '{"useAutoModeDuringPlan":false}')
     assert.ok(given.includes('--permission-mode=default') && given.includes('--permission-prompt-tool=stdio'))
     assert.equal(existsSync(`${started}.arguments`), false)
+    // One taken over is opened before it has metadata, so it is refused without the connection its label names.
+    const { workspace } = await client.openProject(env.OA_DOCUMENTS_DIRECTORY)
+    assert.ok(workspace)
+    const importing = client.importAgent({
+      providerId: 'claude', providerHandleId: '11111111-aaaa-4aaa-8aaa-bbbbbbbbbbbb', cwd: env.OA_DOCUMENTS_DIRECTORY,
+      workspaceId: workspace.id, labels: { [supplierMetadataKey]: 'unknown' },
+    })
+    await assert.rejects(importing, /This connection has no key/)
   } finally { await stop() }
 })
 

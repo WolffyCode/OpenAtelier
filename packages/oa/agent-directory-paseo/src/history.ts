@@ -1,8 +1,8 @@
 /** Conversations beyond the one that goes on: handing one to a new Session, those made in a terminal, and the allowances they used. */
 import type { InstanceId, NativeOrigin } from '@openatelier/agent-contracts/host'
-import type { AccountLimit, ImportableQuery, ImportableSession, LimitsQuery } from '@openatelier/agent-contracts/public'
+import type { AccountLimit, ImportableQuery, ImportableSession, LimitsQuery, SupplierId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
-import type { PaseoAgent } from './agent.ts'
+import type { KeptSession, PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry, TimelinePage, TimelineQuery } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import { isPauseSentHere } from './goals.ts'
@@ -115,12 +115,31 @@ export class PaseoHistory {
       const { entries } = (await guard.run(client => client.fetchRecentProviderSessions(request))).take()
       const agents = await agentsOf(guard)
       const known = new Set(agents.flatMap(({ persistence, metadata }) => [persistence?.sessionId, ...leftBehind(metadata)]))
-      const open = await this.agent.openSessions?.() ?? new Set<string>()
-      return entries.filter(({ providerHandleId }) => !known.has(providerHandleId)).map((entry): ImportableSession => ({
-        agentId, key: entry.providerHandleId, title: entry.title ?? entry.firstPromptPreview ?? '', cwd: entry.cwd,
-        updatedAt: Date.parse(entry.lastActivityAt), ...(open.has(entry.providerHandleId) ? { isOpen: true } : {}),
+      const own = entries.map((entry): KeptSession => ({
+        key: entry.providerHandleId, title: entry.title ?? entry.firstPromptPreview ?? '', cwd: entry.cwd,
+        updatedAt: Date.parse(entry.lastActivityAt),
       }))
+      const elsewhere = this.agent.suppliers.filter(({ places }) => places !== undefined && this.agent.keptSessions !== undefined)
+      const lists = await Promise.all([
+        this.listed(own),
+        ...elsewhere.map(async ({ id }) => (
+          this.listed(await this.agent.keptSessions?.(id, { cwd, limit: importableSessions }) ?? [], id)
+        )),
+      ])
+      const missing = lists.flat().filter(({ key }) => !known.has(key))
+      return missing.map(session => ({ agentId, ...session })).sort((a, b) => b.updatedAt - a.updatedAt)
     }, ({ outcome }) => valueOf(outcome))
+  }
+
+  /** @param sessions Sessions of one connection.
+   * @param supplierId The connection, or undefined for the agent's own account.
+   * @returns Them with it, and marked where a terminal has one open.
+   */
+  private async listed(sessions: readonly KeptSession[], supplierId?: SupplierId): Promise<Omit<ImportableSession, 'agentId'>[]> {
+    const open = await this.agent.openSessions?.(supplierId) ?? new Set<string>()
+    return sessions.map(session => ({
+      ...session, ...(supplierId === undefined ? {} : { supplierId }), ...(open.has(session.key) ? { isOpen: true } : {}),
+    }))
   }
 
   /** The daemon tells the allowances of the account an agent runs on, so one that runs on it is asked.

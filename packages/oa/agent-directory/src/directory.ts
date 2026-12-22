@@ -520,9 +520,12 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       const registration = this.agents.get(agentId)
       if (!registration) throw failure('not-found')
       const { signal: lifetime } = registration.lifetime
-      const session = (await this.importable({ hostId, agentId }, lifetime)).find(candidate => candidate.key === key)
+      const { supplierId } = input
+      const listed = await this.importable({ hostId, agentId }, lifetime)
+      const session = listed.find(candidate => candidate.key === key && candidate.supplierId === supplierId)
       if (!session) throw failure('not-found')
-      const cwd = await this.trusted({ hostId, agentId, cwd: session.cwd }, lifetime)
+      const subject = { hostId, agentId, cwd: session.cwd, ...supplierId === undefined ? {} : { supplierId } }
+      const cwd = await this.trusted(subject, lifetime)
       const carried = { pluginIds: [], mcpServerIds: [] }
       const origin = { kind: 'import', key } as const
       return { provider: registration.provider, signal: lifetime, cwd, directories: [], resources: { carried, origin } }

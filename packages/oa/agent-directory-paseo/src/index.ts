@@ -10,7 +10,8 @@ import type { PaseoAgent } from './agent.ts'
 import { agentProvider } from './provider.ts'
 
 export type {
-  AccountLogin, AgentMode, AppCommand, CommandCheck, LastingApproval, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
+  AccountLogin, AgentMode, AppCommand, CommandCheck, KeptSession,
+  LastingApproval, PaseoAgent, PaseoSupplier, PermissionRequest, QuestionAnswer,
   RequestedCommand, SearchScope, TurnFailure, Widening,
 } from './agent.ts'
 

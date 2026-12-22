@@ -58,6 +58,12 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
     }
   }
   const now = Date.now()
+  /** The agent, and the connection when it is not the agent's own account: the same agent may be there for several accounts. */
+  const madeBy = ({ agentId, supplierId }: ImportableSession): string => {
+    const agent = agents.find(({ id }) => id === agentId)
+    const supplier = agent?.suppliers.find(({ id }) => id === supplierId)
+    return [agent?.label ?? agentId, supplier?.label].filter(Boolean).join(' · ')
+  }
   return <section className={css.list} aria-label={t('takeOver.title')} data-oa-take-over="">
     <button type="button" className={css.takeOver} onClick={() => { question?.answer(false); back() }}>
       <Icon name='general/chevronLeft' size={14} />{t('takeOver.back')}
@@ -84,12 +90,12 @@ export function TakeOver({ t, recent, close, back }: PropsLocale<'oaChat'> & {
       {found !== undefined && shown.length === 0 && <div role="status" className={css.empty}>
         {query === '' ? t('takeOver.none') : t('noMatch', { query })}
       </div>}
-      {shown.map(row => <button key={`${row.agentId} ${row.key}`} type="button" disabled={isBusy} className={css.found}
+      {shown.map(row => <button key={[row.agentId, row.supplierId, row.key].join(' ')} type="button" disabled={isBusy} className={css.found}
         title={row.cwd} onClick={() => { void take(row) }}>
         <span className={css.label}>{row.title === '' ? t('takeOver.untitled') : row.title}</span>
         <span className={css.meta}>{timeText(t, row.updatedAt, now)}</span>
         {row.isOpen === true && <span className={css.open}>{t(warned === row ? 'takeOver.openStill' : 'takeOver.isOpen')}</span>}
-        <span className={css.hint}>{agents.find(agent => agent.id === row.agentId)?.label ?? row.agentId} · {row.cwd}</span>
+        <span className={css.hint}>{madeBy(row)} · {row.cwd}</span>
       </button>)}
     </div>}
   </section>

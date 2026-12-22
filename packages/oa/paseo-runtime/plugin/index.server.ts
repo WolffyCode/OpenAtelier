@@ -104,7 +104,8 @@ export default function contribute(server: PluginServerContext): () => void {
     if (request.purpose === 'history') {
       return Promise.resolve({ ...request, env: { ...request.env, ...places.parse(request.metadata?.[placesMetadataKey]) } })
     }
-    const supplierId = request.metadata?.[supplierMetadataKey]
+    // A Session taken over has no metadata yet when it is opened, and names its connection by a label.
+    const supplierId = request.metadata?.[supplierMetadataKey] ?? request.labels[supplierMetadataKey]
     const supplier = supplierId === undefined ? { environment: {}, command: undefined } : suppliers.get(String(supplierId))
     // Never falls back: the agent would otherwise run on the user's own account.
     if (!supplier) return Promise.reject(new Error('This connection has no key'))

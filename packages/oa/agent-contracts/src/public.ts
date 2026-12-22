@@ -438,6 +438,8 @@ export interface AgentCatalog {
 export interface ImportableSession {
   readonly agentId: AgentId
   readonly key: string
+  /** The connection it was made on, and goes on with. The agent's own account when absent. */
+  readonly supplierId?: SupplierId
   readonly title: string
   readonly cwd: string
   readonly updatedAt: number
@@ -457,6 +459,8 @@ export interface ImportInput {
   readonly hostId: HostId
   readonly agentId: AgentId
   readonly key: string
+  /** That of the `ImportableSession`. */
+  readonly supplierId?: SupplierId
 }
 
 /** Read and manage Sessions without opening a conversation. */

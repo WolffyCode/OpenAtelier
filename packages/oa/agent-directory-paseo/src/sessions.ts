@@ -187,6 +187,17 @@ function ownChoices(
   }
 }
 
+/** @param supplier Connection of a Session, or undefined for the agent's own account.
+ * @returns The metadata that remembers it, and where it keeps the Session.
+ */
+function supplierMetadata(supplier: PaseoSupplier | undefined): Record<string, JsonValue> {
+  if (!supplier) {
+    return {}
+  }
+  const { id, places } = supplier
+  return { [supplierMetadataKey]: id, ...(places ? { [placesMetadataKey]: { ...places } } : {}) }
+}
+
 /** @param text An earlier conversation.
  * @returns It as an attachment the agent reads before the message.
  */
@@ -333,8 +344,7 @@ export class PaseoSessions {
         ? { modeId: planningModeId, metadata: {} } : creationMode(this.agent, options.modeId)
       const metadata = {
         ...starting.metadata, ...chosenIn(this.agent, options.modeId),
-        [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
-        ...(supplier?.places ? { [placesMetadataKey]: { ...supplier.places } } : {}),
+        [sessionMetadataKey]: proposedId, ...supplierMetadata(supplier),
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
       }
@@ -585,7 +595,7 @@ export class PaseoSessions {
     return opened.workspace.id
   }
 
-  /** Takes over a Session the agent made elsewhere, on the agent's own account. One the daemon took over before, whose
+  /** Takes over a Session the agent made elsewhere, on the connection it was made on. One the daemon took over before, whose
    * claim was not written then, is claimed now.
    * @param guard The creating request.
    * @param request The Session to claim it for.
@@ -593,7 +603,8 @@ export class PaseoSessions {
    * @returns The daemon's agent.
    */
   private async takeOver(guard: Guard<Client>, request: Reservation, key: string): Promise<AgentSnapshot> {
-    const { input: { cwd }, proposedId, resources } = request
+    const { input: { cwd, supplierId = officialSupplier }, proposedId, resources } = request
+    const supplier = this.supplierWith(supplierId)
     const known = await importedAs(guard, this.agent, key)
     if (known?.metadata?.[sessionMetadataKey] !== undefined) {
       throw new ProviderFailure('conflict', 'The Session is already here')
@@ -601,12 +612,13 @@ export class PaseoSessions {
     // The daemon would let it go on in a mode of its own choice.
     const metadata = {
       ...startingIn(defaultModeId(this.agent)), ...chosenIn(this.agent, defaultModeId(this.agent)), [sessionMetadataKey]: proposedId,
-      ...launchMetadata({ ...resources.carried, directories: [] }),
+      ...supplierMetadata(supplier), ...launchMetadata({ ...resources.carried, directories: [] }),
     }
     const claim = (agentId: string, patch: Record<string, JsonValue>) => guard.write(client => client.setAgentMetadata(agentId, patch))
+    await this.admit(guard, supplier, cwd)
     let taken: AgentSnapshot
     try {
-      const agent = known ?? await this.import(guard, key, cwd)
+      const agent = known ?? await this.import(guard, key, cwd, supplier)
       await claim(agent.id, metadata)
       taken = { ...agent, metadata: { ...agent.metadata, ...metadata } }
     } catch (error) {
@@ -696,9 +708,11 @@ export class PaseoSessions {
     }
   }
 
-  private async import(guard: Guard<Client>, key: string, cwd: string): Promise<AgentSnapshot> {
+  private async import(guard: Guard<Client>, key: string, cwd: string, supplier: PaseoSupplier | undefined): Promise<AgentSnapshot> {
     const workspaceId = await this.workspaceOf(guard, cwd)
-    const request = { providerId: this.agent.provider, providerHandleId: key, cwd, workspaceId }
+    // An import takes no metadata, and the runtime's plugin has to know the connection as the agent is opened.
+    const labels = supplier && { [supplierMetadataKey]: supplier.id }
+    const request = { providerId: this.agent.provider, providerHandleId: key, cwd, workspaceId, ...(labels ? { labels } : {}) }
     return guard.write(client => client.importAgent(request))
   }
 
@@ -740,7 +754,14 @@ export class PaseoSessions {
    * @throws When the connection is no longer configured.
    */
   private supplierOf(agent: AgentSnapshot): PaseoSupplier | undefined {
-    const id = supplierIdOf(agent)
+    return this.supplierWith(supplierIdOf(agent))
+  }
+
+  /** @param id A connection.
+   * @returns It, or undefined for the agent's own account.
+   * @throws When it is not configured.
+   */
+  private supplierWith(id: SupplierId): PaseoSupplier | undefined {
     const supplier = this.agent.suppliers.find(candidate => candidate.id === id)
     if (!supplier && id !== officialSupplier) {
       throw new ProviderFailure('unsupported', 'The connection of this Session was removed')

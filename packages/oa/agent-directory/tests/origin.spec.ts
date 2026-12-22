@@ -5,7 +5,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentProvider, NativeSession } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ImportableSession, MessageId, OperationId, SessionRef } from '@openatelier/agent-contracts/public'
+import type { ImportableSession, MessageId, OperationId, SessionRef, SupplierId } from '@openatelier/agent-contracts/public'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { DirectoryHost } from '../src/directory.ts'
@@ -154,6 +154,21 @@ it('takes over a Session made elsewhere once its directory is trusted, and only 
   expect(await index.import(input, live)).toEqual(ref)
   expect(one.adapter.create).toHaveBeenCalledOnce()
   expect((await index.list(query, live)).length + (await index.list({ hostId, cwd }, live)).length).toBe(1)
+})
+
+it('takes a Session over on the connection it is listed with', async () => {
+  const cwd = join(root, 'repo')
+  mkdirSync(cwd)
+  trusted = [cwd]
+  const supplierId = brandString<SupplierId>('work')
+  const made: ImportableSession = { agentId: provider().input.agentId, key: 'k1', title: 'Fix', cwd, updatedAt: 5, supplierId }
+  const inspectDirectory = vi.fn(() => Promise.resolve({ trusted, runs: [], plugins: [], widens: [], unreadable: [], layers: [] }))
+  const one = agent('remote', {}, { importable: () => Promise.resolve([made]), inspectDirectory })
+  const input = { hostId, agentId: made.agentId, operationId: operation('import'), key: 'k1' }
+  await expect(index.import(input, live)).rejects.toThrow(fails('not-found'))
+  await index.import({ ...input, operationId: operation('import-2'), supplierId }, live)
+  expect(one.adapter.create.mock.lastCall?.[0].input).toMatchObject({ supplierId })
+  expect((inspectDirectory.mock.lastCall as unknown[] | undefined)?.[1]).toBe('work')
 })
 
 it('gives an open Session a further directory only once it is trusted', async () => {

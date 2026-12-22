@@ -3,7 +3,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModeEntry, ModelEntry, Pending, Question,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, ImportableSession,
+  Login, ModeEntry, ModelEntry, Pending, Question,
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
@@ -47,6 +48,9 @@ export interface RequestedCommand {
 
 /** Where a search looks and which files it takes in. */
 export type SearchScope = Pick<Extract<Detail, { kind: 'search' }>, 'path' | 'glob' | 'fileType'>
+
+/** A Session of the agent's own as the agent keeps it. `key` is its id there. */
+export type KeptSession = Pick<ImportableSession, 'key' | 'title' | 'cwd' | 'updatedAt'>
 
 /** What a connection's own command says of itself. */
 export interface CommandCheck {
@@ -139,8 +143,15 @@ export interface PaseoAgent {
   readonly rewinds?: readonly ('conversation' | 'files')[]
   /** Set when Sessions it made elsewhere can be taken over. */
   readonly importsSessions?: true
-  /** @returns The Sessions a terminal has open now, by the agent's own id. Absent when it does not tell. */
-  openSessions?(): Promise<ReadonlySet<string>>
+  /** @returns The Sessions a terminal has open now on a connection, by the agent's own id. Absent when it does not tell. */
+  openSessions?(supplierId?: SupplierId): Promise<ReadonlySet<string>>
+  /**
+   * @returns The Sessions made elsewhere on a connection that keeps them in a place of its own, which the daemon does not
+   * list, the latest first. Absent when those cannot be taken over.
+   */
+  keptSessions?(
+    supplierId: SupplierId, query: { readonly cwd?: string | undefined; readonly limit: number },
+  ): Promise<readonly KeptSession[]>
   /** Set when the daemon knows how much of the allowances of its account is used. */
   readonly reportsLimits?: true
   /** Set when it can work in further directories, through `launchArguments`. */

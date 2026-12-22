@@ -45,7 +45,7 @@ A question is keyed by its full text, as Claude Code reads the answers. Several 
 
 An endpoint may not know Anthropic's model names. Measured on Claude Code 2.1.354 against a scripted endpoint: the conversation, its built-in subagents, compaction and the summary of a fetched page all take the Session's model, but a subagent the model gives a family name goes out as `claude-haiku-5-5` and the like. `aliases` replaces those names.
 
-For a connection with a command, the runtime's plugin drops the command the daemon found and starts the connection's own with the daemon's arguments, so the permission mode, the settings of the start and the Session to go on with stay as they are. The module gives it the user's name (`USER`), which the daemon does not have and without which a launcher may not find its keychain entry. It asks the command for its version and `auth status` once for the whole catalog, and again after a refresh: one that does not answer reads as `command-failed`, one without an account as `signed-out`. What the user trusts, their agents and their settings are read from the connection's directory. A conversation stays among the connections that share a directory; to another one it can only be carried as text, in a new conversation.
+For a connection with a command, the runtime's plugin drops the command the daemon found and starts the connection's own with the daemon's arguments, so the permission mode, the settings of the start and the Session to go on with stay as they are. The module gives it the user's name (`USER`), which the daemon does not have and without which a launcher may not find its keychain entry. It asks the command for its version and `auth status` once for the whole catalog, and again after a refresh: one that does not answer reads as `command-failed`, one without an account as `signed-out`. What the user trusts, their agents and their settings are read from the connection's directory. Sessions made in a terminal with the command are listed from its directory as well, by id, title, directory and time (`kept-sessions.ts`; what was said in them is not read), and go on with that connection. A conversation stays among the connections that share a directory; to another one it can only be carried as text, in a new conversation.
 
 ## Model Experience
 
@@ -65,7 +65,6 @@ Prompts and cache keys stay unchanged.
 - The list of what a directory runs leaves out what a plugin starts besides hooks and MCP servers, such as language servers, and hooks inside skills.
 - The daemon looks for the `claude` command also for a connection with a command of its own, and decides by that one's version whether MCP servers can be given. Without it on the `PATH`, no connection can be used.
 - The commands offered before a conversation starts are those of the user's own configuration directory, whichever connection is chosen. Once it runs, they are its own.
-- Sessions made in a terminal are only listed from the user's own configuration directory, not from that of a connection with a command.
 - The agents Claude Code itself brings and those of plugins are not among the ones a Session can start as. When the file of a chosen agent is gone, Claude Code does not start and says so.
 
 ### Dev Note

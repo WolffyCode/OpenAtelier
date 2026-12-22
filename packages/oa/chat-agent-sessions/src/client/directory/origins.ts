@@ -97,16 +97,17 @@ export class Continuations {
   }
 
   /** See `AgentSessionsService.takeOver`. */
-  async takeOver({ agentId, key, cwd }: ImportableSession, ask: AskTrust): Promise<SessionId | undefined> {
+  async takeOver({ agentId, key, cwd, supplierId }: ImportableSession, ask: AskTrust): Promise<SessionId | undefined> {
     const { ctx, hostId, sessions, translate, nameOf } = this.parts
-    if (!await askTrust(ctx, { query: { hostId, agentId, cwd }, agent: nameOf(agentId) }, ask, translate)) return undefined
-    const attempt = `${agentId}\n${key}`
+    const made = supplierId === undefined ? {} : { supplierId }
+    if (!await askTrust(ctx, { query: { hostId, agentId, cwd, ...made }, agent: nameOf(agentId) }, ask, translate)) return undefined
+    const attempt = [agentId, supplierId, key].join('\n')
     const operationId = this.attempts.get(attempt) ?? brandString<OperationId>(randomUUID())
     this.attempts.set(attempt, operationId)
-    const result = await ctx.remote.oaSessionIndex.import({ operationId, hostId, agentId, key })
+    const result = await ctx.remote.oaSessionIndex.import({ operationId, hostId, agentId, key, ...made })
     if (!result.ok) throw explained(result.error, translate)
     this.attempts.delete(attempt)
-    return sessions.adopt(result.value, { agentId }, cwd)
+    return sessions.adopt(result.value, { agentId, ...made }, cwd)
   }
 }
 

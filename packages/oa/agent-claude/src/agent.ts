@@ -5,6 +5,7 @@ import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { appCommands, hiddenCommands } from './commands.ts'
 import { type ClaudeFiles, claudeFiles, inspectDirectory } from './directory-report.ts'
+import { keptSessions } from './kept-sessions.ts'
 import { loginOf } from './login.ts'
 import { openSessions } from './open-sessions.ts'
 import { personasIn } from './personas.ts'
@@ -70,7 +71,8 @@ export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = 
     mcpTransports: { stdio: true, http: true, sse: true },
     rewinds: ['conversation', 'files'],
     importsSessions: true,
-    openSessions: () => openSessions(files.sessions),
+    openSessions: supplierId => openSessions(filesOf(supplierId).sessions),
+    keptSessions: (supplierId, query) => keptSessions(filesOf(supplierId).projects, query),
     takesDirectories: true,
     takesFallbackModels: true,
     personasIn: (directory, supplierId) => personasIn(directory, filesOf(supplierId).agents),

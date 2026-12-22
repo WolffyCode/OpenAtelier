@@ -550,6 +550,7 @@ export interface AgentCatalog {
 export interface ImportableSession {
     readonly agentId: AgentId;
     readonly key: string;
+    readonly supplierId?: SupplierId;
     readonly title: string;
     readonly cwd: string;
     readonly updatedAt: number;
@@ -565,6 +566,7 @@ export interface ImportInput {
     readonly hostId: HostId;
     readonly agentId: AgentId;
     readonly key: string;
+    readonly supplierId?: SupplierId;
 }
 export interface SessionIndex {
     list(query: IndexQuery, signal: AbortSignal): Promise<readonly SessionEntry[]>;
