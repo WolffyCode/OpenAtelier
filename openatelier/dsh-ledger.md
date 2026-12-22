@@ -1868,6 +1868,9 @@
 | 0313-D208 | `tsconfig.base.json` | 加通知插件 `@openatelier/notices/client` 子路径的源码路径（官方包清单的产品用途检查要它能解析到源码，E6） |
 | 0313-D47 | `THIRD_PARTY_NOTICES.md` | 由 `gen-third-party-notices` 生成：搜索插件为拼音首字母加了 pinyin-pro（MIT） |
 | 0311-D29 | `THIRD_PARTY_NOTICES.md` | 开发依赖清单加 `@getpaseo/plugin` |
+| 0326-D1 | `patches/tsdown@0.22.2.patch` | tsdown 0.22.2 的命令行入口打开了 Node 编译缓存，又每次用带随机参数的新地址加载配置，缓存只增不复用，一次 host 打包多约 2600 个文件；用 pnpm patch 去掉打开缓存的调用 |
+| 0326-D1 | `pnpm-workspace.yaml` | 登记 tsdown 0.22.2 的补丁 |
+| 0326-D1 | `THIRD_PARTY_NOTICES.md` | 重生成：排正 pinyin-pro 一行的顺序 |
 | 0313-D48 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 分叉会话在网页上的键从 ⇧⌘F 改成 ⌥⇧⌘F，⇧⌘F 让给搜索面板（S12 六） |
 | 0313-D48 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 分叉会话网页键的断言改成 ⌥⇧⌘F |
 | 0313-D48 | `packages/client/ui-workspace/README.md` | 说明分叉会话网页上用 ⌥⇧⌘F |
@@ -2778,6 +2781,7 @@
 | 0323-P5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0323-P6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0323-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：锁输入框的类型、对话卡登记的行号变了 |
+| 0326-D1 | `pnpm-lock.yaml` | tsdown 0.22.2 带补丁的解析 |
 
 ## 迁走
 
