@@ -139,6 +139,7 @@ export function emptyAssistantBlock(blockType: string): AssistantBlock {
 export interface DisplayFailure {
   readonly code?: string
   readonly message: string
+  /** Never recorded by DSH; a Session source of its own may put it beside a message in the interface's language. */
   readonly original?: string
 }
 

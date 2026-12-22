@@ -1353,7 +1353,7 @@
 | 0322-D30 | `packages/client/ui-chat/src/client/locale.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
 | 0322-D30 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
 | 0322-D30 | `packages/client/ui-conversation/src/client/contract/records.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
-| 0322-D30 | `packages/llm/llm/src/types.ts` | 失败行在消息下面收着模型那边的原话（`original`），展开能看，有原话时不再显示错误码 |
+| 0322-D31 | `packages/client/ui-chat/src/client/conversation-nodes/event-projection.ts` | 原话只由自己的会话来源带进来，DSH 不存；`LlmFailure` 写进会话记录，不为显示加字段 |
 
 ## 定制
 
@@ -2458,11 +2458,11 @@
 | 0321-D1232 | `pnpm-lock.yaml` | 拼音库挪到共用的文本搜索包，生成的 |
 | 0321-D1233 | `pnpm-lock.yaml` | 子进程包在文件组件里换成开发依赖，生成的 |
 | 0321-D1236 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | `isListedAnew` 进接口目录，生成的 |
+| 0322-D31 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 撤回 `original` 后重新生成 |
 | 0311-P112 | `pnpm-lock.yaml` | chat-agent-sessions 加工具视图的开发依赖 |
 | 0311-P114 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：派子 agent 那一行登记进工具视图 |
 | 0311-P114 | `pnpm-lock.yaml` | chat-agent-sessions 加图标包的开发依赖 |
 | 0311-D115 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
-| 0322-D30 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | `LlmFailure.original` 进接口目录，生成的 |
 
 ## 迁走
 
