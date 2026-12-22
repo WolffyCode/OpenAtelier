@@ -1,15 +1,20 @@
-/** The Sessions in a configuration directory, for the list to take one over from. What was said in them is not read. */
-import { open, readdir, stat } from 'node:fs/promises'
+/** The Sessions in a configuration directory, for the list to take one over from. What was said in them is neither parsed nor passed on. */
+import { lstat, open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { KeptSession } from '@openatelier/agent-directory-paseo'
-import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
+import { fieldsIn, textOf } from '@openatelier/agent-directory/parsing'
 
 const sessionFile = /^([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl$/u
-/** The directory is named in the first records, the title written again at the end of each turn (2.1.354). */
+/** The directory is named after the content of the first message, which may be a long text or an image. The title is written
+ * again at the end of each turn (2.1.354).
+ */
 const headBytes = 64 * 1024
 const tailBytes = 512 * 1024
-/** The only records whose fields are read. Any other is told by its text alone and never parsed. */
-const titled = /^\{[^{}]*"type":"(?:ai|custom)-title"[^{}]*\}$/u
+/** Longer than a directory's name in a record, so one that is cut by the end of a part is whole in the next. */
+const overlapBytes = 16 * 1024
+/** The only records whose fields are read: a title in an object without another one inside, as no message is. */
+const flat = /^\{(?:"\w+":(?:"(?:[^"\\]|\\.)*"|[\w.+-]+)(?:,|(?=\}$)))+\}$/u
+const titled = /"type":"(?:ai|custom)-title"/u
 const directory = /"cwd":("(?:[^"\\]|\\.)*")/u
 
 interface Transcript { readonly key: string; readonly path: string; readonly updatedAt: number; readonly size: number }
@@ -24,9 +29,9 @@ async function transcriptsIn(projects: string): Promise<Transcript[]> {
     return Promise.all(names.map(async (name): Promise<Transcript | undefined> => {
       const key = sessionFile.exec(name)?.[1]
       const path = join(projects, folder.name, name)
-      // One deleted meanwhile is none.
-      const stats = key === undefined ? undefined : await stat(path).catch(() => undefined)
-      return key === undefined || stats === undefined ? undefined : { key, path, updatedAt: stats.mtimeMs, size: stats.size }
+      // One deleted meanwhile is none. A pipe would never end, and a link may lead to a file of anywhere else.
+      const stats = key === undefined ? undefined : await lstat(path).catch(() => undefined)
+      return key === undefined || stats?.isFile() !== true ? undefined : { key, path, updatedAt: stats.mtimeMs, size: stats.size }
     }))
   }))
   return found.flat().filter(transcript => transcript !== undefined).sort((a, b) => b.updatedAt - a.updatedAt)
@@ -36,7 +41,7 @@ async function transcriptsIn(projects: string): Promise<Transcript[]> {
  * @returns The title the user gave the Session, or else the one Claude Code gave it.
  */
 function titleIn(tail: string): string {
-  const titles = tail.split('\n').filter(line => titled.test(line)).map(line => fieldsOf(JSON.parse(line)))
+  const titles = tail.split('\n').filter(line => titled.test(line) && flat.test(line)).map(fieldsIn)
   const newest = (field: string) => titles.map(title => textOf(title[field])).findLast(title => title !== undefined)
   return newest('customTitle') ?? newest('aiTitle') ?? ''
 }
@@ -51,7 +56,10 @@ async function sessionOf({ key, path, updatedAt, size }: Transcript): Promise<Ke
       const { buffer, bytesRead } = await file.read(Buffer.alloc(length), 0, length, position)
       return buffer.toString('utf8', 0, bytesRead)
     }
-    const named = directory.exec(await read(Math.min(headBytes, size), 0))?.[1]
+    let named = directory.exec(await read(Math.min(headBytes, size), 0))?.[1]
+    for (let position = headBytes - overlapBytes; named === undefined && position < size; position += tailBytes - overlapBytes) {
+      named = directory.exec(await read(Math.min(tailBytes, size - position), position))?.[1]
+    }
     if (named === undefined) return undefined
     const length = Math.min(tailBytes, size)
     return { key, cwd: String(JSON.parse(named)), title: titleIn(await read(length, size - length)), updatedAt }

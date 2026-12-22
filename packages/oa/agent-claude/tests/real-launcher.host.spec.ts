@@ -1,13 +1,15 @@
 /**
  * A connection with a command of its own on the real `claude` command: a script that starts it with another configuration
  * directory, as a launcher for several accounts does. Each part is optional and local only: with OA_REAL_CLAUDE_GLM=1 a whole
- * conversation on the owner's GLM relay, as in `real-glm.host.spec.ts`; with OA_REAL_CLAUDE=1 every mode against a scripted
- * endpoint of this machine; and with OA_REAL_LAUNCHERS, the path of a JSON list of such connections, a greeting and one
- * approval on each of those.
+ * conversation on the owner's GLM relay, as in `real-glm.host.spec.ts`; with OA_REAL_CLAUDE=1 every mode, and taking over a
+ * conversation made in a terminal, against a scripted endpoint of this machine; and with OA_REAL_LAUNCHERS, the path of a JSON
+ * list of such connections, a greeting and one approval on each of those.
  */
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
 import { test } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ConfigChange, SessionRef, SupplierId } from '@openatelier/agent-contracts/public'
@@ -156,7 +158,10 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
   }
 })
 
-test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, asks about the same commands on a launcher as without one', { timeout: 10 * 60_000 }, async () => {
+/** @param more Fields of the connection.
+ * @returns A Host with the real command behind the launcher, which reaches only a scripted endpoint of this machine.
+ */
+async function offline(more: Partial<SupplierConfig> = {}) {
   const claude = realClaude()
   assert.ok(claude)
   const endpoint = await fakeAnthropic('fixture-key')
@@ -166,6 +171,7 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, 
   }
   const run = workspace(entry)
   const { connection, sessions } = launcherOn(run, entry)
+  Object.assign(connection, more)
   const path = process.env.PATH
   const bin = join(run.root, 'bin')
   mkdirSync(bin)
@@ -173,7 +179,48 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, 
   process.env.PATH = `${bin}:${path ?? ''}`
   const signal = AbortSignal.timeout(10 * 60_000)
   const { host, stop } = await start(run, entry, undefined, [connection])
-  const cwd = run.paths.work
+  const finish = async () => {
+    process.env.PATH = path
+    run.keepLogs()
+    await stop()
+    await endpoint.close()
+    rmSync(run.root, { recursive: true, force: true })
+    console.warn(`evidence: ${run.evidence}`)
+  }
+  return { run, host, endpoint, connection, sessions, signal, cwd: run.paths.work, finish }
+}
+
+test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('a conversation made in a terminal is taken over without the tools the connection may not use', { timeout: 5 * 60_000 }, async () => {
+  const { run, host, connection, sessions, signal, cwd, finish } = await offline({ disallowedTools: ['WebSearch'] })
+  try {
+    const { command, arguments: first = [], configDirectory } = connection.launch!
+    // A blocking call would keep the endpoint, which is in this process, from answering it.
+    const inTerminal = promisify(execFile)(command, [...first, '--model', modelId, '-p', 'words from the terminal'], {
+      cwd, env: { ...process.env, CLAUDE_CONFIG_DIR: configDirectory }, timeout: replyMs,
+    })
+    inTerminal.child.stdin?.end()
+    await inTerminal
+    await trustAsShown(host, { hostId, agentId, cwd, supplierId: work }, signal)
+    const [found, ...others] = (await host.importable({ hostId, agentId }, signal)).filter(({ supplierId }) => supplierId === work)
+    assert.ok(found && others.length === 0)
+    assert.equal(found.cwd, cwd)
+    const ref = await host.import({ operationId: operation('take'), hostId, agentId, key: found.key, supplierId: work }, signal)
+    const talk = talking(run, host, ref, signal)
+    await talk.say('words from here')
+    // The daemon's own first start knows nothing of the connection's limits; the process that answers does.
+    const started = sessions()
+    run.record('taken over', started)
+    assert.ok(started.at(-1)?.includes('--disallowedTools=WebSearch') && started.at(-1)?.includes(found.key))
+    await talk.close()
+  } catch (error) {
+    throw scrubbed(run.redact, error)
+  } finally {
+    await finish()
+  }
+})
+
+test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, asks about the same commands on a launcher as without one', { timeout: 10 * 60_000 }, async () => {
+  const { run, host, endpoint, sessions, signal, cwd, finish } = await offline()
   try {
     const outcomes = async (supplierId: SupplierId) => {
       await trustAsShown(host, { hostId, agentId, cwd, supplierId }, signal)
@@ -214,12 +261,7 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, 
   } catch (error) {
     throw scrubbed(run.redact, error)
   } finally {
-    process.env.PATH = path
-    run.keepLogs()
-    await stop()
-    await endpoint.close()
-    rmSync(run.root, { recursive: true, force: true })
-    console.warn(`evidence: ${run.evidence}`)
+    await finish()
   }
 })
 
