@@ -6,7 +6,6 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ValueSource } from '@openatelier/canvas/client/observable'
-import { VERSION_CONTROL_NAMES } from '@deepseek-ai/dsh-api-workspace-files/never-listed'
 import { z } from 'zod'
 import type { FilesView } from '../contract.ts'
 import type { Change } from './history.ts'
@@ -39,22 +38,20 @@ export interface TreeSettings {
   /** What of the defaults is changed. */
   readonly view: Partial<FilesView>
   readonly isShowingHidden: boolean
-  /** Names, and relative paths with a `/`, that a tree neither lists nor searches until the user chooses others for its directory. */
-  readonly excluded: readonly string[]
   readonly nesting: readonly NestingRule[]
 }
 
-/** Version control's own folders, and what the operating system writes into every folder. */
+/** What every tree shows until the user chooses otherwise. */
 export const DEFAULT_SETTINGS: TreeSettings = {
-  view: {}, isShowingHidden: true, excluded: [...VERSION_CONTROL_NAMES, '.DS_Store', 'Thumbs.db'], nesting: DEFAULT_NESTING,
+  view: {}, isShowingHidden: true, nesting: DEFAULT_NESTING,
 }
 
-const settingsSchema: z.ZodType<TreeSettings> = z.strictObject({
-  view: viewSchema, isShowingHidden: z.boolean(), excluded: z.array(z.string()),
-  nesting: z.array(z.strictObject({ file: z.string(), under: z.array(z.string()) })),
+const settingsSchema: z.ZodType<TreeSettings> = z.object({
+  view: viewSchema, isShowingHidden: z.boolean(),
+  nesting: z.array(z.object({ file: z.string(), under: z.array(z.string()) })),
 })
 const colorsSchema: z.ZodType<Readonly<Record<string, FolderColor>>> = z.record(z.string(), z.enum(FOLDER_COLORS))
-const recentSchema: z.ZodType<readonly RecentDirectory[]> = z.array(z.strictObject({ path: z.string(), openedAt: z.number() }))
+const recentSchema: z.ZodType<readonly RecentDirectory[]> = z.array(z.object({ path: z.string(), openedAt: z.number() }))
 
 /** What keeping needs of the window. */
 export type KeepingWindow = Pick<Window, 'localStorage' | 'addEventListener' | 'removeEventListener'>

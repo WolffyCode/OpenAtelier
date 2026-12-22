@@ -92,7 +92,7 @@ it('says so when there is nothing to tell', async () => {
   expect(screen.getByRole('alert').textContent).toBe(zh['about.failed'])
 })
 
-it('changes what every tree shows, what none lists, and which files go under others', () => {
+it('changes what every tree shows, and which files go under others', () => {
   const kept = new KeptThings(window)
   const change = vi.fn((chosen: Parameters<KeptThings['changeSettings']>[0]) => { kept.changeSettings(chosen) })
   const page = () => <SettingsPage t={t} change={change} settings={kept.settings.getSnapshot()} />
@@ -103,21 +103,6 @@ it('changes what every tree shows, what none lists, and which files go under oth
   fireEvent.click(screen.getByRole('switch', { name: zh['menu.showHidden'] }))
   again()
   expect(kept.settings.getSnapshot()).toMatchObject({ view: { isNested: true }, isShowingHidden: false })
-  const field = screen.getByLabelText(zh['settings.addRule'])
-  // A rule is a name or a place, as in the tree's own list of them.
-  fireEvent.change(field, { target: { value: 'a?' } })
-  fireEvent.keyDown(field, { key: 'Enter' })
-  again()
-  expect(screen.getByRole('alert').textContent).toBe(zh['settings.badRule'])
-  expect(field).toMatchObject({ value: 'a?', ariaInvalid: 'true' })
-  expect(kept.settings.getSnapshot().excluded).toEqual(DEFAULT_SETTINGS.excluded)
-  fireEvent.change(field, { target: { value: ' ./dist/ ' } })
-  expect(screen.queryByRole('alert')).toBeNull()
-  fireEvent.keyDown(field, { key: 'Enter' })
-  again()
-  fireEvent.click(screen.getByRole('button', { name: '去掉 .git' }))
-  again()
-  expect(kept.settings.getSnapshot().excluded).toEqual([...DEFAULT_SETTINGS.excluded.filter(name => name !== '.git'), 'dist'])
   const file = screen.getByLabelText(zh['settings.addFile'])
   fireEvent.change(file, { target: { value: '*.vue' } })
   fireEvent.keyDown(file, { key: 'Enter' })
@@ -131,7 +116,15 @@ it('changes what every tree shows, what none lists, and which files go under oth
   expect(new KeptThings(window).settings.getSnapshot()).toEqual(kept.settings.getSnapshot())
   fireEvent.click(screen.getByText(zh['settings.restore']))
   again()
-  const { excluded, nesting } = DEFAULT_SETTINGS
-  expect(kept.settings.getSnapshot()).toMatchObject({ excluded, nesting, view: { isNested: true } })
+  const { nesting } = DEFAULT_SETTINGS
+  expect(kept.settings.getSnapshot()).toMatchObject({ nesting, view: { isNested: true } })
+  kept.dispose()
+})
+
+it('keeps the settings of another version, without what it does not know', () => {
+  const nesting = [{ file: '*.vue', under: ['*.vue.d.ts'], oneOfAnotherVersion: 1 }]
+  localStorage.setItem('openatelier.files.settings', JSON.stringify({ view: { isNested: true, alsoOfIt: 'x' }, isShowingHidden: false, nesting, more: [] }))
+  const kept = new KeptThings(window)
+  expect(kept.settings.getSnapshot()).toEqual({ view: { isNested: true }, isShowingHidden: false, nesting: [{ file: '*.vue', under: ['*.vue.d.ts'] }] })
   kept.dispose()
 })
