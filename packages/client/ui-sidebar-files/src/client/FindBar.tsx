@@ -7,6 +7,7 @@ import clsx from 'clsx'
 import {
   IconCloseOutlineRegular, IconEllipsisOutlineRegular, IconSearchOutlineRegular, StateDot, Tooltip,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { rulePathsIn } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TreeHandle } from './FileTree.tsx'
 import type {} from './locales.ts'
@@ -71,7 +72,7 @@ export function FindBar({
 }): ReactNode {
   const [isExcluding, setExcluding] = useState(false)
   const label = useId()
-  const isNarrowed = excluded.trim() !== '' || !isIgnoring
+  const isNarrowed = !isIgnoring || rulePathsIn(excluded).length > 0
   const keysOf = (keys: Readonly<Record<string, (() => void) | undefined>>) => (event: KeyboardEvent): void => {
     if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
     const act = keys[event.key]

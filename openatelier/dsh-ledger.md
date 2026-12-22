@@ -2335,6 +2335,16 @@
 | 0323-D11 | `packages/client/ui-sidebar-files/README.zh.md` | finding 一项的说明 |
 | 0323-D13 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 答搜索的不是自己跟的那份清单时，改跟答它的那份，那份变了才听得到 |
 | 0323-D13 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 改跟以后不多搜；那份没了就回到原来的，也只多搜一次 |
+| 0323-D14 | `packages/api/workspace-files/src/excluded-paths.ts` | ** 没单独占一段时当 *；一行里 / 开头的从搜索的文件夹算起 |
+| 0323-D14 | `packages/api/workspace-files/src/search-listing.ts` | / 开头的规则原样交给 rg |
+| 0323-D14 | `packages/api/workspace-files/src/types.ts` | 写明 / 开头和 ** 的意思 |
+| 0323-D14 | `packages/api/workspace-files/tests/excluded-paths.spec.ts` | 每种写法都让真 rg 和自己那套各排一遍，结果要一样 |
+| 0323-D14 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 每种写法都让真 rg 和自己那套各排一遍，结果要一样 |
+| 0323-D14 | `packages/api/workspace-files/README.i18n.yaml` | 搜索一节写明 /dist 和 ** |
+| 0323-D14 | `packages/api/workspace-files/README.md` | 搜索一节写明 /dist 和 ** |
+| 0323-D14 | `packages/api/workspace-files/README.zh.md` | 搜索一节写明 /dist 和 ** |
+| 0323-D14 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | 只写了逗号、没有规则时，… 不亮“有排除在生效” |
+| 0323-D14 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 只有逗号时不亮 |
 
 ## 删除
 

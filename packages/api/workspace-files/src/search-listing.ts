@@ -40,7 +40,8 @@ export interface ListingFilters {
 /** A rule path as an rg glob, in which `*` alone is not taken literally. */
 function exclusion(path: string): string {
   const literal = path.replace(/[\\?\[\]{}!]/g, '\\$&')
-  return `--glob=!${path.includes('/') ? '/' : ''}${literal}`
+  const isPlace = path.includes('/') && !path.startsWith('/')
+  return `--glob=!${isPlace ? '/' : ''}${literal}`
 }
 
 /**

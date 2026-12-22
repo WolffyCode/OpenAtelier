@@ -1,7 +1,8 @@
 /**
  * The paths a search leaves out, as a reader types them: a name, or a `/`-separated path below the searched directory,
- * where `*` stands for any characters but `/`, and `**` for those too. Whatever lets a reader add one checks it here, and
- * whatever leaves paths out asks {@link PathExclusions}.
+ * where `*` stands for any characters but `/`, and `**` between slashes for any folders. A name after a `/` is that of an
+ * entry right in the searched directory. Whatever lets a reader add one checks it here, and whatever leaves paths out asks
+ * {@link PathExclusions}.
  * @module @deepseek-ai/dsh-api-workspace-files/excluded-paths
  */
 
@@ -43,22 +44,34 @@ export function normalizeRulePath(input: string): RulePathResult {
   return { kind: 'ok', path }
 }
 
+/** One part of such a line. A `/` before it begins at the searched directory, as in a `.gitignore`. */
+function rulePathOf(part: string): string | undefined {
+  const typed = part.trim()
+  const fromTop = typed.replace(/^\/+/u, '')
+  const result = normalizeRulePath(fromTop)
+  if (result.kind === 'invalid') return undefined
+  // A path of several names begins there without it.
+  const isNameAtTop = fromTop !== typed && !result.path.includes('/')
+  return isNameAtTop ? `/${result.path}` : result.path
+}
+
 /**
  * The rule paths in one line of text, between commas.
  * @param text - what the reader typed, perhaps not to its end.
- * @returns the normalized paths, each once; a part that is refused, or not there yet, is left out.
+ * @returns the paths as {@link PathExclusions} takes them, each once; a part that is refused, or not there yet, is left out.
  */
 export function rulePathsIn(text: string): readonly string[] {
-  const paths = text.split(/[,，]/u).map(normalizeRulePath).flatMap(result => result.kind === 'ok' ? [result.path] : [])
-  return [...new Set(paths)]
+  return [...new Set(text.split(/[,，]/u).map(rulePathOf).filter(path => path !== undefined))]
 }
 
+/** The pattern of a rule, which reads stars as ripgrep does, as the files are listed by the same rules. */
 function patternOf(path: string): RegExp {
-  const source = path.split(/(\*{2,}\/|\*{2,}|\*)/u).map((part) => {
-    if (part === '*') return '[^/]*'
-    if (/^\*{2,}\/$/u.test(part)) return '(?:.*/)?'
-    if (/^\*{2,}$/u.test(part)) return '.*'
-    return part.replace(/[.+^$()|?[\]{}\\]/g, '\\$&')
+  const names = path.split('/')
+  const source = names.map((name, at) => {
+    const isLast = at === names.length - 1
+    if (name === '**') return isLast ? '.*' : '(?:.*/)?'
+    const own = name.replace(/[.+^$()|?[\]{}\\]/g, '\\$&').replace(/\*+/g, '[^/]*')
+    return isLast ? own : `${own}/`
   }).join('')
   return new RegExp(`^${source}$`, 'su')
 }
@@ -72,13 +85,15 @@ export class PathExclusions {
   /** Nothing is left out. */
   readonly isEmpty: boolean
 
-  /** @param paths - normalized rule paths. */
+  /** @param paths - rule paths as {@link normalizeRulePath} or {@link rulePathsIn} gives them. */
   constructor(paths: readonly string[]) {
-    const [patterns, literals] = [paths.filter(path => path.includes('*')), paths.filter(path => !path.includes('*'))]
-    this.names = new Set(literals.filter(path => !path.includes('/')))
-    this.places = new Set(literals.filter(path => path.includes('/')))
-    this.namePatterns = patterns.filter(path => !path.includes('/')).map(patternOf)
-    this.placePatterns = patterns.filter(path => path.includes('/')).map(patternOf)
+    const isPattern = (path: string): boolean => path.includes('*')
+    const names = paths.filter(path => !path.includes('/'))
+    const places = paths.filter(path => path.includes('/')).map(path => path.replace(/^\//u, ''))
+    this.names = new Set(names.filter(path => !isPattern(path)))
+    this.places = new Set(places.filter(path => !isPattern(path)))
+    this.namePatterns = names.filter(isPattern).map(patternOf)
+    this.placePatterns = places.filter(isPattern).map(patternOf)
     this.isEmpty = paths.length === 0
   }
 
