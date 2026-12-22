@@ -2096,6 +2096,7 @@
 | 0322-W3 | `packages/client/ui-approval/README.md` | 说明带警示时回车只在按钮上有效 |
 | 0322-W3 | `packages/client/ui-approval/README.zh.md` | 说明带警示时回车只在按钮上有效 |
 | 0322-W3 | `packages/client/ui-approval/README.i18n.yaml` | 同步回车说明的翻译记录 |
+| 0322-W5 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 命令有地方就全露；命令和路径按原始顺序显示 |
 
 ## 删除
 
