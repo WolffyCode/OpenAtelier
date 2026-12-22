@@ -181,6 +181,7 @@ it('says which files of a change are outside the project', () => {
   expect(said(change('/started/../a.ts'))).toBe('This is outside the project')
   expect(said(change('/started/a.ts', '/elsewhere/a.ts'))).toBe('This is outside the project')
   expect(said(change('/started/a.ts'), change('/elsewhere/b.ts'))).toBe('Outside the project: /elsewhere/b.ts')
+  expect(said(change('/started/a.ts'), change('/elsewhere/b.ts', '/started/b.ts'))).toBe('Outside the project: /elsewhere/b.ts → /started/b.ts')
 })
 
 it('shows a plan as a document and tells the agent what to change in a refused one', async () => {

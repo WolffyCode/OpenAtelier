@@ -58,6 +58,10 @@ function describeSearch({ query, path, glob, fileType }: Extract<Detail, { kind:
   }
 }
 
+function nameOf({ path, movedTo }: FileChange): string {
+  return movedTo === undefined ? path : `${path} → ${movedTo}`
+}
+
 /** macOS gives the same directory with and without this. */
 const SYSTEM_ALIAS = /^\/private(?=\/(?:tmp|var)\/)/u
 
@@ -74,12 +78,11 @@ function outsideIn(changes: readonly FileChange[], directory: string, translate:
   const outside = changes.filter(({ path, movedTo }) => [path, movedTo].some(name => name !== undefined && isOutside(name, directory)))
   if (outside.length === 0) return []
   if (outside.length === changes.length) return [translate('permission.outside')]
-  return [translate('permission.outsideSome', { files: outside.map(({ path, movedTo }) => movedTo ?? path).join(', ') })]
+  return [translate('permission.outsideSome', { files: outside.map(nameOf).join(', ') })]
 }
 
 /** The files a request changes and how; one file is named on a line of its own, several above their changes. */
 function describeChanges(changes: readonly FileChange[], translate: Translate): Subject {
-  const nameOf = ({ path, movedTo }: FileChange) => movedTo === undefined ? path : `${path} → ${movedTo}`
   const [only] = changes
   if (changes.length === 1 && only !== undefined) {
     const path = nameOf(only)
