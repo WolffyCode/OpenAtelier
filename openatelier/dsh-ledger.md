@@ -2759,8 +2759,6 @@
 | 0323-P4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：选工作区的新口子、对话卡登记的行号 |
 | 0323-P5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0323-P6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
-| 0323-P1 | `pnpm-lock.yaml` | component-chat-tree 加 chat-composer-model 的开发依赖 |
-| 0323-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡两处登记的行号变了 |
 
 ## 迁走
 
