@@ -137,7 +137,7 @@ function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<
     throw misconfigured(`Connection ${id} needs the absolute path of an existing configuration directory: ${configDirectory}`)
   }
   const places = { CLAUDE_CONFIG_DIR: configDirectory }
-  // The daemon has no USER, by which a command finds its own entries in the keychain (reclaude does not start without it).
+  // The daemon has no USER, by which a command finds its own entries in the keychain; a launcher may refuse to start without them.
   const environment = { USER: userInfo().username, ...places, ...aliases }
   const line = [command, ...fixed] as const
   return {
