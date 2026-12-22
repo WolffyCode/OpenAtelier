@@ -17,6 +17,8 @@ const BLANK = { x: 300, y: 300 }
 const TREE = '[data-oa-files]'
 const FOLDER = '[data-oa-files-folder]'
 const SEARCH = '[data-oa-files-search]'
+/** Material's tables, by a path the type check does not follow: they belong to the client's side of it. */
+const MATERIAL = join(import.meta.dirname, '../../ui-brand/src/client/file-icons/material-icons.ts')
 
 /** The kinds a card's grid offers, by name. */
 async function offered(card: Locator): Promise<string[]> {
@@ -295,6 +297,33 @@ it('draws only the rows in sight of a large folder, reaches its end, and is wher
   await restart()
   await rowOf(tree, join(project, 'many', 'file-2500.ts')).waitFor({ timeout: ANSWER_TIMEOUT })
   await expect.poll(() => scroller.evaluate(element => element.scrollTop)).toBe(scrolled)
+})
+
+it('draws the icon a name has in its folder, also in a compact row, and those of names only a language tells', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project } = await openFilesWindow()
+  const root = join(project, 'icons')
+  const github = join(root, '.github', 'workflows')
+  const plain = join(root, 'workflows')
+  for (const folder of [github, plain]) {
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'ci.yml'), '')
+  }
+  const names = ['app.service', 'paper.tex', 'solve.m', 'nothing-known']
+  for (const name of names) writeFileSync(join(root, name), '')
+  const { cardId } = await probe.openTree({ directory: root })
+  const tree = cardOf(page, cardId)
+  const { MATERIAL_ICONS } = await import(MATERIAL) as { readonly MATERIAL_ICONS: string }
+  const { icons } = JSON.parse(MATERIAL_ICONS) as { readonly icons: Readonly<Record<string, string>> }
+  const draws = (path: string, icon: string) => expect.poll(async () => (
+    decodeURIComponent(await rowOf(tree, path).locator('img[data-file-icon]').getAttribute('src') ?? '')
+  ), { timeout: ANSWER_TIMEOUT, message: path }).toBe(`data:image/svg+xml,${icons[icon] ?? ''}`)
+  await draws(github, 'folder-gh-workflows')
+  expect(await rowOf(tree, github).textContent()).toBe('.github/workflows')
+  await draws(plain, 'folder')
+  for (const [at, icon] of ['systemd', 'tex', 'objective-c', 'file'].entries()) await draws(join(root, names[at] ?? ''), icon)
+  await rowOf(tree, github).click()
+  await draws(github, 'folder-gh-workflows-open')
+  await shoot(page, '40-按上级的图标')
 })
 
 it('is called without the interface: empty or at a folder, in the card named, moved, heard of, and refused', { timeout: TIMEOUT }, async () => {
