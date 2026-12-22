@@ -1,11 +1,12 @@
 /** Listings kept for searches: how long, when they are made anew, and what is searched meanwhile. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PathExclusions } from '../src/excluded-paths.ts'
 import { KeptListings, type ListingSource } from '../src/kept-listings.ts'
 import type { ListedFiles } from '../src/listed-files.ts'
 import type { ListingFilters } from '../src/search-listing.ts'
 
 const FILTERS: ListingFilters = { cwd: '/work', excludedPaths: [], includeHidden: true, respectGitignore: true }
-const TIMES = { keptMs: 30_000, relistGapMs: 5000, unwatchedRelistMs: 60_000 }
+const TIMES = { keptMs: 30_000, relistGapMs: 5000, recheckMs: 60_000 }
 const until = (): AbortSignal => new AbortController().signal
 
 interface Listing {
@@ -18,6 +19,8 @@ interface Listing {
 /** A directory in memory, whose listings end when told to. */
 class Disk {
   readonly there = new Set(['a.ts'])
+  /** How many files a listing takes. */
+  most = Number.POSITIVE_INFINITY
   readonly under: Listing[] = []
   readonly report = vi.fn()
   isWatched = true
@@ -26,8 +29,10 @@ class Disk {
     list: (filters, files, signal) => new Promise((resolve, reject) => {
       signal.addEventListener('abort', () => { reject(signal.reason as Error) })
       const end = (): void => {
-        for (const path of this.there) files.add(path)
-        files.end({ isCut: false, isPartial: false })
+        const excluded = new PathExclusions(filters.excludedPaths)
+        const inside = [...this.there].filter(path => !excluded.excludesWithin(path))
+        for (const path of inside.slice(0, this.most)) files.add(path)
+        files.end({ isCut: inside.length > this.most, isPartial: false })
         resolve()
       }
       this.under.push({ filters, files, signal, end })
@@ -69,7 +74,7 @@ it('is one for all who ask for the same, and stays for a while after the last', 
   await vi.advanceTimersByTimeAsync(TIMES.keptMs - 1)
   const later = listings.hold(FILTERS)
   expect(later.files).toBe(first.files)
-  await vi.advanceTimersByTimeAsync(TIMES.keptMs * 2)
+  await vi.advanceTimersByTimeAsync(TIMES.keptMs)
   expect(listings.hold(FILTERS).files).toBe(first.files)
   expect(disk.under).toHaveLength(1)
 })
@@ -137,7 +142,7 @@ it('is not made anew more often than a tenth of the time, however much changes',
   disk.changed('late.ts')
   await disk.list()
   expect(held.files.names).toContain('late.ts')
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(TIMES.recheckMs - 1)
   expect(disk.under).toHaveLength(2)
 })
 
@@ -151,20 +156,74 @@ it('is made anew at once for who changed something, who gets a listing begun aft
   const held = listings.hold(FILTERS)
   const [first, second] = [held.listedAnew(until()), held.listedAnew(until())]
   expect(disk.under.map(({ signal }) => signal.aborted)).toEqual([false, true, false])
+  disk.there.add('b.ts')
   await disk.list()
   expect(await first).toBe(await second)
+  expect((await first).names).toEqual(['a.ts', 'b.ts'])
   expect((await first).revision).toBeGreaterThan(disk.under[0]?.files.revision ?? 0)
 })
 
-it('is made anew from time to time where changes cannot be told', async () => {
-  disk.isWatched = false
+it('stays the one it was when it is made anew and nothing came or went', async () => {
+  listings.hold(FILTERS)
+  disk.there.add('src/b.ts')
+  await disk.list()
+  const held = listings.hold(FILTERS)
+  const { files } = held
+  const next = vi.fn()
+  held.next(files.revision, until()).then(next, () => {})
+  // The order files come in is another every time.
+  disk.there.delete('a.ts')
+  disk.there.add('a.ts')
+  const anew = held.listedAnew(until())
+  await disk.list()
+  expect(await anew).toBe(files)
+  expect(next).not.toHaveBeenCalled()
+  disk.there.delete('src/b.ts')
+  disk.there.add('b.ts')
+  const changed = held.listedAnew(until())
+  await disk.list()
+  expect(await changed).not.toBe(files)
+  expect(next).toHaveBeenCalledOnce()
+})
+
+it('gives the latest of those that serve', async () => {
+  const dist = { ...FILTERS, excludedPaths: ['dist'] }
+  listings.hold(dist)
+  await disk.list()
+  const later = listings.hold(FILTERS)
+  await disk.list()
+  expect(listings.hold(dist).files).toBe(later.files)
+})
+
+it('serves nobody who leaves out more when it could not take all files', async () => {
+  disk.there.add('src/needle.ts')
+  disk.most = 1
   listings.hold(FILTERS)
   await disk.list()
+  expect(listings.hold(FILTERS).files.isCut).toBe(true)
+  expect(disk.under).toHaveLength(1)
+  const narrowed = listings.hold({ ...FILTERS, excludedPaths: ['a.ts'] })
+  await disk.list()
+  expect(narrowed.files.names).toEqual(['needle.ts'])
+})
+
+it.each([['told', true], ['not told', false]])('is made anew from time to time where changes are %s, while somebody holds it', async (_how, isWatched) => {
+  disk.isWatched = isWatched
+  const held = listings.hold(FILTERS)
+  await disk.list()
   for (const count of [2, 3]) {
-    await vi.advanceTimersByTimeAsync(TIMES.unwatchedRelistMs)
+    await vi.advanceTimersByTimeAsync(TIMES.recheckMs)
     expect(disk.under).toHaveLength(count)
     await disk.list()
   }
+  await vi.advanceTimersByTimeAsync(TIMES.recheckMs - TIMES.keptMs / 2)
+  held.release()
+  await vi.advanceTimersByTimeAsync(TIMES.keptMs - 1)
+  expect(disk.under).toHaveLength(3)
+  // Whoever takes it again gets what is due.
+  listings.hold(FILTERS)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(disk.under).toHaveLength(4)
 })
 
 it('keeps the last one when a later one fails, and tries again', async () => {
@@ -176,7 +235,7 @@ it('keeps the last one when a later one fails, and tries again', async () => {
   await vi.advanceTimersByTimeAsync(TIMES.relistGapMs)
   expect(disk.report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'no process' }))
   expect(held.files).toBe(files)
-  await vi.advanceTimersByTimeAsync(TIMES.unwatchedRelistMs)
+  await vi.advanceTimersByTimeAsync(TIMES.recheckMs)
   expect(failing).toHaveBeenCalledTimes(2)
 })
 

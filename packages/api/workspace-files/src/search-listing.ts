@@ -21,8 +21,8 @@ export interface SearchLimits {
   readonly keptMs: number
   /** Least time between two listings of a workspace whose files change, in milliseconds. */
   readonly relistGapMs: number
-  /** How often a workspace is listed again whose filesystem cannot tell of changes, in milliseconds. */
-  readonly unwatchedRelistMs: number
+  /** After how long a listing in use is made anew though no change was heard of, in milliseconds. */
+  readonly recheckMs: number
 }
 
 /** Which files of which directory are listed. */

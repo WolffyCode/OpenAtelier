@@ -10,7 +10,7 @@ const listed = (...paths: string[]): ListedFiles => {
   return files
 }
 
-let there: Map<string, 'file' | 'directory'>
+let there: Map<string, 'file' | 'directory' | 'other'>
 const outOfDate = vi.fn()
 const newsOf = (filters: { includeHidden?: boolean; excludedPaths?: string[] } = {}): ListingNews => {
   const news = new ListingNews(
@@ -33,6 +33,9 @@ it.each([
   ['a folder that came', 'moved-in', 'directory'],
   ['a listed file that went', 'src/app.ts', undefined],
   ['a listed folder that went', 'src', undefined],
+  ['a listed folder that another took the place of', 'src', 'directory'],
+  ['a listed file that is a folder now', 'src/app.ts', 'directory'],
+  ['a listed folder with nothing in it any more', 'src', 'other'],
 ] as const)('%s does', async (_what, path, kind) => {
   if (kind === undefined) there.delete(path)
   else there.set(path, kind)
@@ -47,8 +50,9 @@ it.each([
   ['version control', '.git/index'],
   ['a file in a folder that is left out', 'dist/a/b.js'],
   ['a hidden file that is not searched', '.cache/x'],
+  ['a link, or a folder with nothing in it', 'src/link'],
 ])('%s does not', async (_what, path) => {
-  if (path !== 'src/gone.ts') there.set(path, 'file')
+  if (path !== 'src/gone.ts') there.set(path, path === 'src/link' ? 'other' : 'file')
   newsOf({ includeHidden: false, excludedPaths: ['dist'] }).heard(path)
   await settle()
   expect(outOfDate).not.toHaveBeenCalled()
@@ -70,6 +74,44 @@ it('a file ripgrep ignores does once, until the rules change', async () => {
   news.heard('out/a.js')
   await settle()
   expect(outOfDate).toHaveBeenCalledTimes(3)
+})
+
+it.each(['before the next listing', 'while files are listed', 'as the listing ends'])('a file that went %s does when it is back', async (when) => {
+  const news = newsOf()
+  const goes = (): void => {
+    there.delete('z.ts')
+    news.heard('z.ts')
+  }
+  there.set('z.ts', 'file')
+  news.heard('z.ts')
+  await settle()
+  if (when === 'before the next listing') {
+    goes()
+    await settle()
+  }
+  news.listingBegins()
+  if (when === 'while files are listed') goes()
+  if (when === 'as the listing ends') there.delete('z.ts')
+  news.listed(listed('src/app.ts'))
+  if (when === 'as the listing ends') news.heard('z.ts')
+  await settle()
+  outOfDate.mockClear()
+  there.set('z.ts', 'file')
+  news.heard('z.ts')
+  await settle()
+  expect(outOfDate).toHaveBeenCalledOnce()
+})
+
+it('a file that came does again after a listing that failed', async () => {
+  const news = newsOf()
+  there.set('z.ts', 'file')
+  news.heard('z.ts')
+  await settle()
+  news.listingBegins()
+  news.failed(listed('src/app.ts'))
+  news.heard('z.ts')
+  await settle()
+  expect(outOfDate).toHaveBeenCalledTimes(2)
 })
 
 it('anything at all, or very much at once, does without being looked at', async () => {

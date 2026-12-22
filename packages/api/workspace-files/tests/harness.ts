@@ -79,7 +79,7 @@ export async function openWorkspace(prefix: string): Promise<Harness> {
         search: {
           maxResults: 512, maxEntries: 100_000, graceMs: 3000, timeoutMs: 30_000, stderrMaxBytes: 65_536,
           // Files are made between one search of a test and the next.
-          keptMs: 0, relistGapMs: 5000, unwatchedRelistMs: 60_000,
+          keptMs: 0, relistGapMs: 5000, recheckMs: 60_000,
           ...caps?.search,
         },
       })

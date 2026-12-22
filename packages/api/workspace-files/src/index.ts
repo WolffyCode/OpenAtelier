@@ -248,7 +248,7 @@ export class WorkspaceFiles extends TypertRemoteService {
       stderrMaxBytes: z.number().step(1).min(1).default(65536),
       keptMs: z.number().step(1).min(0).max(2147483647).default(30_000),
       relistGapMs: z.number().step(1).min(0).max(2147483647).default(5000),
-      unwatchedRelistMs: z.number().step(1).min(1).max(2147483647).default(60_000),
+      recheckMs: z.number().step(1).min(1).max(2147483647).default(60_000),
     }),
   })
 
@@ -268,7 +268,9 @@ export class WorkspaceFiles extends TypertRemoteService {
       watch: async (cwd, changed, failed, signal) => ctx.fs.watchTree(await ctx.fs.resolve(cwd, { signal }), { changed, failed }, signal),
       kindOf: async (cwd, path, signal) => {
         const type = (await ctx.fs.lstat(path, { cwd }, signal))?.type
-        return type === 'symlink' ? 'other' : type
+        if (type !== 'directory') return type === 'symlink' ? 'other' : type
+        const entries = await ctx.fs.scanDir(await ctx.fs.resolve(path, { cwd, signal }), signal)
+        return entries.length === 0 ? 'other' : type
       },
       report: (error) => { ctx.logger.warn(error) },
     }, config.search)
@@ -432,7 +434,7 @@ export class WorkspaceFiles extends TypertRemoteService {
     try {
       const files = request.isListedAnew === true ? await listing.listedAnew(signal) : listing.files
       yield* searchListed(files, {
-        query, matching: request.matching, exclusions: listing.exclusions, exclusionsKey: listing.exclusionsKey,
+        query, matching: request.matching, order: request.order, exclusions: listing.exclusions, exclusionsKey: listing.exclusionsKey,
         maxResults: this.config.search.maxResults,
       }, signal)
     } finally {
@@ -459,7 +461,7 @@ export class WorkspaceFiles extends TypertRemoteService {
       for (let revision = 0; ;) {
         const files = await listing.next(revision, signal)
         revision = files.revision
-        yield { revision, listed: files.names.length }
+        yield { revision, listed: files.names.length, isCut: files.isCut }
       }
     } finally {
       listing.release()

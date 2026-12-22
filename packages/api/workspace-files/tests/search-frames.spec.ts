@@ -2,6 +2,7 @@
 import { expect, it } from 'vitest'
 import { PathExclusions } from '../src/excluded-paths.ts'
 import { ListedFiles } from '../src/listed-files.ts'
+import { DEFAULT_DIRECTORY_ORDER } from '../src/order.ts'
 import { searchListed, type SearchSpec } from '../src/search.ts'
 import { pagesOf, signal } from './harness.ts'
 import { wholeSearch } from './search-harness.ts'
@@ -56,12 +57,23 @@ it('answers a longer query as if it were the first', async () => {
   }
 })
 
-it('sends many matches in pages, the best in the first', async () => {
+it('sends many matches in pages', async () => {
   const paths = Array.from({ length: 5000 }, (_, at) => `folder/x-app-${at}.ts`)
   const pages = await pagesOf(searchListed(listedWhole([...paths, 'app.ts']), spec('app'), signal()))
   expect(pages.map(page => page.matches.length)).toEqual([500, 2000, 2000, 501])
-  expect(pages[0]?.matches[0]?.path).toBe('app.ts')
   expect(new Set(pages.flatMap(page => page.matches.map(match => match.path))).size).toBe(5001)
+})
+
+it('sends what is around the best in the tree before the rest, and each match once', async () => {
+  const paths = Array.from({ length: 5000 }, (_, at) => `folder/${String(at).padStart(4, '0')}-app.ts`)
+  const files = listedWhole([...paths.toReversed(), 'folder/2500-b/app.ts'])
+  const pages = await pagesOf(searchListed(files, spec('app', { order: DEFAULT_DIRECTORY_ORDER }), signal()))
+  // The folder of the best comes before the files beside it.
+  const first = pages[0]?.matches.map(match => match.path) ?? []
+  expect(pages[0]?.best).toBe('folder/2500-b/app.ts')
+  expect(first.toSorted()).toEqual(['folder/2500-b/app.ts', ...paths.slice(0, 100)].toSorted())
+  expect(new Set(pages.flatMap(page => page.matches.map(match => match.path))).size).toBe(5001)
+  expect(pages.at(-1)?.isLast).toBe(true)
 })
 
 it('fails with the listing, and stops for the caller alone', async () => {

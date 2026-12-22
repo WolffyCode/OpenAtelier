@@ -1,10 +1,11 @@
 /** Workspace-relative name and path discovery over listed files, while they are listed and after. */
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import { FileNameQuery, type FileNameMatching, type FileNameRanges } from '@deepseek-ai/dsh-util-text-search/file-names'
+import { entriesAround } from './around.ts'
 import type { PathExclusions } from './excluded-paths.ts'
 import type { ListedFiles, ListedFolder } from './listed-files.ts'
 import { orderInSlices } from './listing.ts'
-import type { WorkspaceFileSearchFrame, WorkspaceFileSearchMatch } from './types.ts'
+import type { WorkspaceDirectoryOrder, WorkspaceFileSearchFrame, WorkspaceFileSearchMatch } from './types.ts'
 
 /** Resolved inputs of one search; the caller trims the query. */
 export interface SearchSpec {
@@ -16,6 +17,8 @@ export interface SearchSpec {
   readonly exclusions: PathExclusions
   /** Tells apart searches that leave out other files of one listing. */
   readonly exclusionsKey: string
+  /** The order of the tree the matches are drawn as, for the first page to be what its reader sees. */
+  readonly order?: WorkspaceDirectoryOrder | undefined
   /** Cap on returned matches. */
   readonly maxResults: number
 }
@@ -37,6 +40,8 @@ interface FolderQuery {
 }
 
 interface Query {
+  /** Whether a name with these letters can match at all. */
+  mayFind(letters: number): boolean
   inFolder(lowerFolder: string): FolderQuery
   /** Whether what this finds is among what the other found. */
   continues(before: Query): boolean
@@ -48,6 +53,10 @@ class RunQuery implements Query {
 
   constructor(query: string) {
     this.run = query.toLowerCase()
+  }
+
+  mayFind(): boolean {
+    return true
   }
 
   inFolder(lowerFolder: string): FolderQuery {
@@ -71,6 +80,10 @@ class NameQuery implements Query {
 
   constructor(query: string, matching: FileNameMatching) {
     this.names = new FileNameQuery(query, matching)
+  }
+
+  mayFind(letters: number): boolean {
+    return this.names.mayFind(letters)
   }
 
   inFolder(lowerFolder: string): FolderQuery {
@@ -185,6 +198,8 @@ class Scan {
   }
 
   private lookAt(entry: number): void {
+    const letters = entry < 0 ? this.folder(-entry).letters : this.files.letters[entry] ?? 0
+    if (!this.query.mayFind(letters)) return
     const [name, lower, parent] = this.namesOf(entry)
     const score = this.queryIn(parent).score(name, lower)
     if (score === undefined) return
@@ -238,7 +253,7 @@ class Scan {
  */
 export async function* searchListed(files: ListedFiles, spec: SearchSpec, signal: AbortSignal): AsyncIterable<WorkspaceFileSearchFrame> {
   signal.throwIfAborted()
-  const { exclusionsKey, maxResults } = spec
+  const { exclusionsKey, maxResults, order } = spec
   const query = spec.matching === undefined ? new RunQuery(spec.query) : new NameQuery(spec.query, spec.matching)
   const before = lastAnswers.get(files)
   const isGoingOn = before !== undefined && before.exclusionsKey === exclusionsKey && query.continues(before.query)
@@ -266,16 +281,18 @@ export async function* searchListed(files: ListedFiles, spec: SearchSpec, signal
   lastAnswers.set(files, { query, exclusionsKey, found })
   // Those told of so far are the first that came, and not the best.
   const isStartingOver = found.length > maxResults && toldCount > 0
-  const rest = found.length > maxResults ? [...await scan.bestOf(maxResults, signal)] : found.slice(toldCount)
-  const { best } = scan
-  if (toldCount === 0 && best !== undefined) {
-    // The one that is gone to comes at once.
-    const at = rest.indexOf(best)
-    rest.splice(at, 1)
-    rest.unshift(best)
+  let rest = found.length > maxResults ? await scan.bestOf(maxResults, signal) : found.slice(toldCount)
+  let end = FIRST_PAGE_MATCHES
+  if (rest.length > FIRST_PAGE_MATCHES && order !== undefined) {
+    // What comes later than these is out of the reader's sight, who would see it push the rows about.
+    const all = toldCount === 0 || isStartingOver ? rest : found
+    const around = entriesAround(files, all, spec.matching === undefined ? undefined : scan.best, order)
+    const [near, far] = [rest.filter(entry => around.has(entry)), rest.filter(entry => !around.has(entry))]
+    rest = near.concat(far)
+    end = Math.max(1, near.length)
   }
   let start = 0
-  for (let end = FIRST_PAGE_MATCHES; ; end += NEXT_PAGE_MATCHES) {
+  for (; ; end += NEXT_PAGE_MATCHES) {
     const isLast = end >= rest.length
     yield frame(rest.slice(start, end), { isLast, ...isStartingOver && start === 0 ? { startsOver: true } : {} })
     if (isLast) return

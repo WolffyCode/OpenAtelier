@@ -2268,6 +2268,24 @@
 | 0323-D6 | `packages/util/text-search/src/file-names.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
 | 0323-D6 | `packages/util/text-search/src/pinyin.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
 | 0323-D6 | `packages/util/text-search/tests/file-names.spec.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D7 | `packages/api/workspace-files/src/around.ts` | 从最合适的那条往前往后各取 100 条，第一页就是读者看着的那一屏 |
+| 0323-D7 | `packages/api/workspace-files/src/listed-files.ts` | 清单带内容指纹和每个名字的字母位；编号从时钟起，后台重启后不会跟以前的重号 |
+| 0323-D7 | `packages/api/workspace-files/src/kept-listings.ts` | 内容没变不换清单；有人用时 60 秒兜底重列；几份都合用取最新的；截断的不给多排除一些的搜索用 |
+| 0323-D7 | `packages/api/workspace-files/src/listing-news.ts` | 文件没了就不再等它，再建能搜到；重列失败不记忽略；同名文件夹换掉算过期；空文件夹和链接不算 |
+| 0323-D7 | `packages/api/workspace-files/src/index.ts` | 请求带树的次序，清单一帧带是否截断，兜底间隔的配置改名 recheckMs |
+| 0323-D7 | `packages/api/workspace-files/src/search-listing.ts` | 请求带树的次序，清单一帧带是否截断，兜底间隔的配置改名 recheckMs |
+| 0323-D7 | `packages/api/workspace-files/src/search.ts` | 请求带树的次序，清单一帧带是否截断，兜底间隔的配置改名 recheckMs |
+| 0323-D7 | `packages/api/workspace-files/src/types.ts` | 请求带树的次序，清单一帧带是否截断，兜底间隔的配置改名 recheckMs |
+| 0323-D7 | `packages/api/workspace-files/tests/around.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/harness.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/kept-listings.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/listing-news.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/search-frames.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/README.i18n.yaml` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
+| 0323-D7 | `packages/api/workspace-files/README.md` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
+| 0323-D7 | `packages/api/workspace-files/README.zh.md` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
+| 0323-D7 | `packages/api/workspace-files/tsconfig.host.json` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
 
 ## 删除
 

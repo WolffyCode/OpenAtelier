@@ -1,6 +1,7 @@
 /**
  * The listings searches look through, each kept while somebody asks for it and for a while after. A kept listing is made
- * anew in the background when files came or went, and searches go on in the old one until the new one is whole.
+ * anew in the background when files came or went, and searches go on in the old one until the new one is whole. As changes
+ * can go unheard, it is made anew from time to time all the same while somebody holds it.
  */
 import { PathExclusions } from './excluded-paths.ts'
 import { ListedFiles } from './listed-files.ts'
@@ -19,7 +20,7 @@ export interface ListingSource {
   watch(
     cwd: string, changed: (path: string | undefined) => void, failed: (error: Error) => void, signal: AbortSignal,
   ): Promise<() => Promise<void>>
-  /** What is at a root-relative path now. */
+  /** What is at a root-relative path now; `other` for what no listing has: a link, or a folder with nothing in it. */
   kindOf(cwd: string, path: string, signal: AbortSignal): Promise<'file' | 'directory' | 'other' | undefined>
   /** A listing in the background failed, and the last one goes on being searched. */
   report(error: unknown): void
@@ -29,7 +30,7 @@ export interface ListingSource {
 export interface ListingTimes {
   readonly keptMs: number
   readonly relistGapMs: number
-  readonly unwatchedRelistMs: number
+  readonly recheckMs: number
 }
 
 /** A workspace that takes long to list is listed the more seldom: at least this many times as long is between two. */
@@ -42,7 +43,7 @@ export interface HeldListing {
   readonly exclusionsKey: string
   /** The listing to search now, which may be under way. */
   readonly files: ListedFiles
-  /** A listing begun after this one was taken. @param signal - ends this caller's waiting alone. @returns it, whole. */
+  /** List anew. @param signal - ends this caller's waiting alone. @returns the whole listing, the one before if nothing changed. */
   listedAnew(signal: AbortSignal): Promise<ListedFiles>
   /** Wait for a whole listing. @param after - the revision already known. @param signal - ends the waiting. @returns a later one. */
   next(after: number, signal: AbortSignal): Promise<ListedFiles>
@@ -57,11 +58,11 @@ class KeptListing {
   private replaced = Promise.withResolvers<void>()
   private relistTimer: ReturnType<typeof setTimeout> | undefined
   private endTimer: ReturnType<typeof setTimeout> | undefined
+  private recheckTimer: ReturnType<typeof setTimeout> | undefined
+  private listedAt = 0
   private mayRelistAt = 0
   /** Something changed that the listing under way may have passed by already. */
   private isOutdatedMeanwhile = false
-  /** Changes go unheard, so the workspace is listed again from time to time. */
-  private isUnwatched = false
   private readonly news: ListingNews
 
   constructor(
@@ -77,11 +78,13 @@ class KeptListing {
   hold(): void {
     this.holders += 1
     clearTimeout(this.endTimer)
+    if (this.holders === 1) this.recheckLater()
   }
 
   release(): void {
     this.holders -= 1
     if (this.holders > 0) return
+    clearTimeout(this.recheckTimer)
     if (!this.files.isWhole || this.times.keptMs === 0) {
       this.end()
       return
@@ -93,6 +96,7 @@ class KeptListing {
   end(): void {
     clearTimeout(this.endTimer)
     clearTimeout(this.relistTimer)
+    clearTimeout(this.recheckTimer)
     this.news.end()
     this.lifetime.abort(/* plain-error: a cancellation reason, told only when the service goes */ new Error('The listing is no longer kept'))
     this.relisting?.controller.abort(this.lifetime.signal.reason)
@@ -129,18 +133,14 @@ class KeptListing {
 
   private async watch(): Promise<void> {
     const { signal } = this.lifetime
-    const unwatched = (): void => {
-      this.isUnwatched = true
-      if (this.files.isWhole) this.relistAfter(this.times.unwatchedRelistMs)
-    }
+    const heard = (path: string | undefined): void => { this.news.heard(path) }
     try {
-      const stop = await this.source.watch(this.filters.cwd, (path) => { this.news.heard(path) }, unwatched, signal)
+      const stop = await this.source.watch(this.filters.cwd, heard, () => { heard(undefined) }, signal)
       if (signal.aborted) await stop()
       else signal.addEventListener('abort', () => { void stop().catch((error: unknown) => { this.source.report(error) }) }, { once: true })
     } catch (error) {
-      // Not every filesystem can tell of changes, and one that cannot is looked at from time to time.
+      // Not every filesystem can tell of changes, and the listing is made anew from time to time in any case.
       void error
-      if (!signal.aborted) unwatched()
     }
   }
 
@@ -152,14 +152,26 @@ class KeptListing {
 
   private relistAfter(ms: number): void {
     clearTimeout(this.relistTimer)
-    this.relistTimer = setTimeout(() => {
-      this.relist().catch((error: unknown) => {
-        if (this.lifetime.signal.aborted) return
-        this.source.report(error)
-        this.relistAfter(this.times.unwatchedRelistMs)
-      })
-    }, ms)
+    this.relistTimer = setTimeout(() => { this.relistUnasked() }, ms)
     this.relistTimer.unref()
+  }
+
+  private relistUnasked(): void {
+    this.relist().catch((error: unknown) => {
+      if (this.lifetime.signal.aborted) return
+      this.source.report(error)
+      this.relistAfter(this.times.recheckMs)
+    })
+  }
+
+  /** What went unheard is found by the next search after this long, and only while somebody may search. */
+  private recheckLater(): void {
+    clearTimeout(this.recheckTimer)
+    // Of more files than are listed, others come every time, and nobody is served by that.
+    if (this.holders === 0 || !this.files.isWhole || this.files.isCut) return
+    const at = Math.max(this.listedAt + this.times.recheckMs, this.mayRelistAt)
+    this.recheckTimer = setTimeout(() => { if (this.relisting === undefined) this.relistUnasked() }, Math.max(0, at - performance.now()))
+    this.recheckTimer.unref()
   }
 
   private relist(): Promise<ListedFiles> {
@@ -182,24 +194,30 @@ class KeptListing {
     } catch (error) {
       if (error instanceof Superseded) return await error.by
       this.relisting = undefined
-      this.news.listed(this.files)
+      this.news.failed(this.files)
       throw error
     }
     this.relisting = undefined
-    this.files = files
+    // Whoever drew what was found in the last one need not search again for the same.
+    const isAnother = !this.files.isWhole || !files.isSameAs(this.files)
+    if (isAnother) this.files = files
     this.listedIn(performance.now() - started)
-    this.replaced.resolve()
-    this.replaced = Promise.withResolvers()
-    return files
+    if (isAnother) {
+      this.replaced.resolve()
+      this.replaced = Promise.withResolvers()
+    }
+    return this.files
   }
 
   private listedIn(took: number): void {
-    this.mayRelistAt = performance.now() + Math.max(this.times.relistGapMs, took * GAP_PER_LISTING_TIME)
+    this.listedAt = performance.now()
+    this.mayRelistAt = this.listedAt + Math.max(this.times.relistGapMs, took * GAP_PER_LISTING_TIME)
     this.news.listed(this.files)
     if (this.isOutdatedMeanwhile) {
       this.isOutdatedMeanwhile = false
       this.relistSoon()
-    } else if (this.isUnwatched) this.relistAfter(this.times.unwatchedRelistMs)
+    }
+    this.recheckLater()
   }
 }
 
@@ -223,9 +241,18 @@ async function untilAborted<Value>(promise: Promise<Value>, signal: AbortSignal)
 }
 
 /** Whether a listing holds every file another would, whose filters leave out the same or more. */
-function holdsAllOf(kept: ListingFilters, asked: ListingFilters): boolean {
-  return kept.cwd === asked.cwd && kept.includeHidden === asked.includeHidden && kept.respectGitignore === asked.respectGitignore
+function holdsAllOf({ filters: kept, files }: KeptListing, asked: ListingFilters): boolean {
+  // One that was cut lacks files that leaving out others makes room for.
+  const isAlike = !files.isCut || asked.excludedPaths.every(path => kept.excludedPaths.includes(path))
+  return isAlike && kept.cwd === asked.cwd && kept.includeHidden === asked.includeHidden && kept.respectGitignore === asked.respectGitignore
     && kept.excludedPaths.every(path => asked.excludedPaths.includes(path))
+}
+
+/** The one that knows most: whole, then latest. */
+function bestOf(listings: readonly KeptListing[]): KeptListing | undefined {
+  return listings.toSorted((first, second) => (
+    Number(second.files.isWhole) - Number(first.files.isWhole) || second.files.revision - first.files.revision
+  ))[0]
 }
 
 /** The listings of one filesystem. */
@@ -249,8 +276,7 @@ export class KeptListings {
    * @returns the listing, until it is released.
    */
   hold(filters: ListingFilters): HeldListing {
-    const fitting = [...this.kept].filter(({ filters: kept }) => holdsAllOf(kept, filters))
-    const known = fitting.find(({ files }) => files.isWhole) ?? fitting[0]
+    const known = bestOf([...this.kept].filter(kept => holdsAllOf(kept, filters)))
     const listing = known ?? this.start(filters)
     listing.hold()
     const exclusions = filters.excludedPaths.filter(path => !listing.filters.excludedPaths.includes(path))

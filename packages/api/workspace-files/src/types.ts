@@ -183,6 +183,11 @@ export interface WorkspaceFileSearchRequest extends WorkspaceFileFilters {
    */
   readonly matching?: 'words' | 'loose'
   /**
+   * The order of the tree the matches are drawn as. Of many matches those next to the best one in that tree then come
+   * first, or without `matching` those at its top, so that the rows a reader sees at first stay as they are.
+   */
+  readonly order?: WorkspaceDirectoryOrder
+  /**
    * Search only a listing begun after this call. For a caller that just changed some of the files, or whose reader asked
    * for the present state.
    */
@@ -234,6 +239,8 @@ export interface WorkspaceFileListingFrame {
   /** Tells this listing from others, as {@link WorkspaceFileSearchFrame.revision} does. */
   readonly revision: number
   readonly listed: number
+  /** The workspace has more files than were listed. A search that leaves out more needs a listing of its own. */
+  readonly isCut: boolean
 }
 
 /**

@@ -67,6 +67,31 @@ describe('ripgrep-backed workspace discovery', () => {
     await expect(whole.next()).rejects.toThrow('closed')
   })
 
+  it('does not list again for folders with nothing in them and links', async () => {
+    await files('app.ts')
+    const changed: ((path: string | undefined) => void)[] = []
+    vi.spyOn(harness.ctx.fs, 'watchTree').mockImplementation((_target, observer) => {
+      changed.push((path) => { observer.changed(path) })
+      return Promise.resolve(() => Promise.resolve())
+    })
+    const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn')
+    const open = new AbortController()
+    const { query: _query, ...filters } = request('')
+    const endpoint = harness.endpoint({ search: { relistGapMs: 0 } })
+    const listings = endpoint.searchListing(harness.scope, filters, open.signal)[Symbol.asyncIterator]()
+    expect((await listings.next()).value).toMatchObject({ listed: 1 })
+    await mkdir(join(harness.workspace, 'empty'))
+    await symlink(join(harness.workspace, 'app.ts'), join(harness.workspace, 'link'))
+    for (const path of ['empty', 'link']) changed[0]?.(path)
+    await new Promise((resolve) => { setTimeout(resolve, 500) })
+    expect(spawn).toHaveBeenCalledTimes(1)
+    await files('empty/new.ts')
+    changed[0]?.('empty')
+    expect((await listings.next()).value).toMatchObject({ listed: 2 })
+    open.abort(new Error('closed'))
+    await expect(listings.next()).rejects.toThrow('closed')
+  })
+
   it('does not truncate at exactly the result cap', async () => {
     await files('a1', 'a2')
     expect(await search('a', { search: { maxResults: 2 } })).toMatchObject(WHOLE)
@@ -296,7 +321,7 @@ it('validates subprocess budgets and supplies defaults', () => {
 
 const SEARCH_DEFAULTS = {
   maxResults: 50_000, maxEntries: 1_000_000, graceMs: 3000, timeoutMs: 120_000, stderrMaxBytes: 65_536,
-  keptMs: 30_000, relistGapMs: 5000, unwatchedRelistMs: 60_000,
+  keptMs: 30_000, relistGapMs: 5000, recheckMs: 60_000,
 }
 
 it('fills every search default when the search group is omitted', () => {
