@@ -519,6 +519,7 @@ export function apply(ctx, config) {
   const conversation = new Conversation(config?.store)
   const isStandard = config?.standard === true
   conversation.isConnected = config?.connected === true || isStandard
+  const relayStanding = isStandard ? { status: 'unavailable', problem: 'command-failed' } : { status: 'ready' }
   conversation.isTunable = config?.tunable === true
   conversation.isReversible = config?.reversible === true
   const second = new Conversation()
@@ -536,7 +537,7 @@ export function apply(ctx, config) {
       models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
       ...Array.from({ length: config?.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...conversation.isConnected ? [{
-      id: 'relay', label: 'Relay', official: false, ...isStandard ? { status: 'unavailable', problem: 'command-failed' } : { status: 'ready' }, defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
+      id: 'relay', label: 'Relay', official: false, ...relayStanding, defaultModelId: 'far', models: [{ id: 'far', label: 'Far', description: '', strengths: [] }],
     }] : []],
     modes: [
       { id: 'ask', label: 'Ask', description: '', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },

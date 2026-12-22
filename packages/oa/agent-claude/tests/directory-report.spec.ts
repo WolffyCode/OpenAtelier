@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { test, type TestContext } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SupplierId } from '@openatelier/agent-contracts/public'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { claudeCode } from '../src/agent.ts'
 import { claudeFiles, inspectDirectory } from '../src/directory-report.ts'
@@ -176,7 +178,8 @@ test('a Session can start as an agent of the user or the project, and what the p
     { name: 'agent near: permissionMode', value: 'plan' }, { name: 'agent both: permissionMode', value: 'bypassPermissions', mayActUnasked: true },
   ])
   const claude = claudeCode({ ...files, agents: own })
-  const start = { cwd: repo, layers: [], plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'] }
+  const supplierId = brandString<SupplierId>('official')
+  const start = { cwd: repo, supplierId, layers: [], plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'] }
   assert.deepEqual(claude.launchArguments?.(start), ['--agent=both', '--fallback-model=a,b'])
   assert.deepEqual((await claude.personasIn?.(undefined))?.length, 2)
 })

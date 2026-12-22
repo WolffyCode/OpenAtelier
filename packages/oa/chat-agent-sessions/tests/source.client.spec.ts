@@ -193,17 +193,18 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
 })
 
 it('starts a new conversation on the connection the Host sets, and like the one before where it sets none', () => {
+  const { agentId } = entryOf([])
   const [relayId, workId] = [brandString<SupplierId>('relay'), brandString<SupplierId>('work')]
   const model = { id: 'opus', label: 'Opus', description: '', strengths: [], defaultStrengthId: 'medium' }
-  const agent = (defaults: AgentEntry['defaults']) => ({
-    inputs, defaults, suppliers: [{ id: workId, label: 'Work', official: false, status: 'unavailable', models: [model], defaultModelId: 'opus' }],
-  }) as unknown as AgentEntry
+  const agent = (defaults: AgentEntry['defaults']): AgentEntry => ({
+    hostId, id: agentId, order: 0, label: 'One', availability: 'ready', login: 'unknown', modes: [], capabilities: [], inputs, defaults,
+    suppliers: [{ id: workId, label: 'Work', official: false, status: 'unavailable', models: [model], defaultModelId: 'opus' }],
+  })
   const startingWith = (defaults: AgentEntry['defaults']) => {
     const sessions = new AgentSessions(scopeWith({}).ctx, hostId, vi.fn(), translate, () => agent(defaults))
     sessions.update([entryOf(['send'], { supplierId: relayId, modelId: 'glm', modeId: 'plan' })])
     return [sessions.startingSettingsOf(sessionId), sessions.settingsOf(sessionId)]
   }
-  const { agentId } = entryOf([])
   const before = { agentId, supplierId: relayId, modelId: 'glm', modeId: 'plan' }
   expect(startingWith({ supplierId: workId, isSupplierSet: true })).toEqual([
     { agentId, supplierId: workId, modelId: 'opus', strengthId: 'medium', modeId: 'plan' }, before,

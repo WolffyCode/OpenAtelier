@@ -121,9 +121,9 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
       ? readdirSync(join(directory, 'projects'), { recursive: true, encoding: 'utf8' }).filter(name => name.endsWith('.jsonl')) : [])
     assert.deepEqual([transcripts(configDirectory).length > 0, transcripts(run.paths.claude)], [true, []])
     // It moves neither to the own account nor to the relay, whose directory has no such conversation.
-    const options = await configure(ref, { configId: 'mode', value: 'default' }, signal)
+    const options = await configure(ref, { configId: 'mode', value: 'default' })
     assert.ok(!options.some(({ category }) => category === 'supplier'))
-    await assert.rejects(configure(ref, { configId: 'supplier', value: 'relay' }, signal))
+    await assert.rejects(configure(ref, { configId: 'supplier', value: 'relay' }))
     // A further directory has the process started anew.
     const more = join(run.root, 'more')
     mkdirSync(more)
