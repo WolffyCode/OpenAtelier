@@ -111,6 +111,26 @@ it('keeps the session open for a body of the same session mounted in the same co
   expect(count('old')).toBe(0)
 })
 
+it('says above the composer that another directory could not be chosen, where it ends like any other notice', async () => {
+  const { sessions, info, select } = await setup()
+  select.mockRejectedValueOnce(new Error('the directory is gone'))
+  const tell = vi.fn()
+  let choose: ((workspaceId: WorkspaceId, moveDraft: () => void) => unknown) | undefined
+  const renderSlot = (_name: string, given: { select: typeof choose }) => {
+    choose = given.select
+    return null
+  }
+  const props = {
+    useChatContentInfo: () => info, SessionProvider: Provider, renderSlot, tell,
+    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+  }
+  const view = render(<EmbeddedBody {...props as unknown as Parameters<typeof EmbeddedBody>[0]} />)
+  await waitFor(() => { expect(choose).toBeDefined() })
+  await expect(choose?.(workspace, vi.fn())).rejects.toThrow('the directory is gone')
+  expect(tell).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'the directory is gone')
+  expect(view.queryByRole('alert')).toBeNull()
+})
+
 it('passes the actual instance and visibility to the factory and assigns workspace selection to the composer', async () => {
   const { info } = await setup()
   const renderFactorySlot = vi.fn(() => null)

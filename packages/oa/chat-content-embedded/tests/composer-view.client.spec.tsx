@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** The card composer takes the composer view only inside an embedded card; every other occurrence keeps DSH's view. */
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerModel, ComposerRegistry, Snapshot } from '@openatelier/chat-composer-model'
@@ -59,6 +59,29 @@ it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card
   render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('main')} /></ComposerHostContext.Provider>)
   expect(document.querySelector('[data-oa-composer]')).toBeNull()
   expect(opened).not.toHaveBeenCalled()
+})
+
+it('puts a notice away once there was time to read it, and one that has to be seen only when the user closes it', () => {
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
+  const host: ComposerHost = {
+    composers: registry().composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',
+  }
+  const dismissNotice = vi.fn()
+  const show = (notice: ComposerBarViewProps['notice']) => (
+    <ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} notice={notice} dismissNotice={dismissNotice} /></ComposerHostContext.Provider>
+  )
+  const view = render(show({ level: 'info', text: '目录加好了', seq: 1 }))
+  expect(screen.getByRole('status').textContent).toBe('目录加好了')
+  act(() => { vi.advanceTimersByTime(6000) })
+  expect(dismissNotice).toHaveBeenCalledOnce()
+  view.rerender(show({ level: 'error', text: '计划的意见没送到', seq: 2, until: 'seen' }))
+  act(() => { vi.advanceTimersByTime(600_000) })
+  screen.getByRole('alert').click()
+  expect(dismissNotice).toHaveBeenCalledOnce()
+  screen.getByRole('button', { name: '关闭提示' }).click()
+  expect(dismissNotice).toHaveBeenCalledTimes(2)
 })
 
 it('opens the card\'s own model under its instance and releases it with the view', () => {

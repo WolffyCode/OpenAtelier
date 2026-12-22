@@ -115,6 +115,10 @@ export class EmbeddedSessions {
   focus(reference: SessionReference, instance: string): void {
     this.ctx.conversation.input.for(reference.binding.ctx).focus(instance)
   }
+
+  tell(reference: SessionReference, text: string): void {
+    this.ctx.conversation.input.for(reference.binding.ctx).notify('error', text)
+  }
 }
 
 interface Mount {
@@ -126,10 +130,12 @@ interface EmbeddedProps {
   acquire: (info: ChatContentInfo) => SessionReference
   picker: (info: ChatContentInfo) => WorkspaceSelectedHandler
   focus: (reference: SessionReference, instance: string) => void
+  /** Says above the composer what went wrong. */
+  tell: (reference: SessionReference, text: string) => void
 }
 
 export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps) {
-  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus } = props
+  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell } = props
   const info = useChatContentInfo()
   const [mount, setMount] = useState<Mount>()
   const [failure, setFailure] = useState<string>()
@@ -141,11 +147,10 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
     setMount({
       reference,
       select: async (workspace, moveDraft) => {
-        setFailure(undefined)
         try {
           await select(workspace, moveDraft)
         } catch (error) {
-          setFailure(error instanceof Error ? error.message : String(error))
+          tell(reference, error instanceof Error ? error.message : String(error))
           throw error
         }
       },
@@ -157,7 +162,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       // merge loses no key). Held across the commit, the new body gets the live session with the same draft editor.
       queueMicrotask(() => { reference.release() })
     }
-  }, [acquire, picker, info.target, info.component.signal])
+  }, [acquire, picker, tell, info.target, info.component.signal])
 
   // The keyboard request is answered in the commit that mounts the body, not once the session reports ready: that
   // waits on the Host even for a session already open, and a key typed meanwhile found no input. The input takes the

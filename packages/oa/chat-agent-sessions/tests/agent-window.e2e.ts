@@ -466,6 +466,8 @@ it('sends pasted and picked images, shows them again after a reload, and has the
   await card.getByText(/2 images/u).waitFor()
   await say('hold on')
   await card.getByText('Still working on it').waitFor()
+  // Answered by the message that was sent, long before the time to read it is over.
+  expect(await card.getByText(/2 images/u).count()).toBe(0)
   await paste(1)
   await card.getByRole('button', { name: /remove.*pasted-0\.png/iu }).waitFor()
   await page.keyboard.insertText('look later')
