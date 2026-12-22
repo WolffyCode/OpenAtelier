@@ -1414,19 +1414,37 @@
 | 0323-D40 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 输入框能按位置放光标和选区 |
 | 0323-D40 | `packages/client/ui-conversation/src/client/input/facade.ts` | 输入框能按位置放光标和选区 |
 | 0323-D40 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 核对搬草稿后的光标、选区位置 |
-| 0323-D42 | `packages/client/ui-conversation/README.md` | 说明输入框的「先别发」和等附件传完 |
-| 0323-D42 | `packages/client/ui-conversation/README.zh.md` | 说明输入框的「先别发」和等附件传完 |
-| 0323-D42 | `packages/client/ui-conversation/README.i18n.yaml` | 同步翻译记录 |
-| 0323-D42 | `packages/client/ui-conversation/src/client/contract/input.ts` | 输入框能被要求先别发：这期间发送的留在草稿里、显示为正在发送，放开时交还 |
-| 0323-D42 | `packages/client/ui-conversation/src/client/index.ts` | 导出「先别发」的类型 |
-| 0323-D42 | `packages/client/ui-conversation/src/client/input/facade.ts` | 发送的唯一入口上先扣住，命令也不发 |
-| 0323-D42 | `packages/client/ui-conversation/src/client/service.ts` | 能等一份草稿的附件传完 |
-| 0323-D42 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 核对附件传完、传失败 |
-| 0323-D42 | `packages/client/ui-conversation/tests/draft-document.client.spec.ts` | 核对扣住、放开、交接 |
 | 0323-D43 | `packages/client/ui-workspace/src/client/WorkspacePicker.tsx` | 用户给出目录、登记工作区之前就告诉调用方，登记完或失败时再告诉一次 |
 | 0323-D43 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 选工作区的口子加 `onAdopting` |
 | 0323-D43 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 核对登记成功、失败时调用方听到的 |
 | 0323-D44 | `packages/experimental/liveshare/tests/viewer-share-not-writable-artifact.client.spec.tsx` | 运行中按回车默认是插话（决定 191），用例按新的按钮名找 |
+| 0323-D45 | `packages/api/session-controller/README.i18n.yaml` | 同步翻译记录 |
+| 0323-D45 | `packages/api/session-controller/README.md` | 说明命令统一执行的入口和「还没回来的命令」 |
+| 0323-D45 | `packages/api/session-controller/README.zh.md` | 说明命令统一执行的入口和「还没回来的命令」 |
+| 0323-D45 | `packages/api/session-controller/src/client/sessions/remotes.ts` | 命令执行的结果写成确切的类型 |
+| 0323-D45 | `packages/api/session-controller/src/client/sessions/service.ts` | `ctx.sessionSources` 能执行命令、告诉哪些会话有命令还没回来 |
+| 0323-D45 | `packages/api/session-controller/src/client/sessions/sources.ts` | 命令从一处执行，记下哪些会话有命令还没回来 |
+| 0323-D45 | `packages/api/session-controller/tests/session-sources.client.spec.ts` | 核对有命令没回来的会话 |
+| 0323-D45 | `packages/client/ui-commands/src/client/service.ts` | 斜杠命令改从 `ctx.sessionSources` 执行，算进还没回来的命令 |
+| 0323-D45 | `packages/client/ui-commands/tests/service.client.spec.ts` | 替身跟着改 |
+| 0323-D45 | `packages/client/ui-conversation/README.i18n.yaml` | 同步翻译记录 |
+| 0323-D45 | `packages/client/ui-conversation/README.md` | 说明锁住发送、仍可打字 |
+| 0323-D45 | `packages/client/ui-conversation/README.zh.md` | 说明锁住发送、仍可打字 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/apply.ts` | 锁上、解开时告诉输入框 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/contract/composer-blocks.ts` | 锁住输入框时可以只锁发送，字照常能打 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 锁的类型用同一个 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/input/blocks.ts` | 锁变了告诉登记的人，锁的范围变了也算 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 能不能粘贴看能不能打字 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/input/facade.ts` | 锁着时所有发送入口都不发，命令菜单也不动作 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/input/hub.ts` | 把锁的变化交给对应的输入框 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 注释跟上：锁着时只是不发送 |
+| 0323-D45 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 只锁发送时字照常能打，按钮和附件仍锁着 |
+| 0323-D45 | `packages/client/ui-conversation/tests/composer-blocks.client.spec.ts` | 核对锁的范围变了会重发、会告诉登记的人 |
+| 0323-D45 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 替身加能不能打字 |
+| 0323-D45 | `packages/client/ui-conversation/tests/reference-insertion.client.spec.ts` | 核对锁着时怎么发都不发、命令菜单不动作，解开也不自动发 |
+| 0323-D45 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 核对锁着时字能打、回车和按钮都不发 |
+| 0323-D45 | `packages/client/ui-plan/src/client/index.ts` | 关掉计划的按钮改从 `ctx.sessionSources` 执行，算进还没回来的命令 |
+| 0323-D45 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 替身和声明的服务跟着改 |
 
 ## 定制
 

@@ -49,7 +49,7 @@ export interface PlanChipInjected {
 }
 
 /** Services for plan controls, Conversation projection, and resource navigation. */
-export const inject = ['slots', 'remote', 'remote.commands', 'remote.session', 'sessions', 'locale', 'uiConversation', 'resources', 'sidebarRight', 'sidebarRightTabs']
+export const inject = ['slots', 'remote', 'remote.commands', 'remote.session', 'sessions', 'sessionSources', 'locale', 'uiConversation', 'resources', 'sidebarRight', 'sidebarRightTabs']
 
 /**
  * Register plan controls, permanent Chat cards, and sidebar document reading.
@@ -123,7 +123,7 @@ export function apply(ctx: ClientContext): void {
     inject: (sessionId: SessionId): PlanChipInjected => ({
       // Failure strings stay English (error-surface policy: not localized).
       exitPlanMode: async () => {
-        const result = await ctx.remote.commands.execute(sessionId, '/plan off', [])
+        const result = await ctx.sessionSources.execute(sessionId, '/plan off', [])
         if (!result.ok) return `${result.error.message} (${result.error.code})`
         if (result.value === undefined) return 'unknown command: /plan off'
         return null

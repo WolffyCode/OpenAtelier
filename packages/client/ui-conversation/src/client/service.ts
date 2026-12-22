@@ -81,12 +81,6 @@ export interface IConversation {
    */
   createDrafts(sessionId: SessionId, files: readonly File[], uploadImages: boolean): readonly ComposerAttachment[]
   /**
-   * Wait for the files of a Session's draft to be ready to go with a message.
-   * @param binding - the Session.
-   * @returns once no upload of them is under way: whether every one of them can go.
-   */
-  draftFilesReady(binding: SessionBinding): Promise<boolean>
-  /**
    * Put attachments that left another composer into a Session's draft, as when the Session takes over from it.
    * @param binding - the Session that takes them.
    * @param attachments - live draft attachments, in their order.
@@ -425,14 +419,6 @@ export class ConversationController extends Service implements IConversation {
    */
   takesFiles(sessionId: SessionId): boolean {
     return this.senders.of(sessionId) === undefined && this.ctx.get('sessionSources')?.isKeptElsewhere(sessionId) !== true
-  }
-
-  async draftFilesReady(binding: SessionBinding): Promise<boolean> {
-    const ids = this.input.for(binding.ctx).state.getSnapshot().attachmentIds
-    await Promise.all(ids.map(async (id) => { await this.fileUploadOperations.get(id)?.done }))
-    const uploads = this.fileUploads.getSnapshot()
-    // An image that is sent with the prompt has no upload.
-    return ids.every(id => uploads[id] === undefined || uploads[id].status === 'ready')
   }
 
   takeAttachments(binding: SessionBinding, attachments: readonly ComposerAttachment[]): boolean {

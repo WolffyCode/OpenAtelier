@@ -315,6 +315,16 @@ export class ClientSessions implements ISessions, SessionSourceRegistry {
   }
 
   /** @inheritdoc */
+  execute(...call: Parameters<SessionSourceCommands['execute']>): ReturnType<SessionSourceCommands['execute']> {
+    return this.sources.execute(...call)
+  }
+
+  /** @inheritdoc */
+  get commandsRunning(): SessionSourceRegistry['commandsRunning'] {
+    return this.sources.commandsRunning
+  }
+
+  /** @inheritdoc */
   isKeptElsewhere(sessionId: SessionId): boolean {
     return this.sources.ownerOf(sessionId) !== undefined
   }

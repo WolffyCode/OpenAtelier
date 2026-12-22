@@ -5,6 +5,8 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 export interface ComposerBlock {
   /** Localized placeholder owned by the plugin that raised the block. */
   readonly reason: string
+  /** The draft can be typed in while nothing of it can be sent, as when the block ends by itself soon; absent locks it too. */
+  readonly acceptsText?: true
 }
 
 /** The registry face other plugins reach through `ctx.conversation.blocks`. */

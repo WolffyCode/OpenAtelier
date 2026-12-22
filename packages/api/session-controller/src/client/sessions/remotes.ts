@@ -6,7 +6,7 @@
  */
 
 import type { ClientRemote } from '@deepseek-ai/dsh-api-gateway/client'
-import type { CommandSubmitAttachment } from '@deepseek-ai/dsh-commands/types'
+import type { CommandExecution, CommandSubmitAttachment } from '@deepseek-ai/dsh-commands/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   SubagentInterruptReceipt, SubagentPromptReceipt, SubagentPromptRequest,
@@ -22,7 +22,7 @@ export interface SessionCommandsRemote {
     line: string,
     attachments: readonly CommandSubmitAttachment[],
     signal?: AbortSignal,
-  ): Promise<RemoteResult<object | undefined>>
+  ): Promise<RemoteResult<CommandExecution | undefined>>
 }
 
 /** Narrow subagent namespace consumed by a Client Session and its manager. */

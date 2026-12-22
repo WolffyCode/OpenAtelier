@@ -112,29 +112,6 @@ describe('draft attachments across a Session switch', () => {
     }
   })
 
-  it.each([
-    { outcome: 'can go once uploaded', result: { ok: true, value: uploadValue('notes.txt') }, isReady: true },
-    { outcome: 'cannot go when an upload failed', result: { ok: false, error: { code: 'x', message: 'refused' } }, isReady: false },
-  ])('tells when the files of a draft are through uploading: they $outcome', async ({ result, isReady }) => {
-    const b = await bench()
-    try {
-      const binding = b.runtime.sessions.binding(SESSION)!
-      await expect(b.root.draftFilesReady(binding)).resolves.toBe(true)
-      const uploaded = Promise.withResolvers<unknown>()
-      b.behavior().uploadFile = vi.fn(() => uploaded.promise)
-      b.shell.addAttachments(b.root.createDrafts(sessionId(), [draftFile()], true).map(draft => draft.id))
-      const told = vi.fn()
-      const ready = b.root.draftFilesReady(binding).then(told)
-      await b.runtime.flush()
-      expect(told).not.toHaveBeenCalled()
-      uploaded.resolve(result)
-      await ready
-      expect(told).toHaveBeenCalledExactlyOnceWith(isReady)
-    } finally {
-      await b.runtime.dispose()
-    }
-  })
-
   it('releases the hold once the draft has no attachments', async () => {
     const b = await bench()
     try {

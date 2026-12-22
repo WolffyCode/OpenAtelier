@@ -108,7 +108,7 @@ root 作用域的 `conversation.session.header.views.actions` list 有注册项�
 
 输入框通过会话作用域的 `useAccess` 钩子读取所在 Session 的访问答案：访问快照不含 `session/prompt` 时隐藏发送，不含 `session/cancel` 时隐藏停止，附件接收跟随 `fileUploads/upload`。没有 Session 的输入框尚无答案，保留普通控件。发送与停止都只对按钮生效——键盘提交或 Esc-Esc 序列仍会到达 Host，由 Host 拒绝并上报失败。这些界面判断不替代 Host 授权。
 
-`ctx.conversation.input.for(ctx).holdSending()` 让一个 Session 的输入框先什么都不发，命令行也不发，直到放开为止，例如草稿正要搬到另一个 Session 的时候：用户这期间发送的内容留在草稿里、显示为正在发送，放开时交还给调用方，由它发到该去的地方。`ctx.conversation.draftFilesReady(binding)` 等这份草稿的附件传完。
+`ctx.conversation.blocks.set(sessionId, block)` 让一个 Session 的输入框什么都发不出去，命令行也一样，直到撤掉为止；草稿为空时显示它的 `reason`。带 `acceptsText` 时草稿照常能打字，例如这个 Session 正要被换掉的时候。撤掉时不会发出任何内容。
 
 `ctx.conversation.senders.set(sessionId, sender)` 把一个 Session 的普通消息交给别的归属方，例如由另一个服务来开始对话的空白 Session。sender 代替该 Session 的 prompt 调用，收到文字、附件 id、模式和取消信号；返回 `success` 会清空草稿，返回 `error` 会保留草稿并显示原因。命令行仍走自己的路径，清除 sender 后恢复该 Session 自己的发送。显示高度很小的宿主可以用 `--dsh-composer-text-room` 给出输入区滚动文字可用的高度；共享上限不会超过默认值。
 

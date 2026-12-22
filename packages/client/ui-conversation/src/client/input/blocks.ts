@@ -20,12 +20,16 @@ import type { ComposerBlock, ComposerBlocks } from '../contract/composer-blocks.
 export class ComposerBlockRegistry implements ComposerBlocks {
   private readonly stores = new Map<SessionId, SnapshotStore<ComposerBlock | undefined>>()
 
+  /** @param changed - hears which Session's block was raised or cleared, once its store shows it. */
+  constructor(private readonly changed?: (sessionId: SessionId) => void) {}
+
   /** @inheritdoc */
   set(sessionId: SessionId, block: ComposerBlock | undefined): void {
     const store = this.storeFor(sessionId)
     const current = store.getSnapshot()
-    if (current?.reason === block?.reason) return
+    if (current?.reason === block?.reason && current?.acceptsText === block?.acceptsText) return
     store.set(block)
+    this.changed?.(sessionId)
   }
 
   /** @inheritdoc */

@@ -17,6 +17,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import { EMPTY_CONVERSATION_SNAPSHOT } from '../src/client/contract/snapshot.ts'
+import type { ComposerBlock } from '../src/client/contract/composer-blocks.ts'
 import type { ConversationSnapshot } from '../src/client/contract/snapshot.ts'
 import { createConversationStore } from '../src/client/stores.ts'
 import { SessionInputShell } from '../src/client/input/facade.ts'
@@ -145,7 +146,7 @@ function mount(
     /** Insert a first-level subagent between the root and selected child. */
     nestedSubagent?: boolean
     /** A composer block another plugin raised for this session. */
-    composerBlock?: { reason: string }
+    composerBlock?: ComposerBlock
     /** The occurrence's composer offers the Workspace itself. */
     composerOwnsWorkspace?: boolean
     /** Mutable view ledger used by registration-order regressions. */
@@ -539,6 +540,23 @@ describe('ConversationRoot resident composer', () => {
     const seat = (key: string) => b.seatOwners.filter(call => call.key === key).at(-1)?.owner
     expect(seat('conversation.input.model')).toEqual({ locked: false })
     expect(seat('conversation.input.plan')).toEqual({ locked: true })
+  })
+
+  it('sends nothing from a draft that can still be typed in while blocked', () => {
+    const b = mount(sessionSnapshotOf(), undefined, undefined, {
+      composerBlock: { reason: 'one moment', acceptsText: true },
+    })
+    const box = b.view.getByRole('textbox')
+    expect(box.getAttribute('contenteditable')).toBe('true')
+    for (const chord of [{}, { metaKey: true }, { ctrlKey: true }]) fireEvent.keyDown(box, { key: 'Enter', ...chord })
+    const send = b.view.getByRole('button', { name: '发送消息' }) as HTMLButtonElement
+    expect(send.disabled).toBe(true)
+    fireEvent.click(send)
+    expect(b.sink).not.toHaveBeenCalled()
+    expect(b.wiring.snapshot.draft).toBe('ordinary draft')
+    act(() => { b.wiring.setDraft('typed meanwhile') })
+    expect(b.wiring.snapshot.draft).toBe('typed meanwhile')
+    expect(b.seatOwners.filter(call => call.key === 'conversation.input.plan').at(-1)?.owner).toEqual({ locked: true })
   })
 
   it('lets the no-workspace posture win over a block', () => {

@@ -29,6 +29,8 @@ export function installDraftKeyboardDismissal(editor: LexicalEditor, destination
 
 interface DraftViewGate {
   locked: boolean
+  /** Whether the draft can be typed in. */
+  editable: boolean
   machineBusy: boolean
   canSteerQueue: boolean
   running: boolean
@@ -164,7 +166,7 @@ export function installDraftKeymap(
     },
     intakeFiles: (files, directories) => { gate.current.intakeFiles(files, directories) },
     pasteText: (text) => {
-      if (gate.current.machineBusy || gate.current.locked) return
+      if (!gate.current.editable) return
       keyboard.paste(text)
     },
   })
