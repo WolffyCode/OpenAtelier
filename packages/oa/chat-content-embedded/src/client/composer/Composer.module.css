@@ -154,6 +154,9 @@
   background: var(--v-wash-2);
   color: var(--v-fg-xmuted);
 }
+/* A press on a disabled button takes the keyboard from the input; let it through to the card, which keeps it there. */
+.send:disabled, .toolbar[data-changing-directory] .controls { pointer-events: none; }
+.toolbar[data-changing-directory] .controls { opacity: .5; }
 .send:enabled { background: var(--v-accent); box-shadow: inset 0 1px color-mix(in srgb, var(--v-on-accent) 12%, transparent); color: var(--v-on-accent); cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .send:enabled:hover { background: color-mix(in srgb, var(--v-accent) 88%, var(--v-on-accent)); }

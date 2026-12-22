@@ -2192,13 +2192,23 @@ it.each([
   await card.getByRole('status').getByText('Changing the directory').waitFor()
   for (const button of settingButtons(card)) expect(await button.isDisabled()).toBe(true)
   const send = page.getByRole('button', { name: 'Send message', exact: true })
+  // As a hand does it: the press goes to whatever is there.
+  const press = async (button: Locator) => {
+    const box = await button.boundingBox()
+    if (!box) throw new Error('No button')
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+  }
   await input.click()
   for (const text of ['/plan', 'work in the folder']) {
     await page.keyboard.press('Meta+KeyA')
-    await page.keyboard.insertText(text)
+    await page.keyboard.type(text)
     for (const key of ['Enter', 'Meta+Enter', 'Control+Enter']) await page.keyboard.press(key)
     expect(await send.isDisabled()).toBe(true)
-    await send.click({ force: true })
+    // The keyboard stays in the input.
+    for (const button of [send, card.locator('[data-mode]')]) {
+      await press(button)
+      await page.locator(focus).waitFor()
+    }
     expect(await input.innerText()).toBe(text)
   }
   if (process.env.OA_CHANGING_SHOTS !== undefined) await page.screenshot({ path: join(process.env.OA_CHANGING_SHOTS, 'changing.png') })
@@ -2300,7 +2310,10 @@ async function withSystemChooser(page: Page) {
       await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
       await page.waitForFunction('!!window.__chooserAnswers')
     },
-    answer: (path: string | null) => page.evaluate((given) => { window.__chooserAnswers?.(given) }, path),
+    answer: (path: string | null) => page.evaluate((given) => {
+      window.__chooserAnswers?.(given)
+      delete window.__chooserAnswers
+    }, path),
   }
 }
 
