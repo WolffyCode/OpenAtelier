@@ -205,8 +205,9 @@
   font-size: 13px;
 }
 
-/* The document is what the decision is about, so it takes the room above the answers that the host has. */
-.withDocument { max-height: min(560px, 100cqh - 128px); }
+/* A document is what the decision is about and a caution must be read first, so either takes the room above the answers
+   that the host has. */
+.tall { max-height: min(560px, 100cqh - 128px); }
 
 .openDocument { margin-left: auto; }
 
@@ -396,7 +397,9 @@
   line-height: 20px;
 }
 
+/* Above the command, and never less than whole: what does not fit is scrolled to. */
 .caution {
+  flex: none;
   color: var(--dsw-alias-state-warn-primary);
   font-weight: 500;
 }
@@ -415,7 +418,7 @@
   .strip { display: none; }
 
   .body,
-  .withDocument {
+  .tall {
     gap: 1px;
     max-height: calc(100cqh - 52px);
     padding: 4px 12px 0;

@@ -2081,6 +2081,14 @@
 | 0321-D1101 | `.jscpd.json` | 忽略已拷入浏览器页签组件的 14 个 DSH 浏览器原文件；删 DSH 的 ui-sidebar-browser 包时连同这些豁免一起去掉 |
 | 0321-D1103 | `scripts/gen-cordis-catalog.ts` | OA 新的客户端浏览器服务 ctx.browser 写进不投影的服务表，文档归浏览器包 README |
 | 0321-D1121 | `scripts/gen-cordis-catalog.ts` | 不投影的服务表里，外壳的画布颜色服务改名为 canvasTone（0313-D360 登记的那一项） |
+| 0322-W1 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 警示写在命令前面，末尾露出来以前不能允许，回车也不行 |
+| 0322-W1 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 有警示的卡占满宿主给的高度，警示不被压缩 |
+| 0322-W1 | `packages/client/ui-approval/src/client/contract/slots.ts` | 说明警示要先看完，只能拒绝是因为显示的和批准的不一样 |
+| 0322-W1 | `packages/client/ui-approval/src/client/locales.ts` | 没看完警示时按钮提示的八种语言文案 |
+| 0322-W1 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对没看到警示末尾时按钮和回车都不放行 |
+| 0322-W1 | `packages/client/ui-approval/README.md` | 说明 caution 和 rejectOnly |
+| 0322-W1 | `packages/client/ui-approval/README.zh.md` | 说明 caution 和 rejectOnly |
+| 0322-W1 | `packages/client/ui-approval/README.i18n.yaml` | 同步 caution 说明的翻译记录 |
 
 ## 删除
 
