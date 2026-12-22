@@ -12,7 +12,7 @@ import { dropVerdict, type Dragged, type DropVerdict, type TreeDrag } from '../d
 import { canDragOut, dragOut, incomingFiles, knowsPlaces } from '../host-files.ts'
 import type { FilesLocaleKey } from '../locales.ts'
 import { itemsOf, type FilesTranslate } from '../menu.ts'
-import { folderPathOf } from '../paths.ts'
+import { folderPathOf, haveSamePaths } from '../paths.ts'
 import css from './dropping.module.css'
 
 /** A folder opens once something has rested on it this long. */
@@ -218,7 +218,6 @@ export function droppedFiles(transfer: DataTransfer, drag: TreeDrag): Dragged | 
   if (transfer.types.includes(DRAG_TYPE)) return drag.current
   const { items } = incomingFiles(transfer)
   const own = drag.current
-  const isOwn = own?.items.length === items.length && own.items.every(({ path }) => items.some(item => item.path === path))
-  if (isOwn) return own
+  if (own !== undefined && haveSamePaths(own.items, items)) return own
   return items.length === 0 ? undefined : { root: undefined, items }
 }

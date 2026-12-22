@@ -374,6 +374,31 @@ describe('what other programs bring', () => {
     expect([names(work), names(inside.path)]).toEqual([['src'], ['a']])
   })
 
+  it('knows its own files, and keeps the names of theirs, though the system takes their letters apart', async () => {
+    const it = tab()
+    const inside = folderIn(work, 'src')
+    const apart = ({ path }: TreeItem): TreeItem => item(path.normalize('NFD'))
+    const [mine, theirs] = [write(work, 'café が.txt'.normalize('NFC')), write(other, 'é 한.txt'.normalize('NFC'))]
+    expect(apart(mine).path).not.toBe(mine.path)
+    it.editing.hold('cut', [mine])
+    await it.editing.pasteIncoming({ ...NOTHING, items: [apart(mine)] }, inside.path)
+    expect([names(work), names(inside.path)]).toEqual([['src'], [mine.name]])
+    await it.editing.pasteIncoming({ ...NOTHING, items: [apart(theirs)] }, work)
+    expect(names(work)).toEqual(['src', theirs.name])
+    // Moved, and given back under the name it had.
+    await it.editing.pasteIncoming({ ...NOTHING, items: [apart(theirs)] }, inside.path, true)
+    expect([names(inside.path), names(other)]).toEqual([[mine.name, theirs.name], []])
+    await it.editing.travel('undo')
+    expect(names(other)).toEqual([theirs.name])
+  })
+
+  it('puts a copy beside a file pasted where it is, though the system takes the letters of its folder apart', async () => {
+    const home = folderIn(work, 'café'.normalize('NFC'))
+    const it = tab()
+    await it.editing.pasteIncoming({ ...NOTHING, items: [item(write(home.path, 'a').path.normalize('NFD'))] }, home.path)
+    expect(names(home.path)).toEqual(['a', 'a 副本'])
+  })
+
   it('copies their files, keeps held ones only while nothing else was put on the clipboard', async () => {
     const it = tab()
     const theirs = write(other, 'theirs')

@@ -19,7 +19,7 @@ import type { IncomingFiles } from './host-files.ts'
 import type { FilesLocaleKey } from './locales.ts'
 import type { FilesTranslate } from './menu.ts'
 import { checkNewName, checkOtherName, type NameVerdict } from './names.ts'
-import { folderPathOf, pathIn } from './paths.ts'
+import { composed, folderPathOf, pathIn } from './paths.ts'
 
 /** An entry being named in the tree. */
 export type Naming =
@@ -392,7 +392,8 @@ export class TreeEditing {
 
   /** Move or copy items one after another. @returns whether any of them came. */
   private async bring(bringing: Bringing): Promise<boolean> {
-    const { items, into, mode, root } = bringing
+    const { into, mode, root } = bringing
+    const items = root === undefined ? await this.asOnDisk(bringing.items) : bringing.items
     const stopping = new AbortController()
     let job: Job = { mode, name: '', done: 0, total: items.length, stop: () => { stopping.abort() } }
     let isShown = false
@@ -418,7 +419,7 @@ export class TreeEditing {
         if (carrying.isStopped) break
         if (items.length > 1) report({ done: index })
         const home = folderPathOf(item.path)
-        const isBeside = (into ?? home) === home
+        const isBeside = into === undefined || composed(into) === composed(home)
         // Moving an entry to where it is changes nothing.
         if (isBeside && mode === 'move') continue
         const carried = { name: item.name, place: this.placeOf(item.path, root ?? home) }
@@ -436,6 +437,28 @@ export class TreeEditing {
     if (into !== undefined) this.ports.controls()?.openDirectory(into)
     this.ports.controls()?.select(placed, true)
     return true
+  }
+
+  /** Another program's files under the names they have on disk, which a copy keeps and undoing gives back. */
+  private async asOnDisk(items: readonly TreeItem[]): Promise<readonly TreeItem[]> {
+    const namesIn = new Map<string, ReadonlyMap<string, string>>()
+    const found: TreeItem[] = []
+    for (const item of items) {
+      if (item.name.normalize('NFD') === composed(item.name)) {
+        found.push(item)
+        continue
+      }
+      const home = folderPathOf(item.path)
+      let names = namesIn.get(home)
+      if (names === undefined) {
+        const listed = await this.ports.disk.contents({ root: home, path: '' })
+        names = new Map(listed.ok ? listed.value.names.map(name => [composed(name), name]) : [])
+        namesIn.set(home, names)
+      }
+      const name = names.get(composed(item.name)) ?? item.name
+      found.push({ ...item, name, path: pathIn(home, name) })
+    }
+    return found
   }
 
   private broughtLabel(mode: Bringing['mode'], placed: readonly string[], into: string | undefined): string {

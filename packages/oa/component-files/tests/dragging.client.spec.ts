@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest'
 import { dropVerdict, type Dragged } from '../src/client/dragging.ts'
 import { KeptThings, type KeepingWindow } from '../src/client/kept.ts'
+import { haveSamePaths } from '../src/client/paths.ts'
 
 const item = (path: string, isFolder = false) => ({ path, name: path.slice(path.lastIndexOf('/') + 1), isFolder })
 const folder = (path: string, isReadOnly = false) => ({ path, isReadOnly })
@@ -67,4 +68,11 @@ it('keeps the five directories opened last, and starts empty from what it cannot
   kept.opened('/8', 10)
   expect(kept.recent.getSnapshot()[0]?.path).toBe('/8')
   quiet.mockRestore()
+})
+
+it('knows the same paths in another order, and with their letters taken apart as the system does', () => {
+  const [accented, plain] = [{ path: '/项目/café'.normalize('NFC') }, { path: '/a' }]
+  expect(haveSamePaths([accented, plain], [plain, { path: accented.path.normalize('NFD') }])).toBe(true)
+  expect(haveSamePaths([accented], [accented, plain])).toBe(false)
+  expect(haveSamePaths([accented, plain], [accented, { path: '/b' }])).toBe(false)
 })
