@@ -783,6 +783,27 @@ describe('Conversation inject API', () => {
     await b.runtime.dispose()
   })
 
+  it.each([
+    ['the caret', { start: 3, end: 3 }],
+    ['the selection', { start: 2, end: 9 }],
+    ['a selection over a reference and a line break', { start: 4, end: 10 }],
+  ])('carries %s of the draft to the Session of the Workspace picked', async (_kind, span) => {
+    const b = await bench()
+    const shell = b.inputApi(ROOT).actions as SessionInputShell
+    shell.setDraft({
+      text: 'carry @one.ts on\nand more',
+      references: [{ source: 'reference', ref: '@one.ts', label: 'one.ts', appearance: 'file' as const,
+        clipboardText: '@one.ts', offset: 6, length: 7 }],
+    })
+    shell.selectSpan(span)
+    const other = 'selected-target' as SessionId
+    await b.runtime.sessions.add({ id: other, session: {} })
+    b.connectWorkspace.mockResolvedValueOnce(other)
+    await b.selectWorkspace(ROOT, 'workspace-selected' as WorkspaceId)
+    expect((b.inputApi(other).actions as SessionInputShell).caretSpan()).toEqual(span)
+    await b.runtime.dispose()
+  })
+
   it('supports no-Session navigation and propagates Workspace connection failure', async () => {
     const b = await bench()
     b.connectWorkspace.mockResolvedValueOnce(ROOT)

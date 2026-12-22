@@ -14,7 +14,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/clie
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import type { ChatContentInfo } from '../src/client/service.ts'
+import type { ChatContentInfo, WorkspaceSwitch } from '../src/client/service.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { CHAT_KIND, CHAT_SCENES } from '../src/contract.ts'
 import { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/src/client/chat-targets.ts'
@@ -180,7 +180,7 @@ describe('conversation card', () => {
     }
     connect.mockResolvedValueOnce(sid('b'))
     const drafts = new Map([[sid('a'), 'follow the tab']])
-    const moveDraft = vi.fn((id: SessionId, from: SessionId = sid('a')) => {
+    const moveDraft = vi.fn<WorkspaceSwitch['moveDraft']>((id, from = sid('a')) => {
       drafts.set(id, drafts.get(from) ?? '')
       drafts.delete(from)
     })
@@ -200,6 +200,19 @@ describe('conversation card', () => {
     write.resolve({ status: 'written' })
     await switchTab
     expect([...drafts]).toEqual([['b', 'follow the tab']])
+    expect([count('a'), count('b')]).toEqual([0, 1])
+  })
+
+  it('keeps showing the Session typed in until the draft is handed over', async () => {
+    const { switchTab, write, publish, moveDraft, count } = await pendingSwitch()
+    const handedOver = Promise.withResolvers<undefined>()
+    moveDraft.mockImplementationOnce(() => handedOver.promise)
+    publish('b')
+    write.resolve({ status: 'written' })
+    await waitFor(() => { expect(moveDraft).toHaveBeenCalledOnce() })
+    expect([count('a'), count('b')]).toEqual([1, 1])
+    handedOver.resolve(undefined)
+    await switchTab
     expect([count('a'), count('b')]).toEqual([0, 1])
   })
 

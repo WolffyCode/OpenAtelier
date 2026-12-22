@@ -596,6 +596,12 @@ export interface WorkspacePickerInput extends EmptyWorkspaceOwnerProps {
    * flow directly, calls `onClose`, and reports the created Workspace through `onPick`.
    */
   addOnly?: boolean | undefined
+  /**
+   * Hear that the user gave a directory, before its Workspace exists. A system chooser is gone from the screen by then,
+   * so the caller's own surface can be used while the Host answers.
+   * @param adopted - resolves right after `onPick` got the Workspace, or once the error dialog says why there is none.
+   */
+  onAdopting?: ((adopted: Promise<void>) => void) | undefined
 }
 
 /** Complete props of the `workspace.picker` Factory definition. */

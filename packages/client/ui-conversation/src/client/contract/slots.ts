@@ -522,8 +522,8 @@ export interface ConversationInjected {
    */
   registerSurface: (registration: SessionSurfaceRegistration) => () => void
   /**
-   * Move this occurrence's draft text and attachments to another Session. Both Sessions must be retained; a draft
-   * with a submission in flight stays where it is.
+   * Move this occurrence's draft text, with its caret or selection, and attachments to another Session. Both Sessions
+   * must be retained; a draft with a submission in flight stays where it is.
    */
   moveDraft: WorkspaceSessionAdopter
   /** Whether the agent's texts may load images from other servers by themselves, which only this Host's own agent's may. */

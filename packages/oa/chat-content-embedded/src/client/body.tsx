@@ -1,5 +1,5 @@
 import { HarnessError } from '@deepseek-ai/dsh-error'
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { SessionBinding, SessionReference } from '@deepseek-ai/dsh-api-session-controller/client'
 import { conversationPhase, type ConversationViewsProps, type WorkspaceSelectedHandler } from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -7,11 +7,13 @@ import type { PropsRenderFactories, PropsRenderSlots, PropsRuntime } from '@deep
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ComposerRegistry } from '@openatelier/chat-composer-model'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
-import type { ChatContentInfo } from '@openatelier/component-chat/client/service'
+import type { ChatContentInfo, WorkspaceSwitch } from '@openatelier/component-chat/client/service'
 import { referencedSessionId } from './session-reference.ts'
 import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
+import { Composition } from './composition.ts'
+import { DirectoryChange, type DraftPlaces } from './directory-change.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
 
@@ -26,6 +28,7 @@ export interface EmbeddedPanel {
   info: ChatContentInfo
   binding: SessionBinding
   select: WorkspaceSelectedHandler
+  directoryGiven: ComposerHost['directoryGiven']
 }
 
 /** What the panel's registration hands it: the plugin's composer models. */
@@ -47,7 +50,7 @@ function ChatView(props: ConversationViewsProps) {
 }
 
 export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> & PropsRenderFactories & EmbeddedPanelInjected) {
-  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, composers } = props
+  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, directoryGiven, composers } = props
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
   const blank = conversationPhase(session, conversation) === 'blank'
@@ -59,8 +62,8 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
   const composerHost = useMemo<ComposerHost>(() => ({
     openReference: (ref) => { props.openReference(info, ref) },
-    composers, binding, instance: id, renderFactorySlot, home: props.home,
-  }), [composers, binding, id, renderFactorySlot, props.home, props.openReference, info])
+    composers, binding, instance: id, renderFactorySlot, home: props.home, directoryGiven,
+  }), [composers, binding, id, renderFactorySlot, props.home, directoryGiven, props.openReference, info])
   return (
     <ComposerLanguage.Provider value={props.translate}>
       <ComposerHostContext.Provider value={composerHost}>
@@ -98,7 +101,7 @@ export class EmbeddedSessions {
     })
   }
 
-  picker(info: ChatContentInfo): WorkspaceSelectedHandler {
+  picker(info: ChatContentInfo): (workspace: WorkspaceSwitch['workspace'], moveDraft: WorkspaceSwitch['moveDraft']) => Promise<void> {
     let latest: AbortController | undefined
     return async (workspace, moveDraft) => {
       latest?.abort()
@@ -119,36 +122,70 @@ export class EmbeddedSessions {
   tell(reference: SessionReference, text: string): void {
     this.ctx.conversation.input.for(reference.binding.ctx).notify('error', text)
   }
+
+  /** The conversations as a tab changing its directory needs them. */
+  readonly places: DraftPlaces = {
+    inputOf: (session) => {
+      const binding = this.ctx.sessions.binding(session)
+      return binding === undefined ? undefined : this.ctx.conversation.input.for(binding.ctx)
+    },
+    filesReady: async (session) => {
+      const binding = this.ctx.sessions.binding(session)
+      return binding !== undefined && this.ctx.conversation.draftFilesReady(binding)
+    },
+  }
+}
+
+/** Whether the keyboard is in this card's message input, and not in another box of the card or anywhere else. */
+function isTypingIn(body: HTMLElement | null): boolean {
+  const input = document.activeElement?.closest('[data-composer-input]') ?? null
+  return input !== null && body?.contains(input) === true
 }
 
 interface Mount {
   reference: SessionReference
   select: WorkspaceSelectedHandler
+  directoryGiven: ComposerHost['directoryGiven']
 }
 
 interface EmbeddedProps {
   acquire: (info: ChatContentInfo) => SessionReference
-  picker: (info: ChatContentInfo) => WorkspaceSelectedHandler
+  picker: EmbeddedSessions['picker']
   focus: (reference: SessionReference, instance: string) => void
   /** Says above the composer what went wrong. */
   tell: (reference: SessionReference, text: string) => void
+  places: DraftPlaces
 }
 
 export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps) {
-  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell } = props
+  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell, places } = props
   const info = useChatContentInfo()
   const [mount, setMount] = useState<Mount>()
   const [failure, setFailure] = useState<string>()
+  const body = useRef<HTMLDivElement>(null)
+  const [composition] = useState(() => new Composition())
+  const [change] = useState(() => new DirectoryChange(places))
+  // Before the effect that lets the Session go: a draft waiting for a word to end moves while its Session is still held.
+  useLayoutEffect(() => () => { composition.end() }, [composition])
   // In the commit that mounts the body, not after it: React draws the conversation before the browser takes the next
   // key, so a tab moved to another card has its input in the same task its old card went away in.
   useLayoutEffect(() => {
     const reference = acquire(info)
     const select = picker(info)
+    // DSH draws every Session anew, so the input being typed in leaves the page with the Session shown before, and the
+    // keyboard with it. It is still here now; the new input takes the keyboard in the same task.
+    if (isTypingIn(body.current)) focus(reference, info.component.id)
     setMount({
       reference,
+      // Making the project moves nothing yet; the pick that follows does, and begins before this is through.
+      directoryGiven: (registered) => { void change.run(reference.binding.sessionId, () => registered) },
       select: async (workspace, moveDraft) => {
         try {
-          await select(workspace, moveDraft)
+          await change.run(reference.binding.sessionId, move => select(workspace, async (to, from) => {
+            // Half a word goes with neither input: the draft, and the tab after it, wait until it is spelled.
+            await composition.ended()
+            move(to, () => { moveDraft(to, from) })
+          }))
         } catch (error) {
           tell(reference, error instanceof Error ? error.message : String(error))
           throw error
@@ -162,7 +199,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       // merge loses no key). Held across the commit, the new body gets the live session with the same draft editor.
       queueMicrotask(() => { reference.release() })
     }
-  }, [acquire, picker, tell, info.target, info.component.signal])
+  }, [acquire, picker, focus, tell, composition, change, info.target, info.component.signal])
 
   // The keyboard request is answered in the commit that mounts the body, not once the session reports ready: that
   // waits on the Host even for a session already open, and a key typed meanwhile found no input. The input takes the
@@ -189,10 +226,15 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
     }
   }, [mount, info, focus])
 
-  return <div className={css.root}>
+  return <div
+    ref={body}
+    className={css.root}
+    onCompositionStart={() => { composition.start() }}
+    onCompositionEnd={() => { composition.end() }}
+  >
     {failure && <div role="alert">{failure}</div>}
     {mount && <SessionProvider session={mount.reference}>
-      {renderSlot('oa.chat.embedded.panel', { info, binding: mount.reference.binding, select: mount.select })}
+      {renderSlot('oa.chat.embedded.panel', { info, binding: mount.reference.binding, select: mount.select, directoryGiven: mount.directoryGiven })}
     </SessionProvider>}
   </div>
 }

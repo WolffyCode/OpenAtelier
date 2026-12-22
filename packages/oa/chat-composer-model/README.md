@@ -23,6 +23,8 @@ The embedded conversation plugin owns a registry of composer models. The agents 
 
 Call `createComposerRegistry(ctx)` once per plugin and `open(binding, instance)` for each retained Session surface. Read the snapshot through `getSnapshot`, subscribe to changes and dispose the surface on unmount. The plugin disposes its registry on unload.
 
+`isUnassignedWorkspace(workspace)` from `@openatelier/chat-composer-model/unassigned-workspace` tells which workspace stands for no project: the first-use one DSH makes, while it keeps its automatic title. The composer and the conversation tree both ask it.
+
 ## Understand the implementation
 
 Each surface browses its own model list. Selecting a model or effort updates the shared Session through its model directory; for an agent of the directory the choice is kept with the draft until its first message. A started conversation keeps its agent and goes on with another model, effort or mode where the agent offers it (`runningCli`); its connection alone is listed when it cannot leave it. The commands `/model`, `/effort` and `/mode` take a value that names one row, or open the list (`commands.ts`). The registry remembers successful choices in memory by host, runtime and connection until the plugin unloads. Where the Host sets the connection new conversations start on, that one is taken with its defaults instead, also while something is wrong with it (`Recall.restore`). The editor owns submission and keyboard events. The model supplies hints and handles picker navigation.

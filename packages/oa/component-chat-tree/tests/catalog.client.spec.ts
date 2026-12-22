@@ -115,7 +115,7 @@ it('lists an agent\'s Session under the project of its directory, with what it r
       phase: 'ready', ids: ['in', 'out', 'own'], byId: { in: summary('in'), out: summary('out'), own: summary('own') }, projectionsBySession: {},
     }) },
     workspaces: { list: source({
-      phase: 'ready', items: [{ workspaceId: 'repo', sessionIds: ['own'], path: '/repo' }], archivedSessionIds: [], pinnedSessionIds: [],
+      phase: 'ready', items: [{ workspaceId: 'repo', sessionIds: ['own'], path: '/repo', title: 'repo' }], archivedSessionIds: [], pinnedSessionIds: [],
     }) },
     remoteAccess: { source: () => source(true) },
     uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
@@ -134,4 +134,34 @@ it('lists an agent\'s Session under the project of its directory, with what it r
   expect(inProject?.can).not.toContain('stop')
   expect(elsewhere).toMatchObject({ project: null, archived: true })
   expect(own).toMatchObject({ project: 'repo', cli: { id: 'main', name: 'Main' } })
+})
+
+it('lists the conversations of the workspace for no project under no project, and one moved to a project under that one', () => {
+  const summary = (id: string) => ({ id, blank: false, title: id })
+  const unassigned = { workspaceId: 'first', sessionIds: ['old', 'moved'], path: '/docs/OpenAtelier/default-workspace', title: 'default-workspace' }
+  const repo = { workspaceId: 'repo', sessionIds: [] as string[], path: '/repo', title: 'repo' }
+  const ctx = Object.assign(new Context(), {
+    sessions: { list: source({
+      phase: 'ready', ids: ['old', 'moved', 'agent'], byId: { old: summary('old'), moved: summary('moved'), agent: summary('agent') },
+      projectionsBySession: {},
+    }) },
+    workspaces: { list: source({ phase: 'ready', items: [unassigned, repo], archivedSessionIds: [], pinnedSessionIds: [] }) },
+    remoteAccess: { source: () => source(true) },
+    uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
+    agentSessions: {
+      sessions: source(new Map([['agent', { agentId: 'other', cwd: unassigned.path, actions: [], archived: false }]])), agents: source([]),
+    },
+    canvas: { components: source([]), focused: source(null) },
+    slots: { entries: () => [] },
+    hostStatus: { local: { status: source({ state: 'ready' }) } },
+  })
+  const projectsOf = () => Object.fromEntries(catalogSource(ctx).getSnapshot().sessions.map(row => [row.id, row.project]))
+  expect(catalogSource(ctx).getSnapshot().projects.map(row => row.id)).toEqual(['repo'])
+  expect(projectsOf()).toEqual({ old: null, moved: null, agent: null })
+  unassigned.sessionIds = ['old']
+  repo.sessionIds = ['moved']
+  expect(projectsOf()).toEqual({ old: null, moved: 'repo', agent: null })
+  // Renamed, it is a project the user keeps, as the composer shows it.
+  unassigned.title = 'Notes'
+  expect(projectsOf()).toEqual({ old: 'first', moved: 'repo', agent: 'first' })
 })

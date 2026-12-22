@@ -1409,6 +1409,23 @@
 | 0321-D1244 | `packages/client/ui-sidebar-files/src/client/face.ts` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
 | 0321-D1244 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
 | 0321-D1244 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 根有自己一行的树，键盘回到树里时落在它原来那一行，没有就落在第一行 |
+| 0323-D40 | `packages/client/ui-conversation/src/client/apply.ts` | 草稿搬到另一个会话时，光标和选区一起搬 |
+| 0323-D40 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 说明搬草稿连光标和选区一起搬 |
+| 0323-D40 | `packages/client/ui-conversation/src/client/input/editor/runtime.ts` | 输入框能按位置放光标和选区 |
+| 0323-D40 | `packages/client/ui-conversation/src/client/input/facade.ts` | 输入框能按位置放光标和选区 |
+| 0323-D40 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 核对搬草稿后的光标、选区位置 |
+| 0323-D42 | `packages/client/ui-conversation/README.md` | 说明输入框的「先别发」和等附件传完 |
+| 0323-D42 | `packages/client/ui-conversation/README.zh.md` | 说明输入框的「先别发」和等附件传完 |
+| 0323-D42 | `packages/client/ui-conversation/README.i18n.yaml` | 同步翻译记录 |
+| 0323-D42 | `packages/client/ui-conversation/src/client/contract/input.ts` | 输入框能被要求先别发：这期间发送的留在草稿里、显示为正在发送，放开时交还 |
+| 0323-D42 | `packages/client/ui-conversation/src/client/index.ts` | 导出「先别发」的类型 |
+| 0323-D42 | `packages/client/ui-conversation/src/client/input/facade.ts` | 发送的唯一入口上先扣住，命令也不发 |
+| 0323-D42 | `packages/client/ui-conversation/src/client/service.ts` | 能等一份草稿的附件传完 |
+| 0323-D42 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 核对附件传完、传失败 |
+| 0323-D42 | `packages/client/ui-conversation/tests/draft-document.client.spec.ts` | 核对扣住、放开、交接 |
+| 0323-D43 | `packages/client/ui-workspace/src/client/WorkspacePicker.tsx` | 用户给出目录、登记工作区之前就告诉调用方，登记完或失败时再告诉一次 |
+| 0323-D43 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 选工作区的口子加 `onAdopting` |
+| 0323-D43 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 核对登记成功、失败时调用方听到的 |
 
 ## 定制
 
@@ -2089,6 +2106,7 @@
 | 0313-D241 | `tsconfig.base.json` | 画布色块和「去哪一张 / 已经开着」选择器各收成一份：加 `@openatelier/ui-brand/client/canvas-square`、`@openatelier/shell/client/place-chooser` 的编译路径 |
 | 0311-D23 | `tsconfig.base.json` | 登记 `@openatelier/agent-claude` |
 | 0311-D140 | `tsconfig.base.json` | 登记 `@openatelier/agent-codex` |
+| 0323-D41 | `tsconfig.base.json` | 加 `@openatelier/chat-composer-model/unassigned-workspace` 的编译路径：哪个是「不放项目」的工作区只在一处判断 |
 | 0313-D261 | `apps/desktop/src/backend-revival.ts` | 新增：后台退出或起不来不弹框，写诊断报告，一秒后重新拉起；两分钟里第 3 次退出就不再拉，窗口照 S16 四说连不上后台（S16 三） |
 | 0313-D261 | `apps/desktop/src/main.ts` | 后台状态变 error 交给重拉，不进原生恢复框；重拉沿用上次就绪的端口，被别的程序占了才换空闲端口并重新加载页面；刚打开起不来先把窗口（等待页）显示出来，boot IPC 等到后台下一次就绪；装更新失败后拉回后台又失败也照此重拉 |
 | 0313-D261 | `apps/desktop/src/host-process.ts` | 宿主进程选项加 `port`，有就给后台传 `--port` |
@@ -2717,6 +2735,9 @@
 | 0311-P114 | `pnpm-lock.yaml` | chat-agent-sessions 加图标包的开发依赖 |
 | 0311-D115 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成 |
 | 0321-D1239 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 从废纸篓放回时告诉名字，进接口目录，生成的 |
+| 0323-P1 | `pnpm-lock.yaml` | component-chat-tree 加 chat-composer-model 的开发依赖 |
+| 0323-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡两处登记的行号变了 |
+| 0323-P3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0323-D4 | `scripts/gen-cordis-catalog.ts` | 登记搜索流和整树监听的类型归哪篇说明 |
 | 0323-D4 | `docs/config-catalog.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
 | 0323-D4 | `docs/config-catalog.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
@@ -2734,6 +2755,7 @@
 | 0323-D12 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成：搜索请求改成 isByName |
 | 0323-D20 | `docs/config-catalog.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
 | 0323-D20 | `docs/config-catalog.zh.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
+| 0323-P4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：选工作区的新口子、对话卡登记的行号 |
 
 ## 迁走
 

@@ -8,10 +8,13 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
-  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown,
+  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown, verifyBoot,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 import { FIXED_ACCENT } from './support/theme-probe.ts'
+
+/** Well past the time a tab takes to change its conversation once the Host has answered (about 40 ms). */
+const SWITCH_WOULD_SHOW_MS = 600
 
 /** Where the top row starts in a window, after the window buttons (S15 一, Bars.module.css --oa-top-row-start). */
 const TOP_ROW_START_IN_A_WINDOW = 84
@@ -459,6 +462,76 @@ it('renames, copies, splits a tab and closes the others from its own menu (K11)'
   expect(await firstHead.innerText()).toContain('Plan B')
 })
 
+const TAB_TIP_SHOTS = process.env.OA_TAB_TIP_SHOTS
+/** Longer than the half second a pointer rests before a tip shows. */
+const PAST_TIP_DELAY_MS = 900
+
+it('tells a tab\'s name in a tip while the tab does not show all of it, one tip at a time and none while a tab is dragged', async () => {
+  const { page } = await openCanvas()
+  await newChat(page)
+  const card = page.locator(cards)
+  const head = card.locator('[data-oa-card-head]')
+  const tips = () => page.getByRole('tooltip').allInnerTexts()
+  const rename = async (shownName: Locator, name: string) => {
+    await shownName.dblclick()
+    await head.locator('[data-oa-tab-name-field]').waitFor()
+    await page.keyboard.type(name)
+    await page.keyboard.press('Enter')
+    await head.locator('[data-oa-tab-name-field]').waitFor({ state: 'detached' })
+  }
+  await rename(head.getByText('New session', { exact: true }), 'Planning')
+  for (const count of [2, 3]) {
+    await head.getByRole('button', { name: 'Add another tab', exact: true }).click()
+    await expect.poll(() => head.getByRole('tab').count()).toBe(count)
+  }
+  await head.getByRole('tab').last().click()
+  // 440 wide, three tabs: the two not shown are icons, and still have their names for a screen reader.
+  expect((await card.boundingBox())?.width).toBe(440)
+  await expect.poll(() => head.locator('[role="tab"][data-icon-only]').count()).toBe(2)
+  const planning = head.getByRole('tab', { name: 'Planning' })
+  expect(await planning.count()).toBe(1)
+  await planning.hover()
+  await expect.poll(tips).toEqual(['Planning'])
+  if (TAB_TIP_SHOTS !== undefined) {
+    mkdirSync(TAB_TIP_SHOTS, { recursive: true })
+    await page.waitForTimeout(200)
+    const box = await card.boundingBox()
+    if (box !== null) await page.screenshot({ path: join(TAB_TIP_SHOTS, 'tab-tip.png'), clip: { x: box.x - 20, y: box.y - 20, width: box.width + 40, height: 180 } })
+  }
+
+  // Pressed and dragged along the strip, over the other icon, no tip comes along.
+  const [from, over] = [await planning.boundingBox(), await head.getByRole('tab').nth(1).boundingBox()]
+  if (from === null || over === null) throw new Error('no tabs')
+  await page.mouse.down()
+  await page.mouse.move(over.x + over.width / 2, over.y + over.height / 2, { steps: 6 })
+  await page.waitForTimeout(PAST_TIP_DELAY_MS)
+  expect(await tips()).toEqual([])
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await page.mouse.move(1500, 900)
+
+  // The shown tab says its whole name: no tip on it, and the ×'s own on the ×.
+  const shown = head.locator('[role="tab"][aria-selected="true"]')
+  const title = shown.locator('[class*="title"]')
+  expect(await title.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true)
+  await title.hover()
+  await page.waitForTimeout(PAST_TIP_DELAY_MS)
+  expect(await tips()).toEqual([])
+  await shown.locator('[data-oa-tab-close]').hover()
+  await expect.poll(tips).toEqual(['Close tab'])
+  await page.mouse.move(1500, 900)
+
+  // Cut by an ellipsis, it is told in full; on the × only the ×'s is.
+  const long = 'Release notes for the third week of December'
+  await rename(title, long)
+  expect(await title.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true)
+  await page.mouse.move(1500, 900)
+  await title.hover()
+  await expect.poll(tips).toEqual([long])
+  await shown.locator('[data-oa-tab-close]').hover()
+  await expect.poll(tips).toEqual(['Close tab'])
+})
+
 it('narrows other tabs to icons, scrolls them, counts the unseen in 「⌄ n」 and lists them there; a narrow card shows icons, the narrowest only 「⌄ n」 (K6)', async () => {
   const { page } = await openCanvas()
   await newChat(page)
@@ -814,8 +887,8 @@ it('closes the other tabs without asking while a conversation there is still run
   expect(await page.locator(cards).count()).toBe(1)
 })
 
-async function chooseFolder(page: Page, directory: string) {
-  await page.locator('[data-oa-composer] button[title="Directory"]').click()
+async function chooseFolder(page: Page, directory: string, card: Locator = page.locator(cards)) {
+  await card.locator('[data-oa-composer] button[title="Directory"]').click()
   await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
   await page.getByRole('button', { name: 'Edit path' }).click()
   await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
@@ -823,57 +896,98 @@ async function chooseFolder(page: Page, directory: string) {
   await page.getByRole('button', { name: 'Open', exact: true }).click()
 }
 
-it('opens grouped and ungrouped sessions from the conversation tree and reuses the open chat', async () => {
-  const { page, sandbox } = await openCanvas()
-  await page.mouse.click(350, 200, { button: 'right' })
-  await page.getByText('New card', { exact: true }).click()
-  const entry = page.getByText('Agent conversation tree', { exact: true })
-  await expect.poll(() => entry.isVisible()).toBe(true)
-  await entry.click()
-  const tree = page.locator('[data-sidebar-list-area]')
-  await tree.waitFor()
+/** A conversation tree tab in a card of its own, made the way a user does: 新增卡片 at a clear spot, then its kind. */
+async function newTree(page: Page, spot: { readonly x: number; readonly y: number }): Promise<Locator> {
+  const known = await page.locator(cards).evaluateAll(all => all.map(card => card.getAttribute('data-oa-card')))
+  await page.mouse.click(spot.x, spot.y, { button: 'right' })
+  await page.getByRole('menuitem', { name: 'New card' }).click()
+  await page.getByText('Agent conversation tree', { exact: true }).click()
+  const idsNow = () => page.locator(cards).evaluateAll(all => all.map(card => card.getAttribute('data-oa-card')))
+  await expect.poll(async () => (await idsNow()).filter(id => !known.includes(id)).length).toBe(1)
+  const added = (await idsNow()).find(id => !known.includes(id)) ?? ''
+  const tree = page.locator(`[data-oa-card="${added}"]`)
+  await tree.locator('[data-key="unassigned"]').waitFor()
+  return tree
+}
 
+/** The rows of a tree in order, by key: a section, then what is listed under it. */
+const treeRows = (tree: Locator) => tree.locator('[data-key]').evaluateAll(rows => rows.map(row => row.getAttribute('data-key') ?? ''))
+
+it('lists a conversation in no project in every tree, one in a project under that project alone, and reuses the open chat', async () => {
+  const { page, sandbox } = await openCanvas()
   const folder = 'Tree project'
   const directory = join(sandbox.home, folder)
   mkdirSync(directory)
-  const grouped = 'Keep this conversation in the default workspace'
-  const ungrouped = 'Read this conversation after removing its workspace'
-  for (const message of [grouped, ungrouped]) {
+  const free = 'Keep this conversation in no project'
+  const inFolder = 'Keep this conversation in the folder'
+  // The conversations of closed cards are listed too.
+  const sessionOf = async (chat: Locator) => {
+    const tab = await chat.locator('[data-oa-composer-instance]').getAttribute('data-oa-composer-instance')
+    return (await page.evaluate<[string, string][]>('window.__OA_PROBE__.sessions()')).find(([id]) => id === tab)?.[1] ?? ''
+  }
+  // Both are there before any tree is: a tree lists what the Host has, however old.
+  const sessions: string[] = []
+  for (const message of [free, inFolder]) {
     await newChat(page)
-    const chat = page.locator(cards).filter({ has: page.locator(editor) })
-    if (message === ungrouped) {
+    const chat = page.locator(cards)
+    if (message === inFolder) {
       await chooseFolder(page, directory)
       await chat.getByText(folder, { exact: true }).first().waitFor()
       await chat.locator(editor).click()
+    } else {
+      await chat.getByRole('button', { name: '/ No project' }).waitFor()
     }
     await say(page, message)
     await chat.locator('p').filter({ hasText: reply }).waitFor()
+    sessions.push(await sessionOf(chat))
     await chat.getByRole('button', { name: 'Close card', exact: true }).click()
     await chat.waitFor({ state: 'hidden' })
   }
+  const [freeRow, folderRow] = sessions.map(session => `session:${session}`)
+  if (freeRow === undefined || folderRow === undefined) throw new Error('no sessions')
 
-  await tree.getByText(folder, { exact: true }).click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Delete workspace' }).click()
-  await page.getByRole('dialog', { name: 'Delete workspace' }).getByRole('button', { name: 'Delete workspace' }).click()
-  for (const name of ['Default workspace', 'Ungrouped']) {
-    const group = tree.getByRole('treeitem').filter({ hasText: name })
-    await group.waitFor()
-    if (await group.getAttribute('aria-expanded') !== 'true') {
-      await group.click()
-    }
+  const tree = await newTree(page, { x: 350, y: 200 })
+  const beside = await newTree(page, { x: 1100, y: 200 })
+  for (const each of [tree, beside]) {
+    const rows = () => treeRows(each)
+    await expect.poll(rows).toContain(freeRow)
+    // In the folder's project, which neither tree has: in no other place either.
+    expect(await rows()).not.toContain(folderRow)
+    expect((await rows()).indexOf(freeRow)).toBeGreaterThan((await rows()).indexOf('unassigned'))
   }
-  const rows = tree.locator('[data-row-key^="session:"]')
-  await expect.poll(() => rows.count()).toBe(2)
-  const target = tree.getByRole('treeitem').filter({ hasText: 'Ungrouped' }).locator('..').locator('[data-row-key^="session:"]')
+
+  // The folder added to one tree brings its conversation there, under it, and to no other tree.
+  await tree.locator('[data-key="projects"]').hover()
+  await tree.getByRole('button', { name: 'Add project' }).click()
+  await page.getByRole('button', { name: 'Edit path' }).click()
+  await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
+  await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect.poll(() => treeRows(tree)).toContain(folderRow)
+  const listed = await treeRows(tree)
+  expect(listed.indexOf(folderRow)).toBeLessThan(listed.indexOf('unassigned'))
+  expect(listed.indexOf(freeRow)).toBeGreaterThan(listed.indexOf('unassigned'))
+  expect(await treeRows(beside)).not.toContain(folderRow)
+
+  const target = tree.locator(`[data-key="${freeRow}"]`)
   await target.click()
   const content = page.locator(cards).filter({ has: page.locator(editor) })
-  await content.getByText(ungrouped, { exact: true }).first().waitFor()
+  await content.getByText(free, { exact: true }).first().waitFor()
   await content.locator('p').filter({ hasText: reply }).waitFor()
   const opened = await content.getAttribute('data-oa-card')
+  // The camera flew to the opened chat: all three cards come back in sight.
+  await page.keyboard.press('Meta+Shift+Digit1')
   await target.click()
   await page.locator(focus).waitFor()
   expect(await content.getAttribute('data-oa-card')).toBe(opened)
-  expect(await page.locator(cards).count()).toBe(2)
+  expect(await page.locator(cards).count()).toBe(3)
+
+  // Taken off the tree again, the project takes its conversation with it: it is still in the project.
+  await page.keyboard.press('Meta+Shift+Digit1')
+  await tree.locator('[data-key^="project:"]').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Remove from this tree' }).click()
+  await expect.poll(() => treeRows(tree)).not.toContain(folderRow)
+  expect(await treeRows(tree)).toContain(freeRow)
 })
 
 it('keeps the original card and draft when selecting a workspace with a non-ASCII path', async () => {
@@ -1585,7 +1699,8 @@ it.each(['single card', 'whole card', 'one tab'])('keeps the original chat when 
   const remaining = movesOneTab ? expected[1]?.[0] : undefined
   await expect.poll(() => storedRecord(sandbox.home, sourceId)?.selected).toBe(remaining)
   if (!movesOneTab) expect(storedRecord(sandbox.home, sourceId)).toBeUndefined()
-  expect(storedRecord(sandbox.home, targetId)?.selected).toBe(original[0]?.[0])
+  // One write moves the tab; the Host files each record it changes one after another.
+  await expect.poll(() => storedRecord(sandbox.home, targetId)?.selected).toBe(original[0]?.[0])
   await restart()
   await checkTabs()
 })
@@ -2033,6 +2148,275 @@ it.each(['open', 'closed'])('skips a blank on another canvas when switching work
   expect(await page.locator('[data-oa-sync-badge]').count()).toBe(0)
 })
 
+/**
+ * Keep the Host's answer to the next write of a tab's state, which a tab changing its conversation waits for.
+ * @param page - the window.
+ * @returns whether that write is waiting, and what lets its answer through.
+ */
+async function holdStateWrite(page: Page) {
+  const answer = Promise.withResolvers<undefined>()
+  let isHeld = false
+  await page.route('**/api/canvasStore/write', async (route) => {
+    if (isHeld || !route.request().postData()?.includes('"component-state"')) return route.fallback()
+    const response = await route.fetch()
+    isHeld = true
+    await answer.promise
+    await route.fulfill({ response })
+  })
+  return { isHeld: () => isHeld, release: () => { answer.resolve(undefined) } }
+}
+
+/**
+ * A new conversation whose directory was just picked, with the pick not taken hold yet: its input is still the one of
+ * the conversation before, and another takes its place on release.
+ * @param card - the card, when there are several.
+ */
+async function pickHeld(page: Page, home: string, card: Locator = page.locator(cards), hold = holdStateWrite) {
+  const directory = join(home, 'Picked folder')
+  mkdirSync(directory)
+  const { isHeld, release } = await hold(page)
+  await chooseFolder(page, directory, card)
+  await expect.poll(isHeld).toBe(true)
+  const input = card.locator(editor)
+  await input.evaluate((element: HTMLElement) => { element.dataset.beforePick = '' })
+  const isReplaced = () => input.evaluate((element: HTMLElement) => element.dataset.beforePick === undefined)
+  return { input, isReplaced, release }
+}
+
+it.each([
+  { what: 'the caret', extend: 0, typed: 'beta ', result: 'alpha beta omega' },
+  { what: 'the selection', extend: 5, typed: 'beta', result: 'alpha beta' },
+])('keeps the keyboard and $what in the input when the directory picked takes hold while typing', async ({ extend, typed, result }) => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const { input, isReplaced, release } = await pickHeld(page, sandbox.home)
+  await input.click()
+  await page.keyboard.insertText('alpha omega')
+  for (let step = 0; step < 'omega'.length; step += 1) await page.keyboard.press('ArrowLeft')
+  for (let step = 0; step < extend; step += 1) await page.keyboard.press('Shift+ArrowRight')
+  release()
+  await expect.poll(isReplaced).toBe(true)
+  await page.keyboard.insertText(typed)
+  await expect.poll(() => input.innerText()).toBe(result)
+  await page.keyboard.press('Enter')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+})
+
+it('lets a word being spelled with an input method end before the directory picked takes hold', async () => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const { input, isReplaced, release } = await pickHeld(page, sandbox.home)
+  await input.click()
+  await page.keyboard.insertText('在')
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 })
+  release()
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(await isReplaced()).toBe(false)
+  await cdp.send('Input.imeSetComposition', { text: 'zhongw', selectionStart: 6, selectionEnd: 6 })
+  // Lexical keeps an invisible character after a word being spelled.
+  expect((await input.innerText()).replace('\u200B', '')).toBe('在zhongw')
+  await cdp.send('Input.insertText', { text: '中文' })
+  await expect.poll(isReplaced).toBe(true)
+  await page.keyboard.insertText('里')
+  await expect.poll(() => input.innerText()).toBe('在中文里')
+})
+
+/** Keep the Host's answer to the next new Session, which a tab changing its directory asks for first. */
+async function holdSessionMade(page: Page) {
+  const answer = Promise.withResolvers<undefined>()
+  let isHeld = false
+  await page.route('**/api/session/create', async (route) => {
+    if (isHeld) return route.fallback()
+    const response = await route.fetch()
+    isHeld = true
+    await answer.promise
+    await route.fulfill({ response })
+  })
+  return { isHeld: () => isHeld, release: () => { answer.resolve(undefined) } }
+}
+
+/** The messages the window sends from now on, each as the Session it goes to and its text. */
+function promptsOf(page: Page) {
+  const prompts: { session: string; text: string }[] = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/api/session/prompt')) return
+    const { payload } = request.postDataJSON() as { payload: { args: { request: { sessionId: string; content: { text: string }[] } } } }
+    const { sessionId, content } = payload.args.request
+    prompts.push({ session: sessionId, text: content.map(({ text }) => text).join('') })
+  })
+  return prompts
+}
+
+const sessionShown = async (page: Page) => (await page.evaluate(() => window.__OA_PROBE__.sessions())).at(-1)?.[1]
+
+it.each([
+  { stage: 'the new conversation is being made', hold: holdSessionMade, by: 'Enter' },
+  { stage: 'the tab is being given it', hold: holdStateWrite, by: 'Enter' },
+  { stage: 'the tab is being given it', hold: holdStateWrite, by: 'the button' },
+])('sends once, from the conversation in the directory picked, what is sent by $by while $stage', async ({ hold, by }) => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const left = await sessionShown(page)
+  const { input, isReplaced, release } = await pickHeld(page, sandbox.home, page.locator(cards), hold)
+  const prompts = promptsOf(page)
+  await input.click()
+  await page.keyboard.insertText('work in the folder')
+  if (by === 'Enter') await page.keyboard.press('Enter')
+  else await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  // It shows as being sent, and cannot be sent again.
+  const sending = page.locator('[data-action="sending"]')
+  await sending.waitFor()
+  expect(await sending.getAttribute('aria-busy')).toBe('true')
+  expect(await sending.isDisabled()).toBe(true)
+  if (process.env.OA_SENDING_SHOTS !== undefined) await page.screenshot({ path: join(process.env.OA_SENDING_SHOTS, 'sending.png') })
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(prompts).toEqual([])
+  // Read-only by now, which the editor's own locator leaves out.
+  expect(await page.locator('[data-composer-input]').innerText()).toBe('work in the folder')
+  release()
+  await expect.poll(isReplaced).toBe(true)
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionShown(page)
+  expect(session).not.toBe(left)
+  expect(prompts).toEqual([{ session, text: 'work in the folder' }])
+  await page.locator(cards).getByText('work in the folder', { exact: true }).first().waitFor()
+  // The keyboard is in the input for the next one.
+  await page.locator(focus).waitFor()
+  await page.keyboard.insertText('and then')
+  await expect.poll(() => input.innerText()).toBe('and then')
+  expect(prompts).toHaveLength(1)
+})
+
+it('keeps what is sent while the directory changes, unsent, when the change is refused', async () => {
+  const { page, sandbox } = await openCanvas()
+  const directory = join(sandbox.home, 'Picked folder')
+  mkdirSync(directory)
+  await newChat(page)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  const answer = Promise.withResolvers<undefined>()
+  let isRefused = false
+  // The Host refuses a state update for a tab that has gone.
+  await page.route('**/api/canvasStore/write', async (route) => {
+    const body = route.request().postData() ?? ''
+    if (isRefused || !body.includes('"component-state"')) return route.fallback()
+    isRefused = true
+    await answer.promise
+    await route.continue({ postData: body.replace(/"id":"[^"]+"/u, '"id":"00000000-0000-4000-8000-000000000000"') })
+  })
+  await chooseFolder(page, directory)
+  await expect.poll(() => isRefused).toBe(true)
+  const input = page.locator(cards).locator('[data-composer-input]')
+  await input.click()
+  await page.keyboard.insertText('stay here')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => input.getAttribute('contenteditable')).toBe('false')
+  answer.resolve(undefined)
+  await expect.poll(() => input.getAttribute('contenteditable')).toBe('true')
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(await input.innerText()).toBe('stay here')
+  expect(prompts).toEqual([])
+  // Sent again by the user, it goes where the tab still is.
+  await page.locator(focus).waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  expect(prompts).toEqual([{ session: left, text: 'stay here' }])
+})
+
+/**
+ * Give the window the desktop application's way to a directory: the system's own chooser, which the page only asks. Here
+ * it answers what the test says, and nothing is shown.
+ */
+async function withSystemChooser(page: Page) {
+  await page.addInitScript(() => {
+    // The Host's page says it has none; that word does not count here.
+    Object.defineProperty(window, '__DSH_DIRECTORY_PICKER_BACKEND__', { get: () => ({ kind: 'native' }), set: () => {} })
+    window.__DSH_DIRECTORY_PICKER__ = { pick: () => new Promise((resolve) => { window.__chooserAnswers = resolve }) }
+  })
+  await page.reload()
+  await verifyBoot(page)
+  return {
+    ask: async () => {
+      await page.locator('[data-oa-composer] button[title="Directory"]').click()
+      await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
+      await page.waitForFunction('!!window.__chooserAnswers')
+    },
+    answer: (path: string | null) => page.evaluate((given) => { window.__chooserAnswers?.(given) }, path),
+  }
+}
+
+it.each(['made', 'refused'])('holds what is sent from the moment the system chooser gives a directory whose project is then %s', async (outcome) => {
+  const { page, sandbox } = await openCanvas()
+  const directory = join(sandbox.home, 'Picked folder')
+  mkdirSync(directory)
+  const chooser = await withSystemChooser(page)
+  await newChat(page)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  const registered = Promise.withResolvers<undefined>()
+  let isRegistering = false
+  await page.route('**/api/workspace/create', async (route) => {
+    isRegistering = true
+    await registered.promise
+    if (outcome === 'made') await route.fallback()
+    else await route.continue({ postData: (route.request().postData() ?? '').replace(directory, join(directory, 'gone')) })
+  })
+  await chooser.ask()
+  await chooser.answer(directory)
+  await expect.poll(() => isRegistering).toBe(true)
+  const input = page.locator(cards).locator('[data-composer-input]')
+  await input.click()
+  await page.keyboard.insertText('work in the folder')
+  await page.keyboard.press('Enter')
+  await page.locator('[data-action="sending"]').waitFor()
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(prompts).toEqual([])
+  registered.resolve(undefined)
+  if (outcome === 'made') {
+    await page.locator('p').filter({ hasText: reply }).waitFor()
+    const session = await sessionShown(page)
+    expect(session).not.toBe(left)
+    expect(prompts).toEqual([{ session, text: 'work in the folder' }])
+    return
+  }
+  await page.getByRole('dialog').getByRole('alert').waitFor()
+  await expect.poll(() => input.getAttribute('contenteditable')).toBe('true')
+  expect(await input.innerText()).toBe('work in the folder')
+  expect(prompts).toEqual([])
+})
+
+it('sends as ever once the system chooser was cancelled', async () => {
+  const { page } = await openCanvas()
+  const chooser = await withSystemChooser(page)
+  await newChat(page)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  await page.keyboard.insertText('stay here')
+  await chooser.ask()
+  await chooser.answer(null)
+  await page.locator(cards).locator(editor).click()
+  await page.keyboard.press('Enter')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  expect(prompts).toEqual([{ session: left, text: 'stay here' }])
+})
+
+it('leaves the keyboard in another card when the directory picked takes hold', async () => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const { first, second } = await addSecondCard(page)
+  const { isReplaced, release } = await pickHeld(page, sandbox.home, second)
+  const beside = first.locator(editor)
+  await beside.click()
+  await page.keyboard.insertText('beside')
+  release()
+  await expect.poll(isReplaced).toBe(true)
+  await page.keyboard.insertText(' it')
+  await expect.poll(() => beside.innerText()).toBe('beside it')
+  expect((await second.locator(editor).innerText()).trim()).toBe('')
+})
+
 it('carries a draft through two workspace picks on one tab while the first write awaits confirmation', async () => {
   const { page, sandbox } = await openCanvas()
   const folder = 'Intermediate workspace'
@@ -2041,23 +2425,15 @@ it('carries a draft through two workspace picks on one tab while the first write
   await newChat(page)
   const [original] = await blankSessions(page, 1)
   await page.keyboard.insertText('follow both picks')
-  const reply = Promise.withResolvers<undefined>()
-  let waiting = false
-  await page.route('**/api/canvasStore/write', async (route) => {
-    if (waiting || !route.request().postData()?.includes('"component-state"')) return route.fallback()
-    const response = await route.fetch()
-    waiting = true
-    await reply.promise
-    await route.fulfill({ response })
-  })
+  const { isHeld, release } = await holdStateWrite(page)
   try {
     await chooseFolder(page, directory)
-    await expect.poll(() => waiting).toBe(true)
+    await expect.poll(isHeld).toBe(true)
     await page.locator(cards).getByText(folder, { exact: true }).click()
     await page.getByRole('menuitem', { name: 'No project', exact: true }).click()
     await page.locator(cards).getByText('No project', { exact: true }).waitFor()
   } finally {
-    reply.resolve(undefined)
+    release()
   }
   await expect.poll(() => page.evaluate(() => window.__OA_PROBE__.sessions().map(([, id]) => id))).toEqual([original])
   await expect.poll(() => page.locator(editor).innerText()).toBe('follow both picks')

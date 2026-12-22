@@ -20,7 +20,7 @@ import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitializationOptions, DraftInitializationResult,
   InputActions, InputEffect, InputNotice, InputState, InputTriggerController, NoticeEnd, PickOutcome,
-  SessionInput, SubmitAttempt, SubmitAttachment, SubmitOutcome,
+  SendingHold, SessionInput, SubmitAttempt, SubmitAttachment, SubmitOutcome, WaitingSubmission,
 } from '../contract/input.ts'
 import type {
   ArbitrateKey, ArbitrateOutcome, ComposerView, DraftInput, DraftSnapshot, ReferenceInsert, TokenSpan,
@@ -218,6 +218,14 @@ export class SessionInputShell implements SessionInput {
   }
 
   private readonly core = new SubmitMachine()
+  /** Whoever holds sending back now. */
+  private readonly holds = new Set<symbol>()
+  /** The message sent while sending was held: it is still the draft. */
+  private waiting: WaitingSubmission | undefined
+  /** The machine's phase; a message that waits looks and behaves like one being sent. */
+  private get phase(): InputState['phase'] {
+    return this.waiting === undefined ? this.core.state.phase : 'sending'
+  }
   /** The editor that holds the draft while no composer shows it; the first composer to attach uses it. */
   private readonly home: DraftEditorRuntime
   /** The composers showing this Session, by surface instance. */
@@ -332,7 +340,7 @@ export class SessionInputShell implements SessionInput {
     const caret = this.projection.caret
     if (caret !== null) {
       this.deps.inputTriggers?.()?.track(
-        this.projection.detectText, caret, { tier: guardOf(this.core.state.phase) }, this.rev,
+        this.projection.detectText, caret, { tier: guardOf(this.phase) }, this.rev,
       )
     }
     return isContentChange
@@ -449,7 +457,7 @@ export class SessionInputShell implements SessionInput {
   }
 
   private draftInitializationBlocked(): boolean {
-    return this.disposed || frozen(this.core.state.phase)
+    return this.disposed || frozen(this.phase)
   }
 
   /** Whether the Session lets features outside the composer insert quotes or references. */
@@ -565,7 +573,8 @@ export class SessionInputShell implements SessionInput {
       this.notify('error', this.deps.commandAttachments.unsupportedNotice(before.claim?.token ?? before.draft))
       return
     }
-    this.dispatchRun({
+    if (this.holds.size > 0) this.keepWaiting(mode, source)
+    else this.dispatchRun({
       type: 'enter',
       ...allowEmpty ? { allowEmpty: true } : {},
       mode,
@@ -578,6 +587,29 @@ export class SessionInputShell implements SessionInput {
     if (frozen(this.snapshot.phase)) {
       this.deps.popup?.()?.dismiss()
       this.deps.inputTriggers?.()?.track(this.projection.detectText, 0, { tier: 'frozen' }, this.rev)
+    }
+  }
+
+  private keepWaiting(mode: InputSubmitMode, source: 'click' | 'enter' | undefined): void {
+    const isEmpty = this.projection.clipboardText.trim() === '' && this.attachmentIds.length === 0
+    if (isEmpty || frozen(this.phase)) return
+    this.waiting = { mode, source }
+    this.publish()
+  }
+
+  holdSending(waiting?: WaitingSubmission): SendingHold {
+    const hold = Symbol('sending held')
+    this.holds.add(hold)
+    if (waiting !== undefined) this.keepWaiting(waiting.mode, waiting.source)
+    return {
+      end: () => {
+        if (!this.holds.delete(hold)) return undefined
+        const kept = this.waiting
+        if (kept === undefined) return undefined
+        this.waiting = undefined
+        this.publish()
+        return kept
+      },
     }
   }
 
@@ -622,7 +654,7 @@ export class SessionInputShell implements SessionInput {
    * @returns whether an adjacent prompt exists and the replacement is scheduled.
    */
   recallHistory(direction: 'older' | 'newer'): boolean {
-    const phase = this.core.state.phase
+    const { phase } = this
     if (this.disposed || (phase !== 'plain' && phase !== 'claimed')) return false
     const prompts = loadedPrompts(this.deps.events?.getSnapshot().entries ?? [])
     // -1 is the empty draft before the newest prompt.
@@ -659,6 +691,14 @@ export class SessionInputShell implements SessionInput {
   }
 
   /**
+   * Put the draft's caret or selection over a span; it moves no keyboard focus.
+   * @param span - the range, in the coordinates {@link caretSpan} answers in.
+   */
+  selectSpan(span: { readonly start: number; readonly end: number }): void {
+    this.draftEditor.selectSpan(span)
+  }
+
+  /**
    * Hot plain-text reference lexicon source for the decoration scan:
    * delegates to the controller's aggregated store. Stable
    * identity per shell; without a pipeline the snapshot is the empty Map and
@@ -689,7 +729,7 @@ export class SessionInputShell implements SessionInput {
    * @returns whether the edit applied.
    */
   private applyClaim(claim: CommandClaim, span: TokenSpan, mergeHistory: boolean): boolean {
-    const phase = this.core.state.phase
+    const { phase } = this
     if (phase !== 'plain' && phase !== 'claimed') return false
     if (span.draftRev !== this.rev) return false
     // Leading-trigger contract: only whitespace may precede the span; the
@@ -711,7 +751,7 @@ export class SessionInputShell implements SessionInput {
    * @returns whether the edit applied.
    */
   insertReference(ref: ReferenceInsert, span: TokenSpan): boolean {
-    const phase = this.core.state.phase
+    const { phase } = this
     if (phase !== 'plain' && phase !== 'claimed') return false
     if (span.draftRev !== this.rev) return false
     const tail = this.projection.detectText.slice(span.end, span.end + 1)
@@ -1160,7 +1200,7 @@ export class SessionInputShell implements SessionInput {
       draft: this.projection.clipboardText,
       attachmentIds: this.attachmentIds,
       draftRev: this.rev,
-      phase: core.phase,
+      phase: this.phase,
       ...(core.claim !== undefined ? { claim: core.claim } : {}),
       occurrences: this.projection.occurrences,
       queue: this.deps.inbox?.getSnapshot()?.['next-turn'] ?? EMPTY_QUEUE,

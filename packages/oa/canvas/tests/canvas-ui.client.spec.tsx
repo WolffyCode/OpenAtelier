@@ -377,6 +377,23 @@ describe('tab actions (K11)', () => {
     return { ...mounted, cardId: first.cardId, card, tabs }
   }
 
+  it('tells a tab\'s name in a tip when the keyboard reaches a tab that shows only part of it', async () => {
+    const { tabs } = await threeNotes()
+    const [whole, cut] = tabs()
+    const title = cut?.querySelector('span[class]:not([class*="icon"])')
+    if (whole === undefined || cut === undefined || !(title instanceof HTMLElement)) throw new Error('no tabs')
+    const tips = () => [...document.querySelectorAll('[role="tooltip"]')].map(tip => tip.textContent)
+    Object.defineProperty(title, 'scrollWidth', { value: 200 })
+    Object.defineProperty(title, 'clientWidth', { value: 60 })
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    fireEvent.focus(whole)
+    expect(tips()).toEqual([])
+    fireEvent.focus(cut)
+    expect(tips()).toEqual(['Note'])
+    fireEvent.blur(cut)
+    expect(tips()).toEqual([])
+  })
+
   it('renames a tab in place: a double click selects its name, Enter keeps what was typed, Esc keeps the old name', async () => {
     const { store, runtime, tabs } = await threeNotes()
     const name = tabs()[1]?.querySelector('span[class]:not([class*="icon"])') ?? tabs()[1]
