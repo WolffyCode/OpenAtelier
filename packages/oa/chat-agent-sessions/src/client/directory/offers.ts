@@ -27,6 +27,8 @@ export function stillOffered(choice: AgentChoice, { personas, options }: DraftOf
 interface Asked {
   readonly key: string
   readonly answer: Promise<DraftOffer>
+  /** Set once a part of the answer could not be read. */
+  isIncomplete?: true
 }
 
 /** An agent without switches of its own refuses the question, which is an answer as well. */
@@ -47,7 +49,7 @@ export class DraftOffers {
    */
   constructor(private readonly ctx: Context, private readonly queryOf: (draft: SessionId) => OptionsQuery | undefined) {}
 
-  /** Ask again when the choice or the directory changed, or when something could not be read the last time. */
+  /** Ask again when the choice or the directory changed. Called on every change of the conversation, typing included. */
   look(draft: SessionId): void {
     const query = this.queryOf(draft)
     if (query === undefined) {
@@ -67,9 +69,14 @@ export class DraftOffers {
     const asked: Asked = { key, answer: Promise.all(parts).then(([personas, options]) => ({ ...personas, ...options })) }
     this.asked.set(draft, asked)
     void asked.answer.then(({ personas, options }) => {
-      const isKnown = personas !== undefined && options !== undefined
-      if (!isKnown && this.asked.get(draft) === asked) this.asked.delete(draft)
+      if (personas === undefined || options === undefined) asked.isIncomplete = true
     })
+  }
+
+  /** Ask also for what could not be read. Every time may start the agent, so only for something the user does. */
+  lookAgain(draft: SessionId): void {
+    if (this.asked.get(draft)?.isIncomplete === true) this.asked.delete(draft)
+    this.look(draft)
   }
 
   /**
@@ -78,7 +85,7 @@ export class DraftOffers {
    * @returns the offer, without the parts that could not be read; undefined for one no agent starts.
    */
   async of(draft: SessionId): Promise<DraftOffer | undefined> {
-    this.look(draft)
+    this.lookAgain(draft)
     return this.asked.get(draft)?.answer
   }
 

@@ -129,6 +129,11 @@ export interface AgentSessionsService {
    * @param draft - the blank conversation.
    */
   look(draft: SessionId): void
+  /**
+   * The same, and once more for what could not be read. Only for something the user does, never for every change.
+   * @param draft - the blank conversation.
+   */
+  lookAgain(draft: SessionId): void
   /** The agent chosen for a blank conversation; one without an entry belongs to DSH. */
   readonly choices: HostObservable<ReadonlyMap<SessionId, AgentChoice>>
   /**

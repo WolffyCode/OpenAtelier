@@ -70,15 +70,19 @@ it('shows what is known while the agent still starts to say its switches', async
   expect(list).toHaveBeenCalledWith({ hostId: 'h', agentId: 'one', cwd: '/a' })
 })
 
-it('asks again the next time for what could not be read, and does not call it none', async () => {
+it('asks again only when the user does something for it, not with every change, and does not call it none', async () => {
   const { offers, options, lookIn, told } = setup()
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   options.mockResolvedValueOnce({ ok: false, error: { code: 'oa/offline' } })
   lookIn('/a')
   expect(await offers.of(draft)).toEqual({ personas: [writer] })
   expect(told()).toEqual({ personas: [writer] })
-  lookIn('/a')
+  // Typing changes the conversation too, and each question may start the agent.
+  for (let typed = 0; typed < 5; typed++) lookIn('/a')
+  expect(options).toHaveBeenCalledTimes(1)
+  offers.lookAgain(draft)
   await vi.waitFor(() => { expect(told()).toEqual({ personas: [writer], options: [quick] }) })
+  offers.lookAgain(draft)
   expect(options).toHaveBeenCalledTimes(2)
 })
 

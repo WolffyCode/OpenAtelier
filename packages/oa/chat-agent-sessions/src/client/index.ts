@@ -250,6 +250,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       switchWords: option => switchWords(option, translateSwitch),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
+      lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
       limits, settingsOf: session => sessions.settingsOf(session), change: (session, change) => sessions.states.change(session, change),
