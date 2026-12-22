@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, render, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, waitFor } from '@testing-library/react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -109,6 +109,75 @@ it('keeps the session open for a body of the same session mounted in the same co
   view.unmount()
   await act(async () => { await Promise.resolve() })
   expect(count('old')).toBe(0)
+})
+
+/** A body whose conversation has a message input and another box, rebuilt for every Session as DSH rebuilds them. */
+async function typing() {
+  const { sessions, info, focus, select } = await setup()
+  let choose: EmbeddedPanel['select'] | undefined
+  const renderSlot = (_name: 'oa.chat.embedded.panel', { select: given, binding }: EmbeddedPanel) => {
+    choose = given
+    return <div key={binding.sessionId}>
+      <div data-composer-input="" tabIndex={0} data-testid="input" />
+      <input data-testid="other box" />
+    </div>
+  }
+  let shown = info
+  const props = {
+    useChatContentInfo: () => shown, SessionProvider: Provider, renderSlot,
+    acquire: sessions.acquire.bind(sessions), picker: sessions.picker.bind(sessions), focus: sessions.focus.bind(sessions),
+  }
+  const bodyProps = props as Parameters<typeof EmbeddedBody>[0]
+  const view = render(<div><EmbeddedBody {...bodyProps} /><input data-testid="another card" /></div>)
+  onTestFinished(() => { view.unmount() })
+  const show = (id: string) => {
+    shown = { ...info, target: target(id) }
+    view.rerender(<div><EmbeddedBody {...bodyProps} /><input data-testid="another card" /></div>)
+  }
+  focus.mockClear()
+  const pick = (moveDraft: Parameters<EmbeddedPanel['select']>[1]) => choose?.(workspace, moveDraft)
+  return { view, show, focus, select, pick }
+}
+
+it('hands the keyboard to the input of the conversation that takes the place of the one typed in', async () => {
+  const { view, show, focus } = await typing()
+  const before = view.getByTestId('input')
+  before.focus()
+  show('new')
+  expect(view.getByTestId('input')).not.toBe(before)
+  expect(focus).toHaveBeenCalledExactlyOnceWith('tab')
+})
+
+it.each(['other box', 'another card'])('leaves the keyboard in %s when the conversation changes', async (place) => {
+  const { view, show, focus } = await typing()
+  view.getByTestId(place).focus()
+  show('new')
+  expect(focus).not.toHaveBeenCalled()
+})
+
+it('hands the draft over only once the word being spelled with an input method is done', async () => {
+  const { view, select, pick } = await typing()
+  select.mockImplementationOnce(async ({ moveDraft }) => { await moveDraft(sid('new'), sid('old')) })
+  const moveDraft = vi.fn()
+  fireEvent.compositionStart(view.getByTestId('input'))
+  const picked = pick(moveDraft)
+  await act(async () => { await Promise.resolve() })
+  expect(select).toHaveBeenCalledOnce()
+  expect(moveDraft).not.toHaveBeenCalled()
+  fireEvent.compositionEnd(view.getByTestId('input'))
+  await picked
+  expect(moveDraft).toHaveBeenCalledExactlyOnceWith(sid('new'), sid('old'))
+})
+
+it('does not wait for a word whose tab was closed', async () => {
+  const { view, select, pick } = await typing()
+  select.mockImplementationOnce(async ({ moveDraft }) => { await moveDraft(sid('new'), sid('old')) })
+  const moveDraft = vi.fn()
+  fireEvent.compositionStart(view.getByTestId('input'))
+  const picked = pick(moveDraft)
+  view.unmount()
+  await picked
+  expect(moveDraft).toHaveBeenCalledOnce()
 })
 
 it('says above the composer that another directory could not be chosen, where it ends like any other notice', async () => {

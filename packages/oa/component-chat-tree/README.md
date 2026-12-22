@@ -24,6 +24,8 @@ Each canvas tab keeps its own project list and expansion state. Conversations wi
 Choose **Agent conversation tree** in a new card or tab. Add a folder with **+** beside Projects. Click a conversation to focus its card, or Shift-click to open another card.
 
 
+Conversations in no project are listed under **Conversations** in every tree. A conversation in a project is listed only in the trees that have the project, under it.
+
 Drag a conversation within its group to set a manual order. Drop it on empty canvas space to open another card, or on another conversation’s input to add a reference to the draft. Click a reference to open it beside that card.
 
 Choose **Select** from a conversation’s menu. Click to toggle another row or Shift-click to select a range. Choose **Archive** to archive the selection. The tree asks before stopping running conversations. Press Escape to leave selection mode.

@@ -530,10 +530,23 @@ interface StoredRecord {
   readonly order?: number
 }
 
-/** A card or component record as the Host stored it under a sandbox home, read straight from its document. */
+/** A stored document, or undefined once the Host has deleted it. */
+function storedDocument(path: string): { record?: StoredRecord } | undefined {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8')) as { record?: StoredRecord }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined
+    throw error
+  }
+}
+
+/**
+ * A card or component record as the Host stored it under a sandbox home, read straight from its document. The Host goes
+ * on writing meanwhile: a document it deletes between the listing and the reading is not there.
+ */
 export function storedRecord(home: string, id: string): StoredRecord | undefined {
   const documents = readdirSync(home, { recursive: true, withFileTypes: true })
     .filter(entry => entry.isFile() && entry.name.endsWith('.json') && entry.parentPath.includes('openatelier_canvas'))
-    .map(entry => JSON.parse(readFileSync(join(entry.parentPath, entry.name), 'utf8')) as { record?: StoredRecord })
-  return documents.find(document => document.record?.id === id)?.record
+    .map(entry => storedDocument(join(entry.parentPath, entry.name)))
+  return documents.find(document => document?.record?.id === id)?.record
 }

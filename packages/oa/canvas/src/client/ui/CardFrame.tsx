@@ -6,7 +6,8 @@
  */
 import {
   useEffect, useLayoutEffect, useMemo, useRef, useState,
-  type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode,
+  type CSSProperties, type HTMLAttributes, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent,
+  type ReactElement, type ReactNode,
 } from 'react'
 import { Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -249,6 +250,43 @@ function TabGlyph({ tab, context, mark }: { readonly tab: DrawnTab; readonly con
 }
 
 /**
+ * The name a tab shows: the one the user gave it, else its kind's title for it, else its kind's name.
+ * @param tab - the tab.
+ * @param stage - the canvas stage.
+ * @returns the name shown, and the one it has without the user's.
+ */
+function useTabName(tab: DrawnTab, stage: CardContext['stage']): { readonly shown: string; readonly given: string } {
+  useObserved(stage.registry.revision)
+  const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
+  const type = stage.registry.effective(kind)
+  const record = tab.kind === 'component' ? tab.record : undefined
+  const titleSource = useMemo(() => {
+    if (record === undefined) return NO_TITLE
+    return type?.title({ id: record.id, cardId: record.cardId, hostId: record.hostId }, record.state) ?? NO_TITLE
+  }, [type, record])
+  const given = useObserved(titleSource) ?? type?.label() ?? kind
+  return { shown: record?.alias ?? given, given }
+}
+
+/**
+ * The tip telling a tab's name while the tab does not show all of it: drawn as its icon alone, or cut by an ellipsis.
+ * The × and the badge in the tab have tips of their own, which take its place.
+ * @param props - the tab, whether it is its icon alone, the card context, and the tab's element.
+ * @returns the element with its tip.
+ */
+function TabNameTip({ tab, isIconOnly = false, context, children }: {
+  readonly tab: DrawnTab
+  readonly isIconOnly?: boolean
+  readonly context: CardContext
+  readonly children: ReactElement<HTMLAttributes<HTMLElement>>
+}) {
+  const { stage } = context
+  const { shown } = useTabName(tab, stage)
+  const isRenaming = useObserved(stage.renaming, renaming => renaming === tabIdOf(tab))
+  return <Tooltip label={shown} onlyWhenClipped={!isIconOnly} disabled={isRenaming} portal>{children}</Tooltip>
+}
+
+/**
  * A tab's icon and title, in the header and on the merge chip.
  * @param props - the tab, the card context, whether the card shows it, and the mark at its icon's corner, if any.
  * @returns the label.
@@ -260,19 +298,10 @@ export function TabLabel({ tab, context, selected = true, iconMark }: {
   readonly iconMark?: ReactNode
 }) {
   const { stage } = context
-  useObserved(stage.registry.revision)
-  const kind = tab.kind === 'component' ? tab.record.kind : tab.placeholder.type.kind
-  const type = stage.registry.effective(kind)
+  const { shown, given } = useTabName(tab, stage)
   const record = tab.kind === 'component' ? tab.record : undefined
-  const titleSource = useMemo(() => {
-    if (record === undefined) return NO_TITLE
-    return type?.title({ id: record.id, cardId: record.cardId, hostId: record.hostId }, record.state) ?? NO_TITLE
-  }, [type, record])
-  const title = useObserved(titleSource)
   const isNamedHere = useObserved(stage.renaming, renaming => renaming === record?.id)
   const isRenaming = record !== undefined && isNamedHere
-  const given = title ?? type?.label() ?? kind
-  const shown = record?.alias ?? given
   return <>
     <TabGlyph tab={tab} context={context} mark={iconMark} />
     {isRenaming && <TabNameField tabId={record.id} shown={shown} given={given} context={context} />}
@@ -1015,8 +1044,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         data-crowded-out={fit.isCrowdedOut ? '' : undefined}
         data-collapsed={isStripCollapsed ? '' : undefined}
       >
-        {visibleTabs.map(tab => <div
-          key={tabIdOf(tab)}
+        {visibleTabs.map(tab => <TabNameTip key={tabIdOf(tab)} tab={tab} isIconOnly={isIconOnly(tab)} context={context}><div
           ref={openIfArriving(tabIdOf(tab))}
           className={tabIdOf(tab) === headerSelection ? `${css.tab} ${CARD_TAB_CLASS} ${SHOWN_CARD_TAB_CLASS}` : `${css.tab} ${CARD_TAB_CLASS}`}
           role='tab'
@@ -1047,9 +1075,9 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
           />
           {!isIconOnly(tab) && <TabStatusMark componentId={tabIdOf(tab)} context={context} selected={tabIdOf(tab) === headerSelection} />}
           <CloseTab id={tabIdOf(tab)} context={context} />
-        </div>)}
+        </div></TabNameTip>)}
       </div>}
-      {!hasTabStrip && shown !== undefined && <span
+      {!hasTabStrip && shown !== undefined && <TabNameTip tab={shown} context={context}><span
         className={`${css.titleTab} ${CARD_TAB_CLASS} ${SHOWN_CARD_TAB_CLASS}`}
         data-oa-title-tab=''
         data-window-drag-exclude={isMaximized ? '' : undefined}
@@ -1061,7 +1089,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
         <TabLabel tab={shown} context={context} />
         <StatusChip status={cardStatus?.status} t={t} />
         {!isMaximized && <CloseTab id={tabIdOf(shown)} context={context} />}
-      </span>}
+      </span></TabNameTip>}
       {hasTabStrip && !isRenamingCard && unseen > 0 && <Tooltip label={t('tabs.more')} portal>
         <button
           ref={tabsMore}

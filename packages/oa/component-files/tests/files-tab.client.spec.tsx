@@ -25,6 +25,8 @@ import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type F
 import { FILES_MENU_TARGET } from '../src/client/menu.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { dictionaries, type FilesLocaleKey } from '../src/client/locales.ts'
+import { TreeDrag } from '../src/client/dragging.ts'
+import { EmptyTab } from '../src/client/view/EmptyTab.tsx'
 import { FilesTab, type FilesInjected } from '../src/client/view/FilesTab.tsx'
 import { TreeCanvas } from './support/fake-canvas.client.ts'
 import { listed, realChanges } from './support/real-changes.client.ts'
@@ -76,7 +78,7 @@ async function start() {
   onTestFinished(() => { rmSync(trash, { recursive: true, force: true }) })
   const changes = realChanges(trash)
   const mount = vi.fn(() => Promise.resolve(unmount))
-  ctx.provide('remote', { desktopFiles: { open: reveal }, fileChanges: changes, $mount: mount } as never)
+  ctx.provide('remote', { desktopFiles: { open: reveal }, fileChanges: changes, $mount: mount, $host: { home: '/Users/me' } } as never)
   ctx.provide('remote.desktopFiles' as never, {} as never)
   ctx.provide('remote.fileChanges' as never, {} as never)
   ctx.provide('locale', { register: () => () => {}, bind: () => t, getSnapshot: () => 0, subscribe: () => () => {} } as never)
@@ -170,12 +172,30 @@ it('offers one kind in the grid, which begins empty, and takes everything back',
   expect(unmount).toHaveBeenCalledOnce()
 })
 
-it('asks for a directory first, with the search greyed', async () => {
-  const { folder, search, browsers } = await draw({})
+it('asks for a directory first, and lists none before any was opened', async () => {
+  const { folder, browsers, pickers } = await draw({})
+  expect(screen.getByRole('heading', { name: zh.empty })).toBeTruthy()
   expect(folder().textContent).toBe(zh.choose)
-  expect(screen.getByText(zh.empty)).toBeTruthy()
-  expect(search().disabled).toBe(true)
+  expect(screen.queryByText(zh.recent)).toBeNull()
   expect(browsers).toEqual([])
+  fireEvent.click(folder())
+  expect(pickers.at(-1)?.open).toBe(true)
+})
+
+it('lists the directories opened last with where they are and when, opens one and forgets one', () => {
+  const now = Date.now()
+  const open = vi.fn()
+  const forget = vi.fn()
+  render(<EmptyTab home="/Users/me" drag={new TreeDrag()} choose={vi.fn()} open={open} forget={forget} refuse={vi.fn()} t={t as never}
+    recent={[{ path: '/Users/me/work/shop', openedAt: now }, { path: '/Users/me/notes', openedAt: now - 600_000 }, { path: '/srv', openedAt: now }]} />)
+  const rows = screen.getAllByRole('listitem')
+  expect(rows.map(row => [...row.querySelector('button')!.children].map(part => part.textContent).filter(Boolean))).toEqual([
+    ['shop', '~/work', '刚刚'], ['notes', '~', '10 分钟前'], ['srv', '/', '刚刚'],
+  ])
+  fireEvent.click(screen.getByTitle('/Users/me/notes'))
+  expect(open).toHaveBeenCalledExactlyOnceWith('/Users/me/notes')
+  fireEvent.click(screen.getAllByRole('button', { name: zh['recent.forget'] })[0]!)
+  expect(forget).toHaveBeenCalledExactlyOnceWith('/Users/me/work/shop')
 })
 
 it('shows the directory picked, and moves to another from the button beside it', async () => {

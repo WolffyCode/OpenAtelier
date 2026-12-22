@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { mountSearchSubprocess, wholeSearch } from './search-harness.ts'
 import type { SubprocessHandle, SubprocessOutcome } from '@deepseek-ai/dsh-subprocess'
+import { PathExclusions, rulePathsIn } from '../src/excluded-paths.ts'
 import { WorkspaceFiles, type Config, type WorkspaceFileSearchRequest } from '../src/index.ts'
 import { failureOf, listAll, openWorkspace, signal, type Caps, type Harness } from './harness.ts'
 
@@ -137,6 +138,18 @@ describe('ripgrep-backed workspace discovery', () => {
     // Windows does not permit these literal filename characters.
     await files('b*/target', 'a?/target', 'a\\b/target', 'ax/target', 'new\nline/target')
     expect((await search('target', undefined, { excludedPaths: ['b*', 'a?', 'a\\b'] })).matches.map(m => m.path)).toEqual(['ax/target', 'new\nline/target'])
+  })
+
+  it.each([
+    'dist', '/dist', '/*.log', 'src/dist', '/src/dist', 'src/**', '**/dist', 'src/**/f.js', 'src/a**b', 'src/**b/f.js', '***/dist', 'src/*/f.js',
+  ])('leaves out the same by %s whether files are listed with the rule or looked through with it', async (rule) => {
+    const paths = ['f.log', 'dist/f.js', 'src/dist/f.js', 'src/dist/deep/f.js', 'src/f.js', 'src/f.log', 'src/ab/f.js', 'src/a/b/f.js', 'src/axb/f.js']
+    await files(...paths)
+    const excludedPaths = rulePathsIn(rule)
+    const exclusions = new PathExclusions(excludedPaths)
+    const listed = (await search('f', undefined, { excludedPaths })).matches.filter(match => match.type === 'file').map(match => match.path)
+    expect(listed.toSorted()).toEqual(paths.filter(path => !exclusions.excludesWithin(path)).toSorted())
+    expect(listed.length).toBeLessThan(paths.length)
   })
 
   it('does not return empty directories or directory links inside/outside the root', async () => {

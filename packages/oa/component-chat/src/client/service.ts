@@ -72,7 +72,11 @@ export interface WorkspaceSwitch {
   readonly info: ChatContentInfo
   readonly signal: AbortSignal
   readonly workspace: Parameters<WorkspaceSelectedHandler>[0]
-  readonly moveDraft: Parameters<WorkspaceSelectedHandler>[1]
+  /**
+   * Hand the draft over. It may take a while (a word still being spelled with an input method); the tab keeps showing
+   * the Session the user is typing in until it is done.
+   */
+  readonly moveDraft: (...args: Parameters<Parameters<WorkspaceSelectedHandler>[1]>) => void | Promise<void>
 }
 
 /** `ctx.chatComponent`. */

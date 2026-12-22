@@ -152,8 +152,9 @@ export interface WorkspaceDirectoryPage {
 export interface WorkspaceFileFilters {
   /**
    * What to leave out, on top of version-control data, `.DS_Store` and `Thumbs.db`, which no search looks into. A value without `/`
-   * excludes that name at any depth; a value with `/` excludes the exact path rooted at the workspace. `*` stands for any
-   * characters but `/`, and every other character for itself.
+   * excludes that name at any depth; a value with `/` excludes the exact path rooted at the workspace, and one that begins
+   * with it a name right in the workspace. `*` stands for any characters but `/`, `**` between slashes for any folders, and
+   * every other character for itself.
    */
   readonly excludedPaths: readonly string[]
   /** Whether hidden files and directories are searched. */

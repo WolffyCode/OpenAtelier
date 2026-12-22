@@ -70,6 +70,9 @@
       "path": "../chat-content-embedded/tsconfig.ids.json"
     },
     {
+      "path": "../chat-composer-model"
+    },
+    {
       "path": "../chat-tree-model"
     },
     {
