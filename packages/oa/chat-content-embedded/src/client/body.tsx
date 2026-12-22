@@ -28,6 +28,7 @@ export interface EmbeddedPanel {
   info: ChatContentInfo
   binding: SessionBinding
   select: WorkspaceSelectedHandler
+  directoryGiven: ComposerHost['directoryGiven']
 }
 
 /** What the panel's registration hands it: the plugin's composer models. */
@@ -49,7 +50,7 @@ function ChatView(props: ConversationViewsProps) {
 }
 
 export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> & PropsRenderFactories & EmbeddedPanelInjected) {
-  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, composers } = props
+  const { sessionId, useSession, useConversation, useSessions, renderFactorySlot, info, binding, select, directoryGiven, composers } = props
   const session = useSession(value => value)
   const conversation = useConversation(value => value)
   const blank = conversationPhase(session, conversation) === 'blank'
@@ -61,8 +62,8 @@ export function ConversationPanel(props: PropsRuntime<'oa.chat.embedded.panel'> 
   // Around the whole content, so the composer view DSH renders deep inside its slots finds this card.
   const composerHost = useMemo<ComposerHost>(() => ({
     openReference: (ref) => { props.openReference(info, ref) },
-    composers, binding, instance: id, renderFactorySlot, home: props.home,
-  }), [composers, binding, id, renderFactorySlot, props.home, props.openReference, info])
+    composers, binding, instance: id, renderFactorySlot, home: props.home, directoryGiven,
+  }), [composers, binding, id, renderFactorySlot, props.home, directoryGiven, props.openReference, info])
   return (
     <ComposerLanguage.Provider value={props.translate}>
       <ComposerHostContext.Provider value={composerHost}>
@@ -144,6 +145,7 @@ function isTypingIn(body: HTMLElement | null): boolean {
 interface Mount {
   reference: SessionReference
   select: WorkspaceSelectedHandler
+  directoryGiven: ComposerHost['directoryGiven']
 }
 
 interface EmbeddedProps {
@@ -175,6 +177,8 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
     if (isTypingIn(body.current)) focus(reference, info.component.id)
     setMount({
       reference,
+      // Making the project moves nothing yet; the pick that follows does, and begins before this is through.
+      directoryGiven: (registered) => { void change.run(reference.binding.sessionId, () => registered) },
       select: async (workspace, moveDraft) => {
         try {
           await change.run(reference.binding.sessionId, move => select(workspace, async (to, from) => {
@@ -230,7 +234,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
   >
     {failure && <div role="alert">{failure}</div>}
     {mount && <SessionProvider session={mount.reference}>
-      {renderSlot('oa.chat.embedded.panel', { info, binding: mount.reference.binding, select: mount.select })}
+      {renderSlot('oa.chat.embedded.panel', { info, binding: mount.reference.binding, select: mount.select, directoryGiven: mount.directoryGiven })}
     </SessionProvider>}
   </div>
 }

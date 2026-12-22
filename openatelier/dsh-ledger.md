@@ -2745,6 +2745,7 @@
 | 0323-D12 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成：搜索请求改成 isByName |
 | 0323-D20 | `docs/config-catalog.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
 | 0323-D20 | `docs/config-catalog.zh.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
+| 0323-P4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：选工作区的新口子、对话卡登记的行号 |
 
 ## 迁走
 

@@ -167,7 +167,7 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
     <span className={css.path} title={project?.path}>{project && abbreviateHomePath(project.path, host.home)}</span>
     {workspace && host.renderFactorySlot('workspace.picker', {
       addOnly: true, open: adding, selectedId: workspace.selectedId,
-      onClose: () => { setAdding(false) }, onPick: workspace.pick,
+      onClose: () => { setAdding(false) }, onPick: workspace.pick, onAdopting: host.directoryGiven,
     })}
   </div>
 }

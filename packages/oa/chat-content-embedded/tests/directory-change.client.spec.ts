@@ -37,7 +37,7 @@ function conversations({ areFilesReady = true } = {}) {
     return { written, move, done }
   }
   const isHeld = () => [...holds.values()].some(count => count > 0)
-  return { sent, pick, isHeld, enter: (session: string) => { inputOf(sid(session)).submit() } }
+  return { sent, pick, change, isHeld, enter: (session: string) => { inputOf(sid(session)).submit() } }
 }
 
 it('sends once from the new conversation what was sent meanwhile, however often', async () => {
@@ -84,6 +84,28 @@ it('waits for the last of several picks', async () => {
   second.written.resolve(true)
   await second.done
   expect(sent).toEqual(['last'])
+})
+
+it.each(['made', 'not made'])('begins with the directory given, before its project is %s', async (outcome) => {
+  const { sent, pick, change, isHeld, enter } = conversations()
+  const registered = Promise.withResolvers<undefined>()
+  const registering = change.run(sid('old'), async () => { await registered.promise })
+  enter('old')
+  expect(sent).toEqual([])
+  if (outcome === 'made') {
+    const { written, done } = pick('old', 'new')
+    registered.resolve(undefined)
+    await registering
+    expect(sent).toEqual([])
+    written.resolve(true)
+    await done
+    expect(sent).toEqual(['new'])
+  } else {
+    registered.resolve(undefined)
+    await registering
+    expect(sent).toEqual([])
+  }
+  expect(isHeld()).toBe(false)
 })
 
 it('keeps the message when its files could not be uploaded for the new conversation', async () => {
