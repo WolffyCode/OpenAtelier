@@ -1,6 +1,6 @@
 /** An agent that goes on by itself in the mode it was told last: when it may start, and that it pauses before a change. */
 import assert from 'node:assert/strict'
-import { test } from 'vitest'
+import { afterEach, beforeEach, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { ConfigChange, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
@@ -22,6 +22,13 @@ const driven: PaseoAgent = {
 const modes = [{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast' }]
 const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
 
+// What comes first is told by the time, and a run is fast enough to do several things in one millisecond.
+beforeEach(() => {
+  let time = Date.parse('2026-12-22T00:00:00.000Z')
+  vi.spyOn(Date, 'now').mockImplementation(() => ++time)
+})
+afterEach(() => { vi.restoreAllMocks() })
+
 /** A daemon that answers the goal command as Paseo does for Codex, beside its turns. */
 function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   const paseo = fakePaseo()
@@ -31,7 +38,7 @@ function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   const controls = [{ type: 'toggle' as const, key: 'think', label: 'Think' }]
   state.agents = [agentSnapshot({ availableModes: modes, currentModeId: 'fast', controls, ...agent })]
   const entries: TimelineEntry[] = []
-  const add = (item: TimelineEntry['item'], turnId?: string, at = Date.now() + 1) => {
+  const add = (item: TimelineEntry['item'], turnId?: string, at = Date.now()) => {
     const seq = entries.length + 1
     entries.push({ item, ...turnId === undefined ? {} : { turnId }, timestamp: new Date(at).toISOString(), seqStart: seq, seqEnd: seq })
     state.pages.set('agent-1', { epoch: 'epoch-1', entries, endSeq: seq, hasOlder: false })
