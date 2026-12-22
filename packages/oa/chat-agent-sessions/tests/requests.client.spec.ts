@@ -3,7 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, Detail, Pending, RequestId, SupplierId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, Detail, HostId, Pending, RequestId, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { explain, problemOf, supplierProblemOf } from '../src/client/errors.ts'
 import { AgentRequests } from '../src/client/requests.ts'
@@ -181,11 +181,18 @@ it('answers a question in the agent\'s ids, and tells it when the user leaves on
 })
 
 it('says why an agent cannot start, and nothing for one that can', () => {
-  const ready = { availability: 'ready', login: 'authenticated' } as AgentEntry
+  const ready: AgentEntry = {
+    hostId: brandString<HostId>('h'), id: brandString<AgentId>('one'), label: 'One', order: 0, availability: 'ready', login: 'authenticated',
+    suppliers: [], modes: [], defaults: {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: [],
+  }
   expect(problemOf(ready, translate)).toBeUndefined()
   expect(problemOf({ ...ready, availability: 'not-connected' }, translate)).toBe('Not connected yet')
   expect(problemOf({ ...ready, availability: 'error', detail: 'broken' }, translate)).toBe('broken')
-  expect(problemOf({ ...ready, login: 'required' }, translate)).toBe('This CLI is not signed in. Sign in from a terminal')
+  const own = { id: brandString<SupplierId>('own'), label: 'Own', official: true, status: 'unavailable' as const, problem: 'signed-out' as const, models: [] }
+  const signedOut = { ...ready, login: 'required' as const, suppliers: [own] }
+  expect(problemOf(signedOut, translate)).toBe('This CLI is not signed in. Sign in from a terminal')
+  const relay = { id: brandString<SupplierId>('relay'), label: 'Relay', official: false, status: 'ready' as const, models: [] }
+  expect(problemOf({ ...signedOut, suppliers: [own, relay] }, translate)).toBeUndefined()
 })
 
 it('says what is wrong with a connection, and nothing for one that is fine', () => {

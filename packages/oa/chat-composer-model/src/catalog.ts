@@ -18,11 +18,11 @@ export function resolveCli(agent: AgentEntry): Cli {
 
 /**
  * Determine whether a CLI can be browsed.
- * @param cli - reported availability and login.
- * @returns false for missing installations and known login failures.
+ * @param cli - reported availability, which already says no where the account is signed out and no connection does without it.
+ * @returns false for one no conversation can start with.
  */
 export function usable(cli: Cli): boolean {
-  return cli.availability === 'ready' && cli.login !== 'unauthenticated'
+  return cli.availability === 'ready'
 }
 
 /**

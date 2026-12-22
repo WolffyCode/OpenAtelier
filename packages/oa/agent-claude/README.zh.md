@@ -31,7 +31,7 @@ kind: "package-reference"
 
 Claude Code 会随请求建议权限规则。这些规则可以只对本会话批准；Claude Code 自己会存盘的，也可以对项目批准，存在项目的本地设置里。不带内容的规则等于放行这个工具的所有调用，工具名写在 `wholeTools` 里。只在 Claude Code 自己的终端界面里有用的命令，由 OpenAtelier 执行，或不列出。
 
-账号取自守护进程诊断信息里的 Auth 行，内容到守护进程附加的那几行为止。只有唯一一个 Auth 行、整个值是带布尔 `loggedIn` 的 JSON 才算数，其他输出按未知处理。
+账号取自守护进程诊断信息里的 Auth 行，内容到守护进程附加的那几行为止。只有唯一一个 Auth 行、整个值是带布尔 `loggedIn` 的 JSON 才算数；没登录时命令退出码是 1，守护进程会在后面补一行失败信息，这一行不算在内。其他输出按未知处理。
 
 由程序驱动时，Claude Code 跳过自己的目录信任确认，直接运行目录里的 hooks、MCP 服务器和插件，以及设置里写明的命令（如 `apiKeyHelper`）。模块从项目设置和逐级向上的 `.mcp.json` 里列出它们，并从 Claude Code 的状态文件读用户已经信任过的目录。这些文件都只读不写。它报出的取文件的目录（`layers`），是有 `.mcp.json` 的（不管多高），和仓库根以内有 `.claude` 的。项目启用的插件逐个列名；本机有它的副本（已安装的，或在它的市场目录里）时，再列出它的 hooks 和 MCP 服务器，其余标明读不到。项目设置里的权限规则、附加目录、环境变量和沙箱设置，列为放宽权限的内容，项目里 agent 文件写的批准方式也算；这些 agent 带的 hooks 和 MCP 服务器一起列出。值、命令和网址里看着像密码或密钥的部分打码。
 
@@ -54,14 +54,17 @@ Claude Code 从插件目录整包加载 agent 插件，附加目录用 `--add-di
 <a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
-- 账号状态取自 Paseo 诊断信息末尾 `claude auth status` 输出的 JSON 字段 `loggedIn`，其他输出一律按未知处理。测试只用合成输出，不运行真实账号命令。
-- 经 Anthropic 兼容中转、令牌写在提供方设置里时，`claude auth status` 报已登录，目录显示已登录。〔推理〕这是因为那里给 Claude Code 单独配了配置目录。换真 Claude 账号后要复核登录探测。
+- 账号状态取自 Paseo 诊断信息末尾 `claude auth status` 输出的 JSON 字段 `loggedIn`，其他输出一律按未知处理。“没登录”用真实命令（2.1.354）在单独的配置目录里核过；“已登录”只用合成输出核过。
+- 供应商的密钥只在会话启动时交过去，所以只配了中转时，账号显示为没登录；中转照样能选。
+- 中转拒绝密钥时，Claude Code 自己说的是 `Not logged in · Please run /login`，对话里照原话显示。
 - 调用自己的输入若让作用超出 Paseo 工具详情显示的范围，就只能拒绝：替换全部匹配的 Edit，在后台、沙箱外运行或实际文字和显示不同的 shell 命令，或带有没显示出来的设置的搜索。这类开关只要不是明确的 `false`，就算打开。Paseo 0.22.2 在详情里丢掉了这些字段，批准就会放行用户没看到的东西。
 - 目录会运行什么的清单，不包括插件里 hooks 和 MCP 服务器以外会启动的东西（如语言服务器），也不包括写在技能里的 hooks。
 - 能用来开会话的 agent 里，不列 Claude Code 自带的和插件带的。选中的 agent 文件没了时，Claude Code 起不来，并会说明原因。
 
 <a id="dev-note"></a>
 ### 开发备注
+
+`../chat-agent-sessions/tests/real-claude-errors.e2e.ts` 在整个窗口里用真实的 `claude` 命令打 127.0.0.1 上按脚本回复的 Messages 端点（`tests/support/fake-anthropic.ts`），其他地址一律连不上，让它逐个失败：密钥被拒、限流、服务器出错、不回答、连接断开、没有登录。不花钱，只有设了 `OA_REAL_CLAUDE=1` 才运行。
 
 `tests/real-glm.host.spec.ts` 经 Anthropic 兼容中转用真实的 `claude` 命令跑完整流程。只有设了 `OA_REAL_CLAUDE_GLM=1`、且本机 Paseo 配置里有那条中转条目时才运行；只读这一条，放进用完即删的私有守护进程目录，证据里的凭据一律写成 `<redacted>`。默认运行不包括它。`tests/relay.host.spec.ts` 在同样条件下，用真实 Host 和随包部署清单走这条中转；别的测试用 `tests/support/glm-relay.ts` 接它。脱敏按原样替换该条目环境里的每个值和其中每个网址的主机部分；少于 8 个字符的值、网址带端口时单独出现的主机名、大小写不同的主机名都不会被替换，那条中转条目里没有这几种。
 

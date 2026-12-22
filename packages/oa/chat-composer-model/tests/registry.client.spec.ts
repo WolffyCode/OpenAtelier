@@ -3,8 +3,8 @@ import { expect, it, vi } from 'vitest'
 import { createComposerRegistry } from '../src/index.ts'
 
 /** The directory's own words, short. */
-const problemOf = ({ availability, login }: AgentEntry) =>
-  availability === 'ready' && login !== 'required' ? undefined : 'cannot start'
+const problemOf = ({ availability, suppliers }: AgentEntry) =>
+  availability === 'ready' && (suppliers.length === 0 || suppliers.some(({ status }) => status === 'ready')) ? undefined : 'cannot start'
 
 function store<T>(initial: T) {
   const listeners = new Set<() => void>()
@@ -146,8 +146,8 @@ const agent = (id: string, more: object = {}) => ({
 
 it('offers the agents of the directory in a draft and leaves the draft to the one that is picked', async () => {
   const { left, agents, choose, select, registry } = setup(true)
-  agents.set([agent('dsh', { embedded: true, suppliers: [] }), agent('one'), agent('two', { login: 'required' }), agent('three', { availability: 'not-connected' })])
-  expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['dsh', false], ['one', false], ['two', true], ['three', true]])
+  agents.set([agent('dsh', { embedded: true, suppliers: [] }), agent('one'), agent('three', { availability: 'not-connected' })])
+  expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['dsh', false], ['one', false], ['three', true]])
   expect(left.getSnapshot().current).toMatchObject({ cliId: 'dsh', modelId: 'm' })
   left.toggle('cli')
   left.pick('cli', 'one', false)
@@ -159,6 +159,19 @@ it('offers the agents of the directory in a draft and leaves the draft to the on
   left.pick('cli', 'dsh', false)
   left.pick('model', 'n', false)
   expect(choose).toHaveBeenLastCalledWith('s', undefined)
+  registry.dispose()
+})
+
+it('lets an agent whose account is signed out be picked over a connection that does without it', () => {
+  const { left, agents, choose, registry } = setup(true)
+  const own = { id: 'own', label: 'Own', official: true, status: 'unavailable', models: [{ id: 'big', label: 'Big', description: '', strengths }] }
+  const relay = { ...own, id: 'relay', label: 'Relay', official: false, status: 'ready' }
+  agents.set([agent('one', { login: 'required', suppliers: [own] }), agent('two', { login: 'required', suppliers: [own, relay] })])
+  expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['one', true], ['two', false]])
+  left.toggle('cli')
+  left.pick('cli', 'two', false)
+  left.pick('model', 'big', false)
+  expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'two', supplierId: 'relay', modelId: 'big' })
   registry.dispose()
 })
 
