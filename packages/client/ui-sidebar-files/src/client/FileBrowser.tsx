@@ -59,7 +59,7 @@ export interface FileBrowserControls {
   /**
    * Select entries and bring the last into sight; ones that are not listed yet count once they are.
    * @param paths - their absolute paths; none to select nothing.
-   * @param takesKeyboard - whether the keyboard goes to the last, or to the tree itself without any.
+   * @param takesKeyboard - whether the keyboard goes to the last, or without any to the row it was on, else the first.
    */
   readonly select: (paths: readonly string[], takesKeyboard: boolean) => void
   /** Open a directory whose row is there. @param path - its absolute path. */

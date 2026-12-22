@@ -139,6 +139,10 @@ it('stays in sight with its buttons, above the directories held below it and the
     await shootCard(page, tree, `${String(width)}-搜索开着`)
     await page.keyboard.press('Escape')
     await field.waitFor({ state: 'detached' })
+    // The keyboard is on a row again, not on all that scrolls; nor is there a ring around that once it is pressed beside the rows.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest('[data-files-path]') !== null)).toBe(true)
+    await card.locator(BODY).evaluate((body: HTMLElement) => { body.focus() })
+    expect(await card.locator(BODY).evaluate(body => [body === document.activeElement, getComputedStyle(body).outlineStyle])).toEqual([true, 'none'])
   }
 
   // The button changes the directory: by a menu once there is another to go back to.
