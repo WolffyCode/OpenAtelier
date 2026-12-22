@@ -50,6 +50,8 @@ export interface LlmFailure {
   readonly message: string
   /** Stable provider-neutral machine-routing code. */
   readonly code: string
+  /** The provider's own words, where {@link message} says the failure in the interface's language. */
+  readonly original?: string
   /** HTTP status returned by the provider, when available. */
   readonly status?: number
   /** Provider-requested delay in milliseconds, when valid and available. */

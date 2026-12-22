@@ -2813,6 +2813,16 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it('keeps the original words of a failure folded below the message, in place of its code', () => {
+    const failure = { ...turnError(2, 'rate-limited'), message: '等一会儿再发', original: 'status 429\n\ncode: rate_limit' }
+    const h = makeHarness({ nodes: [user(1, 'try'), failure] })
+    const view = render(<h.ChatView {...h.props} />)
+    const row = view.getByRole('status')
+    expect(row.textContent).toBe('本轮运行失败等一会儿再发查看原文status 429\n\ncode: rate_limit')
+    expect(row.querySelector('details')?.open).toBe(false)
+    expect(row.querySelector('code')).toBeNull()
+  })
+
   it('renders the max-tokens notice with localized guidance, distinct from turn errors', () => {
     const h = makeHarness({ nodes: [user(1, 'try'), assistant(2, 'truncated'), turnMaxTokens(3)] })
     const view = render(<h.ChatView {...h.props} />)

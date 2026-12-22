@@ -139,6 +139,7 @@ export function emptyAssistantBlock(blockType: string): AssistantBlock {
 export interface DisplayFailure {
   readonly code?: string
   readonly message: string
+  readonly original?: string
 }
 
 /**
@@ -148,7 +149,7 @@ export interface DisplayFailure {
  */
 export function displayFailure(failure: unknown): DisplayFailure {
   if (failure === null || typeof failure !== 'object') return { message: String(failure) }
-  const record = failure as { code?: unknown; message?: unknown }
+  const record = failure as { code?: unknown; message?: unknown; original?: unknown }
   const code = typeof record.code === 'string' ? record.code : undefined
   // Provider AUTH messages may echo a masked or partially preserved credential.
   // Keep the raw diagnostic in the Session log, but never retain it in UI state.
@@ -156,6 +157,7 @@ export function displayFailure(failure: unknown): DisplayFailure {
   return {
     ...(code === undefined ? {} : { code }),
     message: typeof record.message === 'string' ? record.message : JSON.stringify(failure),
+    ...(typeof record.original === 'string' ? { original: record.original } : {}),
   }
 }
 

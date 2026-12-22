@@ -284,6 +284,17 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.turnErrorOriginal > summary {
+  width: fit-content;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.turnErrorOriginal > div {
+  color: var(--dsw-alias-label-secondary);
+  white-space: pre-wrap;
+}
+
 .turnErrorCode {
   color: var(--dsw-alias-label-tertiary);
   font: var(--dsw-font-markdown-code-block-small);
