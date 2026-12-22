@@ -205,6 +205,19 @@ export function rowOf(tree: Locator, path: string): Locator {
   return tree.locator(`[data-files-path="${path}"] > div > :is(button, [aria-disabled])`)
 }
 
+/** The row of a tree's own directory. */
+export function rootRowOf(tree: Locator): Locator {
+  return tree.locator('[data-files-root-row] [data-files-path] > div > button')
+}
+
+/** Ask for a directory in a tree that has one: the button beside its name, and the last row of its menu if it has one. */
+export async function askForAnother(page: Page, tree: Locator): Promise<void> {
+  const button = tree.locator('[data-oa-files-change]')
+  const hasMenu = await button.getAttribute('aria-haspopup') === 'menu'
+  await button.click()
+  if (hasMenu) await page.getByRole('menuitem', { name: '选择其他文件夹…' }).click()
+}
+
 /**
  * 新增卡片 on the empty canvas.
  * @param page - the window.

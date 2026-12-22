@@ -197,6 +197,20 @@
   scrollbar-gutter: stable;
 }
 
+/* The root's row stays above what scrolls, as wide as the rows there: it keeps the same place free for a scrollbar. */
+.rootPlace {
+  flex: none;
+  margin-right: 2px;
+  padding: 8px 0 0 8px;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* The rows go on right below it, or below the search bar. */
+.belowRoot {
+  --files-scroller-top: 0px;
+}
+
 /* The bar also stops 2px short of the body's ends, matching its 2px edge
    offset. WebKit-only: the Firefox path has no track to inset. */
 .body::-webkit-scrollbar-track {

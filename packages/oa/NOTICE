@@ -17,7 +17,7 @@ Copyright 2026 OpenIDEA contributors.
 These assets are licensed under the Apache License 2.0. See LICENSE-Apache-2.0.txt.
 
 The parts of the interface that keep OpenAtelier 1's look draw Lucide icons (https://lucide.dev, lucide-react 1.86.0):
-archive, archive-restore, arrow-left, arrow-up, bot, check, chevron-down, chevron-left, chevron-right, circle-check, code, copy, ellipsis, file-down, file-text, folder, folder-open, folder-plus, git-branch, git-fork, grip-vertical, info, laptop, list-tree, message-square, messages-square, pencil, pin, pin-off, plus, rotate-ccw, search, settings-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-terminal, tag, terminal, triangle-alert, user, users, workflow, x, zap.
+archive, archive-restore, arrow-left, arrow-up, bot, check, chevron-down, chevron-left, chevron-right, circle-check, code, copy, ellipsis, file-down, file-text, folder, folder-open, folder-plus, folders, git-branch, git-fork, grip-vertical, info, laptop, list-tree, message-square, messages-square, pencil, pin, pin-off, plus, rotate-ccw, search, settings-2, shield, shield-alert, sliders-horizontal, sparkles, square, square-check, square-terminal, tag, terminal, triangle-alert, user, users, workflow, x, zap.
 They are adapted for JSX and a fixed line width.
 Copyright (c) 2026 Lucide Icons and Contributors. Lucide is licensed under the ISC License.
 Of these, arrow-left, arrow-up, check, chevron-down, chevron-left, chevron-right, code, info, plus, search, square, terminal, x are derived from the Feather project

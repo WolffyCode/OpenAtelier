@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { ANSWER_TIMEOUT, cardOf, openFilesWindow, rowOf, shoot } from '../../component-editor/tests/support/files-window.ts'
+import { ANSWER_TIMEOUT, cardOf, openFilesWindow, rootRowOf, rowOf, shoot } from '../../component-editor/tests/support/files-window.ts'
 
 const TIMEOUT = 180_000
 const NAME = '[data-oa-files-name]'
@@ -67,7 +67,7 @@ it('makes, renames and throws away entries in place, and takes each back', { tim
   await page.keyboard.press('Meta+KeyZ')
   await row('paper.pdf').waitFor({ timeout: ANSWER_TIMEOUT })
   expect(existsSync(join(project, '笔记.txt'))).toBe(true)
-  await choose(page, tree.locator('[data-oa-files-folder]'), '新建文件夹…')
+  await choose(page, rootRowOf(tree), '新建文件夹…')
   await field.waitFor()
   await page.keyboard.press('Escape')
   await field.waitFor({ state: 'detached' })

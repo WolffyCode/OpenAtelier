@@ -31,6 +31,8 @@ export interface EntryRow {
   readonly isExpanded: boolean
   /** Which row of its level it is, from 1. */
   readonly place: number
+  /** The row of the tree's root, which is the way to everything and nothing a command is for. */
+  readonly isRoot?: true
 }
 
 /** What a directory says in place of entries, or beside them. */
@@ -68,6 +70,8 @@ export type NestFiles = (names: readonly string[]) => ReadonlyMap<string, string
 /** What the rows are made from. */
 export interface TreeRowsInput {
   readonly root: string
+  /** The root has a row of its own above the others, with this name, and opens like any directory; only its entries have rows without. */
+  readonly rootName?: string | undefined
   /** Each directory's entries by its key. */
   readonly levels: ReadonlyMap<string, TreeLevel>
   readonly expanded: ReadonlySet<string>
@@ -117,6 +121,7 @@ interface Block {
 }
 
 const NO_LEVEL: TreeLevel = { entries: [] }
+const NO_BELOW: readonly TreeRow[] = []
 const NO_ROWS: OwnRows = { level: undefined, rows: [] }
 
 /**
@@ -211,6 +216,9 @@ export function rowAbove(rows: readonly TreeRow[], at: number): EntryRow | undef
   return above?.type === 'entry' ? above : undefined
 }
 
+/** The key of the level the root's row is alone in; no path has the character. */
+const ABOVE_ROOT = '\0root'
+
 const NAMING_KEY = '\0naming'
 
 /**
@@ -221,7 +229,8 @@ const NAMING_KEY = '\0naming'
  * @returns the rows with the naming row; the same ones while its place is not drawn.
  */
 export function withNaming(rows: readonly TreeRow[], naming: TreeNaming, root: string): readonly TreeRow[] {
-  if (naming.type === 'create' && naming.level === root) return [{ type: 'naming', key: NAMING_KEY, depth: 0 }, ...rows]
+  const isRootDrawn = rows[0]?.type === 'entry' && rows[0].isRoot === true
+  if (naming.type === 'create' && naming.level === root && !isRootDrawn) return [{ type: 'naming', key: NAMING_KEY, depth: 0 }, ...rows]
   const key = naming.type === 'rename' ? naming.key : naming.level
   const at = rows.findIndex(row => row.type === 'entry' && row.run.some(entry => entry.path === key))
   const row = rows[at]
@@ -237,6 +246,8 @@ export class TreeRowBuilder {
   private readonly nested = new WeakMap<TreeLevel, NestedLevel>()
   /** The files listed under a file, by its key. */
   private nests = new Map<string, TreeLevel>()
+  /** The root's row with all below it, as last made. */
+  private rooted: { readonly row: EntryRow; readonly below: readonly TreeRow[]; readonly rows: readonly TreeRow[] } | undefined
 
   /**
    * The rows of the tree as it is now.
@@ -246,7 +257,11 @@ export class TreeRowBuilder {
   rows(input: TreeRowsInput): readonly TreeRow[] {
     this.listNests(input)
     this.forgetGone(input)
-    return this.blockOf(input.root, 0, input).rows
+    if (input.rootName === undefined) return this.blockOf(input.root, 0, input).rows
+    const row = this.rootRow(input.root, input.rootName, input.expanded.has(input.root))
+    const below = row.isExpanded ? this.blockOf(input.root, 1, input).rows : NO_BELOW
+    if (this.rooted?.row !== row || this.rooted.below !== below) this.rooted = { row, below, rows: [row, ...below] }
+    return this.rooted.rows
   }
 
   /**
@@ -255,7 +270,7 @@ export class TreeRowBuilder {
    * @returns the count.
    */
   sizeOf(level: string): number {
-    return this.blocks.get(level)?.own.rows.length ?? 0
+    return level === ABOVE_ROOT ? 1 : this.blocks.get(level)?.own.rows.length ?? 0
   }
 
   /**
@@ -275,6 +290,16 @@ export class TreeRowBuilder {
   holderOf(key: string): string | undefined {
     for (const [holder, { entries }] of this.nests) if (entries.some(entry => entry.path === key)) return holder
     return undefined
+  }
+
+  private rootRow(root: string, name: string, isExpanded: boolean): EntryRow {
+    const known = this.rooted?.row
+    if (known?.key === root && known.entry.name === name && known.isExpanded === isExpanded) return known
+    const entry: TreeEntry = { path: root, name, meta: { kind: 'directory' } }
+    return {
+      type: 'entry', key: root, depth: 0, entry, kind: 'directory', level: ABOVE_ROOT, run: [entry], isExpandable: true, isExpanded, place: 1,
+      isRoot: true,
+    }
   }
 
   private listNests({ levels, nest }: TreeRowsInput): void {

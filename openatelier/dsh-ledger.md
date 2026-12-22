@@ -1370,6 +1370,30 @@
 | 0321-D1240 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 树的行按完整路径要图标，上一级目录的名字也算数 |
 | 0322-D33 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 紧凑的一行和钉在顶上的那一行，用最里面那层目录的图标，跟 VS Code 一样 |
 | 0322-D33 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 紧凑的一行按最里面那层和它的上一级要图标 |
+| 0321-D1241 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/README.md` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/README.zh.md` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/face.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/index.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/store.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/tree-keys.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/src/client/tree-selection.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1241 | `packages/client/ui-sidebar-files/tests/tree-selection.client.spec.ts` | 目录树的根有自己的一行：进同一张行表，画在搜索栏和滚动的部分上面，能展开收起，收起时不读；取代 files.browser 的 header |
+| 0321-D1242 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 目录树的根画在别处的一行，对读屏仍归这棵树：条件不嵌套着写 |
+| 0321-D1243 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
+| 0321-D1243 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
+| 0321-D1243 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 目录变了就重记从哪里开始；第一行菜单里的按键不归树 |
 
 ## 定制
 
