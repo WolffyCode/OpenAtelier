@@ -58,7 +58,7 @@
 .recent {
   margin: 0 8px;
   padding-bottom: 8px;
-  border-top: 1px solid var(--v-bar-line);
+  border-top: 1px solid var(--oa-border);
 }
 
 .recent > h4 {
