@@ -2719,6 +2719,7 @@
 | 0323-D9 | `docs/subsystems/filesystem.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
 | 0323-D9 | `docs/subsystems/filesystem.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
 | 0323-D9 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成 |
+| 0323-D12 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成：搜索请求改成 isByName |
 
 ## 迁走
 
