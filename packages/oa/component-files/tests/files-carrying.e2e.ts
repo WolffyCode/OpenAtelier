@@ -108,6 +108,91 @@ it('drags within a tree and to another card, says what letting go does, and open
   expect(existsSync(join(project, 'readme.md'))).toBe(true)
 })
 
+declare global {
+  interface Window {
+    /** What the page last asked the desktop application to drag. */
+    __oaDragged?: readonly string[]
+  }
+}
+
+/** Stand in for the desktop application, which has the system drag files and says nothing of what became of them. */
+async function standInForTheDesktop(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const startDrag = (paths: readonly string[]): void => { window.__oaDragged = paths }
+    Object.assign(window, { dshDesktop: { hostFiles: { startDrag, paste: () => {} } } })
+  })
+}
+
+/** What the page hears as a drag leaves the window, or comes into it over a row. */
+async function cross(row: Locator, kind: 'dragenter' | 'dragleave'): Promise<void> {
+  await row.evaluate((element, type) => {
+    element.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, relatedTarget: null }))
+  }, kind)
+}
+
+it('knows its own drag until it leaves the window, and by its files after that', { timeout: TIMEOUT }, async () => {
+  const { page, probe, project, other } = await openFilesWindow()
+  const { cardId } = await probe.openTree({ directory: project })
+  const row = (name: string): Locator => rowOf(cardOf(page, cardId), join(project, name))
+  await row('src').waitFor()
+  await standInForTheDesktop(page)
+  const words = (): Promise<string | null> => page.locator(WORDS).textContent()
+  /** Take hold of a file, which the system drags from there on. */
+  const take = async (name: string): Promise<void> => {
+    await dragTo(page, row(name), await middleOf(row('src')))
+    await expect.poll(() => page.evaluate(() => window.__oaDragged)).toEqual([join(project, name)])
+    await cross(row(name), 'dragenter')
+  }
+  const theirs = [{ path: join(other, 'only.md') }]
+
+  // Within the window: its name, and what is refused before it is let go.
+  await take('notes.txt')
+  await bring(row('src'), 'dragover', [{ path: join(project, 'notes.txt') }])
+  await expect.poll(words).toBe('notes.txt移动到「src」')
+  await bring(row('readme.md'), 'dragover', [{ path: join(project, 'notes.txt') }])
+  await expect.poll(words).toBe('notes.txt已经在这里')
+
+  // Let go over another program, which the page is not told; what comes next is another file.
+  await cross(row('src'), 'dragleave')
+  await cross(row('src'), 'dragenter')
+  await bring(row('src'), 'dragover', theirs)
+  await expect.poll(words).toBe('1 项放到「src」')
+  await bring(row('readme.md'), 'dragover', theirs)
+  await expect.poll(words).toBe('1 项放到「工作 目录」')
+  expect(await cardOf(page, cardId).locator('[data-drop="all"]').count()).toBe(1)
+  await bring(row('readme.md'), 'drop', theirs)
+  await row('only.md').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(existsSync(join(other, 'only.md'))).toBe(true)
+
+  // The same file again, from the other program: the pointer was over this window in between with nothing held.
+  await page.mouse.up()
+  await take('notes.txt')
+  await cross(row('src'), 'dragleave')
+  await page.mouse.up()
+  await hover(page, row('readme.md'))
+  await cross(row('src'), 'dragenter')
+  await bring(row('src'), 'dragover', [{ path: join(project, 'notes.txt') }])
+  await expect.poll(words).toBe('1 项拷贝到「src」')
+  await bring(row('src'), 'drop', [{ path: join(project, 'notes.txt') }])
+  await row('src/notes.txt').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(existsSync(join(project, 'notes.txt'))).toBe(true)
+
+  // Out of the window and back in one drag: moved. Back where it was, it says why nothing came of it.
+  const own = [{ path: join(project, 'data.csv') }]
+  for (const [place, isMoved] of [['readme.md', false], ['src', true]] as const) {
+    await take('data.csv')
+    await cross(row('src'), 'dragleave')
+    await cross(row(place), 'dragenter')
+    await bring(row(place), 'dragover', own)
+    await expect.poll(words).toBe(`1 项放到「${isMoved ? 'src' : '工作 目录'}」`)
+    await page.mouse.up()
+    await bring(row(place), 'drop', own)
+    if (!isMoved) await expect.poll(() => page.locator(NOTICE).textContent()).toContain('已经在这里')
+  }
+  await row('src/data.csv').waitFor({ timeout: ANSWER_TIMEOUT })
+  expect(existsSync(join(project, 'data.csv'))).toBe(false)
+})
+
 it('takes files from other programs, a screenshot, and brings folders of one name together', { timeout: TIMEOUT }, async () => {
   const { page, probe, project, other } = await openFilesWindow()
   mkdirSync(join(other, 'src'))

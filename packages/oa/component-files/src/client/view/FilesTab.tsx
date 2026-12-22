@@ -267,7 +267,7 @@ export function FilesTab({
   const onExpandAll = useCallback((path: string): void => { tabs.expandAll(tabId, path) }, [tabs, tabId])
   const dropping = useTreeDropping({
     directory: directory ?? '', drag, t, controls: () => lifetime?.controls,
-    onDrop: (dragged, into, mode) => { void editing?.drop(dragged, into, mode) },
+    onDrop: (dragged, into, mode) => { void editing?.drop(dragged, into, mode) }, onRefused: (reason) => { editing?.say(reason) },
   })
   const onPlace = useKeptPlace(useCallback((place: FileBrowserPlace): void => {
     if (directory !== undefined) tabs.keepPlace(tabId, directory, place)

@@ -1,6 +1,7 @@
+// @vitest-environment jsdom
 /** What letting go of files over a folder would do, and what is kept from one start to the next. */
-import { expect, it, vi } from 'vitest'
-import { dropVerdict, type Dragged } from '../src/client/dragging.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { dropVerdict, followDrag, TreeDrag, UNTOLD, type Dragged } from '../src/client/dragging.ts'
 import { KeptThings, type KeepingWindow } from '../src/client/kept.ts'
 import { haveSamePaths } from '../src/client/paths.ts'
 
@@ -20,6 +21,10 @@ it('moves within the window, copies with the key and from other programs, and sa
   expect(dropVerdict(own, folder('/w'), true)).toEqual({ type: 'copy' })
   expect(dropVerdict(own, folder('/w/lib', true), false)).toEqual({ type: 'refused', reason: 'read-only' })
   expect(dropVerdict(undefined, folder('/w/lib'), false)).toEqual({ type: 'refused', reason: 'no-path' })
+  // What it is is told once it is let go; what the folder and the key say holds for anything.
+  expect(dropVerdict(UNTOLD, folder('/w/src'), false)).toEqual({ type: 'put' })
+  expect(dropVerdict(UNTOLD, folder('/w/src'), true)).toEqual({ type: 'copy' })
+  expect(dropVerdict(UNTOLD, folder('/w/lib', true), false)).toEqual({ type: 'refused', reason: 'read-only' })
 })
 
 function keepingWindow(stored: Record<string, string> = {}) {
@@ -88,4 +93,68 @@ it('lets a color go where its folder went, though the system takes the letters o
   kept.setColor([`${home}/src`, `${home}/src/d\u{e9}j\u{e0}`, `${home}/src2`], 'red')
   kept.follow([{ type: 'moved', from: { root: home.normalize('NFD'), path: 'src' }, to: { root: '/o', path: 'lib' }, mark: '' }])
   expect(kept.colors.getSnapshot()).toEqual({ '/o/lib': 'red', '/o/lib/d\u{e9}j\u{e0}': 'red', [`${home}/src2`]: 'red' })
+})
+
+describe('what the window can tell of a drag the system took over', () => {
+  const drag = new TreeDrag()
+  let stop = (): void => {}
+  beforeEach(() => { stop = followDrag(drag) })
+  afterEach(() => {
+    stop()
+    drag.end()
+    document.body.innerHTML = ''
+  })
+  const hear = (kind: 'dragenter' | 'dragleave' | 'mousemove' | 'drop', init: MouseEventInit = {}): void => {
+    document.body.dispatchEvent(new MouseEvent(kind, { bubbles: true, ...init }))
+  }
+  const seen = () => [drag.current === own, drag.isSure]
+
+  it('is sure of it until it leaves the window, and still knows it when it comes back', () => {
+    const within = document.body.appendChild(document.createElement('div'))
+    drag.start(own, true)
+    hear('dragenter')
+    hear('dragleave', { relatedTarget: within })
+    hear('mousemove', { buttons: 1 })
+    expect(seen()).toEqual([true, true])
+    hear('dragleave')
+    expect(seen()).toEqual([true, false])
+    hear('dragenter')
+    expect(seen()).toEqual([true, false])
+    hear('drop')
+    expect(seen()).toEqual([false, false])
+  })
+
+  it('takes another page inside the window for the outside, as a drag may leave from there unseen', () => {
+    const frame = document.body.appendChild(document.createElement('iframe'))
+    drag.start(own, true)
+    hear('dragleave', { relatedTarget: frame })
+    expect(seen()).toEqual([true, false])
+  })
+
+  it('forgets it once the pointer moves with no button held, or another window is turned to', () => {
+    drag.start(own, true)
+    hear('dragleave')
+    hear('mousemove')
+    expect(seen()).toEqual([false, false])
+    drag.start(own, true)
+    window.dispatchEvent(new Event('blur'))
+    expect(seen()).toEqual([false, false])
+  })
+
+  it.each(['dragenter', 'dragleave'] as const)('lets the drop come after the pointer moved on, and forgets it at a %s', (next) => {
+    drag.start(own, true)
+    hear('mousemove')
+    expect(seen()).toEqual([true, false])
+    hear(next)
+    expect(seen()).toEqual([false, false])
+  })
+
+  it('leaves a drag of the page\'s own to its end', () => {
+    drag.start(own, false)
+    hear('dragleave')
+    window.dispatchEvent(new Event('blur'))
+    expect(drag.current).toBe(own)
+    drag.end()
+    expect(drag.current).toBeUndefined()
+  })
 })
