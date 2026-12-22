@@ -3,12 +3,13 @@
  * messages that wait or join, an approval that lasts, a plan, a compaction, and what is added in the
  * settings. Runs with OA_REAL_CLAUDE_GLM=1.
  */
+import { spawnSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
-import { relayEntry, useRelay } from '../../agent-claude/tests/support/glm-relay.ts'
-import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
+import { claudeEnvironment, relayChoice, relayEntry, useRelay } from '../../agent-claude/tests/support/glm-relay.ts'
+import { cards, editor, newChat, openCanvas, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
 
 const entry = process.env.OA_REAL_CLAUDE_GLM === '1' ? relayEntry() : undefined
 const shots = process.env.OA_AGENT_SHOTS
@@ -19,6 +20,15 @@ const HOST_MS = 60_000
 
 type Page = Awaited<ReturnType<typeof openCanvas>>['page']
 
+/** @returns Keeps a picture of the page under a name, when pictures are asked for. */
+function shooter(page: Page) {
+  return async (name: string): Promise<void> => {
+    if (shots === undefined) return
+    mkdirSync(shots, { recursive: true })
+    await page.screenshot({ path: join(shots, `daily-${name}.png`) })
+  }
+}
+
 /** A conversation with the real command, its directory trusted and its first turn over. */
 async function startedChat(prepare?: (page: Page) => Promise<void>) {
   if (entry === undefined) throw new Error('The relay is not set up')
@@ -27,11 +37,7 @@ async function startedChat(prepare?: (page: Page) => Promise<void>) {
     onTestFinished(() => relay.stopDaemon())
     return [relay.patch]
   })
-  const shoot = async (name: string) => {
-    if (shots === undefined) return
-    mkdirSync(shots, { recursive: true })
-    await page.screenshot({ path: join(shots, `daily-${name}.png`) })
-  }
+  const shoot = shooter(page)
   await prepare?.(page)
   await newChat(page)
   const card = page.locator(cards).last()
@@ -274,4 +280,52 @@ it.skipIf(!entry)('goes back with the files, goes on in a new conversation and w
   await next.getByText(/^pelican\.?$/iu).waitFor({ timeout: TURN_MS })
   await next.getByRole('button', { name: /^Goes on from/u }).waitFor()
   await shoot('20-went-on')
+})
+
+it.skipIf(!entry)('takes over a conversation started in the terminal and goes on with it', { timeout: 4 * TURN_MS }, async () => {
+  if (entry === undefined) return
+  const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
+    const relay = useRelay(sandbox, entry)
+    onTestFinished(() => relay.stopDaemon())
+    // The terminal of the same user: the same home and the same Claude directory the Host's command uses.
+    const work = join(sandbox.home, 'terminal-work')
+    mkdirSync(work)
+    const { HTTPS_PROXY } = process.env
+    const terminal = spawnSync('claude', ['-p', 'My lucky number is 47. Reply with the single word: noted', '--model', relayChoice.modelId], {
+      cwd: work, encoding: 'utf8', timeout: TURN_MS,
+      env: {
+        ...entry.env, ...claudeEnvironment(join(sandbox.home, 'claude')), HOME: sandbox.home, PATH: process.env.PATH,
+        ...HTTPS_PROXY === undefined ? {} : { HTTPS_PROXY },
+      },
+    })
+    // Its output may quote the relay, so only the status is told.
+    if (terminal.status !== 0) throw new Error(`claude -p in the terminal ended with ${String(terminal.status)}`)
+    return [relay.patch]
+  })
+  const shoot = shooter(page)
+  await (await sessionsButton(page)).click()
+  const recent = page.getByRole('region', { name: 'Sessions' })
+  await recent.getByRole('button', { name: 'Take over a conversation from the terminal…' }).click()
+  const started = recent.getByRole('button', { name: /lucky number/u })
+  await started.waitFor({ timeout: HOST_MS })
+  await shoot('21-terminal')
+  await started.click()
+  await recent.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: HOST_MS })
+  const card = page.locator(cards).filter({ hasText: 'lucky number' })
+  await card.getByText(/^noted\.?$/iu).waitFor({ timeout: HOST_MS })
+  await shoot('22-taken-over')
+  // Taken over on the user's own account, which this machine does not have: it goes on through the relay.
+  await card.locator('[data-column=cli]').click()
+  await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
+  await card.getByRole('menuitemradio', { name: 'GLM' }).click()
+  await card.getByRole('menuitemradio', { name: /flash/iu }).click()
+  const strengths = card.getByRole('menuitemradio', { name: /low/iu })
+  if (await strengths.count() > 0) await strengths.click()
+  await page.keyboard.press('Escape')
+  await card.locator(editor).click()
+  await page.keyboard.insertText('Without any tool: what is my lucky number? Reply with the number only.')
+  await page.keyboard.press('Enter')
+  await card.locator('[data-conversation-scroll]').getByText(/^47\.?$/u).waitFor({ timeout: TURN_MS })
+  await card.locator('[data-phase=idle]').waitFor({ timeout: TURN_MS })
+  await shoot('23-went-on')
 })

@@ -12,8 +12,9 @@ import { test } from 'vitest'
 import type { SessionRef } from '@openatelier/agent-contracts/public'
 import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
+import { offlineKeyName } from './support/offline-codex.ts'
 import {
-  agentId, follow, hostId, isEnabled, keyName, model, operation, prepareCodex, prompt, replyMs, start, until, workspace,
+  agentId, follow, hostId, isEnabled, model, operation, prepareCodex, prompt, replyMs, start, until, workspace,
 } from './support/real-codex-run.ts'
 
 test.skipIf(!isEnabled)('a Codex Session goes back, goes on in another, and one from the terminal is taken over', { timeout: 10 * 60_000 }, async () => {
@@ -71,7 +72,7 @@ test.skipIf(!isEnabled)('a Codex Session goes back, goes on in another, and one 
     // not of `codex exec`, so its terminal runs in a pseudo-terminal, trusting the directory as a Session here does.
     const listed = new Set((await host.importable({ hostId, agentId }, signal)).map(({ key: listedKey }) => listedKey))
     const environment = {
-      PATH: `${paths.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: paths.home, CODEX_HOME: paths.codex, [keyName]: key,
+      PATH: `${paths.bin}:${dirname(process.execPath)}:/usr/bin:/bin`, HOME: paths.home, CODEX_HOME: paths.codex, [offlineKeyName]: key,
       NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost', TERM: 'xterm-256color',
     }
     const trusted = `projects={${JSON.stringify(paths.work)}={trust_level="trusted"}}`

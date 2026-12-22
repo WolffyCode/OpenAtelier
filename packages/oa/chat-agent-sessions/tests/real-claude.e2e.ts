@@ -67,7 +67,11 @@ it.skipIf(!entry)('chats with the real command: trust, approve, refuse, stop, re
     await shoot('04-done')
 
     await say('Use the Bash tool to run exactly this command: rm note.txt')
-    await card.getByRole('button', { name: 'Reject' }).click({ timeout: TURN_MS })
+    // A refusal carries what to do instead to the agent.
+    await card.getByRole('button', { name: /say what to change/u }).click({ timeout: TURN_MS })
+    await card.getByPlaceholder(/say what to change/u).fill('Keep the file. Use no tool and reply with the single word kept.')
+    await card.getByRole('button', { name: 'Reject' }).click()
+    await card.locator('[data-conversation-scroll]').getByText(/^kept\.?$/iu).last().waitFor({ timeout: TURN_MS })
     await settled()
     await shoot('05-refused')
     await say('First use the Read tool on note.txt. Then use the Bash tool to run exactly: ls /no-such-directory — then stop.')

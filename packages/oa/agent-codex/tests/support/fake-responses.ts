@@ -7,8 +7,9 @@
  * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`; `MCP <namespace> <tool> [arguments] [times]`
  * finds the tool with Codex's tool search, then calls it with the arguments (JSON without spaces), once after another
  * as many times as given; `MCPTWO <namespace> <tool> [arguments]` calls it twice in one answer; `ECHO` answers with the
- * whole newest user message; `TODO` updates the plan with two steps. After a tool call it reports what the
- * tool gave back. It costs nothing and reaches nothing outside this machine.
+ * whole newest user message; `TODO` updates the plan with two steps; `FAIL 401`, `FAIL 429`, `FAIL 500` answer with
+ * that status and OpenAI's error body, `FAIL timeout` starts the answer and sends nothing more, `FAIL drop` closes the
+ * connection. After a tool call it reports what the tool gave back. It costs nothing and reaches nothing outside this machine.
  */
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
@@ -193,7 +194,34 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
   }
 }
 
-/** @param keys The keys the endpoint takes as a bearer token.
+/** Statuses the endpoint answers with, and OpenAI's error body for each. */
+const failures: Readonly<Record<string, { status: number; error: Item }>> = {
+  401: { status: 401, error: { message: 'Incorrect API key provided', type: 'invalid_request_error', code: 'invalid_api_key' } },
+  429: { status: 429, error: { message: 'Rate limit reached for requests', type: 'requests', code: 'rate_limit_exceeded' } },
+  keyless: { status: 401, error: { message: 'Missing bearer or basic authentication in header', type: 'invalid_request_error', code: null } },
+  500: { status: 500, error: { message: 'The server had an error while processing your request', type: 'server_error' } },
+}
+
+/** @param response Where the failure goes.
+ * @param failure What fails: a status, `timeout` or `drop`.
+ */
+function fail(response: ServerResponse, failure: string): void {
+  const answer = failures[failure]
+  if (answer !== undefined) {
+    response.writeHead(answer.status, { 'content-type': 'application/json', ...answer.status === 429 ? { 'retry-after': '1' } : {} })
+    response.end(JSON.stringify({ error: answer.error }))
+    return
+  }
+  if (failure === 'drop') {
+    response.socket?.destroy()
+    return
+  }
+  // `timeout`: the answer starts and nothing more comes until Codex gives up or the endpoint closes.
+  response.writeHead(200, { 'content-type': 'text/event-stream' })
+  response.write(`event: response.created\ndata: ${JSON.stringify({ type: 'response.created', response: { id: 'stalled' } })}\n\n`)
+}
+
+/** @param keys The keys the endpoint takes as a bearer token. Without any it refuses every request as one without a key.
  * @returns The endpoint's port, what it was asked, and how to close it.
  */
 export async function fakeResponses(keys: readonly string[]) {
@@ -207,6 +235,11 @@ export async function fakeResponses(keys: readonly string[]) {
         response.end('{"data":[],"models":[]}')
         return
       }
+      // Codex on the user's own account first tries a web socket, a request without a body.
+      if (keys.length === 0) {
+        fail(response, 'keyless')
+        return
+      }
       const data = JSON.parse(body) as { model: string; input: Item[]; reasoning?: { effort?: string }; tools?: Item[] }
       const tools = (data.tools ?? []).map(tool => String(tool.name ?? tool.type))
       const users = data.input.filter(item => item.type === 'message' && item.role === 'user').map(textOf)
@@ -215,6 +248,11 @@ export async function fakeResponses(keys: readonly string[]) {
       const parts = Array.isArray(newest?.content) ? newest.content as Item[] : []
       const images = parts.filter(part => part.type === 'input_image').length
       seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users, tools })
+      const failure = /^FAIL (\w+)/u.exec(users.at(-1) ?? '')?.[1]
+      if (failure !== undefined) {
+        fail(response, failure)
+        return
+      }
       const { reply, delayMs } = replyTo(data.input, String(++serial))
       void reply.send(response, delayMs)
     })
