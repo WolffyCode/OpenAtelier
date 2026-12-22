@@ -95,14 +95,21 @@ export async function supplierFindings(
 }
 
 /** @param agent The agent described.
- * @param findings What is known of its connections.
- * @returns That and what the commands of those that have one say of themselves.
+ * @returns What the commands of the connections that have one say of themselves. It starts each of them.
  */
-export async function withCommands(
-  agent: PaseoAgent, findings: ReadonlyMap<SupplierId, SupplierFindings>,
-): Promise<ReadonlyMap<SupplierId, SupplierFindings>> {
+export async function commandChecks(agent: PaseoAgent): Promise<ReadonlyMap<SupplierId, CommandCheck>> {
   const checks = await Promise.all(agent.suppliers.map(async supplier => [supplier.id, await supplier.check?.()] as const))
-  return new Map(checks.map(([id, checked]) => [id, { ...findings.get(id), ...checked }]))
+  return new Map(checks.flatMap(([id, check]) => (check === undefined ? [] : [[id, check] as const])))
+}
+
+/** @param findings What is known of the connections.
+ * @param checks What their commands say of themselves.
+ * @returns Both.
+ */
+export function withChecks(
+  findings: ReadonlyMap<SupplierId, SupplierFindings>, checks: ReadonlyMap<SupplierId, CommandCheck>,
+): ReadonlyMap<SupplierId, SupplierFindings> {
+  return new Map([...findings].map(([id, found]) => [id, { ...found, ...checks.get(id) }]))
 }
 
 /** @param agent The agent described.

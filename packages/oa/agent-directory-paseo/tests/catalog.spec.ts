@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
-import type { CatalogQuery, HostId } from '@openatelier/agent-contracts/public'
+import type { CatalogQuery, HostId, SupplierId } from '@openatelier/agent-contracts/public'
 import { PaseoAccount } from '../src/account.ts'
 import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
@@ -745,4 +745,23 @@ test('a view that resumes after its connection was replaced makes the newer conn
   assert.equal(entryOf(await next(stream)).availability, 'unreachable')
   assert.equal(await account.login(newer), 'signed-out')
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
+})
+
+test('the command of a connection is asked once for every view, and again after a refresh', async () => {
+  const paseo = fakePaseo()
+  const { runtime } = fakeRuntime(paseo.client)
+  const answers = [{ version: '1.0.0' }, { problem: 'signed-out' as const }]
+  const check = vi.fn(() => Promise.resolve(answers[Math.min(check.mock.calls.length, answers.length) - 1]!))
+  const supplier = { id: brandString<SupplierId>('work'), label: 'Work', models: [], environment: () => Promise.resolve({}), check }
+  const agent = { ...scripted, suppliers: [supplier] }
+  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), vi.fn())
+  const controller = new AbortController()
+  const workOf = (entry: AgentReport) => entry.suppliers.find(({ id }) => id === supplier.id)
+  const views = [query, { hostId }].map(target => catalog.follow(target, controller.signal))
+  for (const view of views) await until(view, entry => workOf(entry)?.version === '1.0.0')
+  assert.equal(check.mock.calls.length, 1)
+  await catalog.refresh(query, controller.signal)
+  await until(views[0]!, entry => workOf(entry)?.problem === 'signed-out')
+  assert.equal(check.mock.calls.length, 2)
+  controller.abort()
 })

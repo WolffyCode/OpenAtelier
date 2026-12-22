@@ -14,7 +14,7 @@ import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease }
 import { imageLimits } from './message.ts'
 import { defaultModeId, modeEntries } from './modes.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-import { supplierEntries, supplierFindings, type SupplierFindings, withCommands } from './suppliers.ts'
+import { commandChecks, supplierEntries, supplierFindings, type SupplierFindings, withChecks } from './suppliers.ts'
 
 type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
 
@@ -138,6 +138,11 @@ function unreachable(agent: PaseoAgent, query: CatalogQuery): AgentReport {
 /** Streams the agent's entry and reports every observed discovery to the runtime's exit protection. */
 export class PaseoCatalog {
   private readonly views = new Set<View>()
+  /**
+   * What the connections' own commands say of themselves, asked once for every view: a launcher may go over the network to
+   * answer, and every blank conversation looks at the catalog. An explicit refresh asks again.
+   */
+  private checks: ReturnType<typeof commandChecks> | undefined
 
   /** @param runtime Shared private daemon.
    * @param agent The agent described.
@@ -212,6 +217,7 @@ export class PaseoCatalog {
         this.runtime.recordProbe(key, generation, 'finish')
       }
       this.account.forget(guard)
+      this.checks = undefined
       for (const view of this.views) {
         const isSameView = view.query.hostId === query.hostId && view.query.cwd === query.cwd && view.generation === generation
         if (isSameView) {
@@ -344,7 +350,8 @@ export class PaseoCatalog {
     if (!isCurrent()) {
       return
     }
-    const [login, suppliers] = await Promise.all([this.account.login(guard), withCommands(this.agent, known)])
-    yield { installation, login, suppliers, personas, settingsProblems }
+    this.checks ??= commandChecks(this.agent)
+    const [login, checks] = await Promise.all([this.account.login(guard), this.checks])
+    yield { installation, login, suppliers: withChecks(known, checks), personas, settingsProblems }
   }
 }

@@ -9,7 +9,7 @@ import type { PaseoAgent, PaseoSupplier } from '../src/agent.ts'
 import { agentEntry } from '../src/catalog.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions } from '../src/sessions.ts'
-import { hasOwnSignIn, supplierFindings, withCommands } from '../src/suppliers.ts'
+import { commandChecks, hasOwnSignIn, supplierFindings, withChecks } from '../src/suppliers.ts'
 import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
 import { fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
@@ -120,7 +120,7 @@ test('the catalog lists the account first, says what is missing, and offers crea
   const key: { value: string | undefined } = { value: 'secret' }
   const agent: PaseoAgent = { ...scripted, suppliers: [connection(key)] }
   const shown = async (login: 'authenticated' | 'signed-out', snapshot = providerSnapshot()) => {
-    const suppliers = await withCommands(agent, await supplierFindings(agent, cwd))
+    const suppliers = withChecks(await supplierFindings(agent, cwd), await commandChecks(agent))
     const check = { installation: { availability: 'installed' as const }, login, suppliers, personas: [], settingsProblems: [] }
     const { suppliers: listed, defaults, capabilities } = agentEntry(agent, { hostId, cwd }, snapshot, check)
     return [listed.map(({ id, official, status, problem }) => [id, official, status, problem]), defaults.supplierId, capabilities.includes('create')]
@@ -164,7 +164,7 @@ test('a new Session starts on the connection the deployment chose, with its defa
   assert.deepEqual([model, thinkingOptionId, metadata['oa.supplierId']], ['small', 'low', 'relay'])
   for (const [problem, status] of [[undefined, 'ready'], ['signed-out', 'ready'], ['command-failed', 'unavailable']] as const) {
     const definition = checked(problem)
-    const suppliers = await withCommands(definition, await supplierFindings(definition, cwd))
+    const suppliers = withChecks(await supplierFindings(definition, cwd), await commandChecks(definition))
     const check = { installation: { availability: 'installed' as const }, login: 'authenticated' as const, suppliers, personas: [], settingsProblems: [] }
     const entry = agentEntry(definition, { hostId, cwd }, providerSnapshot(), check)
     assert.deepEqual([entry.defaults.supplierId, entry.defaults.isSupplierSet], ['relay', true])
