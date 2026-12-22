@@ -4,6 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { onTestFinished, test } from 'vitest'
+import { fieldsIn } from '../../agent-directory/src/parsing.ts'
 import { listCommands } from '../src/command-list.ts'
 
 /** A command that notes how it was started and what it was sent, and prints the lines given once it was asked.
@@ -46,7 +47,7 @@ test('the commands come from the answer to the first request, whatever a launche
   const [directory, account, given = ''] = read('started')
   assert.deepEqual([directory, account], [root, 'work'])
   assert.ok(given.startsWith('--org 7 ') && given.includes('--permission-mode=default'))
-  assert.deepEqual(read('asked').map(line => JSON.parse(line) as unknown), [
+  assert.deepEqual(read('asked').map(fieldsIn), [
     { type: 'control_request', request_id: 'commands', request: { subtype: 'initialize' } },
   ])
 })
