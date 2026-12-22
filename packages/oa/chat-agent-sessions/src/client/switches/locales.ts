@@ -3,7 +3,7 @@ export const SWITCHES_NS = 'oaAgentSwitches'
 
 const zh = {
   planning: '先做计划',
-  'planning.detail': '只看不改，先写出计划，你同意后才动手',
+  'planning.detail': '让它先看、先写计划，不改东西，你同意后才动手；它真要改时，问不问你看你选的那一档',
   fast: '快速模式',
   'fast.detail': '回复更快，用量更多',
   ultracode: 'Ultracode',
@@ -20,7 +20,7 @@ export type SwitchesKey = keyof typeof zh
 
 const en: Record<SwitchesKey, string> = {
   planning: 'Plan first',
-  'planning.detail': 'Only looks and writes a plan, and starts once you agree',
+  'planning.detail': 'Has it look and write a plan first, changing nothing until you agree. Should it try to change something all the same, the mode you chose decides whether you are asked',
   fast: 'Fast mode',
   'fast.detail': 'Answers sooner and uses more',
   ultracode: 'Ultracode',
@@ -34,7 +34,7 @@ const en: Record<SwitchesKey, string> = {
 
 const ja: Record<SwitchesKey, string> = {
   planning: '先に計画する',
-  'planning.detail': '見るだけで計画を書き、同意してから始めます',
+  'planning.detail': 'まず調べて計画を書かせ、同意するまで何も変えないよう指示します。それでも変更しようとしたとき、確認するかどうかは選んだモードによります',
   fast: '高速モード',
   'fast.detail': '応答が速くなり、使用量が増えます',
   ultracode: 'Ultracode',
@@ -48,7 +48,7 @@ const ja: Record<SwitchesKey, string> = {
 
 const es: Record<SwitchesKey, string> = {
   planning: 'Planificar primero',
-  'planning.detail': 'Solo mira y escribe un plan; empieza cuando estés de acuerdo',
+  'planning.detail': 'Le pide que primero mire y escriba un plan, sin cambiar nada hasta que estés de acuerdo. Si aun así intenta cambiar algo, el modo elegido decide si se te pregunta',
   fast: 'Modo rápido',
   'fast.detail': 'Responde antes y consume más',
   ultracode: 'Ultracode',
@@ -62,7 +62,7 @@ const es: Record<SwitchesKey, string> = {
 
 const fr: Record<SwitchesKey, string> = {
   planning: 'Planifier d’abord',
-  'planning.detail': 'Regarde seulement et écrit un plan, puis commence quand vous êtes d’accord',
+  'planning.detail': 'Lui demande de regarder et d’écrire d’abord un plan, sans rien modifier avant votre accord. S’il tente quand même une modification, le mode choisi décide si on vous demande',
   fast: 'Mode rapide',
   'fast.detail': 'Répond plus vite et consomme plus',
   ultracode: 'Ultracode',
@@ -76,7 +76,7 @@ const fr: Record<SwitchesKey, string> = {
 
 const de: Record<SwitchesKey, string> = {
   planning: 'Erst planen',
-  'planning.detail': 'Sieht sich nur um und schreibt einen Plan; beginnt, wenn du zustimmst',
+  'planning.detail': 'Lässt ihn erst nachsehen und einen Plan schreiben, ohne etwas zu ändern, bis du zustimmst. Versucht er es trotzdem, entscheidet der gewählte Modus, ob du gefragt wirst',
   fast: 'Schneller Modus',
   'fast.detail': 'Antwortet schneller und verbraucht mehr',
   ultracode: 'Ultracode',
@@ -90,7 +90,7 @@ const de: Record<SwitchesKey, string> = {
 
 const ru: Record<SwitchesKey, string> = {
   planning: 'Сначала план',
-  'planning.detail': 'Только смотрит и пишет план, а начинает после вашего согласия',
+  'planning.detail': 'Просит сначала посмотреть и написать план, ничего не меняя до вашего согласия. Если он всё же попытается что-то изменить, спросят ли вас, решает выбранный режим',
   fast: 'Быстрый режим',
   'fast.detail': 'Отвечает быстрее и расходует больше',
   ultracode: 'Ultracode',
@@ -104,7 +104,7 @@ const ru: Record<SwitchesKey, string> = {
 
 const pt: Record<SwitchesKey, string> = {
   planning: 'Planejar primeiro',
-  'planning.detail': 'Só olha e escreve um plano; começa quando você concordar',
+  'planning.detail': 'Pede que primeiro olhe e escreva um plano, sem mudar nada até você concordar. Se mesmo assim ele tentar mudar algo, o modo escolhido decide se você é consultado',
   fast: 'Modo rápido',
   'fast.detail': 'Responde mais cedo e consome mais',
   ultracode: 'Ultracode',

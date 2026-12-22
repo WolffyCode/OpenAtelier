@@ -111,7 +111,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await planFirst()
   await inBothSizes('4-switches', async () => {
     if (!await planning.isVisible()) await switches.click()
-    await card.getByText('只看不改，先写出计划，你同意后才动手').waitFor()
+    await card.getByText('让它先看、先写计划，不改东西，你同意后才动手；它真要改时，问不问你看你选的那一档').waitFor()
     const shown = (await card.locator('[data-agent-switch]').allInnerTexts()).join('\n')
     for (const name of subject.switches) expect(shown).toContain(name)
   })
