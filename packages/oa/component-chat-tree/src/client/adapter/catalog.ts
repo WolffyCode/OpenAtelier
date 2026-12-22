@@ -10,6 +10,7 @@ import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/canvas/client/contract'
+import { isUnassignedWorkspace } from '@openatelier/chat-composer-model/unassigned-workspace'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { Capability, Catalog, Edge, Id, ProjectId, TreeSession, Source, Status } from '@openatelier/chat-tree-model'
 import { z } from 'zod'
@@ -48,7 +49,8 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   const agentSessions = ctx.agentSessions.sessions.getSnapshot()
   const agents = ctx.agentSessions.agents.getSnapshot()
   const embeddedAgent = agents.find(agent => agent.embedded === true)
-  const projects = workspaces.items.map((workspace) => {
+  // The workspace for no project is no project: its conversations are listed under 「对话」, in every tree.
+  const projects = workspaces.items.filter(workspace => !isUnassignedWorkspace(workspace)).map((workspace) => {
     const id = brandString<ProjectId>(workspace.workspaceId)
     projectAt.set(workspace.path, id)
     for (const member of workspace.sessionIds) membership.set(toOaSessionId(member), id)
