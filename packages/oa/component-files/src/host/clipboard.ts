@@ -12,6 +12,10 @@ export type PutOnClipboard = (paths: readonly string[]) => Promise<void>
 /**
  * Its argument names a clipboard of its own; empty is everybody's. The paths come as JSON on the standard input, as
  * thousands of them are more than a command line holds, and go along as text, for a terminal.
+ *
+ * Everybody's clipboard takes what is written after the script went on, and what is still on its way when the script ends
+ * is lost: of 400 files about half were there. Reading an item back waits until it is there, for that item alone. A
+ * clipboard with a name does not lose any, so no test sees this.
  */
 const CLIPBOARD_SCRIPT = `
 ObjC.import('AppKit');
@@ -20,9 +24,13 @@ function run([name]) {
   const paths = JSON.parse($.NSString.alloc.initWithDataEncoding(read, $.NSUTF8StringEncoding).js);
   const board = name === '' ? $.NSPasteboard.generalPasteboard : $.NSPasteboard.pasteboardWithName(name);
   board.clearContents;
-  const isDone = board.writeObjects($(paths.map(path => $.NSURL.fileURLWithPath(path))));
+  board.writeObjects($(paths.map(path => $.NSURL.fileURLWithPath(path))));
   board.setStringForType($(paths.join('\\n')), 'public.utf8-plain-text');
-  return isDone ? 'done' : 'refused';
+  const items = board.pasteboardItems;
+  const isTextThere = !board.stringForType('public.utf8-plain-text').isNil();
+  const areFilesThere = Number(items.count) === paths.length
+    && paths.every((_, at) => !items.objectAtIndex(at).dataForType('public.file-url').isNil());
+  return isTextThere && areFilesThere ? 'done' : 'refused';
 }`
 
 /**
