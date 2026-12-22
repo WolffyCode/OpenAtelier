@@ -712,6 +712,7 @@ export type Pending = {
     detail: Detail;
     unshown?: readonly Unshown[];
     refusalOnly?: RefusalOnly;
+    actualCommand?: string;
     directoryUnknown?: true;
     reason?: string;
     outsideSandbox?: true;

@@ -89,9 +89,10 @@ function describeUnshown(unshown: Unshown, detail: Detail, translate: Translate)
 
 /** What must not be missed before deciding, one a line: why it cannot be allowed, how far it goes, and what is not shown. */
 function cautionOf(request: PermissionRequest, translate: Translate): string {
-  const { detail, refusalOnly, outsideSandbox, runsInBackground, replacesAll, unshown = [] } = request
+  const { detail, refusalOnly, actualCommand, outsideSandbox, runsInBackground, replacesAll, unshown = [] } = request
   return [
     ...refusalOnly === undefined ? [] : [translate(`permission.refusal.${refusalOnly}`)],
+    ...actualCommand === undefined ? [] : [translate('permission.refusal.actualCommand', { command: actualCommand })],
     ...outsideSandbox === true ? [translate('permission.outsideSandbox')] : [],
     ...runsInBackground === true ? [translate('permission.runsInBackground')] : [],
     ...replacesAll === true ? [translate('permission.replacesAll')] : [],

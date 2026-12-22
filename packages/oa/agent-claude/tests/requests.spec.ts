@@ -148,7 +148,8 @@ test('a search is approved with the place it looks in, and names a setting that 
   assert.deepEqual(shown(glob), [{ kind: 'search', where: 'files', query: 'token', path: '/etc' }, 2])
   const web = request({ name: 'WebSearch', input: { query: 'token', blocked_domains: ['a.example'] }, detail: { ...detail, toolName: 'web_search' } })
   assert.deepEqual(shown(web), [{ kind: 'search', where: 'web', query: 'token' }, 2])
-  for (const [asked, name, value] of [[grep({ paths: ['/etc'] }), 'paths', '["/etc"]'], [grep({ path: ['/etc'] }), 'path', '["/etc"]'], [grep({ follow: true }), 'follow', 'true']] as const) {
+  for (const [asked, name, value] of [[grep({ paths: ['/etc'] }), 'paths', '["/etc"]'], [grep({ path: ['/etc'] }), 'path', '["/etc"]'], [grep({ follow: true }), 'follow', 'true'],
+    [grep({ path: 5 }), 'path', '5'], [grep({ glob: true }), 'glob', 'true'], [grep({ type: ' ' }), 'type', '" "']] as const) {
     assert.deepEqual([warnings(asked), decisions(asked)], [{ unshown: [{ kind: 'setting', name, value }] }, once])
   }
 })

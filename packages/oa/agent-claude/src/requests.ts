@@ -33,6 +33,8 @@ const scopeFields: Readonly<Record<string, Readonly<Record<string, keyof SearchS
   Glob: { path: 'path' },
 }
 const listFields = new Set(['allowed_domains', 'blocked_domains'])
+/** Known fields that say what a call is about, which only a text does. */
+const textFields = new Set(['command', 'file_path', 'old_string', 'new_string', 'content', 'pattern', 'query', 'url', 'prompt'])
 /** The tools shown in a view of their own, with the input that view shows or that changes nothing worth deciding on: how
  * long a command may take, or how much of what is read or found comes back. From the input types of 2.1.354
  * (sdk-tools.d.ts). Every other field is named with its value, and every other tool is shown with its whole input.
@@ -67,11 +69,18 @@ export function wideningIn(request: PermissionRequest): Widening {
   }
 }
 
-/** @param value Value of a known field.
- * @param field Its name.
- * @returns Whether it is of a kind the view of the tool can show.
+/** @param tool Name of the tool.
+ * @param field A field its view knows.
+ * @param value Its value.
+ * @returns Whether it is of a kind that view can show.
  */
-function isPlain(value: unknown, field: string): boolean {
+function isPlain(tool: string, field: string, value: unknown): boolean {
+  if (field in (scopeFields[tool] ?? {})) {
+    return textOf(value) !== undefined
+  }
+  if (textFields.has(field)) {
+    return typeof value === 'string'
+  }
   const items = listFields.has(field) && Array.isArray(value) ? value as unknown[] : [value]
   return items.every(item => ['string', 'number', 'boolean'].includes(typeof item))
 }
@@ -86,7 +95,7 @@ function unreadSettings({ name, input }: PermissionRequest): Unshown[] {
     return []
   }
   const isRead = (field: string, value: unknown) => (
-    flagTools[field] === name ? typeof value === 'boolean' : known.includes(field) && isPlain(value, field)
+    flagTools[field] === name ? typeof value === 'boolean' : known.includes(field) && isPlain(name, field, value)
   )
   return Object.entries(fieldsOf(input)).filter(([field, value]) => !isRead(field, value))
     .map(([field, value]) => ({ kind: 'setting', name: field, value: JSON.stringify(value) }))

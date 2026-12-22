@@ -92,7 +92,7 @@ it.skipIf(!isEnabled)('names what is not shown of a change, an MCP call and a fo
   await say('RUN touch safe\u202Etxt.sh')
   await warned('hidden', [
     'Once allowed it runs outside the sandbox and may reach any file and the network',
-    'It has characters that cannot be seen or that change the order of the text. They are written as codes like ⟨U+202E⟩',
+    'It has characters that cannot be seen, only look like a space or change the order of the text. They are written as codes like ⟨U+202E⟩',
   ])
   expect(await card.locator('[data-approval-command]').innerText()).toBe('touch safe⟨U+202E⟩txt.sh')
   await card.getByRole('button', { name: 'Reject' }).click()

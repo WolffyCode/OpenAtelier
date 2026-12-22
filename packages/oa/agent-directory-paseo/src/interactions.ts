@@ -14,7 +14,7 @@ import type { LastingApproval, PaseoAgent, PermissionRequest, QuestionAnswer, Se
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { changesIn } from './file-changes.ts'
-import { withHiddenShown } from './hidden-characters.ts'
+import { withBlanksShown, withHiddenShown } from './hidden-characters.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import type { PaseoOptions } from './options.ts'
@@ -137,7 +137,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /** What the user is asked, what of it cannot be shown, and why it can only be refused, if so. */
-interface Material { readonly detail: Detail; readonly unshown: readonly Unshown[]; readonly refusalOnly?: RefusalOnly }
+interface Material {
+  readonly detail: Detail
+  readonly unshown: readonly Unshown[]
+  readonly refusalOnly?: RefusalOnly
+  readonly actualCommand?: string
+}
+
+/** @param detail What the user is asked.
+ * @returns It with the blanks in commands, paths and addresses that only look like spaces written out.
+ */
+function withDetailBlanksShown(detail: Detail): Detail {
+  switch (detail.kind) {
+    case 'exec':
+      return {
+        ...detail, command: withBlanksShown(detail.command), ...(detail.cwd === undefined ? {} : { cwd: withBlanksShown(detail.cwd) }),
+      }
+    case 'read':
+      return { ...detail, path: withBlanksShown(detail.path) }
+    case 'search':
+      return { ...detail, ...(detail.path === undefined ? {} : { path: withBlanksShown(detail.path) }) }
+    case 'fetch':
+      return { ...detail, url: withBlanksShown(detail.url) }
+    case 'files':
+      return { ...detail, changes: detail.changes.map(change => ({
+        ...change, path: withBlanksShown(change.path),
+        ...(change.movedTo === undefined ? {} : { movedTo: withBlanksShown(change.movedTo) }),
+      })) }
+    default:
+      return detail
+  }
+}
 
 /** @param agent The agent asking.
  * @param request Daemon request.
@@ -173,7 +203,7 @@ function materialOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes)
   return {
     detail: ownDetail ?? toolDetail(request, toolDetails, known),
     unshown: [...agent.unshownIn(request), ...(missing ? [missing] : [])],
-    ...(isOtherCommand ? { refusalOnly: 'command-differs' } : {}),
+    ...(isOtherCommand ? { refusalOnly: 'command-differs', actualCommand: command.text } : {}),
   }
 }
 
@@ -190,10 +220,14 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
   if (questions) {
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
   }
-  const { unshown: missing, refusalOnly, ...material } = materialOf(agent, request, modes)
-  const asWritten = { detail: material.detail, reason: textOf(request.description), missing }
-  const { detail, reason, missing: named } = withHiddenShown(asWritten)
-  const hasHidden = !isDeepStrictEqual({ detail, reason, missing: named }, asWritten)
+  const { refusalOnly, ...material } = materialOf(agent, request, modes)
+  const asked = { ...material, reason: textOf(request.description) }
+  const { detail, unshown: named, reason, actualCommand } = withHiddenShown({
+    ...asked, detail: withDetailBlanksShown(asked.detail),
+    ...(asked.actualCommand === undefined ? {} : { actualCommand: withBlanksShown(asked.actualCommand) }),
+  })
+  const asWritten = [asked.detail, asked.unshown, asked.reason, asked.actualCommand]
+  const hasHidden = !isDeepStrictEqual([detail, named, reason, actualCommand], asWritten)
   const unshown: readonly Unshown[] = hasHidden ? [{ kind: 'characters' }, ...named] : named
   const widening = agent.wideningIn(request)
   const needsWarning = unshown.length > 0 || Object.keys(widening).length > 0
@@ -206,6 +240,7 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
     kind: 'permission', requestId, toolCallId: toolUseId ?? request.id, detail,
     ...(unshown.length === 0 ? {} : { unshown }),
     ...(refusalOnly === undefined ? {} : { refusalOnly }),
+    ...(actualCommand === undefined ? {} : { actualCommand }),
     ...(isPlaceUnknown ? { directoryUnknown: true } : {}),
     ...(reason === undefined ? {} : { reason }),
     ...widening,

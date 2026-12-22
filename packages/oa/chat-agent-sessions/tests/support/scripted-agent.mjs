@@ -347,13 +347,13 @@ class Conversation {
       const ask = (name, detail, warnings) => this.ask({
         kind: 'permission', requestId: `${id}-${name}`, toolCallId: `${id}-${name}`, detail, options, ...warnings,
       })
-      const command = Array.from({ length: 12 }, (_, index) => `npm run step-${String(index + 1)}`).join(' && ')
+      const command = Array.from({ length: 12 }, (_, index) => `npm run step-${String(index + 1)}`).join('\n')
       await ask('command', { kind: 'exec', command, cwd: this.cwd }, {
         reason: 'The tests need the network', outsideSandbox: true, runsInBackground: true,
         unshown: [{ kind: 'setting', name: 'wantsUnfiltered', value: '"yes"' }],
       })
       await ask('call', { kind: 'call', server: 'docs', tool: 'find', input: '' }, { unshown: [{ kind: 'input' }] })
-      await ask('other', { kind: 'exec', command: 'ls', cwd: this.cwd }, { refusalOnly: 'command-differs', options: options.slice(1) })
+      await ask('other', { kind: 'exec', command: 'ls \u05D0\u05D1', cwd: this.cwd }, { refusalOnly: 'command-differs', actualCommand: '/tmp/bash -c ls', options: options.slice(1) })
       await this.write(`${id}-after`, 'agent_message_chunk', 'All were decided.')
     },
     // A command that can be allowed from now on.

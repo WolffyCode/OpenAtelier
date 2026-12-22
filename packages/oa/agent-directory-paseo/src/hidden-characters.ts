@@ -9,11 +9,20 @@ const ordinary = [
   String.raw`(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic})`,
 ].join('|')
 const hidden = new RegExp(String.raw`(?!${ordinary})[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]`, 'gu')
+/** Blanks that look like the space that parts the words of a command or a path, and part nothing. */
+const otherBlank = /[\u00A0\u2000-\u200A\u202F\u205F\u2800]/gu
 const codeDigits = 4
 
 function written(character: string): string {
   const code = (character.codePointAt(0) ?? 0).toString(16).toUpperCase()
   return `⟨U+${code.padStart(codeDigits, '0')}⟩`
+}
+
+/** @param text A command, a path or an address. In other text such blanks are ordinary, as in French.
+ * @returns It with each blank that only looks like a space written as its code point.
+ */
+export function withBlanksShown(text: string): string {
+  return text.replace(otherBlank, written)
 }
 
 /** @param value A text, or lists and objects with texts in them.

@@ -142,9 +142,9 @@ it('says where a search looks and which files it leaves out', () => {
 it('offers refusal alone, with the reason, for a command shown other than it runs', async () => {
   const { approve, conversation, show } = setup()
   approve.mockResolvedValueOnce({ decision: 'rejected' })
-  show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }, { refusalOnly: 'command-differs', options: [no] }))
+  show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }, { refusalOnly: 'command-differs', actualCommand: '/tmp/bash -c ls', options: [no] }))
   expect(approve.mock.lastCall?.[1]).toMatchObject({
-    rejectOnly: true, location: { path: '/there' }, caution: 'The command shown is not the one that would run, so it cannot be allowed',
+    rejectOnly: true, location: { path: '/there' }, caution: 'The command shown is not the one that would run, so it cannot be allowed\nWhat would run: /tmp/bash -c ls',
   })
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no' }) })
 })

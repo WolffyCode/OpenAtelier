@@ -130,7 +130,9 @@ test('a command shown other than it runs, and questions that cannot be shown as 
     assert.deepEqual([same.kind === 'permission' && same.detail, warned(same)], [{ kind: 'exec', command: 'rm -r x' }, [undefined, undefined, ['allow_once', 'reject_once']]])
   }
   const other = request({ input: { command: 'rm -r x' }, detail: { type: 'shell', command: 'ls' } })
-  assert.deepEqual(warned(pendingOf(scripted, other)), [undefined, 'command-differs', ['reject_once']])
+  const refused = pendingOf(scripted, other)
+  assert.deepEqual(warned(refused), [undefined, 'command-differs', ['reject_once']])
+  assert.deepEqual(refused.kind === 'permission' && [refused.detail, refused.actualCommand], [{ kind: 'exec', command: 'ls' }, 'rm -r x'])
   assert.throws(() => nativeResponse(scripted, other, modes, allow), failsWith('invalid'))
   assert.deepEqual(warned(pendingOf(scripted, request({ kind: 'question', input: {} }))), [undefined, 'questions-unreadable', ['reject_once']])
 })
@@ -148,6 +150,24 @@ test('characters that cannot be seen are written out wherever the request has th
   assert.deepEqual(warned(pendingOf(scripted, request({ input: { hidden: [setting] }, detail: { type: 'shell', command: 'ls' } })))?.[0], [
     { kind: 'characters' }, { ...setting, name: 'x⟨U+200B⟩' },
   ])
+})
+
+test('a blank that only looks like a space is written out in commands, paths and addresses, and left alone in other text', () => {
+  const [blank, code] = ['\u00A0', '⟨U+00A0⟩']
+  const shown = (detail: Request['detail'], input?: Request['input']) => {
+    const pending = pendingOf(scripted, request({ detail, input }))
+    return pending.kind === 'permission' && [pending.detail, pending.unshown]
+  }
+  const named = [{ kind: 'characters' }]
+  assert.deepEqual(shown({ type: 'shell', command: `rm a${blank}b`, cwd: `/x${blank}y` }), [{ kind: 'exec', command: `rm a${code}b`, cwd: `/x${code}y` }, named])
+  assert.deepEqual(shown({ type: 'read', filePath: `/x${blank}y` }), [{ kind: 'read', path: `/x${code}y` }, named])
+  assert.deepEqual(shown({ type: 'fetch', url: `https://a.example/${blank}` }), [{ kind: 'fetch', url: `https://a.example/${code}` }, named])
+  assert.deepEqual(shown({ type: 'search', query: 'a', toolName: 'grep' }, { scope: { path: `/x${blank}y` } }), [
+    { kind: 'search', where: 'contents', query: 'a', path: `/x${code}y` }, named,
+  ])
+  const change = { path: '/a.ts', before: `Quoi${blank}?`, after: `Oui${blank}!` }
+  assert.deepEqual(shown({ type: 'edit', filePath: change.path, oldString: change.before, newString: change.after }), [{ kind: 'files', changes: [change] }, undefined])
+  assert.deepEqual(shown({ type: 'write', filePath: `/x${blank}y`, content: '' }), [{ kind: 'files', changes: [{ path: `/x${code}y`, before: null, after: '' }] }, named])
 })
 
 test('a request without a call of its own is named by its own id', () => {
