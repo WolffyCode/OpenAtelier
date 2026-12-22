@@ -659,6 +659,14 @@ export class SessionInputShell implements SessionInput {
   }
 
   /**
+   * Put the draft's caret or selection over a span; it moves no keyboard focus.
+   * @param span - the range, in the coordinates {@link caretSpan} answers in.
+   */
+  selectSpan(span: { readonly start: number; readonly end: number }): void {
+    this.draftEditor.selectSpan(span)
+  }
+
+  /**
    * Hot plain-text reference lexicon source for the decoration scan:
    * delegates to the controller's aggregated store. Stable
    * identity per shell; without a pipeline the snapshot is the empty Map and

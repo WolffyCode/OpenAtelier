@@ -12,6 +12,10 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/types/index.js"
     },
+    "./unassigned-workspace": {
+      "types": "./lib/types/unassigned-workspace.d.ts",
+      "default": "./lib/types/unassigned-workspace.js"
+    },
     "./package.json": "./package.json"
   },
   "dependencies": {

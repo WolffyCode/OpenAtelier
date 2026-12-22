@@ -24,7 +24,7 @@ import { registerCommandChipSelection } from './command-chip-selection.ts'
 import { registerTextRefDecoration, rescanTextRefs, TextRefNode } from './text-ref.ts'
 import type { EditorProjection } from './projection.ts'
 import { $composerLayout, $projectComposer, detectOffsetOfClipboardOffset } from './projection.ts'
-import { $replaceDetectSpanWithNodes, $replaceDetectSpanWithText } from './span-map.ts'
+import { $replaceDetectSpanWithNodes, $replaceDetectSpanWithText, $selectDetectSpan } from './span-map.ts'
 import type { DetectSpan } from './span-map.ts'
 
 type Lexicon = ReadonlyMap<'/' | '@', readonly string[]>
@@ -342,6 +342,17 @@ export class DraftEditorRuntime {
     if (this.projection.selection !== null) return this.projection.selection
     const at = this.projection.detectText.length
     return { start: at, end: at }
+  }
+
+  /**
+   * Put the caret or the selection over a span, as the next {@link focus} restores it.
+   * @param span - detect-coordinate range; a collapsed one places the caret.
+   * @returns whether the range mapped.
+   */
+  selectSpan(span: DetectSpan): boolean {
+    let isMapped = false
+    this.applyEdit(() => { isMapped = $selectDetectSpan(span) }, HISTORY_MERGE_TAG)
+    return isMapped
   }
 
   /**

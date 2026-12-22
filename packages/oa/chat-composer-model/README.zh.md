@@ -24,6 +24,8 @@ kind: "package-reference"
 
 插件调用一次 `createComposerRegistry(ctx)`，每个会话视图调用 `open(binding, instance)`。通过 `getSnapshot` 读取快照并订阅变化，视图卸载时释放实例。插件卸载时释放整个注册表。
 
+`@openatelier/chat-composer-model/unassigned-workspace` 的 `isUnassignedWorkspace(workspace)` 回答哪个工作区代表「不放项目」：DSH 首次使用时建的那个，标题没改过的。输入框和对话树都问它。
+
 <a id="understand-the-implementation"></a>
 ## 理解实现
 

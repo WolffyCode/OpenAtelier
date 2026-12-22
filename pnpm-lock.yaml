@@ -20152,6 +20152,9 @@ importers:
       '@openatelier/chat-agent-sessions':
         specifier: workspace:~
         version: link:../chat-agent-sessions
+      '@openatelier/chat-composer-model':
+        specifier: workspace:~
+        version: link:../chat-composer-model
       '@openatelier/chat-content-embedded':
         specifier: workspace:~
         version: link:../chat-content-embedded

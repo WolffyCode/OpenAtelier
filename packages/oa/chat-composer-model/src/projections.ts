@@ -1,10 +1,10 @@
 /** Session and workspace projections consumed by the composer. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import { DEFAULT_WORKSPACE_DIRECTORY } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { SessionStatsProjection } from '@deepseek-ai/dsh-session-stats/client'
 import type { ContextBreakdownProjection, ContextPressureProjection, TokenUsageProjection } from '@deepseek-ai/dsh-token-meter/client'
 import type { Computer, ContextUsage, Location, Project, QuickStart } from './types.ts'
+import { isUnassignedWorkspace } from './unassigned-workspace.ts'
 
 /** Suggested editable prompts for a new project chat. */
 export const STARTERS: readonly QuickStart[] = [
@@ -38,14 +38,14 @@ export function locationOf(places: Places, draft: boolean) {
   let project: Project | null = null
   let unassigned: WorkspaceView | undefined
   for (const workspace of workspaces) {
+    if (isUnassignedWorkspace(workspace)) {
+      unassigned = workspace
+      continue
+    }
     const { path, workspaceId } = workspace
     const normalized = path.replaceAll('\\', '/').replace(/\/+$/, '')
     const split = normalized.lastIndexOf('/')
     const name = normalized.slice(split + 1) || path
-    if (name === DEFAULT_WORKSPACE_DIRECTORY && workspace.title === DEFAULT_WORKSPACE_DIRECTORY) {
-      unassigned = workspace
-      continue
-    }
     const parent = path.slice(0, Math.max(1, split))
     const entry = { id: workspaceId, name, path }
     const siblings = groups.get(parent) ?? []

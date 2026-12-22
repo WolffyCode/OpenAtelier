@@ -23,7 +23,9 @@ async function conversationWithViewer(page: Page, withNotes = false) {
   return { componentId, session, cardId, card: page.locator(`[data-oa-card="${cardId}"]`) }
 }
 
+/** Open a card's link panel the way a person does: the button shows once the pointer is on the card. */
 async function openCardPanel(page: Page, card: Locator) {
+  await hoverHead(page, card)
   await card.locator('[data-oa-card-head]').getByRole('button', { name: 'Card links' }).click()
   await page.locator(panel).waitFor()
 }
@@ -949,9 +951,11 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   await page.mouse.move(1500, 900)
   const outline = page.locator(`[data-oa-card="${targetId}"][data-oa-link-mark="panel-target"]`)
   await outline.waitFor()
+  // The mark is drawn in a frame after its attribute lands: once it shows where nothing covers it, look under the card.
+  const isShownAsBefore = async () => (await page.screenshot({ clip: shown })).equals(shownBefore)
+  await expect.poll(isShownAsBefore, { message: 'the outline is drawn where nothing covers it' }).toBe(false)
   await markShot(page, '02-panel-open')
   expect((await page.screenshot({ clip: covered })).equals(coveredBefore), 'the outline shows through the card in front').toBe(true)
-  expect((await page.screenshot({ clip: shown })).equals(shownBefore), 'the outline is drawn where nothing covers it').toBe(false)
   // The outline is the target's own: the source carries no mark.
   expect(await card.getAttribute('data-oa-link-mark')).toBeNull()
   // A status light on the target (出错, 等批准, not focused) does not take the outline off: the mark comes after every
@@ -991,7 +995,7 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(resolve) }) }))
   await markShot(page, '05-picking-edge')
   expect((await page.screenshot({ clip: covered })).equals(coveredBefore), 'the outline shows through the card in front').toBe(true)
-  expect((await page.screenshot({ clip: shown })).equals(shownBefore), 'the target picked is outlined').toBe(false)
+  expect(await isShownAsBefore(), 'the target picked is outlined').toBe(false)
   const picked = await lit.evaluate(element => getComputedStyle(element).boxShadow)
   expect(picked).toContain('0px 0px 0px 1.5px')
   expect(picked.split('px, ')).toHaveLength(3)

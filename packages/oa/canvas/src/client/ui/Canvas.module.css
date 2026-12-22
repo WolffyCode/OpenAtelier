@@ -469,9 +469,18 @@
   justify-content: center;
 }
 
-.tab[data-icon-only] > .title,
 .tab[data-icon-only] > .tabClose {
   display: none;
+}
+
+/* Out of sight but still the tab's name to a screen reader; a pointer resting on the icon reads it in a tip (TabNameTip). */
+.tab[data-icon-only] > .title {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
 }
 
 /* A tab out of its strip while it is dragged takes no room there; a copy of it closes where it was (drag-motion.ts
@@ -1137,7 +1146,13 @@
     position: relative;
     left: calc(50% - (var(--tab-glyph-size) + 1px) / 2);
   }
-  .tabs[data-float] .tab[aria-selected='false'] > .title,
+  .tabs[data-float] .tab[aria-selected='false'] > .title {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    opacity: 0;
+  }
   .tabs[data-float] .tab[aria-selected='false'] > .tabClose { display: block; visibility: hidden; }
   @media (hover: hover) {
     .card:is(:hover, :focus-within, [data-focused]) .tabs[data-float] + [data-oa-add-tab],
