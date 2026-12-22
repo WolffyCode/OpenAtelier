@@ -36,9 +36,9 @@ interface DraftViewGate {
   busyEnter: BusyEnterBehavior
   intakeFiles: (files: readonly File[], directories?: ReadonlySet<File>) => void
   uploadsPending: boolean
-  /** Toast text explaining why pending uploads hold the send. */
+  /** Says why pending uploads hold the send. */
   uploadsHeldText: string
-  showToast: (text: string) => void
+  refuseAttachments: (text: string) => void
   canAcceptDrop: boolean
 }
 
@@ -152,7 +152,7 @@ export function installDraftKeymap(
         return
       }
       if (g.uploadsPending) {
-        g.showToast(g.uploadsHeldText)
+        g.refuseAttachments(g.uploadsHeldText)
         return
       }
       keyboard.submit(resolveSubmitMode(

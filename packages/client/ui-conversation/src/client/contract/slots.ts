@@ -674,11 +674,12 @@ export interface ComposerBarViewProps {
     readonly items: readonly Occurrence[]
     readonly remove: (item: Occurrence) => void
   }
-  /** The transient error banner; `seq` restarts it for a repeated message. */
-  readonly toast: { readonly seq: number; readonly text: string } | null
-  readonly dismissToast: () => void
-  /** The machine's informational notice; error notices arrive as the toast. */
+  /**
+   * What the composer says about the draft or the last message. The view calls `dismissNotice` once the time to read it
+   * is over, unless it is there until it was seen.
+   */
   readonly notice: InputNotice | null
+  readonly dismissNotice: () => void
   readonly accessory: ReactNode | undefined
   /** The occurrence's Workspace picker; absent where the owner offers none. */
   readonly workspace: ComposerWorkspacePicker | undefined

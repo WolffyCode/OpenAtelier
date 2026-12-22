@@ -2194,6 +2194,58 @@ describe('strips and variants', () => {
     expect(view.queryByRole('alert')).toBeNull()
   })
 
+  it('ends a notice with the next message sent, but not one raised while that was on its way', async () => {
+    const { view, shell, sink, textarea } = bench({ draft: 'first' })
+    let settle!: (outcome: SubmitOutcome) => void
+    sink.mockImplementation(() => new Promise<SubmitOutcome>((resolve) => { settle = resolve }))
+    act(() => { shell.notify('error', '计划的意见没送到', 'seen') })
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    expect(view.getByRole('alert').textContent).toContain('计划的意见没送到')
+    await act(async () => { settle({ kind: 'error' }) })
+    expect(view.getByRole('alert').textContent).toContain('计划的意见没送到')
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    await act(async () => { settle({ kind: 'success' }) })
+    expect(view.queryByRole('alert')).toBeNull()
+    act(() => { shell.setDraft('second') })
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    act(() => { shell.notify('error', '路上才发生的') })
+    await act(async () => { settle({ kind: 'success' }) })
+    expect(view.getByRole('alert').textContent).toContain('路上才发生的')
+  })
+
+  it('ends what was said about the attachments once they change, and nothing else', async () => {
+    const image = (id: string) => ({
+      kind: 'image' as const, id: id as DraftAttachmentId, file: new File(['x'], `${id}.png`, { type: 'image/png' }), previewUrl: '',
+    })
+    const result = bench({ attachments: [image('one'), image('two')], addFiles: () => '一条消息最多添加 2 张图片' })
+    const { view, shell, sink, textarea } = result
+    const addThird = () => { act(() => { attachmentOwner(result.slotCalls).onAddFiles([image('three').file]) }) }
+    addThird()
+    expect(view.getByRole('alert').textContent).toContain('一条消息最多添加 2 张图片')
+    act(() => { shell.removeAttachment('two' as DraftAttachmentId) })
+    expect(view.queryByRole('alert')).toBeNull()
+    // Refused as it was sent: the attachments may be why.
+    sink.mockResolvedValueOnce({ kind: 'error', text: '这个 agent 一次只收 1 张' })
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    await vi.waitFor(() => { expect(view.getByRole('alert').textContent).toContain('一次只收 1 张') })
+    act(() => { shell.addAttachments(['four' as DraftAttachmentId]) })
+    expect(view.queryByRole('alert')).toBeNull()
+    act(() => { shell.notify('error', '跟图片无关') })
+    act(() => { shell.removeAttachment('four' as DraftAttachmentId) })
+    expect(view.getByRole('alert').textContent).toContain('跟图片无关')
+  })
+
+  it('does not bring back a notice that was put away when the composer is mounted again', () => {
+    const { shell } = bench()
+    shell.notify('info', '已完成')
+    const seq = shell.notices.getSnapshot()?.seq ?? 0
+    shell.notify('info', '更新的一条')
+    shell.dismissNotice(seq)
+    expect(shell.notices.getSnapshot()?.text).toBe('更新的一条')
+    shell.dismissNotice(seq + 1)
+    expect(shell.notices.getSnapshot()).toBeNull()
+  })
+
   it('hero variant adds the hero class and accessory row renders', () => {
     const { view } = bench({ variant: 'hero', accessory: <i data-testid="acc" /> })
     expect(view.getByTestId('acc')).toBeTruthy()

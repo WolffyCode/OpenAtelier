@@ -1370,6 +1370,17 @@
 | 0321-D1240 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 树的行按完整路径要图标，上一级目录的名字也算数 |
 | 0322-D33 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 紧凑的一行和钉在顶上的那一行，用最里面那层目录的图标，跟 VS Code 一样 |
 | 0322-D33 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 紧凑的一行按最里面那层和它的上一级要图标 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/contract/draft-editor.ts` | 输入框自己能说一句提示、能收起一句提示 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/contract/input.ts` | 提示可以说明什么时候收：跟附件有关的、要用户看到的 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 输入框画面只收一份提示和收起它的动作，不再分横幅和提示两份 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/index.ts` | 导出提示的类型 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 附件没传完时的说明也走同一份提示 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/input/facade.ts` | 消息发出就收起发送前已有的提示，附件变了收起跟附件有关的，收起后重新挂上不再冒出来 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/input/machine.ts` | 带附件的消息被拒时，那句话算跟附件有关 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 自己不再另存一份横幅，都放进会话的提示 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 默认画面照同一份提示画横幅 |
+| 0322-D34 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 夹具跟着改名 |
+| 0322-D34 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 验证提示什么时候收、什么时候不收 |
 
 ## 定制
 

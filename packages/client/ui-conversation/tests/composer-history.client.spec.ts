@@ -417,7 +417,7 @@ describe('history arrow routing', () => {
       onTestFinished(installDraftKeymap(editor, shell, {
         current: {
           ...gate, canSteerQueue: false, running: false, steeringAvailable: false, busyEnter: 'queue',
-          intakeFiles: () => {}, uploadsPending: false, uploadsHeldText: '', showToast: () => {}, canAcceptDrop: false,
+          intakeFiles: () => {}, uploadsPending: false, uploadsHeldText: '', refuseAttachments: () => {}, canAcceptDrop: false,
         },
       }))
       window.getSelection()?.collapse(root.firstElementChild ?? root, 0)

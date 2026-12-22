@@ -19,7 +19,7 @@ import type { LexicalEditor } from 'lexical'
 import type { QuoteSummary } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   CommandClaim, ConsumeTokenRequest, DraftAttachmentId, DraftInitializationOptions, DraftInitializationResult,
-  InputActions, InputEffect, InputNotice, InputState, InputTriggerController, PickOutcome,
+  InputActions, InputEffect, InputNotice, InputState, InputTriggerController, NoticeEnd, PickOutcome,
   SessionInput, SubmitAttempt, SubmitAttachment, SubmitOutcome,
 } from '../contract/input.ts'
 import type {
@@ -239,6 +239,8 @@ export class SessionInputShell implements SessionInput {
   private rev = 0
   private readonly unregister: () => void
   private noticeSeq = 0
+  /** The newest notice when the message now being sent left: one raised since has not been seen yet. */
+  private noticeAtSend = 0
   private lastPublishedDraft: DraftSnapshot | undefined
   private draftSnapshotCache: { revision: number; value: DraftSnapshot } | undefined
   private attachmentIds: readonly DraftAttachmentId[] = []
@@ -462,8 +464,7 @@ export class SessionInputShell implements SessionInput {
   addAttachments(ids: readonly DraftAttachmentId[]): boolean {
     if (frozen(this.snapshot.phase)) return false
     if (ids.length === 0) return true
-    this.attachmentIds = [...this.attachmentIds, ...ids]
-    this.publish()
+    this.changeAttachments([...this.attachmentIds, ...ids])
     return true
   }
 
@@ -477,8 +478,7 @@ export class SessionInputShell implements SessionInput {
   addFiles(references: readonly ReferenceInsert[], ids: readonly DraftAttachmentId[]): boolean {
     if (this.disposed || frozen(this.snapshot.phase)) return false
     if (!this.draftEditor.insertFileReferences(references)) return false
-    this.attachmentIds = [...this.attachmentIds, ...ids]
-    this.publish()
+    this.changeAttachments([...this.attachmentIds, ...ids])
     return true
   }
 
@@ -505,8 +505,7 @@ export class SessionInputShell implements SessionInput {
     if (frozen(this.snapshot.phase)) return false
     const next = this.attachmentIds.filter(candidate => candidate !== id)
     if (next.length === this.attachmentIds.length) return false
-    this.attachmentIds = next
-    this.publish()
+    this.changeAttachments(next)
     return true
   }
 
@@ -518,7 +517,13 @@ export class SessionInputShell implements SessionInput {
     const keep = new Set(available)
     const next = this.attachmentIds.filter(id => keep.has(id))
     if (next.length === this.attachmentIds.length) return
-    this.attachmentIds = next
+    this.changeAttachments(next)
+  }
+
+  private changeAttachments(ids: readonly DraftAttachmentId[]): void {
+    const isSame = ids.length === this.attachmentIds.length
+    this.attachmentIds = ids
+    if (!isSame) this.endNotice(notice => notice.until === 'attachments')
     this.publish()
   }
 
@@ -753,10 +758,21 @@ export class SessionInputShell implements SessionInput {
    * Surface a notice from outside the machine (detached command results).
    * @param level - severity tier.
    * @param text - notice body.
+   * @param until - what else ends it.
    */
-  notify(level: 'info' | 'error', text: string): void {
+  notify(level: 'info' | 'error', text: string, until?: NoticeEnd): void {
     this.noticeSeq += 1
-    this.notices.set({ level, text, seq: this.noticeSeq })
+    this.notices.set({ level, text, seq: this.noticeSeq, ...until === undefined ? {} : { until } })
+  }
+
+  /** @param seq - the notice to put away. */
+  dismissNotice(seq: number): void {
+    this.endNotice(notice => notice.seq === seq)
+  }
+
+  private endNotice(isOver: (notice: InputNotice) => boolean): void {
+    const notice = this.notices.getSnapshot()
+    if (notice !== null && isOver(notice)) this.notices.set(null)
   }
 
   /**
@@ -953,8 +969,7 @@ export class SessionInputShell implements SessionInput {
   private execute(fx: InputEffect): void {
     switch (fx.type) {
       case 'notice': {
-        this.noticeSeq += 1
-        this.notices.set({ level: fx.level, text: fx.text, seq: this.noticeSeq })
+        this.notify(fx.level, fx.text, fx.until)
         return
       }
       case 'adjudicate': {
@@ -962,15 +977,18 @@ export class SessionInputShell implements SessionInput {
         return
       }
       case 'begin-submit': {
+        this.noticeAtSend = this.noticeSeq
         this.beginSubmit(fx.attempt, fx.claim, fx.args)
         return
       }
       case 'default-sink': {
+        this.noticeAtSend = this.noticeSeq
         this.sinkSerialized(fx.attempt, fx.draft, fx.mode)
         return
       }
       case 'commit-draft': {
         this.commitDraft(fx.retainSuffixOf)
+        this.endNotice(notice => notice.seq <= this.noticeAtSend)
         return
       }
     }
