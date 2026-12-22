@@ -110,7 +110,7 @@ function world(options: Options) {
   const runtime: Runtime<PaseoClient> = {
     installationId: 'installation-1',
     acquire: async (): Promise<Lease<PaseoClient>> => ({
-      generation, client: clients[generation - 1]!, lost: lost[generation - 1]!.signal, release: () => {},
+      generation, connectedAt: 0, client: clients[generation - 1]!, lost: lost[generation - 1]!.signal, release: () => {},
     }),
     observe: vi.fn(), recordProbe: () => {}, inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }
@@ -283,8 +283,8 @@ async function enumerate(options: Options): Promise<{ count: number; results: Se
 }
 
 /** Schedules run per order: every schedule within two deviations. A change in what the enumeration reaches shows here. */
-const oneConnectionCounts = [169, 159, 177]
-const acrossCounts = [519, 576]
+const oneConnectionCounts = [167, 159, 177]
+const acrossCounts = [519, 583]
 const deliveryOrders = [['P', 'Q', 'P', 'R'], ['P', 'P', 'Q', 'R'], ['P', 'Q', 'R', 'P']]
 
 test('three messages on one connection: a lost answer, held gates and early starts never let two messages own the agent', async () => {

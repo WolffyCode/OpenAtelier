@@ -5,7 +5,7 @@ import type {
   Carried, InstanceId, NativeFrame, NativeId, NativeRef, NativeSession, Reservation,
 } from '@openatelier/agent-contracts/host'
 import type {
-  Capability, CreateInput, FailureCode, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
+  Capability, ConfigChange, CreateInput, FailureCode, MessageId, Reconciled, RewindInput, SendInput, SendReceipt, SessionEntry,
   SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
@@ -15,12 +15,15 @@ import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
+import { goalCommand, goalNoted, knowsMode, LostProcesses, modeSetNow, pauseGoal, startAnew } from './goals.ts'
 import { importedAs, textOfSession } from './history.ts'
 import { Guard, leases, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
 import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
 import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
+import { creationMode, defaultModeId, modeEntries, settled, startingIn, startingMode } from './modes.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
+import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure } from './rows.ts'
 import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
@@ -130,7 +133,9 @@ export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, inst
   if (agent.provider !== definition.provider || agent.internal || agent.background) {
     return undefined
   }
-  const claimed = agent.metadata?.[sessionMetadataKey]
+  // One that is not in its own mode yet claims no Session, so nothing offers it and nothing can be sent to it.
+  const modeId = chosenModeId(definition, agent)
+  const claimed = startingMode(agent.metadata) === undefined ? agent.metadata?.[sessionMetadataKey] : undefined
   const isClosed = agent.status === 'closed'
   const needsInput = agent.pendingPermissions.length > 0
   const reachable = agent.providerUnavailable !== true
@@ -162,7 +167,7 @@ export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, inst
     supplierId,
     ...(isRemoved ? { problem: 'supplier-removed' } : {}),
     ...(agent.model ? { modelId: agent.model } : {}),
-    ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
+    ...(modeId ? { modeId } : {}),
     recovery,
     actions: [...reads, ...canGoOn ? ['configure' as const, ...writes, ...now] : [], ...tidying, ...managing],
   }
@@ -250,6 +255,9 @@ export class PaseoSessions {
   private readonly claims = new Map<string, DeliveryClaim>()
   /** Sessions made elsewhere that are being taken over. The daemon would take one over once for each request. */
   private readonly taking = new Set<string>()
+  /** Agents left over from an earlier start that are being set to their mode. */
+  private readonly settling = new Set<string>()
+  private readonly processes = new LostProcesses()
 
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
@@ -314,10 +322,17 @@ export class PaseoSessions {
         const switches = await this.options.switches(guard, input.cwd, options.model)
         config.forEach((change) => { checkChange(switches, change) })
       }
-      const providerOptions = Object.fromEntries(config.map(({ configId, value }) => [configId, value]))
+      const { planningModeId } = this.agent
+      const isPlanningMode = ({ configId }: ConfigChange) => configId === planningOption && planningModeId !== undefined
+      const isPlannedFirst = config.some(change => isPlanningMode(change) && change.value === true)
+      const switched = config.filter(change => !isPlanningMode(change))
+      const providerOptions = Object.fromEntries(switched.map(({ configId, value }) => [configId, value]))
       const text = origin && await textOfSession(guard, origin, this.instance)
       const workspaceId = await this.workspaceOf(guard, input.cwd)
+      const starting = isPlannedFirst && planningModeId !== undefined
+        ? { modeId: planningModeId, metadata: {} } : creationMode(this.agent, options.modeId)
       const metadata = {
+        ...starting.metadata, ...chosenIn(this.agent, options.modeId),
         [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
@@ -327,16 +342,17 @@ export class PaseoSessions {
         await earlier.keep(proposedId, text)
       }
       const write = (client: Client) => client.createAgent({
-        provider, cwd: input.cwd, workspaceId, ...options, ...(config.length > 0 ? { providerOptions } : {}),
+        provider, cwd: input.cwd, workspaceId, ...options, modeId: starting.modeId, ...(switched.length > 0 ? { providerOptions } : {}),
         // The same reservation always uses the same key, so a retry returns the same agent.
         idempotencyKey: `oa-create:${proposedId}`, metadata,
       })
-      const sent = guard.write(write)
+      let created: AgentSnapshot
       try {
-        return await sent
+        created = await guard.write(write)
       } catch (error) {
         throw delivered(error)
       }
+      return this.inOwnMode(guard, created, () => guard.write(client => client.deleteAgent(created.id)))
     }, ({ outcome }) => {
       if ('error' in outcome) {
         throw translate(outcome.error)
@@ -383,38 +399,58 @@ export class PaseoSessions {
     let claim = 'claim' in start ? start.claim : undefined
     // Set inside the request, read after it: a record keeps the compiler from fixing it at its first value.
     const progress: { attempt: Attempt } = { attempt: 'not-sent' }
+    const goal = goalCommand(this.agent, input.prompt.flatMap(block => (block.type === 'text' ? [block.text] : [])).join('\n\n'))
     return withLease(this.runtime, signal, async (guard) => {
       if ('verifying' in start) {
         claim = await this.handOver(guard, native.id, start.verifying, messageId)
       }
       // No other message can take a claim while a call is delivering under it (handOver needs no attempt in
       // flight, settle frees only an idle claim), so from here the guard only has the connection to check.
-      const found = (await guard.run(client => client.fetchAgent(native.id))).take()
-      if (!found) {
-        throw new ProviderFailure('not-found', 'The daemon has no such agent')
-      }
-      await this.makeReady(guard, found.agent)
-      // Paseo would interrupt a busy agent, which a plain send never asks for. A retry of the message that started the
-      // current turn goes through: the daemon answers it from its receipt without interrupting.
-      const isRefused = input.whenBusy === undefined && isBusy(found.agent)
-      if (isRefused && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
-        throw new ProviderFailure('busy', 'The agent is working on another turn')
-      }
-      const { text, images, attachments: references } = outgoing(input.prompt, this.agent)
-      const sessionId = found.agent.metadata?.[originKey] === true ? sessionIdOf(found.agent) : undefined
-      const earlier = sessionId && await this.parts.launches.earlier.read(sessionId)
-      const attachments = [...(earlier === undefined ? [] : [earlierConversation(earlier)]), ...references]
-      const write = (client: Client) => {
-        progress.attempt = 'unsettled'
-        return client.sendAgentMessage(native.id, text, {
-          messageId, activeTurnBehavior: input.whenBusy ?? 'interrupt', ...(images.length === 0 ? {} : { images }),
-          ...(attachments.length === 0 ? {} : { attachments }),
+      // Its check, the new process and the message go together: a second message or a change of the mode in between would find
+      // the process gone, or cut the turn off.
+      const { answer, sessionId, earlier, note } = await this.options.line.run(native.id, async () => {
+        const found = (await guard.run(client => client.fetchAgent(native.id))).take()
+        if (!found) {
+          throw new ProviderFailure('not-found', 'The daemon has no such agent')
+        }
+        const isAnew = await this.makeReady(guard, found.agent)
+        // Paseo would interrupt a busy agent, which a plain send never asks for. A retry of the message that started the
+        // current turn goes through: the daemon answers it from its receipt without interrupting.
+        const isRefused = input.whenBusy === undefined && isBusy(found.agent)
+        if (isRefused && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
+          throw new ProviderFailure('busy', 'The agent is working on another turn')
+        }
+        if (goal === 'starts' && !await this.knowsMode(guard, native)) {
+          throw new ProviderFailure('message-first', 'The agent has not been told its mode by a turn yet')
+        }
+        const { text, images, attachments: references } = outgoing(input.prompt, this.agent)
+        const sessionId = found.agent.metadata?.[originKey] === true ? sessionIdOf(found.agent) : undefined
+        const earlier = sessionId && await this.parts.launches.earlier.read(sessionId)
+        const attachments = [...(earlier === undefined ? [] : [earlierConversation(earlier)]), ...references]
+        const note = goalNoted(goal, found.agent.metadata)
+        if (goal === 'starts' && note !== undefined) {
+          // Before it is sent: a goal nobody knows of would go on through a change of the mode.
+          await guard.write(client => client.setAgentMetadata(native.id, note))
+        }
+        const answer = guard.write((client) => {
+          progress.attempt = 'unsettled'
+          return client.sendAgentMessage(native.id, text, {
+            // A goal command starts no turn, and in the queue it would wait past a change of the mode.
+            messageId, activeTurnBehavior: goal === undefined ? input.whenBusy ?? 'interrupt' : 'steer',
+            ...(images.length === 0 ? {} : { images }), ...(attachments.length === 0 ? {} : { attachments }),
+          })
         })
-      }
-      const sent = guard.write(write)
+        const answered = answer.then(() => undefined, () => undefined)
+        // An answer that is lost would hold up a retry, so it is only waited for where the next request could do harm before
+        // it: a new process still shows the old failure, and a goal must have started to be paused.
+        if (isAnew || goal !== undefined) {
+          await answered
+        }
+        return { answer, sessionId, earlier, note }
+      })
       // Once handed over, its outcome is recorded whatever happened meanwhile.
       try {
-        await sent
+        await answer
       } catch (error) {
         const failure = delivered(error)
         // Only a conflict proves the daemon answered for this id. Anything else may still start the turn.
@@ -424,6 +460,10 @@ export class PaseoSessions {
         throw failure
       }
       progress.attempt = 'answered'
+      if (goal !== 'starts' && note !== undefined) {
+        const noting = guard.write(client => client.setAgentMetadata(native.id, note))
+        await noting.catch(this.parts.report)
+      }
       if (sessionId) {
         // Left in place it would only go along once more.
         const clearing = guard.write(client => client.setAgentMetadata(native.id, { [originKey]: null }))
@@ -511,7 +551,7 @@ export class PaseoSessions {
     if (foreign) {
       throw foreign
     }
-    await withLease(this.runtime, signal, async (guard) => {
+    await withLease(this.runtime, signal, guard => this.options.line.run(native.id, async () => {
       await prepare?.(guard)
       const sent = guard.write(call)
       let wasWaiting: boolean
@@ -523,7 +563,7 @@ export class PaseoSessions {
       if (!wasWaiting) {
         throw new ProviderFailure('stale', 'The message no longer waits in the queue')
       }
-    }, ({ outcome }) => { valueOf(outcome) })
+    }), ({ outcome }) => { valueOf(outcome) })
   }
 
   /** @param guard The creating request.
@@ -552,18 +592,101 @@ export class PaseoSessions {
     if (known?.metadata?.[sessionMetadataKey] !== undefined) {
       throw new ProviderFailure('conflict', 'The Session is already here')
     }
+    // The daemon would let it go on in a mode of its own choice.
+    const metadata = {
+      ...startingIn(defaultModeId(this.agent)), ...chosenIn(this.agent, defaultModeId(this.agent)), [sessionMetadataKey]: proposedId,
+      ...launchMetadata({ ...resources.carried, directories: [] }),
+    }
+    const claim = (agentId: string, patch: Record<string, JsonValue>) => guard.write(client => client.setAgentMetadata(agentId, patch))
+    let taken: AgentSnapshot
     try {
       const agent = known ?? await this.import(guard, key, cwd)
-      const metadata = { [sessionMetadataKey]: proposedId, ...launchMetadata({ ...resources.carried, directories: [] }) }
-      await guard.write(client => client.setAgentMetadata(agent.id, metadata))
-      // The daemon would let it go on in a mode of its own choice.
-      const { defaultModeId } = this.agent
-      if (agent.currentModeId !== defaultModeId) {
-        await guard.write(client => client.setAgentMode(agent.id, defaultModeId))
-      }
-      return { ...agent, metadata, currentModeId: defaultModeId }
+      await claim(agent.id, metadata)
+      taken = { ...agent, metadata: { ...agent.metadata, ...metadata } }
     } catch (error) {
       throw delivered(error)
+    }
+    // It is the user's conversation, so it is only let go: taking it over again finds it.
+    return this.inOwnMode(guard, taken, async () => {
+      await claim(taken.id, Object.fromEntries(Object.keys(metadata).map(name => [name, null])))
+    })
+  }
+
+  /** The last step of every way a Session comes about. One that cannot be put in its own mode is not left behind in another.
+   * @param guard The creating request.
+   * @param agent The daemon's agent.
+   * @param discard Takes back what was made.
+   * @returns The agent in its own mode.
+   */
+  private async inOwnMode(guard: Guard<Client>, agent: AgentSnapshot, discard: () => Promise<void>): Promise<AgentSnapshot> {
+    try {
+      return await this.enterOwnMode(guard, agent)
+    } catch (error) {
+      try {
+        await discard()
+      } catch (failure) {
+        // Nothing offers it, and it is set to its mode with the next connection (`settleLeft`).
+        throw new ProviderFailure('unknown-result', 'The Session was not put in its mode', { cause: [error, failure] })
+      }
+      throw new ProviderFailure('unsupported', 'The Session could not be put in its mode', { cause: error })
+    }
+  }
+
+  /** Sets a Session to the mode it is to start in, after which it is offered. Doing it again changes nothing.
+   * @param guard The request, which prepared the agent's start.
+   * @param agent The agent, as created or taken over.
+   * @returns The agent in its own mode.
+   * @throws When the daemon does not set the mode, or the agent is in another one all the same.
+   */
+  private async enterOwnMode(guard: Guard<Client>, agent: AgentSnapshot): Promise<AgentSnapshot> {
+    const modeId = startingMode(agent.metadata)
+    if (modeId === undefined) {
+      return agent
+    }
+    // One taken over may already go on by itself, in the mode it had there.
+    await guard.write(client => pauseGoal(client, this.agent, agent))
+    await guard.write(client => client.setAgentMode(agent.id, modeId))
+    const found = (await guard.run(client => client.fetchAgent(agent.id))).take()
+    if (found?.agent.currentModeId !== modeId) {
+      throw new ProviderFailure('unsupported', 'The daemon did not set the mode of the Session')
+    }
+    const reached = settled({ ...agent, currentModeId: modeId })
+    await guard.write(client => client.setAgentMetadata(agent.id, { ...reached.patch, ...modeSetNow(this.agent) }))
+    return reached.agent
+  }
+
+  /** Finishes Sessions whose Host or daemon ended before they were in their own mode. Until then nothing offers them.
+   * @param agents The daemon's agents as a connection finds them.
+   * @param signal Ends with the connection.
+   */
+  private async settleLeft(agents: readonly AgentSnapshot[], signal: AbortSignal): Promise<void> {
+    const left = agents.filter(({ id, provider, metadata }) => (
+      provider === this.agent.provider && startingMode(metadata) !== undefined && !this.settling.has(id)
+    ))
+    left.forEach(({ id }) => { this.settling.add(id) })
+    for (const agent of left) {
+      try {
+        await this.options.line.run(agent.id, () => withLease(this.runtime, signal, async (guard) => {
+          // Its creation may have finished since it was listed, and the user may have chosen another mode by now.
+          const now = (await guard.run(client => client.fetchAgent(agent.id))).take()?.agent
+          if (now === undefined || startingMode(now.metadata) === undefined) {
+            return
+          }
+          const supplier = this.supplierOf(now)
+          if (supplier) {
+            await supply(guard, supplier, now.cwd)
+          }
+          await this.parts.launches.prepare(guard, now)
+          await this.enterOwnMode(guard, now)
+        }, ({ outcome }) => { valueOf(outcome) }))
+      } catch (error) {
+        // A lost connection explains it, and the next one finds the Session again.
+        if (!signal.aborted) {
+          this.parts.report(error)
+        }
+      } finally {
+        this.settling.delete(agent.id)
+      }
     }
   }
 
@@ -596,7 +719,7 @@ export class PaseoSessions {
       }
       try {
         if (found.agent.status === 'closed') {
-          await guard.write(client => client.refreshAgent(native.id))
+          await guard.write(client => startAnew(client, this.agent, native.id))
         }
         await guard.write(client => client.rewindAgent(native.id, to, scope))
       } catch (error) {
@@ -634,14 +757,15 @@ export class PaseoSessions {
    * runs may hold on to a sign-in that no longer does.
    * @param guard The delivering request.
    * @param agent Daemon agent as just read.
+   * @returns Whether its process was started anew.
    */
-  private async makeReady(guard: Guard<Client>, agent: AgentSnapshot): Promise<void> {
+  private async makeReady(guard: Guard<Client>, agent: AgentSnapshot): Promise<boolean> {
     await this.admit(guard, this.supplierOf(agent), agent.cwd)
     await this.parts.launches.prepare(guard, agent)
     if (!await this.holdsOldSignIn(guard, agent)) {
-      return
+      return false
     }
-    const starting = guard.write(client => client.refreshAgent(agent.id))
+    const starting = guard.write(client => startAnew(client, this.agent, agent.id))
     try {
       await starting
     } catch (error) {
@@ -649,6 +773,19 @@ export class PaseoSessions {
       const reason = error instanceof Error ? error.message : String(error)
       throw new ProviderFailure('offline', 'The agent did not start anew', { cause: error, reason })
     }
+    return true
+  }
+
+  /** @param guard The delivering request.
+   * @param native Agent asked about.
+   * @returns Whether a turn has told the process that runs now the mode the Session is in. Read anew, since the process may
+   * just have been started.
+   */
+  private async knowsMode(guard: Guard<Client>, { id }: NativeRef): Promise<boolean> {
+    const found = (await guard.run(client => client.fetchAgent(id))).take()
+    // With the connection the daemon may have started, and every agent with it.
+    const processSince = Math.max(guard.lease.connectedAt, this.processes.of(id))
+    return found !== null && (await guard.run(client => knowsMode(client, found.agent, processSince))).take()
   }
 
   /** The daemon keeps an agent's process from one turn to the next. The process has the key of a connection from its start, Codex
@@ -749,6 +886,7 @@ export class PaseoSessions {
       const isOlder = known !== undefined && Date.parse(agent.updatedAt) < Date.parse(known.updatedAt)
       if (!isOlder) {
         agents.set(agent.id, agent)
+        this.processes.saw(agent)
       }
       return !isOlder
     }
@@ -777,6 +915,8 @@ export class PaseoSessions {
         page = (await guard.run(client => client.fetchAgents({ ...query, page: { limit: pageSize, cursor } }))).take()
       }
       const baseline = [...agents.values()]
+      // It goes on when this reader leaves: the next one would only find the same Sessions unfinished.
+      void this.settleLeft(baseline, lease.lost)
       yield offer(() => ({
         kind: 'baseline',
         entries: baseline.map(project).filter(session => session !== undefined),
@@ -817,8 +957,8 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
     throw new ProviderFailure('offline', 'The agent is not ready for this directory')
   }
   const { supplier, modelId: model } = chosenModel(agent, snapshot, input)
-  const modeId = input.modeId ?? agent.defaultModeId
-  if (!(snapshot.modes ?? []).some(mode => mode.id === modeId)) {
+  const modeId = input.modeId ?? defaultModeId(agent)
+  if (!modeEntries(agent, snapshot.modes ?? []).some(mode => mode.id === modeId)) {
     throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
   }
   if (input.directories?.length && !agent.takesDirectories) {

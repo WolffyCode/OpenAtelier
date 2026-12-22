@@ -76,7 +76,7 @@ function phases(probes: [string, number, 'start' | 'finish'][]) {
 
 const nothing = { prompt: {}, mcp: {}, plugins: [] }
 
-test('a ready, signed-in agent offers selectable models and modes, and marks the one that plans first', async () => {
+test('a ready, signed-in agent offers selectable models and modes, of which planning is none', async () => {
   const { stream, first, calls } = await follow()
   assert.equal(first.kind, 'baseline')
   assert.deepEqual(entryOf(first), {
@@ -94,7 +94,9 @@ test('a ready, signed-in agent offers selectable models and modes, and marks the
       id: 'official', label: 'Scripted', official: true, status: 'ready', defaultModelId: 'opus',
       models: [{ id: 'opus', label: 'Opus', description: '', strengths: [] }, { id: 'sonnet', label: 'Sonnet', description: 'Fast', strengths: [] }],
     }],
-    modes: [{ id: 'plan', label: 'Plan Mode', description: '', unattended: false, planning: true }, { id: 'default', label: 'Always Ask', description: 'Ask first', unattended: false }],
+    modes: [
+      { id: 'default', label: 'Always Ask', description: 'Ask first', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
+    ],
     defaults: { supplierId: 'official', modeId: 'default' },
     inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
     capabilities: ['create', 'fork', 'carry-in', ...onceCreated],

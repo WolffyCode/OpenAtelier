@@ -20,7 +20,7 @@ function setup() {
     query = cwd === undefined ? undefined : { hostId: brandString<HostId>('h'), agentId: brandString<AgentId>('one'), cwd }
     offers.look(draft)
   }
-  return { options, lookIn, told: () => offers.current.getSnapshot().get(draft) }
+  return { offers, options, lookIn, told: () => offers.current.getSnapshot().get(draft) }
 }
 
 it('asks once per directory and forgets the answer with the choice', async () => {
@@ -54,6 +54,19 @@ it('has an agent without switches of its own offer the rest', async () => {
   options.mockResolvedValueOnce({ ok: false, error: { code: 'oa/unsupported' } })
   lookIn('/a')
   await vi.waitFor(() => { expect(told()).toEqual({ personas: [writer], options: [] }) })
+})
+
+it('can be waited for, and tells nothing when it cannot be read or no agent starts the conversation', async () => {
+  const { offers, options, lookIn } = setup()
+  lookIn('/a')
+  expect(await offers.of(draft)).toEqual({ personas: [writer], options: [quick] })
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  options.mockRejectedValueOnce(new Error('lost'))
+  lookIn('/b')
+  expect(await offers.of(draft)).toBeUndefined()
+  expect(warned).toHaveBeenCalledTimes(1)
+  lookIn(undefined)
+  expect(await offers.of(draft)).toBeUndefined()
 })
 
 it('sends only what is still offered', () => {

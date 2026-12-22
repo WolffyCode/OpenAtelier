@@ -316,9 +316,14 @@ export interface ModelEntry extends Choice {
     readonly strengths: readonly Choice[];
     readonly defaultStrengthId?: string;
 }
+export type ModeLevel = 'ask-always' | 'ask-beyond-workspace' | 'reviewed' | 'never-ask';
+export type ModePractice = 'asks-before-changes' | 'asks-to-leave-read-only' | 'edits-unasked' | 'works-in-sandbox' | 'model-reviews' | 'model-reviews-leaving-sandbox' | 'unrestricted';
 export interface ModeEntry extends Choice {
+    readonly standing?: {
+        readonly level: ModeLevel;
+        readonly practice: ModePractice;
+    };
     readonly unattended: boolean;
-    readonly planning?: true;
 }
 export interface SupplierEntry {
     readonly id: SupplierId;
@@ -741,6 +746,10 @@ export type Answer = {
 };
 export interface Responded {
     readonly noteFailed?: FailureCode;
+    readonly modeNotSet?: {
+        readonly modeId?: string;
+        readonly isStopped: boolean;
+    };
 }
 export type PublicUpdate = {
     sessionUpdate: 'user_message_chunk';
@@ -869,6 +878,11 @@ export interface SessionState {
     readonly queue?: readonly QueuedMessage[];
     readonly queueHeld?: boolean;
     readonly usage?: Usage;
+    readonly modeWaits?: {
+        readonly turn: TurnId;
+        readonly isStricter: boolean;
+    } | null;
+    readonly goalPausedAt?: number | null;
     readonly tasks?: readonly Task[];
     readonly plugins?: readonly SessionPlugin[];
     readonly mcpServers?: readonly SessionMcpServer[];
@@ -938,7 +952,7 @@ export interface Conversation {
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
 }
-export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
+export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
 export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'turn-failed';
 export interface Failure {
     readonly code: FailureCode;

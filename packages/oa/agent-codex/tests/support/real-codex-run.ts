@@ -49,10 +49,12 @@ const pollMs = 200
 
 type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
 
-/** Everything a run writes, under one private root. */
-export function workspace() {
+/** Everything a run writes, under one private root.
+ * @param parent Where the root goes. Codex's sandbox lets commands write in `/tmp` whatever the directory of the Session is.
+ */
+export function workspace(parent = '/tmp') {
   // The runtime only accepts a canonical root, and /tmp is a link on macOS.
-  const root = realpathSync(mkdtempSync('/tmp/oa-real-codex-'))
+  const root = realpathSync(mkdtempSync(join(parent, 'oa-real-codex-')))
   const paths = {
     data: join(root, 'data'), home: join(root, 'home'), work: join(root, 'work'), outside: join(root, 'outside'),
     codex: join(root, 'codex'), bin: join(root, 'bin'), index: join(root, 'index'), marks: join(root, 'marks'), homes: join(root, 'homes'),

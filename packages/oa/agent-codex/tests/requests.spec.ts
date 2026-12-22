@@ -145,18 +145,17 @@ test('a request names its call by the item and its directory only as Codex said 
   assert.deepEqual([callIn(unnamed), commandDirectoryIn(unnamed)], [undefined, undefined])
 })
 
-test('a command or a change to approve runs outside the sandbox, with the reason Codex gives and one file per change', () => {
+test('a command to approve runs outside the sandbox, with the reason Codex gives, and a change writes only the files listed', () => {
   const command = request({
     input: { command: 'curl example.com', cwd: '/p' }, detail: { type: 'shell', command: 'curl example.com', cwd: '/p' },
     description: 'Needs network access', metadata,
   })
   const change = request({ name: 'CodexFileChange', detail: { type: 'edit', filePath: '/p/a.ts', unifiedDiff: twoFiles }, metadata })
-  for (const asked of [command, change]) {
+  const marks = [command, change].map((asked) => {
     const pending = pendingOf(agent, asked, modes)
-    assert.ok(pending.kind === 'permission')
-    assert.equal(pending.outsideSandbox, true)
-    assert.equal(pending.toolCallId, 'i1')
-  }
+    return pending.kind === 'permission' && [pending.outsideSandbox, pending.toolCallId]
+  })
+  assert.deepEqual(marks, [[true, 'i1'], [undefined, 'i1']])
   const shown = pendingOf(agent, command, modes)
   assert.deepEqual(shown.kind === 'permission' && [shown.reason, shown.detail], ['Needs network access', { kind: 'exec', command: 'curl example.com', cwd: '/p' }])
   const split = pendingOf(agent, change, modes)
@@ -169,7 +168,7 @@ test('a plan is approved together with the mode it is carried out in, and nothin
   const plan = request({ name: 'CodexPlan', kind: 'plan', input: { plan: 'Do it' }, metadata })
   const pending = pendingOf(agent, plan, modes)
   assert.deepEqual(pending.kind === 'permission' && pending.options.map(option => [option.kind, 'modeId' in option ? option.modeId : undefined]), [
-    ['allow_once', 'auto'], ['reject_once', undefined],
+    ['allow_once', 'read-only'], ['allow_once', 'auto'], ['reject_once', undefined],
   ])
   assert.ok(!decisions(request({ input: { command: 'ls', cwd: '/p' }, detail: { type: 'shell', command: 'ls', cwd: '/p' }, metadata }))?.includes('allow_always'))
 })

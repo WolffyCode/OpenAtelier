@@ -2,7 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId } from '@openatelier/agent-contracts/public'
-import type { PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
+import type { AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { appCommands, hiddenCommands } from './commands.ts'
 import { type ClaudeFiles, inspectDirectory } from './directory-report.ts'
 import { loginOf } from './login.ts'
@@ -22,6 +22,16 @@ const pluginParts: readonly PartSupport[] = ([
   'skills', 'commands', 'agents', 'hooks', 'mcp-servers', 'lsp-servers', 'output-styles', 'programs',
 ] as const).map(part => ({ part, support: 'native' }))
 
+/** What each asks about was measured on Claude Code 2.1.354 (tests/real-glm-modes.host.spec.ts). Paseo 0.22.2 defaults to
+ * auto, where a classifier approves on the user's behalf.
+ */
+const modes: readonly [AgentMode, ...AgentMode[]] = [
+  { id: 'default', level: 'ask-always', practice: 'asks-before-changes' },
+  { id: 'acceptEdits', level: 'ask-beyond-workspace', practice: 'edits-unasked' },
+  { id: 'auto', level: 'reviewed', practice: 'model-reviews' },
+  { id: 'bypassPermissions', level: 'never-ask', practice: 'unrestricted' },
+]
+
 /** @param files Claude Code's own files, read for what a directory runs and where the user already trusted it.
  * @param suppliers Connections besides the user's own account.
  * @returns Claude Code for the private daemon.
@@ -31,8 +41,7 @@ export function claudeCode(files: ClaudeFiles, suppliers: readonly PaseoSupplier
     id: claudeCodeId,
     provider: 'claude',
     label: 'Claude Code',
-    // Asks before each tool use. Paseo 0.22.2 defaults to auto, where a classifier approves on the user's behalf.
-    defaultModeId: 'default',
+    modes,
     planningModeId: 'plan',
     switchCategories: { fast_mode: 'speed' },
     commands: appCommands,

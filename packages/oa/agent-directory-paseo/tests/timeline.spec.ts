@@ -629,7 +629,7 @@ test('the queue, the settings and the context in use follow the daemon, and noth
   const { queue: waiting, queueHeld, usage, config } = baseline.page.state
   assert.deepEqual([waiting, queueHeld], [[{ messageId: 'm1', prompt: [{ type: 'text', text: 'm1' }], queuedAt: recordedAt }], true])
   assert.deepEqual(usage, { used: 10, size: 200, cost: { amount: 0.5, currency: 'USD' } })
-  assert.deepEqual(config?.map(({ id, currentValue }) => [id, currentValue]), [['mode', 'default'], ['model', 'opus']])
+  assert.deepEqual(config?.map(({ id, currentValue }) => [id, currentValue]), [['mode', 'default'], ['model', 'opus'], ['plan_mode', false]])
   queue([])
   assert.deepEqual(await next(frames).then(frame => frame.kind === 'state' && frame.state), { queue: [], queueHeld: false })
   const update = { type: 'agent_update', agentId: 'agent-1', payload: { kind: 'remove', agentId: 'agent-1' } } as const
@@ -639,7 +639,7 @@ test('the queue, the settings and the context in use follow the daemon, and noth
   state.agents[0]!.currentModeId = 'plan'
   for (const listener of listeners) listener(update)
   const changed = await later
-  assert.deepEqual(changed.kind === 'state' && changed.state.config?.[0]?.currentValue, 'plan')
+  assert.deepEqual(changed.kind === 'state' && changed.state.config?.map(({ currentValue }) => currentValue), ['default', 'opus', true])
   await frames.return?.(undefined)
 })
 

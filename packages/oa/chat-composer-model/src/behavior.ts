@@ -3,14 +3,19 @@ import type { Chosen, Hint, Phase, Snapshot } from './types.ts'
 
 const LIMIT = { advanced: 600, cli: 545, mode: 460, supplier: 405, hideStrength: 260, strength: 350, columns: 626 }
 
+/** What the mark of planning takes of the toolbar. */
+const PLANNING_MARK = 30
+
 /**
  * Choose visible content. Text measurement belongs to the layout engine.
  * @param width - inner composer width.
  * @param chosen - current toolbar values.
+ * @param isPlanning - whether the toolbar also says that the agent plans first.
  * @returns display decisions including the only shrinkable name.
  */
-export function composerLayout(width: number, chosen: Chosen | null): {
+export function composerLayout(width: number, chosen: Chosen | null, isPlanning = false): {
   isSingle: boolean
+  isCompact: boolean
   showAdvancedName: boolean
   showCliName: boolean
   showModeName: boolean
@@ -19,14 +24,15 @@ export function composerLayout(width: number, chosen: Chosen | null): {
   ellipsis: 'model'
 } {
   const problem = chosen?.supplier.kind === 'warning' || chosen?.supplier.kind === 'missing'
+  const room = isPlanning ? width - PLANNING_MARK : width
   let strength: 'hidden' | 'bars' | 'full' = 'hidden'
-  if (width > LIMIT.hideStrength && chosen && !chosen.isModelLoading && chosen.strengths.length > 0) {
-    strength = width <= LIMIT.strength ? 'bars' : 'full'
+  if (room > LIMIT.hideStrength && chosen && !chosen.isModelLoading && chosen.strengths.length > 0) {
+    strength = room <= LIMIT.strength ? 'bars' : 'full'
   }
   return {
-    isSingle: width < LIMIT.columns, showAdvancedName: width > LIMIT.advanced,
-    showCliName: width > LIMIT.cli, showModeName: width > LIMIT.mode,
-    showSupplier: problem || width > LIMIT.supplier, strength, ellipsis: 'model' as const,
+    isSingle: width < LIMIT.columns, isCompact: room <= LIMIT.hideStrength, showAdvancedName: room > LIMIT.advanced,
+    showCliName: room > LIMIT.cli, showModeName: room > LIMIT.mode,
+    showSupplier: problem || room > LIMIT.supplier, strength, ellipsis: 'model' as const,
   }
 }
 

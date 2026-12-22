@@ -23,6 +23,10 @@ import { follow } from './directory/follow.ts'
 import { explained, problemOf, supplierProblemOf } from './errors.ts'
 import { ExtensionsSection, type ExtensionsInjected } from './extensions/ExtensionsSection.tsx'
 import { extensionDictionaries, EXTENSIONS_NS } from './extensions/locales.ts'
+import { modeDictionaries, MODES_NS } from './modes/locales.ts'
+import { modeWords } from './modes/words.ts'
+import { switchDictionaries, SWITCHES_NS } from './switches/locales.ts'
+import { switchWords } from './switches/words.ts'
 import { Extensions } from './extensions/store.ts'
 import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
 import { NoticeRow } from './notice/NoticeRow.tsx'
@@ -64,6 +68,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   const unmount = await ctx.remote.$mount(remote)
   ctx.effect(() => ctx.locale.register(NS, dictionaries), 'agent-sessions: dictionaries')
   ctx.effect(() => ctx.locale.register(EXTENSIONS_NS, extensionDictionaries), 'agent-sessions: extension dictionaries')
+  ctx.effect(() => ctx.locale.register(MODES_NS, modeDictionaries), 'agent-sessions: mode dictionaries')
+  ctx.effect(() => ctx.locale.register(SWITCHES_NS, switchDictionaries), 'agent-sessions: switch dictionaries')
   ctx.uiConversation.events.register(noticeDefinition)
   let showSession: ShowSession | undefined
   const show: ShowSession = async (session) => { await showSession?.(session) }
@@ -75,13 +81,21 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
     let listed: readonly SessionEntry[] = []
     const translate = scope.locale.bind(NS)
+    const translateMode = scope.locale.bind(MODES_NS)
+    const translateSwitch = scope.locale.bind(SWITCHES_NS)
     const agentOf = (id: AgentId | undefined): AgentEntry | undefined => agents.getSnapshot().find(agent => agent.id === id)
     const nameOf = (id: AgentId): string => agentOf(id)?.label ?? id
     const said = (key: AgentSessionsKey): Error => /* plain-error: Shown to the user as it is. */ new Error(translate(key))
     const askerOf = (id: SessionId): Asker => {
       const entry = sessions.entries.getSnapshot().get(id)
-      const modes = agentOf(entry?.agentId)?.modes ?? []
-      return { directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes }
+      const modes = (agentOf(entry?.agentId)?.modes ?? []).map(mode => ({
+        ...modeWords(mode, translateMode), id: mode.id, unattended: mode.unattended,
+      }))
+      const inUse = sessions.states.current.getSnapshot().get(id)?.config?.find(option => option.category === 'mode')
+      const modeId = inUse?.type === 'select' ? inUse.currentValue : entry?.modeId
+      return {
+        directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes, ...modeId === undefined ? {} : { modeId },
+      }
     }
     // The Host opens its own dialog, which a page elsewhere may not ask for.
     const canPick = createSnapshotStore(false)
@@ -95,7 +109,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
     }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
-    scope.effect(() => ownCommands(sessions, drafts, agentOf, translate), 'agent-sessions: commands')
+    scope.effect(() => ownCommands(sessions, drafts, translate), 'agent-sessions: commands')
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-dock', order: 5, locale: NS,
       inject: (sessionId: SessionId): AgentDockInjected => ({
@@ -107,6 +121,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         leaveOrigin: () => { drafts.origins.set(sessionId, undefined) },
         seeOrigin: () => { sessions.deliveries.seeOrigin(sessionId) },
         sendWaiting: () => sessions.sendWaiting(sessionId),
+        stopTurn: async () => {
+          const stopped = await sessions.session.cancel({ sessionId })
+          if (!stopped.ok) throw stopped.error
+        },
         resend: () => sessions.deliveries.resend(sessionId),
         refreshComposer: () => { sessions.deliveries.refreshComposer(sessionId) },
         putBack: () => { sessions.deliveries.putBack(sessionId) },
@@ -228,7 +246,8 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       return result.value
     }
     scope.provide('agentSessions', {
-      agents, problemOf: agent => problemOf(agent, translate),
+      agents, problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
+      switchWords: option => switchWords(option, translateSwitch),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },

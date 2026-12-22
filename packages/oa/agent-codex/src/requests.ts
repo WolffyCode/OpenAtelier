@@ -9,10 +9,6 @@ import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/ag
  */
 const commandRequest = 'CodexBash'
 const fileChangeRequest = 'CodexFileChange'
-/** The mode a plan is carried out in. Approving a plan turns Codex's plan switch off and goes on in it (paseo 0.22.2
- * preparePlanImplementation). Full access is not offered here: the user turns it on in the modes, which ask first.
- */
-const planModes = ['auto']
 /** What the daemon puts in place of what it cut from a diff longer than 12000 characters: of one file
  * (tool-call-mapper-utils truncateDiffText), and of a change of several (codex/tool-call-mapper fileChangesToPreview).
  * Every line of a diff's own content starts with a sign or a blank, so none of it reads as one of these.
@@ -150,14 +146,14 @@ export function commandDirectoryIn(request: PermissionRequest): string | undefin
   return textOf(fieldsOf(request.input).cwd)
 }
 
-/** In the modes that ask, Codex runs commands and writes files in its sandbox without asking. It asks when a command
- * or a change needs to go beyond it: approving lets that one call run outside the sandbox, where it may reach the network.
+/** Codex asks about a command only when it is to run outside the sandbox, in every mode that asks: approved, it wrote
+ * outside the directory and reached the network from the sandbox that only reads too (measured on 0.177.4). A change of files
+ * does nothing but write the files the request lists.
  * @param request Daemon request.
- * @returns That it runs outside the sandbox, for a command or a change.
+ * @returns That it runs outside the sandbox, for a command.
  */
 export function wideningIn(request: PermissionRequest): Widening {
-  const isCommand = request.name === commandRequest && !isWithoutCommand(request)
-  return isCommand || request.name === fileChangeRequest ? { outsideSandbox: true } : {}
+  return request.name === commandRequest && !isWithoutCommand(request) ? { outsideSandbox: true } : {}
 }
 
 /** The daemon answers Codex with a single accept or decline: it offers no approval for the rest of the Session.
@@ -167,11 +163,11 @@ export function lastingIn(): LastingApproval[] {
   return []
 }
 
-/** @param request Daemon request.
- * @returns For a plan, the modes it can be carried out in.
+/** Codex offers no mode with a request.
+ * @returns None.
  */
-export function modesAfter(request: PermissionRequest): readonly string[] {
-  return request.kind === 'plan' ? planModes : []
+export function modesAfter(): readonly string[] {
+  return []
 }
 
 /** request_user_input's questions, as the daemon passes them on (normalizeCodexQuestionPrompts). The daemon reads the

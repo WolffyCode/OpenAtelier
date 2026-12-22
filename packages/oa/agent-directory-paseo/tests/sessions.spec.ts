@@ -190,7 +190,7 @@ test('creation opens the directory and creates an empty agent that claims the re
   assert.deepEqual(calls.openProject.mock.calls, [[cwd]])
   assert.deepEqual(calls.createAgent.mock.calls, [[{
     provider: scripted.provider, cwd, workspaceId: 'workspace-1', model: 'opus', modeId: 'default',
-    idempotencyKey: 'oa-create:oa-1', metadata: { 'oa.sessionId': 'oa-1', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] } },
+    idempotencyKey: 'oa-create:oa-1', metadata: { 'oa.sessionId': 'oa-1', 'oa.chosenMode': 'default', 'oa.launch': { pluginIds: [], mcpServerIds: [], directories: [] } },
   }]])
   assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
   assert.equal(leases[0]!.released, 1)
@@ -845,6 +845,30 @@ test('sending a held message on after such a failure starts anew as well', async
   state.queue = { items: [{ id: messageId, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
   await sessions.promote(ref('agent-1'), messageId, 'steer', signal)
   assert.ok(calls.refreshAgent.mock.invocationCallOrder[0]! < calls.promoteAgentQueueItem.mock.invocationCallOrder[0]!)
+})
+
+test('two requests at once after such a failure start one new process, and the second does not cut off the turn of the first', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
+  state.turns.set('agent-1', [asked, systemError('refused')])
+  state.queue = { items: [{ id: second, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
+  const order: string[] = []
+  calls.refreshAgent.mockImplementation(async () => { order.push('anew') })
+  // As the daemon does: the failure stays shown until the new turn has started, and then the message is answered for.
+  calls.sendAgentMessage.mockImplementation(async () => {
+    order.push('message')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    state.agents = [agentSnapshot({ status: 'running' })]
+    return {}
+  })
+  calls.promoteAgentQueueItem.mockImplementation(async () => {
+    order.push('waiting message')
+    return { promoted: true }
+  })
+  await Promise.all([
+    sessions.send(ref('agent-1'), prompt('two'), messageId, signal), sessions.promote(ref('agent-1'), second, 'steer', signal),
+  ])
+  assert.deepEqual(order, ['anew', 'message', 'waiting message'])
 })
 
 test('nothing else has an agent start anew: another failure, a later turn, a process that is gone, a turn or a message under way', async () => {

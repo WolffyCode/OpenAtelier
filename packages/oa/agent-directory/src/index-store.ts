@@ -51,7 +51,7 @@ const binding = z.strictObject({
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
   actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })
-const rejection = z.enum(['invalid', 'unsupported', 'untrusted', 'not-found', 'conflict', 'stale', 'login-required', 'storage'])
+const rejection = z.enum(['invalid', 'unsupported', 'untrusted', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'login-required', 'storage'])
 const snapshot = z.strictObject({
   formatVersion: z.literal(formatVersion), hostId,
   /** Directories the user trusts, by their real path. */

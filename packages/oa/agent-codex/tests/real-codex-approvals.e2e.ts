@@ -81,9 +81,8 @@ it.skipIf(!isEnabled)('names what is not shown of a change, an MCP call and a fo
 
   await say(`LONGPATCH ${join(outside, 'old.txt')} ${join(outside, 'long.txt')}`)
   await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
-  await warned('cut-change', [
-    'Once allowed it runs outside the sandbox and may reach any file and the network', 'The changes are too long: only a part is shown',
-  ])
+  // Only a command leaves the sandbox: an approved change writes the files it lists.
+  await warned('cut-change', ['The changes are too long: only a part is shown'])
   await allow.click()
   await settled()
   expect(readFileSync(join(outside, 'long.txt'), 'utf8')).toBe('new file\n'.repeat(2000))

@@ -10,8 +10,8 @@
  * as many times as given; `MCPTWO <namespace> <tool> [arguments]` calls it twice in one answer; `ECHO` answers with the
  * whole newest user message; `TODO` updates the plan with two steps; `FAIL 401`, `FAIL 429`, `FAIL 500` answer with
  * that status and OpenAI's error body, `FAIL timeout` starts the answer and sends nothing more, `FAIL drop` closes the
- * connection, `FAIL cut` closes it in the middle of the answer. After a tool call it reports what the tool gave back. It
- * costs nothing and reaches nothing outside this machine.
+ * connection, `FAIL cut` closes it in the middle of the answer. A turn Codex starts for its goal is answered with `ok`,
+ * slowly. After a tool call it reports what the tool gave back. It costs nothing and reaches nothing outside this machine.
  */
 import { once } from 'node:events'
 import { createServer, type ServerResponse } from 'node:http'
@@ -30,6 +30,8 @@ export interface SeenRequest {
   readonly users: readonly string[]
   /** The names of the tools the model was offered. */
   readonly tools: readonly string[]
+  /** The sandbox Codex tells the model it works in. */
+  readonly sandbox: string | undefined
 }
 
 type Item = Readonly<Record<string, unknown>>
@@ -38,6 +40,7 @@ const countDelayMs = 150
 const countLines = 400
 /** Lines of `new file` that pass the 12000 characters of a diff the daemon keeps. */
 const longPatchLines = 2000
+const goalDelayMs = 60
 
 /** @param item An input item.
  * @returns Its text, from every text part it has.
@@ -158,6 +161,10 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
     return { reply: reply.say(`tool said: ${outputText(output.output)}`), delayMs: 0 }
   }
   const found = input.slice(asked + 1).findLast(item => item.type === 'tool_search_output')
+  // Codex goes on with its goal the moment a turn is over, so an answer at once would be asked for hundreds of times a second.
+  if (prompt.includes('<codex_internal_context source="goal">')) {
+    return { reply: reply.say('ok'), delayMs: goalDelayMs }
+  }
   switch (command) {
     case 'SAY': {
       // Codex appends a tag for each image to the text, after the word.
@@ -283,7 +290,9 @@ export async function fakeResponses(keys: readonly string[]) {
       const newest = data.input.findLast(item => item.type === 'message' && item.role === 'user')
       const parts = Array.isArray(newest?.content) ? newest.content as Item[] : []
       const images = parts.filter(part => part.type === 'input_image').length
-      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users, tools })
+      const told = data.input.filter(item => item.role === 'developer').map(textOf).join('\n')
+      const sandbox = [...told.matchAll(/`sandbox_mode` is `([\w-]+)`/gu)].at(-1)?.[1]
+      seen.push({ model: data.model, key, effort: data.reasoning?.effort, images, prompt: users.at(-1) ?? '', users, tools, sandbox })
       const failure = /^FAIL (\w+)/u.exec(users.at(-1) ?? '')?.[1]
       if (failure === 'cut') {
         new Reply(String(++serial)).cut(response, 'The first half')

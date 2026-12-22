@@ -5,6 +5,8 @@ import { createComposerRegistry } from '../src/index.ts'
 /** The directory's own words, short. */
 const problemOf = ({ availability }: AgentEntry) => availability === 'ready' ? undefined : 'cannot start'
 
+const modeWords = ({ id, standing }: AgentEntry['modes'][number]) => ({ label: standing?.level ?? id, detail: standing?.practice ?? 'not known' })
+
 function store<T>(initial: T) {
   const listeners = new Set<() => void>()
   let value = initial
@@ -54,7 +56,7 @@ function setup(blank = false) {
     agentSessions: { agents, sessions: store(new Map()), choices, choose, states: store(new Map()), offers: store(new Map()),
       look: () => {},
       onCommand: () => () => {}, limits: async () => undefined,
-      problemOf, supplierProblemOf: () => undefined, refresh: async () => {} },
+      problemOf, supplierProblemOf: () => undefined, modeWords, switchWords: () => undefined, refresh: async () => {} },
     permissionOptions: { subscribe: on, read: () => [] },
     modelDirectories: { directoryFor },
     conversation: {

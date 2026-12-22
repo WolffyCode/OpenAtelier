@@ -4,7 +4,9 @@
  * local sockets, so neither Codex nor the proxy settings of this machine can reach anything outside it.
  */
 import { execFileSync } from 'node:child_process'
+import { once } from 'node:events'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { stopLeftDaemon } from '../../../paseo-runtime/tests/support/left-daemon.ts'
 
@@ -34,6 +36,44 @@ export function writeOfflineCodex(directory: string, codex: string, port: number
   ].join('\n'))
   const script = join(directory, 'codex')
   writeFileSync(script, `#!/bin/sh\nexec ${sandboxCommand} -f '${profile}' '${codex}' "$@"\n`)
+  chmodSync(script, 0o755)
+}
+
+/** Nothing gets out through it, and it says who tried. */
+export async function refusingProxy() {
+  const asked: string[] = []
+  const server = createServer((request, response) => {
+    asked.push(String(request.url))
+    response.writeHead(403).end()
+  })
+  server.on('connect', (request, socket) => {
+    asked.push(String(request.url))
+    socket.end('HTTP/1.1 403 Forbidden\r\n\r\n')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const address = server.address()
+  const port = typeof address === 'object' && address !== null ? address.port : 0
+  const close = async () => {
+    server.closeAllConnections()
+    server.close()
+    await once(server, 'close')
+  }
+  return { port, asked, close }
+}
+
+/** The real command without a sandbox around it, for what Codex's own sandbox does: macOS starts none inside another.
+ * Everything it sends beyond this machine goes to a proxy that refuses it. That Codex 0.177.4 takes the proxy for all of it was
+ * checked with a sandbox that kills whoever connects anywhere else.
+ * @param directory Where the script goes; it is put first on the daemon's PATH.
+ * @param codex The real command.
+ * @param proxyPort The port of `refusingProxy`.
+ */
+export function writeProxiedCodex(directory: string, codex: string, proxyPort: number): void {
+  const names = ['HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY'].flatMap(name => [name, name.toLowerCase()])
+  const proxies = names.map(name => `${name}=http://127.0.0.1:${String(proxyPort)}`).join(' ')
+  const script = join(directory, 'codex')
+  writeFileSync(script, `#!/bin/sh\nexport ${proxies} NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost\nexec '${codex}' "$@"\n`)
   chmodSync(script, 0o755)
 }
 

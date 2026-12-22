@@ -12,8 +12,9 @@ import { inspectInstallation, type Installation } from './discovery.ts'
 import { ProviderFailure } from './failure.ts'
 import { Guard, leases, Moment, type Offer, outlet, scoped, valueOf, withLease } from './leases.ts'
 import { imageLimits } from './message.ts'
+import { defaultModeId, modeEntries } from './modes.ts'
 import { SnapshotWatch } from './snapshot-watch.ts'
-import { choice, keylessSuppliers, supplierEntries } from './suppliers.ts'
+import { keylessSuppliers, supplierEntries } from './suppliers.ts'
 
 type CheckedLogin = AccountLogin | Extract<Login, 'checking' | 'not-applicable'>
 
@@ -88,8 +89,8 @@ export function agentEntry(
     return { ...entry, availability: installation.availability }
   }
   const availability = states[snapshot.status]
-  const modes = snapshot.modes ?? []
-  const defaultMode = modes.find(mode => mode.id === agent.defaultModeId)
+  const modes = modeEntries(agent, snapshot.modes ?? [])
+  const defaultMode = modes.find(mode => mode.id === defaultModeId(agent))
   const suppliers = supplierEntries(agent, snapshot, login, check.keyless)
   // Offered once the account's check is done, so what it finds is told before the first message. It holds nothing back: without
   // a sign-in the agent may still run, as on a key of its settings. A connection with its own key does not wait for the check.
@@ -103,10 +104,7 @@ export function agentEntry(
     ...(installation.version === undefined ? {} : { version: installation.version }),
     login,
     suppliers,
-    modes: modes.map(mode => ({
-      ...choice(mode.id, mode.label, mode.description), unattended: mode.isUnattended === true,
-      ...(mode.id === agent.planningModeId ? { planning: true } : {}),
-    })),
+    modes,
     defaults: {
       ...(suppliers[0] ? { supplierId: suppliers[0].id } : {}),
       ...(defaultMode ? { modeId: defaultMode.id } : {}),

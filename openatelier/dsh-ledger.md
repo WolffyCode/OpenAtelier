@@ -1689,6 +1689,12 @@
 | 0311-D112 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 醒目色；下面还有内容时底边渐隐 |
 | 0311-D112 | `packages/client/ui-approval/src/client/contract/slots.ts` | 批准请求多一项醒目的话 |
 | 0311-D112 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对醒目的话单独一行 |
+| 0322-D1 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 卡片打开时先选中请求方标出的那一种允许方式 |
+| 0322-D1 | `packages/client/ui-approval/src/client/contract/slots.ts` | 允许方式可标为打开时选中，顺序仍是最谨慎的在前 |
+| 0322-D1 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对标出的那一种先选中、顺序不变 |
+| 0322-D1 | `packages/client/ui-approval/README.md` | 说明 isPreselected |
+| 0322-D1 | `packages/client/ui-approval/README.zh.md` | 说明 isPreselected |
+| 0322-D1 | `packages/client/ui-approval/README.i18n.yaml` | 同步 isPreselected 说明的翻译记录 |
 | 0311-D113 | `packages/client/ui-primitives/src/client/markdown/MarkdownDelegate.tsx` | 调用方可以要求别处服务器的图片点了才加载 |
 | 0311-D113 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 没点之前画一个写明域名的按钮 |
 | 0311-D113 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 这个按钮的样子 |

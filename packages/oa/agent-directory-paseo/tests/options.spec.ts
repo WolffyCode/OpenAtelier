@@ -32,49 +32,49 @@ test('a Session has its mode, model and thinking level, then the switches with a
   const strengths = [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High', isDefault: true }]
   const provider = providerSnapshot({ models: [{ provider: 'scripted', id: 'opus', label: 'Opus', isDefault: true, thinkingOptions: strengths }] })
   const options = configOptions(scripted, agentSnapshot({ controls, thinkingOptionId: 'low', options: { loud: true } }), provider)
-  assert.deepEqual(values(options), [['mode', 'default'], ['model', 'opus'], ['thought_level', 'low'], ['quick', true], ['loud', true]])
-  assert.deepEqual(options.map(({ category }) => category), ['mode', 'model', 'thought_level', 'speed', undefined])
+  assert.deepEqual(values(options), [['mode', 'default'], ['model', 'opus'], ['thought_level', 'low'], ['quick', true], ['loud', true], ['plan_mode', false]])
+  assert.deepEqual(options.map(({ category }) => category), ['mode', 'model', 'thought_level', 'speed', undefined, 'planning'])
   // What is in use stays listed when the daemon no longer offers it.
   const gone = configOptions(scripted, agentSnapshot({ currentModeId: 'old' }), providerSnapshot())[0]
-  assert.deepEqual(gone?.type === 'select' && gone.options.map(({ value }) => value), ['old', 'plan', 'default'])
-  assert.deepEqual(configOptions(scripted, agentSnapshot({ model: null, currentModeId: null }), undefined), [])
+  assert.deepEqual(gone?.type === 'select' && gone.options.map(({ value }) => value), ['old', 'default'])
+  assert.deepEqual(configOptions(scripted, agentSnapshot({ model: null, currentModeId: null, availableModes: [] }), undefined), [])
 })
 
 test('each change reaches the daemon by its own call, and answers with everything as it is then', async () => {
   const { options, calls, state } = setup()
   const heard = vi.fn()
   const leave = options.watch('agent-1', heard)
-  assert.deepEqual(values(await options.configure(native, { configId: 'mode', value: 'plan' }, signal))[0], ['mode', 'plan'])
+  state.entries = [providerSnapshot({ modes: [{ id: 'default', label: 'Default' }, { id: 'fast', label: 'Fast' }] })]
+  assert.deepEqual(values(await options.configure(native, { configId: 'mode', value: 'fast' }, signal))[0], ['mode', 'fast'])
   assert.deepEqual(values(await options.configure(native, { configId: 'model', value: 'sonnet' }, signal))[1], ['model', 'sonnet'])
   assert.deepEqual(values(await options.configure(native, { configId: 'quick', value: false }, signal))[2], ['quick', false])
   assert.deepEqual([calls.setAgentMode, calls.setAgentModel, calls.setAgentOptions].map(call => call.mock.calls), [
-    [['agent-1', 'plan']], [['agent-1', 'sonnet']], [['agent-1', { quick: false }]],
+    [['agent-1', 'fast']], [['agent-1', 'sonnet']], [['agent-1', { quick: false }]],
   ])
   assert.equal(heard.mock.calls.length, 3)
   leave()
-  state.agents[0]!.currentModeId = 'default'
-  await options.configure(native, { configId: 'mode', value: 'plan' }, signal)
+  await options.configure(native, { configId: 'mode', value: 'default' }, signal)
   assert.equal(heard.mock.calls.length, 3)
 })
 
 test('only an offered value of an offered option is sent, and a lost answer is an unknown outcome', async () => {
   const { options, calls, state } = setup()
-  for (const change of [{ configId: 'mode', value: 'root' }, { configId: 'quick', value: 'yes' }, { configId: 'none', value: true }]) {
+  for (const change of [{ configId: 'mode', value: 'root' }, { configId: 'mode', value: 'plan' }, { configId: 'quick', value: 'yes' }, { configId: 'none', value: true }]) {
     await assert.rejects(options.configure(native, change, signal), failsWith('invalid'))
   }
   assert.equal(calls.setAgentMode.mock.calls.length + calls.setAgentOptions.mock.calls.length, 0)
   calls.setAgentMode.mockRejectedValueOnce(new Error('socket closed'))
-  await assert.rejects(options.configure(native, { configId: 'mode', value: 'plan' }, signal), failsWith('unknown-result'))
-  await assert.rejects(options.configure({ ...native, instance: brandString<InstanceId>('other') }, { configId: 'mode', value: 'plan' }, signal), failsWith('not-found'))
+  await assert.rejects(options.configure(native, { configId: 'mode', value: 'default' }, signal), failsWith('unknown-result'))
+  await assert.rejects(options.configure({ ...native, instance: brandString<InstanceId>('other') }, { configId: 'mode', value: 'default' }, signal), failsWith('not-found'))
   state.agents = []
-  await assert.rejects(options.configure(native, { configId: 'mode', value: 'plan' }, signal), failsWith('not-found'))
+  await assert.rejects(options.configure(native, { configId: 'mode', value: 'default' }, signal), failsWith('not-found'))
 })
 
 test('a Session not created yet offers the switches of its model in its directory', async () => {
   const { options, calls, state } = setup()
   state.controls = controls
   const query = { hostId, agentId: scripted.id }
-  assert.deepEqual(values(await options.draft({ ...query, cwd: '/work', modelId: 'opus' }, signal)), [['quick', true], ['loud', false]])
+  assert.deepEqual(values(await options.draft({ ...query, cwd: '/work', modelId: 'opus' }, signal)), [['quick', true], ['loud', false], ['plan_mode', false]])
   assert.deepEqual(calls.listProviderControls.mock.calls, [[{ provider: 'scripted', cwd: '/work', model: 'opus' }]])
   await assert.rejects(options.draft(query, signal), failsWith('invalid'))
   state.controlsError = 'no command'
@@ -92,7 +92,7 @@ test('a Session moves to another connection between turns, on that one\'s model,
   const { calls, state } = paseo
   state.agents = [agentSnapshot()]
   const moved = await options.configure(native, { configId: 'supplier', value: 'relay' }, signal)
-  assert.deepEqual(values(moved), [['mode', 'default'], ['supplier', 'relay'], ['model', 'glm']])
+  assert.deepEqual(values(moved), [['mode', 'default'], ['supplier', 'relay'], ['model', 'glm'], ['plan_mode', false]])
   const steps = [calls.invokePluginRpc, calls.setAgentMetadata, calls.refreshAgent, calls.setAgentModel]
   const order = steps.map(call => call.mock.invocationCallOrder[0]!)
   assert.deepEqual(order, order.toSorted((a, b) => a - b))
@@ -100,7 +100,7 @@ test('a Session moves to another connection between turns, on that one\'s model,
   await assert.rejects(fixed.configure(native, { configId: 'supplier', value: 'official' }, signal), failsWith('unsupported'))
   assert.ok(!(await fixed.configure(native, { configId: 'mode', value: 'default' }, signal)).some(({ id }) => id === 'supplier'))
   // A key may have changed, and the daemon may start the agent for any change.
-  await options.configure(native, { configId: 'mode', value: 'plan' }, signal)
+  await options.configure(native, { configId: 'mode', value: 'default' }, signal)
   assert.equal(calls.invokePluginRpc.mock.calls.length, 3)
   await options.configure(native, { configId: 'supplier', value: 'official' }, signal)
   assert.deepEqual(calls.setAgentMetadata.mock.lastCall, ['agent-1', { 'oa.supplierId': null }])

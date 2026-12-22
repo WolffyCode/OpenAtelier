@@ -1,8 +1,9 @@
 .strip {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   box-sizing: border-box;
   width: calc(100% - 2 * var(--dsh-composer-side-clearance) - 4 * var(--dsh-composer-dock-inset));
   max-width: calc(var(--dsh-composer-card-max-width) - 4 * var(--dsh-composer-dock-inset));
@@ -18,8 +19,11 @@
 .strip > :first-child,
 .strip > button { flex: none; }
 
+/* In a narrow card the button takes a line of its own, at the end the hand expects it. */
+.strip > :last-child { margin-inline-start: auto; }
+
 .words {
-  flex: 1;
+  flex: 1 1 140px;
   min-width: 0;
   color: var(--dsw-alias-label-primary);
   font-size: 13px;

@@ -168,7 +168,8 @@ export interface PaseoClient {
   promoteAgentQueueItem(agentId: string, messageId: string, activeTurnBehavior: 'steer' | 'interrupt'): Promise<{ readonly promoted: boolean }>
   /** Closes the agent's process and opens it again from its history. */
   refreshAgent(agentId: string): Promise<unknown>
-  setAgentMode(agentId: string, modeId: string): Promise<unknown>
+  /** Answers with a notice when the turn that runs goes on in the mode before. */
+  setAgentMode(agentId: string, modeId: string): Promise<{ readonly message: string } | null | void>
   setAgentModel(agentId: string, modelId: string): Promise<void>
   setAgentThinkingOption(agentId: string, thinkingOptionId: string): Promise<unknown>
   setAgentOptions(agentId: string, patch: Record<string, string | boolean>): Promise<unknown>
@@ -184,6 +185,8 @@ export interface PaseoClient {
   observePluginRpc(pluginId: string, method: string, input: unknown, options: { signal: AbortSignal }): Observation
   updateAgent(agentId: string, updates: { name: string }): Promise<void>
   archiveAgent(agentId: string): Promise<unknown>
+  /** Closes the agent and removes it with its history in the daemon. */
+  deleteAgent(agentId: string): Promise<void>
   unarchiveAgent(agentId: string): Promise<void>
   clearAgentAttention(agentId: string): Promise<void>
   listProviderSubagents(agentId: string): Promise<{ readonly subagents: readonly Subagent[] }>

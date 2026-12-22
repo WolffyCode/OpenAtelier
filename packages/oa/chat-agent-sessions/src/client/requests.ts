@@ -6,9 +6,10 @@ import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/c
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
 import type {
-  AgentEntry, Answer, Detail, FailureCode, FileChange, Pending, RequestId, SessionRef, Unshown,
+  Answer, Detail, FailureCode, FileChange, Pending, RequestId, Responded, SessionRef, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
+import type { ModeWords } from './modes/words.ts'
 import type { PendingSink } from './source.ts'
 import { diffsOf } from './transcript/tool-call.ts'
 
@@ -24,8 +25,10 @@ export interface Asker {
   readonly directory: string
   /** The agent's name in the interface. */
   readonly agent: string
-  /** The modes it runs in. */
-  readonly modes: AgentEntry['modes']
+  /** The modes it runs in, in the words of the interface. */
+  readonly modes: readonly (ModeWords & { readonly id: string; readonly unattended: boolean })[]
+  /** The one chosen for the conversation, which it goes back to after planning. */
+  readonly modeId?: string
 }
 
 /** What the card shows of a request. */
@@ -53,6 +56,25 @@ function describeSearch({ query, path, glob, fileType }: Extract<Detail, { kind:
     command: query, ...path === undefined ? {} : { location: { label: translate('permission.searchIn'), path } },
     ...limits.length === 0 ? {} : { description: limits.join('\n') },
   }
+}
+
+/** macOS gives the same directory with and without this. */
+const SYSTEM_ALIAS = /^\/private(?=\/(?:tmp|var)\/)/u
+
+/** Whether a file is outside the directory of the conversation, as far as its name says. A path that climbs counts as outside. */
+function isOutside(path: string, directory: string): boolean {
+  if (path.split(/[/\\]/u).includes('..')) return true
+  const isAbsolute = /^(?:[/\\]|[a-z]:[/\\])/iu.test(path)
+  const [file, root] = [path, directory].map(name => name.replace(SYSTEM_ALIAS, '').replace(/[/\\]+$/u, ''))
+  return isAbsolute && file !== root && !['/', '\\'].some(separator => file?.startsWith(`${root ?? ''}${separator}`))
+}
+
+/** Which of the files a request changes are outside the directory of the conversation, in words, or nothing. */
+function outsideIn(changes: readonly FileChange[], directory: string, translate: Translate): readonly string[] {
+  const outside = changes.filter(({ path, movedTo }) => [path, movedTo].some(name => name !== undefined && isOutside(name, directory)))
+  if (outside.length === 0) return []
+  if (outside.length === changes.length) return [translate('permission.outside')]
+  return [translate('permission.outsideSome', { files: outside.map(({ path, movedTo }) => movedTo ?? path).join(', ') })]
 }
 
 /** The files a request changes and how; one file is named on a line of its own, several above their changes. */
@@ -113,7 +135,11 @@ function subjectOf(
       description: detail.prompt === undefined ? detail.url : `${detail.url}\n${translate('permission.fetchPrompt', { prompt: detail.prompt })}`,
     }
     case 'task': return { description: detail.description }
-    case 'files': return describeChanges(detail.changes, translate)
+    case 'files': {
+      const { description, ...subject } = describeChanges(detail.changes, translate)
+      const lines = [...outsideIn(detail.changes, asker.directory, translate), ...description === undefined ? [] : [description]]
+      return { ...subject, ...lines.length === 0 ? {} : { description: lines.join('\n') } }
+    }
     // An image of a plan would load at once and tell its server that the plan was read; its source is shown instead.
     case 'plan': return { document: detail.markdown, allowLabel: translate('permission.startPlan') }
     case 'call': return { description: toolNameOf(detail), command: detail.input }
@@ -130,8 +156,9 @@ function reachOf({ rule, wholeTools = [] }: Extract<PermissionRequest['options']
 }
 
 /** How the user may allow a request: this once, in another mode, or from now on with exactly what that lets through. */
-function choicesOf({ options, detail }: PermissionRequest, asker: Asker, translate: Translate): readonly ApprovalChoice[] {
-  return options.flatMap((option): ApprovalChoice[] => {
+function choicesOf(request: PermissionRequest, asker: Asker, translate: Translate): readonly ApprovalChoice[] {
+  const { options, detail } = request
+  const choices = options.flatMap((option): ApprovalChoice[] => {
     switch (option.kind) {
       case 'reject_once': return []
       case 'allow_always': return [{ id: option.optionId, label: translate(`permission.always.${option.scope}`), detail: reachOf(option, translate) }]
@@ -143,14 +170,33 @@ function choicesOf({ options, detail }: PermissionRequest, asker: Asker, transla
         const isAttended = mode?.unattended === false
         const confirmation = {
           title: translate('permission.confirmMode', { mode: name }),
-          detail: [mode?.description ?? '', translate('permission.unattended')].filter(line => line !== '').join('\n'),
+          detail: [mode?.detail ?? '', translate('permission.unattended')].filter(line => line !== '').join('\n'),
         }
-        // Every way to go ahead with a plan names a mode, so the name is enough.
-        const label = detail.kind === 'plan' ? name : translate('permission.continueIn', { mode: name })
-        return [{ id: option.optionId, label, ...isAttended ? {} : { confirmation } }]
+        // Every way to go ahead with a plan names a mode, so the name is enough. The line below names it too, since the list
+        // of the ways has no room for a name in a small card.
+        const isPlan = detail.kind === 'plan'
+        const label = isPlan ? name : translate('permission.continueIn', { mode: name })
+        const practice = isPlan && mode !== undefined ? translate('permission.planMode', { mode: name, practice: mode.detail }) : mode?.detail
+        return [{
+          id: option.optionId, label, ...practice === undefined ? {} : { detail: practice }, ...isAttended ? {} : { confirmation },
+        }]
       }
     }
   })
+  const preselected = preselectedIn(request, asker)
+  // The first is chosen without a mark.
+  return choices.map((choice, index) => index > 0 && choice.id === preselected ? { ...choice, isPreselected: true } : choice)
+}
+
+/**
+ * The way to allow a request that is chosen as its card opens. Never a lasting approval, wherever the agent lists it.
+ * A plan goes on as the user worked before it, unless that mode may act without asking.
+ */
+function preselectedIn({ options, detail }: PermissionRequest, { modes, modeId }: Asker): string | undefined {
+  const once = options.filter(option => option.kind === 'allow_once')
+  const isAttended = modes.some(mode => mode.id === modeId && !mode.unattended)
+  const earlier = detail.kind === 'plan' && isAttended ? once.find(option => option.modeId === modeId) : undefined
+  return (earlier ?? once[0])?.optionId
 }
 
 function optionOf(request: PermissionRequest, kind: 'allow_once' | 'reject_once'): string {
@@ -227,7 +273,11 @@ export class AgentRequests {
     const answer = await this.ask(session, request, signal)
     const result = await this.ctx.remote.oaConversation.respond(ref, request.requestId, answer)
     if (!result.ok) throw result.error
-    const { noteFailed } = result.value
+    const { noteFailed, modeNotSet } = result.value
+    if (modeNotSet !== undefined && request.kind === 'permission' && answer.kind === 'permission') {
+      const option = request.options.find(({ optionId }) => optionId === answer.optionId)
+      this.tellModeNotSet(session, modeNotSet, option?.kind === 'allow_once' ? option.modeId : undefined)
+    }
     const note = answer.kind === 'permission' ? answer.note?.trim() : undefined
     if (noteFailed !== undefined && note !== undefined && note !== '') this.tellNoteFailed(session, noteFailed, note)
   }
@@ -252,6 +302,23 @@ export class AgentRequests {
     }
     const isReturned = input.requestDraftInitialization(binding, { prompt: note, whenDraftExists: 'keep' }) === 'applied'
     composer.notify('error', this.translate(isReturned ? 'plan.noteReturned' : 'plan.noteFailed'))
+  }
+
+  /**
+   * The plan was approved and the agent did not get into the mode chosen for it: say whether it stopped and where it is.
+   * @param session - the conversation.
+   * @param failed - what became of the agent.
+   * @param chosen - the mode chosen.
+   */
+  private tellModeNotSet(session: SessionId, { modeId, isStopped }: NonNullable<Responded['modeNotSet']>, chosen = ''): void {
+    const { modes } = this.askerOf(session)
+    const nameOf = (id: string) => modes.find(mode => mode.id === id)?.label ?? id
+    const happened = this.translate(isStopped ? 'plan.modeNotSet.stopped' : 'plan.modeNotSet.running', { chosen: nameOf(chosen) })
+    const now = modeId === undefined
+      ? this.translate('plan.modeNotSet.unsure') : this.translate('plan.modeNotSet.in', { mode: nameOf(modeId) })
+    const binding = this.ctx.sessions.binding(session)
+    // Only a conversation on screen has a composer; the Host keeps the warning all the same.
+    if (binding !== undefined) this.ctx.conversation.input.for(binding.ctx).notify('error', happened + now)
   }
 
   private async ask(session: SessionId, request: Pending, signal: AbortSignal): Promise<Answer> {

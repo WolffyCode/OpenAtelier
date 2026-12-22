@@ -69,12 +69,40 @@ export interface ModelEntry extends Choice {
   readonly defaultStrengthId?: string
 }
 
+/**
+ * How much a mode lets the agent do without the user, the same four levels for every agent, the most cautious first:
+ * `ask-always` asks before anything is changed, `ask-beyond-workspace` leaves work in the directory of the Session to the
+ * agent, `reviewed` has another model decide in the user's place, and `never-ask` asks for nothing.
+ */
+export type ModeLevel = 'ask-always' | 'ask-beyond-workspace' | 'reviewed' | 'never-ask'
+
+/**
+ * How a mode keeps to its level, since agents of one level still differ. The interface has the words for each.
+ *
+ * - `asks-before-changes`: asks before each change of a file, each command that is not known to only read, each file read
+ *   outside the directory and each search of the web.
+ * - `asks-to-leave-read-only`: asks before each change of a file. Commands run in a sandbox that can only read, without
+ *   network, and the agent asks to run one outside it. Reading any file and searching the web is not asked about.
+ * - `edits-unasked`: changes files in the directory without asking, also with plain commands on files such as `touch`, and asks
+ *   before other commands.
+ * - `works-in-sandbox`: changes files and runs commands without asking in a sandbox that can write in the directory only,
+ *   without network, and asks to leave it.
+ * - `model-reviews`: another model decides about every step the user would be asked about.
+ * - `model-reviews-leaving-sandbox`: `works-in-sandbox`, where another model decides about leaving the sandbox.
+ * - `unrestricted`: asks for nothing, with no sandbox around it.
+ */
+export type ModePractice = 'asks-before-changes' | 'asks-to-leave-read-only' | 'edits-unasked' | 'works-in-sandbox'
+  | 'model-reviews' | 'model-reviews-leaving-sandbox' | 'unrestricted'
+
 /** A mode the agent runs in. */
 export interface ModeEntry extends Choice {
-  /** The agent acts without asking, so the user confirms the choice first. */
+  /**
+   * What the interface names and explains the mode by, in place of `label` and `description`, which are the agent's own.
+   * Absent for a mode nothing is known of, and for an agent with levels of its own.
+   */
+  readonly standing?: { readonly level: ModeLevel; readonly practice: ModePractice }
+  /** The agent acts without asking the user, or may, so the user confirms the choice first. */
   readonly unattended: boolean
-  /** The agent plans first and changes nothing until the user approves. */
-  readonly planning?: true
 }
 
 /** One connection of an agent. Its address and credentials never reach the browser. */
@@ -233,9 +261,9 @@ export type ConfigOption = {
   readonly name: string
   readonly description: string
   /**
-   * The values of a `mode` option are ids of `AgentEntry.modes`. `planning` is a boolean, for an agent whose planning is a
-   * switch beside its modes rather than a `ModeEntry` marked so. The last three are OpenAtelier's own. Absent for an
-   * agent's own switches.
+   * The values of a `mode` option are ids of `AgentEntry.modes`. `planning` is a boolean beside the mode, the same for
+   * every agent: while it is on, the agent plans first and changes nothing until the user approves the plan, and `mode` is
+   * the one chosen for afterwards. The last three are OpenAtelier's own. Absent for an agent's own switches.
    */
   readonly category?: 'mode' | 'model' | 'thought_level' | 'speed' | 'planning' | 'supplier' | 'fallback_model' | 'main_agent'
 } & (
@@ -256,7 +284,7 @@ export interface OptionsQuery extends CatalogQuery {
 /**
  * What OpenAtelier does itself for a command an agent only offers in its own terminal interface, or does better. A
  * provider lists one only when it can do its part. `model`, `effort`, `speed` and `mode` open the config option of that
- * category, `plan` chooses the planning mode, and what follows the command is the value or the message.
+ * category, `plan` turns the `planning` option on, and what follows the command is the value or the message.
  */
 export type CommandAction = 'new-session' | 'resume' | 'rewind' | 'fork' | 'close' | 'rename'
   | 'model' | 'effort' | 'speed' | 'mode' | 'plan' | 'add-directory' | 'plugins' | 'skills' | 'memory' | 'tasks' | 'export' | 'diff'
@@ -659,6 +687,11 @@ export interface Responded {
    * and that message failed: `unknown-result` when it may have arrived. The refusal stands.
    */
   readonly noteFailed?: FailureCode
+  /**
+   * The plan was approved, but the agent did not get into the mode chosen for it, so it was told to stop. `modeId` is the
+   * mode it is in now, absent when that is not known. Unless it `isStopped`, it goes on in that mode.
+   */
+  readonly modeNotSet?: { readonly modeId?: string; readonly isStopped: boolean }
 }
 
 /** Selected ACP fields with OpenAtelier message ids and tool details. */
@@ -795,6 +828,13 @@ export interface SessionState {
   /** The user stopped the turn the queue waited for. It stays until another message is sent or one of it is promoted. */
   readonly queueHeld?: boolean
   readonly usage?: Usage
+  /**
+   * The mode was changed while a turn runs that goes on in the one before, null when none does. `isStricter` says that the
+   * one chosen asks about more than the turn does.
+   */
+  readonly modeWaits?: { readonly turn: TurnId; readonly isStricter: boolean } | null
+  /** When the agent's goal was paused because the mode changed, null once the user has gone on. */
+  readonly goalPausedAt?: number | null
   readonly tasks?: readonly Task[]
   readonly plugins?: readonly SessionPlugin[]
   /** The agent's own servers are not among them. */
@@ -873,9 +913,13 @@ export interface Conversation {
   archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>
 }
 
-/** Stable failure categories shared by all three services. */
+/**
+ * Stable failure categories shared by all three services. `message-first`: the agent goes by the mode it is told with an
+ * ordinary message, and none has told it this one, so what it would do by itself has to wait. `goal-running`: it could not be
+ * had to pause its goal, which would go on in the mode before, so the mode was not changed.
+ */
 export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict'
-  | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'
+  | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'
 
 /**
  * What a failed turn came from, as far as the agent tells; `turn-failed` where it does not. `key-refused` is the key of the

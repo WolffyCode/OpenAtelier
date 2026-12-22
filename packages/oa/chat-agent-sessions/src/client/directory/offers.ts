@@ -28,7 +28,7 @@ export function stillOffered(choice: AgentChoice, offer: DraftOffer | undefined)
 /** The offers of the blank conversations on screen. */
 export class DraftOffers {
   readonly current = createSnapshotStore<ReadonlyMap<SessionId, DraftOffer>>(new Map())
-  private readonly asked = new Map<SessionId, string>()
+  private readonly asked = new Map<SessionId, { readonly key: string; readonly answer: Promise<DraftOffer | undefined> }>()
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -40,16 +40,30 @@ export class DraftOffers {
   look(draft: SessionId): void {
     const query = this.queryOf(draft)
     const key = query === undefined ? undefined : JSON.stringify(query)
-    if (this.asked.get(draft) === key) return
+    if (this.asked.get(draft)?.key === key) return
     this.tell(draft, undefined)
     if (query === undefined || key === undefined) {
       this.asked.delete(draft)
       return
     }
-    this.asked.set(draft, key)
-    this.ask(query).then((offer) => {
-      if (this.asked.get(draft) === key) this.tell(draft, offer)
-    }, (error: unknown) => { console.warn('[agent-sessions] what a conversation can start with could not be read', error) })
+    const answer = this.ask(query).then((offer) => {
+      if (this.asked.get(draft)?.key === key) this.tell(draft, offer)
+      return offer
+    }, (error: unknown) => {
+      console.warn('[agent-sessions] what a conversation can start with could not be read', error)
+      return undefined
+    })
+    this.asked.set(draft, { key, answer })
+  }
+
+  /**
+   * Wait for what a blank conversation can be started with.
+   * @param draft - the conversation.
+   * @returns the offer, undefined for one no agent starts or when it could not be read.
+   */
+  async of(draft: SessionId): Promise<DraftOffer | undefined> {
+    this.look(draft)
+    return this.asked.get(draft)?.answer
   }
 
   private async ask(query: OptionsQuery): Promise<DraftOffer> {

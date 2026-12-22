@@ -22,7 +22,7 @@ const question: Pending = {
   }],
 }
 
-function setup() {
+function setup(modeId?: string) {
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
     Promise.resolve<QuestionAnswer>({ answers: [{ id: 'color', selected: ['Blue'] }] }))
@@ -38,7 +38,7 @@ function setup() {
       for: () => ({ notify: (_level: string, text: string) => { composer.notices.push(text) } }),
     } },
   })
-  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', modes: [{ id: 'edits', label: 'Accept edits', description: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', description: 'Nothing is asked', unattended: true }] }))
+  const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', ...modeId === undefined ? {} : { modeId }, modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
   return { approve, answer, conversation, composer, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
 }
 
@@ -111,10 +111,10 @@ it('names what it cannot show, in the words of every language', () => {
 
 it('shows what would be written, and names a file it can show nothing of', () => {
   const { approve, show } = setup()
-  show(permission({ kind: 'files', changes: [{ path: '/work/src/note.txt', before: null, after: 'canvas' }] }))
+  show(permission({ kind: 'files', changes: [{ path: '/started/src/note.txt', before: null, after: 'canvas' }] }))
   const asked = approve.mock.lastCall?.[1]
   expect(asked).toMatchObject({
-    location: { label: 'File:', path: '/work/src/note.txt' }, changes: [{ path: 'note.txt', oldText: null, newText: 'canvas' }],
+    location: { label: 'File:', path: '/started/src/note.txt' }, changes: [{ path: 'note.txt', oldText: null, newText: 'canvas' }],
   })
   expect(asked).not.toHaveProperty('description')
   show()
@@ -122,7 +122,7 @@ it('shows what would be written, and names a file it can show nothing of', () =>
     { path: '/a.txt', diff: '@@ -1 +1 @@\n-one\n+two' }, { path: '/b.txt', movedTo: '/c.txt', diff: '' },
   ] }))
   expect(approve.mock.lastCall?.[1]).toMatchObject({
-    changes: [{ path: '/a.txt', oldText: 'one', newText: 'two' }], description: '/b.txt → /c.txt',
+    changes: [{ path: '/a.txt', oldText: 'one', newText: 'two' }], description: 'This is outside the project\n/b.txt → /c.txt',
   })
   expect(approve.mock.lastCall?.[1]).not.toHaveProperty('location')
 })
@@ -159,11 +159,28 @@ it('offers every way to allow a request with what it lets through, and answers w
   ] } as Pending)
   expect(approve.mock.lastCall?.[1].choices).toEqual([
     { id: 'yes', label: 'This time only' },
-    { id: 'mode', label: 'Allow, then go on in “Accept edits”' },
+    { id: 'mode', label: 'Allow, then go on in “Accept edits”', detail: 'Edits are not asked about' },
     { id: 'always', label: 'From now on in this project', detail: 'Bash(npm test:*)' },
     { id: 'all', label: 'From now on everywhere', detail: 'Every later call of Bash runs without asking' },
   ])
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'always' }) })
+})
+
+it('says which files of a change are outside the project', () => {
+  const { approve, show } = setup()
+  const change = (path: string, movedTo?: string) => ({ path, before: 'a', after: 'b', ...movedTo === undefined ? {} : { movedTo } })
+  const said = (...changes: ReturnType<typeof change>[]) => {
+    show()
+    show(permission({ kind: 'files', changes }))
+    return approve.mock.lastCall?.[1].description
+  }
+  expect(said(change('/started/src/a.ts'))).toBeUndefined()
+  expect(said(change('src/a.ts'))).toBeUndefined()
+  // Beside it, with a name that begins the same.
+  expect(said(change('/started-too/a.ts'))).toBe('This is outside the project')
+  expect(said(change('/started/../a.ts'))).toBe('This is outside the project')
+  expect(said(change('/started/a.ts', '/elsewhere/a.ts'))).toBe('This is outside the project')
+  expect(said(change('/started/a.ts'), change('/elsewhere/b.ts'))).toBe('Outside the project: /elsewhere/b.ts')
 })
 
 it('shows a plan as a document and tells the agent what to change in a refused one', async () => {
@@ -171,7 +188,7 @@ it('shows a plan as a document and tells the agent what to change in a refused o
   approve.mockResolvedValueOnce({ decision: 'rejected', note: 'Smaller steps' })
   show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [{ optionId: 'go', name: 'Go', kind: 'allow_once', modeId: 'edits' }, no] } as Pending)
   expect(approve.mock.lastCall?.[1]).toMatchObject({
-    document: '# Plan', allowLabel: 'Start', noteLabel: 'If you refuse it, say what to change (optional)', choices: [{ id: 'go', label: 'Accept edits' }],
+    document: '# Plan', allowLabel: 'Start', noteLabel: 'If you refuse it, say what to change (optional)', choices: [{ id: 'go', label: 'Accept edits', detail: 'Accept edits: Edits are not asked about' }],
   })
   await vi.waitFor(() => {
     expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no', note: 'Smaller steps' })
@@ -202,15 +219,69 @@ it('says when the note on a refused plan did not reach the agent, and gives it b
   ])
 })
 
+it('says where an agent stands that did not get into the mode a plan was approved with', async () => {
+  const { approve, conversation, composer, show } = setup()
+  const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
+  const plan = { ...permission({ kind: 'plan', markdown: '# Plan' }), options: [way('edits'), no] } as Pending
+  const told = async (modeNotSet: { modeId?: string; isStopped: boolean }) => {
+    composer.notices.length = 0
+    approve.mockResolvedValueOnce({ decision: 'allowed-once', choiceId: 'edits' })
+    conversation.respond.mockReturnValueOnce(succeeded({ modeNotSet }))
+    show()
+    show(plan)
+    await vi.waitFor(() => { expect(composer.notices).toHaveLength(1) })
+    return composer.notices[0]
+  }
+  expect(await told({ modeId: 'free', isStopped: true })).toBe(
+    'The plan was approved, but the switch to “Accept edits” failed, so it was stopped. It is in “Free” now: change the mode before you send anything',
+  )
+  expect(await told({ isStopped: false })).toBe(
+    'The plan was approved, but the switch to “Accept edits” failed and it could not be stopped. Press Stop now. It is not clear which mode it is in now: check before you send anything',
+  )
+})
+
 it('keeps the order the agent gives the ways to go on, and has one that never asks confirmed', () => {
   const { approve, show } = setup()
   const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
   show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [way('edits'), way('free'), way('unheard'), no] } as Pending)
   expect(approve.mock.lastCall?.[1].choices).toEqual([
-    { id: 'edits', label: 'Accept edits' },
-    { id: 'free', label: 'Free', confirmation: { title: 'Go on in “Free”?', detail: 'Nothing is asked\nFrom then on it acts without asking' } },
+    { id: 'edits', label: 'Accept edits', detail: 'Accept edits: Edits are not asked about' },
+    {
+      id: 'free', label: 'Free', detail: 'Free: Nothing is asked',
+      confirmation: { title: 'Go on in “Free”?', detail: 'Nothing is asked\nFrom then on it acts without asking' },
+    },
     { id: 'unheard', label: 'unheard', confirmation: { title: 'Go on in “unheard”?', detail: 'From then on it acts without asking' } },
   ])
+})
+
+it('has a plan go on in the mode chosen before it, unless that one may act without asking', () => {
+  const way = (modeId: string) => ({ optionId: modeId, name: modeId, kind: 'allow_once' as const, modeId })
+  const preselected = (modeId: string | undefined, detail: Detail) => {
+    const { approve, show } = setup(modeId)
+    show({ ...permission(detail), options: [way('careful'), way('edits'), way('free'), no] } as Pending)
+    return approve.mock.lastCall?.[1].choices?.filter(choice => choice.isPreselected).map(({ id }) => id)
+  }
+  const plan: Detail = { kind: 'plan', markdown: '# Plan' }
+  expect(preselected('edits', plan)).toEqual(['edits'])
+  expect(preselected('free', plan)).toEqual([])
+  expect(preselected(undefined, plan)).toEqual([])
+  expect(preselected('edits', { kind: 'exec', command: 'ls', cwd: '/there' })).toEqual([])
+})
+
+it('never opens with a lasting approval chosen, wherever the agent lists it', () => {
+  const lasting = { optionId: 'always', name: 'Always', kind: 'allow_always' as const, scope: 'session' as const, rule: 'Bash(ls:*)' }
+  const once = { optionId: 'yes', name: 'Yes', kind: 'allow_once' as const }
+  const edits = { ...once, optionId: 'edits', modeId: 'edits' }
+  const opensWith = (detail: Detail, ...options: readonly (typeof lasting | typeof once)[]) => {
+    const { approve, show } = setup('edits')
+    show({ ...permission(detail), options: [...options, no] } as Pending)
+    const { choices = [] } = approve.mock.lastCall![1]
+    return (choices.find(choice => choice.isPreselected) ?? choices[0])?.id
+  }
+  const command: Detail = { kind: 'exec', command: 'ls', cwd: '/there' }
+  expect(opensWith(command, once, edits, lasting)).toBe('yes')
+  expect(opensWith(command, lasting, once)).toBe('yes')
+  expect(opensWith({ kind: 'plan', markdown: '# Plan' }, lasting, once, edits)).toBe('edits')
 })
 
 it('answers a question in the agent\'s ids, and tells it when the user leaves one unanswered', async () => {

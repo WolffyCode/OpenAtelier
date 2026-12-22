@@ -1,0 +1,23 @@
+.mark {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: var(--tool-size);
+  padding: 0 var(--tool-inset);
+  border: 0;
+  border-radius: 8px;
+  background: var(--dsw-alias-state-business-tertiary);
+  color: var(--dsw-alias-state-business-primary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mark:disabled { opacity: 0.6; cursor: default; }
+/* The cross stands for what pressing it does. */
+.close, .mark:focus-visible .rest { display: none; }
+.mark:focus-visible .close { display: block; }
+@media (hover: hover) and (pointer: fine) {
+  .mark:enabled:hover .rest { display: none; }
+  .mark:enabled:hover .close { display: block; }
+}

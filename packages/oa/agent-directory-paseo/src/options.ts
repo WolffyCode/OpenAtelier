@@ -1,14 +1,19 @@
 /** What can be changed about a Session: the mode, connection, model and thinking level every agent has, and the agent's own switches. */
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SupplierEntry } from '@openatelier/agent-contracts/public'
+import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SessionState, SupplierEntry, TurnId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent, PaseoSupplier } from './agent.ts'
+import { AgentLine } from './agent-line.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
+import { pauseGoal, startAnew } from './goals.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
+import { isStricter, modeEntries } from './modes.ts'
+import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
 import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
@@ -63,9 +68,11 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   const select = (id: SelectOption['category'] & string, name: string, currentValue: string, values: readonly ConfigValue[]) => {
     options.push({ id, name, description: '', category: id, type: 'select', currentValue, options: values })
   }
-  const modes = provider?.modes ?? snapshot.availableModes
-  if (snapshot.currentModeId !== null && modes.length > 0) {
-    select(modeOption, 'Mode', snapshot.currentModeId, valuesOf(modes, snapshot.currentModeId))
+  const listed = provider?.modes ?? snapshot.availableModes
+  const modes = modeEntries(agent, listed)
+  const modeId = chosenModeId(agent, snapshot)
+  if (modeId !== null && modes.length > 0) {
+    select(modeOption, 'Mode', modeId, valuesOf(modes, modeId))
   }
   const suppliers: readonly SupplierEntry[] = provider ? supplierEntries(agent, provider, undefined, new Set()) : []
   const supplier = suppliers.find(({ id }) => id === supplierIdOf(snapshot))
@@ -81,7 +88,10 @@ export function configOptions(agent: PaseoAgent, snapshot: AgentSnapshot, provid
   if (strengthId !== undefined && model && model.strengths.length > 0) {
     select(strengthOption, 'Thinking', strengthId, valuesOf(model.strengths, strengthId))
   }
-  return [...options, ...ownSwitches(agent, snapshot.controls ?? [], snapshot.options ?? {})]
+  return [
+    ...options, ...ownSwitches(agent, snapshot.controls ?? [], snapshot.options ?? {}),
+    ...planningSwitch(agent, listed, isPlanning(agent, snapshot)),
+  ]
 }
 
 /** @param options Everything that can be changed.
@@ -97,21 +107,29 @@ export function checkChange(options: readonly ConfigOption[], change: ConfigChan
 }
 
 /** @param client Connected daemon.
- * @param agentId Agent to change.
+ * @param agent The agent served.
+ * @param snapshot Daemon agent as just read.
  * @param change A checked change.
- * @returns The daemon's call for it, already sent.
+ * @returns The daemon's calls for it, the first already sent.
  */
-function applied(client: Client, agentId: string, { configId, value }: ConfigChange): Promise<unknown> {
+function applied(client: Client, agent: PaseoAgent, snapshot: AgentSnapshot, { configId, value }: ConfigChange): Promise<unknown> {
   const text = String(value)
+  const { planningModeId } = agent
+  if (configId === planningOption && planningModeId !== undefined) {
+    return switchPlanning(client, agent, snapshot, planningModeId, value === true)
+  }
+  if (agent.switchCategories[configId] === 'planning') {
+    return switchOwnPlanning(client, agent, snapshot.id, { [configId]: value })
+  }
   switch (configId) {
     case modeOption:
-      return client.setAgentMode(agentId, text)
+      return chooseMode(client, agent, snapshot, text)
     case modelOption:
-      return client.setAgentModel(agentId, text)
+      return client.setAgentModel(snapshot.id, text)
     case strengthOption:
-      return client.setAgentThinkingOption(agentId, text)
+      return client.setAgentThinkingOption(snapshot.id, text)
     default:
-      return client.setAgentOptions(agentId, { [configId]: value })
+      return client.setAgentOptions(snapshot.id, { [configId]: value })
   }
 }
 
@@ -130,6 +148,10 @@ async function undone(error: unknown, undo: () => Promise<void>): Promise<void> 
 /** Reads and changes the options of one installation's agents. */
 export class PaseoOptions {
   private readonly watchers = new Map<string, Set<() => void>>()
+  /** Turns that go on in a mode the user has replaced since, by agent. Gone with the Host, as is the turn. */
+  private readonly outrun = new Map<string, { readonly turnId: string; readonly inMode: string | null; readonly chosen: string }>()
+  /** Every request that changes what an agent runs with goes through it, also one of another part. */
+  readonly line = new AgentLine()
 
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
@@ -169,6 +191,39 @@ export class PaseoOptions {
     }
   }
 
+  /** @param snapshot Daemon agent as just read.
+   * @returns The turn that goes on in the mode before the one chosen, or null when none does.
+   */
+  modeWaits(snapshot: AgentSnapshot): NonNullable<SessionState['modeWaits']> | null {
+    const known = this.outrun.get(snapshot.id)
+    if (known === undefined) {
+      return null
+    }
+    if (snapshot.activeTurn?.turnId !== known.turnId) {
+      this.outrun.delete(snapshot.id)
+      return null
+    }
+    return { turn: brandString<TurnId>(known.turnId), isStricter: isStricter(this.agent, known.chosen, known.inMode) }
+  }
+
+  /** Keeps a turn that did not take a change of the mode. It is in the mode it began in however often that is changed.
+   * @param snapshot Daemon agent as read before the change.
+   * @param chosen The mode chosen.
+   * @param isTold Whether the daemon said that the turn goes on as before.
+   */
+  private noteTurn({ id, currentModeId, activeTurn }: AgentSnapshot, chosen: string, isTold: boolean): void {
+    const known = this.outrun.get(id)
+    const turnId = activeTurn?.turnId
+    const isSame = known !== undefined && known.turnId === turnId
+    const inMode = isSame ? known.inMode : currentModeId
+    this.outrun.delete(id)
+    // Of a turn the agent runs by itself for its goal the daemon says nothing.
+    const isOutrun = isTold || isSame || this.agent.goals !== undefined
+    if (turnId !== undefined && isOutrun && inMode !== chosen) {
+      this.outrun.set(id, { turnId, inMode, chosen })
+    }
+  }
+
   /** @param guard The reading request.
    * @param snapshot Daemon agent as just read.
    * @returns Everything that can be changed about its Session.
@@ -191,7 +246,7 @@ export class PaseoOptions {
     if (change.configId === supplierOption && this.agent.keepsSupplier) {
       throw new ProviderFailure('unsupported', 'The agent keeps a Session on the connection it was created with')
     }
-    return withLease(this.runtime, signal, async (guard) => {
+    return this.line.run(native.id, () => withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
@@ -206,9 +261,16 @@ export class PaseoOptions {
           await supply(guard, supplier, found.agent.cwd)
         }
         await this.launches.prepare(guard, found.agent)
-        const changing = guard.write(client => applied(client, native.id, change))
         try {
-          await changing
+          if (change.configId === modeOption || this.agent.switchCategories[change.configId] === 'planning') {
+            const pausing = guard.write(client => pauseGoal(client, this.agent, found.agent))
+            await pausing
+          }
+          const changing = guard.write(client => applied(client, this.agent, found.agent, change))
+          const isTold = await changing
+          if (change.configId === modeOption) {
+            this.noteTurn(found.agent, String(change.value), isTold === true)
+          }
         } catch (error) {
           throw delivered(error)
         }
@@ -217,7 +279,7 @@ export class PaseoOptions {
     }, ({ outcome }) => {
       this.announce(native.id)
       return valueOf(outcome)
-    })
+    }))
   }
 
   /** The agent takes further directories only as it starts, so its process is started anew and goes on from its history.
@@ -230,7 +292,7 @@ export class PaseoOptions {
     if (foreign) {
       throw foreign
     }
-    await withLease(this.runtime, signal, async (guard) => {
+    await this.line.run(native.id, () => withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
@@ -253,7 +315,7 @@ export class PaseoOptions {
     }, ({ outcome }) => {
       this.announce(native.id)
       valueOf(outcome)
-    })
+    }))
   }
 
   /** @param guard The changing request.
@@ -269,7 +331,7 @@ export class PaseoOptions {
     try {
       const marking = guard.write(client => client.setAgentMetadata(agent.id, patch))
       await marking
-      const starting = guard.write(client => client.refreshAgent(agent.id))
+      const starting = guard.write(client => startAnew(client, this.agent, agent.id))
       await starting
     } catch (error) {
       throw delivered(error)
@@ -356,7 +418,13 @@ export class PaseoOptions {
     if (error) {
       throw new ProviderFailure('offline', error)
     }
-    return ownSwitches(this.agent, controls ?? [], options ?? {})
+    const own = ownSwitches(this.agent, controls ?? [], options ?? {})
+    if (this.agent.planningModeId === undefined) {
+      return own
+    }
+    const { entries } = (await guard.run(client => client.getProvidersSnapshot({ cwd }))).take()
+    const listed = entries.find(({ provider }) => provider === this.agent.provider)?.modes ?? []
+    return [...own, ...planningSwitch(this.agent, listed, false)]
   }
 
   private async current(guard: Guard<Client>, agentId: string): Promise<ConfigOption[]> {

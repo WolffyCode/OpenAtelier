@@ -64,11 +64,16 @@ test.skipIf(!isEnabled)('the list, the model, the effort, the queue, an interrup
     await until(() => conversation.state.session.queue?.length === 1, replyMs, 'the queued message')
     await until(async () => conversation.reply() === 'queued' && await idle(), replyMs, 'the queued reply')
     // 5. A message that interrupts a running turn stops it and is answered.
+    await configure('mode', 'auto')
     const interrupted = conversation.users()
     await host.send(ref, prompt('COUNT'), signal)
     await until(() => conversation.users() > interrupted && conversation.reply().includes('\n3'), replyMs, 'the long count')
+    // Codex takes a mode with the next turn, which is said of the one that runs until it is over.
+    await configure('mode', 'read-only')
+    await until(() => conversation.state.session.modeWaits?.isStricter === true, replyMs, 'the turn that goes on in the mode before')
     await host.send(ref, { ...prompt('SAY interrupting'), whenBusy: 'interrupt' }, signal)
     await until(async () => conversation.reply() === 'interrupting' && await idle(), replyMs, 'the interrupting reply')
+    assert.deepEqual([fake.seen.at(-1)?.sandbox, conversation.state.session.modeWaits], ['read-only', null])
     assert.ok([...conversation.rows.values()].some(row => row.item.kind === 'turn-end' && row.item.reason === 'cancelled'), 'the count was stopped')
     // 6. The plan switch: a plan comes to be approved together with the mode it is carried out in, and the switch goes off.
     await configure('plan_mode', true)
@@ -77,12 +82,17 @@ test.skipIf(!isEnabled)('the list, the model, the effort, the queue, an interrup
     await host.send(ref, prompt('PLAN'), signal)
     const plan = await until(() => conversation.state.pending.find(request => request.kind === 'permission' && request.detail.kind === 'plan'), replyMs, 'the plan')
     assert.ok(conversation.users() > planned && plan.kind === 'permission')
-    const carry = plan.options.find(option => option.kind === 'allow_once' && 'modeId' in option && option.modeId === 'auto')
-    assert.ok(carry, JSON.stringify(plan.options))
+    // The most cautious first, and none that does not ask.
+    assert.deepEqual(plan.options.map(option => ('modeId' in option ? option.modeId : option.kind)), ['read-only', 'auto', 'reject_once'])
+    const carry = plan.options[1]!
+    assert.equal(fake.seen.at(-1)?.sandbox, 'read-only')
     const asked = fake.seen.length
     await host.respond(ref, plan.requestId, { kind: 'permission', optionId: carry.optionId }, signal)
     await until(() => optionValue(conversation.state.session.config, 'plan_mode') === false, replyMs, 'the plan switch off')
     await until(() => fake.seen.length > asked, replyMs, 'the plan carried out')
+    // The turn the daemon starts for it is in the mode the user chose already, not in the one the plan was made in.
+    assert.equal(fake.seen[asked]?.sandbox, 'workspace-write')
+    assert.equal(optionValue(conversation.state.session.config, 'mode'), 'auto')
     await conversation.close()
   } finally {
     if (first) await first.stop().catch((error: unknown) => { console.warn(`stop failed: ${String(error)}`) })

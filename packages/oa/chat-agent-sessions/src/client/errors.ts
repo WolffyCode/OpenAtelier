@@ -6,6 +6,7 @@ import type { AgentSessionsKey } from './locales.ts'
 const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
   'oa/invalid': 'error.invalid', 'oa/untrusted': 'error.untrusted', 'oa/unsupported': 'error.unsupported', 'oa/offline': 'error.offline',
   'oa/not-found': 'error.notFound', 'oa/conflict': 'error.conflict', 'oa/stale': 'error.stale', 'oa/busy': 'error.busy',
+  'oa/message-first': 'error.messageFirst', 'oa/goal-running': 'error.goalRunning',
   'oa/login-required': 'error.login', 'oa/unknown-result': 'error.unknownResult', 'oa/storage': 'error.storage', 'oa/timeout': 'error.timeout',
 }
 

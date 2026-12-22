@@ -3,8 +3,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Pending, Question, SupplierId,
-  TurnFailureCode, Unshown,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModeEntry, ModelEntry, Pending, Question,
+  SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
@@ -63,6 +63,16 @@ export interface PaseoSupplier {
   refusalIn?(directory: string): Promise<string | undefined>
 }
 
+/** A mode of an agent whose level is known. */
+export interface AgentMode extends NonNullable<ModeEntry['standing']> {
+  readonly id: string
+  /**
+   * Set for a mode the daemon takes for a Session that is there but neither lists nor takes for a new one. The Session is
+   * created in this other mode and set to its own before anything can be sent to it.
+   */
+  readonly createdIn?: string
+}
+
 /** One agent that runs in the private daemon. */
 export interface PaseoAgent {
   /** The id the Host's configuration lists it under. */
@@ -71,9 +81,13 @@ export interface PaseoAgent {
   readonly provider: string
   /** Name of the connection that uses the agent's own sign-in and settings. */
   readonly label: string
-  /** The mode a new Session starts in unless the user chooses another, whatever the daemon's own default is. */
-  readonly defaultModeId: string
-  /** The mode in which it plans first, for an agent that has one. */
+  /**
+   * The mode of each level it has, by the daemon's ids, the most cautious first. A new Session starts in the first unless
+   * the user chooses another, whatever the daemon's own default is. A mode of the daemon that is not among them, such as
+   * one a later release adds, is taken for one that may act without asking.
+   */
+  readonly modes: readonly [AgentMode, ...AgentMode[]]
+  /** The mode in which it plans first, for an agent without a switch for it. It is offered as that switch (planning.ts). */
   readonly planningModeId?: string
   /** What the daemon's switches of this agent are for, where the interface has a place of its own for it. */
   readonly switchCategories: Readonly<Record<string, NonNullable<ConfigOption['category']>>>
@@ -86,6 +100,22 @@ export interface PaseoAgent {
    * then goes to it as the next message, as it would in the agent's own terminal.
    */
   readonly dropsPlanNote?: true
+  /**
+   * Set when the daemon goes on with an approved plan at once, in the mode the Session is in then. The mode the user chose
+   * is set before the approval. Otherwise it is set after it, since the approval changes the mode.
+   */
+  readonly plansKeepMode?: true
+  /**
+   * How it is given a goal, for an agent that then goes on by itself in the mode it was told last (goals.ts): the command,
+   * what follows it to pause or end the goal or to do nothing (`quiet`), and what it answers when it paused, and without a goal.
+   */
+  readonly goals?: {
+    readonly command: string
+    readonly pause: string
+    readonly quiet: readonly string[]
+    readonly paused: string
+    readonly none: RegExp
+  }
   /** Set when a Session's history stays with the connection it was created on, so it cannot move to another one. */
   readonly keepsSupplier?: true
   /** The parts of an agent plugin it takes. With `converted` MCP servers they are given to it apart from the plugin. */
@@ -160,8 +190,8 @@ export interface PaseoAgent {
   /** @returns The lasting approvals the agent itself would offer for a call. They are left out for one that needs a warning. */
   lastingIn(request: PermissionRequest): readonly LastingApproval[]
   /**
-   * @returns The modes a Session can go on in once the request is approved, the most cautious first. A plan needs one, and
-   * one that acts without asking is not offered for it.
+   * @returns The modes a Session can go on in once a request that is not a plan is approved, the most cautious first. What a
+   * plan is carried out in is the same for every agent (`planModes`).
    */
   modesAfter(request: PermissionRequest): readonly string[]
   /** @returns The changed tool input through which the agent reads the answers. */

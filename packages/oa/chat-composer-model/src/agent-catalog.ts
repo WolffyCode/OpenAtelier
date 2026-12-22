@@ -14,12 +14,12 @@ function itemOf({ id, label, description }: DirectoryChoice): Item {
   return { id, label, ...description === '' ? {} : { detail: description } }
 }
 
-/** Says what is wrong with an agent or a connection of it, in the interface's language. */
-export type Problems = Pick<AgentSessionsService, 'problemOf' | 'supplierProblemOf'>
+/** Says what is wrong with an agent or a connection of it, and what its modes and switches are, in the interface's language. */
+export type Wording = Pick<AgentSessionsService, 'problemOf' | 'supplierProblemOf' | 'modeWords' | 'switchWords'>
 
-function supplierOf(supplier: AgentEntry['suppliers'][number], problems: Problems): SupplierEntry {
+function supplierOf(supplier: AgentEntry['suppliers'][number], wording: Wording): SupplierEntry {
   const { id, label, official, status, models, defaultModelId } = supplier
-  const problem = problems.supplierProblemOf(supplier)
+  const problem = wording.supplierProblemOf(supplier)
   return {
     id, label, official, status: status === 'ready' && problem !== undefined ? 'warning' : status, ...problem === undefined ? {} : { problem }, ...defaultModelId === undefined ? {} : { defaultModelId },
     models: models.map(model => ({
@@ -32,19 +32,21 @@ function supplierOf(supplier: AgentEntry['suppliers'][number], problems: Problem
 /**
  * Describe a directory agent as a CLI of the picker.
  * @param entry - what the Host reports.
- * @param problems - says why it, or a connection of it, cannot be used.
+ * @param wording - says why it, or a connection of it, cannot be used, and what its modes are.
  * @returns the agent with its connections, models and modes.
  */
-export function agentCli(entry: AgentEntry, problems: Problems): Cli {
-  const problem = problems.problemOf(entry)
+export function agentCli(entry: AgentEntry, wording: Wording): Cli {
+  const problem = wording.problemOf(entry)
   return resolveCli({
     id: entry.id, label: entry.label, ...entry.icon === undefined ? {} : { icon: entry.icon },
     ...problem === undefined ? {} : { detail: problem },
     availability: problem === undefined ? 'ready' : 'unavailable',
     login: LOGINS[entry.login],
-    capabilities: [], models: [], suppliers: entry.suppliers.map(supplier => supplierOf(supplier, problems)),
+    capabilities: [], models: [], suppliers: entry.suppliers.map(supplier => supplierOf(supplier, wording)),
     modes: entry.modes.map(mode => ({
-      ...itemOf(mode), isSelected: false, dangerous: mode.unattended, requiresConfirmation: mode.unattended,
+      ...wording.modeWords(mode), id: mode.id, showsDetail: true, isSelected: false, requiresConfirmation: mode.unattended,
+      // One that has another model decide still has its steps looked at.
+      dangerous: mode.unattended && mode.standing?.level !== 'reviewed',
     })),
     ...entry.defaults.modeId === undefined ? {} : { defaultModeId: entry.defaults.modeId },
   })
@@ -55,15 +57,29 @@ export function agentCli(entry: AgentEntry, problems: Problems): Cli {
  * @param entry - what the Host reports.
  * @param session - the conversation.
  * @param config - what can be changed about it now, with the values in use.
- * @param problems - says why the agent, or a connection of it, cannot be used.
+ * @param wording - says why the agent, or a connection of it, cannot be used, and what its modes are.
  * @returns the agent, with its connection alone when the conversation has to stay with it.
  */
-export function runningCli(entry: AgentEntry, session: SessionEntry, config: readonly ConfigOption[], problems: Problems): Cli {
+export function runningCli(entry: AgentEntry, session: SessionEntry, config: readonly ConfigOption[], wording: Wording): Cli {
   const canChange = session.actions.includes('configure') && config.length > 0
   const canChangeSupplier = config.some(option => option.category === 'supplier')
   const suppliers = canChangeSupplier || session.supplierId === undefined
     ? entry.suppliers : entry.suppliers.filter(supplier => supplier.id === session.supplierId)
-  return { ...agentCli({ ...entry, suppliers }, problems), capabilities: canChange ? ['configure'] : [] }
+  // The mode it is in is shown even when the agent no longer offers it: nothing is known of that one.
+  const modeId = modeIn(session, config)
+  const isListed = modeId === undefined || entry.modes.some(({ id }) => id === modeId)
+  const modes = isListed ? entry.modes : [...entry.modes, { id: modeId, label: modeId, description: '', unattended: true }]
+  return { ...agentCli({ ...entry, suppliers, modes }, wording), capabilities: canChange ? ['configure'] : [] }
+}
+
+function valueIn(config: readonly ConfigOption[], category: ConfigOption['category']): string | undefined {
+  const option = config.find(candidate => candidate.category === category)
+  return option?.type === 'select' ? option.currentValue : undefined
+}
+
+/** The mode the agent itself says the conversation is in, whatever was asked for. */
+function modeIn(session: SessionEntry, config: readonly ConfigOption[]): string | undefined {
+  return valueIn(config, 'mode') ?? session.modeId
 }
 
 /**
@@ -74,15 +90,11 @@ export function runningCli(entry: AgentEntry, session: SessionEntry, config: rea
  * @returns the selection.
  */
 export function runningChoice(session: SessionEntry, config: readonly ConfigOption[], cli: Cli | undefined): Choice {
-  const valueOf = (category: ConfigOption['category']): string | undefined => {
-    const option = config.find(candidate => candidate.category === category)
-    return option?.type === 'select' ? option.currentValue : undefined
-  }
-  const strengthId = valueOf('thought_level')
-  const modelId = valueOf('model') ?? session.modelId
-  const modeId = valueOf('mode') ?? session.modeId
+  const strengthId = valueIn(config, 'thought_level')
+  const modelId = valueIn(config, 'model') ?? session.modelId
+  const modeId = modeIn(session, config)
   return {
-    cliId: session.agentId, supplierId: valueOf('supplier') ?? session.supplierId ?? cli?.suppliers[0]?.id ?? '',
+    cliId: session.agentId, supplierId: valueIn(config, 'supplier') ?? session.supplierId ?? cli?.suppliers[0]?.id ?? '',
     ...modelId === undefined ? {} : { modelId }, ...strengthId === undefined ? {} : { strengthId },
     ...modeId === undefined ? {} : { modeId },
   }

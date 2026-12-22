@@ -36,6 +36,8 @@ export interface AgentDockInjected {
   readonly resend: () => Promise<void>
   /** Send the first waiting message now; the others follow. */
   readonly sendWaiting: () => Promise<void>
+  /** Stop the turn that runs. */
+  readonly stopTurn: () => Promise<void>
 }
 
 /** Props of the dock entry. */
@@ -72,7 +74,7 @@ function describeProblems(agent: AgentEntry | undefined): string {
  */
 export function AgentDock({
   input, sessionId, useDeliveries, useStates, useAgents, useEntries, useAnswered, useChoices, useOrigins, leaveOrigin, seeOrigin,
-  refreshComposer, putBack, resend, sendWaiting, t,
+  refreshComposer, putBack, resend, sendWaiting, stopTurn, t,
 }: AgentDockProps) {
   const { unsettled, lost, arrived, isWithoutOrigin } = useDeliveries(deliveries => deliveries.get(sessionId)) ?? {}
   const withoutSecret = useStates(states => (states.get(sessionId)?.mcpServers ?? [])
@@ -83,6 +85,13 @@ export function AgentDock({
     const state = states.get(sessionId)
     return state?.queueHeld === true && (state.queue?.length ?? 0) > 0
   })
+  // Told while a turn runs only: its end is known before the settings are read again.
+  const isRunning = useStates(states => Boolean(states.get(sessionId)?.turn))
+  const waitingTurn = useStates(states => states.get(sessionId)?.modeWaits?.turn)
+  const isStricter = useStates(states => states.get(sessionId)?.modeWaits?.isStricter === true)
+  const turnInUse = !isRunning || waitingTurn === undefined ? '' : `mode:${waitingTurn}`
+  const goalPausedAt = useStates(states => states.get(sessionId)?.goalPausedAt) ?? undefined
+  const goalPause = goalPausedAt === undefined ? '' : `goal:${sessionId}:${String(goalPausedAt)}`
   const startedWith = useEntries(entries => entries.get(sessionId)?.agentId)
   const choice = useChoices(choices => choices.get(sessionId))
   const chosen = choice?.agentId
@@ -115,10 +124,15 @@ export function AgentDock({
   const again = useCallback(() => { run(resend) }, [run, resend])
   const goOn = useCallback(() => { run(sendWaiting) }, [run, sendWaiting])
   const seeProblems = useCallback(() => { setSeen(see(problems)) }, [problems])
+  const stop = useCallback(() => { run(stopTurn) }, [run, stopTurn])
+  const seeTurn = useCallback(() => { setSeen(see(turnInUse)) }, [turnInUse])
+  const seeGoal = useCallback(() => { setSeen(see(goalPause)) }, [goalPause])
   const seeSignedOut = useCallback(() => { setSeen(see(signedOutProblem)) }, [signedOutProblem])
   const seeUnusable = useCallback(() => { setSeen(see(unusable)) }, [unusable])
   const seeSecret = useCallback(() => { setSeen(see(withoutSecret)) }, [withoutSecret])
 
+  // First of all: until the turn is over the agent may do what the mode shown would ask about.
+  if (turnInUse !== '' && isStricter) return <Strip text={t('mode.waits')} action={t('mode.stopTurn')} isBusy={isBusy} onAct={stop} />
   if (lost !== undefined && hasOtherDraft) {
     return <Strip text={t('delivery.lost')} detail={lost} action={t('delivery.putBack')} isBusy={!isWriting} onAct={putBack} />
   }
@@ -139,6 +153,12 @@ export function AgentDock({
   }
   if (isWithoutOrigin === true) {
     return <Strip text={t('origin.missed')} detail={t('origin.missedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeOrigin} isRemark />
+  }
+  if (turnInUse !== '' && !seenProblems.has(turnInUse)) {
+    return <Strip text={t('mode.waits')} action={t('settings.seen')} isBusy={false} onAct={seeTurn} isRemark />
+  }
+  if (goalPause !== '' && !seenProblems.has(goalPause)) {
+    return <Strip text={t('goal.paused')} detail={t('goal.pausedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeGoal} isRemark />
   }
   if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   // A key may do as well, so the user can put it away.

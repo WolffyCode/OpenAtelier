@@ -45,9 +45,11 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     // 1. Discovery: the modes Paseo offers, starting in the one that asks the user.
     const [entry] = await host.listAgents({ hostId, cwd: paths.work }, signal, agentId)
     assert.ok(entry, 'Codex is listed')
-    assert.equal(entry.defaults.modeId, 'auto')
+    assert.equal(entry.defaults.modeId, 'read-only')
     assert.ok(entry.capabilities.includes('create'), `creation is offered: ${entry.availability} ${entry.login}`)
-    assert.ok(['auto', 'full-access'].every(id => entry.modes.some(mode => mode.id === id)), JSON.stringify(entry.modes))
+    // Auto-review is there only where Codex has it.
+    const levels = entry.modes.filter(({ id }) => id !== 'auto-review').map(({ id, standing }) => [id, standing?.level])
+    assert.deepEqual(levels, [['read-only', 'ask-always'], ['auto', 'ask-beyond-workspace'], ['full-access', 'never-ask']])
     // 2. Nothing starts in the directory before the user trusts it, and the user is told what would.
     await assert.rejects(host.create({ operationId: operation('early'), hostId, agentId, cwd: paths.work, ...model }, signal), /trust/i)
     const trust = await host.trust({ hostId, agentId, cwd: paths.work }, signal)
@@ -107,7 +109,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     before = await ask(`LONGPATCH ${join(paths.outside, 'other.txt')} ${join(paths.outside, 'long.txt')}`)
     const long = await until(() => conversation.state.pending.find(request => request.kind === 'permission' && request.requestId !== change.requestId), replyMs, 'the long change')
     assert.ok(long.kind === 'permission')
-    assert.deepEqual([long.unshown, long.outsideSandbox, long.options.map(option => option.kind)], [[{ kind: 'changes-cut' }], true, ['allow_once', 'reject_once']])
+    assert.deepEqual([long.unshown, long.outsideSandbox, long.options.map(option => option.kind)], [[{ kind: 'changes-cut' }], undefined, ['allow_once', 'reject_once']])
     await host.respond(ref, long.requestId, { kind: 'permission', optionId: optionOf(long, 'allow_once')!.optionId }, signal)
     await until(() => ended(before), replyMs, 'the end of the long change')
     assert.equal(readFileSync(join(paths.outside, 'long.txt'), 'utf8'), 'new file\n'.repeat(2000))

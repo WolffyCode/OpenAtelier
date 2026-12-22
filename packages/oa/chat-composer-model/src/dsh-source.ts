@@ -78,7 +78,7 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
       return {
         ...shared, current, clis, canSwitch: false,
         switches: chosen === undefined ? [] : draftSwitches(
-          chosen, agents.getSnapshot().find(({ id }) => id === chosen.agentId), offers.getSnapshot().get(sessionId),
+          chosen, agents.getSnapshot().find(({ id }) => id === chosen.agentId), offers.getSnapshot().get(sessionId), ctx.agentSessions,
         ),
         error: state.error ? { kind: 'model', message: state.error } : presetErrorOf(presetError),
         loading: chosen === undefined && (state.status === 'idle' || state.status === 'loading'), saving: state.status === 'selecting',

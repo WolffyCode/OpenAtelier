@@ -291,8 +291,9 @@ it('goes on with another model, strength and mode, and says how full the context
   await page.keyboard.press('Escape')
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toContain('Large')
   await card.locator('[data-mode]').click()
-  await card.getByRole('menuitem', { name: 'Accept edits' }).click()
-  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Accept edits')
+  await card.getByText('Still asks before other commands').waitFor()
+  await card.getByRole('menuitem', { name: 'Don’t ask inside the workspace' }).click()
+  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Don’t ask inside the workspace')
   await shoot(page, '30-settings')
   await page.reload()
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toMatch(/Large/u)
@@ -341,11 +342,11 @@ it('starts as a definition of the user, with models to fall back on and the agen
   // Told of before one is chosen: any conversation can hand work to it.
   await panel.getByText('reviewer may act without asking you when given work').waitFor()
   await panel.getByRole('combobox', { name: 'Start as' }).selectOption('reviewer')
-  await panel.getByText('Its file asks for “Free”').waitFor()
+  await panel.getByText('Its file asks for “Never ask”').waitFor()
   await shoot(page, '84-draft-switches')
   await isInCard()
   await panel.getByRole('checkbox', { name: 'Large' }).check()
-  const quick = panel.getByRole('switch', { name: 'Quick answers' })
+  const quick = panel.getByRole('switch', { name: 'Fast mode' })
   await quick.click()
   await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
   await panel.getByRole('combobox', { name: 'Tone' }).selectOption('warm')
@@ -555,6 +556,39 @@ it('sends no waiting message along while an approval is open, which would refuse
   await card.getByText('The note now says card.').waitFor()
 })
 
+it('tells of a turn that goes on in the mode before, and stops it where the one chosen asks about more', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const strip = card.locator('[data-agent-dock]')
+  const choose = async (name: string) => {
+    await card.locator('[data-mode]').click()
+    await card.getByRole('menuitem', { name }).click()
+    await expect.poll(() => card.locator('[data-mode]').getAttribute('aria-label')).toContain(name)
+  }
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  await choose('Don’t ask inside the workspace')
+  await say('hold on')
+  await card.getByText('Still working on it').waitFor()
+  await choose('Always ask')
+  await strip.getByText('This turn goes on in the mode before').waitFor()
+  // The lowest card has room for the composer only, whose own button stops the turn there.
+  for (const { width } of cardSizes) {
+    await resizeCard(page, card, { width, height: 360 })
+    await shoot(page, `48-mode-waits-${String(width)}`)
+    await expect.poll(() => shownWhole(strip.getByRole('button', { name: 'Stop this turn' }))).toBe(true)
+  }
+  await strip.getByRole('button', { name: 'Stop this turn' }).click()
+  await strip.waitFor({ state: 'hidden' })
+  await settled()
+  await say('hold on')
+  await expect.poll(() => card.getByText('Still working on it').count()).toBe(2)
+  await choose('Don’t ask inside the workspace')
+  // Asking about more than the one chosen, the turn needs no stopping, and the user is told once.
+  await strip.getByRole('button', { name: 'Got it' }).click()
+  await strip.waitFor({ state: 'hidden' })
+})
+
 it('queues a message while a turn runs, sends it along or takes it back, and sends the rest after the turn', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('hold on')
@@ -628,14 +662,40 @@ it('offers the commands of the agent before and after the start, and carries out
   await page.keyboard.press('Escape')
   await say('/plan')
   await page.keyboard.press('Meta+Shift+Enter')
-  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Plan')
+  const planning = card.locator('[data-planning]')
+  await expect.poll(() => planning.innerText()).toBe('Plan first')
+  // The mode chosen stays in sight beside it.
+  await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Always ask')
   await page.keyboard.press('Meta+Shift+Enter')
+  for (const width of [440, 360, 300, 260]) {
+    await resizeCard(page, card, { width, height: 180 })
+    await expect.poll(() => crowdedIn(card)).toEqual([])
+    await shoot(page, `47-planning-${String(width)}`)
+  }
+  await planning.click()
+  await planning.waitFor({ state: 'detached' })
   await say('/new')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   // The canvas orders its cards by id, so both are read: the new one starts with the model of the one it came from.
   await expect.poll(async () => (await page.locator(cards).locator('[data-column=model]').allInnerTexts()).filter(text => text.includes('Large')))
     .toHaveLength(2)
 })
+
+/** The controls of the composer's toolbar that lie over the one before them or beyond the composer. */
+function crowdedIn(card: Parameters<typeof resizeCard>[1]): Promise<string[]> {
+  return card.locator('[data-oa-composer]').evaluate((composer) => {
+    const send = composer.querySelector('[data-action]')
+    const toolbar = send?.parentElement
+    if (!toolbar) return ['no toolbar']
+    const shown = [...toolbar.querySelectorAll('button')].filter(button => button.offsetWidth > 0)
+    const edge = toolbar.getBoundingClientRect().right
+    return shown.flatMap((button, index) => {
+      const { left, right } = button.getBoundingClientRect()
+      const before = shown[index - 1]?.getBoundingClientRect().right ?? 0
+      return left < before - 0.5 || right > edge ? [`${button.ariaLabel ?? button.textContent}: ${String(left - before)}`] : []
+    })
+  })
+}
 
 it('lets a command through from now on with the rule in sight, and carries out or refuses a plan', async () => {
   const { page, card, say, settled } = await agentDraft()
@@ -684,7 +744,7 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('free')
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
-  const confirmation = page.getByRole('dialog', { name: 'Go on in “Free”?' })
+  const confirmation = page.getByRole('dialog', { name: 'Go on in “Never ask”?' })
   await confirmation.getByText('From then on it acts without asking').waitFor()
   await confirmation.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
   await shoot(page, '45-confirm-mode')
