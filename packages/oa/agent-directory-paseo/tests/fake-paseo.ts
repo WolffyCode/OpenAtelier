@@ -34,6 +34,7 @@ export const scripted: PaseoAgent = {
   searchScopeIn: ({ input }) => input?.scope as SearchScope | undefined,
   loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'signed-out' ? diagnostic : 'unknown'),
   turnFailureCode: ({ code, isOwnAccount }) => {
+    if (code === 'used-up') return 'usage-limit'
     if (code !== 'refused') return 'turn-failed'
     return isOwnAccount ? 'login-required' : 'key-refused'
   },
@@ -307,7 +308,7 @@ export function fakePaseo() {
         return () => { queueListeners.delete(listener) }
       },
     })),
-    listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items })),
+    listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items, held: state.queue.held })),
     withdrawAgentQueueItem: vi.fn(async (_agentId: string, messageId: string) => ({ withdrawn: isWaiting(messageId) })),
     promoteAgentQueueItem: vi.fn(async (_agentId: string, messageId: string, _how: 'steer' | 'interrupt') => ({
       promoted: isWaiting(messageId),

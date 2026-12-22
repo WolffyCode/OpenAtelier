@@ -49,6 +49,29 @@ function told(change: TranscriptChange): string[] | undefined {
   })
 }
 
+it('knows the newest answered turn, until a sign-in is refused', () => {
+  const failed = (id: string, code: 'login-required' | 'rate-limited', turn: string) => row(id, { kind: 'error', code, message: 'no' }, turn)
+  const conversation = transcript()
+  conversation.open(page([user('go', 'one', 'a')], 'a'))
+  conversation.upsert(failed('refused', 'login-required', 'a'))
+  expect(conversation.answeredTurn).toBeUndefined()
+  conversation.upsert(user('again', 'two', 'b'))
+  conversation.upsert(text('ok', 'answer', 'b'))
+  // Half an answer does not tell yet.
+  expect(conversation.answeredTurn).toBeUndefined()
+  conversation.state({ turn: null })
+  expect(conversation.answeredTurn).toBe(2)
+  conversation.upsert(user('fast', 'three', 'c'))
+  conversation.upsert(failed('limited', 'rate-limited', 'c'))
+  expect(conversation.answeredTurn).toBe(2)
+  conversation.upsert(user('late', 'four', 'd'))
+  conversation.upsert(failed('refused-2', 'login-required', 'd'))
+  expect(conversation.answeredTurn).toBeUndefined()
+  const reopened = transcript()
+  reopened.open(page([user('go'), text('ok')]))
+  expect(reopened.answeredTurn).toBe(1)
+})
+
 describe('a window', () => {
   it('closes a finished turn, gives every reply a step and keeps the tools of one run together', () => {
     const window = transcript().open(page([user('go'), thought('hm'), text('first'), command('completed'), command('completed', 'second'), text('last', 'end')]))

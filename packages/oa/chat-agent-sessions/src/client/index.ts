@@ -101,7 +101,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       inject: (sessionId: SessionId): AgentDockInjected => ({
         hooks: {
           deliveries: sessions.deliveries.current, states: sessions.states.current, agents, entries: sessions.entries,
-          choices: drafts.choices, origins: drafts.origins.current,
+          answered: sessions.answered, choices: drafts.choices, origins: drafts.origins.current,
         },
         sessionId,
         leaveOrigin: () => { drafts.origins.set(sessionId, undefined) },

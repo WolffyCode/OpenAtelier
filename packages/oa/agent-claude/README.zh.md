@@ -67,7 +67,7 @@ Claude Code 从插件目录整包加载 agent 插件，附加目录用 `--add-di
 <a id="dev-note"></a>
 ### 开发备注
 
-`../chat-agent-sessions/tests/real-claude-errors.e2e.ts` 在整个窗口里用真实的 `claude` 命令打 127.0.0.1 上按脚本回复的 Messages 端点（`tests/support/fake-anthropic.ts`），其他地址一律连不上，让它逐个失败：密钥被拒、限流、服务器出错、不回答、连接断开、没有登录。不花钱，只有设了 `OA_REAL_CLAUDE=1` 才运行。
+`../chat-agent-sessions/tests/real-claude-errors.e2e.ts` 在整个窗口里用真实的 `claude` 命令打 127.0.0.1 上按脚本回复的 Messages 端点（`tests/support/fake-anthropic.ts`），其他地址一律连不上，让它逐个失败：密钥被拒、限流、服务器出错、不回答、连接断开、没有登录。`../chat-agent-sessions/tests/real-claude-relogin.e2e.ts` 补上缺的密钥、换掉错的密钥，再在同一个对话里接着发。两份都不花钱，只有设了 `OA_REAL_CLAUDE=1` 才运行。
 
 `tests/real-glm.host.spec.ts` 经 Anthropic 兼容中转用真实的 `claude` 命令跑完整流程。只有设了 `OA_REAL_CLAUDE_GLM=1`、且本机 Paseo 配置里有那条中转条目时才运行；只读这一条，放进用完即删的私有守护进程目录，证据里的凭据一律写成 `<redacted>`。默认运行不包括它。`tests/relay.host.spec.ts` 在同样条件下，用真实 Host 和随包部署清单走这条中转；别的测试用 `tests/support/glm-relay.ts` 接它。脱敏按原样替换该条目环境里的每个值和其中每个网址的主机部分；少于 8 个字符的值、网址带端口时单独出现的主机名、大小写不同的主机名都不会被替换，那条中转条目里没有这几种。
 

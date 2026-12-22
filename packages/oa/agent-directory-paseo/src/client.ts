@@ -163,7 +163,7 @@ export interface PaseoClient {
     attachments?: ConversationText[]
   }): Promise<unknown>
   agentQueue(agentId: string): Pick<Queue, 'subscribe' | 'getSnapshot' | 'read'>
-  listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[] }>
+  listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[]; readonly held: boolean }>
   withdrawAgentQueueItem(agentId: string, messageId: string): Promise<{ readonly withdrawn: boolean }>
   promoteAgentQueueItem(agentId: string, messageId: string, activeTurnBehavior: 'steer' | 'interrupt'): Promise<{ readonly promoted: boolean }>
   /** Closes the agent's process and opens it again from its history. */

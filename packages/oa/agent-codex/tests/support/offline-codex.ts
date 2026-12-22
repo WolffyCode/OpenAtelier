@@ -76,7 +76,7 @@ export function signedOutConfig(port: number): string {
  * @param port The fake endpoint's port.
  * @param key Its key.
  * @param config Codex's own configuration; the fake endpoint as its model provider without one.
- * @returns The patch, and how to stop the daemon once the Host has stopped.
+ * @returns The patch, how to stop the daemon once the Host has stopped, and how to sign in.
  */
 export function useOfflineCodex(
   sandbox: { home: string; env: NodeJS.ProcessEnv }, codex: string, port: number, key: string, config = offlineConfig(port),
@@ -102,5 +102,11 @@ export function useOfflineCodex(
 `, { mode: 0o600 })
   /** Call it once the Host has stopped. */
   const stopDaemon = () => stopLeftDaemon(env)
-  return { patch, stopDaemon }
+  /** Signs in as the user would from a terminal, with a key; it is only stored. */
+  const signIn = (value: string) => {
+    execFileSync(join(bin, 'codex'), ['login', '--with-api-key'], {
+      env: { HOME: home, PATH: env.PATH, CODEX_HOME: codexHome }, input: `${value}\n`, stdio: ['pipe', 'ignore', 'pipe'],
+    })
+  }
+  return { patch, stopDaemon, signIn }
 }
