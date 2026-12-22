@@ -21,7 +21,7 @@ export interface SearchPlace {
 }
 
 /** One search to run. */
-export interface SearchRun extends SearchPlace, Pick<WorkspaceFileSearchRequest, 'query' | 'matching' | 'isListedAnew'> {
+export interface SearchRun extends SearchPlace, Pick<WorkspaceFileSearchRequest, 'query' | 'isByName' | 'isListedAnew'> {
   /** The order of the tree the results are drawn as. */
   readonly order: WorkspaceDirectoryOrder
   /** The query is the one drawn already, and files changed: only what came or went is drawn. */
@@ -335,9 +335,9 @@ export class PaneSearch {
 
   /** Draw the pages as they come. @returns the last one. */
   private async gather(run: SearchRun, found: FoundTree, signal: AbortSignal): Promise<WorkspaceFileSearchFrame> {
-    const { sessionId, query, matching, order, isListedAnew, filters } = run
+    const { sessionId, query, isByName, order, isListedAnew, filters } = run
     const request: WorkspaceFileSearchRequest = {
-      query, order, ...filters, ...matching === undefined ? {} : { matching }, ...isListedAnew === true ? { isListedAnew } : {},
+      query, order, ...filters, ...isByName === true ? { isByName } : {}, ...isListedAnew === true ? { isListedAnew } : {},
     }
     const growth = new Growth(run, found, this.drawing, signal)
     if (run.isAfterChange) growth.startOver()

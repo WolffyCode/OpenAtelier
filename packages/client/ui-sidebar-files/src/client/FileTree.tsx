@@ -165,8 +165,6 @@ export interface FileTreeInput {
   readonly highlight?: string | undefined
   /** What to highlight in names by their entries' keys. Keep it stable between renders. */
   readonly marks?: Pick<ReadonlyMap<string, NameRanges>, 'get' | 'has'> | undefined
-  /** How many marked entries are in a directory, by its key, shown while it is closed. Keep it stable between renders. */
-  readonly markedInside?: ReadonlyMap<string, number> | undefined
   /**
    * What else to show of an entry. Keep it stable between renders; another function draws the rows in sight anew.
    * @param entry - the entry.
@@ -437,7 +435,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   // The root's row is the first of all, and is drawn apart from those that scroll.
   const firstListed = rootRow === undefined ? 0 : 1
   const apart = useMemo(() => colors === undefined || colors.size === 0 ? undefined : new Set(colors.keys()), [colors])
-  const { nest, marks, markedInside, decorate, label } = input
+  const { nest, marks, decorate, label } = input
   const openNests = useMemo(() => new Set(input.openNests), [input.openNests])
   const versions = results?.versions
   const otherDirectories = results === undefined ? undefined : ONLY_MATCHES
@@ -482,12 +480,14 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
   // Another height makes every place kept from before wrong.
   useLayoutEffect(() => { virtualizer.measure() }, [virtualizer, rowHeight])
   const firstInSight = firstListed + Math.max(0, Math.floor(((virtualizer.scrollOffset ?? 0) - offset) / rowHeight))
-  const stuck = useMemo(() => isScrolled ? stuckRows(rows, firstInSight, firstListed) : [], [isScrolled, rows, firstInSight, firstListed])
+  // What was found is gone through from top to bottom, and its folders go with it.
+  const hasStuck = isScrolled && results === undefined
+  const stuck = useMemo(() => hasStuck ? stuckRows(rows, firstInSight, firstListed) : [], [hasStuck, rows, firstInSight, firstListed])
 
   const showRowAt = (at: number): void => {
     // The root's row is always in sight.
     if (scroller === null || scroller === undefined || at < firstListed) return
-    const covered = Math.min((rows[at]?.depth ?? 0) - firstListed, STUCK_MAX) * rowHeight
+    const covered = results !== undefined ? 0 : Math.min((rows[at]?.depth ?? 0) - firstListed, STUCK_MAX) * rowHeight
     const top = offset + (at - firstListed) * rowHeight
     const bottom = top + rowHeight - scroller.clientHeight
     if (top - covered < scroller.scrollTop) scroller.scrollTop = Math.max(0, top - covered)
@@ -700,7 +700,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
         isJoinedAbove={isPicked && isPickedAt(at - 1)} isJoinedBelow={isPicked && isPickedAt(at + 1)} isStop={at === Math.max(focusAt, 0)}
         litGuide={lit !== undefined && at >= lit.from && at < lit.to ? lit.guide : undefined}
         tone={decoration?.color} letter={decoration?.letter} words={decoration?.words} isFaint={decoration?.isFaint === true}
-        title={own === undefined ? decoration?.title : own.title} end={own?.end} badge={markedInside?.get(row.key)}
+        title={own === undefined ? decoration?.title : own.title} end={own?.end}
         levelSize={label === undefined ? undefined : builder.sizeOf(row.level)}
         highlight={highlightedIn(row)} currentRef={at === currentAt ? currentRef : undefined}
         actions={actions} Accessory={Accessory} t={t} />
@@ -723,7 +723,7 @@ function FileTreeView({ t, useFactorySlot, ...input }: FactoryComponentPropsOf<'
       {typedFound !== undefined && (
         <div className={css.typed} role="status">
           <span className={typedFound.count === 0 ? css.missed : undefined} data-files-typed>
-            <b>{typedFound.text}</b>{typedFound.count === 0 ? t('typed.none') : t('find.count', { count: String(typedFound.count) })}
+            <b>{typedFound.text}</b>{typedFound.count === 0 ? t('typed.none') : t('search.results', { count: String(typedFound.count) })}
           </span>
         </div>
       )}

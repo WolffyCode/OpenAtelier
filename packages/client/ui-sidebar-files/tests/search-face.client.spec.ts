@@ -236,7 +236,7 @@ describe('the face\'s search', () => {
 function finding() {
   const h = session('s-1', memoryBook())
   h.searches.answerWith(undefined)
-  const release = h.face.hold(PANE, ROOT, { finding: { matching: 'loose', skips: ['node_modules'] } })
+  const release = h.face.hold(PANE, ROOT, { finding: { ignored: ['node_modules'] } })
   onTestFinished(release)
   const found = () => {
     const result = h.result()
@@ -335,7 +335,7 @@ describe('the listing a search looks through', () => {
   it('is asked for when the search bar comes, and let go when it goes', () => {
     const h = finding()
     expect(h.searches.listings).toHaveLength(0)
-    h.face.openRules(PANE)
+    h.instance.actions.searchBarShown(PANE, true)
     expect(h.searches.listings).toHaveLength(1)
     expect(h.searches.listings[0]).toMatchObject({ filters: { excludedPaths: expect.arrayContaining(['node_modules']) as string[], includeHidden: false } })
     h.face.setQuery(PANE, ROOT, 'a')
@@ -348,7 +348,7 @@ describe('the listing a search looks through', () => {
 
   it('goes with the pane, and moves with its directory', async () => {
     const h = finding()
-    h.face.openRules(PANE)
+    h.instance.actions.searchBarShown(PANE, true)
     const moved = h.face.hold(PANE, '/work/other')
     expect(h.searches.listings.map(({ signal }) => signal.aborted)).toEqual([true, false])
     moved()
@@ -360,7 +360,7 @@ describe('the listing a search looks through', () => {
 
   it('brings the results up to date when a later one is there, whose selection and scroll stay', async () => {
     const h = finding()
-    h.face.openRules(PANE)
+    h.instance.actions.searchBarShown(PANE, true)
     h.face.setQuery(PANE, ROOT, 'a')
     h.searches.listings[0]!.tell(7)
     h.searches.started[0]!.settle(answer(['a.ts', 'b/a.ts'], { revision: 7 }))
@@ -383,7 +383,7 @@ describe('the listing a search looks through', () => {
 
   it('is searched again after the last change alone, whichever listing the Host answers from', async () => {
     const h = finding()
-    h.face.openRules(PANE)
+    h.instance.actions.searchBarShown(PANE, true)
     h.searches.listings[0]!.tell(7)
     await settle()
     h.face.setQuery(PANE, ROOT, 'a')
@@ -399,15 +399,15 @@ describe('the listing a search looks through', () => {
 
   it('is another for a search that leaves out more when it was cut', async () => {
     const h = finding()
-    h.face.setSearchPreferences(ROOT, { rules: [{ path: 'dist', enabled: true }] })
-    h.face.openRules(PANE)
+    h.face.setSearchPreferences(ROOT, { excluded: 'dist' })
+    h.instance.actions.searchBarShown(PANE, true)
     h.searches.listings[0]!.tell(7, true)
     await settle()
     h.searches.answerWith(answer(['a.ts'], { revision: 7, isCut: true }))
     h.face.setQuery(PANE, ROOT, 'a')
     await settle()
     expect(h.searches.listings).toHaveLength(1)
-    h.face.setSearchPreferences(ROOT, { rules: [{ path: '*.md', enabled: true }, { path: 'dist', enabled: true }] })
+    h.face.setSearchPreferences(ROOT, { excluded: '*.md, dist' })
     await settle()
     expect(h.searches.listings.map(({ signal }) => signal.aborted)).toEqual([true, false])
     expect(h.search).toHaveBeenCalledTimes(2)
@@ -415,9 +415,9 @@ describe('the listing a search looks through', () => {
 
   it('is another as soon as it turns out to be cut, and is searched once more then', async () => {
     const h = finding()
-    h.face.setSearchPreferences(ROOT, { rules: [{ path: 'dist', enabled: true }] })
-    h.face.openRules(PANE)
-    h.face.setSearchPreferences(ROOT, { rules: [{ path: '*.md', enabled: true }, { path: 'dist', enabled: true }] })
+    h.face.setSearchPreferences(ROOT, { excluded: 'dist' })
+    h.instance.actions.searchBarShown(PANE, true)
+    h.face.setSearchPreferences(ROOT, { excluded: '*.md, dist' })
     h.searches.answerWith(answer(['a.ts'], { revision: 7, isCut: true }))
     h.face.setQuery(PANE, ROOT, 'a')
     await settle()
@@ -433,20 +433,32 @@ describe('the listing a search looks through', () => {
     expect(h.searches.listings).toHaveLength(2)
   })
 
+  it('stays as it is while a rule is typed that is none yet, and leaves out what is ignored until that is to be searched too', async () => {
+    const h = finding()
+    h.instance.actions.searchBarShown(PANE, true)
+    h.face.setQuery(PANE, ROOT, 'a')
+    h.face.setSearchPreferences(ROOT, { excluded: 'src/**, ' })
+    h.face.setSearchPreferences(ROOT, { excluded: 'src/**, [, ' })
+    expect(h.search.mock.calls.map(([, { excludedPaths }]) => excludedPaths)).toEqual([['node_modules'], ['src/**', 'node_modules']])
+    h.face.setSearchPreferences(ROOT, { respectGitignore: false })
+    await settle(500)
+    expect(h.search.mock.lastCall?.[1]).toMatchObject({ excludedPaths: ['src/**'], respectGitignore: false })
+  })
+
   it('serves a rule more at once, and is asked for anew when one is gone, no sooner than typing stops', async () => {
     const h = finding()
-    h.face.setSearchPreferences(ROOT, { rules: [{ path: 'dist', enabled: true }] })
-    h.face.openRules(PANE)
+    h.face.setSearchPreferences(ROOT, { excluded: 'dist' })
+    h.instance.actions.searchBarShown(PANE, true)
     h.face.setQuery(PANE, ROOT, 'a')
-    h.face.setSearchPreferences(ROOT, { rules: [{ path: '*.md', enabled: true }, { path: 'dist', enabled: true }] })
+    h.face.setSearchPreferences(ROOT, { excluded: '*.md, dist' })
     expect(h.search).toHaveBeenCalledTimes(2)
     expect(h.searches.listings).toHaveLength(1)
     for (const [at, path] of ['dis', 'di', 'd'].entries()) {
-      h.face.setSearchPreferences(ROOT, { rules: [{ path, enabled: true }] })
+      h.face.setSearchPreferences(ROOT, { excluded: path })
       await settle(at === 0 ? 100 : 300)
       expect(h.search).toHaveBeenCalledTimes(3)
     }
-    h.face.setSearchPreferences(ROOT, { rules: [] })
+    h.face.setSearchPreferences(ROOT, { excluded: '' })
     await settle(399)
     expect(h.search).toHaveBeenCalledTimes(3)
     await settle(1)

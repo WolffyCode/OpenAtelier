@@ -30,7 +30,9 @@ import { DirectoryNode } from './directory-node.ts'
 import { isShownEntry, parentOf, treeRootOf, type ShownEntries } from './workspace-tree.ts'
 import { FILL_BELOW, FULLSCREEN_QUERY } from './navigator-layout.ts'
 import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
+import type { TreeFinding } from './FindBar.tsx'
 import type { WorkspaceSearchPreferenceBook } from './search-preferences.ts'
+import { rulePathsIn } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
 import { enabledPaths, type WorkspaceSearchPreferences } from './search-rules.ts'
 import type { WorkspaceSearch } from './search-workspace.ts'
 import { PaneSearch, type SearchDrawing } from './pane-search.ts'
@@ -283,14 +285,12 @@ export interface FilesInjected {
    * @param options.to - the absolute path of the entry to go to, whichever the reader went to.
    */
   readonly leaveSearch: (paneId: PaneId, options: { readonly takesKeyboard: boolean; readonly to?: string }) => void
-  /** Show a pane's search bar with its exclusion rules open. @param paneId - the pane. */
-  readonly openRules: (paneId: PaneId) => void
   /**
    * Change the search preferences of a workspace for every Session and pane
    * rooted there. Only the fields the patch names change; the others keep
    * their value at the time of the call, not at the time the caller read them.
    * @param cwd - the Session's working directory.
-   * @param patch - any of the exclusion rules, the hidden-entry choice, and the `.gitignore` choice.
+   * @param patch - any of the exclusion rules, what is excluded in writing, the hidden-entry choice, and the `.gitignore` choice.
    */
   readonly setSearchPreferences: (cwd: string, patch: Partial<WorkspaceSearchPreferences>) => void
   /**
@@ -316,9 +316,8 @@ export interface FilesInjected {
    * @param paneId - the pane being drawn.
    * @param address - the tab's content address.
    * @param body - the scroll container, or `null` once it is removed.
-   * @param isTree - whether the tree is drawn there even while a search shows results, which it then marks.
    */
-  readonly bodyDrawn: (paneId: PaneId, address: string, body: HTMLElement | null, isTree?: boolean) => void
+  readonly bodyDrawn: (paneId: PaneId, address: string, body: HTMLElement | null) => void
   /**
    * Point this pane's tree at a directory: expand it and its ancestors one
    * listed level at a time, mark its row, and scroll it into view. A page tab
@@ -359,8 +358,6 @@ export interface FilesInjected {
   readonly hooks: {
     /** Whether some registered tab type can open an address; a new predicate whenever the tab types change. */
     readonly canOpen: HostObservable<(address: string) => boolean>
-    /** What a workspace whose reader never chose searches by. */
-    readonly preferenceDefaults: HostObservable<WorkspaceSearchPreferences>
   }
   readonly keyedHooks: {
     /** The measured width of the row a pane's navigator is laid out in, in CSS pixels, keyed by pane id; `undefined` until measured. */
@@ -379,16 +376,8 @@ export interface HoldOptions extends StartingPlace {
   readonly order?: WorkspaceDirectoryOrder | undefined
   /** Where the tree is scrolled to from the start, in px. */
   readonly scrollTop?: number | undefined
-  /** How the pane's search finds names; its query is one run of characters without it. */
-  readonly finding?: FindingRules | undefined
-}
-
-/** How a search finds names. */
-export interface FindingRules {
-  /** Whether every piece of the query is a run of characters, or may be the humps of a name too. */
-  readonly matching: 'words' | 'loose'
-  /** Names never looked into, besides the ones the reader excludes. */
-  readonly skips: readonly string[]
+  /** The pane's search finds names; its query is one run of characters without it. */
+  readonly finding?: TreeFinding | undefined
 }
 
 /** The slice of the right Sidebar's tab type registry that tells whether an address can be opened. */
@@ -447,9 +436,7 @@ interface PaneRecord {
   /** The preferences the pane's search follows, while its query is not blank. */
   following: { readonly cwd: string; readonly stop: () => void } | undefined
   /** How the search finds names. */
-  finding: FindingRules | undefined
-  /** The search's results are marked in the tree, which stays drawn. */
-  isMarking: boolean
+  finding: TreeFinding | undefined
   /** What was selected when the search bar came. */
   selectionBefore: TreeSelection
   /** The best match, which was selected for the reader. */
@@ -602,7 +589,7 @@ export function filesFace(
     const { actions } = store
     const panes = new Map<PaneId, PaneRecord>()
     const searchDrawing = (paneId: PaneId): SearchDrawing => ({
-      found({ root, query, matching, filters, isAfterChange }, found, frame, isFirst) {
+      found({ root, query, isByName, filters, isAfterChange }, found, frame, isFirst) {
         const pane = record(paneId)
         const last = store.getSnapshot().byPane[paneId]?.search?.result
         const { searchSeries: series } = pane
@@ -617,11 +604,11 @@ export function filesFace(
         if (isNew) {
           // New results start at their top; the tree drawn in their place keeps its offset.
           pane.searchScrollTop = 0
-          if (pane.drawn !== undefined && !pane.isMarking) pane.drawn.body.scrollTop = 0
+          if (pane.drawn !== undefined) pane.drawn.body.scrollTop = 0
         }
         actions.searched(paneId, result, !frame.isLast)
         const best = frame.best === undefined ? undefined : childPath(root, frame.best)
-        if (matching === undefined || pane.isMarking || isAfterChange || best === undefined) return
+        if (isByName !== true || isAfterChange || best === undefined) return
         const isPickedForReader = store.getSnapshot().byPane[paneId]?.selection.focus === pane.pickedForReader
         const mayPick = isNew || (!pane.isSearchUsed && isPickedForReader)
         if (!mayPick || (best === pane.pickedForReader && !isNew)) return
@@ -636,7 +623,7 @@ export function filesFace(
         pane = {
           lifetime: undefined, mounts: 0, tabs: new Set(), holds: 0, root: undefined, order: DEFAULT_DIRECTORY_ORDER,
           scrollTop: 0, owedScrollTop: undefined,
-          searchScrollTop: 0, searchQuery: '', following: undefined, finding: undefined, isMarking: false,
+          searchScrollTop: 0, searchQuery: '', following: undefined, finding: undefined,
           selectionBefore: NO_SELECTION, pickedForReader: undefined,
           search: new PaneSearch(search, searchDrawing(paneId)), isSearchExpected: false, searchSeries: 0, isSearchUsed: false,
           input: undefined,
@@ -797,9 +784,7 @@ export function filesFace(
       actions.toggled(paneId, [root.path], !isRootOpen(paneId))
       plant(paneId, pane, root.path, lifetime.signal)
     }
-    const resultsShown = (paneId: PaneId): boolean => (
-      store.getSnapshot().byPane[paneId]?.search !== undefined && panes.get(paneId)?.isMarking !== true
-    )
+    const resultsShown = (paneId: PaneId): boolean => store.getSnapshot().byPane[paneId]?.search !== undefined
     /** Once directories that were opened are listed, or could not be. @returns false when the pane went away before, or it was stopped. */
     const listed = (paneId: PaneId, paths: readonly string[], stopping: AbortSignal): Promise<boolean> => new Promise((resolve) => {
       const lifetime = panes.get(paneId)?.lifetime?.signal
@@ -837,11 +822,11 @@ export function filesFace(
       expectSearch(paneId, pane)
     }
     const searchPlace = (pane: PaneRecord, cwd: string) => {
-      const { rules, showHidden, respectGitignore } = preferences.source(cwd).getSnapshot()
-      return {
-        sessionId: owner.keyOf(cwd), root: cwd,
-        filters: { excludedPaths: [...enabledPaths(rules), ...pane.finding?.skips ?? []], includeHidden: showHidden, respectGitignore },
-      }
+      const { rules, excluded, showHidden, respectGitignore } = preferences.source(cwd).getSnapshot()
+      const { finding } = pane
+      const ignored = respectGitignore ? finding?.ignored ?? [] : []
+      const excludedPaths = finding === undefined ? enabledPaths(rules) : [...rulePathsIn(excluded), ...ignored]
+      return { sessionId: owner.keyOf(cwd), root: cwd, filters: { excludedPaths, includeHidden: showHidden, respectGitignore } }
     }
     /** The files are listed from when the search bar comes, before the first letter, until it goes. */
     const expectSearch = (paneId: PaneId, pane: PaneRecord): void => {
@@ -860,7 +845,7 @@ export function filesFace(
       actions.searching(paneId)
       pane.search.start({
         ...searchPlace(pane, cwd), query: pane.searchQuery, order: pane.order, isAfterChange,
-        ...finding === undefined ? {} : { matching: finding.matching }, ...isAfterChange ? { isListedAnew: true } : {},
+        ...finding === undefined ? {} : { isByName: true as const }, ...isAfterChange ? { isListedAnew: true } : {},
       })
     }
     /** Run an attached pane's search again with its current query; a pane without a query is left alone. */
@@ -873,9 +858,11 @@ export function filesFace(
       if (pane.following?.cwd === cwd) return
       pane.following?.stop()
       const source = preferences.source(cwd)
-      let seen = source.getSnapshot()
+      // A comma, or a letter of a rule that is no rule yet, leaves out what was left out before.
+      const filtersNow = (): string => JSON.stringify(searchPlace(pane, cwd).filters)
+      let seen = filtersNow()
       const stop = source.subscribe(() => {
-        const now = source.getSnapshot()
+        const now = filtersNow()
         if (now === seen) return
         seen = now
         runSearch(paneId, pane, cwd)
@@ -1069,10 +1056,8 @@ export function filesFace(
         const pane = panes.get(paneId)
         if (pane?.lifetime === undefined) return () => {}
         pane.holds += 1
-        const isFindingAnew = pane.finding?.matching !== options.finding?.matching
         pane.finding = options.finding
         open(paneId, pane, pane.lifetime.signal, root, options)
-        if (isFindingAnew) searchAgain(paneId)
         let held = true
         return () => {
           if (!held) return
@@ -1269,12 +1254,6 @@ export function filesFace(
         if (target !== undefined) face.showEntry(paneId, target, takesKeyboard)
         else if (takesKeyboard) focusTree(pane)
       },
-      openRules(paneId) {
-        const pane = panes.get(paneId)
-        if (pane?.lifetime === undefined) return
-        rememberSelection(paneId, pane)
-        actions.rulesShown(paneId)
-      },
       setSearchPreferences: (cwd, patch) => { preferences.update(cwd, patch) },
       setPreferenceDefaults: (defaults) => { preferences.setDefaults(defaults) },
       searchDrawn(paneId, input) {
@@ -1295,7 +1274,7 @@ export function filesFace(
         pane.input = input
         if (pane.focus?.target === 'search') focusInput(pane)
       },
-      bodyDrawn(paneId, address, body, isTree = false) {
+      bodyDrawn(paneId, address, body) {
         if (body === null) {
           // A drawing goes after its pane may have been forgotten; that leaves nothing to record.
           const pane = panes.get(paneId)
@@ -1317,7 +1296,6 @@ export function filesFace(
         const pane = record(paneId)
         pane.drawn?.stopHearing()
         pane.drawn = { body, address, stopHearing: hearUse(pane, body) }
-        pane.isMarking = isTree
         body.scrollTop = resultsShown(paneId) ? pane.searchScrollTop : pane.scrollTop
         // The row this drawing marks can be drawn before this container is
         // registered, when the body it replaces comes back in one commit; its
@@ -1473,7 +1451,7 @@ export function filesFace(
         if (pane !== undefined) pane.toggle = undefined
         drop(paneId)
       },
-      hooks: { canOpen, preferenceDefaults: preferences.defaults },
+      hooks: { canOpen },
       keyedHooks: {
         rowWidth: paneId => record(paneId as PaneId).width, searchPreferences: cwd => preferences.source(cwd),
       },
