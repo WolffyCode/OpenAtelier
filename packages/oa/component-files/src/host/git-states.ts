@@ -228,7 +228,10 @@ class Following {
   }
 
   private async lookAt(changed: readonly string[]): Promise<GitFrame | typeof UNTOLD | undefined> {
-    const paths = [...new Set(changed.map(path => this.states.askedFor(path)))]
+    // What is ignored was not known yet when a change came before Git's first answer.
+    const worthAsking = changed.filter(path => !this.states.isIgnored(path))
+    if (worthAsking.length === 0) return undefined
+    const paths = [...new Set(worthAsking.map(path => this.states.askedFor(path)))]
     // The followed directory itself has a state, as a new or an ignored one.
     if (paths.includes('')) return this.lookAtAll(false)
     const status = await this.status(paths)

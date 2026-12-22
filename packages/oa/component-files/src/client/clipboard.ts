@@ -4,6 +4,7 @@
  */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ValueSource } from '@openatelier/canvas/client/observable'
+import { haveSamePaths } from './paths.ts'
 
 /** A file or folder of a tree, as an operation takes it. */
 export interface TreeItem {
@@ -48,9 +49,7 @@ export class FilesClipboard {
    */
   broughtBy(items: readonly TreeItem[]): HeldFiles {
     const held = this.source.getSnapshot()
-    const isHeld = held !== undefined && items.length === held.items.length
-      && held.items.every(({ path }) => items.some(item => item.path === path))
-    return isHeld ? held : { mode: 'copy', root: undefined, items }
+    return held !== undefined && haveSamePaths(held.items, items) ? held : { mode: 'copy', root: undefined, items }
   }
 
   /**

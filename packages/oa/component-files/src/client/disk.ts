@@ -182,8 +182,10 @@ export class Disk {
         const result = await this.ask(remote => remote.restore([change.receipt]))
         if (!result.ok) return result
         const [restored] = result.value
-        if (restored?.status === 'restored') return { ok: true, value: { type: 'added', at: change.at, mark: restored.mark, isNew: change.isNew === true } }
-        return { ok: false, code: restored?.code ?? 'unreachable' }
+        if (restored?.status !== 'restored') return { ok: false, code: restored?.code ?? 'unreachable' }
+        const { root, path } = folderOf(change.at)
+        const at = { root, path: path === '' ? restored.name : `${path}/${restored.name}` }
+        return { ok: true, value: { type: 'added', at, mark: restored.mark, isNew: change.isNew === true } }
       }
       case 'moved': {
         const { from, to, mark } = change
