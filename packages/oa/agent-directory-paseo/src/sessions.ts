@@ -655,14 +655,19 @@ export class PaseoSessions {
     left.forEach(({ id }) => { this.settling.add(id) })
     for (const agent of left) {
       try {
-        await withLease(this.runtime, signal, async (guard) => {
-          const supplier = this.supplierOf(agent)
-          if (supplier) {
-            await supply(guard, supplier, agent.cwd)
+        await this.options.line.run(agent.id, () => withLease(this.runtime, signal, async (guard) => {
+          // Its creation may have finished since it was listed, and the user may have chosen another mode by now.
+          const now = (await guard.run(client => client.fetchAgent(agent.id))).take()?.agent
+          if (now === undefined || startingMode(now.metadata) === undefined) {
+            return
           }
-          await this.parts.launches.prepare(guard, agent)
-          await this.enterOwnMode(guard, agent)
-        }, ({ outcome }) => { valueOf(outcome) })
+          const supplier = this.supplierOf(now)
+          if (supplier) {
+            await supply(guard, supplier, now.cwd)
+          }
+          await this.parts.launches.prepare(guard, now)
+          await this.enterOwnMode(guard, now)
+        }, ({ outcome }) => { valueOf(outcome) }))
       } catch (error) {
         // A lost connection explains it, and the next one finds the Session again.
         if (!signal.aborted) {

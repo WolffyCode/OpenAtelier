@@ -6,6 +6,7 @@ import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contrac
 import type { Answer, MessageId, Question, RequestId, SendInput } from '@openatelier/agent-contracts/public'
 import { CallNotes } from '../src/call-notes.ts'
 import type { AgentSnapshot } from '../src/client.ts'
+import { AgentLine } from '../src/agent-line.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import type { PaseoAgent } from '../src/agent.ts'
 import { PaseoInteractions, missingIn, planNoteIntro, nativeResponse, pendingOf as pendingWith, questionDismissal, toolDetail } from '../src/interactions.ts'
@@ -203,7 +204,7 @@ function setup(agent = scripted) {
   const send = vi.fn((_native: NativeRef, _input: SendInput, _id: MessageId, _signal: AbortSignal) => Promise.resolve())
   const interactions = new PaseoInteractions(doubles.runtime, instance, agent, {
     answerTimeoutMs: 1234, notes, send,
-    options: { announce: (agentId) => { announced.push(agentId) } },
+    options: { announce: (agentId) => { announced.push(agentId) }, line: new AgentLine() },
     report: (error) => { reported.push(error) },
   })
   return { ...paseo, ...doubles, reported, announced, interactions, notes, send }

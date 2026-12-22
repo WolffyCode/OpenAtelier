@@ -5,6 +5,7 @@ import type { Runtime } from '@openatelier/paseo-runtime'
 import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent, PaseoSupplier } from './agent.ts'
+import { AgentLine } from './agent-line.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
@@ -142,6 +143,8 @@ async function undone(error: unknown, undo: () => Promise<void>): Promise<void> 
 /** Reads and changes the options of one installation's agents. */
 export class PaseoOptions {
   private readonly watchers = new Map<string, Set<() => void>>()
+  /** Every request that changes what an agent runs with goes through it, also one of another part. */
+  readonly line = new AgentLine()
 
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
@@ -203,7 +206,7 @@ export class PaseoOptions {
     if (change.configId === supplierOption && this.agent.keepsSupplier) {
       throw new ProviderFailure('unsupported', 'The agent keeps a Session on the connection it was created with')
     }
-    return withLease(this.runtime, signal, async (guard) => {
+    return this.line.run(native.id, () => withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
@@ -229,7 +232,7 @@ export class PaseoOptions {
     }, ({ outcome }) => {
       this.announce(native.id)
       return valueOf(outcome)
-    })
+    }))
   }
 
   /** The agent takes further directories only as it starts, so its process is started anew and goes on from its history.
@@ -242,7 +245,7 @@ export class PaseoOptions {
     if (foreign) {
       throw foreign
     }
-    await withLease(this.runtime, signal, async (guard) => {
+    await this.line.run(native.id, () => withLease(this.runtime, signal, async (guard) => {
       const found = (await guard.run(client => client.fetchAgent(native.id))).take()
       if (!found) {
         throw new ProviderFailure('not-found', 'The daemon has no such agent')
@@ -265,7 +268,7 @@ export class PaseoOptions {
     }, ({ outcome }) => {
       this.announce(native.id)
       valueOf(outcome)
-    })
+    }))
   }
 
   /** @param guard The changing request.

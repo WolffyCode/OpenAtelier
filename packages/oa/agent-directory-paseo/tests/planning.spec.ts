@@ -23,6 +23,9 @@ function setup(agent: Partial<AgentSnapshot> = {}) {
   paseo.state.entries = [providerSnapshot({ modes: listed })]
   paseo.state.agents = [agentSnapshot({ availableModes: listed, ...agent })]
   const parts = { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: noResources }
+  // What a request has read stays as it was, as with the real daemon.
+  const read = paseo.calls.fetchAgent.getMockImplementation()!
+  paseo.calls.fetchAgent.mockImplementation(async agentId => structuredClone(await read(agentId)))
   const provider = agentProvider(scripted, runtime, parts, () => {})
   const native: NativeRef = { provider: scriptedKey, instance: provider.instance, id: brandString<NativeId>('agent-1') }
   const change = async (configId: string, value: ConfigChange['value']) => {
@@ -106,6 +109,46 @@ test('another request approved with a mode while it plans does not end the plann
   const { approve, daemon } = setup({ currentModeId: 'plan', metadata: { 'oa.chosenMode': 'default' }, pendingPermissions: [edit] })
   await approve('p1:mode:fast')
   assert.deepEqual(daemon(), ['plan', 'fast'])
+})
+
+test('two changes at once end in the mode the user chose, never in the wider one before it, in either order', async () => {
+  const kept = { 'oa.chosenMode': 'free' }
+  const cases = [
+    // Another mode, and planning turned off.
+    { agent: { currentModeId: 'plan', metadata: kept }, act: (s: ReturnType<typeof setup>) => s.change('plan_mode', false), ends: ['default', 'default'] },
+    // Another mode, and planning turned on.
+    { agent: { currentModeId: 'free', metadata: kept }, act: (s: ReturnType<typeof setup>) => s.change('plan_mode', true), ends: ['plan', 'default'] },
+  ]
+  for (const { agent, act, ends } of cases) {
+    for (const isChoiceFirst of [true, false]) {
+      const session = setup(agent)
+      const requests = [() => session.change('mode', 'default'), () => act(session)]
+      await Promise.all((isChoiceFirst ? requests : requests.toReversed()).map(request => request()))
+      assert.deepEqual(session.daemon(), ends)
+    }
+  }
+})
+
+test('a plan approved while planning is turned off is carried out in the mode approved', async () => {
+  for (const isApprovedFirst of [true, false]) {
+    const session = setup({ currentModeId: 'plan', metadata: { 'oa.chosenMode': 'free' }, pendingPermissions: [plan] })
+    // The daemon is slow to go back to the wide mode, which would otherwise come last.
+    const set = session.calls.setAgentMode.getMockImplementation()!
+    session.calls.setAgentMode.mockImplementation(async (agentId, modeId) => {
+      if (modeId === 'free') await new Promise(resolve => setTimeout(resolve, 10))
+      await set(agentId, modeId)
+    })
+    const requests = [() => session.approve('p1:mode:default'), () => session.change('plan_mode', false)]
+    await Promise.all((isApprovedFirst ? requests : requests.toReversed()).map(request => request()))
+    assert.deepEqual(session.daemon(), ['default', 'default'])
+  }
+})
+
+test('a request that fails does not hold up the next one for the same agent', async () => {
+  const { change, calls, daemon } = setup({ currentModeId: 'free' })
+  calls.setAgentMode.mockRejectedValueOnce(new Error('no'))
+  const [first, second] = await Promise.allSettled([change('mode', 'fast'), change('mode', 'default')])
+  assert.deepEqual([first.status, second.status, daemon()[0]], ['rejected', 'fulfilled', 'default'])
 })
 
 test('a new Session can start planning, and the daemon is told by the mode alone', async () => {

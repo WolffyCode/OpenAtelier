@@ -327,8 +327,8 @@ export interface InteractionParts {
   readonly answerTimeoutMs: number
   /** What is remembered of answered calls. */
   readonly notes: CallNotes
-  /** Told when an approval changed the mode. */
-  readonly options: Pick<PaseoOptions, 'announce'>
+  /** Told when an approval changed the mode, which waits for changes made before. */
+  readonly options: Pick<PaseoOptions, 'announce' | 'line'>
   /** Host warning for a stop or a note that could not be kept. */
   readonly report: (error: unknown) => void
   /** Sends a message as the user does, for a note the agent is not told otherwise (`dropsPlanNote`). */
@@ -340,9 +340,6 @@ export const planNoteIntro = 'I did not approve the plan. What to change:'
 
 /** Answers, stops and other changes for one installation's agents. */
 export class PaseoInteractions {
-  /** The latest answer per request; the next one for the same request waits for it. */
-  private readonly answering = new Map<string, Promise<void>>()
-
   /** @param runtime Shared private daemon.
    * @param instance Installation that owns the agents.
    * @param agent The agent served.
@@ -355,33 +352,23 @@ export class PaseoInteractions {
     private readonly parts: InteractionParts,
   ) {}
 
-  /** Two answers to one request are handled in turn: the first waits for the daemon's confirmation, and the later one
-   * then finds the request answered and is refused as stale.
+  /** Answers are handled one after another, and after a change of the mode made before (`AgentLine`). The first of two to
+   * one request waits for the daemon's confirmation, and the later one then finds the request answered and is refused as
+   * stale.
    * @param native Agent asking.
    * @param requestId Its request.
    * @param answer The user's answer.
    * @param signal Caller cancellation before the answer is sent.
    */
-  respond(native: NativeRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded> {
+  async respond(native: NativeRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded> {
     const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
-      return Promise.reject(foreign)
+      throw foreign
     }
-    const key = JSON.stringify([native.id, requestId])
-    const earlier = this.answering.get(key)
-    const turn: { settled?: Promise<void> } = {}
-    const answered = withLease(this.runtime, signal, async (guard) => {
-      await earlier
-      return this.answer(guard, native, requestId, answer)
-    }, ({ outcome }) => {
-      if (this.answering.get(key) === turn.settled) {
-        this.answering.delete(key)
-      }
-      return valueOf(outcome)
-    })
-    turn.settled = answered.then(() => undefined, () => undefined)
-    this.answering.set(key, turn.settled)
-    return answered.then(note => (note === undefined ? {} : this.forward(native, note, signal)))
+    const note = await this.parts.options.line.run(native.id, () => (
+      withLease(this.runtime, signal, guard => this.answer(guard, native, requestId, answer), ({ outcome }) => valueOf(outcome))
+    ))
+    return note === undefined ? {} : this.forward(native, note, signal)
   }
 
   /** Sent once, after the refusal is confirmed. A later answer to the same request is stale and sends nothing.

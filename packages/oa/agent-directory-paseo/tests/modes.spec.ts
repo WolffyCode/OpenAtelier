@@ -117,6 +117,18 @@ test('one left over is set to its mode once, also when its reader leaves meanwhi
   assert.equal(calls.setAgentMode.mock.calls.length, 1)
 })
 
+test('one whose creation finished meanwhile keeps the mode the user chose since', async () => {
+  const { calls, state, provider } = setup()
+  const listed = agentSnapshot({ currentModeId: 'fast', metadata: { 'oa.sessionId': 'oa-1', 'oa.startingMode': 'careful' } })
+  state.agents = [listed]
+  // Between the list and the step that finishes it, the Session was finished and set to another mode.
+  calls.fetchAgent.mockResolvedValue({ agent: { ...listed, currentModeId: 'judged', metadata: { 'oa.sessionId': 'oa-1' } } })
+  await next(provider.sessions(signal)[Symbol.asyncIterator]())
+  await vi.waitFor(() => { assert.equal(calls.fetchAgent.mock.calls.length, 1) })
+  await new Promise(resolve => setTimeout(resolve, 20))
+  assert.equal(calls.setAgentMode.mock.calls.length, 0)
+})
+
 test('one left over whose mode still cannot be set stays unoffered', async () => {
   const { calls, state, provider, report } = setup()
   const metadata: AgentSnapshot['metadata'] = { 'oa.sessionId': 'oa-1', 'oa.startingMode': 'careful' }
