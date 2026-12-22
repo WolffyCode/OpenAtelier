@@ -22,6 +22,8 @@ export interface FilesTabState {
   readonly view?: Partial<FilesView>
   /** The folders open in {@link directory}, by absolute path; at most {@link EXPANDED_KEPT}. */
   readonly expanded?: readonly string[]
+  /** {@link directory} itself is closed, so that its row is all there is. */
+  readonly isRootClosed?: true
   /** Where the tree is scrolled to, in pixels. */
   readonly scrollTop?: number
 }

@@ -116,7 +116,7 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
     if (!hasBrowser) return options?.fallback
     const input: FileBrowserInput = props
     browsers.push(input)
-    return <div data-testid="tree">{input.header(controls)}</div>
+    return <div data-testid="tree"><b title={input.root.title}>{input.root.name}</b>{input.root.end(controls)}{input.root.below}</div>
   }
   const opened: unknown[] = []
   const injected = bodies[0]!.definition.inject()
@@ -130,7 +130,12 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const view = render(body())
   return {
     ...started, tabId, view, browsers, pickers, controls, opened, redraw: () => { view.rerender(body()) },
-    folder: () => view.container.querySelector<HTMLElement>('[data-oa-files-folder]')!,
+    folder: () => view.container.querySelector<HTMLElement>('[data-oa-files-choose]')!,
+    askForAnother: () => {
+      fireEvent.click(screen.getByRole('button', { name: zh.change }))
+      const other = screen.queryByRole('menuitem', { name: zh['change.other'] })
+      if (other !== null) fireEvent.click(other)
+    },
     search: () => screen.getByRole<HTMLButtonElement>('button', { name: zh.search }),
   }
 }
@@ -156,7 +161,7 @@ it('offers one kind in the grid, which begins empty, and takes everything back',
   const titleOf = (state: FilesTabState) => kind?.title?.({ id: tree, cardId: brandString<CardId>('card'), hostId: undefined, state }).getSnapshot()
   expect([titleOf({}), titleOf({ directory: '/work/app' }), titleOf({ directory: '/' })]).toEqual(['目录树', 'app', '/'])
   expect(componentContractProblems(kind as never, { states: [{}, { directory: '/work/工作 目录' }, {
-    directory: '/work', view: { sortBy: 'modified', isReversed: true, foldersFirst: false, letterCase: 'upper', isCompact: false }, expanded: ['/work/src'], scrollTop: 40,
+    directory: '/work', view: { sortBy: 'modified', isReversed: true, foldersFirst: false, letterCase: 'upper', isCompact: false }, expanded: ['/work/src'], isRootClosed: true, scrollTop: 40,
   }] })).toEqual([])
   expect(bodies.map(body => [body.definition.key, body.component])).toEqual([[FILES_IMPLEMENTATION, FilesTab]])
   await plugin.dispose()
@@ -173,8 +178,8 @@ it('asks for a directory first, with the search greyed', async () => {
   expect(browsers).toEqual([])
 })
 
-it('shows the directory picked, and moves to another from its name', async () => {
-  const { canvas, tabId, folder, search, pickers, browsers, redraw } = await draw({})
+it('shows the directory picked, and moves to another from the button beside it', async () => {
+  const { canvas, tabId, folder, askForAnother, search, pickers, browsers, redraw } = await draw({})
   expect(pickers.at(-1)?.open).toBe(false)
   fireEvent.click(folder())
   expect(pickers.at(-1)?.open).toBe(true)
@@ -182,37 +187,57 @@ it('shows the directory picked, and moves to another from its name', async () =>
   redraw()
   expect(canvas.setState).toHaveBeenLastCalledWith(tabId, { directory: '/work/app' })
   expect(browsers.at(-1)).toMatchObject({ id: tabId, directory: '/work/app' })
-  expect(folder().textContent).toBe('app')
-  expect(folder().title).toBe('/work/app')
+  expect(browsers.at(-1)?.root).toMatchObject({ name: 'app', title: '/work/app' })
   expect(search().disabled).toBe(false)
-  fireEvent.click(folder())
+  askForAnother()
   await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
   redraw()
   expect(browsers.at(-1)?.directory).toBe('/work/other')
 })
 
+it('changes to a directory opened before from its menu, and asks for one at once while there is none', async () => {
+  localStorage.clear()
+  const { canvas, tabId, browsers, pickers, redraw } = await draw({ directory: '/work/app' })
+  const button = () => screen.getByRole('button', { name: zh.change })
+  expect(button().getAttribute('aria-haspopup')).toBe('dialog')
+  fireEvent.click(button())
+  expect([pickers.at(-1)?.open, screen.queryByRole('menu')]).toEqual([true, null])
+  await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+  redraw()
+  await act(async () => { pickers.at(-1)?.onPicked('/work/app'); await Promise.resolve() })
+  redraw()
+  fireEvent.click(button())
+  // The one that is shown is not offered.
+  expect(screen.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['otherwork', zh['change.other']])
+  await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: /^other/ })); await Promise.resolve() })
+  redraw()
+  expect(canvas.setState).toHaveBeenLastCalledWith(tabId, { directory: '/work/other' })
+  expect(browsers.at(-1)?.root.name).toBe('other')
+  expect(screen.queryByRole('menu')).toBeNull()
+})
+
 it('stays where it is when nothing, or the same directory, is picked', async () => {
-  const { canvas, folder, pickers } = await draw({ directory: '/work/app' })
-  fireEvent.click(folder())
+  const { canvas, askForAnother, pickers } = await draw({ directory: '/work/app' })
+  askForAnother()
   act(() => { pickers.at(-1)?.onCancel() })
   expect(pickers.at(-1)?.open).toBe(false)
-  fireEvent.click(folder())
+  askForAnother()
   act(() => { pickers.at(-1)?.onPicked('/work/app') })
   expect(canvas.setState).not.toHaveBeenCalled()
 })
 
 it('says why a directory was not chosen or not changed, until the next try', async () => {
-  const { canvas, folder, pickers } = await draw({ directory: '/work/app' })
-  fireEvent.click(folder())
+  const { canvas, askForAnother, pickers } = await draw({ directory: '/work/app' })
+  askForAnother()
   act(() => { pickers.at(-1)?.onError('no access') })
   expect(screen.getByRole('alert').textContent).toBe('没能选目录：no access')
-  fireEvent.click(folder())
+  askForAnother()
   expect(screen.queryByRole('alert')).toBeNull()
   canvas.setState.mockResolvedValueOnce({ status: 'rejected', reason: 'refused' })
   await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
   expect(screen.getByRole('alert').textContent).toBe(zh.changeFailed)
   canvas.setState.mockRejectedValueOnce(new Error('away'))
-  fireEvent.click(folder())
+  askForAnother()
   await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
   expect(screen.getByRole('alert').textContent).toBe(zh.changeFailed)
 })
@@ -401,7 +426,7 @@ it('stands for its directory on the first row and below the rows, and in the tab
   const drawn = await draw({ directory: '/work' })
   const { controls, kinds, tabId } = drawn
   const target = { kind: FILES_MENU_TARGET, value: { tabId, entries: [] } }
-  fireEvent.contextMenu(drawn.folder())
+  fireEvent.contextMenu(screen.getByTestId('tree'))
   expect(drawn.opened[0]).toEqual(target)
   expect(drawn.browsers.at(-1)?.menuTarget?.([entry('/work/a')])).toEqual({ kind: FILES_MENU_TARGET, value: { tabId, entries: [entry('/work/a')] } })
   const menu = await menuOf(drawn, [])
@@ -469,9 +494,9 @@ it('starts the tree where the tab left it, and records where it is once it rests
     expect(canvas.setState).not.toHaveBeenCalled()
     vi.advanceTimersByTime(600)
     expect(canvas.setState).toHaveBeenCalledExactlyOnceWith(tabId, { directory: '/work', expanded: ['/work/src', '/work/lib'], scrollTop: 90 })
-    browsers.at(-1)?.onPlace?.({ expanded: [], scrollTop: 0 })
+    browsers.at(-1)?.onPlace?.({ expanded: [], scrollTop: 0, isRootClosed: true })
     view.unmount()
-    expect(canvas.setState).toHaveBeenLastCalledWith(tabId, { directory: '/work' })
+    expect(canvas.setState).toHaveBeenLastCalledWith(tabId, { directory: '/work', isRootClosed: true })
     canvas.setState.mockClear()
     vi.advanceTimersByTime(600)
     expect(canvas.setState).not.toHaveBeenCalled()

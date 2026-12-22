@@ -1,4 +1,4 @@
-/* The file tree tab. The first row and the tree's rows are the conversation tree's (component-chat-tree tree.module.css:
+/* The file tree tab. The tree's rows are the conversation tree's (component-chat-tree tree.module.css:
    28 high, radius 8, its hover and selected fills); the tree itself is DSH's file browser, which takes the measures
    through --files-*. */
 .root {
@@ -32,85 +32,6 @@
   user-select: none;
 }
 
-.top {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: var(--files-row-height);
-  padding: 8px 8px 0;
-}
-
-.folder {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 1 auto;
-  min-width: 0;
-  height: 100%;
-  margin-right: auto;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--files-row-radius);
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.folder > svg {
-  flex: none;
-  color: var(--v-icon);
-}
-
-.name {
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.chosen {
-  gap: 6px;
-}
-
-.chosen > .name {
-  margin-left: 4px;
-  font-weight: 600;
-}
-
-.barButton {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: var(--files-row-height);
-  height: 100%;
-  padding: 0;
-  border: 0;
-  border-radius: var(--files-row-radius);
-  background: none;
-  color: var(--v-icon);
-  cursor: pointer;
-}
-
-.barButton:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.barButton[aria-expanded='true'] {
-  background: var(--v-hover);
-  color: var(--v-fg);
-}
-
-@media (hover: hover) {
-  .folder:hover,
-  .barButton:enabled:hover {
-    background: var(--v-hover);
-  }
-}
-
 /* The tree and what is left empty below it; what asks and tells lies over it. */
 .tree {
   position: relative;
@@ -119,17 +40,6 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-}
-
-/* Something dragged would go into the directory itself. */
-.tree[data-drop='all']::after {
-  position: absolute;
-  z-index: 2;
-  inset: 2px;
-  border-radius: 8px;
-  box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
-  content: '';
-  pointer-events: none;
 }
 
 /* The strip at the bottom leaves the last rows in sight. */
@@ -141,8 +51,8 @@
 .notice {
   flex: none;
   margin: 0;
-  /* The words start where the first row's do: the tab's 8, the row's 10, the icon's 16 and the gap. */
-  padding: 4px 18px 4px 44px;
+  /* The words start where the first row's do. */
+  padding: 4px 18px 4px 56px;
   color: var(--v-fg-xmuted);
 }
 

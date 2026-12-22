@@ -3,7 +3,7 @@
  * through its controls, and writes what the user chose back to the record.
  * @module
  */
-import type { FileBrowserEntry } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
+import type { FileBrowserEntry, FileBrowserPlace } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
 import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
@@ -79,7 +79,7 @@ export class FileTrees {
    * @param place.expanded - the open folders' absolute paths.
    * @param place.scrollTop - in pixels.
    */
-  keepPlace(tabId: ComponentId, directory: string, place: { readonly expanded: readonly string[]; readonly scrollTop: number }): void {
+  keepPlace(tabId: ComponentId, directory: string, place: FileBrowserPlace): void {
     if (this.stateOf(tabId)?.directory !== directory) return
     this.write(tabId, state => withPlace(state, place))
   }

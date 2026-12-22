@@ -12,10 +12,10 @@
   box-shadow: inset 0 0 0 1.5px var(--v-focus-line);
 }
 
-/* The words start where the first row's do: the row's 10, the icon's 16 and the gap. */
+/* The words start where the first row's do: 24 with the arrow's place, the icon's 16 and the gap. */
 .empty > p {
   margin: 0;
-  padding: 0 10px 0 36px;
+  padding: 0 10px 0 48px;
   color: var(--v-fg-xmuted);
 }
 

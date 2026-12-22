@@ -7,7 +7,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } fro
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { ANSWER_TIMEOUT, cardOf, openFilesWindow, rowOf, shoot, type FilesWindow } from '../../component-editor/tests/support/files-window.ts'
+import { ANSWER_TIMEOUT, cardOf, openFilesWindow, rootRowOf, rowOf, shoot, type FilesWindow } from '../../component-editor/tests/support/files-window.ts'
 
 const TIMEOUT = 180_000
 const FIELD = '[data-files-search]'
@@ -57,7 +57,7 @@ async function find(card: Locator, text: string): Promise<void> {
 
 /** Choose a row of a submenu of the directory's menu. */
 async function chooseView(page: Page, card: Locator, name: string): Promise<void> {
-  await card.locator('[data-oa-files-folder]').click({ button: 'right' })
+  await rootRowOf(card).click({ button: 'right' })
   await page.getByRole('menuitem', { name: '显示选项' }).hover()
   await page.getByRole('menuitem', { name }).or(page.getByRole('menuitemradio', { name })).click()
 }

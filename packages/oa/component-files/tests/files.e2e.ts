@@ -8,14 +8,14 @@ import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
-  ANSWER_TIMEOUT, cardOf, newCardAt, openFilesWindow, pickDirectory, rowOf, shoot,
+  ANSWER_TIMEOUT, askForAnother, cardOf, newCardAt, openFilesWindow, pickDirectory, rootRowOf, rowOf, shoot,
 } from '../../component-editor/tests/support/files-window.ts'
 
 const TIMEOUT = 180_000
 /** A spot on the empty canvas, clear of the bars. */
 const BLANK = { x: 300, y: 300 }
 const TREE = '[data-oa-files]'
-const FOLDER = '[data-oa-files-folder]'
+const CHOOSE = '[data-oa-files-choose]'
 const SEARCH = '[data-oa-files-search]'
 /** Material's tables, by a path the type check does not follow: they belong to the client's side of it. */
 const MATERIAL = join(import.meta.dirname, '../../ui-brand/src/client/file-icons/material-icons.ts')
@@ -33,9 +33,9 @@ async function newTree(page: Page): Promise<Locator> {
   return card
 }
 
-/** The names of the rows drawn, in their order. */
+/** The names of the rows drawn below the directory's own, in their order. */
 async function names(tree: Locator): Promise<string[]> {
-  return tree.locator('[data-files-entry] > div > :first-child').allInnerTexts()
+  return tree.locator('[data-files-body] [data-files-entry] > div > :first-child').allInnerTexts()
 }
 
 /** The path of the row the keyboard is on. */
@@ -52,20 +52,20 @@ it('opens empty from the grid, which offers no file, and shows the folder chosen
   await shoot(page, '01-宫格')
   await card.locator('[data-oa-grid] button[data-kind="openatelier.files"]').click()
   await card.getByText('还没选目录').waitFor()
-  expect(await card.locator(FOLDER).innerText()).toBe('选择目录…')
+  expect(await card.locator(CHOOSE).innerText()).toBe('选择目录…')
   expect(await card.locator(SEARCH).isDisabled()).toBe(true)
   await shoot(page, '02-空目录树')
-  await card.locator(FOLDER).click()
+  await card.locator(CHOOSE).click()
   await page.getByRole('dialog').waitFor()
   await shoot(page, '03-选目录')
   await pickDirectory(page, project)
-  await expect.poll(() => card.locator(FOLDER).innerText()).toBe('工作 目录')
-  expect(await card.locator(FOLDER).getAttribute('title')).toBe(project)
+  await expect.poll(() => rootRowOf(card).innerText()).toBe('工作 目录')
+  expect(await rootRowOf(card).getAttribute('title')).toBe(project)
   await rowOf(card, join(project, 'readme.md')).waitFor()
   await shoot(page, '04-选好目录')
   const [tab] = await probe.tabs('openatelier.files')
   expect(tab?.state).toEqual({ directory: project })
-  await card.locator(FOLDER).click()
+  await askForAnother(page, card)
   await pickDirectory(page, other)
   await rowOf(card, join(other, 'only.md')).waitFor()
   expect(await names(card)).toEqual(['only.md'])
@@ -79,7 +79,7 @@ it('opens empty from the grid, which offers no file, and shows the folder chosen
 it('opens each file pressed in one card, once, and marks the one in front', { timeout: TIMEOUT }, async () => {
   const { page, probe, project } = await openFilesWindow()
   const tree = await newTree(page)
-  await tree.locator(FOLDER).click()
+  await tree.locator(CHOOSE).click()
   await pickDirectory(page, project)
   await rowOf(tree, join(project, 'readme.md')).click()
   await expect.poll(() => probe.tabs('openatelier.editor'), { timeout: ANSWER_TIMEOUT }).toHaveLength(1)

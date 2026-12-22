@@ -1,6 +1,6 @@
 /**
- * The body of a file tree tab (目录树规格): the first row names the directory and changes it, and DSH's file browser
- * draws the tree below. An empty tab asks for a directory first. The rows look like the conversation tree's.
+ * The body of a file tree tab (目录树规格): DSH's file browser draws the tree from the row of its directory, which has
+ * the buttons to change it and to search. An empty tab asks for a directory first. The rows look like the conversation tree's.
  * @module
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
@@ -16,7 +16,6 @@ import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import { useObserved } from '@openatelier/canvas/client/use-observed'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
-import { Icon } from '@openatelier/ui-brand/client/icons'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import type { FilesKind, FilesService, FilesView } from '../../contract.ts'
@@ -39,6 +38,7 @@ import { About, type AboutItem } from './About.tsx'
 import { useTreeDropping } from './dropping.tsx'
 import { EditingDock, NameField, TakenCard } from './editing.tsx'
 import { EmptyTab } from './EmptyTab.tsx'
+import { FirstRow, RootButtons } from './RootRow.tsx'
 import css from './files.module.css'
 
 /** What the registration hands every tab body besides the canvas's own props. */
@@ -63,11 +63,12 @@ export interface FilesInjected {
 type Props = Pick<PropsRuntime<'canvas.component.body'>, 'useComponentInfo' | 'useContextMenu'> & PropsRenderFactories
   & PropsLocale<'oaFiles'> & FilesInjected
 
-/** The first row's drawings, as in the conversation tree's top row. */
-const ICON_PX = 16
-const CHEVRON_PX = 12
 /** How long the tree rests before its place is recorded. */
 const KEEP_PLACE_MS = 600
+
+function nameOf(directory: string): string {
+  return workspaceTitleOf(directory) || directory
+}
 
 /** The path of the file in front, for the row that marks it. */
 function currentPathOf(editor: EditorService | undefined): HostObservable<string | undefined> {
@@ -291,37 +292,34 @@ export function FilesTab({
     setAbout(undefined)
     if (isFromKeyboard && about !== undefined) lifetime?.controls?.select([about.path], true)
   }, [about, lifetime])
-  const header = useCallback((controls?: FileBrowserControls): ReactNode => (
+  const rootButtons = useCallback((controls?: FileBrowserControls): ReactNode => (
     <>
       <ControlsHeld lifetime={lifetime} controls={controls} />
-      <div className={css.top} {...directoryMenu} tabIndex={undefined}>
-        <button type="button" className={directory === undefined ? css.folder : `${css.folder} ${css.chosen}`} data-oa-files-folder title={directory}
-          aria-label={directory === undefined ? undefined : t('change', { directory })} onClick={pick}>
-          <Icon name={directory === undefined ? 'lucide/folder' : 'lucide/folder-open'} size={ICON_PX} />
-          <span className={css.name}>{directory === undefined ? t('choose') : workspaceTitleOf(directory) || directory}</span>
-          {directory === undefined ? null : <Icon name="lucide/chevron-down" size={CHEVRON_PX} />}
-        </button>
-        <button type="button" className={css.barButton} data-oa-files-search title={t('search')} aria-label={t('search')}
-          disabled={controls === undefined} aria-expanded={controls?.isSearchOpen === true} onClick={controls?.toggleSearch}>
-          <Icon name="lucide/search" size={ICON_PX} />
-        </button>
-      </div>
-      {notice === undefined ? null : <p className={css.notice} role="alert">{notice}</p>}
+      <RootButtons directory={directory} recent={recent} controls={controls} onPick={pick} onOpen={onPicked} t={t} />
     </>
-  ), [lifetime, directoryMenu, directory, notice, pick, t])
+  ), [lifetime, directory, recent, pick, onPicked, t])
+  const told = useMemo(() => notice === undefined ? null : <p className={css.notice} role="alert">{notice}</p>, [notice])
+  const rootOfTree = useMemo((): FileBrowserInput['root'] => ({
+    name: nameOf(directory ?? ''), title: directory, end: rootButtons,
+    below: told,
+  }), [directory, rootButtons, told])
+  const startAt: FileBrowserPlace = {
+    expanded: state.expanded ?? [], scrollTop: state.scrollTop ?? 0, ...state.isRootClosed === true ? { isRootClosed: true } : {},
+  }
+  const firstRow = <FirstRow directory={directory} onPick={pick} end={rootButtons()} t={t} />
   // A closed tab may be drawn once more before the canvas takes its body away.
   if (lifetime === undefined) return null
   const drawTree = (shown: string): ReactNode => (
     <div className={css.tree} {...directoryMenu} tabIndex={undefined} onKeyDownCapture={onStopKey} onKeyDown={onEditingKey}
       onPaste={onPaste} {...dropping.handlers}
-      data-drop={dropping.into === shown ? 'all' : undefined} data-docked={job !== undefined || editingNotice !== undefined || undefined}>
+      data-docked={job !== undefined || editingNotice !== undefined || undefined}>
       {renderFactorySlot('files.browser', {
-        id: tabId, signal: lifetime.signal, directory: shown, current, header, order, isCompact: view.isCompact, leftOut: LEFT_OUT,
-        isLeftOut, finding, defaults, decorate, nest, label: workspaceTitleOf(shown) || shown,
+        id: tabId, signal: lifetime.signal, directory: shown, current, root: rootOfTree, order, isCompact: view.isCompact,
+        leftOut: LEFT_OUT, isLeftOut, finding, defaults, decorate, nest, label: nameOf(shown),
         naming: namingField, dimmed, onRename, colors, isDraggable: true, dropInto: dropping.into, onExpandAll,
-        startAt: { expanded: state.expanded ?? [], scrollTop: state.scrollTop ?? 0 }, onPlace, menuTarget,
+        startAt, onPlace, menuTarget,
         onOpen: editor === undefined ? undefined : openFiles,
-      }, { fallback: <>{header()}<p className={css.hint} role="alert">{t('unavailable')}</p></> })}
+      }, { fallback: <>{firstRow}<p className={css.hint} role="alert">{t('unavailable')}</p></> })}
       {editing !== undefined && <EditingDock job={job} notice={editingNotice} editing={editing} t={t} />}
       {question !== undefined && <TakenCard question={question} t={t} />}
       {dropping.words}
@@ -334,7 +332,8 @@ export function FilesTab({
       {directory === undefined
         ? (
           <>
-            {header()}
+            {firstRow}
+            {told}
             <EmptyTab recent={recent} drag={drag} open={onPicked} forget={forget} refuse={setNotice} t={t} />
           </>
         )
