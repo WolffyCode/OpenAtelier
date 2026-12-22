@@ -2171,10 +2171,10 @@ async function holdStateWrite(page: Page) {
  * the conversation before, and another takes its place on release.
  * @param card - the card, when there are several.
  */
-async function pickHeld(page: Page, home: string, card: Locator = page.locator(cards)) {
+async function pickHeld(page: Page, home: string, card: Locator = page.locator(cards), hold = holdStateWrite) {
   const directory = join(home, 'Picked folder')
   mkdirSync(directory)
-  const { isHeld, release } = await holdStateWrite(page)
+  const { isHeld, release } = await hold(page)
   await chooseFolder(page, directory, card)
   await expect.poll(isHeld).toBe(true)
   const input = card.locator(editor)
@@ -2220,6 +2220,109 @@ it('lets a word being spelled with an input method end before the directory pick
   await expect.poll(isReplaced).toBe(true)
   await page.keyboard.insertText('里')
   await expect.poll(() => input.innerText()).toBe('在中文里')
+})
+
+/** Keep the Host's answer to the next new Session, which a tab changing its directory asks for first. */
+async function holdSessionMade(page: Page) {
+  const answer = Promise.withResolvers<undefined>()
+  let isHeld = false
+  await page.route('**/api/session/create', async (route) => {
+    if (isHeld) return route.fallback()
+    const response = await route.fetch()
+    isHeld = true
+    await answer.promise
+    await route.fulfill({ response })
+  })
+  return { isHeld: () => isHeld, release: () => { answer.resolve(undefined) } }
+}
+
+/** The messages the window sends from now on, each as the Session it goes to and its text. */
+function promptsOf(page: Page) {
+  const prompts: { session: string; text: string }[] = []
+  page.on('request', (request) => {
+    if (!request.url().endsWith('/api/session/prompt')) return
+    const { payload } = request.postDataJSON() as { payload: { args: { request: { sessionId: string; content: { text: string }[] } } } }
+    const { sessionId, content } = payload.args.request
+    prompts.push({ session: sessionId, text: content.map(({ text }) => text).join('') })
+  })
+  return prompts
+}
+
+const sessionShown = async (page: Page) => (await page.evaluate(() => window.__OA_PROBE__.sessions())).at(-1)?.[1]
+
+it.each([
+  { stage: 'the new conversation is being made', hold: holdSessionMade, by: 'Enter' },
+  { stage: 'the tab is being given it', hold: holdStateWrite, by: 'Enter' },
+  { stage: 'the tab is being given it', hold: holdStateWrite, by: 'the button' },
+])('sends once, from the conversation in the directory picked, what is sent by $by while $stage', async ({ hold, by }) => {
+  const { page, sandbox } = await openCanvas()
+  await newChat(page)
+  const left = await sessionShown(page)
+  const { input, isReplaced, release } = await pickHeld(page, sandbox.home, page.locator(cards), hold)
+  const prompts = promptsOf(page)
+  await input.click()
+  await page.keyboard.insertText('work in the folder')
+  if (by === 'Enter') await page.keyboard.press('Enter')
+  else await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  // It shows as being sent, and cannot be sent again.
+  const sending = page.locator('[data-action="sending"]')
+  await sending.waitFor()
+  expect(await sending.getAttribute('aria-busy')).toBe('true')
+  expect(await sending.isDisabled()).toBe(true)
+  if (process.env.OA_SENDING_SHOTS !== undefined) await page.screenshot({ path: join(process.env.OA_SENDING_SHOTS, 'sending.png') })
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(prompts).toEqual([])
+  // Read-only by now, which the editor's own locator leaves out.
+  expect(await page.locator('[data-composer-input]').innerText()).toBe('work in the folder')
+  release()
+  await expect.poll(isReplaced).toBe(true)
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  const session = await sessionShown(page)
+  expect(session).not.toBe(left)
+  expect(prompts).toEqual([{ session, text: 'work in the folder' }])
+  await page.locator(cards).getByText('work in the folder', { exact: true }).first().waitFor()
+  // The keyboard is in the input for the next one.
+  await page.locator(focus).waitFor()
+  await page.keyboard.insertText('and then')
+  await expect.poll(() => input.innerText()).toBe('and then')
+  expect(prompts).toHaveLength(1)
+})
+
+it('keeps what is sent while the directory changes, unsent, when the change is refused', async () => {
+  const { page, sandbox } = await openCanvas()
+  const directory = join(sandbox.home, 'Picked folder')
+  mkdirSync(directory)
+  await newChat(page)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  const answer = Promise.withResolvers<undefined>()
+  let isRefused = false
+  // The Host refuses a state update for a tab that has gone.
+  await page.route('**/api/canvasStore/write', async (route) => {
+    const body = route.request().postData() ?? ''
+    if (isRefused || !body.includes('"component-state"')) return route.fallback()
+    isRefused = true
+    await answer.promise
+    await route.continue({ postData: body.replace(/"id":"[^"]+"/u, '"id":"00000000-0000-4000-8000-000000000000"') })
+  })
+  await chooseFolder(page, directory)
+  await expect.poll(() => isRefused).toBe(true)
+  const input = page.locator(cards).locator('[data-composer-input]')
+  await input.click()
+  await page.keyboard.insertText('stay here')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => input.getAttribute('contenteditable')).toBe('false')
+  answer.resolve(undefined)
+  await expect.poll(() => input.getAttribute('contenteditable')).toBe('true')
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(await input.innerText()).toBe('stay here')
+  expect(prompts).toEqual([])
+  // Sent again by the user, it goes where the tab still is.
+  await page.locator(focus).waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  expect(prompts).toEqual([{ session: left, text: 'stay here' }])
 })
 
 it('leaves the keyboard in another card when the directory picked takes hold', async () => {
