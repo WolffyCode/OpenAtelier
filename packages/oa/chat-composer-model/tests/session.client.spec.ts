@@ -129,6 +129,21 @@ it('locks a started session without configure and requires acknowledgement for d
   expect(configure).toHaveBeenCalledWith({ ...initial, modeId: 'full' })
 })
 
+it('lets a conversation leave a connection that stopped working for another of its CLI', () => {
+  const { view, facts, configure, update } = setup()
+  const [one, two] = local.suppliers
+  facts.clis = [{ ...local, suppliers: [{ ...one!, status: 'unavailable', problem: 'signed out' }, two!] }]
+  update()
+  expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', canConfigure: true, chosen: { supplier: { kind: 'warning', problem: 'signed out' } } })
+  view.toggle('supplier')
+  view.pick('supplier', 'two', false)
+  view.pick('model', 'b', false)
+  expect(configure).toHaveBeenLastCalledWith({ cliId: 'local', supplierId: 'two', modelId: 'b', strengthId: 'low' })
+  facts.clis = [{ ...local, availability: 'unavailable' }]
+  update()
+  expect(view.getSnapshot().readiness).toBe('none')
+})
+
 it('projects only advertised efforts and labels and preserves failures independently', () => {
   const routes = {
     groups: [{ id: 'p', name: 'Test provider', models: [

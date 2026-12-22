@@ -63,7 +63,7 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
 })
 
 const reads = ['follow', 'earlier', 'search', 'follow-task', 'fork']
-const writes = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
+const writes = ['configure', 'send', 'cancel', 'respond', 'reconcile', 'queue']
 const intoTurn = ['steer', 'interrupt']
 const manages = ['stop-task', 'archive-task', 'rename', 'archive']
 
@@ -462,7 +462,7 @@ test('a write is refused for a signed-out account, even without a catalog reader
   assert.equal(account.known(leases[0]!.generation), 'authenticated')
 })
 
-test('the view withdraws sending when the account is found signed out, and restores it when it is back', async () => {
+test('the view withdraws sending, but not moving to another connection, when the account is found signed out, and restores it when it is back', async () => {
   const { sessions, state, account, acquire } = setup()
   state.agents = [agentSnapshot(), agentSnapshot({ id: 'codex-1', provider: 'codex' })]
   state.diagnostic = signedOut
@@ -472,7 +472,7 @@ test('the view withdraws sending when the account is found signed out, and resto
   const lease = await acquire(signal)
   await account.login(new Guard(lease, signal))
   const withdrawn = await next(stream)
-  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, [...reads, ...manages])
+  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, [...reads, 'configure', ...manages])
   state.diagnostic = 'authenticated'
   forgetAccount(account)
   await account.login(new Guard(lease, signal))

@@ -343,7 +343,7 @@ test('a lost connection ends the reader quietly until another lease starts it ag
   await frames.return?.(undefined)
 })
 
-test('folding keeps what it cannot improve on: calls outside the retired range, unknown details, rows without a turn', () => {
+test('folding keeps what it cannot improve on: calls outside the retired range, and unknown details', () => {
   const rows = new TimelineRows('e', [entry(1, tool('running', { type: 'unknown', input: 1, output: null })), entry(3, said('b', 'm2'))], 3)
   assert.deepEqual(rows.retire(3, 4).map(row => row.anchor), [3])
   const unknown = rows.fold(5, tool('completed', { type: 'unknown', input: 2, output: null }), 'turn-1', recordedAt)
@@ -354,8 +354,6 @@ test('folding keeps what it cannot improve on: calls outside the retired range, 
   const interrupted = new TimelineRows('e', [entry(1, reply('a', 'a1')), entry(2, notice)], 2)
   assert.equal(interrupted.fold(3, reply('b', 'a2'), 'turn-1', recordedAt).anchor, 3)
   assert.equal(new TimelineRows('e', [entry(1, said('s', 'm1'))], 1).fold(2, reply('b', 'a1'), 'turn-1', recordedAt).anchor, 2)
-  const loose = new TimelineRows('e', [{ timestamp: recorded, seqStart: 1, seqEnd: 1, item: said('x', 'm1') }], 1).held()[0]!
-  assert.equal(loose.turnId, undefined)
 })
 
 test('rows project with their own id as turn when the daemon gives none, and tools show only what they carry', () => {
@@ -370,12 +368,14 @@ test('rows project with their own id as turn when the daemon gives none, and too
   })
 })
 
-test('a reader without a turn id on the daemon rows gets each row as its own turn', async () => {
+test('rows the daemon records without a turn, as of a terminal conversation, belong to the turn the message before them started', async () => {
   const { timeline, state } = setup()
-  state.pages.set('agent-1', { epoch: 'e', entries: [{ timestamp: recorded, seqStart: 1, seqEnd: 1, item: said('hi', 'm1') }], endSeq: 1, hasOlder: false })
+  const items = [said('hi', 'm1'), thought('hm'), reply('hello', 'a1'), said('more', 'm2'), reply('sure', 'a2')]
+  const imported = items.map((item, index) => ({ timestamp: recorded, seqStart: index + 1, seqEnd: index + 1, item }))
+  state.pages.set('agent-1', { epoch: 'e', entries: imported, endSeq: 5, hasOlder: false })
   const frames = timeline.follow(native, undefined, new AbortController().signal)[Symbol.asyncIterator]()
   const baseline = await next(frames)
-  assert.deepEqual(baseline.kind === 'baseline' && baseline.page.rows.map(row => row.turn), ['e:1'])
+  assert.deepEqual(baseline.kind === 'baseline' && baseline.page.rows.map(row => row.turn), ['e:1', 'e:1', 'e:1', 'e:4', 'e:4'])
   await frames.return?.(undefined)
 })
 

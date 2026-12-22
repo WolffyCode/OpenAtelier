@@ -85,8 +85,9 @@ export class ComposerSession {
     const canEdit = !facts.busy && !facts.blocked && location.host?.online === true
     let readiness: Snapshot['readiness'] = 'none'
     if (facts.loading) readiness = 'loading'
-    // A conversation that cannot change what it runs with goes on with it, listed or not.
-    else if (available(clis, selected) || (!canConfigure && cli !== undefined)) readiness = 'ready'
+    // A conversation that cannot change what it runs with goes on with it, listed or not. One that can has to be able to
+    // leave a connection that stopped working for another of its CLI.
+    else if (available(clis, selected) || (cli !== undefined && (!canConfigure || usable(cli)))) readiness = 'ready'
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && location.project && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {

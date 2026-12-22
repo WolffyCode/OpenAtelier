@@ -313,6 +313,8 @@ it.skipIf(!entry)('takes over a conversation started in the terminal and goes on
   await recent.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: HOST_MS })
   const card = page.locator(cards).filter({ hasText: 'lucky number' })
   await card.getByText(/^noted\.?$/iu).waitFor({ timeout: HOST_MS })
+  // The history of a terminal names no turns; its one question and answer are still one.
+  expect(await card.locator('[data-turn-process]').count()).toBe(1)
   await shoot('22-taken-over')
   // Taken over on the user's own account, which this machine does not have: it goes on through the relay.
   await card.locator('[data-column=cli]').click()

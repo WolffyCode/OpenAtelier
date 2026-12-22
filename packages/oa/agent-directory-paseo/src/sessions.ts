@@ -55,7 +55,7 @@ const reconciledRows = 200
 const query: AgentsQuery = { filter: { includeArchived: true }, page: { limit: pageSize } }
 /** History stays readable in every state of a Session. */
 const reads: readonly Capability[] = ['follow', 'earlier', 'search', 'follow-task', 'fork']
-const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
+const writes: readonly Capability[] = ['send', 'cancel', 'respond', 'reconcile', 'queue']
 /** Ways to put a message into a running turn. */
 const midTurn: readonly Capability[] = ['steer', 'interrupt']
 const statuses: Record<AgentSnapshot['status'], SessionEntry['status']> = {
@@ -144,8 +144,11 @@ export function nativeSession(
   }
   const archived = Boolean(agent.archivedAt)
   const unread = agent.requiresAttention === true
-  // Writing needs an account, a reachable provider and a Session that can continue and was not put away.
-  const isWritable = canWrite && reachable && !archived && recovery !== 'history-only'
+  // A Session goes on with a reachable provider while it can continue and was not put away. Writing needs an account as well.
+  const canGoOn = reachable && !archived && recovery !== 'history-only'
+  const isWritable = canWrite && canGoOn
+  // Signed out, the Session can still move to a connection that does without the account.
+  const changing: readonly Capability[] = canGoOn && !isRemoved ? ['configure'] : []
   // What an agent left running can be stopped whatever became of its account.
   const tidying: readonly Capability[] = reachable && !archived ? ['stop-task', 'archive-task'] : []
   const now = isBusy(agent) ? midTurn : betweenTurns(definition)
@@ -166,7 +169,7 @@ export function nativeSession(
     ...(agent.model ? { modelId: agent.model } : {}),
     ...(agent.currentModeId ? { modeId: agent.currentModeId } : {}),
     recovery,
-    actions: [...reads, ...isWritable ? [...writes, ...now] : [], ...tidying, ...managing],
+    actions: [...reads, ...changing, ...isWritable ? [...writes, ...now] : [], ...tidying, ...managing],
   }
 }
 

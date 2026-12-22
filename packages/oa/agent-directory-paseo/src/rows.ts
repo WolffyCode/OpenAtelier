@@ -231,7 +231,7 @@ export function conversationItem(item: Item, rowId: string, context: RowContext)
 export interface HeldRow {
   readonly anchor: number
   seqEnd: number
-  readonly turnId: string | undefined
+  readonly turnId: string
   /** When its first event was recorded. Unknown for a row the daemon already merged. */
   readonly startedAt: number | undefined
   /** When it stopped changing. */
@@ -266,7 +266,7 @@ function mergeToolCall(existing: ToolCall, incoming: ToolCall): ToolCall {
  * @param turnId The chunk's turn.
  * @returns Whether it continues the same reply (assistant-message continuesAssistantMessage).
  */
-function continuesReply(previous: HeldRow, item: Item, turnId: string | undefined): boolean {
+function continuesReply(previous: HeldRow, item: Item, turnId: string): boolean {
   return previous.item.type === 'assistant_message' && item.type === 'assistant_message' && previous.turnId === turnId
     && turnFailureIn(item) === undefined && (item.messageId === undefined || item.messageId === previous.item.messageId)
 }
@@ -299,13 +299,13 @@ export class TimelineRows {
     this.rows = []
     for (const { seqStart, seqEnd, turnId: recordedTurnId, timestamp, item } of entries) {
       const recordedAt = Date.parse(timestamp)
-      const turnId = this.turnOf(item, recordedTurnId)
+      const turnId = recordedTurnId ?? this.turnAt(seqStart, item)
       if (this.compacted(seqEnd, item, recordedAt)) {
         continue
       }
       // The daemon keeps the time of the last event it merged into a row.
       const isMerged = seqEnd > seqStart
-      const isSettled = item.type === 'tool_call' ? item.status !== 'running' : turnId === undefined || turnId !== runningTurn
+      const isSettled = item.type === 'tool_call' ? item.status !== 'running' : turnId !== runningTurn
       this.rows.push({
         anchor: seqStart, seqEnd, turnId, item,
         startedAt: isMerged ? undefined : recordedAt,
@@ -320,13 +320,15 @@ export class TimelineRows {
     }
   }
 
-  /** The daemon records why a turn failed without the turn, right after the turn's last row.
-   * @param item A new row.
-   * @param turnId Its turn as recorded.
+  /** The daemon records no turn for the history of a conversation made in a terminal, and none for why a turn failed. There
+   * a message of the user starts a turn, and what follows it belongs to that turn.
+   * @param seq The first event of a new row.
+   * @param item The row.
    * @returns The turn it belongs to.
    */
-  private turnOf(item: Item, turnId: string | undefined): string | undefined {
-    return turnId === undefined && turnFailureIn(item) !== undefined ? this.rows.at(-1)?.turnId : turnId
+  private turnAt(seq: number, item: Item): string {
+    const current = item.type === 'user_message' ? undefined : this.rows.at(-1)?.turnId
+    return current ?? `${this.epoch}:${String(seq)}`
   }
 
   /** @returns Rows in display order. */
@@ -338,8 +340,8 @@ export class TimelineRows {
    * @param turnId Its turn.
    * @returns Whether it is a user message in a turn the agent is already at work on. Queued messages start one together.
    */
-  private joins(item: Item, turnId: string | undefined): boolean {
-    return item.type === 'user_message' && turnId !== undefined
+  private joins(item: Item, turnId: string): boolean {
+    return item.type === 'user_message'
       && this.rows.some(row => row.turnId === turnId && agentItems.has(row.item.type))
   }
 
@@ -422,7 +424,7 @@ export class TimelineRows {
    */
   fold(seq: number, item: Item, recordedTurnId: string | undefined, time: number): HeldRow {
     this.endSeq = seq
-    const turnId = this.turnOf(item, recordedTurnId)
+    const turnId = recordedTurnId ?? this.turnAt(seq, item)
     const compacted = this.compacted(seq, item, time)
     if (compacted) {
       return compacted
@@ -473,7 +475,7 @@ export class TimelineRows {
    * across notices and plugin rows that arrived in between, but never across a user message or a tool call. Either way
    * it must directly follow what the rows passed over cover.
    */
-  private continued(seq: number, item: Item, turnId: string | undefined): HeldRow | undefined {
+  private continued(seq: number, item: Item, turnId: string): HeldRow | undefined {
     const last = this.rows.at(-1)
     if (!last) {
       return undefined
@@ -510,7 +512,7 @@ export function publicRow(agent: PaseoAgent, rows: TimelineRows, row: HeldRow): 
     ...agent, notes: rows.notes, tasks: rows.started, isSteered: row.isSteered, isStopped,
   })
   return item && {
-    id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId ?? id), order: row.anchor,
+    id: brandString<ItemId>(id), turn: brandString<TurnId>(row.turnId), order: row.anchor,
     ...(row.startedAt === undefined ? {} : { startedAt: row.startedAt }),
     ...(row.endedAt === undefined ? {} : { endedAt: row.endedAt }), item,
   }
