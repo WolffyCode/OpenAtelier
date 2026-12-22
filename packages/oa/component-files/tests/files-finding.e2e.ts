@@ -251,9 +251,9 @@ it('searches no more than once for what was typed while nobody types and no file
   await page.waitForTimeout(8000)
   const before = searches
   expect(before).toBeGreaterThanOrEqual(2)
-  // Another watch of the Host begins, after which the files are listed again.
-  const { cardId: third } = await probe.openTree({ directory: join(project, 'web') })
-  await cardOf(page, third).locator('[data-files-path$="/web/app.ts"]').waitFor({ timeout: ANSWER_TIMEOUT })
+  // The watches of a card end with it, after which the files are listed again.
+  await other.getByRole('button', { name: '关闭卡片' }).click()
+  await other.waitFor({ state: 'detached' })
   await page.waitForTimeout(15_000)
   expect(searches).toBe(before)
 })
