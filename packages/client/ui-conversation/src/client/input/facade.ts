@@ -765,7 +765,10 @@ export class SessionInputShell implements SessionInput {
     this.notices.set({ level, text, seq: this.noticeSeq, ...until === undefined ? {} : { until } })
   }
 
-  /** @param seq - the notice to put away. */
+  /**
+   * Put a notice away once it was read; a later one stays.
+   * @param seq - the notice to put away.
+   */
   dismissNotice(seq: number): void {
     this.endNotice(notice => notice.seq === seq)
   }

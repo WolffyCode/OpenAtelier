@@ -1375,7 +1375,7 @@
 | 0322-D34 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 输入框画面只收一份提示和收起它的动作，不再分横幅和提示两份 |
 | 0322-D34 | `packages/client/ui-conversation/src/client/index.ts` | 导出提示的类型 |
 | 0322-D34 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 附件没传完时的说明也走同一份提示 |
-| 0322-D34 | `packages/client/ui-conversation/src/client/input/facade.ts` | 消息发出就收起发送前已有的提示，附件变了收起跟附件有关的，收起后重新挂上不再冒出来 |
+| 0322-D34 | `packages/client/ui-conversation/src/client/input/facade.ts` | 消息发出就收起发送前已有的提示，附件变了收起跟附件有关的，收起后重新挂上不再冒出来；写明收起的方法只收那一条 |
 | 0322-D34 | `packages/client/ui-conversation/src/client/input/machine.ts` | 带附件的消息被拒时，那句话算跟附件有关 |
 | 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 自己不再另存一份横幅，都放进会话的提示；重新挂上时补报的旧失败不顶掉要用户看到的 |
 | 0322-D34 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 默认画面照同一份提示画横幅；要用户看到的画成一行，带关闭 |
