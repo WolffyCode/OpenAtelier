@@ -277,7 +277,8 @@ it.skipIf(!entry)('goes back with the files, goes on in a new conversation and w
   await next.locator(editor).click()
   await page.keyboard.insertText('Without any tool: which word was in the file you read? Reply with that word only.')
   await page.keyboard.press('Enter')
-  await next.getByText(/^pelican\.?$/iu).waitFor({ timeout: TURN_MS })
+  // The model may think the very word it answers with, and that is on screen too while the turn runs.
+  await next.getByRole('paragraph').filter({ hasText: /^pelican\.?$/iu }).waitFor({ timeout: TURN_MS })
   await next.getByRole('button', { name: /^Goes on from/u }).waitFor()
   await shoot('20-went-on')
 })
