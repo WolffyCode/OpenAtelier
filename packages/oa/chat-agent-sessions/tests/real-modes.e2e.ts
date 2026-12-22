@@ -10,8 +10,8 @@ import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { relayEntry, useRelay } from '../../agent-claude/tests/support/glm-relay.ts'
 import { fakeResponses } from '../../agent-codex/tests/support/fake-responses.ts'
 import { realCodex, useOfflineCodex } from '../../agent-codex/tests/support/offline-codex.ts'
+import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
 import { cards, editor, newChat, openAnotherWindow, openCanvas } from '../../canvas/tests/support/composition-window.ts'
-import { CARD_SIZES, resizeCard } from './support/card-size.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const TURN_MS = 180_000
@@ -53,7 +53,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await newChat(page)
   const card = page.locator(cards).last()
   const inBothSizes = async (name: string, check?: () => Promise<void>) => {
-    for (const size of CARD_SIZES.toReversed()) {
+    for (const size of cardSizes.toReversed()) {
       await resizeCard(page, card, size)
       await check?.()
       await shoot(`${name}-${String(size.width)}`)

@@ -359,6 +359,24 @@ class Conversation {
       this.put(`${id}-compact`, row({ status: 'completed', tokensBefore: 120_000, tokensAfter: 18_000, summary: 'The note says card.' }))
       await delay(20)
     },
+    // Requests the card has to warn of: a command with several things out of the ordinary, then a call without its arguments,
+    // and a command that is not the one shown.
+    warn: async (id) => {
+      const options = [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, { optionId: 'no', name: 'No', kind: 'reject_once' }]
+      const ask = (name, detail, warnings) => this.ask({
+        kind: 'permission', requestId: `${id}-${name}`, toolCallId: `${id}-${name}`, detail, options, ...warnings,
+      })
+      const command = Array.from({ length: 12 }, (_, index) => `npm run step-${String(index + 1)}`).join('\n')
+      await ask('command', { kind: 'exec', command, cwd: this.cwd }, {
+        reason: 'The tests need the network', outsideSandbox: true, runsInBackground: true,
+        unshown: [{ kind: 'setting', name: 'wantsUnfiltered', value: '"yes"' }],
+      })
+      await ask('call', { kind: 'call', server: 'docs', tool: 'find', input: '' }, { unshown: [{ kind: 'input' }] })
+      await ask('other', { kind: 'exec', command: 'ls \u05D0\u05D1', cwd: `${this.cwd}/\u05D0\u05D1` }, {
+        refusalOnly: 'command-differs', actualCommand: '/tmp/bash -c \u05D0\u05D1', options: options.slice(1),
+      })
+      await this.write(`${id}-after`, 'agent_message_chunk', 'All were decided.')
+    },
     // A command that can be allowed from now on.
     lasting: async (id) => {
       const detail = { kind: 'exec', command: 'npm test', cwd: this.cwd }

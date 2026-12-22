@@ -7,8 +7,9 @@ import type { AccountLogin, AgentMode, PaseoAgent, PaseoSupplier } from '@openat
 import { inspectDirectory } from './directory-report.ts'
 import { appCommands } from './commands.ts'
 import {
-  answerInput, callIn, commandDirectoryIn, lastingIn, leavesSandbox, modesAfter, questionsIn, unshownIn,
+  answerInput, callIn, commandDirectoryIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
+import { turnFailureCode } from './turn-failure.ts'
 
 /** The id the Host's configuration lists Codex under. */
 export const codexId = brandString<AgentId>('codex')
@@ -105,8 +106,11 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     namesCommandDirectory: true,
     commandDirectoryIn,
     callIn,
-    leavesSandbox,
+    wideningIn,
+    detailIn,
+    commandIn,
     loginOf,
+    turnFailureCode,
     unshownIn,
     searchScopeIn,
     questionsIn,

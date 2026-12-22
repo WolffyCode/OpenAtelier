@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import type { AgentId, Question } from '@openatelier/agent-contracts/public'
+import type { AgentId, Question, Unshown } from '@openatelier/agent-contracts/public'
 import type { PaseoAccount } from '../src/account.ts'
 import { type LastingApproval, type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
 import type {
@@ -33,11 +33,17 @@ export const scripted: PaseoAgent = {
   switchCategories: { quick: 'speed' }, pluginParts: [], mcpTransports: {}, commands: [], hiddenCommands: [],
   namesCommandDirectory: true, opensMentionsInLastTextOnly: false,
   commandDirectoryIn: ({ detail }) => (detail?.type === 'shell' ? detail.cwd : undefined),
-  leavesSandbox: () => false,
+  wideningIn: ({ input }) => input?.widening ?? {},
   callIn: ({ metadata }) => (typeof metadata?.toolUseId === 'string' ? metadata.toolUseId : undefined),
   searchScopeIn: ({ input }) => input?.scope as SearchScope | undefined,
-  loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'required' ? diagnostic : 'unknown'),
-  unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
+  loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'signed-out' ? diagnostic : 'unknown'),
+  turnFailureCode: ({ code, isOwnAccount }) => {
+    if (code === 'used-up') return 'usage-limit'
+    if (code !== 'refused') return 'turn-failed'
+    return isOwnAccount ? 'login-required' : 'key-refused'
+  },
+  unshownIn: ({ input }) => (input?.hidden ?? []) as Unshown[],
+  commandIn: ({ input }) => (typeof input?.command === 'string' ? { text: input.command, rewritten: `sh ${input.command}` } : undefined),
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
   lastingIn: ({ input }) => (input?.lasting ?? []) as LastingApproval[],
   modesAfter: ({ input }) => (input?.modes ?? []) as string[],
@@ -307,7 +313,7 @@ export function fakePaseo() {
         return () => { queueListeners.delete(listener) }
       },
     })),
-    listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items })),
+    listAgentQueue: vi.fn(async (_agentId: string) => ({ items: state.queue.items, held: state.queue.held })),
     withdrawAgentQueueItem: vi.fn(async (_agentId: string, messageId: string) => ({ withdrawn: isWaiting(messageId) })),
     promoteAgentQueueItem: vi.fn(async (_agentId: string, messageId: string, _how: 'steer' | 'interrupt') => ({
       promoted: isWaiting(messageId),

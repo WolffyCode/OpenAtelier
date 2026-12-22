@@ -1,8 +1,10 @@
 /**
- * Names beside one that is taken.
+ * Names on disk: those beside one that is taken, and how one is written.
  * @module
  */
+import { lstat, readdir } from 'node:fs/promises'
 import { join, parse } from 'node:path'
+import { sameNameKey } from '../same-name.ts'
 import { isThere } from './places.ts'
 
 /**
@@ -31,4 +33,22 @@ export async function firstFree(folder: string, names: Iterator<string>): Promis
     const { value } = names.next() as { readonly value: string }
     if (!await isThere(join(folder, value))) return value
   }
+}
+
+/**
+ * How the name of an item is written on disk, where most Mac disks find it under other spellings too.
+ * @param folder - the folder's path.
+ * @param name - a name the item is found under.
+ * @returns its own name; the given one when it was given another meanwhile.
+ * @throws the system's error when the item is gone.
+ */
+export async function nameOnDisk(folder: string, name: string): Promise<string> {
+  const names = await readdir(folder)
+  if (names.includes(name)) return name
+  const { ino, dev } = await lstat(join(folder, name))
+  for (const other of names.filter(each => sameNameKey(each) === sameNameKey(name))) {
+    const info = await lstat(join(folder, other))
+    if (info.ino === ino && info.dev === dev) return other
+  }
+  return name
 }

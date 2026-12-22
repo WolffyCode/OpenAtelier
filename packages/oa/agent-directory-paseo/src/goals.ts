@@ -54,10 +54,57 @@ export function goalCommand(agent: PaseoAgent, text: string): 'starts' | 'ends' 
 }
 
 /** @param agent The agent served.
- * @returns The metadata to write as its mode is set, once before and once after.
+ * @returns The metadata to write as its mode is set or its process starts anew, once before and once after.
  */
 export function modeSetNow({ goals }: PaseoAgent): Metadata {
   return goals === undefined ? {} : { [modeSetKey]: Date.now() }
+}
+
+/** Starts an agent's process anew. The new one has been told no mode by a turn, whatever the one before had been told.
+ * @param client Connected daemon.
+ * @param agent The agent served.
+ * @param agentId Agent to start.
+ */
+export async function startAnew(client: Client, agent: PaseoAgent, agentId: string): Promise<void> {
+  const mark = async () => {
+    const patch = modeSetNow(agent)
+    if (Object.keys(patch).length > 0) {
+      await client.setAgentMetadata(agentId, patch)
+    }
+  }
+  await mark()
+  await client.refreshAgent(agentId)
+  await mark()
+}
+
+/** When the process of an agent was last seen gone, other than by a start made here, which is marked on the agent. */
+export class LostProcesses {
+  private generation: number | undefined
+  /** The daemon may have been started anew with the connection, and with it every agent. */
+  private connectedAt = 0
+  private readonly goneAt = new Map<string, number>()
+
+  /** @param generation Connection the agents are read on. */
+  connected(generation: number): void {
+    if (this.generation !== generation) {
+      this.generation = generation
+      this.connectedAt = Date.now()
+    }
+  }
+
+  /** @param agent Daemon agent as just read. */
+  saw({ id, status, updatedAt }: AgentSnapshot): void {
+    if (status === 'closed' || status === 'error') {
+      this.goneAt.set(id, Date.parse(updatedAt))
+    }
+  }
+
+  /** @param agentId Agent asked about.
+   * @returns The time before which nothing its process was told is known to still hold.
+   */
+  since(agentId: string): number {
+    return Math.max(this.connectedAt, this.goneAt.get(agentId) ?? 0)
+  }
 }
 
 /** @param command What a message does to a goal, or undefined for one that does nothing to it.
@@ -84,11 +131,13 @@ const isOwn = (turnId: string | undefined): boolean => turnId?.startsWith(ownTur
 
 /** @param client Connected daemon.
  * @param snapshot Daemon agent as just read.
- * @returns Whether a turn the daemon started has run since the mode was set: the agent answered in it, so it had its start.
+ * @param processSince Since when its process may have been running.
+ * @returns Whether a turn the daemon started has run in this process since the mode was set: the agent answered in it, so it
+ * had its start.
  */
-export async function knowsMode(client: Client, { id, metadata }: AgentSnapshot): Promise<boolean> {
+export async function knowsMode(client: Client, { id, metadata }: AgentSnapshot, processSince: number): Promise<boolean> {
   const setAt = metadata?.[modeSetKey]
-  const since = typeof setAt === 'number' ? setAt : 0
+  const since = Math.max(processSince, typeof setAt === 'number' ? setAt : 0)
   const { entries } = await client.fetchAgentTimeline(id, { direction: 'tail', limit: rows, wholeTurns: true })
   // One that joined a running turn started none.
   const isStart = (entry: TimelineEntry) => entries.find(({ turnId }) => turnId === entry.turnId) === entry

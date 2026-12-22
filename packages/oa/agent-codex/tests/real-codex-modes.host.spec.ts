@@ -203,16 +203,44 @@ test.skipIf(!isEnabled)('a goal goes on by itself only in the mode the Session i
   await isQuiet()
   await say('SAY once more')
   assert.deepEqual(await goesOn('/goal resume'), ['read-only'])
-  // Codex keeps the mode with its record, so a goal that goes on after a restart is in it too. One that runs never lets the
-  // daemon stop.
+  // One that runs never lets the daemon stop.
   await current.send(ref, { ...prompt('/goal pause'), whenBusy: 'steer' }, signal)
   await isQuiet()
   await conversation.close()
   current = (await restart()).host
   await until(() => entryOf(ref.id), replyMs, 'the Session after the restart')
   conversation = follow(current, ref)
+  // The daemon started Codex anew, so a message has to tell it the mode again.
+  await assert.rejects(current.send(ref, prompt('/goal resume'), signal), failsWith('message-first'))
+  await say('SAY after the restart')
   assert.deepEqual(await goesOn('/goal resume'), ['read-only'])
   await current.send(ref, { ...prompt('/goal clear'), whenBusy: 'steer' }, signal)
   await isQuiet()
+  await conversation.close()
+})
+
+test.skipIf(!isEnabled)('Codex started anew after its key was refused still works in the mode that always asks', { timeout: caseMs }, async (context) => {
+  const { host, paths, signal, fake, daemon, entryOf, askedCarefully } = await open(context)
+  const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model }, signal)
+  const conversation = follow(host, ref)
+  const say = async (text: string) => {
+    const before = conversation.users()
+    await host.send(ref, prompt(text), signal)
+    await until(async () => conversation.users() > before && ['idle', 'error'].includes((await entryOf(ref.id))?.status ?? ''), replyMs, text)
+  }
+  const modeSetAt = async () => {
+    const { entries } = await daemon(client => client.fetchAgents({ page: { limit: 9 } }))
+    return Number(entries.find(({ agent }) => agent.metadata?.['oa.sessionId'] === ref.id)?.agent.metadata?.['oa.modeSetAt'])
+  }
+  await say('SAY hello')
+  const before = await modeSetAt()
+  await say('FAIL 401')
+  assert.equal((await entryOf(ref.id))?.status, 'error')
+  await say('EXEC touch unasked.txt')
+  assert.ok(await modeSetAt() > before, 'Codex was started anew')
+  assert.ok(conversation.reply().includes('Operation not permitted'), conversation.reply())
+  assert.ok(!existsSync(join(paths.work, 'unasked.txt')))
+  assert.equal(fake.seen.at(-1)?.sandbox, 'read-only')
+  assert.ok(askedCarefully(), JSON.stringify(fake.seen))
   await conversation.close()
 })

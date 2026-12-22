@@ -1,5 +1,5 @@
 /**
- * Deterministic interleavings of delivery and account reads. Every daemon call suspends at a gate the scheduler
+ * Deterministic interleavings of deliveries. Every daemon call suspends at a gate the scheduler
  * settles. A schedule follows a default order (settle the oldest gate, end the turn once nothing is held, start the
  * next message, release held gates last) and deviates from it at most a fixed number of times: hold a gate until the end, lose its
  * answer in transit, lose the connection, or start the next message early. Every schedule within that bound is run
@@ -11,7 +11,6 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
 import type { MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import { PaseoAccount } from '../src/account.ts'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoOptions } from '../src/options.ts'
@@ -21,10 +20,8 @@ import { agentSnapshot, fakePaseo, noLaunches, scripted, scriptedKey, turnPage }
 const instance = brandString<InstanceId>('installation-1')
 const agent: NativeRef = { provider: scriptedKey, instance, id: brandString<NativeId>('agent-1') }
 const signal = new AbortController().signal
-const signedIn = 'authenticated'
-const signedOut = 'required'
 
-type Call = 'agent' | 'turn' | 'diagnostic' | 'send'
+type Call = 'agent' | 'turn' | 'send'
 type Outcome = 'answer' | 'drop' | 'lose'
 
 interface Gate {
@@ -37,8 +34,6 @@ interface Gate {
 interface Options {
   /** Message ids in the order they are sent. A repeated id is a retry. */
   readonly messages: readonly string[]
-  /** Account per connection generation. */
-  readonly logins: readonly [string, string]
   /** The first delivery loses its answer in transit without counting as a deviation. */
   readonly dropsFirstDelivery: boolean
   readonly canDrop: boolean
@@ -106,7 +101,6 @@ function world(options: Options) {
       fetchAgentTimeline: () => gate('turn', () => turnPage(
         daemon.turn === undefined ? [] : [{ item: { type: 'user_message', text: daemon.turn, messageId: daemon.turn } }],
       )),
-      getProviderDiagnostic: () => gate('diagnostic', () => ({ diagnostic: options.logins[owner - 1] ?? '' })),
       sendAgentMessage: (_agentId, _text, { messageId }) => gate('send', () => ({}), () => { deliver(messageId) }, () => {
         answered.set(messageId, (answered.get(messageId) ?? 0) + 1)
       }),
@@ -120,13 +114,12 @@ function world(options: Options) {
     }),
     observe: vi.fn(), recordProbe: () => {}, inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }
-  const account = new PaseoAccount(runtime, scripted, () => {})
   const sessions = new PaseoSessions(
-    runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted, noLaunches),
+    runtime, instance, scripted, new PaseoOptions(runtime, instance, scripted, noLaunches),
     { launches: noLaunches, report: () => {} },
   )
   return {
-    gates, receipts, answered, interrupts, staleCalls, account, sessions, daemon,
+    gates, receipts, answered, interrupts, staleCalls, sessions, daemon,
     generation: () => generation,
     loseConnection,
     /** @param gate Gate to settle. The first delivery may be forced to lose its answer. */
@@ -147,7 +140,7 @@ type Action = () => void | Promise<void>
 const flush = () => new Promise(resolve => setImmediate(resolve))
 /** Microtasks between an answer and a loss: the depths at which a request resumes and makes its next call. */
 const resumeDelays = [1, 3, 6, 10, 15]
-const publicCodes = new Set(['accepted', 'busy', 'offline', 'login-required', 'not-found', 'unknown-result', 'conflict'])
+const publicCodes = new Set(['accepted', 'busy', 'offline', 'not-found', 'unknown-result', 'conflict'])
 
 /** @returns The default action first, then the deviations available now. */
 function actions(run: World, options: Options, started: { count: number; start(): void }, hasLost: () => boolean): Action[] {
@@ -230,30 +223,18 @@ async function execute(options: Options, prefix: readonly number[]): Promise<Out
       ).finally(() => { finished.push(index) }))
     },
   }
-  let lostAt: { readonly known: string | undefined } | undefined
-  let newer: string | undefined
+  let hasLost = false
   const widths: number[] = []
   for (let step = 0; ; step++) {
-    const available = actions(run, options, started, () => lostAt !== undefined)
+    const available = actions(run, options, started, () => hasLost)
     if (available.length === 0) {
       break
     }
     widths.push(available.length)
     const before = run.generation()
     await available[prefix[step] ?? 0]!()
-    if (run.generation() !== before) {
-      lostAt = { known: run.account.known(before) }
-    }
+    hasLost ||= run.generation() !== before
     await flush()
-    const trace = JSON.stringify({ prefix: prefix.slice(0, step + 1) })
-    if (lostAt) {
-      // A lost connection only ever loses what it showed. The newer connection keeps what it read.
-      assert.ok([undefined, lostAt.known].includes(run.account.known(1)), `a lost connection publishes nothing new: ${trace}`)
-      newer ??= run.account.known(2)
-      if (newer !== undefined) {
-        assert.equal(run.account.known(2), newer, `the newer account stays what it read: ${trace}`)
-      }
-    }
     assert.ok(step < 200, 'a schedule ran away')
   }
   await Promise.all(sends)
@@ -302,15 +283,15 @@ async function enumerate(options: Options): Promise<{ count: number; results: Se
 }
 
 /** Schedules run per order: every schedule within two deviations. A change in what the enumeration reaches shows here. */
-const oneConnectionCounts = [195, 191, 204]
-const acrossCounts = [620, 723]
+const oneConnectionCounts = [167, 159, 177]
+const acrossCounts = [519, 583]
 const deliveryOrders = [['P', 'Q', 'P', 'R'], ['P', 'P', 'Q', 'R'], ['P', 'Q', 'R', 'P']]
 
 test('three messages on one connection: a lost answer, held gates and early starts never let two messages own the agent', async () => {
   const counts: number[] = []
   for (const messages of deliveryOrders) {
     const { count, results } = await enumerate({
-      messages, logins: [signedIn, signedIn], dropsFirstDelivery: true, canDrop: true, canLose: false, deviations: 2,
+      messages, dropsFirstDelivery: true, canDrop: true, canLose: false, deviations: 2,
     })
     counts.push(count)
     // The schedules reach both a refused and an accepted new message.
@@ -319,14 +300,14 @@ test('three messages on one connection: a lost answer, held gates and early star
   assert.deepEqual(counts, oneConnectionCounts)
 }, 120_000)
 
-test('three messages across a lost connection: an older connection never reads again nor changes the newer account', async () => {
+test('three messages across a lost connection: nothing more is asked of the older one, and no two messages own the agent', async () => {
   const counts: number[] = []
   for (const messages of [['P', 'Q', 'R'], ['P', 'P', 'Q']]) {
     const { count, results } = await enumerate({
-      messages, logins: [signedIn, signedOut], dropsFirstDelivery: false, canDrop: false, canLose: true, deviations: 2,
+      messages, dropsFirstDelivery: false, canDrop: false, canLose: true, deviations: 2,
     })
     counts.push(count)
-    assert.ok([...results].some(result => result.includes('login-required')) && [...results].some(result => result.includes('offline')))
+    assert.ok([...results].some(result => result.includes('accepted')) && [...results].some(result => result.includes('offline')))
   }
   assert.deepEqual(counts, acrossCounts)
 }, 120_000)

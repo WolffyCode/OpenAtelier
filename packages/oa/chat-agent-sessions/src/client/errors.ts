@@ -48,9 +48,8 @@ const UNAVAILABLE: Readonly<Record<Exclude<AgentEntry['availability'], 'ready'>,
  * @param translate - copy of this package.
  * @returns the reason, or undefined when it can.
  */
-export function problemOf({ availability, login, detail }: AgentEntry, translate: Translate): string | undefined {
-  if (availability !== 'ready') return detail ?? translate(UNAVAILABLE[availability])
-  return login === 'required' ? translate('error.login') : undefined
+export function problemOf({ availability, detail }: AgentEntry, translate: Translate): string | undefined {
+  return availability === 'ready' ? undefined : detail ?? translate(UNAVAILABLE[availability])
 }
 
 type Supplier = AgentEntry['suppliers'][number]

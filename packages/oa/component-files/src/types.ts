@@ -109,7 +109,8 @@ export type TrashResult =
 
 /** What became of one item on its way back from the trash. */
 export type RestoreResult =
-  | { readonly status: 'restored'; readonly mark: ItemMark }
+  /** `name` is how it is written on disk, which may be another spelling than that of what had its place. */
+  | { readonly status: 'restored'; readonly name: string; readonly mark: ItemMark }
   | { readonly status: 'failed'; readonly code: FileChangeErrorCode }
 
 /** How an item differs from the last commit; `ignored` ones are left out by a `.gitignore`, and `deleted` ones are gone from the disk. */

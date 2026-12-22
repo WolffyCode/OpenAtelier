@@ -10,6 +10,11 @@ const request = brandString<SessionRequestId>('request')
 const context: TranscriptContext = {
   model: { provider: 'supplier', model: 'model' }, now: () => 1000,
   words: { truncated: 'cut', denied: 'refused', stopped: 'stopped' },
+  failures: {
+    'login-required': 'Sign in', 'key-refused': 'Check the key', 'rate-limited': 'Wait', 'usage-limit': 'Used up', 'service-error': 'Service', timeout: 'Slow',
+    disconnected: 'Lost', 'turn-failed': '',
+  },
+  retried: 'tried again',
   compaction: { running: 'compacting', done: 'compacted', stopped: 'left', failed: 'failed', sizes: (before, after) => `${String(before)}>${String(after)}` },
   requestOf: message => message === 'sent-here' ? request : undefined,
 }
@@ -43,6 +48,29 @@ function told(change: TranscriptChange): string[] | undefined {
     return frame.frame.type
   })
 }
+
+it('knows the newest answered turn, until a sign-in is refused', () => {
+  const failed = (id: string, code: 'login-required' | 'rate-limited', turn: string) => row(id, { kind: 'error', code, message: 'no' }, turn)
+  const conversation = transcript()
+  conversation.open(page([user('go', 'one', 'a')], 'a'))
+  conversation.upsert(failed('refused', 'login-required', 'a'))
+  expect(conversation.answeredTurn).toBeUndefined()
+  conversation.upsert(user('again', 'two', 'b'))
+  conversation.upsert(text('ok', 'answer', 'b'))
+  // Half an answer does not tell yet.
+  expect(conversation.answeredTurn).toBeUndefined()
+  conversation.state({ turn: null })
+  expect(conversation.answeredTurn).toBe(2)
+  conversation.upsert(user('fast', 'three', 'c'))
+  conversation.upsert(failed('limited', 'rate-limited', 'c'))
+  expect(conversation.answeredTurn).toBe(2)
+  conversation.upsert(user('late', 'four', 'd'))
+  conversation.upsert(failed('refused-2', 'login-required', 'd'))
+  expect(conversation.answeredTurn).toBeUndefined()
+  const reopened = transcript()
+  reopened.open(page([user('go'), text('ok')]))
+  expect(reopened.answeredTurn).toBe(1)
+})
 
 describe('a window', () => {
   it('closes a finished turn, gives every reply a step and keeps the tools of one run together', () => {
@@ -170,7 +198,19 @@ describe('a live change', () => {
     const failed = live()
     failed.upsert(user('go'))
     expect(failed.upsert(row('error', { kind: 'error', code: 'turn-failed', message: 'No quota' }))?.at(-1))
-      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'No quota' } } } } })
+      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: '', original: 'No quota', isOriginalOpen: true } } } } })
+    // One that comes when its turn is over is still said, in a turn of its own.
+    const late = live()
+    late.state({ turn: { id: brandString<TurnId>('turn') } })
+    late.upsert(user('go'))
+    late.state({ turn: null })
+    expect(late.upsert(row('late', { kind: 'error', code: 'disconnected', message: 'gone' }))).toMatchObject([
+      { event: { type: 'turn/start' } }, { event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Lost' } } } } },
+    ])
+    const signedOut = live()
+    signedOut.upsert(user('go'))
+    expect(signedOut.upsert(row('error', { kind: 'error', code: 'login-required', message: '401' }))?.at(-1))
+      .toMatchObject({ event: { type: 'turn/end', data: { reason: { kind: 'error', error: { message: 'Sign in', code: 'login-required', original: '401' } } } } })
     const stopped = live()
     stopped.upsert(user('go'))
     expect(stopped.upsert(row('end', { kind: 'turn-end', reason: 'cancelled' }))?.at(-1))

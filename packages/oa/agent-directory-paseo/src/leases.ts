@@ -101,7 +101,7 @@ export interface Resumed<T> {
 export class Guard<C> {
   private readonly stakes = new Set<Stake>()
   private readonly ends = new Map<string, (isLive: boolean) => Promise<unknown>>()
-  /** Names the request to the daemon's side, the same on every rerun of it. */
+  /** Names the request to the daemon's side. */
   readonly id = randomUUID()
   private wrote = false
 
@@ -158,8 +158,7 @@ export class Guard<C> {
     return call(this.lease.client)
   }
 
-  /** For a call that hands the daemon something to do. A write that starts a turn goes through the account's permit
-   * (account.ts); answers and stops are written by interactions.ts.
+  /** For a call that hands the daemon something to do.
    * @param call Starts the write on the client at once.
    * @returns What the call returns.
    */
@@ -244,8 +243,6 @@ export type Outcome<T> = { readonly value: T } | { readonly error: unknown }
 /** A request's outcome where it is handed out. */
 export interface Settled<T> {
   readonly outcome: Outcome<T>
-  /** Undefined once the connection is lost or the caller has left. */
-  readonly moment: Moment | undefined
 }
 
 /** @param outcome A request's outcome.
@@ -264,15 +261,13 @@ export function valueOf<T>(outcome: Outcome<T>): T {
  * - once the daemon has been given a write, the outcome is a fact and is reported as it happened, whatever happened
  *   since (a sent message stays accepted, a created agent stays created);
  * - before that, a caller who left gets the abort reason, and a lost connection reads offline, whatever the request
- *   concluded on it;
- * - a failure concluded from something replaced since (a sign-out read before a refresh started) is not the answer:
- *   the request runs again.
+ *   concluded on it.
  * @param guard The request, absent when no lease was acquired.
  * @param signal Caller cancellation.
  * @param outcome What the request came to.
- * @returns What may be reported, or undefined to run the request again.
+ * @returns What may be reported.
  */
-function gate<T>(guard: Guard<unknown> | undefined, signal: AbortSignal, outcome: Outcome<T>): Outcome<T> | undefined {
+function gate<T>(guard: Guard<unknown> | undefined, signal: AbortSignal, outcome: Outcome<T>): Outcome<T> {
   if (guard?.hasWritten) {
     return outcome
   }
@@ -284,9 +279,6 @@ function gate<T>(guard: Guard<unknown> | undefined, signal: AbortSignal, outcome
   if (guard?.lease.lost.aborted && !isReportedOffline) {
     return { error: new ProviderFailure('offline', 'The connection to the Paseo daemon was lost', { cause: failure }) }
   }
-  if (failure instanceof ProviderFailure && failure.isOutdated()) {
-    return undefined
-  }
   return outcome
 }
 
@@ -295,8 +287,8 @@ function gate<T>(guard: Guard<unknown> | undefined, signal: AbortSignal, outcome
  * the promise as it is: awaiting it in another async function settles that function a microtask or more later.
  * @param runtime Shared private daemon.
  * @param signal Caller cancellation.
- * @param request The request's steps. A request the gate runs again runs on the same guard.
- * @param finish Turns the outcome into the request's result, with a moment to project what the result shows.
+ * @param request The request's steps.
+ * @param finish Turns the outcome into the request's result.
  * @returns The request's result.
  */
 export async function withLease<C, T, R>(
@@ -306,25 +298,19 @@ export async function withLease<C, T, R>(
   finish: (settled: Settled<T>) => R,
 ): Promise<R> {
   let guard: Guard<C> | undefined
-  // No cap on the reruns: one happens only when a newer account read replaced the one a sign-out rested on, which takes
-  // a refresh or a source enabled again in between, so the loop runs as often as the user refreshes and no more.
-  for (;;) {
-    let outcome: Outcome<T>
-    try {
-      guard ??= new Guard(await runtime.acquire(signal), signal)
-      guard.check()
-      outcome = { value: await request(guard) }
-    } catch (error) {
-      outcome = { error }
-    }
-    // A step left for the end that cannot be done does no harm the next request does not undo.
-    await guard?.end(() => {})
-    const reported = gate(guard, signal, outcome)
-    if (reported) {
-      guard?.lease.release()
-      return finish({ outcome: reported, moment: guard && Moment.of(guard) })
-    }
+  let outcome: Outcome<T>
+  try {
+    guard = new Guard(await runtime.acquire(signal), signal)
+    guard.check()
+    outcome = { value: await request(guard) }
+  } catch (error) {
+    outcome = { error }
   }
+  // A step left for the end that cannot be done does no harm the next request does not undo.
+  await guard?.end(() => {})
+  const reported = gate(guard, signal, outcome)
+  guard?.lease.release()
+  return finish({ outcome: reported })
 }
 
 /** A frame a stream may hand out. It is built where it is handed out, and builds nothing when it may not go out. It

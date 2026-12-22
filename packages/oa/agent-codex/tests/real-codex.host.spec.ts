@@ -35,7 +35,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
   const mcpMark = join(paths.marks, 'mcp')
   mkdirSync(join(paths.work, '.codex'))
   writeFileSync(join(paths.work, '.codex', 'config.toml'), `[mcp_servers.probe]\ncommand = "sh"\nargs = ["-c", "touch ${mcpMark}; sleep 2"]\n`)
-  writeFileSync(join(paths.outside, 'old.txt'), 'before\n')
+  for (const name of ['old.txt', 'other.txt']) writeFileSync(join(paths.outside, name), 'before\n')
   const marker = `OA-${randomBytes(4).toString('hex').toUpperCase()}`
   const signal = AbortSignal.timeout(15 * 60_000)
   let first: Awaited<ReturnType<typeof start>> | undefined
@@ -74,7 +74,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     // 4. A command outside the sandbox, refused and then allowed. Codex names the directory it runs in.
     before = await ask('RUN touch refused.txt')
     const refused = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the command approval')
-    assert.ok(refused.kind === 'permission' && refused.detail.kind === 'exec' && refused.detail.command.includes('touch refused.txt'), JSON.stringify(refused))
+    assert.ok(refused.kind === 'permission' && refused.detail.kind === 'exec' && refused.detail.command === 'touch refused.txt', JSON.stringify(refused))
     assert.equal(refused.kind === 'permission' && refused.detail.kind === 'exec' ? refused.detail.cwd : undefined, paths.work)
     // Approving lets it out of the sandbox, for the reason Codex gives.
     assert.deepEqual(refused.kind === 'permission' && [refused.outsideSandbox, refused.reason], [true, 'Run it outside the sandbox?'])
@@ -82,11 +82,15 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     await until(() => ended(before), replyMs, 'the end of the refused turn')
     assert.ok(!existsSync(join(paths.work, 'refused.txt')), 'the refused command did not run')
     assert.ok(conversation.tools().some(tool => tool.outcome === 'denied'), 'the refused command reads as refused')
-    before = await ask('RUN touch allowed.txt')
+    // Codex quotes the command for its shell; it is shown as the model wrote it.
+    const quoted = String.raw`touch allowed.txt && echo 'a b' "it's \"$PWD\"" > quoted.txt`
+    before = await ask(`RUN ${quoted}`)
     const allowed = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the second command approval')
+    assert.deepEqual(allowed.kind === 'permission' && [allowed.detail.kind === 'exec' && allowed.detail.command, allowed.refusalOnly], [quoted, undefined])
     await host.respond(ref, allowed.requestId, { kind: 'permission', optionId: optionOf(allowed, 'allow_once')!.optionId }, signal)
     await until(() => ended(before), replyMs, 'the end of the allowed turn')
     assert.ok(existsSync(join(paths.work, 'allowed.txt')), 'the approved command ran')
+    assert.equal(readFileSync(join(paths.work, 'quoted.txt'), 'utf8'), `a b it's "${paths.work}"\n`)
     assert.ok(conversation.tools().some(tool => tool.kind === 'execute' && tool.status === 'completed'), 'the command row completed')
     // 5. A change of two files outside the project: every file's change is shown, then allowed once.
     before = await ask(`PATCH ${join(paths.outside, 'old.txt')} ${join(paths.outside, 'new.txt')}`)
@@ -101,6 +105,14 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     await until(() => ended(before), replyMs, 'the end of the change turn')
     assert.equal(readFileSync(join(paths.outside, 'old.txt'), 'utf8'), 'after\n')
     assert.equal(readFileSync(join(paths.outside, 'new.txt'), 'utf8'), 'new file\n')
+    // A change too long for the daemon to keep says so, and is made whole once allowed.
+    before = await ask(`LONGPATCH ${join(paths.outside, 'other.txt')} ${join(paths.outside, 'long.txt')}`)
+    const long = await until(() => conversation.state.pending.find(request => request.kind === 'permission' && request.requestId !== change.requestId), replyMs, 'the long change')
+    assert.ok(long.kind === 'permission')
+    assert.deepEqual([long.unshown, long.outsideSandbox, long.options.map(option => option.kind)], [[{ kind: 'changes-cut' }], undefined, ['allow_once', 'reject_once']])
+    await host.respond(ref, long.requestId, { kind: 'permission', optionId: optionOf(long, 'allow_once')!.optionId }, signal)
+    await until(() => ended(before), replyMs, 'the end of the long change')
+    assert.equal(readFileSync(join(paths.outside, 'long.txt'), 'utf8'), 'new file\n'.repeat(2000))
     // 6. A web search, shown as a search row.
     before = await ask('SEARCH weather in Paris')
     await until(() => ended(before), replyMs, 'the end of the search turn')

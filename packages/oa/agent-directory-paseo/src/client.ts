@@ -50,7 +50,7 @@ export interface OpenedProject {
 type Page = Result<'fetchAgentTimeline'>
 
 /** One row of a timeline page, already merged by the daemon from its source events. */
-export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'timestamp' | 'seqStart' | 'seqEnd'>
+export type TimelineEntry = Pick<Page['entries'][number], 'item' | 'turnId' | 'timestamp' | 'seqStart' | 'seqEnd' | 'turnMetrics'>
 
 /** The whole turns asked for: the newest ones, or those right before a row. */
 export type TimelineQuery = { limit: number; wholeTurns: true }
@@ -163,7 +163,7 @@ export interface PaseoClient {
     attachments?: ConversationText[]
   }): Promise<unknown>
   agentQueue(agentId: string): Pick<Queue, 'subscribe' | 'getSnapshot' | 'read'>
-  listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[] }>
+  listAgentQueue(agentId: string): Promise<{ readonly items: readonly QueuedItem[]; readonly held: boolean }>
   withdrawAgentQueueItem(agentId: string, messageId: string): Promise<{ readonly withdrawn: boolean }>
   promoteAgentQueueItem(agentId: string, messageId: string, activeTurnBehavior: 'steer' | 'interrupt'): Promise<{ readonly promoted: boolean }>
   /** Closes the agent's process and opens it again from its history. */

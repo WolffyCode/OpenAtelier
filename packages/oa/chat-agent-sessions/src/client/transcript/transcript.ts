@@ -11,7 +11,9 @@ import type { CommandId } from '@deepseek-ai/dsh-commands/types'
 import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deepseek-ai/dsh-llm/types'
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
-import type { ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, TurnId } from '@openatelier/agent-contracts/public'
+import type {
+  ConversationItem, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, SupplierId, TurnFailureCode, TurnId,
+} from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
 import { translateTool, type ToolRow, type ToolWords } from './tool-call.ts'
@@ -48,6 +50,10 @@ export interface TranscriptContext {
   now(): number
   readonly words: ToolWords
   readonly compaction: CompactionWords
+  /** Said for a failed turn, by what it came from. */
+  readonly failures: Readonly<Record<TurnFailureCode, string>>
+  /** Said where a model request failed and was made again. */
+  readonly retried: string
   /** What the conversation goes on from, said below its first message. */
   readonly origin?: { readonly title: string; readonly session?: SessionId } | undefined
 }
@@ -88,11 +94,25 @@ const RUNNING = 'running'
 const COMPLETED: TurnEndReason = { kind: 'completed' }
 const STOPPED: TurnEndReason = { kind: 'aborted', reason: { kind: 'user' } }
 
+/** Where the agent's words say more than ours: when an allowance comes back, or anything at all about a failure not known. */
+const TOLD_BY_AGENT: ReadonlySet<TurnFailureCode> = new Set(['usage-limit', 'turn-failed'])
+
+/** Failures that say the agent's sign-in or key was not taken. */
+const SIGN_IN_FAILURES: ReadonlySet<TurnFailureCode> = new Set(['login-required', 'key-refused'])
+
+/** @returns the failure in the user's words, with the agent's own beside them for the failure row to keep (ui-chat DisplayFailure). */
+function failureOf({ code, message }: Extract<ConversationItem, { kind: 'error' }>, { failures }: TranscriptContext) {
+  return { message: failures[code], code, original: message, ...TOLD_BY_AGENT.has(code) ? { isOriginalOpen: true } : {} }
+}
+
 /** The text a reply row shows; a file the agent made reads as a link to it, and an image is shown. */
 function replyText({ content }: TextUpdate): string {
   if (content.type === 'text') return content.text
   return isImageLink(content) ? `![${content.name}](<${encodeURI(pathOf(content.uri))}>)` : `[${content.name}](${content.uri})`
 }
+
+/** A turn that was answered, and the connection it ran on. */
+export interface AnsweredTurn { readonly turn: number; readonly supplierId: SupplierId | undefined }
 
 /** Incremental translation of one followed conversation. */
 export class RowTranscript {
@@ -101,6 +121,7 @@ export class RowTranscript {
   private readonly callSteps = new Map<string, number>()
   private turn: OpenTurn | undefined
   private closedTurn: TurnId | undefined
+  private answered: number | undefined
   /** The turn the agent is in, as the Session's state says. */
   private running: TurnId | undefined
   private attempt: ReplyAttempt | undefined
@@ -117,6 +138,11 @@ export class RowTranscript {
   constructor(private readonly context: TranscriptContext, start: TranscriptStart, private isUntold = false) {
     this.nextSeq = start.seq
     this.turns = start.turn - 1
+  }
+
+  /** Number of the newest turn that was answered, unless the sign-in or key was refused since. */
+  get answeredTurn(): number | undefined {
+    return this.answered
   }
 
   /** Number the next turn gets. */
@@ -186,8 +212,11 @@ export class RowTranscript {
       case 'error':
         if (this.settled.has(row.id)) return true
         this.settled.set(row.id, item.message)
+        // Said after its turn was closed, it opens one more: a failure is never left out.
+        if (this.closedTurn === row.turn) this.closedTurn = undefined
         this.enterTurn(row)
-        this.endTurn({ kind: 'error', error: { message: item.message, code: item.code } })
+        this.endTurn({ kind: 'error', error: failureOf(item, this.context) })
+        if (SIGN_IN_FAILURES.has(item.code)) this.answered = undefined
         return true
       case 'permission':
       case 'question':
@@ -213,7 +242,7 @@ export class RowTranscript {
       case 'notice':
         return this.applyNotice(row, { severity: update.severity, title: update.title, description: update.description ?? '' })
       case 'model_retry':
-        return this.applyNotice(row, { severity: 'warning', title: update.reason, description: '' })
+        return this.applyNotice(row, { severity: 'info', title: this.context.retried, description: '' })
       case 'plan':
         // The plan reaches the interface as Session state.
         return true
@@ -371,6 +400,7 @@ export class RowTranscript {
     if (turn.unusedStep !== undefined) this.append('step/end', { turn: turn.number, step: turn.unusedStep })
     for (const step of turn.toolSteps.keys()) this.append('step/end', { turn: turn.number, step })
     this.append('turn/end', { turn: turn.number, reason })
+    if (reason === COMPLETED && turn.hasReply) this.answered = turn.number
     this.closedTurn = turn.id
     this.turn = undefined
   }

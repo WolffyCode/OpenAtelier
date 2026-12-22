@@ -8,7 +8,7 @@ import { usable } from '../../agent-directory-paseo/src/catalog.ts'
 import { commandList } from '../../agent-directory-paseo/src/commands.ts'
 import { claudeCode } from '../src/agent.ts'
 import { appCommands } from '../src/commands.ts'
-import { lastingIn, modesAfter, unshownIn } from '../src/requests.ts'
+import { lastingIn, modesAfter } from '../src/requests.ts'
 
 const claude = claudeCode({ state: '/none/.claude.json', settings: '/none/settings.json', plugins: '/none/plugins', sessions: '/none', agents: '/none/agents' })
 const request = (patch: Partial<PermissionRequest> = {}): PermissionRequest => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
@@ -21,37 +21,118 @@ const decisions = (asked: PermissionRequest) => {
 }
 const allow: Answer = { kind: 'permission', optionId: 'p1:allow' }
 
-test('a call whose own input does more than its detail shows can only be refused, and a forged allow is refused', () => {
-  const edit = { type: 'edit', filePath: '/p/a.ts', oldString: 'foo', newString: 'bar' } as const
-  const editInput = { file_path: '/p/a.ts', old_string: 'foo', new_string: 'bar' }
-  const command = { type: 'shell', command: 'npm test' } as const
-  const input = { a: 1 }
-  const call = { type: 'unknown', input, output: null } as const
-  // The same material without the widening field stays approvable, wherever the command runs.
-  for (const shown of [
-    request({ name: 'Edit', input: editInput, detail: edit }), request({ input: { command: 'npm test' }, detail: command }),
-    request({ input: { command: 'npm test', run_in_background: false }, detail: command }),
-    request({ name: 'mcp__docs__find', mcp: { server: 'docs', tool: 'find' }, input, detail: call }),
-  ]) {
-    assert.deepEqual(decisions(shown), ['allow_once', 'reject_once'], shown.name)
+const shell = { type: 'shell', command: 'npm test' } as const
+const edit = { type: 'edit', filePath: '/p/a.ts', oldString: 'foo', newString: 'bar' } as const
+const editInput = { file_path: '/p/a.ts', old_string: 'foo', new_string: 'bar' }
+/** What Claude Code suggests with an ordinary call. */
+const suggestions = [
+  { type: 'addRules', behavior: 'allow', destination: 'localSettings', rules: [{ toolName: 'Bash', ruleContent: 'npm test:*' }] },
+  { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
+]
+const bash = (settings: object) => request({ input: { command: 'npm test', ...settings }, detail: shell, suggestions })
+const once = ['allow_once', 'reject_once']
+/** Everything the card warns of. */
+const warnings = (asked: PermissionRequest) => {
+  const pending = pendingOf(claude, asked)
+  assert.ok(pending.kind === 'permission')
+  const { outsideSandbox, runsInBackground, replacesAll, unshown, refusalOnly } = pending
+  const all = { outsideSandbox, runsInBackground, replacesAll, unshown, refusalOnly }
+  return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== undefined))
+}
+
+test('a call that runs in the background, leaves the sandbox or replaces every match says each, and is approved once only', () => {
+  for (const ordinary of [bash({}), bash({ run_in_background: false, dangerouslyDisableSandbox: false, timeout: 5, description: 'Tests' })]) {
+    assert.deepEqual(warnings(ordinary), {})
+    assert.deepEqual(decisions(ordinary), ['allow_once', 'allow_once', 'allow_always', 'allow_always', 'reject_once'])
   }
-  for (const wide of [
-    request({ name: 'Edit', input: { ...editInput, replace_all: true }, detail: edit }),
-    request({ input: { command: 'npm test', run_in_background: true }, detail: command }),
-    request({ input: { command: 'npm test', dangerouslyDisableSandbox: true }, detail: command }),
-    // Anything but a plain false may be read as on.
-    request({ input: { command: 'npm test', run_in_background: 'true' }, detail: command }),
-    request({ input: { command: 'npm test', dangerouslyDisableSandbox: null }, detail: command }),
-    request({ input: { command: 'npm test && rm -rf .' }, detail: command }),
-    request({ name: 'mcp__docs__find', input, detail: call }),
-  ]) {
-    assert.equal(typeof unshownIn(wide), 'string', wide.name)
-    assert.deepEqual(decisions(wide), ['reject_once'], wide.name)
-    assert.throws(() => nativeResponse(claude, wide, modes, allow), { code: 'invalid' })
+  for (const [exceptional, expected] of [
+    [bash({ run_in_background: true }), { runsInBackground: true }],
+    [bash({ dangerouslyDisableSandbox: true }), { outsideSandbox: true }],
+    [bash({ run_in_background: true, dangerouslyDisableSandbox: true }), { outsideSandbox: true, runsInBackground: true }],
+    [request({ name: 'Edit', input: { ...editInput, replace_all: true }, detail: edit, suggestions }), { replacesAll: true }],
+  ] as const) {
+    assert.deepEqual(warnings(exceptional), expected)
+    assert.deepEqual(decisions(exceptional), once)
+    // The input goes to Claude Code as it asked, and no rule or mode with it.
+    assert.deepEqual(nativeResponse(claude, exceptional, modes, allow), { response: { behavior: 'allow' } })
+    for (const optionId of ['p1:always:session', 'p1:always:project', 'p1:mode:acceptEdits']) {
+      assert.throws(() => nativeResponse(claude, exceptional, modes, { kind: 'permission', optionId }), { code: 'invalid' })
+    }
   }
 })
 
-test('a search is approved with the place it looks in, and only refused when something else decides that', () => {
+test('a setting with a value that is neither true nor false, or one not known, is shown as it came', () => {
+  const setting = (name: string, value: string) => ({ kind: 'setting', name, value })
+  for (const [value, text] of [['true', '"true"'], [1, '1'], [null, 'null'], [{ on: true }, '{"on":true}'], [[true], '[true]']] as const) {
+    for (const name of ['run_in_background', 'dangerouslyDisableSandbox']) {
+      assert.deepEqual(warnings(bash({ [name]: value })), { unshown: [setting(name, text)] })
+    }
+    const all = request({ name: 'Edit', input: { ...editInput, replace_all: value }, detail: edit, suggestions })
+    assert.deepEqual([warnings(all), decisions(all)], [{ unshown: [setting('replace_all', text)] }, once])
+  }
+  // All three at once, one of them understood, and one that belongs to another tool.
+  const all = bash({ run_in_background: true, dangerouslyDisableSandbox: 'yes', replace_all: true, wantsUnfiltered: true })
+  assert.deepEqual([warnings(all), decisions(all)], [{ runsInBackground: true, unshown: [
+    setting('dangerouslyDisableSandbox', '"yes"'), setting('replace_all', 'true'), setting('wantsUnfiltered', 'true'),
+  ] }, once])
+})
+
+test('a tool shown in its own view names every field that view does not know, and any other tool is shown whole', () => {
+  const setting = (name: string, value: string) => ({ kind: 'setting', name, value })
+  const path = '/p/a.txt'
+  for (const [asked, unshown] of [
+    [request({ name: 'Write', input: { file_path: path, content: 'x', mode: 'append', follow_symlinks: true }, detail: { type: 'write', filePath: path, content: 'x' }, suggestions }), [
+      setting('mode', '"append"'), setting('follow_symlinks', 'true'),
+    ]],
+    [request({ name: 'WebFetch', input: { url: 'https://a.example', prompt: 'Sum up', method: 'POST' }, detail: { type: 'fetch', url: 'https://a.example', prompt: 'Sum up' }, suggestions }), [setting('method', '"POST"')]],
+    [request({ name: 'Read', input: { file_path: path, limit: 5, recursive: true }, detail: { type: 'read', filePath: path, limit: 5 }, suggestions }), [setting('recursive', 'true')]],
+    // A known field with a value the view cannot show.
+    [bash({ timeout: { ms: 5 } }), [setting('timeout', '{"ms":5}')]],
+  ] as const) {
+    assert.deepEqual([warnings(asked), decisions(asked)], [{ unshown }, once], asked.name)
+  }
+  const input = { description: 'Look', prompt: 'Do it', mode: 'bypassPermissions', run_in_background: true }
+  for (const [name, detail] of [
+    ['Agent', { type: 'sub_agent', description: 'Look', log: '' }], ['Skill', { type: 'plain_text', label: 'x' }], ['constructor', { type: 'unknown', input, output: null }],
+  ] as const) {
+    const pending = pendingOf(claude, request({ name, input, detail }))
+    assert.deepEqual(pending.kind === 'permission' && [pending.detail, pending.unshown], [{ kind: 'call', tool: name, input: JSON.stringify(input, null, 2) }, undefined])
+  }
+})
+
+test('a field of an MCP tool means what its server says, and is shown with the whole input', () => {
+  const input = { run_in_background: true, dangerouslyDisableSandbox: 'x', replace_all: true }
+  const call = { type: 'unknown', input, output: null } as const
+  const named = request({ name: 'mcp__docs__find', mcp: { server: 'docs', tool: 'find' }, input, detail: call })
+  assert.deepEqual([warnings(named), decisions(named)], [{}, once])
+  const pending = pendingOf(claude, named)
+  assert.deepEqual(pending.kind === 'permission' && pending.detail, { kind: 'call', server: 'docs', tool: 'find', input: JSON.stringify(input, null, 2) })
+  const nameless = request({ name: 'mcp__docs__find', input, detail: call })
+  assert.deepEqual([warnings(nameless), decisions(nameless)], [{ unshown: [{ kind: 'server' }] }, once])
+})
+
+test('a command shown other than it runs can only be refused, and a forged allow is refused', () => {
+  const other = bash({ command: 'npm test && rm -rf .', run_in_background: true })
+  assert.deepEqual([warnings(other), decisions(other)], [{ runsInBackground: true, refusalOnly: 'command-differs' }, ['reject_once']])
+  assert.throws(() => nativeResponse(claude, other, modes, allow), { code: 'invalid' })
+  // One that is no text cannot be compared, so it does not match either.
+  assert.equal(warnings(bash({ command: ['npm', 'test'] })).refusalOnly, 'command-differs')
+})
+
+test('an edit that only deletes and a file without content are shown, though the daemon leaves the empty text out', () => {
+  const deletes = request({ name: 'Edit', input: { ...editInput, new_string: '' }, detail: { type: 'edit', filePath: '/p/a.ts', oldString: 'foo' } })
+  const empty = request({ name: 'Write', input: { file_path: '/p/b.ts', content: '' }, detail: { type: 'write', filePath: '/p/b.ts' } })
+  const changes = [deletes, empty].map((asked) => {
+    const pending = pendingOf(claude, asked)
+    return pending.kind === 'permission' && [pending.detail, pending.unshown]
+  })
+  assert.deepEqual(changes, [
+    [{ kind: 'files', changes: [{ path: '/p/a.ts', before: 'foo', after: '' }] }, undefined],
+    [{ kind: 'files', changes: [{ path: '/p/b.ts', before: null, after: '' }] }, undefined],
+  ])
+})
+
+test('a search is approved with the place it looks in, and names a setting that is not shown', () => {
   const detail = { type: 'search', query: 'token' } as const
   const grep = (input: Record<string, unknown>) => request({ name: 'Grep', input: { pattern: 'token', ...input }, detail: { ...detail, toolName: 'grep' } })
   const shown = (asked: PermissionRequest) => {
@@ -62,12 +143,15 @@ test('a search is approved with the place it looks in, and only refused when som
   assert.deepEqual(shown(grep({ path: '/Users/me/.config', glob: '*.json', type: 'js', output_mode: 'content', '-n': true, head_limit: 5 })), [
     { ...content, path: '/Users/me/.config', glob: '*.json', fileType: 'js' }, 2,
   ])
-  assert.deepEqual(shown(grep({})), [content, 2])
+  for (const nowhere of [{}, { path: '', glob: '', type: '' }]) assert.deepEqual([shown(grep(nowhere)), warnings(grep(nowhere))], [[content, 2], {}])
   const glob = request({ name: 'Glob', input: { pattern: 'token', path: '/etc' }, detail: { ...detail, toolName: 'glob' } })
   assert.deepEqual(shown(glob), [{ kind: 'search', where: 'files', query: 'token', path: '/etc' }, 2])
   const web = request({ name: 'WebSearch', input: { query: 'token', blocked_domains: ['a.example'] }, detail: { ...detail, toolName: 'web_search' } })
   assert.deepEqual(shown(web), [{ kind: 'search', where: 'web', query: 'token' }, 2])
-  assert.deepEqual([grep({ paths: ['/etc'] }), grep({ path: ['/etc'] }), grep({ follow: true })].map(decisions), Array(3).fill(['reject_once']))
+  for (const [asked, name, value] of [[grep({ paths: ['/etc'] }), 'paths', '["/etc"]'], [grep({ path: ['/etc'] }), 'path', '["/etc"]'], [grep({ follow: true }), 'follow', 'true'],
+    [grep({ path: 5 }), 'path', '5'], [grep({ glob: true }), 'glob', 'true'], [grep({ type: ' ' }), 'type', '" "']] as const) {
+    assert.deepEqual([warnings(asked), decisions(asked)], [{ unshown: [{ kind: 'setting', name, value }] }, once])
+  }
 })
 
 test('a directory in the command\'s input is not where it runs: Claude Code takes none', () => {

@@ -8,12 +8,10 @@ import type { InstanceId, NativeFrame, NativeId, NativeRef, ProviderKey, Reserva
 import type { CreateInput, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { Guard } from '../src/leases.ts'
-import { PaseoAccount } from '../src/account.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { PaseoSessions, nativeSession } from '../src/sessions.ts'
 import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, forgetAccount, hostId, next, noLaunches, providerSnapshot, scripted, scriptedKey, turnPage } from './fake-paseo.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, scripted, scriptedKey, type TurnRow, turnPage } from './fake-paseo.ts'
 
 const instance = brandString<InstanceId>('installation-1')
 const cwd = '/work/project'
@@ -38,10 +36,9 @@ function setup() {
   const paseo = fakePaseo()
   const doubles = fakeRuntime(paseo.client)
   const report = vi.fn()
-  const account = new PaseoAccount(doubles.runtime, scripted, report)
   const options = new PaseoOptions(doubles.runtime, instance, scripted, noLaunches)
-  const sessions = new PaseoSessions(doubles.runtime, instance, scripted, account, options, { launches: noLaunches, report: () => {} })
-  return { ...paseo, ...doubles, report, account, sessions }
+  const sessions = new PaseoSessions(doubles.runtime, instance, scripted, options, { launches: noLaunches, report: () => {} })
+  return { ...paseo, ...doubles, report, sessions }
 }
 
 function failsWith(code: string) {
@@ -52,18 +49,18 @@ test('a daemon agent maps to the native view with its claimed id and recovery st
   const agent = agentSnapshot({
     title: 'Fix it', archivedAt: '2026-12-15T00:00:02.000Z', requiresAttention: true, metadata: { 'oa.sessionId': 'oa-9' },
   })
-  assert.deepEqual(nativeSession(scripted, agent, instance, true), {
+  assert.deepEqual(nativeSession(scripted, agent, instance), {
     native: ref('agent-1'), claimedId: 'oa-9', agentId: scripted.id, title: 'Fix it', cwd,
     updatedAt: Date.parse('2026-12-15T00:00:01.000Z'), archived: true, unread: true, reachable: true,
     status: 'idle', supplierId: 'official', modelId: 'opus', modeId: 'default', recovery: 'ready',
     actions: ['follow', 'earlier', 'search', 'follow-task', 'fork', 'rename', 'unarchive', 'mark-read'],
   })
-  const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance, true)
+  const bare = nativeSession(scripted, agentSnapshot({ model: null, currentModeId: null, metadata: { 'oa.sessionId': 7 } }), instance)
   assert.deepEqual([bare?.title, 'claimedId' in bare!, 'modelId' in bare!, 'modeId' in bare!], ['', false, false, false])
 })
 
 const reads = ['follow', 'earlier', 'search', 'follow-task', 'fork']
-const writes = ['send', 'cancel', 'respond', 'reconcile', 'configure', 'queue']
+const writes = ['configure', 'send', 'cancel', 'respond', 'reconcile', 'queue']
 const intoTurn = ['steer', 'interrupt']
 const manages = ['stop-task', 'archive-task', 'rename', 'archive']
 
@@ -78,14 +75,14 @@ const states = [
 ] as const
 for (const [patch, status, recovery, actions] of states) {
   test(`${JSON.stringify(patch)} maps to ${status}, ${recovery}`, () => {
-    const session = nativeSession(scripted, agentSnapshot(patch as Parameters<typeof agentSnapshot>[0]), instance, true)
+    const session = nativeSession(scripted, agentSnapshot(patch as Parameters<typeof agentSnapshot>[0]), instance)
     assert.deepEqual([session?.status, session?.recovery, session?.actions], [status, recovery, actions])
   })
 }
 
 for (const patch of [{ provider: 'codex' }, { internal: true }, { background: true }] as const) {
   test(`${JSON.stringify(patch)} is not offered`, () => {
-    assert.equal(nativeSession(scripted, agentSnapshot(patch), instance, true), undefined)
+    assert.equal(nativeSession(scripted, agentSnapshot(patch), instance), undefined)
   })
 }
 
@@ -379,7 +376,6 @@ test('a page request that fails because its connection was lost restarts the vie
   assert.equal(leases.length, 2)
 })
 
-const signedOut = 'required'
 const second = brandString<MessageId>('message-2')
 
 test('two messages that both find the agent idle never both go out', async () => {
@@ -442,43 +438,13 @@ test('a lost connection during delivery is an unknown outcome, and a refusal by 
   assert.equal((await sessions.send(ref('agent-1'), prompt('two'), second, signal)).status, 'accepted')
 })
 
-test('a write is refused for a signed-out account, even without a catalog reader, and waits while it is checked', async () => {
-  const { sessions, state, calls, probes, account, leases } = setup()
+test('an account without a sign-in, which may have a key all the same, holds nothing back', async () => {
+  const { sessions, state, calls } = setup()
   state.agents = [agentSnapshot()]
-  state.diagnostic = signedOut
-  await assert.rejects(sessions.send(ref('agent-1'), prompt('hi'), messageId, signal), failsWith('login-required'))
-  await assert.rejects(sessions.create(reservation({ modeId: 'default' }), signal), failsWith('login-required'))
-  assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
-  assert.deepEqual(probes.map(([key, , phase]) => [key.split(':')[0], phase]), [['diagnostic', 'start'], ['diagnostic', 'finish']])
-  assert.equal(calls.sendAgentMessage.mock.calls.length + calls.createAgent.mock.calls.length + calls.openProject.mock.calls.length, 0)
-  forgetAccount(account)
-  const reading = Promise.withResolvers<{ diagnostic: string }>()
-  calls.getProviderDiagnostic.mockReturnValueOnce(reading.promise)
-  const sending = sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
-  await new Promise(resolve => setImmediate(resolve))
-  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
-  reading.resolve({ diagnostic: 'authenticated' })
-  assert.equal((await sending).status, 'accepted')
-  assert.equal(account.known(leases[0]!.generation), 'authenticated')
-})
-
-test('the view withdraws sending when the account is found signed out, and restores it when it is back', async () => {
-  const { sessions, state, account, acquire } = setup()
-  state.agents = [agentSnapshot(), agentSnapshot({ id: 'codex-1', provider: 'codex' })]
-  state.diagnostic = signedOut
-  const stream = sessions.follow(signal)
-  const baseline = await next(stream)
-  assert.deepEqual(baseline.kind === 'baseline' && baseline.entries[0]!.actions, [...reads, ...writes, ...manages])
-  const lease = await acquire(signal)
-  await account.login(new Guard(lease, signal))
-  const withdrawn = await next(stream)
-  assert.deepEqual(withdrawn.kind === 'upsert' && withdrawn.entry.actions, [...reads, ...manages])
-  state.diagnostic = 'authenticated'
-  forgetAccount(account)
-  await account.login(new Guard(lease, signal))
-  const restored = await next(stream)
-  assert.deepEqual(restored.kind === 'upsert' && restored.entry.actions, [...reads, ...writes, ...manages])
-  lease.release()
+  state.diagnostic = 'signed-out'
+  assert.equal((await sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)).status, 'accepted')
+  assert.ok((await sessions.create(reservation({ modeId: 'default' }), signal)).actions.includes('send'))
+  assert.deepEqual([calls.sendAgentMessage.mock.calls.length, calls.createAgent.mock.calls.length], [1, 1])
 })
 
 test('a first page or a later one that arrives after the connection was lost publishes nothing from it', async () => {
@@ -623,7 +589,6 @@ test('a delivery the daemon answered stays accepted and frees the agent even whe
 test('a send refused before delivery has sent nothing: every refusal code comes before the daemon is given the message', async () => {
   const refusals: [string, (doubles: ReturnType<typeof setup>) => void, NativeRef][] = [
     ['busy', ({ state }) => { state.agents = [agentSnapshot({ status: 'running' })] }, ref('agent-1')],
-    ['login-required', ({ state }) => { state.diagnostic = 'required' }, ref('agent-1')],
     ['offline', ({ leases, calls }) => {
       const fetch = calls.fetchAgent.getMockImplementation()!
       calls.fetchAgent.mockImplementationOnce(async (id: string) => { leases[0]!.lost.abort(); return fetch(id) })
@@ -642,7 +607,6 @@ test('a send refused before delivery has sent nothing: every refusal code comes 
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const third = brandString<MessageId>('message-3')
-const listenersOf = (account: PaseoAccount) => account['listeners']
 
 test('while a new message checks the history for the held one, even its own retry is refused', async () => {
   const { sessions, state, calls } = setup()
@@ -715,62 +679,6 @@ test('a history check whose connection is lost asks nothing more of it', async (
   looked.resolve(undefined)
   await assert.rejects(pending, failsWith('offline'))
   assert.equal(calls.fetchAgent.mock.calls.length, 1)
-})
-
-test('a write waiting on an account read that a refresh replaced uses the newer read', async () => {
-  const { sessions, state, calls, account } = setup()
-  state.agents = [agentSnapshot()]
-  for (const write of ['send', 'create'] as const) {
-    forgetAccount(account)
-    const old = Promise.withResolvers<{ diagnostic: string }>()
-    calls.getProviderDiagnostic.mockReturnValueOnce(old.promise)
-    const pending = write === 'send'
-      ? sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
-      : sessions.create(reservation({ modeId: 'default' }), signal)
-    await tick()
-    forgetAccount(account)
-    state.diagnostic = signedOut
-    old.resolve({ diagnostic: 'authenticated' })
-    await assert.rejects(pending, failsWith('login-required'))
-  }
-  assert.equal(calls.sendAgentMessage.mock.calls.length + calls.createAgent.mock.calls.length, 0)
-})
-
-test('a sign-out read while the directory is opened stops the creation before it is sent', async () => {
-  const { sessions, state, calls, account } = setup()
-  const opened = Promise.withResolvers<undefined>()
-  const open = calls.openProject.getMockImplementation()!
-  calls.openProject.mockImplementationOnce(async (cwd: string) => {
-    await opened.promise
-    return open(cwd)
-  })
-  const creating = sessions.create(reservation({ modeId: 'default' }), signal)
-  await tick()
-  forgetAccount(account)
-  state.diagnostic = signedOut
-  opened.resolve(undefined)
-  await assert.rejects(creating, failsWith('login-required'))
-  assert.equal(calls.createAgent.mock.calls.length, 0)
-})
-
-test('an account change that withdraws sending stops at a lost connection, and leaving drops the listener', async () => {
-  const { sessions, state, account, acquire, leases } = setup()
-  state.agents = [agentSnapshot({ id: 'a' }), agentSnapshot({ id: 'b' })]
-  state.diagnostic = signedOut
-  const controller = new AbortController()
-  const stream = sessions.follow(controller.signal)
-  await next(stream)
-  const lease = await acquire(signal)
-  await account.login(new Guard(lease, signal))
-  const first = await next(stream)
-  assert.deepEqual(first.kind === 'upsert' && first.entry.native.id, 'a')
-  leases[0]!.lost.abort()
-  // The second agent's update belongs to the lost connection; the new connection starts with a baseline.
-  assert.equal((await next(stream)).kind, 'baseline')
-  assert.equal(listenersOf(account).size, 1)
-  controller.abort()
-  assert.equal(listenersOf(account).size, 0)
-  assert.equal((await stream.next()).done, true)
 })
 
 test('a held message retried during the history check keeps the agent, whether its retry is in flight or answered', async () => {
@@ -875,34 +783,14 @@ test('a retry of the new message is refused while its first attempt checks the h
   assert.deepEqual(calls.sendAgentMessage.mock.calls.map(([, text]) => text), ['one', 'two'])
 })
 
-test('a sign-out read while a busy agent is checked for this message stops the delivery before it goes out', async () => {
-  const { sessions, state, calls, account } = setup()
-  state.agents = [agentSnapshot({ status: 'running' })]
-  state.turns.set('agent-1', [{ item: { type: 'user_message', text: 'hi', messageId: 'message-1' } }])
-  const looked = Promise.withResolvers<undefined>()
-  const lookUp = calls.fetchAgentTimeline.getMockImplementation()!
-  calls.fetchAgentTimeline.mockImplementationOnce(async (...args) => {
-    await looked.promise
-    return lookUp(...args)
-  })
-  const sending = sessions.send(ref('agent-1'), prompt('hi'), messageId, signal)
-  await tick()
-  forgetAccount(account)
-  state.diagnostic = signedOut
-  looked.resolve(undefined)
-  await assert.rejects(sending, failsWith('login-required'))
-  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
-})
-
 test('a message of unknown outcome is found in the history, stays unknown while it may still arrive, and is given up after a restart', async () => {
   const { sessions, state, calls, runtime } = setup()
   state.agents = [agentSnapshot()]
   state.deliveryFailure = new Error('socket closed')
   await assert.rejects(sessions.send(ref('agent-1'), prompt('hi'), messageId, signal), failsWith('unknown-result'))
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'unknown')
-  const account = new PaseoAccount(runtime, scripted, () => {})
   const restarted = new PaseoSessions(
-    runtime, instance, scripted, account, new PaseoOptions(runtime, instance, scripted, noLaunches),
+    runtime, instance, scripted, new PaseoOptions(runtime, instance, scripted, noLaunches),
     { launches: noLaunches, report: () => {} },
   )
   assert.equal(await restarted.reconcile(ref('agent-1'), messageId, signal), 'not-delivered')
@@ -913,7 +801,7 @@ test('a message of unknown outcome is found in the history, stays unknown while 
 })
 
 test('a message for a busy agent waits, joins or replaces the turn as asked, and one that waits can be taken back or sent now', async () => {
-  const { sessions, state, calls, account } = setup()
+  const { sessions, state, calls } = setup()
   state.agents = [agentSnapshot({ status: 'running' })]
   for (const whenBusy of ['queue', 'steer', 'interrupt'] as const) {
     const id = brandString<MessageId>(whenBusy)
@@ -929,10 +817,94 @@ test('a message for a busy agent waits, joins or replaces the turn as asked, and
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')
   calls.withdrawAgentQueueItem.mockRejectedValueOnce(new Error('socket closed'))
   await assert.rejects(sessions.withdraw(ref('agent-1'), messageId, signal), failsWith('unknown-result'))
-  // Taking a message back starts nothing, so only sending it now needs the account.
-  state.diagnostic = signedOut
-  forgetAccount(account)
-  await sessions.withdraw(ref('agent-1'), messageId, signal)
-  await assert.rejects(sessions.promote(ref('agent-1'), messageId, 'steer', signal), failsWith('login-required'))
   await assert.rejects(sessions.promote(ref('agent-1', brandString<InstanceId>('other')), messageId, 'steer', signal), failsWith('not-found'))
+})
+
+const asked = { item: { type: 'user_message' as const, text: 'one', messageId: 'message-0' } }
+const systemError = (code: string) => ({ item: { type: 'assistant_message' as const, text: `[System Error] No.\n\ncode: ${code}` } })
+
+test('a message after a turn that failed for its sign-in, key or allowance goes to a new process of the same agent', async () => {
+  for (const code of ['refused', 'used-up']) {
+    const { sessions, state, calls } = setup()
+    state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
+    state.turns.set('agent-1', [asked, systemError(code)])
+    // Messages held by a stop stay in the daemon's queue, which starting anew does not touch.
+    state.queue = { items: [{ id: second, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
+    assert.equal((await sessions.send(ref('agent-1'), prompt('two'), messageId, signal)).status, 'accepted')
+    assert.deepEqual(calls.refreshAgent.mock.calls, [['agent-1']])
+    assert.ok(calls.refreshAgent.mock.invocationCallOrder[0]! < calls.sendAgentMessage.mock.invocationCallOrder[0]!)
+    assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
+    assert.deepEqual([calls.withdrawAgentQueueItem.mock.calls.length, calls.promoteAgentQueueItem.mock.calls.length], [0, 0])
+  }
+})
+
+test('sending a held message on after such a failure starts anew as well', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
+  state.turns.set('agent-1', [asked, systemError('refused')])
+  state.queue = { items: [{ id: messageId, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
+  await sessions.promote(ref('agent-1'), messageId, 'steer', signal)
+  assert.ok(calls.refreshAgent.mock.invocationCallOrder[0]! < calls.promoteAgentQueueItem.mock.invocationCallOrder[0]!)
+})
+
+test('two requests at once after such a failure start one new process, and the second does not cut off the turn of the first', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
+  state.turns.set('agent-1', [asked, systemError('refused')])
+  state.queue = { items: [{ id: second, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
+  const order: string[] = []
+  calls.refreshAgent.mockImplementation(async () => { order.push('anew') })
+  // As the daemon does: the failure stays shown until the new turn has started, and then the message is answered for.
+  calls.sendAgentMessage.mockImplementation(async () => {
+    order.push('message')
+    await new Promise(resolve => setTimeout(resolve, 20))
+    state.agents = [agentSnapshot({ status: 'running' })]
+    return {}
+  })
+  calls.promoteAgentQueueItem.mockImplementation(async () => {
+    order.push('waiting message')
+    return { promoted: true }
+  })
+  await Promise.all([
+    sessions.send(ref('agent-1'), prompt('two'), messageId, signal), sessions.promote(ref('agent-1'), second, 'steer', signal),
+  ])
+  assert.deepEqual(order, ['anew', 'message', 'waiting message'])
+})
+
+test('nothing else has an agent start anew: another failure, a later turn, a process that is gone, a turn or a message under way', async () => {
+  const waiting = { items: [{ id: second, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: false }
+  const failed = { status: 'error', lastError: 'No.' } as const
+  const refused = [asked, systemError('refused')]
+  const cases: [string, Partial<ReturnType<typeof agentSnapshot>>, TurnRow[], typeof waiting | undefined][] = [
+    ['another failure', failed, [asked, systemError('overloaded')], undefined],
+    ['a failure of a turn before the newest', failed, [...refused, asked], undefined],
+    ['no failure since', { status: 'idle' }, refused, undefined],
+    ['a closed agent', { ...failed, status: 'closed' }, refused, undefined],
+    ['a message the daemon is about to send', failed, refused, waiting],
+  ]
+  for (const [name, patch, turns, queue] of cases) {
+    const { sessions, state, calls } = setup()
+    state.agents = [agentSnapshot(patch)]
+    state.turns.set('agent-1', turns)
+    if (queue) state.queue = queue
+    assert.equal((await sessions.send(ref('agent-1'), prompt('two'), messageId, signal)).status, 'accepted', name)
+    assert.equal(calls.refreshAgent.mock.calls.length, 0, name)
+  }
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot({ status: 'running', lastError: 'No.' })]
+  state.turns.set('agent-1', refused)
+  await sessions.send(ref('agent-1'), { ...prompt('two'), whenBusy: 'queue' }, messageId, signal)
+  assert.equal(calls.refreshAgent.mock.calls.length, 0)
+})
+
+test('an agent that did not start anew was given no message, and the next try gives it once', async () => {
+  const { sessions, state, calls } = setup()
+  state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
+  state.turns.set('agent-1', [asked, systemError('refused')])
+  calls.refreshAgent.mockRejectedValueOnce(new Error('command not found'))
+  await assert.rejects(sessions.send(ref('agent-1'), prompt('two'), messageId, signal), (error: unknown) => (
+    error instanceof ProviderFailure && error.code === 'offline' && error.reason === 'command not found'))
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 0)
+  assert.equal((await sessions.send(ref('agent-1'), prompt('two'), messageId, signal)).status, 'accepted')
+  assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
 })

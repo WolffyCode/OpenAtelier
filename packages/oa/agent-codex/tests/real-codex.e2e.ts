@@ -3,8 +3,9 @@
  * going on after the Host was away. Codex reaches only that endpoint (support/offline-codex.ts), so the run costs
  * nothing and uses no account. Runs with OA_REAL_CODEX=1 and a `codex` command on PATH or in OA_CODEX_COMMAND.
  */
+import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
@@ -22,7 +23,7 @@ it.skipIf(!isEnabled)('chats with the real codex command: trust, approve, refuse
   const key = `fake-${randomBytes(8).toString('hex')}`
   const fake = await fakeResponses([key])
   onTestFinished(() => fake.close())
-  const { page, stopHost, startHost } = await openCanvas('script', 'dark', [], (sandbox) => {
+  const { page, sandbox, stopHost, startHost } = await openCanvas('script', 'dark', [], (sandbox) => {
     const offline = useOfflineCodex(sandbox, command!, fake.port, key)
     // Registered before the Host starts, so it runs after the Host stopped.
     onTestFinished(() => offline.stopDaemon())
@@ -91,6 +92,59 @@ it.skipIf(!isEnabled)('chats with the real codex command: trust, approve, refuse
   await card.getByRole('button', { name: 'Reject' }).click({ timeout: TURN_MS })
   await settled()
   await shoot('07-refused')
+
+  // A change of two files is approved one file at a time.
+  await say('RUN sh -c \'printf "before\\n" > old.txt\'')
+  await allow.click({ timeout: TURN_MS })
+  await settled()
+  await say('PATCH old.txt new.txt')
+  await card.getByText('new.txt', { exact: false }).first().waitFor({ timeout: TURN_MS })
+  await card.getByRole('button', { name: 'Reject' }).waitFor({ timeout: TURN_MS })
+  await shoot('07a-change-of-two-files')
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await settled()
+
+  // A question with its choices.
+  await say('ASK')
+  await card.getByRole('heading', { name: 'Pick a colour' }).waitFor({ timeout: TURN_MS })
+  await shoot('07b-question')
+  await card.getByText('Blue', { exact: true }).click()
+  await card.getByRole('button', { name: 'Submit', exact: true }).click()
+  await settled()
+
+  // A plan refused with a note that cannot reach Codex: the directory above has just become a repository with its own
+  // MCP server, so the conversation has to be trusted again before anything more is sent. The refusal stands, the note
+  // is given back to the composer and the composer says why.
+  await card.locator(editor).click()
+  await page.keyboard.insertText('/plan PLAN')
+  await page.keyboard.press('Enter')
+  const start = card.getByRole('button', { name: 'Start', exact: true })
+  await start.waitFor({ timeout: TURN_MS })
+  const documents = join(sandbox.home, 'documents')
+  const above = join(documents, readdirSync(documents)[0]!)
+  execFileSync('git', ['init', '-q', above])
+  mkdirSync(join(above, '.codex'))
+  writeFileSync(join(above, '.codex', 'config.toml'), '[mcp_servers.above]\ncommand = "true"\n')
+  const note = 'Split it into two steps'
+  await card.getByRole('button', { name: /say what to change/u }).click()
+  await card.getByPlaceholder(/say what to change/u).fill(note)
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await start.waitFor({ state: 'hidden', timeout: TURN_MS })
+  await card.getByText(/your note did not reach the agent/u).waitFor({ timeout: TURN_MS })
+  await expect.poll(() => card.locator(editor).innerText(), { timeout: TURN_MS }).toContain(note)
+  await shoot('07d-note-given-back')
+  rmSync(join(above, '.codex'), { recursive: true })
+  rmSync(join(above, '.git'), { recursive: true })
+  await settled()
+  await card.locator(editor).click()
+  await page.keyboard.press('Meta+A')
+  await page.keyboard.press('Backspace')
+
+  // A command left running is listed beside the conversation.
+  await say('BG sleep 120')
+  await allow.click({ timeout: TURN_MS })
+  await settled()
+  await shoot('07c-background-command')
 
   await say('COUNT')
   await card.getByText(/^7$/mu).last().waitFor({ timeout: TURN_MS })

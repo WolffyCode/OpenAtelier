@@ -24,7 +24,7 @@ kind: "package-reference"
 
 调用方可以通过共享卡片的可选 `warning` 字段提供本地化风险说明，段落以空行（`\n\n`）分隔。悬停或通过键盘聚焦标签会打开保留格式的非模态卡片；点击或轻触也可打开。指针可以移入卡片阅读或选择文字。离开标签与卡片后，卡片会在短暂宽限期后关闭，但键盘焦点仍在其中时保持打开。焦点移出、点击外部或按 Escape 也可关闭卡片，不会拒绝请求。悬停不会移动焦点。悬停打开后，焦点转移到其他位置也会关闭卡片，包括前景模态框取得焦点时。切换到其他窗口或隐藏浏览器标签页会关闭卡片，不会将焦点拉回。前景模态框和输入法组合保留各自的键盘处理。 卡片通过 CSS 锚点优先显示在标签上方；空间不足时会调整位置以避开窗口边缘，并在卡片内部滚动。
 
-其他插件要为不是本 Host 的 Agent 提出的请求征求决定时，调用 `ctx.approvalRequests.ask(sessionId, request)`。它在该 Session 的输入框位置显示同一张卡片，以决定（`allowed-once` 或 `rejected`）和随附内容兑现；中止请求的 signal 会撤回卡片。这类请求可以带 `command`（完整显示一遍，过长时自己滚动）、单独一行的 `location`（涉及的文件或目录，路径太长时省略中间，指着看全）、`changes`（会从文件里去掉和加上的行，过长时自己滚动）、`description`（决定还依据什么），以及 `rejectOnly`：请求方无法展示批准会涵盖的全部内容时，去掉允许按钮和对应的 Enter 键。决定的不是单次运行时，用 `allowLabel` 说明允许的是什么。`document` 按 Markdown 画出，用于计划；它占满宿主给的高度，仍放不下时可在弹窗里看全文。`choices` 列出允许的方式，最谨慎的在前，用户没在按钮旁改选时按 Enter 就是它，除非另一项标了 `isPreselected`；`detail` 逐字写明会放行什么，带 `confirmation` 的还要再确认一次，答复里带上它的 id。`noteLabel` 请用户给拒绝附上说明，答复里以 `note` 带回；用户点开前它只占一行。
+其他插件要为不是本 Host 的 Agent 提出的请求征求决定时，调用 `ctx.approvalRequests.ask(sessionId, request)`。它在该 Session 的输入框位置显示同一张卡片，以决定（`allowed-once` 或 `rejected`）和随附内容兑现；中止请求的 signal 会撤回卡片。这类请求可以带 `command`（完整显示一遍，过长时自己滚动）、单独一行的 `location`（涉及的文件或目录，路径太长时省略中间，指着看全）、`changes`（会从文件里去掉和加上的行，过长时自己滚动）、`description`（决定还依据什么）、`caution`（用警示色写在最前面的几行，滚动看到末尾以后允许按钮才能用；这时只有焦点在该按钮上按 Enter 才算允许，在卡片别处按不算），以及 `rejectOnly`：批准会放行的和卡上显示的不一样时，去掉允许按钮和对应的 Enter 键。决定的不是单次运行时，用 `allowLabel` 说明允许的是什么。`document` 按 Markdown 画出，用于计划；它占满宿主给的高度，仍放不下时可在弹窗里看全文。`choices` 列出允许的方式，最谨慎的在前，用户没在按钮旁改选时按 Enter 就是它，除非另一项标了 `isPreselected`；`detail` 逐字写明会放行什么，带 `confirmation` 的还要再确认一次，答复里带上它的 id。`noteLabel` 请用户给拒绝附上说明，答复里以 `note` 带回；用户点开前它只占一行。
 
 <a id="model-experience"></a>
 ## 模型体验

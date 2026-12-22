@@ -6,8 +6,8 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
+import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
 import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
-import { CARD_SIZES, resizeCard } from './support/card-size.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
@@ -101,7 +101,7 @@ it('lets a command run whose directory the agent cannot tell, with everything th
   await allow.waitFor()
   const command = card.locator('[data-approval-command]')
   const directory = card.locator('[data-approval-location]')
-  for (const size of CARD_SIZES) {
+  for (const size of cardSizes) {
     await resizeCard(page, card, size)
     // Nothing is scrolled yet: the start of the command, the directory's last segment, the warning and both answers show.
     const parts = [command, directory.getByText('/default-workspace'), card.getByText('Fixture may have changed directory'),
@@ -129,13 +129,84 @@ it('lets a command run whose directory the agent cannot tell, with everything th
   await settled()
 })
 
+it('warns in full before a call that is out of the ordinary or not shown whole can be allowed', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await resizeCard(page, card, cardSizes[1])
+  await say('warn me')
+  const allow = card.getByRole('button', { name: 'Allow once' })
+  await allow.waitFor()
+  const caution = card.locator('[data-approval-caution]')
+  const body = card.locator('[data-approval-scroll]')
+  const lines = [
+    'Once allowed it runs outside the sandbox and may reach any file and the network',
+    'The command keeps running in the background until it ends or you stop it',
+    'A setting that is not understood: wantsUnfiltered = "yes"',
+  ]
+  expect((await caution.innerText()).split('\n')).toEqual(lines)
+  for (const size of cardSizes.toReversed()) {
+    await resizeCard(page, card, size)
+    await body.evaluate((element) => { element.scrollTop = 0 })
+    for (const answer of [card.getByRole('button', { name: 'Reject' }), allow]) await expect.poll(() => shownWhole(answer)).toBe(true)
+    await shoot(page, `23-warned-${String(size.width)}`)
+    if (size.width === 260) {
+      // The smallest card does not hold it all, so it cannot be allowed until the rest was scrolled to.
+      expect(await allow.isDisabled()).toBe(true)
+      await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
+      await expect.poll(() => allow.isDisabled()).toBe(false)
+      await shoot(page, '23-warned-260-end')
+    } else await expect.poll(() => shownWhole(caution)).toBe(true)
+  }
+  // Twelve lines: all of them where there is room, and never less than three.
+  const command = card.locator('[data-approval-command]')
+  const heights = () => command.evaluate(element => ({ shown: element.clientHeight, whole: element.scrollHeight }))
+  for (const size of [cardSizes[0], { width: 800, height: 800 }, cardSizes[1]]) {
+    await resizeCard(page, card, size)
+    await command.evaluate((element) => { element.scrollIntoView({ block: 'nearest' }) })
+    await shoot(page, `26-long-command-${String(size.width)}`)
+    const { shown, whole } = await heights()
+    if (size.width === 800) expect(shown).toBe(whole)
+    else expect(shown).toBeGreaterThanOrEqual(size.width === 260 ? 54 : 60)
+    await expect.poll(() => shownWhole(command)).toBe(true)
+  }
+  expect(await card.getByRole('combobox', { name: 'Ways to allow' }).count()).toBe(0)
+  expect(await page.getByRole('button', { name: 'Allow once' }).count()).toBe(1)
+  await allow.click()
+  await body.getByText('docs · find', { exact: true }).waitFor()
+  await shoot(page, '24-call-260')
+  expect(await caution.innerText()).toBe('The arguments of this call of docs · find are not shown')
+  await expect.poll(() => shownWhole(caution)).toBe(true)
+  await allow.click()
+  await body.getByText('ls \u05D0\u05D1', { exact: true }).waitFor()
+  // Hebrew letters stand in the order they are written: in the command, in the path and in the warning.
+  const directory = card.locator('[data-approval-location]')
+  for (const part of [command, directory.getByText('/\u05D0\u05D1'), caution]) {
+    const [first = 0, second = 0] = await part.evaluate((element) => {
+      const text = element.firstChild!
+      const start = text.textContent!.indexOf('\u05D0')
+      return [start, start + 1].map((at) => {
+        const letter = document.createRange()
+        letter.setStart(text, at)
+        letter.setEnd(text, at + 1)
+        return letter.getBoundingClientRect().left
+      })
+    })
+    expect(first).toBeLessThan(second)
+  }
+  await shoot(page, '25-other-command-260')
+  expect(await caution.innerText()).toBe('The command shown is not the one that would run, so it cannot be allowed\nWhat would run: /tmp/bash -c \u05D0\u05D1')
+  expect(await allow.count()).toBe(0)
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await card.getByText('All were decided.').waitFor()
+  await settled()
+})
+
 it('shows what would be written before a file is changed', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('overwrite the note')
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
   const changes = card.locator('[data-approval-changes]')
-  for (const size of CARD_SIZES) {
+  for (const size of cardSizes) {
     await resizeCard(page, card, size)
     await shoot(page, `21-write-${String(size.width)}`)
     const parts = [changes, card.locator('[data-approval-location]').getByText('/note.txt'), card.getByRole('button', { name: 'Reject' }), allow]
@@ -243,7 +314,7 @@ it('says how full the context is, what the conversation has cost and what is lef
     await expect.poll(() => ring.getAttribute('aria-label')).toContain(`${String(tokens / 2000)}%`)
     expect(await ring.getAttribute('data-context-ring')).toBe(level)
     await settled()
-    const size = CARD_SIZES[index - 1]
+    const size = cardSizes[index - 1]
     if (size !== undefined) await resizeCard(page, card, size)
     await ring.click()
     await panel.getByText(`${String(tokens / 2000)}% of the context used`).waitFor()
@@ -348,7 +419,7 @@ it('lets every one of many models be reached and chosen in a small card, before 
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
   await settled()
-  for (const [index, size] of CARD_SIZES.entries()) {
+  for (const [index, size] of cardSizes.entries()) {
     await resizeCard(page, card, size)
     await choose(`More ${String(11 - index)}`, `43-models-${String(size.width)}`)
   }
@@ -433,7 +504,7 @@ it('lists what runs beside the conversation, opens a subagent to look at, stops 
   await shoot(page, '54-task-call')
   const strip = card.locator('[data-oa-tasks]')
   await strip.getByRole('button', { name: '2 running in the background' }).click()
-  for (const size of CARD_SIZES) {
+  for (const size of cardSizes) {
     await resizeCard(page, card, size)
     await shoot(page, `55-tasks-${String(size.width)}`)
   }
@@ -502,7 +573,7 @@ it('tells of a turn that goes on in the mode before, and stops it where the one 
   await choose('Always ask')
   await strip.getByText('This turn goes on in the mode before').waitFor()
   // The lowest card has room for the composer only, whose own button stops the turn there.
-  for (const { width } of CARD_SIZES) {
+  for (const { width } of cardSizes) {
     await resizeCard(page, card, { width, height: 360 })
     await shoot(page, `48-mode-waits-${String(width)}`)
     await expect.poll(() => shownWhole(strip.getByRole('button', { name: 'Stop this turn' }))).toBe(true)
@@ -605,7 +676,9 @@ it('offers the commands of the agent before and after the start, and carries out
   await planning.waitFor({ state: 'detached' })
   await say('/new')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
-  await expect.poll(() => page.locator(cards).last().locator('[data-column=model]').innerText()).toContain('Large')
+  // The canvas orders its cards by id, so both are read: the new one starts with the model of the one it came from.
+  await expect.poll(async () => (await page.locator(cards).locator('[data-column=model]').allInnerTexts()).filter(text => text.includes('Large')))
+    .toHaveLength(2)
 })
 
 /** The controls of the composer's toolbar that lie over the one before them or beyond the composer. */
@@ -639,7 +712,7 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await settled()
   await say('plan the change')
   await card.getByRole('heading', { name: 'Change the note' }).waitFor()
-  for (const size of CARD_SIZES) {
+  for (const size of cardSizes) {
     await resizeCard(page, card, size)
     await shoot(page, `36-plan-${String(size.width)}`)
     for (const button of ['Reject', 'Start']) {

@@ -1,7 +1,7 @@
 /** Settings and requests as the agent modules read them. */
 import assert from 'node:assert/strict'
 import { test } from 'vitest'
-import { hooksOf, serversOf, variablesOf, withoutKeys } from '../src/parsing.ts'
+import { hooksOf, proseWithoutKeys, serversOf, variablesOf, withoutKeys } from '../src/parsing.ts'
 
 test('a password or key in a command or an address is hidden, and what runs stays readable', () => {
   const shown: readonly (readonly [string, string])[] = [
@@ -24,4 +24,25 @@ test('a password or key in a command or an address is hidden, and what runs stay
   assert.deepEqual(variablesOf(variables, 'env').map(({ name, value }) => [name, value]), [
     ['env.KEY', '••••'], ['env.PATH', '/x'], ['env.BASE_URL', 'https://••••@h.invalid/v1?key=••••'], ['env.OTHER', '••••'],
   ])
+})
+
+test('keys are hidden in what a service says, and the words that say what is wrong stay', () => {
+  const key = 'x7Kd93mQp2'
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl'
+  const hidden = [
+    [`Invalid API key: ${key}`, 'Invalid API key: ••••'], [`Incorrect API key provided: ${key}.`, 'Incorrect API key provided: ••••'],
+    [`无效的令牌：${key}`, '无效的令牌：••••'], [`apiKey：${key}`, 'apiKey：••••'], [`密钥: ${key} 已过期`, '密钥: •••• 已过期'],
+    ['key AIzaSyA1234567890abcdefghijklmnopqrstuv was refused', 'key •••• was refused'],
+    ['github_pat_11ABCDEFG0123456789_abcdef', '••••'], [`refused ${jwt}`, 'refused ••••'],
+    [`{\\"api_key\\":\\"${key}\\"}`, '{\\"api_key\\":\\"••••\\"}'], [`{"token":"${key}"}`, '{"token":"••••"}'],
+    [`Authorization: Bearer ${key}`, 'Authorization: Bearer ••••'], ['secret: abcdefghijKLMNOPqrstuvwx', 'secret: ••••'],
+  ] as const
+  for (const [text, expected] of hidden) {
+    assert.equal(proseWithoutKeys(text), expected)
+    assert.equal(withoutKeys(text), expected)
+  }
+  for (const text of [
+    'unexpected status 401 Unauthorized: Missing bearer or basic authentication in header', 'Failed to refresh token: 401 Unauthorized',
+    'token: expired', 'token: token_expired_or_revoked', 'You\'ve hit your session limit · resets 3pm', 'Invalid API key · Please run /login',
+  ]) assert.equal(proseWithoutKeys(text), text)
 })

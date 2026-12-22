@@ -72,12 +72,6 @@ async function realDirectory(cwd: string): Promise<string> {
   throw failure('invalid')
 }
 
-/** @returns Whether the Session would run on the agent's own sign-in, which other connections do not need. */
-function usesOwnAccount(agent: AgentEntry, input: CreateInput): boolean {
-  const chosen = input.supplierId ?? agent.defaults.supplierId
-  return agent.suppliers.find(entry => entry.id === chosen)?.official !== false
-}
-
 class AgentView {
   readonly entries = new Map<AgentId, AgentReport>()
   readonly ready = new Set<Registration>()
@@ -474,7 +468,6 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       const entries = await this.listAgents(query, registration.lifetime.signal, input.agentId)
       const agent = entries.find(entry => entry.id === input.agentId)
       if (!agent || agent.availability !== 'ready') throw failure('offline')
-      if (agent.login === 'required' && usesOwnAccount(agent, input)) throw failure('login-required')
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
       const origin = this.originOf(input, agent)

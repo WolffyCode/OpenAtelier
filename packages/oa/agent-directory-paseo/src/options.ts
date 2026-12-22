@@ -9,7 +9,7 @@ import type { PaseoAgent, PaseoSupplier } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
-import { pauseGoal } from './goals.ts'
+import { pauseGoal, startAnew } from './goals.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { isStricter, modeEntries } from './modes.ts'
@@ -331,7 +331,7 @@ export class PaseoOptions {
     try {
       const marking = guard.write(client => client.setAgentMetadata(agent.id, patch))
       await marking
-      const starting = guard.write(client => client.refreshAgent(agent.id))
+      const starting = guard.write(client => startAnew(client, this.agent, agent.id))
       await starting
     } catch (error) {
       throw delivered(error)

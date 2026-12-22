@@ -12065,7 +12065,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RestoreResult',
-    declaration: 'export type RestoreResult = {\n    readonly status: \'restored\';\n    readonly mark: ItemMark;\n} | {\n    readonly status: \'failed\';\n    readonly code: FileChangeErrorCode;\n};',
+    declaration: 'export type RestoreResult = {\n    readonly status: \'restored\';\n    readonly name: string;\n    readonly mark: ItemMark;\n} | {\n    readonly status: \'failed\';\n    readonly code: FileChangeErrorCode;\n};',
   },
   {
     name: 'RestoreWorktreeRequest',

@@ -32,7 +32,7 @@ import { serverResources } from '../../../paseo-runtime/src/resources.ts'
 import { codex } from '../../src/agent.ts'
 import { codexConfigFile } from '../../src/directory-report.ts'
 import { suppliersOf } from '../../src/suppliers.ts'
-import { offlineConfig, realCodex, writeOfflineCodex } from './offline-codex.ts'
+import { offlineConfig, offlineKeyName, realCodex, writeOfflineCodex } from './offline-codex.ts'
 
 export const command = realCodex()
 export const isEnabled = process.env.OA_REAL_CODEX === '1' && command !== undefined
@@ -43,7 +43,6 @@ const repository = join(import.meta.dirname, '../../../../..')
 export const model = { modelId: 'gpt-5.5', strengthId: 'low' }
 export const supplierId = brandString<SupplierId>('relay')
 export const relayModel = { supplierId, modelId: 'relay-model', strengthId: 'low' }
-export const keyName = 'OA_FAKE_CODEX_KEY'
 export const replyMs = 60_000
 export const restartMs = 150_000
 const pollMs = 200
@@ -72,7 +71,7 @@ export type Run = ReturnType<typeof workspace>
  */
 export function prepareCodex(run: Run, port: number): void {
   writeOfflineCodex(run.paths.bin, command!, port)
-  writeFileSync(join(run.paths.codex, 'config.toml'), offlineConfig(port, keyName))
+  writeFileSync(join(run.paths.codex, 'config.toml'), offlineConfig(port))
 }
 
 /** The private daemon, the provider and the Host directory, as one Host start. */
@@ -93,7 +92,7 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
     // No proxy settings reach the daemon; the sandbox keeps Codex from the system's own.
     environment: { HOME: paths.home, PATH: `${paths.bin}:${process.env.PATH ?? ''}`, LANG: 'en_US.UTF-8', TMPDIR: paths.home, NO_PROXY: local },
     timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
-    providers: { codex: { env: { CODEX_HOME: paths.codex, [keyName]: key, NO_PROXY: local, no_proxy: local } } },
+    providers: { codex: { env: { CODEX_HOME: paths.codex, [offlineKeyName]: key, NO_PROXY: local, no_proxy: local } } },
   })
   const store = await IndexStore.open(paths.index, hostId)
   const earlier = new EarlierTexts(join(paths.index, 'earlier'))

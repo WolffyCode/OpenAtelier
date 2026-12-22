@@ -29,7 +29,7 @@ import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
 import {
-  earlierTurns, FIRST_WINDOW, RowTranscript, type TranscriptChange, type TranscriptContext, type TranscriptStart,
+  earlierTurns, FIRST_WINDOW, RowTranscript, type AnsweredTurn, type TranscriptChange, type TranscriptContext, type TranscriptStart,
 } from './transcript/transcript.ts'
 
 /** Answers for the commands of a blank conversation an agent of the directory will start. */
@@ -111,6 +111,8 @@ export class AgentSessions implements SessionSource {
   readonly deliveries: AgentDeliveries
   /** What holds now for each followed conversation. */
   readonly states: AgentStates
+  /** The newest answered turn of each followed conversation, unless its sign-in or key was refused since. */
+  readonly answered = createSnapshotStore<ReadonlyMap<SessionId, AnsweredTurn>>(new Map())
   readonly reading: AgentReading
   /** The user's messages, and going back to one. */
   readonly history: AgentHistory
@@ -380,6 +382,9 @@ export class AgentSessions implements SessionSource {
 
   private contextOf(sessionId: SessionId): TranscriptContext {
     const entry = this.entries.getSnapshot().get(sessionId)
+    // The next message starts these agents anew, which ends more than the user would expect of it.
+    const thenSend = (key: 'turn.loginRequired' | 'turn.keyRefused' | 'turn.usageLimit') =>
+      this.translate('turn.thenSend', { said: this.translate(key) })
     return {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
       requestOf: message => this.requests.get(message),
@@ -388,6 +393,14 @@ export class AgentSessions implements SessionSource {
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },
+      failures: {
+        'login-required': thenSend('turn.loginRequired'), 'key-refused': thenSend('turn.keyRefused'),
+        'rate-limited': this.translate('turn.rateLimited'), 'usage-limit': thenSend('turn.usageLimit'), 'service-error': this.translate('turn.serviceError'),
+        timeout: this.translate('turn.timeout'), disconnected: this.translate('turn.disconnected'),
+        // The row says already that the turn failed, and nothing more is known but the original words.
+        'turn-failed': '',
+      },
+      retried: this.translate('turn.retried'),
       compaction: {
         running: this.translate('compaction.running'), done: this.translate('compaction.done'),
         stopped: this.translate('compaction.stopped'), failed: this.translate('compaction.failed'),
@@ -447,6 +460,7 @@ export class AgentSessions implements SessionSource {
             this.publishPending(sessionId, ref, frame.page.pending)
             this.takeState(sessionId, () => { this.states.set(sessionId, frame.page.state) })
             this.takePlan(sessionId, rows)
+            this.takeAnswered(sessionId, transcript.answeredTurn)
             this.history.take(sessionId, rows, true)
             yield {
               type: 'snapshot', cursor, assistantStream, hasMore: hasEarlier,
@@ -459,7 +473,11 @@ export class AgentSessions implements SessionSource {
           case 'upsert':
             this.takePlan(sessionId, [frame.row])
             this.history.take(sessionId, [frame.row])
-            if (transcript !== undefined) yield* this.tell(sessionId, transcript.upsert(frame.row))
+            if (transcript !== undefined) {
+              const change = transcript.upsert(frame.row)
+              this.takeAnswered(sessionId, transcript.answeredTurn)
+              yield* this.tell(sessionId, change)
+            }
             break
           case 'retire':
             throw new RemoteStreamCarrierError('The conversation took rows back')
@@ -468,14 +486,29 @@ export class AgentSessions implements SessionSource {
             break
           case 'state':
             this.takeState(sessionId, () => { this.states.merge(sessionId, frame.state) })
-            if (transcript !== undefined) yield* this.tell(sessionId, transcript.state(frame.state))
+            if (transcript !== undefined) {
+              const change = transcript.state(frame.state)
+              this.takeAnswered(sessionId, transcript.answeredTurn)
+              yield* this.tell(sessionId, change)
+            }
             break
         }
       }
     } finally {
       this.publishPending(sessionId, ref, [])
       this.states.set(sessionId, undefined)
+      this.takeAnswered(sessionId, undefined)
     }
+  }
+
+  /** Keeps the connection the turn ran on, since another one the conversation moves to is not known to work. */
+  private takeAnswered(sessionId: SessionId, turn: number | undefined): void {
+    const known = this.answered.getSnapshot()
+    if (known.get(sessionId)?.turn === turn) return
+    const answered = new Map(known)
+    if (turn === undefined) answered.delete(sessionId)
+    else answered.set(sessionId, { turn, supplierId: this.entries.getSnapshot().get(sessionId)?.supplierId })
+    this.answered.set(answered)
   }
 
   /** Pass on what changed, or have the conversation opened again when it cannot be told as further events. */

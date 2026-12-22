@@ -191,7 +191,13 @@
   overflow-y: auto;
   color: var(--dsw-alias-label-primary);
   white-space: pre-wrap;
+  /* In the order it is written: right-to-left letters would move what stands beside them. */
+  direction: ltr;
+  unicode-bidi: bidi-override;
 }
+
+/* Below a caution a command that has to give way keeps three lines, or all of a shorter one. */
+.cautioned .commandLine { min-height: calc-size(max-content, min(size, 60px)); }
 
 /* A document is read whole by scrolling it, with the ways to go on in sight below. */
 /* The inset leaves room for the numbers of a long list. */
@@ -205,8 +211,12 @@
   font-size: 13px;
 }
 
-/* The document is what the decision is about, so it takes the room above the answers that the host has. */
-.withDocument { max-height: min(560px, 100cqh - 128px); }
+/* A document is what the decision is about and a caution must be read first, so either takes the room above the answers
+   that the host has. */
+.tall { max-height: min(560px, 100cqh - 128px); }
+
+/* As much of the command as the host has room for. */
+.cautioned { max-height: calc(100cqh - 128px); }
 
 .openDocument { margin-left: auto; }
 
@@ -324,6 +334,13 @@
   min-width: 0;
 }
 
+/* Each part orders its own text, which the line around them does not reach. */
+.locationHead,
+.locationTail {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+
 .locationHead { flex: 0 1 auto; }
 
 .locationTail {
@@ -396,9 +413,15 @@
   line-height: 20px;
 }
 
+/* Above the command, and never less than whole: what does not fit is scrolled to. */
 .caution {
+  flex: none;
   color: var(--dsw-alias-state-warn-primary);
   font-weight: 500;
+  white-space: pre-wrap;
+  /* It may name a command or a file, shown in the order it is written. No language of the interface runs right to left. */
+  direction: ltr;
+  unicode-bidi: bidi-override;
 }
 
 .withSubject .body { text-align: left; }
@@ -415,7 +438,8 @@
   .strip { display: none; }
 
   .body,
-  .withDocument {
+  .tall,
+  .cautioned {
     gap: 1px;
     max-height: calc(100cqh - 52px);
     padding: 4px 12px 0;
@@ -436,6 +460,7 @@
   }
 
   .commandLine { min-height: 18px; }
+  .cautioned .commandLine { min-height: calc-size(max-content, min(size, 54px)); }
   .changes { min-height: 40px; }
   .locationLabel { display: none; }
   .actionRow { padding: 4px 12px; }

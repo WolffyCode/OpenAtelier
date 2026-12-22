@@ -1,18 +1,23 @@
 /** Claude Code's requests, where its own tool input says more than the daemon's detail, and its answers. */
-import type { Question } from '@openatelier/agent-contracts/public'
-import type { LastingApproval, PermissionRequest, QuestionAnswer, SearchScope } from '@openatelier/agent-directory-paseo'
-import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
+import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
+import type { LastingApproval, PermissionRequest, QuestionAnswer, RequestedCommand, SearchScope, Widening } from '@openatelier/agent-directory-paseo'
+import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
-/** Fields of the tool input that widen what a call does beyond what Paseo's tool detail shows: 0.22.2 keeps none of
- * them (tool-call-detail-primitives ToolEditInputSchema keeps only the old and new text, the shell detail only the
- * command). A call with one of them set can only be refused, since approving would allow more than the user saw.
- * Write has no such field: it always replaces the whole file with the content shown.
+/** Settings that make a call go further than Paseo's tool detail shows, each with the tool whose documentation says what
+ * `true` means there. 0.22.2 keeps none of them in the detail (tool-call-detail-primitives ToolEditInputSchema keeps only
+ * the old and new text, the shell detail only the command). Write has none: it always replaces the whole file.
+ *
+ * A rule Claude Code saves names the tool and the command, such as `Bash(npm test:*)`, or the tool alone, and none of
+ * these settings (PermissionRuleValue has `toolName` and `ruleContent` only). Measured on 2.1.354: once `touch a.txt` was
+ * allowed for the Session, it ran unasked with `run_in_background` and with `dangerouslyDisableSandbox` too. A rule saved
+ * on the word of such a call would reach as far, so the directory offers a single approval for it.
+ *
+ * How many matches an edit replaces is not said: Claude Code counts them when it runs. Measured on 2.1.354, a match added
+ * to the file while the request waited was replaced as well.
  */
-const wideningFields: readonly (readonly [field: string, reason: string])[] = [
-  ['replace_all', 'The edit replaces every match, not only the one shown'],
-  ['run_in_background', 'The command keeps running in the background'],
-  ['dangerouslyDisableSandbox', 'The command runs outside the sandbox'],
-]
+const flagTools: Readonly<Record<string, string>> = {
+  run_in_background: 'Bash', dangerouslyDisableSandbox: 'Bash', replace_all: 'Edit',
+}
 const mcpPrefix = 'mcp__'
 
 /** @param request Daemon request.
@@ -27,19 +32,74 @@ const scopeFields: Readonly<Record<string, Readonly<Record<string, keyof SearchS
   Grep: { path: 'path', glob: 'glob', type: 'fileType' },
   Glob: { path: 'path' },
 }
-/** Fields that only change how much of what was found comes back, or leave some of it out. */
-const resultFields = new Set([
-  'pattern', 'query', 'output_mode', '-A', '-B', '-C', '-i', '-n', '-o', 'context', 'head_limit', 'offset', 'multiline', 'max_results',
-  'allowed_domains', 'blocked_domains',
-])
-
-/** @param name Tool that searches.
- * @param fields Its input.
- * @returns Whether the user sees all that decides where it looks.
+const listFields = new Set(['allowed_domains', 'blocked_domains'])
+/** Known fields that say what a call is about, which only a text does. */
+const textFields = new Set(['command', 'file_path', 'old_string', 'new_string', 'content', 'pattern', 'query', 'url', 'prompt'])
+/** The tools shown in a view of their own, with the input that view shows or that changes nothing worth deciding on: how
+ * long a command may take, or how much of what is read or found comes back. From the input types of 2.1.354
+ * (sdk-tools.d.ts). Every other field is named with its value, and every other tool is shown with its whole input.
  */
-function isSearchShown(name: string, fields: Fields): boolean {
-  const scope = scopeFields[name] ?? {}
-  return Object.entries(fields).every(([field, value]) => resultFields.has(field) || (field in scope && typeof value === 'string'))
+const knownFields: ReadonlyMap<string, readonly string[]> = new Map(Object.entries({
+  Bash: ['command', 'timeout', 'description'],
+  Edit: ['file_path', 'old_string', 'new_string'],
+  Write: ['file_path', 'content'],
+  Read: ['file_path', 'offset', 'limit', 'pages', 'allow_large'],
+  Grep: ['pattern', 'path', 'glob', 'type', 'output_mode', '-A', '-B', '-C', '-i', '-n', '-o', 'context', 'head_limit', 'offset', 'multiline'],
+  Glob: ['pattern', 'path'],
+  WebSearch: ['query', 'max_results', ...listFields],
+  WebFetch: ['url', 'prompt', 'offset'],
+}))
+
+/** @param request Daemon request.
+ * @param flag One of `flagTools`.
+ * @returns Whether the call has it on. An MCP tool may have a field of the same name, which means something else.
+ */
+function hasFlag({ name, input }: PermissionRequest, flag: string): boolean {
+  return flagTools[flag] === name && fieldsOf(input)[flag] === true
+}
+
+/** @param request Daemon request, also one of a subagent.
+ * @returns In what the call goes further than the detail shows.
+ */
+export function wideningIn(request: PermissionRequest): Widening {
+  return {
+    ...(hasFlag(request, 'dangerouslyDisableSandbox') ? { outsideSandbox: true } : {}),
+    ...(hasFlag(request, 'run_in_background') ? { runsInBackground: true } : {}),
+    ...(hasFlag(request, 'replace_all') ? { replacesAll: true } : {}),
+  }
+}
+
+/** @param tool Name of the tool.
+ * @param field A field its view knows.
+ * @param value Its value.
+ * @returns Whether it is of a kind that view can show.
+ */
+function isPlain(tool: string, field: string, value: unknown): boolean {
+  if (field in (scopeFields[tool] ?? {})) {
+    // An empty text names no place, as if the field was left out.
+    return value === '' || textOf(value) !== undefined
+  }
+  if (textFields.has(field)) {
+    return typeof value === 'string'
+  }
+  const items = listFields.has(field) && Array.isArray(value) ? value as unknown[] : [value]
+  return items.every(item => ['string', 'number', 'boolean'].includes(typeof item))
+}
+
+/** @param request Daemon request.
+ * @returns The settings the view of the tool has no words for: ones not known here, and known ones with a value whose
+ * meaning is not.
+ */
+function unreadSettings({ name, input }: PermissionRequest): Unshown[] {
+  const known = knownFields.get(name)
+  if (known === undefined) {
+    return []
+  }
+  const isRead = (field: string, value: unknown) => (
+    flagTools[field] === name ? typeof value === 'boolean' : known.includes(field) && isPlain(name, field, value)
+  )
+  return Object.entries(fieldsOf(input)).filter(([field, value]) => !isRead(field, value))
+    .map(([field, value]) => ({ kind: 'setting', name: field, value: JSON.stringify(value) }))
 }
 
 /** @param request Daemon request.
@@ -52,23 +112,42 @@ export function searchScopeIn({ name, input }: PermissionRequest): SearchScope |
 }
 
 /** @param request Daemon request.
- * @returns Why the user does not see all of the call.
+ * @returns What the user cannot be shown of the call.
  */
-export function unshownIn({ name, mcp, input, detail }: PermissionRequest): string | undefined {
+export function unshownIn(request: PermissionRequest): Unshown[] {
+  if (!request.name.startsWith(mcpPrefix)) {
+    return unreadSettings(request)
+  }
+  // An MCP tool is shown with its whole input. It is only known by its server and name together.
+  return request.mcp ? [] : [{ kind: 'server' }]
+}
+
+/** @param request Daemon request.
+ * @returns The command of the call. One that is no text is given as JSON, which no detail matches.
+ */
+export function commandIn({ input }: PermissionRequest): RequestedCommand | undefined {
+  const { command } = fieldsOf(input)
+  if (command === undefined) {
+    return undefined
+  }
+  return { text: typeof command === 'string' ? command : JSON.stringify(command) }
+}
+
+/** @param request Daemon request.
+ * @returns The change of an Edit or a Write from its own input, since Paseo 0.22.2 takes an empty text for none
+ * (nonEmptyString), such as the new text of an edit that only deletes. The whole input of a tool without a known view.
+ */
+export function detailIn({ name, input }: PermissionRequest): Detail | undefined {
   const fields = fieldsOf(input)
-  // Only a plain false is taken as off: Claude Code may read another value, such as the text `true`, as on.
-  const widening = wideningFields.find(([field]) => field in fields && fields[field] !== false)
-  if (widening) {
-    return widening[1]
+  const { file_path: path, old_string: before, new_string: after, content } = fields
+  if (name === 'Edit' && typeof path === 'string' && typeof before === 'string' && typeof after === 'string') {
+    return { kind: 'files', changes: [{ path, before, after }] }
   }
-  if (detail?.type === 'search' && !isSearchShown(name, fields)) {
-    return 'The search has settings that are not shown'
+  if (name === 'Write' && typeof path === 'string' && typeof content === 'string') {
+    return { kind: 'files', changes: [{ path, before: null, after: content }] }
   }
-  if (detail?.type === 'shell' && typeof fields.command === 'string' && fields.command.trim() !== detail.command.trim()) {
-    return 'The command shown is not the one that would run'
-  }
-  // An MCP tool is only known by its server and name together, so one named like it without both is not shown.
-  return name.startsWith(mcpPrefix) && !mcp ? 'The tool call names no server' : undefined
+  const hasOwnView = knownFields.has(name) || name.startsWith(mcpPrefix)
+  return hasOwnView || Object.keys(fields).length === 0 ? undefined : { kind: 'call', tool: name, input: JSON.stringify(input, null, 2) }
 }
 
 /** AskUserQuestion's input. Each question is keyed by its full text, which is how Claude Code reads the answers

@@ -1,10 +1,12 @@
 /** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
 import type { InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
-  Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RequestId, Responded, SendInput,
+  Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RefusalOnly, RequestId, Responded, SendInput,
+  Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { fieldsOf, textOf } from '@openatelier/agent-directory/parsing'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
@@ -12,6 +14,7 @@ import type { LastingApproval, PaseoAgent, PermissionRequest, QuestionAnswer, Se
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
 import { changesIn } from './file-changes.ts'
+import { withBlanksShown, withHiddenShown } from './hidden-characters.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
 import { modeEntries, planModes } from './modes.ts'
@@ -21,9 +24,6 @@ import { foreignAgent, stoppedTurn } from './sessions.ts'
 
 type ToolDetail = Extract<TimelineEntry['item'], { type: 'tool_call' }>['detail']
 type QuestionReply = Extract<Answer, { kind: 'question' }>['answers'][number]
-
-/** Why a plan cannot be approved yet. The request is shown again once the modes are known. */
-const modesUnknown = 'The agent has not said yet which modes it can go on in'
 
 /** Sent back to the agent when the user closes a question. */
 export const questionDismissal = 'The user chose not to answer this question.'
@@ -102,31 +102,30 @@ function filesIn(path: string, diff: string): FileChange[] {
 
 const searchPlaces = { search: 'contents', grep: 'contents', glob: 'files', web_search: 'web' } as const
 
-/** What an approval needs and the daemon left out. Refusing never needs it.
- * @param detail Daemon tool detail.
- * @returns Why the call can only be refused, or undefined when the user sees all of it.
+/** @param detail Daemon tool detail.
+ * @returns What the daemon left out that the user would decide on, or undefined when the detail has it all.
  */
-export function missingIn(detail: ToolDetail): string | undefined {
+export function missingIn(detail: ToolDetail): Unshown | undefined {
   switch (detail.type) {
     case 'shell':
-      return textOf(detail.command) === undefined ? 'The command has no text' : undefined
+      return textOf(detail.command) === undefined ? { kind: 'command' } : undefined
     case 'write':
-      return detail.content === undefined ? 'The write has no content' : undefined
+      return detail.content === undefined ? { kind: 'content' } : undefined
     case 'edit': {
       if (detail.oldString !== undefined && detail.newString !== undefined) {
         return undefined
       }
       if (detail.unifiedDiff === undefined) {
-        return 'The edit has no before and after text'
+        return { kind: 'changes' }
       }
-      return changesIn(detail.filePath, detail.unifiedDiff) ? undefined : 'The changes do not say which files they are of'
+      return changesIn(detail.filePath, detail.unifiedDiff) ? undefined : { kind: 'files' }
     }
     case 'plain_text':
-      return detail.text === undefined ? 'The tool has no description' : undefined
+      return detail.text === undefined ? { kind: 'description' } : undefined
     case 'sub_agent':
-      return detail.description === undefined ? 'The task has no description' : undefined
+      return detail.description === undefined ? { kind: 'description' } : undefined
     case 'unknown':
-      return isRecord(detail.input) ? undefined : 'The tool call has no input to show'
+      return isRecord(detail.input) ? undefined : { kind: 'input' }
     default:
       return undefined
   }
@@ -139,26 +138,75 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** What the user is asked, and why it can only be refused if part of it is not shown. */
-interface Material { readonly detail: Detail; readonly unclear?: string | undefined }
+/** What the user is asked, what of it cannot be shown, and why it can only be refused, if so. */
+interface Material {
+  readonly detail: Detail
+  readonly unshown: readonly Unshown[]
+  readonly refusalOnly?: RefusalOnly
+  readonly actualCommand?: string
+}
+
+/** @param detail What the user is asked.
+ * @returns It with the blanks in commands, paths and addresses that only look like spaces written out.
+ */
+function withDetailBlanksShown(detail: Detail): Detail {
+  switch (detail.kind) {
+    case 'exec':
+      return {
+        ...detail, command: withBlanksShown(detail.command), ...(detail.cwd === undefined ? {} : { cwd: withBlanksShown(detail.cwd) }),
+      }
+    case 'read':
+      return { ...detail, path: withBlanksShown(detail.path) }
+    case 'search':
+      return { ...detail, ...(detail.path === undefined ? {} : { path: withBlanksShown(detail.path) }) }
+    case 'fetch':
+      return { ...detail, url: withBlanksShown(detail.url) }
+    case 'files':
+      return { ...detail, changes: detail.changes.map(change => ({
+        ...change, path: withBlanksShown(change.path),
+        ...(change.movedTo === undefined ? {} : { movedTo: withBlanksShown(change.movedTo) }),
+      })) }
+    default:
+      return detail
+  }
+}
 
 /** @param agent The agent asking.
  * @param request Daemon request.
- * @returns What the user is asked, with the material an approval needs.
+ * @param modes The agent's modes now.
+ * @returns What the user is asked.
  */
-function materialOf(agent: PaseoAgent, request: PermissionRequest): Material {
-  if (request.kind === 'plan') {
-    const plan = textOf(request.metadata?.planText) ?? textOf(fieldsOf(request.input).plan)
-    return { detail: { kind: 'plan', markdown: plan ?? '' }, unclear: plan === undefined ? 'The plan has no text' : undefined }
+function materialOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes): Material {
+  const { kind, input } = request
+  if (kind === 'plan') {
+    const plan = textOf(request.metadata?.planText) ?? textOf(fieldsOf(input).plan)
+    return {
+      detail: { kind: 'plan', markdown: plan ?? '' }, unshown: plan === undefined ? [{ kind: 'plan' }] : [],
+      // The request is shown again once the modes are known.
+      ...(modes.length === 0 ? { refusalOnly: 'modes-unknown' } : {}),
+    }
   }
-  if (request.kind !== 'tool') {
-    return { detail: plainCall(request, request.input), unclear: `Requests of kind ${request.kind} are not shown` }
+  if (kind === 'question') {
+    return { detail: plainCall(request, input), unshown: [], refusalOnly: 'questions-unreadable' }
   }
-  const { input } = request
-  const toolDetails: ToolDetail = request.detail ?? { type: 'unknown', input, output: null }
+  const plainDetails: ToolDetail = { type: 'unknown', input, output: null }
+  if (kind !== 'tool') {
+    const missing = missingIn(plainDetails)
+    return { detail: plainCall(request, input), unshown: [{ kind: 'request', name: kind }, ...(missing ? [missing] : [])] }
+  }
+  const reported = request.detail ?? plainDetails
+  const command = reported.type === 'shell' ? agent.commandIn(request) : undefined
+  const isOtherCommand = command !== undefined && reported.type === 'shell'
+    && ![command.text, command.rewritten].some(text => text?.trim() === reported.command.trim())
+  const toolDetails = command === undefined || isOtherCommand ? reported : { ...reported, command: command.text }
   const known = { directory: agent.commandDirectoryIn(request), scope: agent.searchScopeIn(request) }
-  const detail = toolDetail(request, toolDetails, known)
-  return { detail, unclear: agent.unshownIn(request) ?? missingIn(toolDetails) }
+  const ownDetail = agent.detailIn?.(request)
+  const missing = ownDetail ? undefined : missingIn(toolDetails)
+  return {
+    detail: ownDetail ?? toolDetail(request, toolDetails, known),
+    unshown: [...agent.unshownIn(request), ...(missing ? [missing] : [])],
+    ...(isOtherCommand ? { refusalOnly: 'command-differs', actualCommand: command.text } : {}),
+  }
 }
 
 /** Option ids are made for one request, so an id from another request never matches.
@@ -174,22 +222,33 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
   if (questions) {
     return { kind: 'question', requestId, ...(toolUseId === undefined ? {} : { toolCallId: toolUseId }), questions }
   }
-  const material = materialOf(agent, request)
-  const { detail } = material
-  const unclear = material.unclear ?? (request.kind === 'plan' && modes.length === 0 ? modesUnknown : undefined)
-  const isApprovable = unclear === undefined
+  const { refusalOnly, ...material } = materialOf(agent, request, modes)
+  // The daemon words what it says with a plan itself, whichever agent made it.
+  const asked = { ...material, reason: request.kind === 'plan' ? undefined : textOf(request.description) }
+  const { detail, unshown: named, reason, actualCommand } = withHiddenShown({
+    ...asked, detail: withDetailBlanksShown(asked.detail),
+    ...(asked.actualCommand === undefined ? {} : { actualCommand: withBlanksShown(asked.actualCommand) }),
+  })
+  const asWritten = [asked.detail, asked.unshown, asked.reason, asked.actualCommand]
+  const hasHidden = !isDeepStrictEqual([detail, named, reason, actualCommand], asWritten)
+  const unshown: readonly Unshown[] = hasHidden ? [{ kind: 'characters' }, ...named] : named
+  const widening = agent.wideningIn(request)
+  const needsWarning = unshown.length > 0 || Object.keys(widening).length > 0
+  const approvals = refusalOnly === undefined ? approvalsOf(agent, request, modes) : []
+  // A rule or a mode would let through later calls that are not looked at, on the word of one that is not ordinary.
+  const offered = needsWarning ? approvals.slice(0, 1) : approvals
   // An agent may keep its shell's directory across commands, so the Session's own directory does not answer it.
   const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined
-  // The daemon words what it says with a plan itself, whichever agent made it.
-  const reason = request.kind === 'plan' ? undefined : textOf(request.description)
   return {
     kind: 'permission', requestId, toolCallId: toolUseId ?? request.id, detail,
-    ...(unclear === undefined ? {} : { unclear }),
+    ...(unshown.length === 0 ? {} : { unshown }),
+    ...(refusalOnly === undefined ? {} : { refusalOnly }),
+    ...(actualCommand === undefined ? {} : { actualCommand }),
     ...(isPlaceUnknown ? { directoryUnknown: true } : {}),
     ...(reason === undefined ? {} : { reason }),
-    ...(agent.leavesSandbox(request) ? { outsideSandbox: true } : {}),
+    ...widening,
     options: [
-      ...(isApprovable ? approvalsOf(agent, request, modes).map(({ option }) => option) : []),
+      ...offered.map(({ option }) => option),
       { optionId: `${request.id}:reject`, name: 'Reject', kind: 'reject_once' },
     ],
   }
@@ -205,7 +264,7 @@ interface Approval {
 }
 
 /** @param agent The agent asking.
- * @param request Daemon request the user sees all of.
+ * @param request Daemon request.
  * @param modes The agent's modes now.
  * @returns The ways to approve it, the narrowest first. A plan is only approved together with the mode it is carried out in,
  * and never into one that acts without asking.
@@ -262,6 +321,13 @@ function questionAnswers(questions: readonly Question[], replies: readonly Quest
   return questions.map(question => ({ question, values: answerValues(question, byQuestion.get(question.id)) }))
 }
 
+/**
+ * What the agent is told of a refusal the user wrote words to, before them. The daemon hands the agent the message as the
+ * result of the call it refused, so the bare words read as the tool's own output (an agent took them for an injection);
+ * the terminal of Claude Code says the user refused and then quotes them.
+ */
+export const refusalNoteIntro = 'The user rejected this. To tell you how to proceed, the user said:'
+
 /** What one answer sends. */
 interface Response {
   readonly response: AgentPermissionResponse
@@ -293,7 +359,7 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, mo
   }
   if (option.kind === 'reject_once') {
     const note = textOf(answer.note)
-    return { response: { behavior: 'deny', ...(note === undefined ? {} : { message: note }) } }
+    return { response: { behavior: 'deny', ...(note === undefined ? {} : { message: `${refusalNoteIntro}\n${note.trim()}` }) } }
   }
   const approval = approvalsOf(agent, request, modes).find(candidate => candidate.option.optionId === option.optionId)
   const updatedPermissions = approval?.updatedPermissions

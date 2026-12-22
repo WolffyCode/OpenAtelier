@@ -10,7 +10,7 @@ import { ProviderFailure } from '../src/failure.ts'
 import { goalCommand } from '../src/goals.ts'
 import { agentProvider } from '../src/provider.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
-import { agentSnapshot, fakePaseo, fakeRuntime, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
+import { agentSnapshot, fakePaseo, fakeRuntime, next, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
 const { signal } = new AbortController()
 const { planningModeId: _plans, ...without } = scripted
@@ -24,7 +24,7 @@ const failsWith = (code: string) => (error: unknown) => error instanceof Provide
 /** A daemon that answers the goal command as Paseo does for Codex, beside its turns. */
 function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   const paseo = fakePaseo()
-  const { runtime } = fakeRuntime(paseo.client)
+  const { runtime, leases } = fakeRuntime(paseo.client)
   const { calls, state } = paseo
   state.entries = [providerSnapshot({ modes })]
   const controls = [{ type: 'toggle' as const, key: 'think', label: 'Think' }]
@@ -57,7 +57,7 @@ function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.') {
   }, brandString<MessageId>(`message-${String(sent)}`), signal)
   const change = (configId: string, value: ConfigChange['value']) => provider.channel!.configure!(native, { configId, value }, signal)
   const kept = (key: string) => state.agents[0]!.metadata?.[key]
-  return { ...paseo, send, change, said, asked, events, kept }
+  return { ...paseo, provider, leases, send, change, said, asked, events, kept }
 }
 
 test('a goal command is told as the daemon reads it', () => {
@@ -128,6 +128,51 @@ test('one the agent set itself is found by its turns, and one that does not paus
   none.said('hello', 'turn-1')
   await none.change('mode', 'default')
   assert.deepEqual(none.events, ['mode default'])
+})
+
+test('a process that started since was told nothing: anew for a sign-in, with the daemon, or after it was gone', async () => {
+  const hour = 3_600_000
+  const refused = setup()
+  refused.asked('hello', 'turn-1', Date.now() - hour)
+  refused.said('hello', 'turn-1', Date.now() - hour)
+  refused.asked('more', 'turn-2', Date.now() - hour)
+  refused.said('[System Error] No.\n\ncode: refused', undefined, Date.now() - hour)
+  refused.state.agents = [{ ...refused.state.agents[0]!, status: 'error', lastError: 'No.' }]
+  await assert.rejects(refused.send('/goal write it'), failsWith('message-first'))
+  assert.equal(refused.calls.refreshAgent.mock.calls.length, 1)
+  assert.deepEqual(refused.events, [])
+  assert.equal(typeof refused.kept('oa.modeSetAt'), 'number')
+
+  const { provider, send, said, asked, state, observers, leases } = setup()
+  const reading = new AbortController()
+  const sessions = provider.sessions(reading.signal)
+  assert.equal((await next(sessions)).kind, 'baseline')
+  const turn = (id: string) => {
+    asked(id, id)
+    said(id, id)
+  }
+  turn('turn-1')
+  await send('/goal write it')
+  // The daemon says that the agent was put away in the meantime.
+  const gone = { ...state.agents[0]!, status: 'closed' as const, updatedAt: new Date(Date.now() + hour).toISOString() }
+  for (const observer of observers) {
+    observer.update({ type: 'agent_update', payload: { kind: 'upsert', agent: gone } } as never)
+  }
+  await next(sessions)
+  await assert.rejects(send('/goal resume'), failsWith('message-first'))
+  asked('back', 'turn-2', Date.now() + 2 * hour)
+  said('back', 'turn-2', Date.now() + 2 * hour)
+  await send('/goal resume')
+  leases.at(-1)!.lost.abort()
+  reading.abort()
+
+  const again = setup()
+  again.asked('hello', 'turn-1', Date.now() - hour)
+  again.said('hello', 'turn-1', Date.now() - hour)
+  await again.send('/goal write it')
+  const later = again.provider.sessions(AbortSignal.timeout(5_000))
+  await next(later)
+  await assert.rejects(again.send('/goal resume'), failsWith('message-first'))
 })
 
 test('a goal command never waits in the queue, where the mode could change before it', async () => {

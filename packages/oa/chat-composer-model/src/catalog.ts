@@ -18,11 +18,11 @@ export function resolveCli(agent: AgentEntry): Cli {
 
 /**
  * Determine whether a CLI can be browsed.
- * @param cli - reported availability and login.
- * @returns false for missing installations and known login failures.
+ * @param cli - reported availability.
+ * @returns false for one no conversation can start with.
  */
 export function usable(cli: Cli): boolean {
-  return cli.availability === 'ready' && cli.login !== 'unauthenticated'
+  return cli.availability === 'ready'
 }
 
 /**
@@ -71,7 +71,8 @@ export class Recall {
     const usableSuppliers = cli.suppliers.filter(entry => entry.status !== 'unavailable')
     const remembered = this.choices.get(JSON.stringify([host, cli.id]))
     const wanted = supplierId ?? remembered?.supplierId
-    const supplier = usableSuppliers.find(entry => entry.id === wanted) ?? usableSuppliers[0]
+    const supplier = usableSuppliers.find(entry => entry.id === wanted)
+      ?? usableSuppliers.find(entry => entry.status === 'ready') ?? usableSuppliers[0]
     if (!supplier) return null
     const last = this.choices.get(JSON.stringify([host, cli.id, supplier.id]))
     const modeId = prefer(cli.modes, last?.modeId, cli.defaultModeId)
@@ -109,7 +110,7 @@ export function chosenOf(clis: readonly Cli[], choice: Choice | null, loading: b
       ...cli ?? { id: choice.cliId, label: choice.cliId },
       isDisabled: !cli || !usable(cli), ...cli?.detail ? { problem: cli.detail } : {},
     },
-    supplier: { id: choice.supplierId, label: supplier?.label ?? '', kind,
+    supplier: { id: choice.supplierId, label: supplier?.label ?? '', kind, isOfficial: supplier?.official === true,
       ...supplier?.problem ? { problem: supplier.problem } : {} },
     model: selected, isModelLoading: loading && !model, strengths, level,
     mode: cli?.modes.find(mode => mode.id === choice.modeId) ?? null,

@@ -50,6 +50,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
   const openDocument = useCallback(() => { setDocumentOpen(true) }, [])
   const closeDocument = useCallback(() => { setDocumentOpen(false) }, [])
   const { ref: documentRef, isCut: isDocumentCut } = useCutOff()
+  const { boxRef: bodyRef, textRef: cautionRef, isRead: isCautionRead } = useReadToEnd()
+  const isAllowable = !rejectOnly && (caution === undefined || isCautionRead)
   const isMostCautious = choiceId === choices?.[0]?.id
   const chosen = choices?.find(choice => choice.id === choiceId)
   const [isConfirming, setConfirming] = useState(false)
@@ -91,7 +93,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
     if (event.defaultPrevented || !event.currentTarget.contains(document.activeElement)
       || element.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]') !== null) return
     if (event.key !== 'Enter' && event.key !== 'Escape') return
-    if (event.key === 'Enter' && rejectOnly) return
+    // What needs a caution takes the button itself, not a key pressed anywhere on the card.
+    if (event.key === 'Enter' && (rejectOnly || caution !== undefined)) return
     if (event.key === 'Enter' && element.closest('button, a[href], [role="button"]') !== null) return
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
     event.preventDefault()
@@ -111,7 +114,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
       <div className={[css.card, subject !== undefined && css.withSubject, remember !== undefined && css.withRemember].filter(Boolean).join(' ')}>
         <div className={css.strip}><StateDot state={answered ? 'ongoing' : 'warning'} />{t('waiting')}</div>
         <div
-          className={markdown === undefined ? css.body : `${css.body} ${css.withDocument}`}
+          ref={bodyRef}
+          className={[css.body, (markdown !== undefined || caution !== undefined) && css.tall, caution !== undefined && css.cautioned].filter(Boolean).join(' ')}
           data-approval-scroll=""
           tabIndex={0}
           role="group"
@@ -122,11 +126,12 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             <strong>{subject.name}</strong>
           </div>}
           <div className={css.heading} data-opens-document={isDocumentCut ? '' : undefined}
-            data-introduces-subject={command === undefined && changes === undefined && markdown === undefined ? undefined : ''}>
+            data-introduces-subject={[command, changes, markdown, caution].every(part => part === undefined) ? undefined : ''}>
             <div className={css.headline}>{title}</div>
             {isDocumentCut && <Button size="sm" className={css.openDocument} onClick={openDocument}>{t('document.open')}</Button>}
             {warning !== undefined && <ApprovalWarning warning={warning} Portal={Portal} />}
           </div>
+          {caution !== undefined && <p ref={cautionRef} className={`${css.description} ${css.caution}`} data-approval-caution="">{caution}</p>}
           {command !== undefined
             && <div className={`${css.command} ${css.commandLine}`} data-approval-command="" tabIndex={0}>{command}</div>}
           {location !== undefined && <LocationLine {...location} />}
@@ -136,7 +141,6 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           {markdown !== undefined && <div ref={documentRef} className={css.document} data-approval-document="" tabIndex={0}>
             <MarkdownText text={markdown} labels={markdownLabels} />
           </div>}
-          {caution !== undefined && <p className={`${css.description} ${css.caution}`} data-approval-caution="">{caution}</p>}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
           {chosen?.detail !== undefined && <div className={css.lets} data-approval-lets="">{chosen.detail}</div>}
@@ -163,7 +167,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
               {t('reject')}
             </Button>
-            {!rejectOnly && <Button variant="primary" disabled={answered} onClick={answerAllow}>
+            {!rejectOnly && <Button variant="primary" disabled={answered || !isAllowable}
+              title={isAllowable ? undefined : t('caution.unread')} onClick={answerAllow}>
               {allowLabel ?? t(remember === undefined && isMostCautious ? 'allowOnce' : 'allow')}
             </Button>}
           </div>
@@ -202,6 +207,40 @@ function useCutOff(): { readonly ref: (element: HTMLElement | null) => (() => vo
     return () => { observer.disconnect() }
   }, [])
   return { ref, isCut }
+}
+
+/** Height at the lower edge of the scrolling part that fades out while more follows (`--dsh-approval-more`). */
+const FADED_EDGE = 28
+
+/**
+ * Whether the end of a text has been in sight inside the box that scrolls it. Stays so once it has.
+ * @returns Refs of the box and the text, and whether it was read.
+ */
+function useReadToEnd() {
+  const boxRef = useRef<HTMLDivElement>(null)
+  const textRef = useRef<HTMLParagraphElement>(null)
+  const [isRead, setRead] = useState(false)
+  useEffect(() => {
+    const [box, text] = [boxRef.current, textRef.current]
+    if (box === null || text === null || isRead) return undefined
+    const check = () => {
+      // A card that is not drawn has no height, and shows nothing.
+      if (box.offsetHeight === 0) return
+      const shown = box.getBoundingClientRect()
+      const isAtEnd = box.scrollTop + box.clientHeight >= box.scrollHeight - 1
+      const faded = isAtEnd ? 0 : FADED_EDGE * shown.height / box.offsetHeight
+      if (text.getBoundingClientRect().bottom <= shown.bottom - faded + 1) setRead(true)
+    }
+    const observer = new ResizeObserver(check)
+    observer.observe(box)
+    observer.observe(text)
+    box.addEventListener('scroll', check, { passive: true })
+    return () => {
+      observer.disconnect()
+      box.removeEventListener('scroll', check)
+    }
+  }, [isRead])
+  return { boxRef, textRef, isRead }
 }
 
 /** A path on one line: its middle gives way first, the last segment stays, and pointing at it shows it whole. */

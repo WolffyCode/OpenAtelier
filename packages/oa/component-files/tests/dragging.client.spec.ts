@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest'
 import { dropVerdict, type Dragged } from '../src/client/dragging.ts'
 import { KeptThings, type KeepingWindow } from '../src/client/kept.ts'
+import { haveSamePaths } from '../src/client/paths.ts'
 
 const item = (path: string, isFolder = false) => ({ path, name: path.slice(path.lastIndexOf('/') + 1), isFolder })
 const folder = (path: string, isReadOnly = false) => ({ path, isReadOnly })
@@ -67,4 +68,24 @@ it('keeps the five directories opened last, and starts empty from what it cannot
   kept.opened('/8', 10)
   expect(kept.recent.getSnapshot()[0]?.path).toBe('/8')
   quiet.mockRestore()
+})
+
+it('knows the same paths in another order, and with their letters taken apart as the system does', () => {
+  const [accented, plain] = [{ path: '/项目/café'.normalize('NFC') }, { path: '/a' }]
+  expect(haveSamePaths([accented, plain], [plain, { path: accented.path.normalize('NFD') }])).toBe(true)
+  expect(haveSamePaths([accented], [accented, plain])).toBe(false)
+  expect(haveSamePaths([accented, plain], [accented, { path: '/b' }])).toBe(false)
+})
+
+it.each([['\u{fa19}', '\u{795e}'], ['\u{212b}', '\u{c5}'], ['\u{2260}', '=\u{338}']])('takes %s and %s, which look the same, for two', (one, other) => {
+  expect(one.normalize('NFC')).toBe(other.normalize('NFC'))
+  expect(haveSamePaths([{ path: `/w/${one}` }], [{ path: `/w/${other}` }])).toBe(false)
+})
+
+it('lets a color go where its folder went, though the system takes the letters of the way there apart', () => {
+  const kept = new KeptThings(keepingWindow().window)
+  const home = '/w/caf\u{e9}'
+  kept.setColor([`${home}/src`, `${home}/src/d\u{e9}j\u{e0}`, `${home}/src2`], 'red')
+  kept.follow([{ type: 'moved', from: { root: home.normalize('NFD'), path: 'src' }, to: { root: '/o', path: 'lib' }, mark: '' }])
+  expect(kept.colors.getSnapshot()).toEqual({ '/o/lib': 'red', '/o/lib/d\u{e9}j\u{e0}': 'red', [`${home}/src2`]: 'red' })
 })

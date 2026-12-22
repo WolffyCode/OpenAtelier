@@ -17,7 +17,7 @@
 }
 
 .strip > :first-child,
-.strip > :last-child { flex: none; }
+.strip > button { flex: none; }
 
 /* In a narrow card the button takes a line of its own, at the end the hand expects it. */
 .strip > :last-child { margin-inline-start: auto; }
@@ -37,4 +37,4 @@
   white-space: nowrap;
 }
 
-.strip[data-remark='true'] .detail { white-space: normal; }
+.strip[data-whole='true'] .detail { white-space: normal; }

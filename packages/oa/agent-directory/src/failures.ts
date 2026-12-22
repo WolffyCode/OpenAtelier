@@ -3,11 +3,8 @@ import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ProviderKey } from '@openatelier/agent-contracts/host'
 import type { Failure, FailureCode } from '@openatelier/agent-contracts/public'
 
-/** Turn failures belong to conversation items, never to operation receipts. */
-type OperationFailureCode = Exclude<FailureCode, 'turn-failed'>
-
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface RemoteErrorDetailsMap extends Record<`oa/${OperationFailureCode}`, Failure & { code: OperationFailureCode; stage?: 'configure' }> {}
+  interface RemoteErrorDetailsMap extends Record<`oa/${FailureCode}`, Failure & { code: FailureCode; stage?: 'configure' }> {}
 }
 
 const messages = {
@@ -26,12 +23,12 @@ const messages = {
   storage: 'Cannot safely update the Session index',
   timeout: 'Provider did not answer in time',
   cancelled: 'Directory request cancelled',
-} satisfies Record<OperationFailureCode, string>
+} satisfies Record<FailureCode, string>
 
 const transient = new Set<FailureCode>(['busy', 'offline', 'timeout', 'cancelled'])
 
 /** Only the stable category and safe message travel to the client. */
-export function failure(code: OperationFailureCode, cause?: unknown, stage?: 'configure', reason?: string) {
+export function failure(code: FailureCode, cause?: unknown, stage?: 'configure', reason?: string) {
   const message = messages[code]
   const details = {
     code, message, retryable: stage !== undefined || transient.has(code),
@@ -55,7 +52,7 @@ export function providerFailure(error: unknown, provider: ProviderKey, operation
     && typeof detail.code === 'string' && Object.hasOwn(messages, detail.code)) {
     if (remote && (detail.code === 'conflict' || detail.code === 'storage')) report({ provider, operation, category: detail.code })
     const reason = 'reason' in detail && typeof detail.reason === 'string' ? detail.reason : undefined
-    return failure(detail.code as OperationFailureCode, error, undefined, reason)
+    return failure(detail.code as FailureCode, error, undefined, reason)
   }
   if (signal.aborted && error instanceof Error && error.name === 'AbortError') return failure('cancelled', error)
   const category = error instanceof Error ? error.constructor.name : typeof error

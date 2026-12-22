@@ -146,6 +146,10 @@ export interface TurnErrorNode {
    * turn closed after DSH stopped.
    */
   code?: string
+  /** The provider's own words, kept to open below a message written for the user. */
+  original?: string
+  /** Shown open, as they say what the message does not. */
+  isOriginalOpen?: true
 }
 
 /** Durable notice for a turn ended by the per-request output-token cap. */
