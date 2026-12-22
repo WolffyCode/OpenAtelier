@@ -66,6 +66,21 @@ it.runIf(watchesTrees)('tells of what comes and goes deep below a directory, by 
   expect(observer.failed).not.toHaveBeenCalled()
 })
 
+it.runIf(watchesTrees)('tells the observer of a tree that anything may have changed after other watches began or ended, and not after its own', async () => {
+  const observer = { changed: vi.fn(), failed: vi.fn() }
+  const unsure = (): number => observer.changed.mock.calls.filter(([path]) => path === undefined).length
+  const settle = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 300) })
+  onTestFinished(watchDirectoryTree(directory(), observer))
+  await settle()
+  expect(unsure()).toBe(0)
+  const others = [watchDirectory(directory(), () => {}), watchDirectory(directory(), () => {})]
+  await settle()
+  expect(unsure()).toBe(1)
+  for (const stop of others) stop()
+  await settle()
+  expect(unsure()).toBe(2)
+})
+
 it.skipIf(watchesTrees)('refuses a whole tree where it would take a watch for each directory', () => {
   expect(() => watchDirectoryTree(directory(), { changed: vi.fn(), failed: vi.fn() })).toThrow('whole directory tree')
 })

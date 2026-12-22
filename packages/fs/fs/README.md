@@ -37,7 +37,7 @@ Through `ctx.fs`, resolve paths, read text or bounded bytes, list direct childre
 
 `watch(target, changed, signal)` reports invalidations for one file or a directory's direct entries. It resolves once observation is ready with an asynchronous close function that the caller must await. The signal cancels initialization; unsupported providers reject without polling.
 
-`watchTree(target, observer, signal)` reports entries that come, go or change anywhere below a directory, each by its path from there. A provider that would miss some, or need one watch for every directory, rejects; the caller then looks at the directory again from time to time.
+`watchTree(target, observer, signal)` reports entries that come, go or change anywhere below a directory, each by its path from there. Systems drop some of these events under load, so a caller that keeps what it knows of the directory looks at it again from time to time all the same. An undefined path stands for any entry, also when the provider knows that a change may have gone unheard. A provider that would need one watch for every directory rejects.
 
 -----
 

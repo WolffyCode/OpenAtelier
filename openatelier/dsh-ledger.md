@@ -2252,6 +2252,16 @@
 | 0323-D3 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | searchListing 只给主人，分享会话被拒 |
 | 0323-D3 | `packages/client/ui-deliverables/tests/changes-open.host.spec.ts` | 搜索配置多了几项，用例改用默认值 |
 | 0323-D3 | `packages/client/ui-deliverables/tests/present-open.host.spec.ts` | 搜索配置多了几项，用例改用默认值 |
+| 0323-D5 | `packages/fs/fs/README.i18n.yaml` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
+| 0323-D5 | `packages/fs/fs/README.md` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
+| 0323-D5 | `packages/fs/fs/README.zh.md` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
+| 0323-D5 | `packages/fs/fs/src/index.ts` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
+| 0323-D5 | `packages/fs/fs-local/README.i18n.yaml` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/README.md` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/README.zh.md` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/src/directory-watch.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/src/index.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
 
 ## 删除
 

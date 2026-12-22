@@ -29,7 +29,7 @@ import type {
   FsWriteBytesOutcome,
   FsWriteOutcome,
 } from '@deepseek-ai/dsh-fs'
-import { watchDirectory, watchDirectoryTree } from './directory-watch.ts'
+import { lookSoon, watchDirectory, watchDirectoryTree } from './directory-watch.ts'
 import { describeChildren, scanDirectory } from './directory.ts'
 import { expandHomePrefix, localFileOperation, readByteWindow, streamWholeText } from './fsio.ts'
 import { fileOperations, type FileOperationHooks, type SharedFileOperations } from '@deepseek-ai/dsh-util-file-operations'
@@ -82,11 +82,16 @@ export class LocalFileSystem extends FileSystem {
       if (resolve(entry) === path) changed()
     })
     watcher.on('error', (error) => { changed(error instanceof Error ? error : new Error(String(error))) })
+    const close = async (): Promise<void> => {
+      await watcher.close()
+      lookSoon()
+    }
     try {
       await once(watcher, 'ready', { signal })
-      return () => watcher.close()
+      lookSoon()
+      return close
     } catch (error) {
-      await watcher.close()
+      await close()
       throw error
     }
   }

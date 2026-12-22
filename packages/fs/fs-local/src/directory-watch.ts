@@ -1,7 +1,8 @@
 /**
  * Watching directories through the system's own directory watch. On a Mac all of a process's watches share one stream of
  * events, which the system library makes anew whenever a watch begins or ends, and what happens meanwhile is never told.
- * So after each beginning and end every watched directory is looked at once, and one that changed unseen is told of.
+ * So after each beginning and end every directory watched meanwhile is looked at once, and one that changed unseen is told
+ * of. A whole tree is too much to look at, so its observer is told that anything may have changed.
  */
 import { statSync, watch } from 'node:fs'
 import { sep } from 'node:path'
@@ -10,21 +11,33 @@ import { FsError, type FsTreeObserver } from '@deepseek-ai/dsh-fs'
 /** By then the new stream of events is in place. */
 const LOOK_AFTER_MS = 100
 
-/** One watched directory. */
+/** One watched directory, or tree. */
 interface Watched {
   /** Tell of a change nobody was told of yet. */
   readonly look: () => void
 }
 
 const watched = new Set<Watched>()
+/** Those that may have missed something since they were looked at. */
+const unsure = new Set<Watched>()
 let looking: ReturnType<typeof setTimeout> | undefined
 
-function lookSoon(): void {
+/** A watch of this process began or ended: have every directory watched now looked at. */
+export function lookSoon(): void {
+  for (const each of watched) unsure.add(each)
   clearTimeout(looking)
   looking = setTimeout(() => {
-    for (const directory of watched) directory.look()
+    const due = [...unsure]
+    unsure.clear()
+    for (const each of due) each.look()
   }, LOOK_AFTER_MS)
   looking.unref()
+}
+
+function letGo(own: Watched): void {
+  watched.delete(own)
+  unsure.delete(own)
+  lookSoon()
 }
 
 /** When a directory's children last changed; undefined once it is gone, or out of this user's reach. */
@@ -64,9 +77,8 @@ export function watchDirectory(directory: string, changed: (error?: Error) => vo
   watched.add(own)
   lookSoon()
   return () => {
-    watched.delete(own)
     watcher.close()
-    lookSoon()
+    letGo(own)
   }
 }
 
@@ -76,8 +88,8 @@ const WATCHES_TREES = process.platform === 'darwin' || process.platform === 'win
 /**
  * Watch everything below a directory by one watch of the system's.
  * @param directory - the directory's real path.
- * @param observer - hears of the changes. On a Mac a change made while another watch of the process begins or ends may go
- *   unheard, as the module says.
+ * @param observer - hears of the changes, and that anything may have changed after another watch of the process began or
+ *   ended.
  * @returns the way to stop.
  * @throws FsError where the system has no such watch.
  */
@@ -87,9 +99,12 @@ export function watchDirectoryTree(directory: string, observer: FsTreeObserver):
     observer.changed(path === null ? undefined : path.split(sep).join('/'))
   })
   watcher.on('error', (error) => { observer.failed(error) })
+  const own: Watched = { look: () => { observer.changed(undefined) } }
+  // Its own beginning is no news to it: whoever watches a tree looks at it from then on.
   lookSoon()
+  watched.add(own)
   return () => {
     watcher.close()
-    lookSoon()
+    letGo(own)
   }
 }
