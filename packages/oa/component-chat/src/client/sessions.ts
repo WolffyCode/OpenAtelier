@@ -361,8 +361,10 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     this.switching.set(new Map(this.switching.getSnapshot()).set(key, current))
     try {
       const result = await info.replaceTarget(state.target)
-      // Once written, the draft belongs to this Session even if another pick superseded the request.
-      if (result.status === 'written') await moveDraft(id, source.sessionId)
+      if (result.status !== 'written') return
+      // Given up meanwhile, the user goes on where they were: an answer that comes late does not take them away.
+      const isTakenBack = signal.aborted && (await info.replaceTarget(current)).status === 'written'
+      if (!isTakenBack) moveDraft(id, source.sessionId)
     } finally {
       const remaining = new Map(this.switching.getSnapshot())
       remaining.delete(key)

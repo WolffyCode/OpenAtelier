@@ -28,10 +28,10 @@ export interface Places {
 /**
  * Group sibling directories in workspace order.
  * @param places - current session, available computers and host folders.
- * @param draft - whether the location can still change.
+ * @param isChangeable - whether the location can change now.
  * @returns display groups and the explicit destination for chats without a project.
  */
-export function locationOf(places: Places, draft: boolean) {
+export function locationOf(places: Places, isChangeable: boolean) {
   const groups = new Map<string, Project[]>()
   const { hosts, hostId, workspaces, sessionId, directory, further } = places
   const host = hosts.find(item => item.id === hostId) ?? null
@@ -54,7 +54,7 @@ export function locationOf(places: Places, draft: boolean) {
     if (workspace.sessionIds.includes(sessionId) || path === directory) project = entry
   }
   const location: Location = {
-    host, hosts, project, canChange: draft && host?.online === true,
+    host, hosts, project, canChange: isChangeable && host?.online === true,
     ...further === undefined ? {} : { directories: further },
     groups: Array.from(groups, ([parent, projects]) => ({ parent, projects })),
   }

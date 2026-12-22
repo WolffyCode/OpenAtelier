@@ -4,8 +4,8 @@ import { createComposerRegistry } from '@openatelier/chat-composer-model'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
 import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
-import { carriedSettings } from './carried-settings.ts'
-import type { DraftPlaces } from './directory-change.ts'
+import { settingsCarrier } from './carried-settings.ts'
+import type { DirectoryLock } from './directory-change.ts'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { dictionaries } from './composer/locales.ts'
@@ -19,7 +19,7 @@ const COMPOSER_VIEW_PRIORITY = -1
 export const inject = [
   'agentSessions', 'locale', 'permissionOptions', 'chatComponent', 'canvas',
   'sessions', 'conversation', 'slots', 'hosts', 'hostStatus', 'modelDirectories', 'workspaces',
-  'uiSession', 'uiSession.sessionStatus', 'remote', 'remote.models', 'remote.permissionPresets',
+  'uiSession', 'uiSession.sessionStatus', 'sessionSources', 'remote', 'remote.models', 'remote.permissionPresets',
 ]
 
 /**
@@ -69,19 +69,14 @@ export function apply(ctx: Context): void {
   const input = {
     composers,
     acquire: sessions.acquire.bind(sessions),
-    picker: sessions.picker.bind(sessions),
+    switchWorkspace: sessions.switchWorkspace.bind(sessions),
     focus: sessions.focus.bind(sessions),
     tell: sessions.tell.bind(sessions),
-    places: {
-      inputOf: session => sessions.places.inputOf(session),
-      // The new conversation can be set by the user as soon as the tab shows it, also while files are uploaded.
-      ready: async (session) => {
-        const isReady = await sessions.places.ready(session)
-        await composers.saved(session)
-        return isReady
-      },
-    } satisfies DraftPlaces,
-    carriedSettings: () => carriedSettings(composers, translate),
+    directoryLock: {
+      lock: session => composers.lockForDirectory(session, translate('changingDirectory')),
+      words: { busy: () => translate('directoryBusy'), tooLong: () => translate('directoryTooLong') },
+    } satisfies DirectoryLock,
+    carrySettings: settingsCarrier(composers, translate),
   }
   ctx.effect(() => ctx.slots.inject(CHAT_CONTENT_SLOT, () => ctx.slots.register({
     name: CHAT_CONTENT_SLOT, key: provider.id, inject: () => input,

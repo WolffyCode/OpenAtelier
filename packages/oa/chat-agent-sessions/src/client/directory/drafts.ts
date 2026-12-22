@@ -108,11 +108,6 @@ export class AgentDrafts implements DraftSpeaker {
     return this.choices.getSnapshot().get(draft)
   }
 
-  /** See `AgentSessionsService.draftKey`. */
-  keyOf(draft: SessionId): string {
-    return JSON.stringify([this.choiceOf(draft) ?? null, this.origins.current.getSnapshot().get(draft) ?? null])
-  }
-
   /** See `AgentSessionsService.copyDraft`. */
   async copy(from: SessionId, to: SessionId): Promise<Pick<AgentChoice, 'personaId' | 'config'>> {
     const choice = this.choiceOf(from)

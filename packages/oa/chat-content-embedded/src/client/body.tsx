@@ -12,10 +12,8 @@ import { referencedSessionId } from './session-reference.ts'
 import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
-import type { CarriedSettings } from './carried-settings.ts'
-import { Composition } from './composition.ts'
-import { DirectoryChange, type DraftPlaces } from './directory-change.ts'
-import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
+import { DirectoryChange, type DirectoryLock } from './directory-change.ts'
+import { OA_EMBEDDED_DIRECTORY_TIMEOUT, OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
 import css from './Body.module.css'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -102,16 +100,9 @@ export class EmbeddedSessions {
     })
   }
 
-  picker(info: ChatContentInfo): (
-    workspace: WorkspaceSwitch['workspace'], handover: Pick<WorkspaceSwitch, 'carrySettings' | 'moveDraft'>,
-  ) => Promise<void> {
-    let latest: AbortController | undefined
-    return async (workspace, handover) => {
-      latest?.abort()
-      latest = new AbortController()
-      const signal = AbortSignal.any([latest.signal, info.component.signal])
-      await this.ctx.chatComponent.switchWorkspace({ info, workspace, signal, ...handover })
-    }
+  /** Give a tab's blank conversation another workspace until the signal aborts or the tab closes. */
+  async switchWorkspace({ info, signal, ...request }: WorkspaceSwitch): Promise<void> {
+    await this.ctx.chatComponent.switchWorkspace({ info, signal: AbortSignal.any([signal, info.component.signal]), ...request })
   }
 
   /**
@@ -124,18 +115,6 @@ export class EmbeddedSessions {
 
   tell(reference: SessionReference, text: string): void {
     this.ctx.conversation.input.for(reference.binding.ctx).notify('error', text, 'seen')
-  }
-
-  /** The conversations as a tab changing its directory needs them. */
-  readonly places: DraftPlaces = {
-    inputOf: (session) => {
-      const binding = this.ctx.sessions.binding(session)
-      return binding === undefined ? undefined : this.ctx.conversation.input.for(binding.ctx)
-    },
-    ready: async (session) => {
-      const binding = this.ctx.sessions.binding(session)
-      return binding !== undefined && this.ctx.conversation.draftFilesReady(binding)
-    },
   }
 }
 
@@ -153,50 +132,45 @@ interface Mount {
 
 interface EmbeddedProps {
   acquire: (info: ChatContentInfo) => SessionReference
-  picker: EmbeddedSessions['picker']
+  switchWorkspace: EmbeddedSessions['switchWorkspace']
   focus: (reference: SessionReference, instance: string) => void
   /** Says above the composer what went wrong. */
   tell: (reference: SessionReference, text: string) => void
-  places: DraftPlaces
-  /** @returns the settings of one change of directory. */
-  carriedSettings: () => CarriedSettings
+  directoryLock: DirectoryLock
+  carrySettings: WorkspaceSwitch['carrySettings']
 }
 
 export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps) {
-  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell, places, carriedSettings } = props
+  const { useChatContentInfo, SessionProvider, renderSlot, acquire, switchWorkspace, focus, tell, directoryLock, carrySettings } = props
   const info = useChatContentInfo()
   const [mount, setMount] = useState<Mount>()
   const [failure, setFailure] = useState<string>()
   const body = useRef<HTMLDivElement>(null)
-  const [composition] = useState(() => new Composition())
-  const [change] = useState(() => new DirectoryChange(places))
-  // Before the effect that lets the Session go: a draft waiting for a word to end moves while its Session is still held.
-  useLayoutEffect(() => () => { composition.end() }, [composition])
+  const [change] = useState(() => new DirectoryChange(directoryLock))
   // In the commit that mounts the body, not after it: React draws the conversation before the browser takes the next
   // key, so a tab moved to another card has its input in the same task its old card went away in.
   useLayoutEffect(() => {
     const reference = acquire(info)
-    const select = picker(info)
+    const { sessionId } = reference.binding
     // DSH draws every Session anew, so the input being typed in leaves the page with the Session shown before, and the
     // keyboard with it. It is still here now; the new input takes the keyboard in the same task.
     if (isTypingIn(body.current)) focus(reference, info.component.id)
     setMount({
       reference,
-      // Making the project moves nothing yet; the pick that follows does, and begins before this is through.
-      directoryGiven: (registered) => { void change.run(reference.binding.sessionId, () => registered) },
+      directoryGiven: async (registered) => {
+        try {
+          await change.run(sessionId, () => registered)
+        } catch (error) {
+          // Not begun, as something else is under way: the pick that follows begins the change, or says so.
+          if (!(error instanceof HarnessError) || error.code !== OA_EMBEDDED_DIRECTORY_TIMEOUT) return true
+          tell(reference, error.message)
+          return false
+        }
+        return true
+      },
       select: async (workspace, moveDraft) => {
         try {
-          const settings = carriedSettings()
-          await change.run(reference.binding.sessionId, move => select(workspace, {
-            carrySettings: (to, from) => settings.carry(to, from),
-            moveDraft: async (to, from = reference.binding.sessionId) => {
-              // Half a word goes with neither input: the draft, and the tab after it, wait until it is spelled.
-              await composition.ended(places.inputOf(from)?.state)
-              const problem = await settings.catchUp(to, from)
-              move(to, () => { moveDraft(to, from) }, problem === undefined)
-              if (problem !== undefined) places.inputOf(to)?.notify('error', problem, 'seen')
-            },
-          }))
+          await change.run(sessionId, signal => switchWorkspace({ info, workspace, signal, carrySettings, moveDraft }))
         } catch (error) {
           tell(reference, error instanceof Error ? error.message : String(error))
           throw error
@@ -210,7 +184,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       // merge loses no key). Held across the commit, the new body gets the live session with the same draft editor.
       queueMicrotask(() => { reference.release() })
     }
-  }, [acquire, picker, focus, tell, composition, change, places, carriedSettings, info.target, info.component.signal])
+  }, [acquire, switchWorkspace, focus, tell, change, carrySettings, info.target, info.component.signal])
 
   // The keyboard request is answered in the commit that mounts the body, not once the session reports ready: that
   // waits on the Host even for a session already open, and a key typed meanwhile found no input. The input takes the
@@ -240,8 +214,6 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
   return <div
     ref={body}
     className={css.root}
-    onCompositionStart={() => { composition.start() }}
-    onCompositionEnd={() => { composition.end() }}
   >
     {failure && <div role="alert">{failure}</div>}
     {mount && <SessionProvider session={mount.reference}>

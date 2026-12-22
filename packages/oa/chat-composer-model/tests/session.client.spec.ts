@@ -30,7 +30,7 @@ const offline: Cli = { ...other, id: 'offline', availability: 'unavailable' }
 
 function setup() {
   const facts: Facts = {
-    current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, canSwitch: true, error: null,
+    current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, isCommandRunning: false, canSwitch: true, error: null,
     clis: [local, offline, other], draft: 'test', attachments: false,
     meter: { pressure: undefined, breakdown: undefined, stats: undefined, usage: undefined },
     places: { sessionId: 'test' as never, hostId: 'host', hosts: [{ id: 'host', name: 'Device', isLocal: true, online: true }], workspaces: [] },
@@ -281,24 +281,37 @@ it('looks again at a troubled connection as the picker opens, and offers a refre
   expect(view.getSnapshot().canRefresh).toBe(false)
 })
 
-it('tells when a choice or a switch is through, also one that could not be saved', async () => {
-  const { session, view, configure, source } = setup()
-  const [choice, change] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
-  const through: string[] = []
-  configure.mockReturnValueOnce(choice.promise)
+it('has nothing set while the directory changes, and changes no directory while something is set or sent', async () => {
+  const { session, view, configure, source, facts, update } = setup()
+  facts.phase = 'draft'
+  update()
+  const saving = Promise.withResolvers<undefined>()
+  configure.mockReturnValueOnce(saving.promise)
   session.commit({ ...initial, modelId: 'b', strengthId: 'low' })
-  void session.saved().then(() => through.push('choice'))
-  await Promise.resolve()
-  expect(through).toEqual([])
-  choice.reject(new Error('offline'))
-  await session.saved()
-  source.setSwitch = () => change.promise
-  void session.setSwitch('fast', true)
-  void session.saved().then(() => through.push('switch'))
-  await Promise.resolve()
-  expect(through).toEqual(['choice'])
-  change.resolve(undefined)
-  await session.saved()
-  expect(through).toEqual(['choice', 'switch'])
-  view.close()
+  expect(view.getSnapshot().location.canChange).toBe(false)
+  expect(session.lockForDirectory()).toBeUndefined()
+  saving.resolve(undefined)
+  await vi.waitFor(() => { expect(view.getSnapshot().location.canChange).toBe(true) })
+  for (const underWay of ['busy', 'isCommandRunning'] as const) {
+    facts[underWay] = true
+    update()
+    expect(view.getSnapshot().location.canChange).toBe(false)
+    expect(session.lockForDirectory()).toBeUndefined()
+    facts[underWay] = false
+  }
+  const setSwitch = vi.fn(() => Promise.resolve())
+  source.setSwitch = setSwitch
+  view.toggle('model')
+  const unlock = session.lockForDirectory()
+  expect(view.getSnapshot()).toMatchObject({ isChangingDirectory: true, canConfigure: false, picker: null, location: { canChange: false } })
+  expect(session.lockForDirectory()).toBeUndefined()
+  configure.mockClear()
+  view.toggle('model')
+  view.selectMode('full', true)
+  session.commit(initial)
+  await session.setSwitch('fast', true)
+  expect(configure).not.toHaveBeenCalled()
+  expect(setSwitch).not.toHaveBeenCalled()
+  unlock?.()
+  expect(view.getSnapshot()).toMatchObject({ isChangingDirectory: false, canConfigure: true, location: { canChange: true } })
 })

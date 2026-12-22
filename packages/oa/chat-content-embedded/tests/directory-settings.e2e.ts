@@ -1,6 +1,6 @@
 /**
- * A blank conversation given another directory keeps everything the user set for it, and what was sent meanwhile leaves
- * with those settings or not at all; in the whole canvas window.
+ * A blank conversation given another directory keeps everything the user set for it, or its directory; in the whole
+ * canvas window.
  */
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,11 +15,8 @@ const directory = { id: 'oa-agent-directory', config: { agents: [
   { id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture' },
 ] } }
 const scriptedAgent = join(import.meta.dirname, '../../chat-agent-sessions/tests/support/scripted-agent.mjs')
-/** Well past the time a tab takes to change its conversation once the Host has answered. */
-const WOULD_HAVE_LEFT_MS = 1500
 /** How long a setting the Host says it took is waited for. */
 const SETTING_MS = 15_000
-const input = '[data-composer-input]'
 
 /** The command lines the window runs from now on, each as its Session and the line, noted once the Host answered. */
 function commandsOf(page: Page) {
@@ -68,7 +65,7 @@ async function agentDraft(agent: object = {}) {
   return { ...window, card }
 }
 
-it.each(['meanwhile', 'afterwards'])('stays read-only and planning in the directory picked, for a message sent %s', async (when) => {
+it('stays read-only and planning in the directory picked', async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)
@@ -85,44 +82,38 @@ it.each(['meanwhile', 'afterwards'])('stays read-only and planning in the direct
   // Set on the new conversation already, though no tab shows it yet.
   const carried = commands.slice(1)
   expect(carried.map(({ line }) => line)).toEqual(['/plan', '/permission read-only'])
-  if (when === 'meanwhile') {
-    await send(page, card, 'look around')
-    await page.locator('[data-action="sending"]').waitFor()
-  }
+  expect(await planning.isDisabled()).toBe(true)
   release()
   await expect.poll(isReplaced).toBe(true)
-  expect(await card.locator('[data-mode]').getAttribute('aria-label')).toContain('Read Only')
+  expect(await modeOf(card)).toContain('Read Only')
   await planning.waitFor()
-  if (when === 'afterwards') await send(page, card, 'look around')
+  await send(page, card, 'look around')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   const session = await sessionShown(page)
   expect(prompts).toEqual([{ session, text: 'look around' }])
   expect(new Set(carried.map(each => each.session))).toEqual(new Set([session]))
-  expect(await card.locator('[data-mode]').getAttribute('aria-label')).toContain('Read Only')
+  expect(await modeOf(card)).toContain('Read Only')
 })
 
-it.each(['meanwhile', 'afterwards'])('starts the agent chosen before, set as it was, in the directory picked, for a message sent %s', async (when) => {
+it('starts the agent chosen before, set as it was, in the directory picked', async () => {
   const { page, card, sandbox } = await agentDraft()
   await setMode(page, card, 'Don’t ask inside the workspace')
   await send(page, card, '/plan')
-  await expect.poll(() => card.locator('[data-planning]').count()).toBe(1)
+  const planning = card.locator('[data-planning]')
+  await expect.poll(() => planning.count()).toBe(1)
   const { isReplaced, release } = await pickHeld(page, sandbox.home)
   const prompts = promptsOf(page)
   const started: unknown[] = []
   page.on('request', (request) => {
     if (request.url().endsWith('/api/oaConversation/create')) started.push(request.postDataJSON())
   })
-  if (when === 'meanwhile') {
-    await send(page, card, 'edit the note')
-    await page.locator('[data-action="sending"]').waitFor()
-  }
+  expect(await planning.isDisabled()).toBe(true)
   release()
-  if (when === 'afterwards') {
-    await expect.poll(isReplaced).toBe(true)
-    await card.getByRole('button', { name: 'CLI Fixture' }).waitFor()
-    expect(await card.locator('[data-planning]').count()).toBe(1)
-    await send(page, card, 'edit the note')
-  }
+  await expect.poll(isReplaced).toBe(true)
+  await card.getByRole('button', { name: 'CLI Fixture' }).waitFor()
+  expect(await planning.count()).toBe(1)
+  expect(started).toEqual([])
+  await send(page, card, 'edit the note')
   await card.getByText('The note now says card.').waitFor()
   expect(started).toHaveLength(1)
   expect(JSON.stringify(started[0])).toMatch(/Picked folder/u)
@@ -133,13 +124,12 @@ it.each(['meanwhile', 'afterwards'])('starts the agent chosen before, set as it 
   expect(prompts).toEqual([])
 })
 
-it('changes nothing and sends nothing when the mode cannot be taken along, and says which setting it was', { timeout: 60_000 }, async () => {
+it('changes nothing when the mode cannot be taken along, and says which setting it was', { timeout: 60_000 }, async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)
   await setMode(page, card, 'Read Only')
   const left = await sessionShown(page)
-  const prompts = promptsOf(page)
   // The Host takes the command and has no such mode, so nothing changes.
   const asked = Promise.withResolvers<undefined>()
   await page.route('**/api/commands/execute', async (route) => {
@@ -149,82 +139,53 @@ it('changes nothing and sends nothing when the mode cannot be taken along, and s
   mkdirSync(join(sandbox.home, 'Picked folder'))
   await chooseFolder(page, join(sandbox.home, 'Picked folder'))
   await asked.promise
-  await send(page, card, 'look around')
-  await page.locator('[data-action="sending"]').waitFor()
   await card.getByText('“Access mode” could not be taken to the new directory').waitFor({ timeout: SETTING_MS })
-  await expect.poll(() => card.locator(input).getAttribute('contenteditable')).toBe('true')
-  await page.waitForTimeout(WOULD_HAVE_LEFT_MS)
-  expect(await card.locator(input).innerText()).toBe('look around')
-  expect(prompts).toEqual([])
   expect(await sessionShown(page)).toBe(left)
-  expect(await card.locator('[data-mode]').getAttribute('aria-label')).toContain('Read Only')
-  await card.getByRole('button', { name: '/ No project' }).waitFor()
-})
-
-it('asks whether to trust the directory picked before a message sent meanwhile starts the agent there', async () => {
-  const { page, card, sandbox } = await agentDraft({ untrusted: true })
-  const { release } = await pickHeld(page, sandbox.home)
-  await send(page, card, 'edit the note')
-  await page.locator('[data-action="sending"]').waitFor()
-  release()
-  await card.getByText('Trust this directory?').waitFor()
-  await page.waitForTimeout(WOULD_HAVE_LEFT_MS)
-  expect(await card.getByText('The note now says card.').count()).toBe(0)
-  await card.getByRole('button', { name: 'Trust', exact: true }).click()
-  await card.getByText('The note now says card.').waitFor()
-})
-
-it('sends a word half spelled as it stands when Send is pressed while the directory changes', async () => {
-  const { page, sandbox } = await openCanvas()
-  await newChat(page)
-  const { input: typed, release } = await pickHeld(page, sandbox.home)
+  expect(await modeOf(card)).toContain('Read Only')
+  await expect.poll(() => card.getByRole('button', { name: '/ No project' }).isEnabled()).toBe(true)
+  // The conversation goes on as before.
   const prompts = promptsOf(page)
-  await typed.click()
-  await page.keyboard.insertText('在')
-  const cdp = await page.context().newCDPSession(page)
-  await cdp.send('Input.imeSetComposition', { text: 'zhong', selectionStart: 5, selectionEnd: 5 })
-  await page.getByRole('button', { name: 'Send message', exact: true }).click()
-  await page.locator('[data-action="sending"]').waitFor()
-  release()
+  await send(page, card, 'look around')
   await page.locator('p').filter({ hasText: reply }).waitFor()
-  expect(prompts).toEqual([{ session: await sessionShown(page), text: '在zhong' }])
+  expect(prompts).toEqual([{ session: left, text: 'look around' }])
 })
 
-it('sends read-only what was sent after Full access was taken back while the new conversation was being set', async () => {
-  const { page, sandbox } = await openCanvas()
+it.each(['the toolbar', 'a command line'])('changes no directory until a setting made by %s is answered', async (by) => {
+  const { page } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)
-  await allowEverything(page, card)
-  const commands = commandsOf(page)
+  const directory = card.locator('button[title="Directory"]')
   const [asked, answer] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
   await page.route('**/api/commands/execute', async (route) => {
-    if (!(route.request().postData() ?? '').includes('danger-full-access')) return route.fallback()
     const response = await route.fetch()
     asked.resolve(undefined)
     await answer.promise
     await route.fulfill({ response })
   })
-  const prompts = promptsOf(page)
-  const setBefore: string[] = []
-  page.on('request', (request) => {
-    if (request.url().endsWith('/api/session/prompt')) setBefore.push(...commands.map(({ session, line }) => session + ' ' + line))
-  })
-  const left = await sessionShown(page)
-  mkdirSync(join(sandbox.home, 'Picked folder'))
-  await chooseFolder(page, join(sandbox.home, 'Picked folder'))
+  expect(await directory.isEnabled()).toBe(true)
+  if (by === 'the toolbar') {
+    await card.locator('[data-mode]').click()
+    await page.getByRole('menuitem', { name: 'Read Only' }).click()
+  } else {
+    await send(page, card, '/plan')
+    await page.keyboard.press('Enter')
+  }
   await asked.promise
-  await setMode(page, card, 'Read Only')
-  await send(page, card, 'look around')
-  await page.locator('[data-action="sending"]').waitFor()
+  await expect.poll(() => directory.isDisabled()).toBe(true)
   answer.resolve(undefined)
-  await page.locator('p').filter({ hasText: reply }).waitFor()
-  const session = await sessionShown(page)
-  expect(session).not.toBe(left)
-  expect(prompts).toEqual([{ session, text: 'look around' }])
-  expect(setBefore.filter(line => line.startsWith(String(session)))).toEqual([
-    `${String(session)} /permission danger-full-access`, `${String(session)} /permission read-only`,
-  ])
-  expect(await modeOf(card)).toContain('Read Only')
+  await expect.poll(() => directory.isEnabled()).toBe(true)
+})
+
+it('asks whether to trust the directory picked before the agent starts there', async () => {
+  const { page, card, sandbox } = await agentDraft({ untrusted: true })
+  const { isReplaced, release } = await pickHeld(page, sandbox.home)
+  release()
+  await expect.poll(isReplaced).toBe(true)
+  await send(page, card, 'edit the note')
+  await card.getByText('Trust this directory?').waitFor()
+  expect(await card.getByText('The note now says card.').count()).toBe(0)
+  await card.getByRole('button', { name: 'Trust', exact: true }).click()
+  await card.getByText('The note now says card.').waitFor()
 })
 
 it('starts a new conversation with the usual mode on a blank one left with Full access, and asks before allowing it again', async () => {

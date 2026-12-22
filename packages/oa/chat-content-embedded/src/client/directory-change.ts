@@ -1,71 +1,75 @@
 /**
- * One tab changing its directory, which gives it another conversation. What the user sends before the change is through
- * must not go to the conversation being left, where it would run in the wrong directory and out of sight: it waits as
- * the draft and leaves once, from the conversation the tab ends up on.
+ * One tab giving its blank conversation another directory, which is another conversation. Until that is through nothing
+ * can be set or sent, and nothing leaves by itself afterwards (owner 2026-12-22): a message sent halfway would run in the
+ * directory being left, and a setting changed halfway would be missing in the new one.
  * @module
  */
-import type { SendingHold, SessionInput, WaitingSubmission } from '@deepseek-ai/dsh-client-ui-conversation/client'
+import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { OA_EMBEDDED_DIRECTORY_BUSY, OA_EMBEDDED_DIRECTORY_TIMEOUT } from './error-codes.ts'
 
-/** What a change needs of the conversations. */
-export interface DraftPlaces {
-  /** @returns the Session's composer; undefined once the Session is let go. */
-  inputOf(session: SessionId): Pick<SessionInput, 'holdSending' | 'submit' | 'state' | 'notify'> | undefined
-  /** @returns once nothing about the Session's draft is under way: whether every file of it can go with a message. */
-  ready(session: SessionId): Promise<boolean>
+/** Long enough for an agent that has to start before it tells what the directory offers. */
+export const DIRECTORY_CHANGE_MS = 20_000
+
+/** What a change needs of the composer. */
+export interface DirectoryLock {
+  /** @returns what unlocks the conversation again; undefined when something of it is still under way. */
+  lock(session: SessionId): (() => void) | undefined
+  /** What the user is told when a change does not begin, or is given up. */
+  readonly words: { busy(): string; tooLong(): string }
 }
 
-/** Moves the draft into a Session; `isSendable` tells whether that Session is all the user set, so a message may leave by itself. */
-type MoveDraft = (to: SessionId, move: () => void, isSendable: boolean) => void
+interface Change {
+  /** Aborted when the change is given up; its reason is what the user is told. */
+  readonly signal: AbortSignal
+  readonly end: () => void
+  /** The parts under way: making the project of a directory just given overlaps with the pick of it. */
+  parts: number
+}
 
-/** The directory changes of one tab, from the first pick to the end of the last one made meanwhile. */
+/** The directory changes of one tab, one at a time. */
 export class DirectoryChange {
-  private picks = 0
-  /** Counts the picks, so the last one made can be told from the last one through. */
-  private made = 0
-  /** Where the tab went last, and by which pick. */
-  private landed: { readonly pick: number; readonly session: SessionId; readonly isSendable: boolean } | undefined
-  private hold: SendingHold | undefined
+  private current: Change | undefined
 
-  constructor(private readonly places: DraftPlaces) {}
+  constructor(private readonly composer: DirectoryLock) {}
 
   /**
-   * Run one pick of a directory.
-   * @param shown - the Session the tab shows.
-   * @param pick - makes the change; it moves the draft by what it is given.
-   * @returns when the pick is through. The message leaves only when the last pick made is the one that moved the tab: had
-   * that one failed, the user would not find it where they last meant it to go. Else it stays, unsent, in the draft.
+   * Run a part of a change; the first one begins it and locks the conversation, the last one through unlocks it.
+   * @param session - the conversation the tab shows.
+   * @param part - does it; what it still does once the signal aborted must not reach the user.
+   * @returns when it is through; it rejects when the change cannot begin, fails or takes too long.
    */
-  async run(shown: SessionId, pick: (moveDraft: MoveDraft) => Promise<void>): Promise<void> {
-    this.picks += 1
-    this.made += 1
-    const own = this.made
-    this.hold ??= this.places.inputOf(shown)?.holdSending()
+  async run(session: SessionId, part: (signal: AbortSignal) => Promise<void>): Promise<void> {
+    const change = this.current ??= this.begin(session)
+    const { signal } = change
+    const givenUp = Promise.withResolvers<never>()
+    const giveUp = (): void => { givenUp.reject(signal.reason as Error) }
+    signal.addEventListener('abort', giveUp)
+    change.parts += 1
     try {
-      await pick((to, move, isSendable) => {
-        const waiting = this.hold?.end()
-        move()
-        this.hold = this.places.inputOf(to)?.holdSending(waiting)
-        this.landed = { pick: own, session: to, isSendable }
-      })
+      await Promise.race([part(signal), givenUp.promise])
     } finally {
-      this.picks -= 1
-      if (this.picks === 0) {
-        const waiting = this.hold?.end()
-        this.hold = undefined
-        const { landed } = this
-        this.landed = undefined
-        if (landed?.pick === this.made && landed.isSendable && waiting !== undefined) await this.send(landed.session, waiting)
-      }
+      signal.removeEventListener('abort', giveUp)
+      change.parts -= 1
+      if (change.parts === 0) change.end()
     }
   }
 
-  /** Files are uploaded anew for the Session they moved to; the message goes with them or not at all. */
-  private async send(session: SessionId, waiting: WaitingSubmission): Promise<void> {
-    const input = this.places.inputOf(session)
-    const hold = input?.holdSending(waiting)
-    const isReady = await this.places.ready(session)
-    const still = hold?.end()
-    if (isReady && still !== undefined) input?.submit(still.mode, still.source)
+  private begin(session: SessionId): Change {
+    const { words } = this.composer
+    const unlock = this.composer.lock(session)
+    if (unlock === undefined) throw new HarnessError(words.busy(), OA_EMBEDDED_DIRECTORY_BUSY)
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      controller.abort(new HarnessError(words.tooLong(), OA_EMBEDDED_DIRECTORY_TIMEOUT))
+    }, DIRECTORY_CHANGE_MS)
+    return {
+      signal: controller.signal, parts: 0,
+      end: () => {
+        clearTimeout(timer)
+        this.current = undefined
+        unlock()
+      },
+    }
   }
 }

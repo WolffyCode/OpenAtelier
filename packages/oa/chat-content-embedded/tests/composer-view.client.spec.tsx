@@ -35,7 +35,7 @@ function registry() {
     cancelSwitch: vi.fn(), refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]), setSwitch: vi.fn(),
   }))
   const composers: ComposerRegistry = {
-    open: opened, saved: vi.fn(), carry: vi.fn(), settingsKey: vi.fn(), reset: vi.fn(), dispose: vi.fn(),
+    open: opened, lockForDirectory: vi.fn(), carry: vi.fn(), reset: vi.fn(), dispose: vi.fn(),
   }
   return { composers, opened, disposed }
 }

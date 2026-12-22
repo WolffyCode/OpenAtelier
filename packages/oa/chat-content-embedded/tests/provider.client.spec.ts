@@ -16,6 +16,7 @@ function provideComposerServices(runtime: SlotTestRuntime) {
   runtime.ctx.provide('permissionOptions', { read: () => [], subscribe: () => () => {} })
   runtime.ctx.provide('canvas', { open: vi.fn() } as never)
   runtime.ctx.provide('hostStatus', {} as never)
+  runtime.ctx.provide('sessionSources', {} as never)
   runtime.ctx.provide('modelDirectories', {} as never)
   runtime.ctx.provide('agentSessions', { onCommand: () => () => {} } as never)
   runtime.ctx.provide('remote.models', {} as never)

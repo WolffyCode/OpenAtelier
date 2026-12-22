@@ -23,18 +23,6 @@ export type LostSetting = { readonly kind: 'model' | 'mode' | 'planning' | 'pers
 const KIND_OF: Readonly<Record<DshSetting, 'model' | 'mode' | 'planning'>> = { model: 'model', modeId: 'mode', isPlanning: 'planning' }
 
 /**
- * Tell apart what a blank conversation is set to at two moments.
- * @param ctx - embedded chat plugin scope.
- * @param session - the conversation, retained by the caller.
- * @returns the same text as long as nothing was set differently.
- */
-export function settingsKey(ctx: Context, session: SessionId): string {
-  const binding = ctx.sessions.binding(session)
-  const own = binding === undefined ? {} : new DshSessionSettings(ctx, binding).read()
-  return JSON.stringify([ctx.agentSessions.draftKey(session), own])
-}
-
-/**
  * Set a blank conversation to everything another one is set to: the agent with its connection, model, strength, mode and
  * switches, and what DSH keeps on the Session itself, which is also there while another agent is chosen.
  * @param ctx - embedded chat plugin scope.

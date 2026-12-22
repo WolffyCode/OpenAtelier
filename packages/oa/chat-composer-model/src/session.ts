@@ -20,6 +20,8 @@ export interface Facts {
   attachments: boolean
   busy: boolean
   blocked: boolean
+  /** A command sent, by the composer or beside it, is not answered yet: it may still change a setting. */
+  isCommandRunning: boolean
   canSwitch: boolean
   /** What else the agent lets the user set. */
   switches?: readonly AgentSwitch[]
@@ -59,7 +61,7 @@ function choosable(clis: readonly Cli[], choice: Choice) {
 export class ComposerSession {
   private staged: Choice | null = null
   private saving = false
-  private lastSave: Promise<void> = Promise.resolve()
+  private isChangingDirectory = false
   private refreshing = false
   private error: ComposerError | null = null
   private readonly listeners = new Set<() => void>()
@@ -86,15 +88,17 @@ export class ComposerSession {
     const draft = phase === 'draft'
     const selected = this.staged ?? current
     const { cli } = resolvePath(clis, current)
-    const canConfigure = draft || cli?.capabilities.includes('configure') === true
+    const { isChangingDirectory } = this
+    const canConfigure = !isChangingDirectory && (draft || cli?.capabilities.includes('configure') === true)
     const canCarry = cli?.capabilities.includes('carry') === true
     const browse: Browse = { current, clis, draft, recall: this.recall, host: places.hostId, canCarry, canSwitch: facts.canSwitch }
     const chosen = chosenOf(clis, selected, facts.loading)
-    const { location, unassigned } = locationOf(places, draft)
     const modes = (resolvePath(clis, selected).cli?.modes ?? []).map(mode => ({
       ...mode, isSelected: mode.id === selected?.modeId,
     }))
     const isSaving = facts.saving || this.saving
+    const isSettled = !isChangingDirectory && !isSaving && !facts.busy && !facts.isCommandRunning
+    const { location, unassigned } = locationOf(places, draft && isSettled)
     const canEdit = !facts.busy && !facts.blocked && location.host?.online === true
     let readiness: Snapshot['readiness'] = 'none'
     if (facts.loading) readiness = 'loading'
@@ -109,7 +113,7 @@ export class ComposerSession {
       phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none'),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
-      current, staged: this.staged, chosen, modes, canConfigure, canCarry,
+      current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error
         || resolvePath(clis, selected).cli?.suppliers.some(({ problem }) => problem !== undefined) === true,
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
@@ -149,16 +153,11 @@ export class ComposerSession {
     }
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
-    if (configure) this.lastSave = this.save(choice, configure, kind)
+    if (configure) void this.save(choice, configure, kind)
   }
 
-  setSwitch(id: string, value: SwitchChange): Promise<void> {
-    if (this.disposed || this.saving) return Promise.resolve()
-    this.lastSave = this.saveSwitch(id, value)
-    return this.lastSave
-  }
-
-  private async saveSwitch(id: string, value: SwitchChange) {
+  async setSwitch(id: string, value: SwitchChange) {
+    if (this.disposed || this.saving || this.isChangingDirectory) return
     this.saving = true
     this.error = null
     this.publish()
@@ -172,9 +171,19 @@ export class ComposerSession {
     }
   }
 
-  /** @returns once the choice or switch saved last is through, whether or not it could be saved. */
-  saved(): Promise<void> {
-    return this.lastSave
+  /**
+   * Have nothing set while the directory changes. It cannot change either while something is being set, so whatever goes
+   * along to the other directory is all there is.
+   * @returns what ends it; undefined when the directory cannot change now.
+   */
+  lockForDirectory(): (() => void) | undefined {
+    if (this.disposed || !this.read().base.location.canChange) return undefined
+    this.isChangingDirectory = true
+    this.publish()
+    return () => {
+      this.isChangingDirectory = false
+      this.publish()
+    }
   }
 
   cancelSwitch() {

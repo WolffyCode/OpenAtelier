@@ -1,148 +1,69 @@
-/** A message sent while a tab changes its directory: it leaves once, from where the tab ends up, or not at all. */
-import { expect, it, vi } from 'vitest'
+/** The lock on a conversation while its directory changes: when it begins, how it ends, and that it always ends. */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type { WaitingSubmission } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { DirectoryChange } from '../src/client/directory-change.ts'
+import { DIRECTORY_CHANGE_MS, DirectoryChange } from '../src/client/directory-change.ts'
 
-const sid = (id: string) => brandString<SessionId>(id)
-const ENTER: WaitingSubmission = { mode: 'queue', source: 'enter' }
-/** Neither is asked for by a change of directory itself. */
-const unused = { state: createSnapshotStore({ phase: 'plain' }) as never, notify: vi.fn() }
+const session = brandString<SessionId>('shown')
 
-/** Composers that keep what is sent while held, as DSH's do, and what each of them sent. */
-function conversations({ areFilesReady = true } = {}) {
-  const sent: string[] = []
-  const waiting = new Map<SessionId, WaitingSubmission>()
-  const holds = new Map<SessionId, number>()
-  const inputOf = (session: SessionId) => ({
-    ...unused,
-    holdSending: (taken?: WaitingSubmission) => {
-      holds.set(session, (holds.get(session) ?? 0) + 1)
-      if (taken !== undefined) waiting.set(session, taken)
-      return { end: () => {
-        holds.set(session, (holds.get(session) ?? 0) - 1)
-        const kept = waiting.get(session)
-        waiting.delete(session)
-        return kept
-      } }
-    },
-    submit: () => {
-      if ((holds.get(session) ?? 0) > 0) waiting.set(session, ENTER)
-      else sent.push(session)
-    },
-  })
-  const change = new DirectoryChange({ inputOf, ready: () => Promise.resolve(areFilesReady) })
-  const pick = (shown: string, to: string, isSendable = true) => {
-    const written = Promise.withResolvers<boolean>()
-    const move = vi.fn()
-    const done = change.run(sid(shown), async (moveDraft) => { if (await written.promise) moveDraft(sid(to), move, isSendable) })
-    return { written, move, done }
-  }
-  const isHeld = () => [...holds.values()].some(count => count > 0)
-  return { sent, pick, change, isHeld, enter: (session: string) => { inputOf(sid(session)).submit() } }
+beforeEach(() => { vi.useFakeTimers() })
+afterEach(() => { vi.useRealTimers() })
+
+function setup() {
+  const unlock = vi.fn()
+  const lock = vi.fn<() => (() => void) | undefined>(() => unlock)
+  const change = new DirectoryChange({ lock, words: { busy: () => 'busy', tooLong: () => 'too long' } })
+  return { unlock, lock, change }
 }
 
-it('sends once from the new conversation what was sent meanwhile, however often', async () => {
-  const { sent, pick, isHeld, enter } = conversations()
-  const { written, move, done } = pick('old', 'new')
-  enter('old')
-  enter('old')
-  expect(sent).toEqual([])
-  written.resolve(true)
-  await done
-  expect(move).toHaveBeenCalledOnce()
-  expect(sent).toEqual(['new'])
-  expect(isHeld()).toBe(false)
-})
-
-it('sends nothing when nothing was sent meanwhile, and lets messages leave again', async () => {
-  const { sent, pick, enter } = conversations()
-  const { written, done } = pick('old', 'new')
-  written.resolve(true)
-  await done
-  expect(sent).toEqual([])
-  enter('new')
-  expect(sent).toEqual(['new'])
-})
-
-it('leaves the message in the draft, unsent, when the directory was not changed', async () => {
-  const { sent, pick, isHeld, enter } = conversations()
-  const { written, done } = pick('old', 'new')
-  enter('old')
-  written.reject(new Error('the directory is gone'))
-  await expect(done).rejects.toThrow('the directory is gone')
-  expect(sent).toEqual([])
-  expect(isHeld()).toBe(false)
-})
-
-it('waits for the last of several picks', async () => {
-  const { sent, pick, enter } = conversations()
-  const first = pick('old', 'between')
-  enter('old')
-  const second = pick('old', 'last')
-  first.written.resolve(true)
-  await first.done
-  expect(sent).toEqual([])
-  second.written.resolve(true)
-  await second.done
-  expect(sent).toEqual(['last'])
-})
-
-it.each(['the first', 'the last'])('sends nothing when the last pick failed and %s is through first', async (first) => {
-  const { sent, pick, isHeld, enter } = conversations()
-  const moved = pick('old', 'between')
-  enter('old')
-  const failed = pick('old', 'last')
-  const settle = [
-    async () => { moved.written.resolve(true); await moved.done },
-    async () => { failed.written.reject(new Error('gone')); await expect(failed.done).rejects.toThrow('gone') },
-  ]
-  for (const next of first === 'the first' ? settle : settle.toReversed()) await next()
-  expect(sent).toEqual([])
-  expect(isHeld()).toBe(false)
-})
-
-it('keeps the message when the conversation it was moved to is not set as the one before', async () => {
-  const { sent, pick, isHeld, enter } = conversations()
-  const { written, move, done } = pick('old', 'new', false)
-  enter('old')
-  written.resolve(true)
-  await done
-  expect(move).toHaveBeenCalledOnce()
-  expect(sent).toEqual([])
-  expect(isHeld()).toBe(false)
-})
-
-it.each(['made', 'not made'])('begins with the directory given, before its project is %s', async (outcome) => {
-  const { sent, pick, change, isHeld, enter } = conversations()
-  const registered = Promise.withResolvers<undefined>()
-  const registering = change.run(sid('old'), async () => { await registered.promise })
-  enter('old')
-  expect(sent).toEqual([])
+it.each(['made', 'refused'])('locks the conversation from the first part of a change to the last, %s', async (outcome) => {
+  const { lock, unlock, change } = setup()
+  const [registered, picked] = [Promise.withResolvers<undefined>(), Promise.withResolvers<undefined>()]
+  // The project is picked just before the promise of making it is through.
+  const making = change.run(session, () => registered.promise)
+  const pick = change.run(session, () => picked.promise)
+  registered.resolve(undefined)
+  await making
+  expect(lock).toHaveBeenCalledExactlyOnceWith(session)
+  expect(unlock).not.toHaveBeenCalled()
   if (outcome === 'made') {
-    const { written, done } = pick('old', 'new')
-    registered.resolve(undefined)
-    await registering
-    expect(sent).toEqual([])
-    written.resolve(true)
-    await done
-    expect(sent).toEqual(['new'])
+    picked.resolve(undefined)
+    await pick
   } else {
-    registered.resolve(undefined)
-    await registering
-    expect(sent).toEqual([])
+    picked.reject(new Error('the mode was lost'))
+    await expect(pick).rejects.toThrow('the mode was lost')
   }
-  expect(isHeld()).toBe(false)
+  expect(unlock).toHaveBeenCalledOnce()
+  expect(vi.getTimerCount()).toBe(0)
 })
 
-it('keeps the message when its files could not be uploaded for the new conversation', async () => {
-  const { sent, pick, isHeld, enter } = conversations({ areFilesReady: false })
-  const { written, done } = pick('old', 'new')
-  enter('old')
-  written.resolve(true)
-  await done
-  expect(sent).toEqual([])
-  expect(isHeld()).toBe(false)
+it('does not begin while something of the conversation is under way', async () => {
+  const { lock, change } = setup()
+  lock.mockReturnValueOnce(undefined)
+  const part = vi.fn(() => Promise.resolve())
+  await expect(change.run(session, part)).rejects.toThrow('busy')
+  expect(part).not.toHaveBeenCalled()
+  await change.run(session, part)
+  expect(part).toHaveBeenCalledOnce()
+})
+
+it('gives up when nothing answers, unlocks, and lets another directory be chosen', async () => {
+  const { lock, unlock, change } = setup()
+  const never = new Promise<void>(() => {})
+  let given: AbortSignal | undefined
+  const stuck = change.run(session, (signal) => {
+    given = signal
+    return never
+  })
+  const told = expect(stuck).rejects.toThrow('too long')
+  await vi.advanceTimersByTimeAsync(DIRECTORY_CHANGE_MS - 1)
+  expect(unlock).not.toHaveBeenCalled()
+  expect(given?.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  await told
+  expect(given?.aborted).toBe(true)
+  expect(unlock).toHaveBeenCalledOnce()
+  await change.run(session, () => Promise.resolve())
+  expect(lock).toHaveBeenCalledTimes(2)
+  expect(unlock).toHaveBeenCalledTimes(2)
 })

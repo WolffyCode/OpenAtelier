@@ -3,7 +3,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { afterEach, expect, it, vi } from 'vitest'
-import { carrySettings, resetSettings, settingsKey } from '../src/carry.ts'
+import { carrySettings, resetSettings } from '../src/carry.ts'
 
 const [from, to] = [brandString<SessionId>('from'), brandString<SessionId>('to')]
 
@@ -66,7 +66,7 @@ function setup(before: Own, after: Own, deaf?: readonly string[]) {
     modelDirectories: { directoryFor: (id: SessionId) => all[id]!.directory },
     remote: { models: { catalog: models }, permissionPresets: { catalog: modes } },
     agentSessions: {
-      copyDraft, draftKey: () => 'none', switchWords: ({ id }: { id: string }) => id === 'tone' ? { label: '语气' } : undefined,
+      copyDraft, switchWords: ({ id }: { id: string }) => id === 'tone' ? { label: '语气' } : undefined,
       offers: store(new Map([[from, { options: [{ id: 'tone', name: 'Tone' }] }]])),
     },
   } as never as Context
@@ -78,11 +78,9 @@ const usual: Own = { model: 'big', mode: 'workspace-write', isPlanning: false }
 it('sets model, strength, planning and mode, the mode last, and leaves alone what is the same', async () => {
   const chosen: Own = { model: 'big', reasoningEffort: 'high', mode: 'read-only', isPlanning: true }
   const { ctx, copyDraft, lines } = setup(chosen, usual)
-  expect(settingsKey(ctx, from)).not.toBe(settingsKey(ctx, to))
   expect(await carrySettings(ctx, from, to)).toEqual([])
   expect(copyDraft).toHaveBeenCalledExactlyOnceWith(from, to)
   expect(lines).toEqual(['model', '/plan', '/permission read-only'])
-  expect(settingsKey(ctx, from)).toBe(settingsKey(ctx, to))
   // The strength is the model's own there, and named here.
   const same = setup({ ...usual, reasoningEffort: 'low' }, usual)
   expect(await carrySettings(same.ctx, from, to)).toEqual([])
@@ -124,7 +122,6 @@ it('sets a blank conversation that was left back to what a new one has', async (
   const { ctx, lines } = setup(usual, left)
   expect(await resetSettings(ctx, to)).toBe(true)
   expect(lines).toEqual(['model', '/plan off', '/permission workspace-write'])
-  expect(settingsKey(ctx, to)).toBe(settingsKey(ctx, from))
   expect(await resetSettings(ctx, to)).toBe(true)
   expect(lines).toHaveLength(3)
 })

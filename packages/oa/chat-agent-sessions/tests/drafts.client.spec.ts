@@ -109,17 +109,6 @@ it('says which switch the directory turned out not to offer, and starts without 
   expect(conversation.create.mock.lastCall?.[0]).toMatchObject({ config: [quick] })
 })
 
-it('tells apart what a blank conversation is to start with and what it goes on from', () => {
-  const { drafts } = setup()
-  const none = drafts.keyOf(draft)
-  drafts.choose(draft, choice)
-  const chosen = drafts.keyOf(draft)
-  drafts.origins.set(draft, { ref, title: 'Earlier' })
-  expect(new Set([none, chosen, drafts.keyOf(draft)]).size).toBe(3)
-  drafts.origins.set(draft, undefined)
-  expect(drafts.keyOf(draft)).toBe(chosen)
-})
-
 it('has the commands listed again after another agent or connection was chosen, and not for a model or mode', () => {
   const { drafts, sessions } = setup()
   const changed = vi.spyOn(sessions.commands, 'changed')

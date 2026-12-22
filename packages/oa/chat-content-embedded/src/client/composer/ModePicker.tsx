@@ -87,9 +87,11 @@ export function ModePicker({ snapshot, model, showName }: { snapshot: Snapshot; 
     if (same?.detail === pending.detail && same?.label === pending.label) model.selectMode(pending.id, true)
   }, [model, pending, snapshot.modes])
   if (!current) return null
+  const whyLocked = t(snapshot.isChangingDirectory ? 'changingDirectory' : 'locked')
   return <div ref={root}>
     <button type="button" className={css.mode} data-mode="" data-danger={current.dangerous} aria-label={t('mode') + ' ' + current.label}
-      disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open} title={snapshot.canConfigure ? current.label : t('locked')}
+      disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open}
+      title={snapshot.canConfigure ? current.label : whyLocked}
       onClick={() => { setOpen(!open) }}>
       <Icon name={current.dangerous ? 'lucide/shield-alert' : 'lucide/shield'} size={14} />
       {showName && current.label}

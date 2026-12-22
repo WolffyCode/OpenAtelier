@@ -84,11 +84,7 @@ export interface WorkspaceSwitch {
    * stays where it is: it rejects with the reason, in the user's words.
    */
   readonly carrySettings: (to: SessionId, from: SessionId) => Promise<void>
-  /**
-   * Hand the draft over. It may take a while (a word still being spelled with an input method); the tab keeps showing
-   * the Session the user is typing in until it is done.
-   */
-  readonly moveDraft: (...args: Parameters<Parameters<WorkspaceSelectedHandler>[1]>) => void | Promise<void>
+  readonly moveDraft: Parameters<WorkspaceSelectedHandler>[1]
 }
 
 /** `ctx.chatComponent`. */
@@ -108,7 +104,8 @@ export interface ChatComponentService {
   /**
    * Reserve a blank through the same queue as a new conversation.
    * @param request - the selection and the tab that made it.
-   * @returns Resolves after handoff on every accepted write. A refusal or cancellation before writing leaves the draft in place.
+   * @returns Resolves after handoff. A refusal leaves the draft in place, and so does an aborted signal at any time: a
+   * write accepted after that is taken back.
    */
   switchWorkspace(request: WorkspaceSwitch): Promise<void>
   /** Sessions on the current canvas, closed cards included. */

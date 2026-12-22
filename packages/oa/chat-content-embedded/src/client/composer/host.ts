@@ -17,8 +17,9 @@ export interface ComposerHost {
   /**
    * The user gave a directory and the Host is making it a project: the change of directory has begun.
    * @param registered - resolves once the project was picked, or could not be made.
+   * @returns whether it still counts: false once that took too long, and a pick that comes yet is to be ignored.
    */
-  readonly directoryGiven: (registered: Promise<void>) => void
+  readonly directoryGiven: (registered: Promise<void>) => Promise<boolean>
 }
 
 /**

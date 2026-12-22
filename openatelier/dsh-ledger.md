@@ -2777,6 +2777,7 @@
 | 0323-P4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：选工作区的新口子、对话卡登记的行号 |
 | 0323-P5 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0323-P6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
+| 0323-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：锁输入框的类型、对话卡登记的行号变了 |
 
 ## 迁走
 

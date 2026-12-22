@@ -259,7 +259,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       startingSettingsOf: session => sessions.startingSettingsOf(session),
       change: (session, change) => sessions.states.change(session, change),
       choose: (draft, choice) => { drafts.choose(draft, choice) },
-      copyDraft: (from, to) => drafts.copy(from, to), draftKey: draft => drafts.keyOf(draft),
+      copyDraft: (from, to) => drafts.copy(from, to),
       showStarted: show => drafts.showStarted(show),
       showSessions: (bring) => {
         showSession = bring

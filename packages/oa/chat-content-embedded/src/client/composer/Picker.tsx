@@ -124,6 +124,7 @@ function Menu({ model, picker, single, snapshot }: {
 export function Segments({ snapshot, model, layout }: Inputs) {
   const t = useWords()
   const { picker, chosen, canConfigure } = snapshot
+  const whyLocked = t(snapshot.isChangingDirectory ? 'changingDirectory' : 'locked')
   const root = useRef<HTMLDivElement>(null)
   usePopup(root, picker !== null, () => { model.close() })
   function navigate(event: KeyboardEvent) {
@@ -139,7 +140,7 @@ export function Segments({ snapshot, model, layout }: Inputs) {
   }
   function segment(column: Column, title: string, content: ReactNode) {
     return <button type="button" className={css.segment} data-column={column} aria-expanded={picker?.column === column}
-      aria-label={t(column) + ' ' + title} title={canConfigure ? title : t('locked')}
+      aria-label={t(column) + ' ' + title} title={canConfigure ? title : whyLocked}
       disabled={!canConfigure} onClick={() => { model.toggle(column) }}>{content}</button>
   }
   if (!chosen || snapshot.readiness !== 'ready') return <div className={css.status}

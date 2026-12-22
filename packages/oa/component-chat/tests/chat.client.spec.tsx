@@ -198,14 +198,20 @@ describe('conversation card', () => {
     return { ...test, write, replaceTarget, carrySettings, moveDraft, switchTab, controller, pick, publish, drafts }
   }
 
-  it('hands off a committed draft even when the pick was aborted during its write', async () => {
-    const { switchTab, controller, write, publish, drafts, count } = await pendingSwitch()
+  it.each(['written', 'rejected'] as const)('takes a write accepted after the change was given up back, and hands the draft over only when that is %s', async (status) => {
+    const { switchTab, controller, write, publish, replaceTarget, moveDraft, count } = await pendingSwitch()
     publish('b')
     controller.abort()
+    replaceTarget.mockImplementationOnce(() => {
+      if (status === 'rejected') return Promise.resolve({ status, reason: 'refused' })
+      publish('a')
+      return Promise.resolve({ status })
+    })
     write.resolve({ status: 'written' })
     await switchTab
-    expect([...drafts]).toEqual([['b', 'follow the tab']])
-    expect([count('a'), count('b')]).toEqual([0, 1])
+    expect(replaceTarget).toHaveBeenLastCalledWith(state('a').target)
+    expect(moveDraft).toHaveBeenCalledTimes(status === 'written' ? 0 : 1)
+    expect([count('a'), count('b')]).toEqual(status === 'written' ? [1, 0] : [0, 1])
   })
 
   it('sets the new Session like the one shown before any tab shows it', async () => {
@@ -230,26 +236,13 @@ describe('conversation card', () => {
     expect([count('a'), count('b')]).toEqual([1, 0])
   })
 
-  it('keeps showing the Session typed in until the draft is handed over', async () => {
-    const { switchTab, write, publish, moveDraft, count } = await pendingSwitch()
-    const handedOver = Promise.withResolvers<undefined>()
-    moveDraft.mockImplementationOnce(() => handedOver.promise)
-    publish('b')
-    write.resolve({ status: 'written' })
-    await waitFor(() => { expect(moveDraft).toHaveBeenCalledOnce() })
-    expect([count('a'), count('b')]).toEqual([1, 1])
-    handedOver.resolve(undefined)
-    await switchTab
-    expect([count('a'), count('b')]).toEqual([0, 1])
-  })
-
-  it('waits for the previous write on the same tab and transfers its draft from the committed Session', async () => {
+  it('waits for the write of a change given up on the same tab, and transfers the draft from the Session it went back to', async () => {
     const { pick, switchTab, controller, write, publish, drafts, count, connect, replaceTarget, service, owner } = await pendingSwitch()
     publish('b')
     controller.abort()
     connect.mockResolvedValueOnce(sid('child'))
-    replaceTarget.mockImplementationOnce(async () => {
-      publish('child')
+    for (const id of ['a', 'child']) replaceTarget.mockImplementationOnce(async () => {
+      publish(id)
       return { status: 'written' }
     })
     const later = pick(brandString<WorkspaceId>('second'), new AbortController().signal)
@@ -556,6 +549,7 @@ it('mounts the shared conversation factory and gives keyboard focus to the embed
   }))
   ctx.provide('permissionOptions', { read: () => [], subscribe: () => () => {} })
   ctx.provide('modelDirectories', {} as never)
+  ctx.provide('sessionSources', { isKeptElsewhere: () => false, commandsRunning: createSnapshotStore(new Set()) } as never)
   ctx.provide('remote.models', {} as never)
   ctx.provide('remote.permissionPresets', {} as never)
   await runtime.mount({ inject: [...embeddedInject], apply: embedded })
