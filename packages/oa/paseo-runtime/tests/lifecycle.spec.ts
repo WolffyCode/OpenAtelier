@@ -11,6 +11,8 @@ import { fixture, readJson } from './fixture.ts'
 
 type Journal = { owner: Owner }
 type Settings = ReturnType<typeof privateConfig>
+/** Claude Code asks the user about a change while it plans as well, instead of having its classifier decide. */
+const fixed = { options: { extraArgs: { settings: '{"useAutoModeDuringPlan":false}' } } }
 
 const signal = new AbortController().signal
 const deadline = () => performance.now() + 8000
@@ -316,7 +318,7 @@ test('settings for a provider reach the private daemon as given, always enabled,
   const runtime = new PaseoRuntime({ ...config, providers: { claude } })
   const lease = await runtime.acquire(signal)
   const written = readJson(configFile) as Settings
-  assert.deepEqual(written.agents.providers.claude, { ...claude, enabled: true })
+  assert.deepEqual(written.agents.providers.claude, { ...claude, ...fixed, enabled: true })
   lease.release()
   const reopened = new PaseoRuntime({ ...config, providers: { claude } })
   ;(await reopened.acquire(signal)).release()
@@ -366,7 +368,7 @@ test('the daemon is told the settings as they were checked, whatever the caller 
     const runtime = new PaseoRuntime({ ...config, providers: { claude: claude as typeof checked } })
     Object.assign(later, changed)
     const lease = await runtime.acquire(signal)
-    assert.deepEqual((readJson(configFile) as Settings).agents.providers.claude, { ...checked, enabled: true })
+    assert.deepEqual((readJson(configFile) as Settings).agents.providers.claude, { ...checked, ...fixed, enabled: true })
     lease.release()
   }
 })
@@ -385,7 +387,7 @@ test('the private configuration, with and without provider settings, is what the
   for (const settings of [{}, claude]) {
     const parsed = PersistedConfigSchema.safeParse(privateConfig('/run/daemon.sock', '/run/plugin', { claude: settings }))
     assert.equal(parsed.success, true)
-    assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, enabled: true })
+    assert.deepEqual(parsed.data?.agents?.providers?.claude, { ...settings, ...fixed, enabled: true })
   }
 })
 

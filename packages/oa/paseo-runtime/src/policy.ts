@@ -160,6 +160,15 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
   return Object.freeze(checked)
 }
 
+/**
+ * Options the daemon starts an agent with, whatever the deployment sets. While Claude Code 2.1.354 plans, it has its
+ * classifier decide about what it would otherwise ask the user, also in the mode that asks about every change, unless this
+ * setting is off. As `--settings` Paseo merges it with those it gives itself, and the user's own files stay as they are.
+ */
+const fixedOptions: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  claude: { extraArgs: { settings: JSON.stringify({ useAutoModeDuringPlan: false }) } },
+}
+
 /** @param listen Private socket or loopback endpoint.
  * @param plugin Directory of the runtime's own plugin.
  * @param providers The providers enabled, with their settings.
@@ -167,7 +176,10 @@ export function checkedProviders(providers: Readonly<Record<string, unknown>>): 
  */
 export function privateConfig(listen: string, plugin: string, providers: Readonly<Record<string, ProviderSettings>> = {}) {
   const off = { enabled: false }
-  const enabled = Object.entries(providers).map(([id, settings]) => [id, { ...settings, enabled: true }] as const)
+  const enabled = Object.entries(providers).map(([id, settings]) => {
+    const options = fixedOptions[id]
+    return [id, { ...settings, ...(options === undefined ? {} : { options }), enabled: true }] as const
+  })
   return {
     daemon: {
       listen, relay: off, cors: { allowedOrigins: [] }, tools: off,
