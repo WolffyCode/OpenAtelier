@@ -579,15 +579,48 @@ export interface Question {
   readonly required: boolean
 }
 
-/** Requests that still require user input. */
+/**
+ * Something about a request that cannot be shown, which the interface says in its place before the user decides.
+ * `command`, `content`, `changes`, `description`, `plan` and `input` did not reach OpenAtelier at all: what runs, what is
+ * written, what an edit changes, what a tool or task does, the text of a plan, the arguments of a call. Of `changes-cut`
+ * only a part did, and for `files` the changes do not say which files they are of. `server` is an MCP tool that names no
+ * server. `network` is a request without a command, which most often is one to reach a host nobody names. `characters` are
+ * ones that cannot be seen, look like a space in a command or a path, or change the order of what is shown; the request
+ * has them written out, such as `⟨U+202E⟩`.
+ * `setting` is one the interface has no words for, with its value as JSON. `request` is of a kind not known here.
+ * `form` is one an MCP server has the user fill in, not a tool call; it cannot be filled in, so allowing sends it empty.
+ */
+export type Unshown =
+  | {
+    readonly kind: 'command' | 'content' | 'changes' | 'changes-cut' | 'files' | 'description' | 'plan' | 'input' | 'server' | 'network' | 'characters'
+  }
+  | { readonly kind: 'setting'; readonly name: string; readonly value: string }
+  | { readonly kind: 'request'; readonly name: string }
+  | { readonly kind: 'form'; readonly server: string }
+
+/**
+ * Why a request cannot be approved: the command shown is not the one that would run, the agent has not said yet which
+ * modes a plan can go on in, or its questions cannot be shown as they were asked.
+ */
+export type RefusalOnly = 'command-differs' | 'modes-unknown' | 'questions-unreadable'
+
+/**
+ * Requests that still require user input. Every permission request can be approved and refused, but for `refusalOnly`.
+ * One that is out of the ordinary (`outsideSandbox`, `runsInBackground`, `replacesAll`) or not shown whole (`unshown`) says
+ * so, and offers a single approval only, or for a plan its most cautious mode.
+ */
 export type Pending =
   | {
     kind: 'permission'
     requestId: RequestId
     toolCallId: string
     detail: Detail
-    /** What the agent does not show about the call. Only refusals are offered then. */
-    unclear?: string
+    /** What cannot be shown of it. Never empty. */
+    unshown?: readonly Unshown[]
+    /** Only refusals are offered, for this reason. */
+    refusalOnly?: RefusalOnly
+    /** With `command-differs`, the command that would run. */
+    actualCommand?: string
     /**
      * The agent does not say where the command will run, so `Detail.cwd` is absent. The agent may have moved since the
      * Session started in `SessionEntry.cwd`, so that one is never shown as where the command runs.
@@ -597,6 +630,10 @@ export type Pending =
     reason?: string
     /** Once approved the call runs outside the sandbox the agent otherwise works in, so it may reach any file and the network. */
     outsideSandbox?: true
+    /** The command keeps running in the background after the call, until it ends by itself or is stopped. */
+    runsInBackground?: true
+    /** The edit replaces every match in the file, not only the one shown. */
+    replacesAll?: true
     options: readonly DecisionOption[]
   }
   | { kind: 'question'; requestId: RequestId; toolCallId?: string; questions: readonly Question[] }

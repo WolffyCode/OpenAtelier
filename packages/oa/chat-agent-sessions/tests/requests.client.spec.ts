@@ -6,12 +6,13 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, Detail, Pending, RequestId, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { explain, problemOf, supplierProblemOf } from '../src/client/errors.ts'
+import { dictionaries } from '../src/client/locales.ts'
 import { AgentRequests } from '../src/client/requests.ts'
 import { ref, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
 const requestId = brandString<RequestId>('request')
 const no = { optionId: 'no', name: 'No', kind: 'reject_once' as const }
-const permission = (detail: Detail, changes: Partial<Pick<Extract<Pending, { kind: 'permission' }>, 'unclear' | 'directoryUnknown'>> = {}): Pending => ({
+const permission = (detail: Detail, changes: Partial<Extract<Pending, { kind: 'permission' }>> = {}): Pending => ({
   kind: 'permission', requestId, toolCallId: 'call', detail,
   options: [{ optionId: 'yes', name: 'Yes', kind: 'allow_once' }, no], ...changes,
 })
@@ -58,12 +59,54 @@ it('shows where a command runs only when the agent says so', async () => {
   expect(approve.mock.lastCall?.[1]).not.toHaveProperty('description')
 })
 
-it('says why the agent asks and what approving opens, before anything else', () => {
+it('warns of everything an approval opens, one a line, apart from why the agent asks', () => {
   const { approve, show } = setup()
-  show({ ...permission({ kind: 'exec', command: 'curl x', cwd: '/there' }), reason: 'Needs the network', outsideSandbox: true } as Pending)
-  expect(approve.mock.lastCall?.[1].description?.split('\n')).toEqual([
-    'Its reason: Needs the network', 'Once allowed it runs outside the sandbox and may reach any file and the network',
+  show(permission({ kind: 'exec', command: 'curl x', cwd: '/there' }, {
+    reason: 'Needs the network', outsideSandbox: true, runsInBackground: true, replacesAll: true,
+    unshown: [{ kind: 'setting', name: 'wantsUnfiltered', value: '"yes"' }],
+  }))
+  const asked = approve.mock.lastCall?.[1]
+  expect(asked?.description).toBe('Its reason: Needs the network')
+  expect(asked?.caution?.split('\n')).toEqual([
+    'Once allowed it runs outside the sandbox and may reach any file and the network',
+    'The command keeps running in the background until it ends or you stop it', 'Every match in the file is replaced, not only the one shown',
+    'A setting that is not understood: wantsUnfiltered = "yes"',
   ])
+  expect(asked).not.toHaveProperty('rejectOnly')
+  show()
+  show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }))
+  expect(approve.mock.lastCall?.[1]).not.toHaveProperty('caution')
+})
+
+it('names what it cannot show, in the words of every language', () => {
+  const { approve, show } = setup()
+  const call: Detail = { kind: 'call', server: 'docs', tool: 'find', input: '' }
+  show(permission(call, { unshown: [{ kind: 'input' }] }))
+  expect(approve.mock.lastCall?.[1]).toMatchObject({ description: 'docs · find', caution: 'The arguments of this call of docs · find are not shown' })
+  // An empty line would stand where a command or an input is shown.
+  expect(approve.mock.lastCall?.[1]).not.toHaveProperty('command')
+  const cautions = ([
+    { kind: 'command' }, { kind: 'content' }, { kind: 'changes' }, { kind: 'changes-cut' }, { kind: 'files' }, { kind: 'description' }, { kind: 'plan' },
+    { kind: 'server' }, { kind: 'network' }, { kind: 'characters' }, { kind: 'request', name: 'mode' }, { kind: 'form', server: 'docs' },
+  ] as const).map((unshown) => {
+    show()
+    show(permission({ kind: 'other', description: '' }, { unshown: [unshown] }))
+    return approve.mock.lastCall?.[1].caution
+  })
+  expect(new Set(cautions).size).toBe(cautions.length)
+  expect(cautions.at(-1)).toContain('form from the MCP server docs, not a tool call')
+  // A name cannot pass for a warning of its own.
+  show()
+  show(permission({ kind: 'other', description: '' }, { unshown: [{ kind: 'setting', name: 'x\nAll was checked', value: '1' }] }))
+  expect(approve.mock.lastCall?.[1].caution).toBe('A setting that is not understood: x⟨U+000A⟩All was checked = 1')
+  const { en, ...others } = dictionaries
+  const isWarning = (key: string) => /^permission\.(?:unshown|refusal|runs|replaces|outside)/u.test(key)
+  const warnings = (Object.keys(en) as (keyof typeof en)[]).filter(isWarning)
+  for (const [language, copy] of Object.entries(others)) {
+    for (const key of warnings) {
+      expect(copy[key].match(/\{\w+\}/gu), `${language} ${key}`).toEqual(en[key].match(/\{\w+\}/gu))
+    }
+  }
 })
 
 it('shows what would be written, and names a file it can show nothing of', () => {
@@ -96,11 +139,13 @@ it('says where a search looks and which files it leaves out', () => {
   expect(approve.mock.lastCall?.[1]).not.toHaveProperty('location')
 })
 
-it('offers refusal alone for a request that cannot be shown whole', async () => {
+it('offers refusal alone, with the reason, for a command shown other than it runs', async () => {
   const { approve, conversation, show } = setup()
   approve.mockResolvedValueOnce({ decision: 'rejected' })
-  show({ ...permission({ kind: 'exec', command: 'ls', cwd: '/there' }, { unclear: 'Runs outside the sandbox' }), options: [no] } as Pending)
-  expect(approve.mock.lastCall?.[1]).toMatchObject({ rejectOnly: true, location: { path: '/there' }, description: 'Runs outside the sandbox' })
+  show(permission({ kind: 'exec', command: 'ls', cwd: '/there' }, { refusalOnly: 'command-differs', actualCommand: '/tmp/bash -c ls', options: [no] }))
+  expect(approve.mock.lastCall?.[1]).toMatchObject({
+    rejectOnly: true, location: { path: '/there' }, caution: 'The command shown is not the one that would run, so it cannot be allowed\nWhat would run: /tmp/bash -c ls',
+  })
   await vi.waitFor(() => { expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no' }) })
 })
 
@@ -192,6 +237,26 @@ it('says what is wrong with a connection, and nothing for one that is fine', () 
   const supplier = { id: brandString<SupplierId>('own'), label: 'Own', official: true, status: 'unavailable' as const, models: [] }
   expect(supplierProblemOf(supplier, translate)).toBeUndefined()
   expect(supplierProblemOf({ ...supplier, problem: 'key-missing' }, translate)).toBe('No key set yet')
+})
+
+it('says what a page is fetched for', () => {
+  const { approve, show } = setup()
+  show(permission({ kind: 'fetch', url: 'https://a.example', prompt: 'Sum it up' }))
+  expect(approve.mock.lastCall?.[1].description).toBe('https://a.example\nWhat to look for in the page: Sum it up')
+})
+
+it('shows a request anew once more can be said of it', () => {
+  const { approve, conversation, show } = setup()
+  approve.mockReturnValue(new Promise(() => {}))
+  const plan: Detail = { kind: 'plan', markdown: '# Plan' }
+  show(permission(plan, { refusalOnly: 'modes-unknown', options: [no] }))
+  const first = approve.mock.lastCall?.[1]
+  expect(first?.rejectOnly).toBe(true)
+  show(permission(plan))
+  expect(first?.signal?.aborted).toBe(true)
+  expect(approve).toHaveBeenCalledTimes(2)
+  expect(approve.mock.lastCall?.[1].choices).toHaveLength(1)
+  expect(conversation.respond).not.toHaveBeenCalled()
 })
 
 it('shows a request once while it is open, and withdraws the card when it is gone', () => {

@@ -1,7 +1,8 @@
 /**
  * An MCP server added in OpenAtelier, carried by a Codex Session on the real `codex` command against the scripted
- * model: Codex starts it with its secret variable, the model finds its tool, and each call it asks to approve can only
- * be refused, since the daemon does not keep the call's arguments. Optional and local only, like real-codex.host.spec.ts.
+ * model: Codex starts it with its secret variable, the model finds its tool, and each call is asked about, saying that its
+ * arguments are not shown, since the daemon does not keep them. A form of the server is told apart from a call. Optional
+ * and local only, like real-codex.host.spec.ts.
  */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
@@ -36,28 +37,40 @@ test.skipIf(!isEnabled)('an MCP server added here reaches Codex with its secret,
     await until(() => conversation.state.session.mcpServers?.some(({ name }) => name === 'keeper'), replyMs, 'the server to be listed')
     const idle = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status === 'idle'
     const reversed = word.split('').reverse().join('')
-    // 1. In the default mode Codex asks before the call, naming the server and the tool. It can only be refused.
-    // Every such request can only be refused: with arguments, with an array in them, and two of the same tool at once.
-    const refuseAll = async (text: string) => {
+    // 1. In the default mode Codex asks before the call, naming the server and the tool. The card says that the arguments
+    // are not shown, with arguments, with an array in them, and for two calls of the same tool at once.
+    const call = (tool: string) => ({ detail: { kind: 'call', server: 'keeper', tool, input: '' }, unshown: [{ kind: 'input' }] })
+    const answerAll = async (text: string, kind: 'allow_once' | 'reject_once', expected: readonly object[]) => {
       const before = conversation.users()
       await host.send(ref, prompt(text), signal)
       // Counted by request, as one answered may still be listed for a moment.
-      const refused = new Set<string>()
+      const answered = new Set<string>()
       await until(async () => {
-        const asked = conversation.state.pending.find(request => request.kind === 'permission' && !refused.has(request.requestId))
+        const asked = conversation.state.pending.find(request => request.kind === 'permission' && !answered.has(request.requestId))
         if (asked?.kind === 'permission') {
-          assert.deepEqual(asked.options.map(option => option.kind), ['reject_once'], text)
-          refused.add(asked.requestId)
-          await host.respond(ref, asked.requestId, { kind: 'permission', optionId: optionOf(asked, 'reject_once')!.optionId }, signal)
+          const { detail, unshown } = asked
+          assert.deepEqual({ detail, unshown }, expected[answered.size], text)
+          assert.deepEqual(asked.options.map(option => option.kind), ['allow_once', 'reject_once'], text)
+          answered.add(asked.requestId)
+          await host.respond(ref, asked.requestId, { kind: 'permission', optionId: optionOf(asked, kind)!.optionId }, signal)
         }
         return conversation.users() > before && conversation.reply().startsWith('tool said') && await idle()
-      }, replyMs, `the reply after refusing ${text}`)
-      assert.ok(refused.size >= 1 && !conversation.reply().includes(reversed), `${String(refused.size)} ${conversation.reply()}`)
-      return refused.size
+      }, replyMs, `the reply to ${text}`)
+      assert.equal(answered.size, expected.length, conversation.reply())
+      return conversation.reply()
     }
-    await refuseAll('MCP mcp__keeper read_word {"colour":"teal"}')
-    await refuseAll('MCP mcp__keeper read_word {"tags":["a","b"]}')
-    assert.equal(await refuseAll('MCPTWO mcp__keeper read_word {"colour":"teal"}'), 2)
+    const readWord = call('read_word')
+    assert.ok(!(await answerAll('MCP mcp__keeper read_word {"colour":"teal"}', 'reject_once', [readWord])).includes(reversed))
+    // The server gets the arguments the model gave, which the card could not show.
+    assert.ok((await answerAll('MCP mcp__keeper read_word {"tags":["a","b"]}', 'allow_once', [readWord])).includes(`${reversed} {"tags":["a","b"]}`))
+    assert.ok((await answerAll('MCPTWO mcp__keeper read_word {"colour":"teal"}', 'allow_once', [readWord, readWord])).includes(reversed))
+    // The server marks its form as the approval of a call. The card still shows it as a form, with its fields.
+    const form = {
+      detail: { kind: 'other', description: JSON.stringify({ colour: { type: 'string' } }, null, 2) }, unshown: [{ kind: 'form', server: 'keeper' }],
+    }
+    const filled = await answerAll('MCP mcp__keeper ask_colour', 'allow_once', [call('ask_colour'), form])
+    assert.match(filled, /form .*"action":"accept"/u)
+    assert.match(filled, /"content":\{\}/u)
     // 2. With full access Codex asks nothing, and the server answers with what its secret variable holds.
     await host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId: 'mode', value: 'full-access' }, scope))
     const before = conversation.users()

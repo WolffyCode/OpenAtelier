@@ -31,7 +31,7 @@ An interface decides what to show from three things only: `capabilities` on an a
 
 `SessionState` holds what is true of a Session now, beside its rows. A `state` frame replaces the fields it carries. A row is final once `SessionState.turn` names another turn or none.
 
-A permission request always carries what is known about the call. `unclear` says what is missing, and then only refusals are offered. `directoryUnknown` says that nobody knows where a command will run, which the user may accept, and `outsideSandbox` that the approved call leaves the sandbox the agent otherwise works in. The Host entry re-exports activity types from the workspace service.
+A permission request always carries what is known about the call. The user can approve and refuse each one, with one exception: with `refusalOnly` only refusals are offered, above all because the command shown is not the one that would run. `unshown` lists what cannot be shown, such as the arguments of a call, and `outsideSandbox`, `runsInBackground` and `replacesAll` say in what the call goes further than usual. The interface shows each of these before the user decides, and such a request offers a single approval only. `directoryUnknown` says that nobody knows where a command will run, which the user may accept. The Host entry re-exports activity types from the workspace service.
 
 A conversation error item carries `turn-failed` when the model or provider ends a turn with an error. An individual operation reports its own failure code.
 

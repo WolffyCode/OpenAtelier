@@ -81,12 +81,12 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     // 3. A skill is named to Codex, which hands the model its instructions.
     await answered([text('/harbour')])
     assert.ok(fake.seen.at(-1)?.users.some(user => user.includes('The harbour word is Quillfeather.')), JSON.stringify(fake.seen.at(-1)?.users))
-    // 4. The plugin's server reaches Codex under the plugin's name; its call, as any MCP call, can only be refused.
+    // 4. The plugin's server reaches Codex under the plugin's name; its call is asked about as any MCP call.
     const before = conversation.users()
     await send([text('MCP mcp__plugin_kit_words read_word')])
     const asked = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the call of the plugin')
     assert.ok(asked.kind === 'permission' && asked.detail?.kind === 'call' && asked.detail.server === 'plugin_kit_words', JSON.stringify(asked))
-    assert.deepEqual(asked.options.map(option => option.kind), ['reject_once'])
+    assert.deepEqual([asked.unshown, asked.options.map(option => option.kind)], [[{ kind: 'input' }], ['allow_once', 'reject_once']])
     await host.respond(ref, asked.requestId, { kind: 'permission', optionId: optionOf(asked, 'reject_once')!.optionId }, signal)
     await until(async () => conversation.users() > before && await idle(), replyMs, 'the refusal')
     // 5. While a turn runs the Host does not stop unasked; messages wait, are taken back, join the turn or go first.

@@ -24,12 +24,12 @@ test('a file made, taken away, moved, or changed without lines is still named', 
   assert.deepEqual(changesIn('x', `${tricky}\n${first}`)?.map(({ path }) => path), ['x', 'src/a.ts'])
 })
 
-test('files that cannot be told apart can only be refused, and the history shows the diff whole', () => {
+test('a request says that its files cannot be told apart, and shows the diff whole as the history does', () => {
   const nameless = 'diff --git x\nBinary files differ'
   for (const unifiedDiff of [`${first}\n${nameless}`, `lead\n${first}\n${second}`]) {
     const detail = { type: 'edit', filePath: 'src/a.ts', unifiedDiff } as const
     assert.equal(changesIn('src/a.ts', unifiedDiff), undefined)
-    assert.equal(missingIn(detail), 'The changes do not say which files they are of')
+    assert.deepEqual(missingIn(detail), { kind: 'files' })
     assert.deepEqual(toolDetail({ name: 'Edit' }, detail, {}), { kind: 'files', changes: [{ path: 'src/a.ts', diff: unifiedDiff }] })
   }
   const single = { type: 'edit', filePath: 'src/a.ts', unifiedDiff: '@@ -1 +1 @@\n-a\n+b' } as const

@@ -27,6 +27,8 @@ Load the module after `@openatelier/agent-directory-paseo`, list `claude-code` a
 
 New Sessions start in the mode that asks before each tool use. Paseo's own default lets a classifier approve on the user's behalf. A plan is approved together with the mode it is carried out in: asking each time, or with edits allowed.
 
+Paseo 0.22.2 drops some of a call's input from the detail it shows. The module reads it from the request itself, also for a subagent's: a shell command that runs in the background or outside the sandbox and an Edit that replaces every match say so. The number of matches is not given, since Claude Code counts them when it runs. The module knows the fields that the view of each tool shows. Any other field, or one with a value whose meaning is not known, is named with its value, and a tool without such a view is shown with its whole input. The fields of an MCP tool mean what its server says and are shown with its whole input. Any of these can be approved for the one call, never by a rule or a change of mode. A command shown other than the input has it can only be refused.
+
 Claude Code suggests permission rules with a request. They are offered for the Session, and for the project when Claude Code would save them itself, in the project's local settings. A rule without content covers every call of its tool, and names that tool in `wholeTools`. Commands that only exist in Claude Code's own terminal interface are carried out by OpenAtelier or left out.
 
 The account comes from the Auth row of the daemon's diagnostic, which runs up to the rows the daemon appends. Only one Auth row whose whole value is JSON with a boolean `loggedIn` counts. Any other output reads as unknown.
@@ -51,7 +53,7 @@ Prompts and cache keys stay unchanged.
 
 - The account status comes from the JSON `loggedIn` field of `claude auth status`, which Paseo appends to its diagnostic. Any other output reads as unknown. The tests use synthetic output and never run a real account command.
 - Through an Anthropic-compatible relay with its token in the provider settings, `claude auth status` reports signed in, so the catalog shows the account as signed in. 〔Inference〕 This follows from Claude Code having its own configuration directory there. Recheck the login probe with a real Claude account.
-- A call whose own input widens its effect beyond what Paseo's tool detail shows can only be refused: an Edit that replaces every match, a shell command that runs in the background, outside the sandbox or with other text than shown, or a search with a setting not shown. A flag counts as set unless it is a plain `false`. Paseo 0.22.2 drops these fields from the detail, so approving would allow more than the user saw.
+- Once a command was allowed from then on, Claude Code no longer asks when it runs the same one in the background or outside the sandbox: its rules hold the command only (measured on 2.1.354).
 - The list of what a directory runs leaves out what a plugin starts besides hooks and MCP servers, such as language servers, and hooks inside skills.
 - The agents Claude Code itself brings and those of plugins are not among the ones a Session can start as. When the file of a chosen agent is gone, Claude Code does not start and says so.
 
