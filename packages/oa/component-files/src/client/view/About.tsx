@@ -132,7 +132,7 @@ export function About({ item, facts, state, onClose, t }: {
         onClose(true)
       }}>
       <header>
-        <FileTypeIcon {...isFolder ? { folder: name, isOpen: false } : { path: name }} size={ICON_PX} />
+        <FileTypeIcon {...isFolder ? { folder: path, isOpen: false } : { path }} size={ICON_PX} />
         <b>{name}</b>
         <button type="button" aria-label={t('about.close')} title={t('about.close')} onClick={() => { onClose(true) }}><Icon name="lucide/x" size={CLOSE_PX} /></button>
       </header>

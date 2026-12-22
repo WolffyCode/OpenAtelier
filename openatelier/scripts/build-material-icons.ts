@@ -20,13 +20,20 @@ interface Manifest {
   readonly folderNamesExpanded: Readonly<Record<string, string>>
 }
 
-/** Apple's own document formats, which the theme does not know. */
-const ADDED_EXTENSIONS: Readonly<Record<string, string>> = { pages: 'word', numbers: 'table' }
+/**
+ * Apple's own document formats, which the theme does not know, and what the theme leaves to VS Code: it gives those an
+ * icon by the language VS Code takes them for, and nothing here tells a file's language.
+ */
+const ADDED_EXTENSIONS: Readonly<Record<string, string>> = {
+  pages: 'word', numbers: 'table',
+  service: 'systemd', socket: 'systemd', timer: 'systemd', mount: 'systemd', automount: 'systemd', target: 'systemd',
+  slice: 'systemd', swap: 'systemd', path: 'systemd',
+  ahk2: 'ahk2', apex: 'salesforce', trigger: 'salesforce',
+  mpp: 'cpp', mxx: 'cpp', brs: 'visualstudio', jslintrc: 'json', jsfmtrc: 'json',
+}
 
 function withLowerCaseNames(table: Readonly<Record<string, string>>): Record<string, string> {
-  // A name with a folder in it, as in `.github/workflows`, can never be a base name.
-  const names = Object.entries(table).filter(([name]) => !name.includes('/'))
-  return Object.fromEntries(names.map(([name, icon]) => [name.toLowerCase(), icon]))
+  return Object.fromEntries(Object.entries(table).map(([name, icon]) => [name.toLowerCase(), icon]))
 }
 
 const [packageDirectory] = process.argv.slice(2)

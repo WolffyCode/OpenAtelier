@@ -62,6 +62,19 @@ describe('looking up an icon', () => {
     expect(nameOf('a.__proto__')).toBe('any')
   })
 
+  it('takes a name with its folder before the name alone, and does without either', () => {
+    const placed = finderOf({
+      ...PLAIN, fileNames: { 'a.ts': 'pack', '.config/a.ts': 'test' },
+      folderNames: { src: 'source', 'app/src': 'pack', 'lib/src': 'pack' }, folderNamesOpen: { 'src': 'code', 'app/src': 'test' },
+    })
+    const icon = (name: string, parent?: string, folder?: 'closed' | 'open'): string | undefined =>
+      titleOf(placed({ name, isFolder: folder !== undefined, isOpen: folder === 'open', ...parent === undefined ? {} : { parent } }))
+    expect([icon('A.ts', '.Config'), icon('a.ts', 'src'), icon('a.ts')]).toEqual(['test', 'pack', 'pack'])
+    expect([icon('src', 'App', 'closed'), icon('src', 'app', 'open')]).toEqual(['pack', 'test'])
+    // Without an open one of its own, the folder's own closed icon goes before the name's open one.
+    expect([icon('src', 'lib', 'open'), icon('src', 'x', 'open'), icon('src', undefined, 'closed')]).toEqual(['pack', 'code', 'source'])
+  })
+
   it('draws a folder by its name, open or closed, and keeps the closed icon where there is no open one', () => {
     expect(nameOf('SRC', 'closed')).toBe('source')
     expect(nameOf('src', 'open')).toBe('source')
@@ -88,11 +101,29 @@ describe('Material', () => {
       'a.ts', 'a.tsx', 'a.js', 'a.jsx', 'a.json', 'a.css', 'a.html', 'a.md', 'a.py', 'a.rs', 'a.go', 'a.java', 'a.yml', 'a.sh',
       'a.sql', 'a.pdf', 'a.docx', 'a.xlsx', 'a.pptx', 'a.png', 'a.mp4', 'a.zip', 'a.test.ts', 'a.d.ts', 'Dockerfile', 'Makefile',
       '.gitignore', '.env', 'README.md', 'package.json', 'pnpm-lock.yaml', 'a.pages', 'a.numbers',
+      'a.tex', 'a.m', 'a.service', 'a.timer', 'a.ahk2', 'a.trigger', 'a.mxx',
     ]
     expect(names.filter(name => find({ name, isFolder: false, isOpen: false }) === plainFile)).toEqual([])
     const closed = find({ name: 'src', isFolder: true, isOpen: false })
     expect(closed).not.toBe(find({ name: 'src', isFolder: true, isOpen: true }))
     expect(closed).not.toBe(find({ name: 'nothing-known', isFolder: true, isOpen: false }))
+    for (const isOpen of [false, true]) {
+      const workflows = { name: 'workflows', isFolder: true, isOpen }
+      expect(find({ ...workflows, parent: '.github' })).not.toBe(find(workflows))
+    }
+    expect(find({ name: 'graphqlrc', parent: '.config', isFolder: false, isOpen: false })).not.toBe(plainFile)
+  })
+})
+
+describe('what FileTypeIcon asks for', () => {
+  it.each([
+    ['/w/.github/workflows', 'workflows', '.github'], ['C:\\w\\src', 'src', 'w'], ['src', 'src', undefined], ['/src', 'src', undefined],
+  ])('takes %s apart', (path, name, parent) => {
+    const find = vi.fn((): undefined => undefined)
+    releases.push(provideFileIcons({ getSnapshot: () => find, subscribe: () => () => {} }))
+    render(<><FileTypeIcon folder={path} isOpen /><FileTypeIcon path={path} /></>)
+    const place = parent === undefined ? { name } : { name, parent }
+    expect(find.mock.calls).toEqual([[{ ...place, isFolder: true, isOpen: true }], [{ ...place, isFolder: false, isOpen: false }]])
   })
 })
 

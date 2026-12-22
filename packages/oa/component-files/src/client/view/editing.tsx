@@ -11,6 +11,7 @@ import { KEYCAPS } from '../editing-keys.ts'
 import type { FilesLocaleKey } from '../locales.ts'
 import type { FilesTranslate } from '../menu.ts'
 import { partsOf, stemLength } from '../names.ts'
+import { folderPathOf } from '../paths.ts'
 import type { TakenAnswer } from '../carrying.ts'
 import type { EditingNotice, Job, Naming, TakenQuestion, TreeEditing } from '../tree-editing.ts'
 import css from './editing.module.css'
@@ -28,10 +29,11 @@ interface NameFieldProps {
 /** The icon of what is being named, which follows the name. */
 function NamingIcon({ naming, text }: { readonly naming: Naming; readonly text: string }): ReactNode {
   const isFolder = naming.type === 'create' ? naming.isFolder || text.endsWith('/') : naming.item.isFolder
-  const name = partsOf(text).at(-1) ?? ''
+  const within = naming.type === 'create' ? naming.folder : folderPathOf(naming.item.path)
+  const path = [within, ...partsOf(text)].join('/')
   return isFolder
-    ? <FileTypeIcon folder={name} size={ICON_PX} className={css.icon} />
-    : <FileTypeIcon path={name} size={ICON_PX} className={css.icon} />
+    ? <FileTypeIcon folder={path} size={ICON_PX} className={css.icon} />
+    : <FileTypeIcon path={path} size={ICON_PX} className={css.icon} />
 }
 
 /**

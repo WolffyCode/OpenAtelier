@@ -17,6 +17,9 @@ export const MATERIAL_THEME = 'material'
  *
  * A file takes the icon of its whole name, else of its longest listed extension (`test.ts` before `ts`), else
  * {@link file}. A folder takes the icon of its name, else {@link folder} or {@link folderOpen}.
+ *
+ * A name in {@link fileNames}, {@link folderNames} or {@link folderNamesOpen} may have the folder it is in before it, as in
+ * `.github/workflows`; that one goes before the name alone, and counts wherever the application knows the folder.
  */
 export interface FileIconTheme {
   /** Unlike every other theme's; the user's choice is remembered by it. */
