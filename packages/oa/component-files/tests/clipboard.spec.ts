@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
 import { noClipboard, systemClipboard } from '../src/host/clipboard.ts'
-import { runMacScript } from '../src/host/mac-script.ts'
+import { runMacScript, type RunScript } from '../src/host/mac-script.ts'
 
 /** Reads it as the Finder does, and lets go of it. */
 const READ_SCRIPT = `
@@ -42,6 +42,16 @@ it.runIf(process.platform === 'darwin')('takes more paths than a command line ho
   await systemClipboard('darwin', name)(paths)
   const { printed } = await runMacScript(COUNT_SCRIPT, [name])
   expect(printed.trim()).toBe(`1200 ${paths.at(-1) ?? ''}`)
+})
+
+it.runIf(process.platform === 'darwin')('says that they were there when somebody else put something in their place, and not when they never came', async () => {
+  const name = `openatelier-test-${randomUUID()}`
+  const meanwhile = (what: string): RunScript => (script, args, input) =>
+    runMacScript(script.replace('const items =', `${what}\n  const items =`), args, input)
+  const theirs = "const theirs = $.NSPasteboard.pasteboardWithName(name); theirs.clearContents; theirs.setStringForType('theirs', 'public.utf8-plain-text');"
+  await expect(systemClipboard('darwin', name, meanwhile(theirs))(['/tmp/a', '/tmp/b'])).resolves.toBeUndefined()
+  await expect(systemClipboard('darwin', name, meanwhile("paths.push('/tmp/never');"))(['/tmp/a'])).rejects.toMatchObject({ code: 'file-change/clipboard-unavailable' })
+  await runMacScript(COUNT_SCRIPT, [name])
 })
 
 it('says so when there is no such clipboard, or it does not take them', async () => {
