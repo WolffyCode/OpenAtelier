@@ -2123,6 +2123,13 @@
 | 0322-W3 | `packages/client/ui-approval/README.i18n.yaml` | 同步回车说明的翻译记录 |
 | 0322-W5 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 命令有地方就全露；命令和路径按原始顺序显示 |
 | 0322-W8 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 按原始顺序显示改在路径的两段上才生效，警示也一样 |
+| 0322-D2 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 允许方式的说明用正文字体，规则原文另起一行用等宽字体 |
+| 0322-D2 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 说明和规则分成两种样式 |
+| 0322-D2 | `packages/client/ui-approval/src/client/contract/slots.ts` | 允许方式多一项 rule，逐字显示放行的规则 |
+| 0322-D2 | `packages/client/ui-approval/tests/ui-approval.client.spec.tsx` | 核对说明和规则分开显示 |
+| 0322-D2 | `packages/client/ui-approval/README.md` | 说明 detail 和 rule 的区别 |
+| 0322-D2 | `packages/client/ui-approval/README.zh.md` | 说明 detail 和 rule 的区别 |
+| 0322-D2 | `packages/client/ui-approval/README.i18n.yaml` | 同步 rule 说明的翻译记录 |
 
 ## 删除
 

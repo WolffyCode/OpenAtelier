@@ -143,7 +143,8 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
           </div>}
           {description !== undefined && <p className={css.description}>{description}</p>}
           {detail !== null && <div className={css.command}>{detail}</div>}
-          {chosen?.detail !== undefined && <div className={css.lets} data-approval-lets="">{chosen.detail}</div>}
+          {chosen?.detail !== undefined && <p className={`${css.description} ${css.meaning}`} data-approval-lets="">{chosen.detail}</p>}
+          {chosen?.rule !== undefined && <div className={css.rule} data-approval-rule="">{chosen.rule}</div>}
           {noteLabel !== undefined && !isNoting && <button type="button" className={css.noteHint} disabled={answered}
             onClick={startNote}>{noteLabel}</button>}
           {noteLabel !== undefined && isNoting && <textarea ref={focusNote} className={css.note} rows={1} value={note} disabled={answered}
