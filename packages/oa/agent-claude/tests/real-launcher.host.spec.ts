@@ -250,6 +250,7 @@ test.skipIf(given.length === 0)('each launcher given greets and asks before it c
   } finally {
     run.keepLogs()
     await stop()
+    rmSync(run.root, { recursive: true, force: true })
     console.warn(`evidence: ${run.evidence}`)
   }
 })
