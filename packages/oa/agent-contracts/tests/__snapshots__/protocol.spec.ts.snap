@@ -860,6 +860,11 @@ export interface SessionState {
     readonly queue?: readonly QueuedMessage[];
     readonly queueHeld?: boolean;
     readonly usage?: Usage;
+    readonly modeWaits?: {
+        readonly turn: TurnId;
+        readonly isStricter: boolean;
+    } | null;
+    readonly goalPausedAt?: number | null;
     readonly tasks?: readonly Task[];
     readonly plugins?: readonly SessionPlugin[];
     readonly mcpServers?: readonly SessionMcpServer[];
@@ -929,7 +934,7 @@ export interface Conversation {
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
 }
-export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed';
+export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed';
 export interface Failure {
     readonly code: FailureCode;
     readonly message: string;

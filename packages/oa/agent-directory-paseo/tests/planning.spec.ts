@@ -43,7 +43,11 @@ function setup(agent: Partial<AgentSnapshot> = {}) {
     const { currentModeId, metadata } = paseo.state.agents[0]!
     return [currentModeId, metadata?.['oa.chosenMode']]
   }
-  return { ...paseo, provider, change, approve, shown, daemon }
+  const waits = async () => {
+    const frame = await next(provider.channel!.follow(native, undefined, signal)[Symbol.asyncIterator]())
+    return frame.kind === 'baseline' ? frame.page.state.modeWaits : undefined
+  }
+  return { ...paseo, provider, change, approve, shown, daemon, waits }
 }
 
 test('planning keeps the mode chosen in sight, and going back returns to it', async () => {
@@ -142,6 +146,30 @@ test('a plan approved while planning is turned off is carried out in the mode ap
     await Promise.all((isApprovedFirst ? requests : requests.toReversed()).map(request => request()))
     assert.deepEqual(session.daemon(), ['default', 'default'])
   }
+})
+
+test('a turn that does not take the mode chosen is told of until it ends, by the mode it began in', async () => {
+  const turn = { turnId: 'turn-1', startedAt: null } as NonNullable<AgentSnapshot['activeTurn']>
+  const session = setup({ currentModeId: 'fast', status: 'running', activeTurn: turn })
+  const { change, waits, state, calls } = session
+  const set = calls.setAgentMode.getMockImplementation()!
+  await change('mode', 'default')
+  // This daemon says nothing, so the turn is in the new mode.
+  assert.equal(await waits(), null)
+  state.agents[0]!.currentModeId = 'fast'
+  calls.setAgentMode.mockImplementation(async (agentId, modeId) => {
+    await set(agentId, modeId)
+    return { type: 'warning', message: 'Permission mode applies next turn' }
+  })
+  await change('mode', 'default')
+  assert.deepEqual(await waits(), { turn: 'turn-1', isStricter: true })
+  await change('mode', 'free')
+  assert.deepEqual(await waits(), { turn: 'turn-1', isStricter: false })
+  await change('mode', 'fast')
+  assert.equal(await waits(), null)
+  await change('mode', 'default')
+  delete state.agents[0]!.activeTurn
+  assert.equal(await waits(), null)
 })
 
 test('a request that fails does not hold up the next one for the same agent', async () => {

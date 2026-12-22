@@ -485,6 +485,39 @@ it('sends no waiting message along while an approval is open, which would refuse
   await card.getByText('The note now says card.').waitFor()
 })
 
+it('tells of a turn that goes on in the mode before, and stops it where the one chosen asks about more', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const strip = card.locator('[data-agent-dock]')
+  const choose = async (name: string) => {
+    await card.locator('[data-mode]').click()
+    await card.getByRole('menuitem', { name }).click()
+    await expect.poll(() => card.locator('[data-mode]').getAttribute('aria-label')).toContain(name)
+  }
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  await choose('Don’t ask inside the workspace')
+  await say('hold on')
+  await card.getByText('Still working on it').waitFor()
+  await choose('Always ask')
+  await strip.getByText('This turn goes on in the mode before').waitFor()
+  // The lowest card has room for the composer only, whose own button stops the turn there.
+  for (const { width } of CARD_SIZES) {
+    await resizeCard(page, card, { width, height: 360 })
+    await shoot(page, `48-mode-waits-${String(width)}`)
+    await expect.poll(() => shownWhole(strip.getByRole('button', { name: 'Stop this turn' }))).toBe(true)
+  }
+  await strip.getByRole('button', { name: 'Stop this turn' }).click()
+  await strip.waitFor({ state: 'hidden' })
+  await settled()
+  await say('hold on')
+  await expect.poll(() => card.getByText('Still working on it').count()).toBe(2)
+  await choose('Don’t ask inside the workspace')
+  // Asking about more than the one chosen, the turn needs no stopping, and the user is told once.
+  await strip.getByRole('button', { name: 'Got it' }).click()
+  await strip.waitFor({ state: 'hidden' })
+})
+
 it('queues a message while a turn runs, sends it along or takes it back, and sends the rest after the turn', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('hold on')

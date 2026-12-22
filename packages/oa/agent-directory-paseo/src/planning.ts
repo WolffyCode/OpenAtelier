@@ -74,13 +74,15 @@ async function noted(client: Client, agentId: string, patch: Record<string, Json
  * @param agent The agent served.
  * @param agentId Agent to change.
  * @param modeId Its mode from now on.
+ * @returns Whether a turn runs that goes on in the mode before, as far as the daemon says.
  */
-export async function enterMode(client: Client, agent: PaseoAgent, agentId: string, modeId: string): Promise<void> {
+export async function enterMode(client: Client, agent: PaseoAgent, agentId: string, modeId: string): Promise<boolean> {
   // Forgotten first: if one of the steps fails, a later plan falls back to the most cautious mode, never to a wider one
   // the user has left.
   await noted(client, agentId, { ...(agent.planningModeId === undefined ? {} : { [chosenModeKey]: null }), ...modeSetNow(agent) })
-  await client.setAgentMode(agentId, modeId)
+  const notice = await client.setAgentMode(agentId, modeId)
   await noted(client, agentId, { ...chosenIn(agent, modeId), ...modeSetNow(agent) })
+  return notice !== undefined && notice !== null
 }
 
 /** Changes the mode the user chose. An agent that plans goes on planning and takes the mode afterwards.
@@ -88,17 +90,18 @@ export async function enterMode(client: Client, agent: PaseoAgent, agentId: stri
  * @param agent The agent served.
  * @param snapshot Daemon agent as just read.
  * @param modeId The mode.
+ * @returns Whether a turn runs that goes on in the mode before, as far as the daemon says.
  */
-export async function chooseMode(client: Client, agent: PaseoAgent, snapshot: AgentSnapshot, modeId: string): Promise<void> {
+export async function chooseMode(client: Client, agent: PaseoAgent, snapshot: AgentSnapshot, modeId: string): Promise<boolean> {
   if (isPlanning(agent, snapshot)) {
     await client.setAgentMetadata(snapshot.id, chosenIn(agent, modeId))
     const now = await client.fetchAgent(snapshot.id)
     if (now && isPlanning(agent, now.agent)) {
-      return
+      return false
     }
     // The plan ended meanwhile, in the mode chosen before.
   }
-  await enterMode(client, agent, snapshot.id, modeId)
+  return enterMode(client, agent, snapshot.id, modeId)
 }
 
 /** Changes the switch of an agent that has one itself, which it is told as it is told its mode.

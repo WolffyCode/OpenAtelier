@@ -45,6 +45,19 @@ export function defaultModeId(agent: PaseoAgent): string {
   return agent.modes[0].id
 }
 
+/** @param agent The agent asked for.
+ * @param modeId One mode.
+ * @param otherId Another one.
+ * @returns Whether the first asks about more. One nothing is known of counts as one that asks for nothing.
+ */
+export function isStricter(agent: PaseoAgent, modeId: string, otherId: string | null): boolean {
+  const placeOf = (id: string | null) => {
+    const place = agent.modes.findIndex(mode => mode.id === id)
+    return place < 0 ? agent.modes.length : place
+  }
+  return placeOf(modeId) < placeOf(otherId)
+}
+
 /** @param agent The agent whose plan it is.
  * @returns The modes it can be carried out in, the most cautious first.
  */

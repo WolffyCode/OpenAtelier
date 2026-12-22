@@ -168,7 +168,8 @@ export interface PaseoClient {
   promoteAgentQueueItem(agentId: string, messageId: string, activeTurnBehavior: 'steer' | 'interrupt'): Promise<{ readonly promoted: boolean }>
   /** Closes the agent's process and opens it again from its history. */
   refreshAgent(agentId: string): Promise<unknown>
-  setAgentMode(agentId: string, modeId: string): Promise<unknown>
+  /** Answers with a notice when the turn that runs goes on in the mode before. */
+  setAgentMode(agentId: string, modeId: string): Promise<{ readonly message: string } | null | void>
   setAgentModel(agentId: string, modelId: string): Promise<void>
   setAgentThinkingOption(agentId: string, thinkingOptionId: string): Promise<unknown>
   setAgentOptions(agentId: string, patch: Record<string, string | boolean>): Promise<unknown>

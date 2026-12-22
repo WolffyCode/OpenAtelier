@@ -121,6 +121,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         leaveOrigin: () => { drafts.origins.set(sessionId, undefined) },
         seeOrigin: () => { sessions.deliveries.seeOrigin(sessionId) },
         sendWaiting: () => sessions.sendWaiting(sessionId),
+        stopTurn: async () => {
+          const stopped = await sessions.session.cancel({ sessionId })
+          if (!stopped.ok) throw stopped.error
+        },
         resend: () => sessions.deliveries.resend(sessionId),
         refreshComposer: () => { sessions.deliveries.refreshComposer(sessionId) },
         putBack: () => { sessions.deliveries.putBack(sessionId) },

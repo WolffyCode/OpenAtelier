@@ -139,7 +139,7 @@ class Conversation {
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
       ...this.tasks.length === 0 ? {} : { tasks: this.tasks },
       ...this.directories.length === 0 ? {} : { directories: this.directories },
-      turn: this.running(), commands, queue: this.queue, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
+      ...this.waitsNow(), turn: this.running(), commands, queue: this.queue, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
@@ -150,7 +150,13 @@ class Conversation {
   }
 
   configure({ configId, value }) {
-    if (configId === 'mode') this.modeId = value
+    if (configId === 'mode') {
+      // The turn that runs goes on in the mode it began in.
+      const order = ['ask', 'edits', 'free']
+      const [inMode, turn] = [this.waits?.inMode ?? this.modeId ?? 'ask', this.running()]
+      this.waits = turn === null || inMode === value ? undefined : { inMode, turn: turn.id, isStricter: order.indexOf(value) < order.indexOf(inMode) }
+      this.modeId = value
+    }
     if (configId === 'supplier') Object.assign(this, { supplierId: value, modelId: value === 'relay' ? 'far' : 'large' })
     if (configId === 'model') this.modelId = value
     if (configId === 'thought_level') this.strengthId = value
@@ -158,8 +164,9 @@ class Conversation {
     if (configId === 'tone') this.tone = value
     if (configId === 'plan_mode') this.isPlanning = value
     this.setStatus(this.status)
-    this.emit({ kind: 'state', state: { config: this.state().config } })
-    return this.state().config
+    const { config, modeWaits } = this.state()
+    this.emit({ kind: 'state', state: { config, modeWaits } })
+    return config
   }
 
   /** Goes back to just before a message; the files are only said to have changed. */
@@ -251,6 +258,12 @@ class Conversation {
     this.emit({ kind: 'pending', requests: [] })
     this.setStatus('running')
     this.answers.get(requestId)?.(answer)
+  }
+
+  /** What is told of a turn that goes on in the mode before, null once it is over. */
+  waitsNow() {
+    if (this.running()?.id !== this.waits?.turn) this.waits = undefined
+    return { modeWaits: this.waits === undefined ? null : { turn: this.waits.turn, isStricter: this.waits.isStricter } }
   }
 
   running() { return this.status === 'idle' ? null : { id: `turn-${String(this.turn)}` } }
@@ -434,7 +447,7 @@ class Conversation {
 
   async run(text, attachments) {
     this.setStatus('running')
-    this.emit({ kind: 'state', state: { turn: this.running() } })
+    this.emit({ kind: 'state', state: { turn: this.running(), ...this.waitsNow() } })
     const script = Object.keys(this.scripts).find(candidate => text.startsWith(candidate)) ?? 'edit'
     await this.scripts[script](`t${String(this.turn)}`, attachments, text)
     this.unread = true

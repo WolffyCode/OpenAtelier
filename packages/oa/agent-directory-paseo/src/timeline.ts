@@ -360,11 +360,13 @@ export class PaseoTimeline {
    */
   private async settings(
     guard: Guard<Client>, agent: AgentSnapshot,
-  ): Promise<Pick<SessionState, 'config' | 'usage' | 'goalPausedAt'> & Brought> {
+  ): Promise<Pick<SessionState, 'config' | 'usage' | 'modeWaits' | 'goalPausedAt'> & Brought> {
     const usage = usageOf(agent.lastUsage)
     const { options, launches } = this.parts
     const goal = this.agent.goals === undefined ? {} : { goalPausedAt: goalPausedAt(agent.metadata) }
-    return { config: await options.read(guard, agent), ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}), ...goal }
+    const modeWaits = options.modeWaits(agent)
+    const config = await options.read(guard, agent)
+    return { modeWaits, config, ...await launches.shown(agent.metadata), ...(usage ? { usage } : {}), ...goal }
   }
 
   /** @param agentId Followed agent.

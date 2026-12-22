@@ -64,11 +64,16 @@ test.skipIf(!isEnabled)('the list, the model, the effort, the queue, an interrup
     await until(() => conversation.state.session.queue?.length === 1, replyMs, 'the queued message')
     await until(async () => conversation.reply() === 'queued' && await idle(), replyMs, 'the queued reply')
     // 5. A message that interrupts a running turn stops it and is answered.
+    await configure('mode', 'auto')
     const interrupted = conversation.users()
     await host.send(ref, prompt('COUNT'), signal)
     await until(() => conversation.users() > interrupted && conversation.reply().includes('\n3'), replyMs, 'the long count')
+    // Codex takes a mode with the next turn, which is said of the one that runs until it is over.
+    await configure('mode', 'read-only')
+    await until(() => conversation.state.session.modeWaits?.isStricter === true, replyMs, 'the turn that goes on in the mode before')
     await host.send(ref, { ...prompt('SAY interrupting'), whenBusy: 'interrupt' }, signal)
     await until(async () => conversation.reply() === 'interrupting' && await idle(), replyMs, 'the interrupting reply')
+    assert.deepEqual([fake.seen.at(-1)?.sandbox, conversation.state.session.modeWaits], ['read-only', null])
     assert.ok([...conversation.rows.values()].some(row => row.item.kind === 'turn-end' && row.item.reason === 'cancelled'), 'the count was stopped')
     // 6. The plan switch: a plan comes to be approved together with the mode it is carried out in, and the switch goes off.
     await configure('plan_mode', true)

@@ -1,6 +1,7 @@
 /** What can be changed about a Session: the mode, connection, model and thinking level every agent has, and the agent's own switches. */
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InstanceId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SupplierEntry } from '@openatelier/agent-contracts/public'
+import type { ConfigChange, ConfigOption, ConfigValue, OptionsQuery, SessionState, SupplierEntry, TurnId } from '@openatelier/agent-contracts/public'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
@@ -11,7 +12,7 @@ import { delivered, ProviderFailure } from './failure.ts'
 import { pauseGoal } from './goals.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
-import { modeEntries } from './modes.ts'
+import { isStricter, modeEntries } from './modes.ts'
 import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
 import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
@@ -147,6 +148,8 @@ async function undone(error: unknown, undo: () => Promise<void>): Promise<void> 
 /** Reads and changes the options of one installation's agents. */
 export class PaseoOptions {
   private readonly watchers = new Map<string, Set<() => void>>()
+  /** Turns that go on in a mode the user has replaced since, by agent. Gone with the Host, as is the turn. */
+  private readonly outrun = new Map<string, { readonly turnId: string; readonly inMode: string | null; readonly chosen: string }>()
   /** Every request that changes what an agent runs with goes through it, also one of another part. */
   readonly line = new AgentLine()
 
@@ -185,6 +188,39 @@ export class PaseoOptions {
   announce(agentId: string): void {
     for (const changed of this.watchers.get(agentId) ?? []) {
       changed()
+    }
+  }
+
+  /** @param snapshot Daemon agent as just read.
+   * @returns The turn that goes on in the mode before the one chosen, or null when none does.
+   */
+  modeWaits(snapshot: AgentSnapshot): NonNullable<SessionState['modeWaits']> | null {
+    const known = this.outrun.get(snapshot.id)
+    if (known === undefined) {
+      return null
+    }
+    if (snapshot.activeTurn?.turnId !== known.turnId) {
+      this.outrun.delete(snapshot.id)
+      return null
+    }
+    return { turn: brandString<TurnId>(known.turnId), isStricter: isStricter(this.agent, known.chosen, known.inMode) }
+  }
+
+  /** Keeps a turn that did not take a change of the mode. It is in the mode it began in however often that is changed.
+   * @param snapshot Daemon agent as read before the change.
+   * @param chosen The mode chosen.
+   * @param isTold Whether the daemon said that the turn goes on as before.
+   */
+  private noteTurn({ id, currentModeId, activeTurn }: AgentSnapshot, chosen: string, isTold: boolean): void {
+    const known = this.outrun.get(id)
+    const turnId = activeTurn?.turnId
+    const isSame = known !== undefined && known.turnId === turnId
+    const inMode = isSame ? known.inMode : currentModeId
+    this.outrun.delete(id)
+    // Of a turn the agent runs by itself for its goal the daemon says nothing.
+    const isOutrun = isTold || isSame || this.agent.goals !== undefined
+    if (turnId !== undefined && isOutrun && inMode !== chosen) {
+      this.outrun.set(id, { turnId, inMode, chosen })
     }
   }
 
@@ -231,7 +267,10 @@ export class PaseoOptions {
             await pausing
           }
           const changing = guard.write(client => applied(client, this.agent, found.agent, change))
-          await changing
+          const isTold = await changing
+          if (change.configId === modeOption) {
+            this.noteTurn(found.agent, String(change.value), isTold === true)
+          }
         } catch (error) {
           throw delivered(error)
         }

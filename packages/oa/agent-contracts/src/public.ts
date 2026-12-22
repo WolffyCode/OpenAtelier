@@ -787,6 +787,11 @@ export interface SessionState {
   /** The user stopped the turn the queue waited for. It stays until another message is sent or one of it is promoted. */
   readonly queueHeld?: boolean
   readonly usage?: Usage
+  /**
+   * The mode was changed while a turn runs that goes on in the one before, null when none does. `isStricter` says that the
+   * one chosen asks about more than the turn does.
+   */
+  readonly modeWaits?: { readonly turn: TurnId; readonly isStricter: boolean } | null
   /** When the agent's goal was paused because the mode changed, null once the user has gone on. */
   readonly goalPausedAt?: number | null
   readonly tasks?: readonly Task[]
