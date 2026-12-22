@@ -16,6 +16,7 @@ import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
 import type { AgentSnapshot, AgentsQuery, ConversationText, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure, translate } from './failure.ts'
+import { goalCommand, goalNoted, knowsMode, modeSetNow, pauseGoal } from './goals.ts'
 import { importedAs, textOfSession } from './history.ts'
 import { Guard, leases, type Moment, type Offer, offerFrom, outlet, scoped, type Stake, valueOf, withLease } from './leases.ts'
 import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
@@ -407,7 +408,8 @@ export class PaseoSessions {
     let claim = 'claim' in start ? start.claim : undefined
     // Set inside the request, read after it: a record keeps the compiler from fixing it at its first value.
     const progress: { attempt: Attempt } = { attempt: 'not-sent' }
-    return withLease(this.runtime, signal, async (guard) => {
+    const goal = goalCommand(this.agent, input.prompt.flatMap(block => (block.type === 'text' ? [block.text] : [])).join('\n\n'))
+    const deliver = () => withLease(this.runtime, signal, async (guard) => {
       // A request the gate runs again already holds the claim it took over.
       if (!claim && 'verifying' in start) {
         claim = await this.handOver(guard, native.id, start.verifying, messageId)
@@ -427,14 +429,24 @@ export class PaseoSessions {
       if (isRefused && !(await guard.run(client => startedLatestTurn(client, native.id, messageId))).take()) {
         throw new ProviderFailure('busy', 'The agent is working on another turn')
       }
+      if (goal === 'starts' && !(await guard.run(client => knowsMode(client, found.agent))).take()) {
+        throw new ProviderFailure('message-first', 'The agent has not been told its mode by a turn yet')
+      }
       const { text, images, attachments: references } = outgoing(input.prompt, this.agent)
       const sessionId = found.agent.metadata?.[originKey] === true ? sessionIdOf(found.agent) : undefined
       const earlier = sessionId && await this.parts.launches.earlier.read(sessionId)
       const attachments = [...(earlier === undefined ? [] : [earlierConversation(earlier)]), ...references]
+      const note = goalNoted(goal, found.agent.metadata)
+      if (goal === 'starts' && note !== undefined) {
+        // Before it is sent: a goal nobody knows of would go on through a change of the mode.
+        const { sent: noting } = this.account.bypass(guard, client => client.setAgentMetadata(native.id, note))
+        await noting
+      }
       const write = (client: Client) => {
         progress.attempt = 'unsettled'
         return client.sendAgentMessage(native.id, text, {
-          messageId, activeTurnBehavior: input.whenBusy ?? 'interrupt', ...(images.length === 0 ? {} : { images }),
+          // A goal command starts no turn, and in the queue it would wait past a change of the mode.
+          messageId, activeTurnBehavior: goal === undefined ? input.whenBusy ?? 'interrupt' : 'steer', ...(images.length === 0 ? {} : { images }),
           ...(attachments.length === 0 ? {} : { attachments }),
         })
       }
@@ -451,6 +463,10 @@ export class PaseoSessions {
         throw failure
       }
       progress.attempt = 'answered'
+      if (goal !== 'starts' && note !== undefined) {
+        const { sent: noting } = this.account.bypass(guard, client => client.setAgentMetadata(native.id, note))
+        await noting.catch(this.parts.report)
+      }
       if (sessionId) {
         // Left in place it would only go along once more.
         const { sent: clearing } = this.account.bypass(guard, client => client.setAgentMetadata(native.id, { [originKey]: null }))
@@ -475,6 +491,8 @@ export class PaseoSessions {
       }
       return outcome.value
     })
+    // The mode must not change between the check and the command.
+    return goal === undefined ? deliver() : this.options.line.run(native.id, deliver)
   }
 
   /** The queue or the history shows a message that arrived. That it is missing only proves the opposite when this provider holds no
@@ -632,6 +650,9 @@ export class PaseoSessions {
     if (modeId === undefined) {
       return agent
     }
+    // One taken over may already go on by itself, in the mode it had there.
+    const { sent: pausing } = this.account.bypass(guard, client => pauseGoal(client, this.agent, agent))
+    await pausing
     const { sent: setting } = this.account.bypass(guard, client => client.setAgentMode(agent.id, modeId))
     await setting
     const found = (await guard.run(client => client.fetchAgent(agent.id))).take()
@@ -639,7 +660,9 @@ export class PaseoSessions {
       throw new ProviderFailure('unsupported', 'The daemon did not set the mode of the Session')
     }
     const reached = settled({ ...agent, currentModeId: modeId })
-    const { sent: offering } = this.account.bypass(guard, client => client.setAgentMetadata(agent.id, reached.patch))
+    const { sent: offering } = this.account.bypass(guard, client => (
+      client.setAgentMetadata(agent.id, { ...reached.patch, ...modeSetNow(this.agent) })
+    ))
     await offering
     return reached.agent
   }

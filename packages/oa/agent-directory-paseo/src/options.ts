@@ -8,10 +8,11 @@ import type { PaseoAgent, PaseoSupplier } from './agent.ts'
 import { AgentLine } from './agent-line.ts'
 import type { AgentSnapshot, Controls, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { delivered, ProviderFailure } from './failure.ts'
+import { pauseGoal } from './goals.ts'
 import { launchMetadata, launchOf, type PaseoLaunches } from './launches.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import { modeEntries } from './modes.ts'
-import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchPlanning } from './planning.ts'
+import { chooseMode, chosenModeId, isPlanning, planningOption, planningSwitch, switchOwnPlanning, switchPlanning } from './planning.ts'
 import { foreignAgent, isBusy } from './sessions.ts'
 import { supplierEntries, supplierIdOf, supply } from './suppliers.ts'
 
@@ -115,6 +116,9 @@ function applied(client: Client, agent: PaseoAgent, snapshot: AgentSnapshot, { c
   const { planningModeId } = agent
   if (configId === planningOption && planningModeId !== undefined) {
     return switchPlanning(client, agent, snapshot, planningModeId, value === true)
+  }
+  if (agent.switchCategories[configId] === 'planning') {
+    return switchOwnPlanning(client, agent, snapshot.id, { [configId]: value })
   }
   switch (configId) {
     case modeOption:
@@ -221,8 +225,12 @@ export class PaseoOptions {
           await supply(guard, supplier, found.agent.cwd)
         }
         await this.launches.prepare(guard, found.agent)
-        const changing = guard.write(client => applied(client, this.agent, found.agent, change))
         try {
+          if (change.configId === modeOption || this.agent.switchCategories[change.configId] === 'planning') {
+            const pausing = guard.write(client => pauseGoal(client, this.agent, found.agent))
+            await pausing
+          }
+          const changing = guard.write(client => applied(client, this.agent, found.agent, change))
           await changing
         } catch (error) {
           throw delivered(error)

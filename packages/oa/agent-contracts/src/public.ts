@@ -787,6 +787,8 @@ export interface SessionState {
   /** The user stopped the turn the queue waited for. It stays until another message is sent or one of it is promoted. */
   readonly queueHeld?: boolean
   readonly usage?: Usage
+  /** When the agent's goal was paused because the mode changed, null once the user has gone on. */
+  readonly goalPausedAt?: number | null
   readonly tasks?: readonly Task[]
   readonly plugins?: readonly SessionPlugin[]
   /** The agent's own servers are not among them. */
@@ -865,9 +867,13 @@ export interface Conversation {
   archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>
 }
 
-/** Stable failure categories shared by all three services. */
+/**
+ * Stable failure categories shared by all three services. `message-first`: the agent goes by the mode it is told with an
+ * ordinary message, and none has told it this one, so what it would do by itself has to wait. `goal-running`: it could not be
+ * had to pause its goal, which would go on in the mode before, so the mode was not changed.
+ */
 export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict'
-  | 'stale' | 'busy' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed'
+  | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled' | 'turn-failed'
 
 /** Public error details exclude the underlying provider exception. */
 export interface Failure {

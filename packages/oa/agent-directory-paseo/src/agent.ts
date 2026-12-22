@@ -85,6 +85,17 @@ export interface PaseoAgent {
    * is set before the approval. Otherwise it is set after it, since the approval changes the mode.
    */
   readonly plansKeepMode?: true
+  /**
+   * How it is given a goal, for an agent that then goes on by itself in the mode it was told last (goals.ts): the command,
+   * what follows it to pause or end the goal or to do nothing (`quiet`), and what it answers when it paused, and without a goal.
+   */
+  readonly goals?: {
+    readonly command: string
+    readonly pause: string
+    readonly quiet: readonly string[]
+    readonly paused: string
+    readonly none: RegExp
+  }
   /** Set when a Session's history stays with the connection it was created on, so it cannot move to another one. */
   readonly keepsSupplier?: true
   /** The parts of an agent plugin it takes. With `converted` MCP servers they are given to it apart from the plugin. */

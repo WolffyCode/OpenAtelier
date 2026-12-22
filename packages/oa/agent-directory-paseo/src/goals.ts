@@ -1,0 +1,152 @@
+/**
+ * An agent that is given a goal goes on by itself, in turns the daemon does not start (`PaseoAgent.goals`). Codex is told
+ * its mode only as the daemon starts a turn, so those turns run in the mode told last, whatever the Session has been set to
+ * since (measured on Codex 0.177.4 behind Paseo 0.22.2). So a goal is only started once a message has told the mode, and
+ * one that runs is paused before the mode changes.
+ */
+import { randomUUID } from 'node:crypto'
+import type { JsonValue } from '@getpaseo/protocol/agent-types'
+import type { PaseoAgent } from './agent.ts'
+import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
+import { ProviderFailure } from './failure.ts'
+
+/** Agent metadata: when the mode, or the switch to plan first, was last set. Only a turn started since has told it. */
+const modeSetKey = 'oa.modeSetAt'
+/** Agent metadata that marks a Session given a goal that nobody ended here since. */
+const goalKey = 'oa.goal'
+/** Agent metadata: when a goal was paused for a change of the mode, until the next message. */
+const pausedKey = 'oa.goalPausedAt'
+
+/** How the daemon names a turn it did not start. */
+const ownTurn = 'autonomous-'
+/** How far back a turn that told the mode is looked for. Beyond it the user sends one more message. */
+const rows = 200
+const answerMs = 10_000
+const pollMs = 100
+
+type Metadata = Record<string, JsonValue>
+
+/** @param agent The agent served.
+ * @param text A message as it is sent.
+ * @returns What follows the goal command in it, or undefined for any other message. As the daemon reads it, which also
+ * takes a command out of the tags around a message of another agent.
+ */
+function goalIn({ goals }: PaseoAgent, text: string): string | undefined {
+  if (goals === undefined) {
+    return undefined
+  }
+  const readings = [text, text.replaceAll(/<[^>]*>/gu, '')].map(reading => reading.trim())
+  const start = `/${goals.command}`
+  const command = readings.find(reading => reading.startsWith(start) && !/^\S/u.test(reading.slice(start.length)))
+  return command?.slice(start.length).trim()
+}
+
+/** @param agent The agent served.
+ * @param text A message as it is sent.
+ * @returns What it does to a goal: `starts` one or goes on with it, or `ends` it. Undefined for any other message.
+ */
+export function goalCommand(agent: PaseoAgent, text: string): 'starts' | 'ends' | undefined {
+  const words = goalIn(agent, text)
+  if (words === undefined) {
+    return undefined
+  }
+  return agent.goals?.quiet.includes(words.toLowerCase()) === true ? 'ends' : 'starts'
+}
+
+/** @param agent The agent served.
+ * @returns The metadata to write as its mode is set, once before and once after.
+ */
+export function modeSetNow({ goals }: PaseoAgent): Metadata {
+  return goals === undefined ? {} : { [modeSetKey]: Date.now() }
+}
+
+/** @param command What a message does to a goal, or undefined for one that does nothing to it.
+ * @param metadata The agent's metadata.
+ * @returns The change of it for that message, or undefined when there is none.
+ */
+export function goalNoted(command: ReturnType<typeof goalCommand>, metadata: AgentSnapshot['metadata']): Metadata | undefined {
+  const isPausedShown = metadata?.[pausedKey] !== undefined
+  if (command === undefined) {
+    return isPausedShown ? { [pausedKey]: null } : undefined
+  }
+  return { [goalKey]: command === 'starts' ? true : null, ...(isPausedShown ? { [pausedKey]: null } : {}) }
+}
+
+/** @param metadata The agent's metadata.
+ * @returns When its goal was paused for a change of the mode, or null when the user has gone on since.
+ */
+export function goalPausedAt(metadata: AgentSnapshot['metadata']): number | null {
+  const at = metadata?.[pausedKey]
+  return typeof at === 'number' ? at : null
+}
+
+const isOwn = (turnId: string | undefined): boolean => turnId?.startsWith(ownTurn) === true
+
+/** @param client Connected daemon.
+ * @param snapshot Daemon agent as just read.
+ * @returns Whether a turn the daemon started has run since the mode was set: the agent answered in it, so it had its start.
+ */
+export async function knowsMode(client: Client, { id, metadata }: AgentSnapshot): Promise<boolean> {
+  const setAt = metadata?.[modeSetKey]
+  const since = typeof setAt === 'number' ? setAt : 0
+  const { entries } = await client.fetchAgentTimeline(id, { direction: 'tail', limit: rows, wholeTurns: true })
+  // One that joined a running turn started none.
+  const isStart = (entry: TimelineEntry) => entries.find(({ turnId }) => turnId === entry.turnId) === entry
+  return entries.some((entry) => {
+    const { item, turnId, timestamp } = entry
+    const isMessage = item.type === 'user_message' && turnId !== undefined && !isOwn(turnId)
+    const isAnswered = () => entries.some(other => other.turnId === turnId && !['user_message', 'error'].includes(other.item.type))
+    return isMessage && Date.parse(timestamp) > since && isStart(entry) && isAnswered()
+  })
+}
+
+/** Pauses the goal of an agent that has one, before its mode changes.
+ * @param client Connected daemon.
+ * @param agent The agent served.
+ * @param snapshot Daemon agent as just read.
+ * @throws When the agent does not say that it is paused. The mode is not to be changed then.
+ */
+export async function pauseGoal(client: Client, { goals }: PaseoAgent, { id, metadata, activeTurn }: AgentSnapshot): Promise<void> {
+  if (goals === undefined) {
+    return
+  }
+  const newest = async () => (await client.fetchAgentTimeline(id, { direction: 'tail', limit: 1, wholeTurns: true })).entries.at(-1)
+  // Codex can set itself a goal, and a Session taken over can come with one.
+  const isMarked = metadata?.[goalKey] === true
+  if (!isMarked && !isOwn(activeTurn?.turnId) && !isOwn((await newest())?.turnId)) {
+    return
+  }
+  const messageId = randomUUID()
+  await client.sendAgentMessage(id, `/${goals.command} ${goals.pause}`, { messageId, activeTurnBehavior: 'steer' })
+  const reply = await replyTo(client, id, messageId)
+  if (reply.startsWith(goals.paused)) {
+    await client.setAgentMetadata(id, { [goalKey]: null, [pausedKey]: Date.now() })
+    return
+  }
+  if (!goals.none.test(reply)) {
+    throw new ProviderFailure('goal-running', 'The agent did not pause its goal')
+  }
+  await client.setAgentMetadata(id, { [goalKey]: null })
+}
+
+/** @param client Connected daemon.
+ * @param agentId Agent asked.
+ * @param messageId Command sent to it, which starts no turn.
+ * @returns What it said to that, or nothing when it did not answer in time.
+ */
+async function replyTo(client: Client, agentId: string, messageId: string): Promise<string> {
+  const deadline = performance.now() + answerMs
+  while (performance.now() < deadline) {
+    const { entries } = await client.fetchAgentTimeline(agentId, { direction: 'tail', limit: rows, wholeTurns: true })
+    const asked = entries.findIndex(({ item }) => (
+      item.type === 'user_message' && (item.messageId === messageId || item.clientMessageId === messageId)
+    ))
+    // What its own turns say meanwhile belongs to them.
+    const answer = asked < 0 ? undefined : entries.slice(asked + 1).find(({ item, turnId }) => item.type === 'assistant_message' && !isOwn(turnId))
+    if (answer?.item.type === 'assistant_message') {
+      return answer.item.text.trim()
+    }
+    await new Promise(resolve => setTimeout(resolve, pollMs))
+  }
+  return ''
+}

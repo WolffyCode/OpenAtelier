@@ -19,6 +19,8 @@ const messages = {
   conflict: 'Conflicting Session identity or operation',
   stale: 'The request has already been answered',
   busy: 'Work is still in progress',
+  'message-first': 'The agent has to be sent an ordinary message first',
+  'goal-running': 'The goal of the agent could not be paused',
   'login-required': 'Sign in to the agent first',
   'unknown-result': 'Check the result before retrying',
   storage: 'Cannot safely update the Session index',

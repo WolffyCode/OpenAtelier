@@ -7,6 +7,7 @@ import type { ConfigOption } from '@openatelier/agent-contracts/public'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
+import { modeSetNow } from './goals.ts'
 import { defaultModeId } from './modes.ts'
 
 /** The daemon's name of Codex's own switch, taken for all. */
@@ -58,6 +59,16 @@ export function planningSwitch(agent: PaseoAgent, listed: AgentSnapshot['availab
   }] : []
 }
 
+/** @param client Connected daemon.
+ * @param agentId Agent to change.
+ * @param patch What to keep with it, nothing for an agent nothing has to be kept of.
+ */
+async function noted(client: Client, agentId: string, patch: Record<string, JsonValue>): Promise<void> {
+  if (Object.keys(patch).length > 0) {
+    await client.setAgentMetadata(agentId, patch)
+  }
+}
+
 /** Sets the mode the agent works in, which ends its planning.
  * @param client Connected daemon.
  * @param agent The agent served.
@@ -65,15 +76,11 @@ export function planningSwitch(agent: PaseoAgent, listed: AgentSnapshot['availab
  * @param modeId Its mode from now on.
  */
 export async function enterMode(client: Client, agent: PaseoAgent, agentId: string, modeId: string): Promise<void> {
-  if (agent.planningModeId === undefined) {
-    await client.setAgentMode(agentId, modeId)
-    return
-  }
   // Forgotten first: if one of the steps fails, a later plan falls back to the most cautious mode, never to a wider one
   // the user has left.
-  await client.setAgentMetadata(agentId, { [chosenModeKey]: null })
+  await noted(client, agentId, { ...(agent.planningModeId === undefined ? {} : { [chosenModeKey]: null }), ...modeSetNow(agent) })
   await client.setAgentMode(agentId, modeId)
-  await client.setAgentMetadata(agentId, chosenIn(agent, modeId))
+  await noted(client, agentId, { ...chosenIn(agent, modeId), ...modeSetNow(agent) })
 }
 
 /** Changes the mode the user chose. An agent that plans goes on planning and takes the mode afterwards.
@@ -92,6 +99,20 @@ export async function chooseMode(client: Client, agent: PaseoAgent, snapshot: Ag
     // The plan ended meanwhile, in the mode chosen before.
   }
   await enterMode(client, agent, snapshot.id, modeId)
+}
+
+/** Changes the switch of an agent that has one itself, which it is told as it is told its mode.
+ * @param client Connected daemon.
+ * @param agent The agent served.
+ * @param agentId Agent to change.
+ * @param patch The switch.
+ */
+export async function switchOwnPlanning(
+  client: Client, agent: PaseoAgent, agentId: string, patch: Readonly<Record<string, string | boolean>>,
+): Promise<void> {
+  await noted(client, agentId, modeSetNow(agent))
+  await client.setAgentOptions(agentId, patch)
+  await noted(client, agentId, modeSetNow(agent))
 }
 
 /** Turns planning on or off for an agent that plans in a mode.

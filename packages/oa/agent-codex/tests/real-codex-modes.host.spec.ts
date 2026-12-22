@@ -156,3 +156,63 @@ test.skipIf(!isEnabled)('one the daemon ended with as well comes back in no othe
   assert.deepEqual(seen, ['read-only'])
   assert.equal((await daemon(client => client.fetchAgent(halfway.id)))?.agent.metadata?.['oa.startingMode'], undefined)
 })
+
+test.skipIf(!isEnabled)('a goal goes on by itself only in the mode the Session is in, also after the mode or the daemon changed', { timeout: caseMs }, async (context) => {
+  const { host, paths, signal, fake, entryOf, restart } = await open(context)
+  const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model }, signal)
+  let current = host
+  let conversation = follow(host, ref)
+  const failsWith = (code: string) => (error: unknown) => (error as { details?: { code?: string } }).details?.code === code
+  const goalTurns = () => fake.seen.filter(({ prompt: text }) => text.includes('source="goal"'))
+  const say = async (text: string) => {
+    const before = conversation.users()
+    await current.send(ref, prompt(text), signal)
+    await until(async () => conversation.users() > before && conversation.reply() !== '' && (await entryOf(ref.id))?.status === 'idle', replyMs, text)
+  }
+  const configure = (value: string) => (
+    current.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, { configId: 'mode', value }, scope))
+  )
+  /** Starts or goes on with the goal, and tells the sandboxes its next turns ran in. */
+  const goesOn = async (text: string) => {
+    const before = goalTurns().length
+    await current.send(ref, { ...prompt(text), whenBusy: 'steer' }, signal)
+    await until(() => goalTurns().length > before + 2, replyMs, `turns of its own after ${text}`)
+    return [...new Set(goalTurns().slice(before).map(({ sandbox }) => sandbox))]
+  }
+  const isQuiet = async () => {
+    // What was already on its way may still arrive.
+    await until(async () => {
+      const before = goalTurns().length
+      await new Promise(resolve => setTimeout(resolve, 1_000))
+      return goalTurns().length === before
+    }, replyMs, 'the goal to pause')
+  }
+  // Nothing has told Codex the mode yet, and it would work in the one it was created in.
+  await assert.rejects(current.send(ref, prompt('/goal keep saying ok'), signal), failsWith('message-first'))
+  assert.equal(fake.seen.length, 0)
+  await say('SAY hello')
+  assert.deepEqual(await goesOn('/goal keep saying ok'), ['read-only'])
+  await configure('auto')
+  await isQuiet()
+  assert.equal(typeof conversation.state.session.goalPausedAt, 'number')
+  await assert.rejects(current.send(ref, prompt('/goal resume'), signal), failsWith('message-first'))
+  await say('SAY again')
+  assert.equal(conversation.state.session.goalPausedAt, null)
+  assert.deepEqual(await goesOn('/goal resume'), ['workspace-write'])
+  await configure('read-only')
+  await isQuiet()
+  await say('SAY once more')
+  assert.deepEqual(await goesOn('/goal resume'), ['read-only'])
+  // Codex keeps the mode with its record, so a goal that goes on after a restart is in it too. One that runs never lets the
+  // daemon stop.
+  await current.send(ref, { ...prompt('/goal pause'), whenBusy: 'steer' }, signal)
+  await isQuiet()
+  await conversation.close()
+  current = (await restart()).host
+  await until(() => entryOf(ref.id), replyMs, 'the Session after the restart')
+  conversation = follow(current, ref)
+  assert.deepEqual(await goesOn('/goal resume'), ['read-only'])
+  await current.send(ref, { ...prompt('/goal clear'), whenBusy: 'steer' }, signal)
+  await isQuiet()
+  await conversation.close()
+})

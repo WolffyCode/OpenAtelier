@@ -74,6 +74,8 @@ export function AgentDock({
     const state = states.get(sessionId)
     return state?.queueHeld === true && (state.queue?.length ?? 0) > 0
   })
+  const goalPausedAt = useStates(states => states.get(sessionId)?.goalPausedAt) ?? undefined
+  const goalPause = goalPausedAt === undefined ? '' : `goal:${sessionId}:${String(goalPausedAt)}`
   const startedWith = useEntries(entries => entries.get(sessionId)?.agentId)
   const choice = useChoices(choices => choices.get(sessionId))
   const chosen = choice?.agentId
@@ -98,6 +100,7 @@ export function AgentDock({
   const again = useCallback(() => { run(resend) }, [run, resend])
   const goOn = useCallback(() => { run(sendWaiting) }, [run, sendWaiting])
   const seeProblems = useCallback(() => { setSeen(see(problems)) }, [problems])
+  const seeGoal = useCallback(() => { setSeen(see(goalPause)) }, [goalPause])
   const seeUnusable = useCallback(() => { setSeen(see(unusable)) }, [unusable])
   const seeSecret = useCallback(() => { setSeen(see(withoutSecret)) }, [withoutSecret])
 
@@ -121,6 +124,9 @@ export function AgentDock({
   }
   if (isWithoutOrigin === true) {
     return <Strip text={t('origin.missed')} detail={t('origin.missedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeOrigin} isRemark />
+  }
+  if (goalPause !== '' && !seenProblems.has(goalPause)) {
+    return <Strip text={t('goal.paused')} detail={t('goal.pausedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeGoal} isRemark />
   }
   if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   if (problems !== '' && !seenProblems.has(problems)) {

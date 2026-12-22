@@ -7,7 +7,8 @@
  * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`; `MCP <namespace> <tool> [arguments] [times]`
  * finds the tool with Codex's tool search, then calls it with the arguments (JSON without spaces), once after another
  * as many times as given; `MCPTWO <namespace> <tool> [arguments]` calls it twice in one answer; `ECHO` answers with the
- * whole newest user message; `TODO` updates the plan with two steps. After a tool call it reports what the
+ * whole newest user message; `TODO` updates the plan with two steps. A turn Codex starts for its goal is answered with `ok`,
+ * slowly. After a tool call it reports what the
  * tool gave back. It costs nothing and reaches nothing outside this machine.
  */
 import { once } from 'node:events'
@@ -35,6 +36,7 @@ type Item = Readonly<Record<string, unknown>>
 
 const countDelayMs = 150
 const countLines = 400
+const goalDelayMs = 60
 
 /** @param item An input item.
  * @returns Its text, from every text part it has.
@@ -136,6 +138,10 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
     return { reply: reply.say(`tool said: ${outputText(output.output)}`), delayMs: 0 }
   }
   const found = input.slice(asked + 1).findLast(item => item.type === 'tool_search_output')
+  // Codex goes on with its goal the moment a turn is over, so an answer at once would be asked for hundreds of times a second.
+  if (prompt.includes('<codex_internal_context source="goal">')) {
+    return { reply: reply.say('ok'), delayMs: goalDelayMs }
+  }
   switch (command) {
     case 'SAY': {
       // Codex appends a tag for each image to the text, after the word.
