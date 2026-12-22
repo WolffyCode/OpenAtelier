@@ -1,0 +1,22 @@
+diff --git a/dist/run.mjs b/dist/run.mjs
+index efbc6867b3f16e4c68c76e5fc3b84f3d65078667..d8a18b5d3bd6265a323076b69945e10c55ed54f6 100755
+--- a/dist/run.mjs
++++ b/dist/run.mjs
+@@ -1,7 +1,6 @@
+ #!/usr/bin/env node
+ import { a as globalLogger } from "./logger-BxuhTmAE.mjs";
+ import { n as version, t as enableDebug } from "./debug-DQISqjIY.mjs";
+-import module from "node:module";
+ import process from "node:process";
+ import { blue, hex } from "ansis";
+ import { x } from "tinyexec";
+@@ -50,9 +49,6 @@ async function runCLI() {
+ }
+ //#endregion
+ //#region src/run.ts
+-try {
+-	module.enableCompileCache?.();
+-} catch {}
+ runCLI();
+ //#endregion
+ export {};

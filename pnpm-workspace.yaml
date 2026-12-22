@@ -172,3 +172,5 @@ patchedDependencies:
   mdast-util-gfm-autolink-literal@2.0.1: patches/mdast-util-gfm-autolink-literal@2.0.1.patch
   micromark-extension-gfm-autolink-literal@2.1.0: patches/micromark-extension-gfm-autolink-literal@2.1.0.patch
   node-pty@1.2.0-beta.15: patches/node-pty@1.2.0-beta.15.patch
+  # Keeps the tsdown CLI from enabling the Node compile cache: it imports each config under a new URL, so every run adds cache files that no later run reads.
+  tsdown@0.22.2: patches/tsdown@0.22.2.patch
