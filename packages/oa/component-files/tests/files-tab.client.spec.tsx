@@ -216,6 +216,14 @@ it('changes to a directory opened before from its menu, and asks for one at once
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
+it('tells directories of one name apart by the folder they are in, or by all of their path', async () => {
+  localStorage.clear()
+  const { ctx } = await draw({ directory: '/work/app' })
+  for (const directory of ['/x/one/foo', '/y/one/foo', '/y/two/foo']) await act(async () => { await ctx.files.open({ directory }) })
+  fireEvent.click(screen.getByRole('button', { name: zh.change }))
+  expect(screen.getAllByRole('menuitem').map(row => row.textContent)).toEqual(['footwo', 'foo/y/one/foo', 'foo/x/one/foo', zh['change.other']])
+})
+
 it('stays where it is when nothing, or the same directory, is picked', async () => {
   const { canvas, askForAnother, pickers } = await draw({ directory: '/work/app' })
   askForAnother()
@@ -240,6 +248,8 @@ it('says why a directory was not chosen or not changed, until the next try', asy
   askForAnother()
   await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
   expect(screen.getByRole('alert').textContent).toBe(zh.changeFailed)
+  await act(async () => { pickers.at(-1)?.onPicked('/work/other'); await Promise.resolve() })
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 it('opens files through ctx.editor and marks the file in front, only while something provides it', async () => {
@@ -554,6 +564,43 @@ it('hands the tree a field to name a new file in, and makes and opens the file',
   expect(browsers.at(-1)?.naming).toBeUndefined()
   await vi.waitFor(() => { expect(editor.open).toHaveBeenCalledExactlyOnceWith({ path: join(directory, 'new.ts') }) })
   expect(changes.create).toHaveBeenCalledExactlyOnceWith({ folder: { root: directory, path: '' }, path: 'new.ts', isFolder: false })
+})
+
+it('leaves the files alone for what is pressed in the menu beside its name, or in a card over it', async () => {
+  localStorage.clear()
+  const drawn = await drawOnDisk()
+  const { directory, controls, changes, ctx, opened, press } = drawn
+  writeFileSync(join(directory, 'a.ts'), '')
+  controls.commandEntries.mockReturnValue([entry(join(directory, 'a.ts'))])
+  await act(async () => { await ctx.files.open({ directory: '/work/other' }) })
+  fireEvent.click(screen.getByRole('button', { name: zh.change }))
+  const item = screen.getByRole('menuitem', { name: zh['change.other'] })
+  const over = document.createElement('div')
+  over.setAttribute('role', 'dialog')
+  screen.getByTestId('tree').append(over)
+  for (const place of [item, over]) {
+    for (const code of ['Backspace', 'KeyX', 'KeyZ']) expect(fireEvent.keyDown(place, { code, key: code, metaKey: true })).toBe(true)
+    expect(fireEvent.paste(place)).toBe(true)
+    fireEvent.contextMenu(place)
+  }
+  await act(async () => { await Promise.resolve() })
+  expect([changes.trash.mock.calls.length, opened, drawn.notice()]).toEqual([0, [], undefined])
+  expect(existsSync(join(directory, 'a.ts'))).toBe(true)
+  // The same key on the tree is the tree's.
+  expect(press({ code: 'Backspace', key: 'Backspace' })).toBe(false)
+  await vi.waitFor(() => { expect(existsSync(join(directory, 'a.ts'))).toBe(false) })
+})
+
+it('takes what is dropped on the row of the whole disk into the disk', async () => {
+  const { browsers, redraw } = await draw({ directory: '/' })
+  Object.assign(window, { __DSH_HOST_PATHS__: { pathFor: () => '' } })
+  onTestFinished(() => { Reflect.deleteProperty(window, '__DSH_HOST_PATHS__') })
+  const row = document.createElement('div')
+  Object.assign(row.dataset, { filesPath: '', filesEntry: 'directory' })
+  screen.getByTestId('tree').append(row)
+  fireEvent.dragOver(row, { dataTransfer: { types: ['Files'], items: [{}] } })
+  redraw()
+  expect(browsers.at(-1)?.dropInto).toBe('/')
 })
 
 it('takes the keys for files while the keyboard is in the tree, for what is selected', async () => {

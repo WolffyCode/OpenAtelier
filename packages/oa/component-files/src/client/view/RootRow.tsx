@@ -17,12 +17,19 @@ const ICON_PX = 16
 /** The menu's row that asks for a directory; every other row is a directory by its path. */
 const OTHER = 'other'
 
+/** What tells a directory from the others of its name: the folder it is in, or its whole path where that is not enough. */
+function placeOf(path: string, others: readonly RecentDirectory[]): string {
+  const within = (each: string): string => workspaceTitleOf(folderPathOf(each))
+  const alike = others.filter(each => workspaceTitleOf(each.path) === workspaceTitleOf(path) && within(each.path) === within(path))
+  return alike.length > 1 ? path : within(path)
+}
+
 /** The directories opened last, and the way to any other. */
 function choicesOf(others: readonly RecentDirectory[], t: FilesTranslate): MenuEntry[] {
   return [
     { type: 'label', id: 'recent', text: t('recent') },
     ...others.map(({ path }): MenuEntry => ({
-      id: path, label: workspaceTitleOf(path) || path, note: workspaceTitleOf(folderPathOf(path)),
+      id: path, label: workspaceTitleOf(path) || path, note: placeOf(path, others),
       icon: <Icon name="lucide/folder" size={ICON_PX} />,
     })),
     { type: 'separator', id: 'end' },

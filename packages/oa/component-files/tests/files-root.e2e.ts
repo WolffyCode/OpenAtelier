@@ -105,7 +105,7 @@ it('is a row like the others: it opens and closes, is walked to, and is no part 
 
 it('stays in sight with its buttons, above the directories held below it and the search bar', { timeout: TIMEOUT }, async () => {
   const window = await openFilesWindow()
-  const { page, probe, other } = window
+  const { page, probe, project, other } = window
   const tree = await openTree(window)
   const { card, root, row } = tree
   await row('src').click()
@@ -160,8 +160,27 @@ it('stays in sight with its buttons, above the directories held below it and the
   await change.click()
   await page.keyboard.press('Enter')
   await row('src').waitFor({ timeout: ANSWER_TIMEOUT })
-  // Another directory starts open.
+  // Another directory starts open, and so does one come back to.
   expect(await root.getAttribute('aria-expanded')).toBe('true')
+  await root.click()
+  await row('src').waitFor({ state: 'detached' })
+  await probe.setDirectory(tab?.id ?? '', other)
+  await rowOf(card, join(other, 'only.md')).waitFor({ timeout: ANSWER_TIMEOUT })
+  await probe.setDirectory(tab?.id ?? '', project)
+  await row('src').waitFor({ timeout: ANSWER_TIMEOUT })
+
+  // What is pressed in the menu is not for what is selected in the tree, and Escape closes the menu alone.
+  await row('src').click()
+  await card.locator('[data-oa-files-search]').click()
+  await change.click()
+  await page.getByRole('menu').waitFor()
+  await page.keyboard.press('Meta+Backspace')
+  await page.keyboard.press('Meta+KeyX')
+  await page.keyboard.press('Escape')
+  await page.getByRole('menu').waitFor({ state: 'detached' })
+  await page.waitForTimeout(SETTLE_MS)
+  expect([existsSync(join(project, 'src')), await card.locator('[data-oa-files-notice]').count()]).toEqual([true, 0])
+  expect(await card.locator('[data-files-search]').count()).toBe(1)
 })
 
 it('takes what is dragged onto it into the directory, and cannot be dragged', { timeout: TIMEOUT }, async () => {

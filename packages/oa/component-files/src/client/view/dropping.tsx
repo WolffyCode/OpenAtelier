@@ -75,7 +75,8 @@ function folderUnder(target: Element, directory: string): { readonly path: strin
   const row = target.closest('[data-files-path]')
   const path = row?.getAttribute('data-files-path') ?? undefined
   if (row === null || path === undefined) return { path: directory, isRow: false }
-  if (row.getAttribute('data-files-entry') === 'directory') return { path, isRow: true }
+  // The tree knows the root of the whole disk without its separator.
+  if (row.getAttribute('data-files-entry') === 'directory') return { path: path === '' ? directory : path, isRow: true }
   return { path: folderPathOf(path), isRow: false }
 }
 

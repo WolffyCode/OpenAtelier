@@ -3,7 +3,10 @@
  * the buttons to change it and to search. An empty tab asks for a directory first. The rows look like the conversation tree's.
  * @module
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState,
+  type ClipboardEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type SyntheticEvent,
+} from 'react'
 import type {
   FileBrowserControls, FileBrowserEntry, FileBrowserInput, FileBrowserPlace, TreeFinding,
 } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
@@ -68,6 +71,18 @@ const KEEP_PLACE_MS = 600
 
 function nameOf(directory: string): string {
   return workspaceTitleOf(directory) || directory
+}
+
+/** What lies over a tree and has the keyboard to itself. */
+const OVER_TREE = '[role="dialog"], [role="alertdialog"]'
+
+/**
+ * Whether something was done in the tree itself. React also passes on what was done in a menu of the tree's, though that is
+ * drawn elsewhere in the document; and a key pressed there, or in a card over the tree, is not for the files selected in it.
+ */
+function isInTree({ currentTarget, target }: SyntheticEvent<HTMLElement>): boolean {
+  const over = (target as Element).closest(OVER_TREE)
+  return currentTarget.contains(target as Node) && (over === null || !currentTarget.contains(over))
 }
 
 /** The path of the file in front, for the row that marks it. */
@@ -223,6 +238,7 @@ export function FilesTab({
     setPicking(true)
   }, [])
   const onPicked = useCallback((path: string): void => {
+    setNotice(undefined)
     setPicking(false)
     if (path === directory) return
     files.setDirectory(tabId, path).then(
@@ -236,6 +252,7 @@ export function FilesTab({
   const { getTriggerProps } = useContextMenu()
   // The first row and whatever no row covers stand for the directory.
   const directoryMenu = directory === undefined ? {} : getTriggerProps({ kind: FILES_MENU_TARGET, value: { tabId, entries: [] } })
+  const onContextMenu = (event: MouseEvent<HTMLElement>): void => { if (isInTree(event)) directoryMenu.onContextMenu?.(event) }
   const namingField = useMemo((): FileBrowserInput['naming'] => {
     if (naming === undefined || editing === undefined) return undefined
     const path = naming.type === 'create' ? naming.folder : naming.item.path
@@ -246,12 +263,13 @@ export function FilesTab({
   }, [editing])
   // Before the tree, which has uses of its own for the key.
   const onStopKey = (event: KeyboardEvent<HTMLElement>): void => {
-    if (event.key !== 'Escape' || lifetime?.stopExpanding === undefined) return
+    if (event.key !== 'Escape' || lifetime?.stopExpanding === undefined || !isInTree(event)) return
     event.preventDefault()
     event.stopPropagation()
     lifetime.stopExpanding()
   }
   const onEditingKey = (event: KeyboardEvent<HTMLElement>): void => {
+    if (!isInTree(event)) return
     const isInField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
     const key = event.defaultPrevented || isInField ? undefined : editingKey(event)
     const tree = key === undefined ? undefined : tabs.menuTree(tabId)
@@ -261,7 +279,7 @@ export function FilesTab({
   }
   const onPaste = (event: ClipboardEvent<HTMLElement>): void => {
     const isInField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement
-    if (isInField || directory === undefined) return
+    if (isInField || directory === undefined || !isInTree(event)) return
     event.preventDefault()
     void editing?.pasteIncoming(incomingFiles(event.clipboardData), folderFor(tabs.selectedIn(tabId), directory))
   }
@@ -310,9 +328,8 @@ export function FilesTab({
   // A closed tab may be drawn once more before the canvas takes its body away.
   if (lifetime === undefined) return null
   const drawTree = (shown: string): ReactNode => (
-    <div className={css.tree} {...directoryMenu} tabIndex={undefined} onKeyDownCapture={onStopKey} onKeyDown={onEditingKey}
-      onPaste={onPaste} {...dropping.handlers}
-      data-docked={job !== undefined || editingNotice !== undefined || undefined}>
+    <div className={css.tree} onContextMenu={onContextMenu} onKeyDownCapture={onStopKey} onKeyDown={onEditingKey}
+      onPaste={onPaste} {...dropping.handlers} data-docked={job !== undefined || editingNotice !== undefined || undefined}>
       {renderFactorySlot('files.browser', {
         id: tabId, signal: lifetime.signal, directory: shown, current, root: rootOfTree, order, isCompact: view.isCompact,
         leftOut: LEFT_OUT, isLeftOut, finding, defaults, decorate, nest, label: nameOf(shown),
