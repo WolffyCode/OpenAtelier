@@ -64,6 +64,33 @@ it('makes the Session with the first message, shows it in place of the draft and
   expect(senders.has(draft)).toBe(false)
 })
 
+it('copies what a blank conversation is to start with, the connection and the earlier conversation included, and tells what is not offered there', async () => {
+  const { drafts, sessions } = setup()
+  const other = brandString<SessionId>('other')
+  const [quick, tone] = [{ configId: 'fast_mode', value: true }, { configId: 'tone', value: 'warm' }]
+  const chosen = { ...choice, supplierId: brandString<SupplierId>('relay'), modeId: 'ask', personaId: 'reviewer', config: [quick, tone] }
+  const origin = { ref, title: 'Earlier' }
+  drafts.choose(draft, chosen)
+  drafts.origins.set(draft, origin)
+  const offer = vi.spyOn(drafts.offers, 'of')
+  offer.mockResolvedValueOnce({ personas: [], options: [
+    { id: 'fast_mode', name: 'Fast', description: '', type: 'boolean', currentValue: false },
+  ] })
+  expect(await drafts.copy(draft, other)).toEqual({ personaId: 'reviewer', config: [tone] })
+  expect(sessions.settingsOf(other)).toBe(chosen)
+  expect(drafts.origins.current.getSnapshot().get(other)).toBe(origin)
+  // Nothing is known of that directory: the agent decides when it starts.
+  offer.mockResolvedValueOnce({})
+  expect(await drafts.copy(draft, other)).toEqual({})
+  // A blank conversation used before is DSH's again when this one is.
+  drafts.choose(draft, undefined)
+  drafts.origins.set(draft, undefined)
+  expect(await drafts.copy(draft, other)).toEqual({})
+  expect(sessions.settingsOf(other)).toBeUndefined()
+  expect(drafts.origins.current.getSnapshot().size).toBe(0)
+  expect(offer).toHaveBeenCalledTimes(2)
+})
+
 it('has the commands listed again after another agent or connection was chosen, and not for a model or mode', () => {
   const { drafts, sessions } = setup()
   const changed = vi.spyOn(sessions.commands, 'changed')

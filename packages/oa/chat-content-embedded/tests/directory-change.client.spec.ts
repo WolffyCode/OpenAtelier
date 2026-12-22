@@ -1,12 +1,15 @@
 /** A message sent while a tab changes its directory: it leaves once, from where the tab ends up, or not at all. */
 import { expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { WaitingSubmission } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { DirectoryChange } from '../src/client/directory-change.ts'
 
 const sid = (id: string) => brandString<SessionId>(id)
 const ENTER: WaitingSubmission = { mode: 'queue', source: 'enter' }
+/** Neither is asked for by a change of directory itself. */
+const unused = { state: createSnapshotStore({ phase: 'plain' }) as never, notify: vi.fn() }
 
 /** Composers that keep what is sent while held, as DSH's do, and what each of them sent. */
 function conversations({ areFilesReady = true } = {}) {
@@ -14,6 +17,7 @@ function conversations({ areFilesReady = true } = {}) {
   const waiting = new Map<SessionId, WaitingSubmission>()
   const holds = new Map<SessionId, number>()
   const inputOf = (session: SessionId) => ({
+    ...unused,
     holdSending: (taken?: WaitingSubmission) => {
       holds.set(session, (holds.get(session) ?? 0) + 1)
       if (taken !== undefined) waiting.set(session, taken)
@@ -30,10 +34,10 @@ function conversations({ areFilesReady = true } = {}) {
     },
   })
   const change = new DirectoryChange({ inputOf, filesReady: () => Promise.resolve(areFilesReady) })
-  const pick = (shown: string, to: string) => {
+  const pick = (shown: string, to: string, isSendable = true) => {
     const written = Promise.withResolvers<boolean>()
     const move = vi.fn()
-    const done = change.run(sid(shown), async (moveDraft) => { if (await written.promise) moveDraft(sid(to), move) })
+    const done = change.run(sid(shown), async (moveDraft) => { if (await written.promise) moveDraft(sid(to), move, isSendable) })
     return { written, move, done }
   }
   const isHeld = () => [...holds.values()].some(count => count > 0)
@@ -84,6 +88,31 @@ it('waits for the last of several picks', async () => {
   second.written.resolve(true)
   await second.done
   expect(sent).toEqual(['last'])
+})
+
+it.each(['the first', 'the last'])('sends nothing when the last pick failed and %s is through first', async (first) => {
+  const { sent, pick, isHeld, enter } = conversations()
+  const moved = pick('old', 'between')
+  enter('old')
+  const failed = pick('old', 'last')
+  const settle = [
+    async () => { moved.written.resolve(true); await moved.done },
+    async () => { failed.written.reject(new Error('gone')); await expect(failed.done).rejects.toThrow('gone') },
+  ]
+  for (const next of first === 'the first' ? settle : settle.toReversed()) await next()
+  expect(sent).toEqual([])
+  expect(isHeld()).toBe(false)
+})
+
+it('keeps the message when the conversation it was moved to is not set as the one before', async () => {
+  const { sent, pick, isHeld, enter } = conversations()
+  const { written, move, done } = pick('old', 'new', false)
+  enter('old')
+  written.resolve(true)
+  await done
+  expect(move).toHaveBeenCalledOnce()
+  expect(sent).toEqual([])
+  expect(isHeld()).toBe(false)
 })
 
 it.each(['made', 'not made'])('begins with the directory given, before its project is %s', async (outcome) => {

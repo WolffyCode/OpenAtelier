@@ -34,7 +34,7 @@ function registry() {
     chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),
     cancelSwitch: vi.fn(), refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]), setSwitch: vi.fn(),
   }))
-  return { composers: { open: opened, dispose: vi.fn() } as ComposerRegistry, opened, disposed }
+  return { composers: { open: opened, carry: vi.fn(), settingsKey: vi.fn(), dispose: vi.fn() } as ComposerRegistry, opened, disposed }
 }
 
 const binding = {} as SessionBinding

@@ -163,7 +163,7 @@ describe('conversation card', () => {
     expect(count('a')).toBe(0)
   })
 
-  async function pendingSwitch() {
+  async function pendingSwitch(settings?: Promise<void>) {
     const test = await bench()
     const { first, canvas, connect } = test
     const { cardId, componentId } = await first()
@@ -184,13 +184,17 @@ describe('conversation card', () => {
       drafts.set(id, drafts.get(from) ?? '')
       drafts.delete(from)
     })
-    const pick = (workspace: WorkspaceId, signal: AbortSignal) => test.service.switchWorkspace({ info, workspace, signal, moveDraft })
+    const carrySettings = vi.fn<WorkspaceSwitch['carrySettings']>(() => Promise.resolve())
+    const pick = (workspace: WorkspaceId, signal: AbortSignal) =>
+      test.service.switchWorkspace({ info, workspace, signal, carrySettings, moveDraft })
+    if (settings !== undefined) carrySettings.mockReturnValueOnce(settings)
     const switchTab = pick(workspaceId, controller.signal)
-    await waitFor(() => { expect(replaceTarget).toHaveBeenCalledWith(state('b').target) })
+    await waitFor(() => { expect(settings === undefined ? replaceTarget : carrySettings).toHaveBeenCalled() })
+    if (settings === undefined) expect(replaceTarget).toHaveBeenCalledWith(state('b').target)
     const publish = (id: string) => {
       canvas.components.set(canvas.components.getSnapshot().map(item => ({ ...item, state: state(id) })))
     }
-    return { ...test, write, replaceTarget, moveDraft, switchTab, controller, pick, publish, drafts }
+    return { ...test, write, replaceTarget, carrySettings, moveDraft, switchTab, controller, pick, publish, drafts }
   }
 
   it('hands off a committed draft even when the pick was aborted during its write', async () => {
@@ -201,6 +205,28 @@ describe('conversation card', () => {
     await switchTab
     expect([...drafts]).toEqual([['b', 'follow the tab']])
     expect([count('a'), count('b')]).toEqual([0, 1])
+  })
+
+  it('sets the new Session like the one shown before any tab shows it', async () => {
+    const settings = Promise.withResolvers<undefined>()
+    const { switchTab, write, replaceTarget, carrySettings, moveDraft } = await pendingSwitch(settings.promise)
+    expect(carrySettings).toHaveBeenCalledExactlyOnceWith(sid('b'), sid('a'))
+    expect(replaceTarget).not.toHaveBeenCalled()
+    settings.resolve(undefined)
+    await waitFor(() => { expect(replaceTarget).toHaveBeenCalledWith(state('b').target) })
+    write.resolve({ status: 'written' })
+    await switchTab
+    expect(moveDraft).toHaveBeenCalledOnce()
+  })
+
+  it('stays on the Session shown, with its draft, when the new one cannot be set like it', async () => {
+    const settings = Promise.withResolvers<undefined>()
+    const { switchTab, replaceTarget, moveDraft, count } = await pendingSwitch(settings.promise)
+    settings.reject(new Error('the mode was lost'))
+    await expect(switchTab).rejects.toThrow('the mode was lost')
+    expect(replaceTarget).not.toHaveBeenCalled()
+    expect(moveDraft).not.toHaveBeenCalled()
+    expect([count('a'), count('b')]).toEqual([1, 0])
   })
 
   it('keeps showing the Session typed in until the draft is handed over', async () => {

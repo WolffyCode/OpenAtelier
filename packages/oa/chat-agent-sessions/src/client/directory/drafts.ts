@@ -102,6 +102,25 @@ export class AgentDrafts implements DraftSpeaker {
     storeMap(CHOICES_KEY, next)
   }
 
+  choiceOf(draft: SessionId): AgentChoice | undefined {
+    return this.choices.getSnapshot().get(draft)
+  }
+
+  /** See `AgentSessionsService.copyDraft`. */
+  async copy(from: SessionId, to: SessionId): Promise<Pick<AgentChoice, 'personaId' | 'config'>> {
+    const choice = this.choiceOf(from)
+    this.choose(to, choice)
+    this.origins.set(to, this.origins.current.getSnapshot().get(from))
+    const { personaId, config = [] } = choice ?? {}
+    if (choice === undefined || (personaId === undefined && config.length === 0)) return {}
+    const kept = stillOffered(choice, await this.offers.of(to))
+    const lost = config.filter(change => kept.config?.includes(change) !== true)
+    return {
+      ...personaId === undefined || kept.personaId === personaId ? {} : { personaId },
+      ...lost.length === 0 ? {} : { config: lost },
+    }
+  }
+
   queryOf(draft: SessionId): CommandsQuery | undefined {
     const choice = this.choices.getSnapshot().get(draft)
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd

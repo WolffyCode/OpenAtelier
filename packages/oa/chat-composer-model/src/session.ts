@@ -59,6 +59,7 @@ function choosable(clis: readonly Cli[], choice: Choice) {
 export class ComposerSession {
   private staged: Choice | null = null
   private saving = false
+  private lastSave: Promise<void> = Promise.resolve()
   private refreshing = false
   private error: ComposerError | null = null
   private readonly listeners = new Set<() => void>()
@@ -148,7 +149,7 @@ export class ComposerSession {
     }
     const configure = this.source.configure?.bind(this.source)
     const kind = choice.modeId !== base.current?.modeId ? 'mode' : 'model'
-    if (configure) void this.save(choice, configure, kind)
+    if (configure) this.lastSave = this.save(choice, configure, kind)
   }
 
   async setSwitch(id: string, value: SwitchChange) {
@@ -164,6 +165,11 @@ export class ComposerSession {
       this.saving = false
       this.publish()
     }
+  }
+
+  /** @returns once the choice saved last is through, whether or not it could be saved. */
+  saved(): Promise<void> {
+    return this.lastSave
   }
 
   cancelSwitch() {

@@ -4,6 +4,7 @@ import { createComposerRegistry } from '@openatelier/chat-composer-model'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget } from '@openatelier/component-chat/contract'
 import { CHAT_CONTENT_SLOT, type ChatContentProvider } from '@openatelier/component-chat/client/service'
+import { carriedSettings } from './carried-settings.ts'
 import { ConversationPanel, EmbeddedBody, EmbeddedSessions } from './body.tsx'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { dictionaries } from './composer/locales.ts'
@@ -67,6 +68,7 @@ export function apply(ctx: Context): void {
     focus: sessions.focus.bind(sessions),
     tell: sessions.tell.bind(sessions),
     places: sessions.places,
+    carriedSettings: () => carriedSettings(composers, translate),
   }
   ctx.effect(() => ctx.slots.inject(CHAT_CONTENT_SLOT, () => ctx.slots.register({
     name: CHAT_CONTENT_SLOT, key: provider.id, inject: () => input,

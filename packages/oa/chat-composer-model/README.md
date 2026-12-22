@@ -21,7 +21,7 @@ The embedded conversation plugin owns a registry of composer models. The agents 
 
 ## Use this package
 
-Call `createComposerRegistry(ctx)` once per plugin and `open(binding, instance)` for each retained Session surface. Read the snapshot through `getSnapshot`, subscribe to changes and dispose the surface on unmount. The plugin disposes its registry on unload.
+Call `createComposerRegistry(ctx)` once per plugin and `open(binding, instance)` for each retained Session surface. Read the snapshot through `getSnapshot`, subscribe to changes and dispose the surface on unmount. The plugin disposes its registry on unload. `carry(from, to)` sets a blank conversation to everything another one is set to, the agent's part through `ctx.agentSessions.copyDraft` and DSH's own part on the Session, reads it back and returns what is missing; `settingsKey(session)` tells whether something was set since.
 
 `isUnassignedWorkspace(workspace)` from `@openatelier/chat-composer-model/unassigned-workspace` tells which workspace stands for no project: the first-use one DSH makes, while it keeps its automatic title. The composer and the conversation tree both ask it.
 

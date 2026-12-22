@@ -6,6 +6,7 @@ import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { agentSource } from './agent-source.ts'
 import { Recall } from './catalog.ts'
+import { carrySettings, settingsKey, type LostSetting } from './carry.ts'
 import { pickerCommands } from './commands.ts'
 import { dshSource } from './dsh-source.ts'
 import { ComposerSession } from './session.ts'
@@ -15,6 +16,15 @@ import { Surface } from './surface.ts'
 /** A Session may have multiple editors, each with its own picker. */
 export interface ComposerRegistry {
   open(binding: SessionBinding, instance: string): ComposerModel
+  /**
+   * Set a blank conversation to everything another one is set to, a choice just being saved included.
+   * @param from - the conversation the user set, retained by the caller.
+   * @param to - the one that takes its place, retained by the caller.
+   * @returns what the other one does not have in the end; empty when it has everything.
+   */
+  carry(from: SessionId, to: SessionId): Promise<readonly LostSetting[]>
+  /** @returns a text that stays the same as long as nothing about the blank conversation was set differently. */
+  settingsKey(session: SessionId): string
   dispose(): void
 }
 
@@ -48,6 +58,12 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
       surfaces.set(binding.sessionId, surface)
       return surface
     },
+    async carry(from, to) {
+      const binding = ctx.sessions.binding(from)
+      if (binding !== undefined) await sessions.get(binding)?.saved()
+      return carrySettings(ctx, from, to)
+    },
+    settingsKey: session => settingsKey(ctx, session),
     dispose() {
       disposed = true
       stopCommands()

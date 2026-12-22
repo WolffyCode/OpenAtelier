@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-注入 `agentSessions`，类型从 `./client/service` 引。`agents` 列出 Host 提供的 agent，`sessions` 是目录对每个会话的描述，`choices` 是每个空白对话选中的 agent。`choose(draft, choice)` 选定由谁来开始空白对话，发出第一条消息时才建会话。管页签的界面用 `showStarted` 登记，让页签改为显示这个会话。`states` 说明每个打开的会话现在的情况，`configure` 让它换设置继续，`onCommand(action, run)` 执行 `/` 命令代表的动作。`setArchived` 归档或恢复会话，`refresh` 重新查找 agent，`recheck` 让 Host 只重查有问题的连接。
+注入 `agentSessions`，类型从 `./client/service` 引。`agents` 列出 Host 提供的 agent，`sessions` 是目录对每个会话的描述，`choices` 是每个空白对话选中的 agent。`choose(draft, choice)` 选定由谁来开始空白对话，发出第一条消息时才建会话。管页签的界面用 `showStarted` 登记，让页签改为显示这个会话。`states` 说明每个打开的会话现在的情况，`configure` 让它换设置继续，`onCommand(action, run)` 执行 `/` 命令代表的动作。`setArchived` 归档或恢复会话，`refresh` 重新查找 agent，`recheck` 让 Host 只重查有问题的连接。`copyDraft(from, to)` 让另一个目录里的空白对话照这一个原样开始，并告诉调用方那个目录已知不提供哪几样。
 
 目录条目标了 `embedded` 的 agent 自带对话，它的会话留给 DSH。
 

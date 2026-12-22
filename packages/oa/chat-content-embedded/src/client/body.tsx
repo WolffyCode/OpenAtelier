@@ -12,6 +12,7 @@ import { referencedSessionId } from './session-reference.ts'
 import { toDshSessionTarget, toOaSessionId } from '../session-ids.ts'
 import { ComposerLanguage } from './composer/locales.ts'
 import { ComposerHostContext, type ComposerHost } from './composer/host.ts'
+import type { CarriedSettings } from './carried-settings.ts'
 import { Composition } from './composition.ts'
 import { DirectoryChange, type DraftPlaces } from './directory-change.ts'
 import { OA_EMBEDDED_UNSUPPORTED_TARGET } from './error-codes.ts'
@@ -101,13 +102,15 @@ export class EmbeddedSessions {
     })
   }
 
-  picker(info: ChatContentInfo): (workspace: WorkspaceSwitch['workspace'], moveDraft: WorkspaceSwitch['moveDraft']) => Promise<void> {
+  picker(info: ChatContentInfo): (
+    workspace: WorkspaceSwitch['workspace'], handover: Pick<WorkspaceSwitch, 'carrySettings' | 'moveDraft'>,
+  ) => Promise<void> {
     let latest: AbortController | undefined
-    return async (workspace, moveDraft) => {
+    return async (workspace, handover) => {
       latest?.abort()
       latest = new AbortController()
       const signal = AbortSignal.any([latest.signal, info.component.signal])
-      await this.ctx.chatComponent.switchWorkspace({ info, workspace, signal, moveDraft })
+      await this.ctx.chatComponent.switchWorkspace({ info, workspace, signal, ...handover })
     }
   }
 
@@ -120,7 +123,7 @@ export class EmbeddedSessions {
   }
 
   tell(reference: SessionReference, text: string): void {
-    this.ctx.conversation.input.for(reference.binding.ctx).notify('error', text)
+    this.ctx.conversation.input.for(reference.binding.ctx).notify('error', text, 'seen')
   }
 
   /** The conversations as a tab changing its directory needs them. */
@@ -155,10 +158,12 @@ interface EmbeddedProps {
   /** Says above the composer what went wrong. */
   tell: (reference: SessionReference, text: string) => void
   places: DraftPlaces
+  /** @returns the settings of one change of directory. */
+  carriedSettings: () => CarriedSettings
 }
 
 export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRenderSlots<'oa.chat.embedded.panel'> & EmbeddedProps) {
-  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell, places } = props
+  const { useChatContentInfo, SessionProvider, renderSlot, acquire, picker, focus, tell, places, carriedSettings } = props
   const info = useChatContentInfo()
   const [mount, setMount] = useState<Mount>()
   const [failure, setFailure] = useState<string>()
@@ -181,10 +186,16 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       directoryGiven: (registered) => { void change.run(reference.binding.sessionId, () => registered) },
       select: async (workspace, moveDraft) => {
         try {
-          await change.run(reference.binding.sessionId, move => select(workspace, async (to, from) => {
-            // Half a word goes with neither input: the draft, and the tab after it, wait until it is spelled.
-            await composition.ended()
-            move(to, () => { moveDraft(to, from) })
+          const settings = carriedSettings()
+          await change.run(reference.binding.sessionId, move => select(workspace, {
+            carrySettings: (to, from) => settings.carry(to, from),
+            moveDraft: async (to, from = reference.binding.sessionId) => {
+              // Half a word goes with neither input: the draft, and the tab after it, wait until it is spelled.
+              await composition.ended(places.inputOf(from)?.state)
+              const problem = await settings.catchUp(to, from)
+              move(to, () => { moveDraft(to, from) }, problem === undefined)
+              if (problem !== undefined) places.inputOf(to)?.notify('error', problem, 'seen')
+            },
           }))
         } catch (error) {
           tell(reference, error instanceof Error ? error.message : String(error))
@@ -199,7 +210,7 @@ export function EmbeddedBody(props: PropsRuntime<'oa.chat.content'> & PropsRende
       // merge loses no key). Held across the commit, the new body gets the live session with the same draft editor.
       queueMicrotask(() => { reference.release() })
     }
-  }, [acquire, picker, focus, tell, composition, change, info.target, info.component.signal])
+  }, [acquire, picker, focus, tell, composition, change, places, carriedSettings, info.target, info.component.signal])
 
   // The keyboard request is answered in the commit that mounts the body, not once the session reports ready: that
   // waits on the Host even for a session already open, and a key typed meanwhile found no input. The input takes the

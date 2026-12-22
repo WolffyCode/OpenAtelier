@@ -104,14 +104,14 @@ export interface AgentSessionsService {
    */
   limits(session: SessionId): Promise<readonly AccountLimit[] | undefined>
   /**
-   * Read what a conversation runs with, to go on from it the same way.
-   * @param session - one of {@link sessions}.
+   * Read what a conversation runs with, or what a blank one is to start with, to go on the same way.
+   * @param session - one of {@link sessions}, or a blank conversation an agent was chosen for.
    * @returns its agent and settings, undefined for any other conversation.
    */
   settingsOf(session: SessionId): AgentChoice | undefined
   /**
    * Read what a new conversation with the agent of another one starts with.
-   * @param session - one of {@link sessions}.
+   * @param session - what {@link settingsOf} takes.
    * @returns the settings of that one, but on the agent's own choice of connection and its defaults where the Host sets
    * one, and without a connection while that is not known; undefined for any other conversation.
    */
@@ -149,6 +149,15 @@ export interface AgentSessionsService {
    * @param choice - the agent and its settings, or undefined to leave the conversation to DSH.
    */
   choose(draft: SessionId, choice: AgentChoice | undefined): void
+  /**
+   * Have a blank conversation in another directory start exactly as this one was to: with the same agent and settings,
+   * the connection included, going on from the same earlier conversation. One left to DSH stays with it.
+   * @param from - the blank conversation chosen for.
+   * @param to - the blank conversation that takes its place.
+   * @returns once the other directory was asked: what of the choice it is known not to offer. The agent itself refuses,
+   * when it starts, what could not be asked about.
+   */
+  copyDraft(from: SessionId, to: SessionId): Promise<Pick<AgentChoice, 'personaId' | 'config'>>
   /**
    * Say how the interface shows the Session a draft became.
    * @param show - has every tab on the draft show the Session; resolves once they do.

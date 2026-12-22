@@ -33,7 +33,10 @@ import {
 } from './transcript/transcript.ts'
 
 /** Answers for the commands of a blank conversation an agent of the directory will start. */
-export type DraftSpeaker = Pick<Speaker, 'queryOf' | 'say'>
+export type DraftSpeaker = Pick<Speaker, 'queryOf' | 'say'> & {
+  /** What was chosen for a blank conversation; undefined for one DSH starts. */
+  choiceOf(draft: SessionId): AgentChoice | undefined
+}
 
 /** Open requests of one conversation, as the last frame of its stream listed them. */
 export type PendingSink = (session: SessionId, ref: SessionRef, requests: readonly Pending[]) => void
@@ -206,7 +209,7 @@ export class AgentSessions implements SessionSource {
   /** See `AgentSessionsService.settingsOf`. */
   settingsOf(session: SessionId): AgentChoice | undefined {
     const entry = this.entries.getSnapshot().get(session)
-    if (entry === undefined) return undefined
+    if (entry === undefined) return this.drafts?.choiceOf(session)
     const { agentId, supplierId, modelId, modeId } = entry
     // Only an open conversation tells these.
     const { config, personaId, fallbackModelIds } = this.states.current.getSnapshot().get(session) ?? {}

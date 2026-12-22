@@ -9,6 +9,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-permission-presets/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import { agentChoiceOf, agentCli, pickedChoice } from './agent-catalog.ts'
 import { activeChoice, embeddedCli, type Routes } from './dsh-catalog.ts'
+import { DshSessionSettings } from './dsh-settings.ts'
 import type { Meter } from './projections.ts'
 import type { Source } from './session.ts'
 import { surroundingsOf } from './surroundings.ts'
@@ -39,7 +40,8 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
     // Another feature may have replaced our reason while the Host was saving.
     if (block.getSnapshot() === selecting) blocks.set(sessionId, undefined)
   }
-  const directory = ctx.modelDirectories.directoryFor(sessionId)
+  const settings = new DshSessionSettings(ctx, binding)
+  const { directory } = settings
   const permissions = session.projections.faceOf('permissions')
   const pressure = session.projections.faceOf('contextPressure')
   const breakdown = session.projections.faceOf('contextBreakdown')
@@ -153,20 +155,11 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
       if (!choice.modelId) throw new HarnessError('模型不可用', 'OA_COMPOSER_MODEL_UNAVAILABLE')
       if (!block.getSnapshot()) blocks.set(sessionId, selecting)
       try {
-        const current = directory.store.getSnapshot().current
-        const mode = permissions.getSnapshot() as PermissionSelection | undefined
-        if (current?.provider !== choice.supplierId || current.model !== choice.modelId || current.reasoningEffort !== choice.strengthId) {
-          const result = await directory.select({
-            provider: choice.supplierId, model: choice.modelId,
-            ...choice.strengthId ? { reasoningEffort: choice.strengthId } : {},
-          })
-          if (!result.ok) throw result.error
-        }
-        if (!disposed && choice.modeId && mode?.currentValue !== choice.modeId) {
-          const result = await session.command('/permission ' + choice.modeId)
-          if (!result.ok) throw result.error
-          if (!result.value.matched) throw new HarnessError('当前会话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
-        }
+        await settings.setModel({
+          provider: choice.supplierId, model: choice.modelId,
+          ...choice.strengthId ? { reasoningEffort: choice.strengthId } : {},
+        })
+        if (!disposed && choice.modeId) await settings.setMode(choice.modeId)
       } finally {
         releaseSelection()
       }
