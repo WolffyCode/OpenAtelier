@@ -9,6 +9,11 @@ test('Claude Code\'s own codes tell what a failed turn came from, and an unknown
   assert.equal(codeOf('rate_limit', 'API Error: Request rejected (429)'), 'rate-limited')
   assert.equal(codeOf('rate_limit', 'You\'ve hit your session limit · resets 3pm'), 'usage-limit')
   assert.equal(codeOf('rate_limit', 'You’ve reached your Fable limit for this week.'), 'usage-limit')
+  for (const words of [
+    'You\'re out of extra usage · resets 3pm', 'You’re out of usage credits', 'You\'re out of usage credits',
+    'Your organization is out of usage credits for Claude Code · ask your admin',
+  ]) assert.equal(codeOf('rate_limit', words), 'usage-limit')
+  assert.equal(codeOf('rate_limit', 'Rate limit reached'), 'rate-limited')
   assert.equal(codeOf('server_error', 'API Error: 500 Internal server error.'), 'service-error')
   assert.equal(codeOf('server_error', 'Request timed out. If the API is slow to answer'), 'timeout')
   assert.equal(codeOf('server_error', 'API Error: Connection dropped (ECONNRESET).'), 'disconnected')

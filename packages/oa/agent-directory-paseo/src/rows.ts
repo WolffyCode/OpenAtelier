@@ -3,7 +3,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
   ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnId,
 } from '@openatelier/agent-contracts/public'
-import { withoutKeys } from '@openatelier/agent-directory/parsing'
+import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
 import type { PaseoAgent } from './agent.ts'
 import type { CallNote } from './call-notes.ts'
 import type { TimelineEntry } from './client.ts'
@@ -187,7 +187,7 @@ const failureCodeIn = /\n\ncode: (\S+)(?=\n\n|$)/u
 function failedTurn(message: string, { turnFailureCode, isOwnAccount }: RowContext): ConversationItem {
   const code = failureCodeIn.exec(message)?.[1]
   // An endpoint may repeat a part of the key it refused.
-  return { kind: 'error', code: turnFailureCode({ code, words: message, isOwnAccount }), message: withoutKeys(message) }
+  return { kind: 'error', code: turnFailureCode({ code, words: message, isOwnAccount }), message: proseWithoutKeys(message) }
 }
 
 /** Paseo 0.22.2 tells each time Codex connects again as a call of a tool (codex-app-server-agent
@@ -202,7 +202,7 @@ function retryIn({ detail, metadata }: ToolCall): Extract<PublicUpdate, { sessio
   if (metadata?.source !== retrySource || detail.type !== 'plain_text') {
     return undefined
   }
-  return { sessionUpdate: 'model_retry', reason: detail.text ?? detail.label ?? '' }
+  return { sessionUpdate: 'model_retry', reason: proseWithoutKeys(detail.text ?? detail.label ?? '') }
 }
 
 /** @param item Merged daemon row.

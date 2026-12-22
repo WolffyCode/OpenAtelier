@@ -115,9 +115,9 @@ test('rows project to the conversation: messages by id, tools with their approva
   // The daemon tells a new connection to the model as a call of a tool that never ran.
   const retry: Item = {
     type: 'tool_call', callId: 'codex-retry:1', name: 'codex_retry', status: 'failed', error: 'gone',
-    detail: { type: 'plain_text', label: 'Reconnecting... 1/1', text: 'connection reset' }, metadata: { synthetic: true, source: 'codex_stream_retry' },
+    detail: { type: 'plain_text', label: 'Reconnecting... 1/1', text: 'connection reset, api_key=abc123def' }, metadata: { synthetic: true, source: 'codex_stream_retry' },
   }
-  assert.deepEqual(conversationItem(retry, 'e:9'), { kind: 'update', update: { sessionUpdate: 'model_retry', reason: 'connection reset' } })
+  assert.deepEqual(conversationItem(retry, 'e:9'), { kind: 'update', update: { sessionUpdate: 'model_retry', reason: 'connection reset, api_key=••••' } })
 })
 
 /** The conversation as shown: the turn and what each row says. */

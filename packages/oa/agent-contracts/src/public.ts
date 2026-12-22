@@ -842,8 +842,8 @@ export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 
 
 /**
  * What a failed turn came from, as far as the agent tells; `turn-failed` where it does not. `key-refused` is the key of the
- * Session's connection, `login-required` the agent's own account. `usage-limit` is an allowance used up, which comes back at a
- * time the agent's words tell; `rate-limited` passes sooner.
+ * Session's connection, `login-required` the agent's own account. `usage-limit` is an allowance or a balance
+ * used up, and the agent's words tell what brings it back; `rate-limited` passes by itself.
  */
 export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'turn-failed'
 
