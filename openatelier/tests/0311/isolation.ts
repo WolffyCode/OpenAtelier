@@ -1,6 +1,5 @@
 /** Private, credential-free test roots for headless process fixtures on macOS. */
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -14,7 +13,8 @@ const privateMode = 0o700
 export function isolation(context: TestContext) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'oa-fixture-'))
   context.onTestFinished(() => {
-    execFileSync('/usr/bin/trash', [root], { env: {} })
+    // A process a test has just ended may still be leaving a file behind.
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 })
   })
   function directory(name: string) {
     const path = join(root, name)
