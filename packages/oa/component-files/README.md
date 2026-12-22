@@ -70,7 +70,7 @@ if (opened.status === 'opened') {
 
 `src/client/tree-editing.ts` is what a tab does to files: naming, the questions of a paste, the progress and undoing, one thing at a time. How items go into a folder one by one, with the questions and the merging, is `src/client/carrying.ts`. It asks the Host half through `src/client/disk.ts`, and `src/client/history.ts` keeps each step.
 
-What letting go of a drag does is decided in `src/client/dragging.ts`; its events and drawing are in `src/client/view/dropping.tsx`. The three things only the desktop application offers, where a file is, dragging out and pasting for a menu, are reached through `src/client/host-files.ts` alone; a paste is the browser's `paste` event, and the computer's clipboard is never read. Folder colors and the directories opened last are in the browser's storage (`src/client/kept.ts`).
+What letting go of a drag does is decided in `src/client/dragging.ts`; its events and drawing are in `src/client/view/dropping.tsx`. A drag handed to the system comes back into the window like any other program's, and the page is not told whether it ended outside; so once it has left, the words only say where things would go, and what is let go is moved only when its files are the ones that were dragged out. The three things only the desktop application offers, where a file is, dragging out and pasting for a menu, are reached through `src/client/host-files.ts` alone; a paste is the browser's `paste` event, and the computer's clipboard is never read. Folder colors and the directories opened last are in the browser's storage (`src/client/kept.ts`).
 
 The Host half is the service `ctx.fileChanges` (`src/index.ts`) with seven Remote endpoints, `create`, `transfer`, `trash`, `restore`, `contents`, `writePicture` and `offer`, apart from `workspaceFiles`, which only reads. A shared Session reaches none of them. Every request names the tree's directory and the way down from it. A way with `..`, or through a link out of that directory, is refused; a link is changed itself, never what it leads to.
 
@@ -102,6 +102,7 @@ Prompt content and cache keys stay unchanged.
 - When another program puts a link in place of a folder on the way between the check and the change, the change follows it; the system gives Node no way to work from a folder it holds.
 - Copies made outside macOS lose extended attributes, and only the trash of macOS can be used.
 - Files dragged out are handed to the system by the paths the page gives; only that they are there is checked.
+- When a file was dragged to the Finder, and the same original is dragged back from there before the Finder comes to the front or the pointer returns to this window, it is moved instead of copied; that can be undone.
 - Names that differ only in case count as taken in the browser, on a disk that tells them apart too.
 - Directories of other computers cannot be shown until cards can be on them.
 

@@ -75,7 +75,7 @@ if (opened.status === 'opened') {
 
 `src/client/tree-editing.ts` 是一个页签的改动：起名、粘贴时的提问、进度、撤销，一次只做一件。一批项目怎么一个个放进文件夹、重名怎么问、两个文件夹怎么合并在 `src/client/carrying.ts`。它经 `src/client/disk.ts` 调主机半边，`src/client/history.ts` 记下每一步。
 
-拖动时松开会做什么由 `src/client/dragging.ts` 定，画面和事件在 `src/client/view/dropping.tsx`。桌面应用提供的三件事（文件在哪、拖出去、替菜单粘贴）只经 `src/client/host-files.ts`；粘贴听浏览器的 `paste` 事件，不去读系统剪贴板。文件夹颜色和最近打开的目录存在浏览器的本地存储里（`src/client/kept.ts`）。
+拖动时松开会做什么由 `src/client/dragging.ts` 定，画面和事件在 `src/client/view/dropping.tsx`。交给系统的拖动离开窗口再回来时，跟别的程序拖来的没有两样，页面也不知道它在外面结束没有；所以离开过之后，悬停时只写放到哪里，放下时比对带来的文件，跟拖出去的是同一批才算移动。桌面应用提供的三件事（文件在哪、拖出去、替菜单粘贴）只经 `src/client/host-files.ts`；粘贴听浏览器的 `paste` 事件，不去读系统剪贴板。文件夹颜色和最近打开的目录存在浏览器的本地存储里（`src/client/kept.ts`）。
 
 主机半边是服务 `ctx.fileChanges`（`src/index.ts`），有 `create`、`transfer`、`trash`、`restore`、`contents`、`writePicture`、`offer` 七个远程接口，和只管读的 `workspaceFiles` 分开。分享出去的会话一个都调不到。每个请求给出树的目录和下面的路径：带 `..` 的、经链接出了这个目录的都拒绝；链接只动它自己，不动它指向的东西。
 
@@ -109,6 +109,7 @@ if (opened.status === 'opened') {
 - 检查路径和动手之间，别的程序把路上的文件夹换成链接，改动会跟着过去；系统没有给 Node 按文件夹句柄操作的办法。
 - 在 macOS 以外拷贝，扩展属性不保留；废纸篓也只有 macOS 上能用。
 - 拖出去的文件由桌面应用按页面给的路径交给系统，只核对路径存在。
+- 把文件拖到访达后，如果没有切到访达，指针也没有回到本窗口，就从访达里把原来那个文件再拖回来，会当成移动而不是拷贝；可以撤销。
 - 前端判断重名不分大小写，在区分大小写的磁盘上，只差大小写的名字也会说已存在。
 - 别的电脑上的目录，等卡片能放到那边再说。
 

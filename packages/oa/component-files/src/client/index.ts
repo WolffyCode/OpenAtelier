@@ -26,7 +26,7 @@ import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type F
 import { FilesClipboard } from './clipboard.ts'
 import { filesCommands } from './commands.ts'
 import { Disk, type FileChangesRemote } from './disk.ts'
-import { TreeDrag } from './dragging.ts'
+import { followDrag, TreeDrag } from './dragging.ts'
 import { GitStates, type FileFactsRemote } from './git-view.ts'
 import { KeptThings, type TreeSettings } from './kept.ts'
 import { dictionaries } from './locales.ts'
@@ -121,6 +121,7 @@ export function apply(ctx: Context): void {
   const kept = new KeptThings(window)
   ctx.effect(() => () => { kept.dispose() }, 'component-files: kept things')
   const drag = new TreeDrag()
+  ctx.effect(() => followDrag(drag), 'component-files: drags out of the window')
   const trees: TabSessions<TreeLifetime> = new TabSessions({
     canvas: ctx.canvas,
     trash: ctx.canvases.trash,

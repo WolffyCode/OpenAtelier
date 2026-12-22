@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom'
 import type { FileBrowserControls } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
-import { dropVerdict, type Dragged, type DropVerdict, type TreeDrag } from '../dragging.ts'
+import { dropVerdict, UNTOLD, type Dragged, type DropVerdict, type TreeDrag } from '../dragging.ts'
 import { canDragOut, dragOut, incomingFiles, knowsPlaces } from '../host-files.ts'
 import type { FilesLocaleKey } from '../locales.ts'
 import { itemsOf, type FilesTranslate } from '../menu.ts'
@@ -26,9 +26,11 @@ const WORDS_OFFSET_PX = 14
 const DRAG_TYPE = 'application/x-openatelier-files'
 const FILES_TYPE = 'Files'
 
+type Refusal = Extract<DropVerdict, { type: 'refused' }>['reason']
+
 const REASON_KEYS = {
   'into-itself': 'drop.intoItself', 'already-here': 'drop.alreadyHere', 'read-only': 'menu.readOnly', 'no-path': 'drop.noPath',
-} as const satisfies Record<Extract<DropVerdict, { type: 'refused' }>['reason'], FilesLocaleKey>
+} as const satisfies Record<Refusal, FilesLocaleKey>
 
 /** What a tree's drags ask of its tab. */
 export interface DropPorts {
@@ -39,6 +41,8 @@ export interface DropPorts {
   readonly controls: () => FileBrowserControls | undefined
   /** Something was let go over a folder. */
   readonly onDrop: (dragged: Dragged, into: string, mode: 'move' | 'copy') => void
+  /** Something was let go that cannot go there, which was not known before. @param reason - the words. */
+  readonly onRefused: (reason: FilesLocaleKey) => void
   readonly t: FilesTranslate
 }
 
@@ -115,15 +119,19 @@ export function useTreeDropping(given: DropPorts): TreeDropping {
   useEffect(() => leave, [leave])
 
   const handlers = useMemo((): TreeDropping['handlers'] => {
-    const verdictOver = (event: DragEvent, dragged: Dragged | undefined, folder: string): DropVerdict => {
+    const verdictOver = (event: DragEvent, dragged: Dragged | typeof UNTOLD | undefined, folder: string): DropVerdict => {
       const name = folder.slice(folder.lastIndexOf('/') + 1)
       const { directory, controls } = ports.current
       const entry = folder === directory ? undefined : controls()?.listedIn(folderPathOf(folder))?.find(each => each.name === name)
       return dropVerdict(dragged, { path: folder, isReadOnly: entry?.isReadOnly === true }, event.altKey)
     }
     /** What is over the tree, as far as it is told before it is let go. */
-    const draggedNow = (): Dragged | undefined =>
-      ports.current.drag.current ?? (knowsPlaces() ? { root: undefined, items: [] } : undefined)
+    const draggedNow = (transfer: DataTransfer): Dragged | typeof UNTOLD | undefined => {
+      const { drag } = ports.current
+      if (transfer.types.includes(DRAG_TYPE) || drag.isSure) return drag.current
+      if (drag.current !== undefined) return UNTOLD
+      return knowsPlaces() ? { root: undefined, items: [] } : undefined
+    }
     return {
       onDragStart: (event) => {
         const { directory, drag, controls } = ports.current
@@ -132,7 +140,7 @@ export function useTreeDropping(given: DropPorts): TreeDropping {
         if (path === null || path === undefined || tree === undefined) return
         const items = itemsOf(tree.commandEntries(path))
         if (items.length === 0) return
-        drag.start({ root: directory, items })
+        drag.start({ root: directory, items }, canDragOut())
         if (canDragOut()) {
           // The system drags them from here on, and brings them back to the trees as files.
           event.preventDefault()
@@ -153,11 +161,12 @@ export function useTreeDropping(given: DropPorts): TreeDropping {
         event.preventDefault()
         event.stopPropagation()
         const { directory, t } = ports.current
-        const dragged = draggedNow()
+        const dragged = draggedNow(event.dataTransfer)
         const { path, isRow } = folderUnder(event.target as Element, directory)
         const verdict = verdictOver(event, dragged, path)
-        const count = dragged === undefined || dragged.items.length === 0 ? event.dataTransfer.items.length : dragged.items.length
-        const [first] = dragged?.items ?? []
+        const known = dragged === undefined || dragged === UNTOLD ? [] : dragged.items
+        const count = known.length === 0 ? event.dataTransfer.items.length : known.length
+        const [first] = known
         const what = count === 1 && first !== undefined ? first.name : t('drop.count', { count: String(count) })
         // What the system lets a drag be is a copy; what happens is this tree's to say.
         event.dataTransfer.dropEffect = dropEffectOf(verdict, types.includes(FILES_TYPE))
@@ -176,12 +185,13 @@ export function useTreeDropping(given: DropPorts): TreeDropping {
         if (!types.includes(DRAG_TYPE) && !types.includes(FILES_TYPE)) return
         event.preventDefault()
         event.stopPropagation()
-        const { directory, drag, onDrop } = ports.current
+        const { directory, drag, onDrop, onRefused } = ports.current
         const dragged = droppedFiles(event.dataTransfer, drag)
         drag.end()
         const { path } = folderUnder(event.target as Element, directory)
         const verdict = verdictOver(event, dragged, path)
-        if (dragged !== undefined && verdict.type !== 'refused') onDrop(dragged, path, verdict.type)
+        if (verdict.type === 'refused') onRefused(REASON_KEYS[verdict.reason])
+        else if (dragged !== undefined && verdict.type !== 'put') onDrop(dragged, path, verdict.type)
       },
     }
   }, [rest, leave])
@@ -200,12 +210,14 @@ export function useTreeDropping(given: DropPorts): TreeDropping {
 
 function dropEffectOf({ type }: DropVerdict, isFromSystem: boolean): 'none' | 'copy' | 'move' {
   if (type === 'refused') return 'none'
-  return isFromSystem ? 'copy' : type
+  return isFromSystem || type === 'put' ? 'copy' : type
 }
+
+const DOING_KEYS = { move: 'drop.move', copy: 'drop.copy', put: 'drop.put' } as const satisfies Record<'move' | 'copy' | 'put', FilesLocaleKey>
 
 function wordsOf({ folder, verdict }: Hovering, t: FilesTranslate): string {
   if (verdict.type === 'refused') return t(REASON_KEYS[verdict.reason])
-  return t(verdict.type === 'move' ? 'drop.move' : 'drop.copy', { folder: workspaceTitleOf(folder) || folder })
+  return t(DOING_KEYS[verdict.type], { folder: workspaceTitleOf(folder) || folder })
 }
 
 /**
