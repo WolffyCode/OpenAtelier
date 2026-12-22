@@ -8,7 +8,7 @@ import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
 import {
   cards, editor, focus, reply, openCanvas, openAnotherWindow, newChat, addSecondCard, say, headerPoint, storedRecord,
-  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown,
+  VIEW_SAVED_TIMEOUT_MS, sessionsButton, bringHeadDown, verifyBoot,
 } from './support/composition-window.ts'
 import { CAMERA_FAR_MS } from '../src/layout/camera-flight.ts'
 import { FIXED_ACCENT } from './support/theme-probe.ts'
@@ -2320,6 +2320,83 @@ it('keeps what is sent while the directory changes, unsent, when the change is r
   expect(prompts).toEqual([])
   // Sent again by the user, it goes where the tab still is.
   await page.locator(focus).waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('p').filter({ hasText: reply }).waitFor()
+  expect(prompts).toEqual([{ session: left, text: 'stay here' }])
+})
+
+/**
+ * Give the window the desktop application's way to a directory: the system's own chooser, which the page only asks. Here
+ * it answers what the test says, and nothing is shown.
+ */
+async function withSystemChooser(page: Page) {
+  await page.addInitScript(() => {
+    // The Host's page says it has none; that word does not count here.
+    Object.defineProperty(window, '__DSH_DIRECTORY_PICKER_BACKEND__', { get: () => ({ kind: 'native' }), set: () => {} })
+    window.__DSH_DIRECTORY_PICKER__ = { pick: () => new Promise((resolve) => { window.__chooserAnswers = resolve }) }
+  })
+  await page.reload()
+  await verifyBoot(page)
+  return {
+    ask: async () => {
+      await page.locator('[data-oa-composer] button[title="Directory"]').click()
+      await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
+      await page.waitForFunction('!!window.__chooserAnswers')
+    },
+    answer: (path: string | null) => page.evaluate((given) => { window.__chooserAnswers?.(given) }, path),
+  }
+}
+
+it.each(['made', 'refused'])('holds what is sent from the moment the system chooser gives a directory whose project is then %s', async (outcome) => {
+  const { page, sandbox } = await openCanvas()
+  const directory = join(sandbox.home, 'Picked folder')
+  mkdirSync(directory)
+  const chooser = await withSystemChooser(page)
+  await newChat(page)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  const registered = Promise.withResolvers<undefined>()
+  let isRegistering = false
+  await page.route('**/api/workspace/create', async (route) => {
+    isRegistering = true
+    await registered.promise
+    if (outcome === 'made') await route.fallback()
+    else await route.continue({ postData: (route.request().postData() ?? '').replace(directory, join(directory, 'gone')) })
+  })
+  await chooser.ask()
+  await chooser.answer(directory)
+  await expect.poll(() => isRegistering).toBe(true)
+  const input = page.locator(cards).locator('[data-composer-input]')
+  await input.click()
+  await page.keyboard.insertText('work in the folder')
+  await page.keyboard.press('Enter')
+  await page.locator('[data-action="sending"]').waitFor()
+  await page.waitForTimeout(SWITCH_WOULD_SHOW_MS)
+  expect(prompts).toEqual([])
+  registered.resolve(undefined)
+  if (outcome === 'made') {
+    await page.locator('p').filter({ hasText: reply }).waitFor()
+    const session = await sessionShown(page)
+    expect(session).not.toBe(left)
+    expect(prompts).toEqual([{ session, text: 'work in the folder' }])
+    return
+  }
+  await page.getByRole('dialog').getByRole('alert').waitFor()
+  await expect.poll(() => input.getAttribute('contenteditable')).toBe('true')
+  expect(await input.innerText()).toBe('work in the folder')
+  expect(prompts).toEqual([])
+})
+
+it('sends as ever once the system chooser was cancelled', async () => {
+  const { page } = await openCanvas()
+  const chooser = await withSystemChooser(page)
+  await newChat(page)
+  const left = await sessionShown(page)
+  const prompts = promptsOf(page)
+  await page.keyboard.insertText('stay here')
+  await chooser.ask()
+  await chooser.answer(null)
+  await page.locator(cards).locator(editor).click()
   await page.keyboard.press('Enter')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   expect(prompts).toEqual([{ session: left, text: 'stay here' }])

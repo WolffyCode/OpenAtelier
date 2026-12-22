@@ -242,6 +242,10 @@ declare global {
     __slides?: number[]
     /** The durations of the long animation frames a test watches for. */
     __longFrames?: number[]
+    /** The desktop application's way to the system's directory chooser, as a test stands in for it. */
+    __DSH_DIRECTORY_PICKER__?: { pick(): Promise<string | null> }
+    /** Answers the stand-in chooser: a directory, or null for a cancel. */
+    __chooserAnswers?: (path: string | null) => void
   }
 }
 
