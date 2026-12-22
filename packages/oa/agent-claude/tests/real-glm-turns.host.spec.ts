@@ -356,13 +356,38 @@ test.skipIf(!isEnabled)('a plugin\'s five parts, a server with a key and the ins
   await extensions.setInstructions('The code word is Thistle.')
 }))
 
+test.skipIf(!isEnabled)('an edit of every match is approved once, with the warning, and changes them all', { timeout: caseMs }, real(async (setup) => {
+  const { run, host, ref, signal, conversation, send, settled, asked } = setup
+  const list = join(run.paths.work, 'list.txt')
+  writeFileSync(list, 'pear one\npear two\npear three\n')
+  const before = conversation.users()
+  await send('Read list.txt with the Read tool. Then use the Edit tool once, with replace_all set to true, to replace pear with plum in it. Then reply: done')
+  const edit = await asked()
+  run.record('replace-all', edit)
+  assert.ok(edit.kind === 'permission' && edit.replacesAll === true && edit.unshown === undefined)
+  assert.deepEqual(edit.options.map(({ kind }) => kind), ['allow_once', 'reject_once'])
+  await host.respond(ref, edit.requestId, { kind: 'permission', optionId: `${edit.requestId}:allow` }, signal)
+  await settled(before)
+  assert.equal(readFileSync(list, 'utf8'), 'plum one\nplum two\nplum three\n')
+  // What a subagent asks is warned of alike.
+  await send('Use the Agent tool with the subagent type general-purpose and the prompt "Use the Bash tool with run_in_background set to true to run exactly: touch by-subagent.txt && sleep 5 — then reply: ok". Do not run the command yourself. Then reply: done')
+  const inner = await until(() => conversation.state.pending.find(({ requestId }) => requestId !== edit.requestId), replyMs, 'the request of the subagent')
+  run.record('subagent-request', { inner, calls: conversation.turn().map(({ item }) => item) })
+  assert.ok(inner.kind === 'permission' && inner.runsInBackground === true)
+  await host.respond(ref, inner.requestId, { kind: 'permission', optionId: `${inner.requestId}:allow` }, signal)
+  await until(() => existsSync(join(run.paths.work, 'by-subagent.txt')), replyMs, 'the command of the subagent')
+}))
+
 test.skipIf(!isEnabled)('subagents and background commands are listed, followed, stopped and put away', { timeout: caseMs }, real(async (setup) => {
-  const { run, host, ref, signal, conversation, session, send, settled, optionOf, configure } = setup
-  // The only mode in which a command may run in the background: elsewhere it can only be refused.
-  await configure('mode', 'bypassPermissions')
-  await until(() => optionOf('mode') === 'bypassPermissions', replyMs, 'the mode')
+  const { run, host, ref, signal, conversation, session, send, settled, asked } = setup
   let before = conversation.users()
-  await send('Use the Bash tool with run_in_background set to true to run: sleep 300. Then reply with the single word: started')
+  // Claude Code does not ask for a command that only sleeps.
+  await send('Use the Bash tool with run_in_background set to true to run exactly: touch begun.txt && sleep 300 — then reply with the single word: started')
+  const background = await asked()
+  run.record('background', background)
+  assert.ok(background.kind === 'permission' && background.runsInBackground === true && background.unshown === undefined)
+  assert.deepEqual(background.options.map(({ kind }) => kind), ['allow_once', 'reject_once'])
+  await host.respond(ref, background.requestId, { kind: 'permission', optionId: `${background.requestId}:allow` }, signal)
   const command = await until(() => session().tasks?.find(({ kind }) => kind === 'command'), replyMs, 'the command')
   run.record('command', command)
   await settled(before)

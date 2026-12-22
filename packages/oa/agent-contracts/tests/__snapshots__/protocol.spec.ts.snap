@@ -691,15 +691,32 @@ export interface Question {
     readonly secret: boolean;
     readonly required: boolean;
 }
+export type Unshown = {
+    readonly kind: 'command' | 'content' | 'changes' | 'changes-cut' | 'files' | 'description' | 'plan' | 'input' | 'server';
+} | {
+    readonly kind: 'setting';
+    readonly name: string;
+    readonly value: string;
+} | {
+    readonly kind: 'request';
+    readonly name: string;
+} | {
+    readonly kind: 'form';
+    readonly server: string;
+};
+export type RefusalOnly = 'command-differs' | 'modes-unknown' | 'questions-unreadable';
 export type Pending = {
     kind: 'permission';
     requestId: RequestId;
     toolCallId: string;
     detail: Detail;
-    unclear?: string;
+    unshown?: readonly Unshown[];
+    refusalOnly?: RefusalOnly;
     directoryUnknown?: true;
     reason?: string;
     outsideSandbox?: true;
+    runsInBackground?: true;
+    replacesAll?: true;
     options: readonly DecisionOption[];
 } | {
     kind: 'question';

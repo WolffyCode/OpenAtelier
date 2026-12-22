@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { HostId } from '@openatelier/agent-contracts/public'
 import type { Health } from '@openatelier/agent-contracts/host'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import type { AgentId, Question } from '@openatelier/agent-contracts/public'
+import type { AgentId, Question, Unshown } from '@openatelier/agent-contracts/public'
 import type { PaseoAccount } from '../src/account.ts'
 import { type LastingApproval, type PaseoAgent, providerKey, type SearchScope } from '../src/agent.ts'
 import type {
@@ -29,11 +29,12 @@ export const scripted: PaseoAgent = {
   switchCategories: { quick: 'speed' }, pluginParts: [], mcpTransports: {}, commands: [], hiddenCommands: [],
   namesCommandDirectory: true, opensMentionsInLastTextOnly: false,
   commandDirectoryIn: ({ detail }) => (detail?.type === 'shell' ? detail.cwd : undefined),
-  leavesSandbox: () => false,
+  wideningIn: ({ input }) => input?.widening ?? {},
   callIn: ({ metadata }) => (typeof metadata?.toolUseId === 'string' ? metadata.toolUseId : undefined),
   searchScopeIn: ({ input }) => input?.scope as SearchScope | undefined,
   loginOf: diagnostic => (diagnostic === 'authenticated' || diagnostic === 'required' ? diagnostic : 'unknown'),
-  unshownIn: ({ input }) => (input?.hidden === undefined ? undefined : 'The call does more than it shows'),
+  unshownIn: ({ input }) => (input?.hidden ?? []) as Unshown[],
+  showsOtherCommand: ({ input }) => input?.other === true,
   questionsIn: ({ input }) => input?.questions as Question[] | undefined,
   lastingIn: ({ input }) => (input?.lasting ?? []) as LastingApproval[],
   modesAfter: ({ kind, input }) => (kind === 'plan' ? ['default', 'fast'] : (input?.modes ?? []) as string[]),

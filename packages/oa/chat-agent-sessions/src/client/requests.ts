@@ -5,7 +5,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { QuestionAnswer } from '@deepseek-ai/dsh-client-ui-user-questions/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AskUserQuestionItem } from '@deepseek-ai/dsh-user-questions/types'
-import type { AgentEntry, Answer, Detail, FailureCode, FileChange, Pending, RequestId, SessionRef } from '@openatelier/agent-contracts/public'
+import type {
+  AgentEntry, Answer, Detail, FailureCode, FileChange, Pending, RequestId, SessionRef, Unshown,
+} from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
 import type { PendingSink } from './source.ts'
 import { diffsOf } from './transcript/tool-call.ts'
@@ -69,6 +71,34 @@ function describeChanges(changes: readonly FileChange[], translate: Translate): 
   }
 }
 
+/** A tool with the MCP server it belongs to. */
+function toolNameOf({ server, tool }: Extract<Detail, { kind: 'call' }>): string {
+  return server === undefined ? tool : `${server} · ${tool}`
+}
+
+/** One thing the card cannot show. */
+function describeUnshown(unshown: Unshown, detail: Detail, translate: Translate): string {
+  switch (unshown.kind) {
+    case 'setting': return translate('permission.unshown.setting', { name: unshown.name, value: unshown.value })
+    case 'request': return translate('permission.unshown.request', { name: unshown.name })
+    case 'form': return translate('permission.unshown.form', { server: unshown.server })
+    case 'input': return translate('permission.unshown.input', { tool: detail.kind === 'call' ? toolNameOf(detail) : detail.kind })
+    default: return translate(`permission.unshown.${unshown.kind}`)
+  }
+}
+
+/** What must not be missed before deciding, one a line: why it cannot be allowed, how far it goes, and what is not shown. */
+function cautionOf(request: PermissionRequest, translate: Translate): string {
+  const { detail, refusalOnly, outsideSandbox, runsInBackground, replacesAll, unshown = [] } = request
+  return [
+    ...refusalOnly === undefined ? [] : [translate(`permission.refusal.${refusalOnly}`)],
+    ...outsideSandbox === true ? [translate('permission.outsideSandbox')] : [],
+    ...runsInBackground === true ? [translate('permission.runsInBackground')] : [],
+    ...replacesAll === true ? [translate('permission.replacesAll')] : [],
+    ...unshown.map(part => describeUnshown(part, detail, translate)),
+  ].join('\n')
+}
+
 /** What the card says a request is about: a command as a command, changes as changes, anything else in words. */
 function subjectOf(
   { detail, directoryUnknown }: PermissionRequest, asker: Asker, translate: Translate,
@@ -82,9 +112,7 @@ function subjectOf(
     case 'files': return describeChanges(detail.changes, translate)
     // An image of a plan would load at once and tell its server that the plan was read; its source is shown instead.
     case 'plan': return { document: detail.markdown, allowLabel: translate('permission.startPlan') }
-    case 'call': return {
-      description: detail.server === undefined ? detail.tool : `${detail.server} · ${detail.tool}`, command: detail.input,
-    }
+    case 'call': return { description: toolNameOf(detail), command: detail.input }
     case 'other': return { description: detail.description }
   }
 }
@@ -225,16 +253,16 @@ export class AgentRequests {
     switch (request.kind) {
       case 'permission': {
         const asker = this.askerOf(session)
-        const { description, ...subject } = subjectOf(request, asker, this.translate)
+        const { description, command, ...subject } = subjectOf(request, asker, this.translate)
         const choices = choicesOf(request, asker, this.translate)
-        const { reason, outsideSandbox, unclear } = request
-        const explained = [
-          reason === undefined ? undefined : this.translate('permission.reason', { reason }),
-          outsideSandbox === true ? this.translate('permission.outsideSandbox') : undefined, unclear, description,
-        ].filter(line => line !== undefined).join('\n')
+        const { reason } = request
+        const caution = cautionOf(request, this.translate)
+        const explained = [reason === undefined ? '' : this.translate('permission.reason', { reason }), description ?? '']
+          .filter(line => line !== '').join('\n')
         const { decision, choiceId, note } = await this.ctx.approvalRequests.ask(session, {
           toolName: request.detail.kind, reason: this.translate(`permission.${request.detail.kind}`), signal, ...subject,
           noteLabel: this.translate('permission.note'),
+          ...command === undefined || command === '' ? {} : { command }, ...caution === '' ? {} : { caution },
           ...explained === '' ? {} : { description: explained }, ...choices.length > 0 ? { choices } : { rejectOnly: true },
         })
         if (decision === 'allowed-once') return { kind: 'permission', optionId: choiceId ?? optionOf(request, 'allow_once') }

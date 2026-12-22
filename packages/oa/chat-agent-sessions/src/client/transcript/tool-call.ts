@@ -42,7 +42,8 @@ function hunksOf(path: string, diff: string): DiffHunk[] {
       continue
     }
     const hunk = hunks.at(-1)
-    if (hunk === undefined || line.startsWith('\\')) continue
+    // A line that starts with neither a sign nor a blank is a remark, such as where the daemon cut the diff.
+    if (hunk === undefined || !/^(?:[-+ ]|$)/u.test(line)) continue
     const text = line.slice(1)
     if (!line.startsWith('+')) hunk.before.push(text)
     if (!line.startsWith('-')) hunk.after.push(text)

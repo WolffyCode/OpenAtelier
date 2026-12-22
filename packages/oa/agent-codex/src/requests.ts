@@ -1,7 +1,7 @@
 /** Codex's requests, where the daemon's detail shows less than the call does, and its questions and answers. */
-import type { Question } from '@openatelier/agent-contracts/public'
-import type { LastingApproval, PermissionRequest, QuestionAnswer } from '@openatelier/agent-directory-paseo'
-import { choiceOf, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
+import type { Detail, Question, Unshown } from '@openatelier/agent-contracts/public'
+import type { LastingApproval, PermissionRequest, QuestionAnswer, Widening } from '@openatelier/agent-directory-paseo'
+import { choiceOf, type Fields, fieldsOf, listOf, textOf } from '@openatelier/agent-directory/parsing'
 
 /** Names the daemon gives Codex's approvals (paseo 0.22.2 codex-app-server-agent handleCommandApprovalRequest,
  * handleFileChangeApprovalRequest).
@@ -12,29 +12,70 @@ const fileChangeRequest = 'CodexFileChange'
  * preparePlanImplementation). Full access is not offered here: the user turns it on in the modes, which ask first.
  */
 const planModes = ['auto']
-/** What the daemon appends to a diff it cut at 12000 characters (tool-call-mapper-utils truncateDiffText, and
- * codex/tool-call-mapper fileChangesToPreview for a change of several files).
+/** What the daemon puts in place of what it cut from a diff longer than 12000 characters: of one file
+ * (tool-call-mapper-utils truncateDiffText), and of a change of several (codex/tool-call-mapper fileChangesToPreview).
+ * Every line of a diff's own content starts with a sign or a blank, so none of it reads as one of these.
  */
-const cutMarkers: readonly RegExp[] = [/\n\.\.\.\[truncated \d+ chars\]/, /\.\.\.\[\d+ more files omitted\]/]
+const cutMarkers: readonly RegExp[] = [/^\.\.\.\[truncated(?: \d+ chars)?\]/mu, /^\.\.\.\[\d+ more files omitted\]/mu]
 
-/** @param request Daemon request.
- * @returns Why the user does not see all of the call.
+/** What an MCP server sends through Codex. Codex asks to approve a call of an MCP tool as a form of that server too. The
+ * daemon names the tool (`mcp`) only for a form marked `codex_approval_kind: mcp_tool_call` (paseo 0.22.2
+ * readCodexMcpToolApproval), and Codex 0.177.4 marks each call's (build_mcp_tool_approval_elicitation_request). It also
+ * passes on the marks a server gives its own form, so the mark alone is not enough: the form of a call has no fields.
+ * A server that marks a form without fields as a call cannot be told apart.
+ * @param request Daemon request.
+ * @returns The server, and the tool when the request is to approve its call. Undefined for a request of Codex itself.
  */
-export function unshownIn(request: PermissionRequest): string | undefined {
-  // An MCP request comes as an elicitation of its server. The daemon keeps its form, not the tool's input
-  // (handleMcpElicitationRequest), so approving would run a call the user never saw.
-  if (typeof request.metadata?.serverName === 'string') {
-    return 'The MCP request does not show the input of the call'
-  }
-  if (request.name !== fileChangeRequest) {
+function mcpRequestIn({ metadata, mcp, input }: PermissionRequest): { readonly server: string; readonly tool?: string } | undefined {
+  const server = textOf(metadata?.serverName)
+  if (server === undefined) {
     return undefined
   }
-  // Without the change item the daemon describes the request by its reason only.
+  const isWithoutFields = Object.keys(formFieldsIn(input)).length === 0
+  return mcp && isWithoutFields ? { server, tool: mcp.tool } : { server }
+}
+
+/** @param input Input of a request that came as a form.
+ * @returns The fields it asks for, by name.
+ */
+function formFieldsIn(input: PermissionRequest['input']): Fields {
+  return fieldsOf(fieldsOf(fieldsOf(input).requestedSchema).properties)
+}
+
+/** @param request Daemon request.
+ * @returns What the user cannot be shown of it. The daemon keeps the form of an MCP request (handleMcpElicitationRequest),
+ * not the arguments of the call it is about.
+ */
+export function unshownIn(request: PermissionRequest): Unshown[] {
+  const asked = mcpRequestIn(request)
+  if (asked) {
+    return [asked.tool === undefined ? { kind: 'form', server: asked.server } : { kind: 'input' }]
+  }
+  if (request.name !== fileChangeRequest) {
+    return []
+  }
   if (request.detail?.type !== 'edit') {
-    return 'The change has no content to show'
+    return [{ kind: 'changes' }]
   }
   const diff = request.detail.unifiedDiff ?? ''
-  return cutMarkers.some(marker => marker.test(diff)) ? 'The change is too long to show in full' : undefined
+  return cutMarkers.some(marker => marker.test(diff)) ? [{ kind: 'changes-cut' }] : []
+}
+
+/** @param request Daemon request.
+ * @returns What an MCP request or a change without its content is about. The daemon gives the server's form as the input of
+ * the call, and describes such a change by its reason only.
+ */
+export function detailIn(request: PermissionRequest): Detail | undefined {
+  const asked = mcpRequestIn(request)
+  if (asked?.tool !== undefined) {
+    return { kind: 'call', server: asked.server, tool: asked.tool, input: '' }
+  }
+  if (asked) {
+    const fields = formFieldsIn(request.input)
+    return { kind: 'other', description: Object.keys(fields).length === 0 ? '' : JSON.stringify(fields, null, 2) }
+  }
+  const isChangeWithoutContent = request.name === fileChangeRequest && request.detail?.type !== 'edit'
+  return isChangeWithoutContent ? { kind: 'files', changes: [] } : undefined
 }
 
 /** Every approval of Codex names the item it is about, and the history keeps the call under that item's id.
@@ -56,10 +97,10 @@ export function commandDirectoryIn(request: PermissionRequest): string | undefin
 /** In the modes that ask, Codex runs commands and writes files in its sandbox without asking. It asks when a command
  * or a change needs to go beyond it: approving lets that one call run outside the sandbox, where it may reach the network.
  * @param request Daemon request.
- * @returns Whether approving it runs it outside the sandbox.
+ * @returns That it runs outside the sandbox, for a command or a change.
  */
-export function leavesSandbox({ name }: PermissionRequest): boolean {
-  return name === commandRequest || name === fileChangeRequest
+export function wideningIn({ name }: PermissionRequest): Widening {
+  return name === commandRequest || name === fileChangeRequest ? { outsideSandbox: true } : {}
 }
 
 /** The daemon answers Codex with a single accept or decline: it offers no approval for the rest of the Session.
