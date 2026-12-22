@@ -27,6 +27,8 @@ export interface ClaudeFiles {
   readonly plugins: string
   /** What its running processes say of themselves. */
   readonly sessions: string
+  /** The transcripts of its Sessions. */
+  readonly projects: string
 }
 
 /** @param configDirectory `CLAUDE_CONFIG_DIR`, when it is set for Claude Code.
@@ -36,7 +38,7 @@ export function claudeFiles(configDirectory: string | undefined): ClaudeFiles {
   const own = configDirectory ?? join(homedir(), '.claude')
   return {
     state: join(configDirectory ?? homedir(), '.claude.json'), settings: join(own, 'settings.json'), plugins: join(own, 'plugins'),
-    sessions: join(own, 'sessions'), agents: join(own, 'agents'),
+    sessions: join(own, 'sessions'), projects: join(own, 'projects'), agents: join(own, 'agents'),
   }
 }
 

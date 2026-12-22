@@ -135,16 +135,17 @@ export class PaseoLaunches {
     if (typeof sessionId !== 'string') {
       return
     }
-    const layers = await this.trustedLayers(cwd)
+    const supplierId = supplierIdOf({ metadata })
+    const layers = await this.trustedLayers(cwd, supplierId)
     for (const directory of launch.directories) {
-      await this.trustedLayers(directory)
+      await this.trustedLayers(directory, supplierId)
     }
     const { plugins, mcpServers, instructions } = await this.resources.resolve(launch)
     const loaded = plugins.flatMap(({ directory }) => (directory === undefined ? [] : [directory]))
     const input = {
       sessionId, instructions,
       arguments: [...this.agent.launchArguments?.({
-        cwd, layers, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(metadata),
+        cwd, supplierId, layers, plugins: loaded, directories: launch.directories, fallbackModelIds: fallbackModels(metadata),
         ...(launch.personaId === undefined ? {} : { personaId: launch.personaId }),
       }) ?? []],
       mcpServers: {
@@ -226,10 +227,11 @@ export class PaseoLaunches {
   }
 
   /** @param directory Real path of a directory the agent works in.
+   * @param supplierId Connection it runs on.
    * @returns The directories it takes files from there. The very ones the trust was checked for are handed to it.
    */
-  private async trustedLayers(directory: string): Promise<readonly string[]> {
-    const report = await this.agent.inspectDirectory?.(directory)
+  private async trustedLayers(directory: string, supplierId: SupplierId): Promise<readonly string[]> {
+    const report = await this.agent.inspectDirectory?.(directory, supplierId)
     if (!report) {
       return []
     }

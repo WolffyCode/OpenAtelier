@@ -2722,6 +2722,8 @@
 | 0323-D9 | `docs/subsystems/filesystem.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
 | 0323-D9 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成 |
 | 0323-D12 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成：搜索请求改成 isByName |
+| 0323-D20 | `docs/config-catalog.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
+| 0323-D20 | `docs/config-catalog.zh.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
 
 ## 迁走
 

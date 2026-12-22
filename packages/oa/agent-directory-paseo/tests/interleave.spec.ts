@@ -116,7 +116,7 @@ function world(options: Options) {
   }
   const sessions = new PaseoSessions(
     runtime, instance, scripted, new PaseoOptions(runtime, instance, scripted, noLaunches),
-    { launches: noLaunches, report: () => {} },
+    { launches: noLaunches, report: () => {}, recheck: () => {} },
   )
   return {
     gates, receipts, answered, interrupts, staleCalls, sessions, daemon,

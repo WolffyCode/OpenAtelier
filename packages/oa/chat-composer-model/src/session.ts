@@ -30,6 +30,8 @@ export interface Source extends Pick<Conversation, 'configure'> {
   read(): Facts
   subscribe(listener: () => void): () => void
   refresh(): Promise<void>
+  /** Has the connections something is wrong with looked at again; what is found arrives through {@link read}. */
+  recheck?(): void
   setDraft(text: string, instance: string): void
   /** Gives one of the switches another value; the change arrives through {@link read}. */
   setSwitch?(id: string, value: SwitchChange): Promise<void>
@@ -37,10 +39,20 @@ export interface Source extends Pick<Conversation, 'configure'> {
   allowances?(): Promise<readonly Allowance[] | undefined>
 }
 
-function available(clis: readonly Cli[], choice: Choice | null) {
+function exists(clis: readonly Cli[], choice: Choice | null) {
   const { cli, supplier, model } = resolvePath(clis, choice)
-  if (!cli || !usable(cli) || !supplier || supplier.status === 'unavailable' || !model) return false
+  if (!cli || !usable(cli) || !supplier || !model) return false
   return !choice?.strengthId || model.strengths?.some(item => item.id === choice.strengthId) === true
+}
+
+function available(clis: readonly Cli[], choice: Choice | null) {
+  return exists(clis, choice) && resolvePath(clis, choice).supplier?.status !== 'unavailable'
+}
+
+/** The default connection can be chosen while it does not work: the toolbar then says so, where a click without effect would not. */
+function choosable(clis: readonly Cli[], choice: Choice) {
+  const isDefault = resolvePath(clis, choice).cli?.defaultSupplierId === choice.supplierId
+  return isDefault ? exists(clis, choice) : available(clis, choice)
 }
 
 /** One selection transaction at a time. The original route stays authoritative until acknowledgement. */
@@ -97,7 +109,8 @@ export class ComposerSession {
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry,
-      canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error,
+      canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error
+        || resolvePath(clis, selected).cli?.suppliers.some(({ problem }) => problem !== undefined) === true,
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
       error: this.error ?? facts.error,
     }
@@ -123,7 +136,7 @@ export class ComposerSession {
 
   commit(choice: Choice, confirmed = false) {
     const { base, browse } = this.read()
-    if (this.disposed || base.isSaving || !base.canConfigure || !available(browse.clis, choice)) return
+    if (this.disposed || base.isSaving || !base.canConfigure || !choosable(browse.clis, choice)) return
     const target = resolvePath(browse.clis, choice).cli
     const mode = target?.modes.find(entry => entry.id === choice.modeId)
     if (mode?.requiresConfirmation && !confirmed && base.current?.modeId !== mode.id && this.staged?.modeId !== mode.id) return

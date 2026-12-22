@@ -166,12 +166,12 @@ describe('the frame and the chip (K9, G6)', () => {
     // A running card's chip counts its time; its line of light goes round its edge.
     expect(await (await cardOf('focusRun')).locator('[data-oa-status-time]').textContent()).toMatch(/^1:0[5-7]$/u)
     expect(await (await cardOf('running')).locator('[data-oa-status-flow]').count()).toBe(1)
-    // It turns by transform on a layer of its own, the ring masked once and still: nothing animates what must be painted
-    // again each frame (审查 1.9).
+    // It turns by transform on a layer of its own, the ring still: nothing animates what must be painted again each
+    // frame (审查 1.9).
     const flow = (await cardOf('running')).locator('[data-oa-status-flow]')
-    const turning = () => flow.evaluate((element) => {
-      const ring = getComputedStyle(element)
-      const light = getComputedStyle(element, '::before')
+    const turning = () => flow.locator('img').first().evaluate((element) => {
+      const ring = getComputedStyle(element.closest('[data-oa-status-flow]') ?? element)
+      const light = getComputedStyle(element)
       return { ring: ring.animationName, light: light.animationName !== 'none', transform: light.transform, willChange: light.willChange }
     })
     const first = await turning()
@@ -182,8 +182,8 @@ describe('the frame and the chip (K9, G6)', () => {
     const lineOf = async (note: string) => {
       const line = (await cardOf(note)).locator('[data-oa-status-flow]')
       if (await line.count() === 0) return undefined
-      const light = await line.evaluate((element) => {
-        const style = getComputedStyle(element, '::before')
+      const light = await line.locator('img').first().evaluate((element) => {
+        const style = getComputedStyle(element)
         return style.animationName === 'none' ? 'none' : style.animationDuration
       })
       return [await line.getAttribute('data-oa-status-flow'), await lineColorOf(await cardOf(note)), light]
@@ -439,11 +439,11 @@ describe('a card with a state that something is dropped into', () => {
 
 describe('the line of light on a card\'s edge (主人 12-21)', () => {
   /** How far round the line is, read from its turn, and whether it is playing. */
-  const lineState = async (note: string) => (await cardOf(note)).locator('[data-oa-status-flow]').evaluate(async (element) => {
-    const [light] = element.getAnimations({ subtree: true })
+  const lineState = async (note: string) => (await cardOf(note)).locator('[data-oa-status-flow] img').first().evaluate(async (element) => {
+    const [light] = element.getAnimations()
     // A pause or a play asked for takes effect in the next frame.
     await light?.ready
-    return { transform: getComputedStyle(element, '::before').transform, playState: light?.playState ?? 'none' }
+    return { transform: getComputedStyle(element).transform, playState: light?.playState ?? 'none' }
   })
   /** The line's turn twice, some frames apart. */
   const isTurning = async (note: string) => {
@@ -493,9 +493,87 @@ describe('the line of light on a card\'s edge (主人 12-21)', () => {
     const line = (await cardOf('viewing')).locator('[data-oa-status-flow]')
     await line.waitFor({ state: 'attached' })
     expect((await lineState('viewing')).playState).toBe('none')
-    // No turn: the square is only centred, its bright half over the card's top edge.
-    const turn = (await lineState('viewing')).transform
-    expect(turn.startsWith('matrix(1, 0, 0, 1,')).toBe(true)
+    // No turn: its bright half is over the card's top edge.
+    expect((await lineState('viewing')).transform).toBe('none')
+  })
+
+  it('is drawn again in the new color when the canvas or the state changes it, also during a camera flight', async () => {
+    const card = await cardOf('viewing')
+    await fixture((canvas) => { canvas.focus(canvas.cards.viewing ?? '') })
+    const light = card.locator('[data-oa-status-flow] img').first()
+    const pictureNow = () => light.getAttribute('src')
+    await expect.poll(pictureNow).toMatch(/^data:image\/png/u)
+    const seen = [await pictureNow()]
+    const expectNewPicture = async () => {
+      await expect.poll(async () => seen.includes(await pictureNow())).toBe(false)
+      seen.push(await pictureNow())
+    }
+    await page.evaluate((color) => { document.body.style.setProperty('--oa-canvas-tone', color) }, CANVAS_COLOR.teal)
+    await expectNewPicture()
+    await card.evaluate((element) => { element.dataset.oaFlight = 'arriving' })
+    await page.evaluate((color) => { document.body.style.setProperty('--oa-canvas-tone', color) }, CANVAS_COLOR.rose)
+    await expectNewPicture()
+    await fixture((canvas) => { canvas.setActivity('viewing', { kind: 'approval' }) })
+    await expectNewPicture()
+    // Every part of the ring shows the same picture.
+    expect(new Set(await card.locator('[data-oa-status-flow] img').evaluateAll(all => all.map(part => part.getAttribute('src')))).size).toBe(1)
+  })
+
+  /** A layer the compositor keeps, in the page's pixels. */
+  interface KeptLayer { readonly width: number; readonly height: number }
+
+  /** The layers the compositor keeps now, once the page has come to rest. */
+  const layersNow = async (): Promise<readonly KeptLayer[]> => {
+    const session = await page.context().newCDPSession(page)
+    let layers: readonly (KeptLayer & { readonly drawsContent: boolean })[] = []
+    session.on('LayerTree.layerTreeDidChange', (tree) => { layers = tree.layers ?? layers })
+    await session.send('LayerTree.enable')
+    await page.waitForTimeout(300)
+    await session.detach()
+    return layers.filter(layer => layer.drawsContent).map(({ width, height }) => ({ width, height }))
+  }
+
+  // Resizing a card paints every layer of its size again on each frame, the old beside the new: four more of them, one much
+  // larger than the card, took more memory than the compositor has, and whole frames came out without a card (0323).
+  describe('takes little of the compositor\'s memory, whatever the card\'s size (0323)', () => {
+    const CARD = { width: 1200, height: 700 }
+    const SHARE_OF_CARD = 0.9
+    const areaOf = (layers: readonly KeptLayer[]) => layers.reduce((total, layer) => total + layer.width * layer.height, 0)
+    const asLargeAsCard = (layers: readonly KeptLayer[]) => layers.filter(layer =>
+      layer.width >= CARD.width * SHARE_OF_CARD && layer.height >= CARD.height * SHARE_OF_CARD)
+
+    beforeEach(async () => {
+      await fixture(async (canvas, size) => { await canvas.resize('viewing', size.width, size.height) }, CARD)
+      await expect.poll(async () => (await (await cardOf('viewing')).boundingBox())?.width).toBe(CARD.width)
+    })
+
+    it('lights the edge with layers that cover a small part of the card', async () => {
+      const LIGHT_AREA_AT_MOST = 0.25
+      const dark = await layersNow()
+      await fixture((canvas) => { canvas.focus(canvas.cards.viewing ?? '') })
+      const line = (await cardOf('viewing')).locator('[data-oa-status-flow]')
+      await expect.poll(() => line.evaluate(element => element.getAnimations({ subtree: true }).some(light => light.playState === 'running'))).toBe(true)
+      const lit = await layersNow()
+      const report = JSON.stringify({ dark, lit })
+      expect(asLargeAsCard(lit).length, report).toBe(asLargeAsCard(dark).length)
+      expect(areaOf(lit) - areaOf(dark), report).toBeLessThan(CARD.width * CARD.height * LIGHT_AREA_AT_MOST)
+    })
+
+    it('rounds the corners over content that scrolls on the compositor without a mask as large as the card', async () => {
+      const still = await layersNow()
+      await (await cardOf('viewing')).locator('[data-oa-card-body]').evaluate((body) => {
+        const scroller = document.createElement('div')
+        scroller.style.cssText = 'position:absolute;inset:0;overflow:auto;background:#282c34'
+        const long = document.createElement('div')
+        long.style.height = '4000px'
+        long.textContent = 'long'
+        scroller.append(long)
+        body.append(scroller)
+      })
+      const scrolling = await layersNow()
+      // One for what scrolls and one for what the card draws over it, its rim and the edges to resize it by; no mask.
+      expect(asLargeAsCard(scrolling).length - asLargeAsCard(still).length, JSON.stringify({ still, scrolling })).toBe(2)
+    })
   })
 })
 

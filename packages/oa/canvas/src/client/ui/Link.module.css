@@ -586,6 +586,8 @@
     0 0 0 1.5px var(--link-color),
     0 0 0 5px color-mix(in srgb, var(--link-color) 16%, transparent),
     0 0 40px -6px color-mix(in srgb, var(--link-color) 45%, transparent);
+  /* The glow stops a little past the card's edge. */
+  clip-path: inset(-8px round calc(var(--oa-radius-island) + 8px));
   pointer-events: none;
   animation-name: linkArrival;
   animation-timing-function: var(--oa-ease);

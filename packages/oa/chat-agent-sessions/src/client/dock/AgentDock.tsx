@@ -103,7 +103,7 @@ export function AgentDock({
     const answered = turns.get(sessionId)
     return answered !== undefined && answered.supplierId === supplierId
   })
-  const signedOutProblem = `signed-out ${String(startedWith ?? chosen)}`
+  const signedOutProblem = `signed-out ${String(startedWith ?? chosen)} ${String(supplierId)}`
   const origin = useOrigins(origins => origins.get(sessionId))
   const source = useEntries(entries => origin === undefined ? undefined : entries.get(sessionOf(origin.ref)))
   const taker = useAgents(agents => agents.find(agent => chosen === undefined ? agent.embedded === true : agent.id === chosen))

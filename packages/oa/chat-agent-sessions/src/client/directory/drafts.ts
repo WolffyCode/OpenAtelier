@@ -13,7 +13,7 @@ import { RemoteError, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol
 import type { AgentEntry, AgentId, CommandsQuery, CreateInput, HostId, OperationId, OptionsQuery, Origin, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import type { AgentChoice, ShowStarted } from '../service.ts'
 import type { AgentSessions, DraftSpeaker } from '../source.ts'
-import { explain, type Translate } from '../errors.ts'
+import { explain, NEVER_MADE, type Translate } from '../errors.ts'
 import { storedMap, storeMap } from '../stored.ts'
 import { refusalOf } from './images.ts'
 import { DraftOffers, stillOffered } from './offers.ts'
@@ -31,11 +31,6 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
 const CREATION_MS = 60_000
 /** How long reading what such a Session holds may take; without an answer it stays. */
 const READ_MS = 10_000
-
-/** Answers that settle that no Session was made; after any other one there may be one. */
-const NEVER_MADE: ReadonlySet<string> = new Set([
-  'oa/invalid', 'oa/unsupported', 'oa/not-found', 'oa/login-required', 'oa/busy',
-])
 
 /** A creation whose answer has not come: what was asked for, and the id that keeps it one Session. */
 interface Attempt { readonly key: string; readonly operationId: OperationId; readonly at: number }
@@ -91,6 +86,7 @@ export class AgentDrafts implements DraftSpeaker {
    * @param choice - the agent, or undefined to leave the conversation to DSH.
    */
   choose(draft: SessionId, choice: AgentChoice | undefined): void {
+    const before = this.choices.getSnapshot().get(draft)
     const next = new Map(this.choices.getSnapshot())
     if (choice === undefined) {
       next.delete(draft)
@@ -100,21 +96,25 @@ export class AgentDrafts implements DraftSpeaker {
       this.takeMessages(draft)
     }
     this.choices.set(next)
-    this.sessions.commands.changed(draft)
+    // Asking again starts the connection's command, and with it what the directory runs at each start.
+    const isOther = before?.agentId !== choice?.agentId || before?.supplierId !== choice?.supplierId
+    if (isOther) this.sessions.commands.changed(draft)
     storeMap(CHOICES_KEY, next)
   }
 
   queryOf(draft: SessionId): CommandsQuery | undefined {
     const choice = this.choices.getSnapshot().get(draft)
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
-    return choice === undefined || cwd === undefined ? undefined : { hostId: this.hostId, agentId: choice.agentId, cwd }
+    if (choice === undefined || cwd === undefined) return undefined
+    const { agentId, supplierId } = choice
+    return { hostId: this.hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
   }
 
   private optionsQueryOf(draft: SessionId): OptionsQuery | undefined {
     const query = this.queryOf(draft)
     if (query === undefined) return undefined
-    const { supplierId, modelId } = this.choices.getSnapshot().get(draft) ?? {}
-    return { ...query, ...supplierId === undefined ? {} : { supplierId }, ...modelId === undefined ? {} : { modelId } }
+    const { modelId } = this.choices.getSnapshot().get(draft) ?? {}
+    return { ...query, ...modelId === undefined ? {} : { modelId } }
   }
 
   /** A command sent before the Session is there starts it, as the first message does. */
@@ -208,9 +208,10 @@ export class AgentDrafts implements DraftSpeaker {
       if (NEVER_MADE.has(failure)) this.forget(draft)
       return { kind: 'error', text: explain(first.error, this.translate) }
     }
-    const { hostId, agentId, cwd } = input
+    const { hostId, agentId, cwd, supplierId } = input
     try {
-      const subject = { query: { hostId, agentId, cwd }, agent: this.agentOf(agentId)?.label ?? agentId }
+      const query = { hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
+      const subject = { query, agent: this.agentOf(agentId)?.label ?? agentId }
       const ask = inConversation(this.ctx, draft, this.translate, signal)
       const isTrusted = await askTrust(this.ctx, subject, ask, this.translate, signal)
       if (!isTrusted) {

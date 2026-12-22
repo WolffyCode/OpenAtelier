@@ -6,9 +6,11 @@ import z from '@deepseek-ai/schemastery'
 import type { PaseoAgents } from '@openatelier/agent-directory-paseo'
 import { claudeCode } from './agent.ts'
 import { claudeFiles } from './directory-report.ts'
-import { type KeyStore, type SupplierConfig, suppliersOf } from './suppliers.ts'
+import { type KeyStore, ownAccount, type SupplierConfig, suppliersOf } from './suppliers.ts'
 
-export type { KeyStore, SupplierConfig, SupplierModel, SupplierStrength } from './suppliers.ts'
+export type {
+  KeyStore, ModelAliases, SupplierConfig, SupplierLaunch, SupplierModel, SupplierStrength,
+} from './suppliers.ts'
 
 /** Cordis plugin name. */
 export const name = 'oaAgentClaude'
@@ -19,24 +21,39 @@ export const inject = ['oaPaseoAgents', 'credentials']
 export interface Config {
   /** Claude Code's configuration directory, when the runtime sets `CLAUDE_CONFIG_DIR` for it. Defaults to the home directory. */
   configDirectory?: string
-  /** Other endpoints, such as a relay. */
+  /** Other endpoints, such as a relay, and other commands that start Claude Code. */
   suppliers?: SupplierConfig[]
+  /**
+   * The connection every new Session starts on: the id of one of `suppliers`, or `official` for the user's own account.
+   * Without it a new Session starts on the one used last.
+   */
+  defaultSupplier?: string
 }
 
 const Level = z.object({ id: z.string().required(), label: z.string().required() })
-const Model = z.object({ id: z.string().required(), label: z.string().required(), description: z.string(), strengths: z.array(Level) })
+const Model = z.object({
+  id: z.string().required(), label: z.string().required(), description: z.string(), strengths: z.array(Level),
+  defaultStrength: z.string(),
+})
+const Launch = z.object({ command: z.string().required(), arguments: z.array(z.string()), configDirectory: z.string().required() })
+const Aliases = z.object({ opus: z.string(), sonnet: z.string(), haiku: z.string(), subagent: z.string() })
 const Supplier: z<SupplierConfig> = z.object({
   id: z.string().required(),
   label: z.string().required(),
-  baseUrl: z.string().required(),
-  credential: z.string().required(),
+  baseUrl: z.string(),
+  credential: z.string(),
+  // Its fields are only required where it is written.
+  launch: z.union([Launch, z.const(undefined)]),
   models: z.array(Model).required(),
+  aliases: Aliases,
+  disallowedTools: z.array(z.string()),
 })
 
 /** Claude Code's own directory and the other connections. */
 export const Config: z<Config> = z.object({
   configDirectory: z.string(),
   suppliers: z.array(Supplier).default([]),
+  defaultSupplier: z.string(),
 })
 
 interface Host {
@@ -49,6 +66,14 @@ interface Host {
  * @param config Where Claude Code keeps its own files, and the other connections.
  */
 export function apply(ctx: Host, config: Config): void {
-  const suppliers = suppliersOf(config.suppliers ?? [], ctx.credentials)
-  ctx.effect(() => ctx.oaPaseoAgents.register(claudeCode(claudeFiles(config.configDirectory), suppliers)))
+  const { suppliers: configs = [], configDirectory, defaultSupplier } = config
+  const suppliers = suppliersOf(configs, ctx.credentials)
+  const isKnown = defaultSupplier === undefined || defaultSupplier === ownAccount || configs.some(({ id }) => id === defaultSupplier)
+  if (!isKnown) {
+    throw /* plain-error: Deployment settings fail loud at load. */ new TypeError(
+      `The default connection of Claude Code is not one of its connections: ${defaultSupplier}`,
+    )
+  }
+  const agent = claudeCode(claudeFiles(configDirectory), { configs, suppliers, defaultSupplier })
+  ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

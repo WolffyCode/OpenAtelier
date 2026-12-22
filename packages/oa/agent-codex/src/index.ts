@@ -27,7 +27,10 @@ export interface Config {
 }
 
 const Level = z.object({ id: z.string().required(), label: z.string().required() })
-const Model = z.object({ id: z.string().required(), label: z.string().required(), description: z.string(), strengths: z.array(Level) })
+const Model = z.object({
+  id: z.string().required(), label: z.string().required(), description: z.string(), strengths: z.array(Level),
+  defaultStrength: z.string(),
+})
 const Supplier: z<SupplierConfig> = z.object({
   id: z.string().required(),
   label: z.string().required(),

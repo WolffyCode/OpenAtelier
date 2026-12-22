@@ -120,3 +120,11 @@ test('a connection is refused in a project whose settings decide which variables
   writeFileSync(join(session, '.codex', 'config.toml'), '[shell_environment_policy\n')
   assert.match(await supplier?.refusalIn?.(session) ?? '', /cannot be read/u)
 })
+
+test('a model may name the effort a new Session starts with, among those it has', () => {
+  const [model] = relay.models
+  const noKeys: KeyStore = { resolve: () => Promise.resolve(undefined) }
+  const withDefault = (defaultStrength: string) => suppliersOf([{ ...relay, models: [{ ...model!, defaultStrength }] }], homes, noKeys)
+  assert.equal(withDefault('low')[0]?.models[0]?.defaultStrengthId, 'low')
+  assert.throws(() => withDefault('high'), /no effort high for its model fast/u)
+})

@@ -133,6 +133,7 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
         for (const stop of disposers) stop()
       }
     },
+    recheck() { ctx.agentSessions.recheck() },
     async refresh() {
       const request = ++generation
       const looking = agents.getSnapshot().length === 0 ? undefined : ctx.agentSessions.refresh()

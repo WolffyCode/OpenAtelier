@@ -403,6 +403,25 @@ it('goes on over another connection of the agent, on its own model', async () =>
   await shoot(page, '40-connection')
 })
 
+it('starts every new conversation on the connection set as the default, also after another was used, and says what is wrong with it', async () => {
+  const { page, say } = await agentDraft({ standard: true })
+  await say('edit the note')
+  await page.locator(cards).last().getByText('The note now says card.').waitFor()
+  await newChat(page)
+  const next = page.locator(cards).last()
+  await next.locator('[data-column=cli]').click()
+  await next.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  await expect.poll(() => next.getByRole('menuitemradio', { name: /Relay/u }).getAttribute('aria-checked')).toBe('true')
+  await shoot(page, '41-default-connection-menu')
+  await page.keyboard.press('Enter')
+  await next.getByRole('menuitemradio', { name: 'Far' }).click()
+  await page.keyboard.press('Escape')
+  const chosen = next.locator('[data-column=supplier]')
+  await expect.poll(() => chosen.innerText()).toContain('Relay')
+  await shoot(page, '41-default-connection')
+  await expect.poll(() => chosen.getAttribute('title')).toContain('Its command did not answer')
+})
+
 it('lets every one of many models be reached and chosen in a small card, before and after the start', async () => {
   const { page, card, say, settled } = await agentDraft({ models: 12 })
   const choose = async (name: string, shot: string) => {
