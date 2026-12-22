@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { fakeAnthropic, writeOfflineClaude } from '../../agent-claude/tests/support/fake-anthropic.ts'
 import { claudeEnvironment } from '../../agent-claude/tests/support/glm-relay.ts'
-import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
+import { addSecondCard, cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
 import { stopLeftDaemon } from '../../paseo-runtime/tests/support/left-daemon.ts'
 
 /** @returns The real command on the PATH, or undefined when there is none. */
@@ -170,10 +170,8 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
     await page.screenshot({ path: join(shots, `login-${name}.png`) })
   }
   onTestFailed(() => shoot('failed'))
-  /** A conversation on the user's own account, with its first message sent. */
-  const start = async (text: string, isTrusted: boolean) => {
-    await newChat(page)
-    const card = page.locator(cards).last()
+  /** Puts the conversation of a new card on the user's own account and sends its first message. */
+  const start = async (card: ReturnType<typeof page.locator>, text: string, isTrusted: boolean) => {
     await card.locator('[data-column=cli]').click()
     await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
     const own = card.getByRole('menuitemradio', { name: /Official/u })
@@ -188,10 +186,11 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
     await page.keyboard.insertText(text)
     await page.keyboard.press('Enter')
     if (!isTrusted) await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
-    return card
   }
   // Without any key it fails, and the conversation says what to do. Nothing was sent anywhere.
-  const without = await start('Say hello', false)
+  await newChat(page)
+  const without = page.locator(cards)
+  await start(without, 'Say hello', false)
   await without.locator('[role=status]', { hasText: 'This turn failed' }).getByText('Not signed in, or the key in the settings is wrong')
     .waitFor({ timeout: TURN_MS })
   await without.locator('[data-agent-dock]', { hasText: 'This CLI is not signed in' }).waitFor()
@@ -203,7 +202,8 @@ it.skipIf(!isEnabled)('tells that nobody is signed in and holds nothing back: a 
   writeFileSync(join(work, 'settings.json'), JSON.stringify({
     env: { ANTHROPIC_AUTH_TOKEN: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${String(fake.port)}` },
   }))
-  const keyed = await start('Say hello with the key', true)
+  const { second: keyed } = await addSecondCard(page)
+  await start(keyed, 'Say hello with the key', true)
   await keyed.locator('[data-conversation-scroll]').getByText(/^ok$/u).waitFor({ timeout: TURN_MS })
   // Told once, the user can put it away for good.
   await keyed.locator('[data-agent-dock]').getByRole('button').click()

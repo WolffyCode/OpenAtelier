@@ -575,7 +575,9 @@ it('offers the commands of the agent before and after the start, and carries out
   await page.keyboard.press('Meta+Shift+Enter')
   await say('/new')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
-  await expect.poll(() => page.locator(cards).last().locator('[data-column=model]').innerText()).toContain('Large')
+  // The canvas orders its cards by id, so both are read: the new one starts with the model of the one it came from.
+  await expect.poll(async () => (await page.locator(cards).locator('[data-column=model]').allInnerTexts()).filter(text => text.includes('Large')))
+    .toHaveLength(2)
 })
 
 it('lets a command through from now on with the rule in sight, and carries out or refuses a plan', async () => {
