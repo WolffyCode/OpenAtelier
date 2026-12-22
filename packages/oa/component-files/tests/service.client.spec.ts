@@ -104,7 +104,12 @@ it('keeps the directory, how it is shown and where it was, as plain JSON', () =>
     expect(filesStateSchema.parse(state)).toStrictEqual(state)
     expect(z.json().safeParse(filesStateSchema.parse(state)).success).toBe(true)
   }
-  for (const broken of [{ directory: 'work' }, { directory: undefined }, { directory: WORK, open: [] }, { directory: WORK, expanded: ['src'] }, { directory: WORK, view: { sortBy: 'size' } }]) {
+  for (const broken of [{ directory: 'work' }, { directory: undefined }, { directory: WORK, expanded: ['src'] }, { directory: WORK, view: { sortBy: 'size' } }]) {
     expect(filesStateSchema.safeParse(broken).success).toBe(false)
   }
+})
+
+it('opens what another version kept, without what it does not know', () => {
+  const kept = { directory: WORK, view: { sortBy: 'type', oneOfAnotherVersion: 'x' }, scrollTop: 12, alsoOfIt: { a: 1 } }
+  expect(filesStateSchema.parse(kept)).toStrictEqual({ directory: WORK, view: { sortBy: 'type' }, scrollTop: 12 })
 })

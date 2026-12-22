@@ -1,66 +1,42 @@
 /**
- * The workspace search, bound to the Host's `workspaceFiles.search` call.
+ * The workspace search, bound to the Host's `workspaceFiles.search` and `workspaceFiles.searchListing` calls.
  *
- * The Host walks the whole workspace of the Session and applies the query,
- * the exclusion rules, the hidden-entry choice, and `.gitignore`; the Client
- * only draws the matches it returns.
+ * The Host lists the workspace of the Session and applies the query, the exclusion rules, the hidden-entry choice, and
+ * `.gitignore`; the Client only draws the matches it returns.
  */
-import type { ClientRemote, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
+import type {
+  WorkspaceFileFilters, WorkspaceFileListingFrame, WorkspaceFileSearchFrame, WorkspaceFileSearchRequest,
+} from '@deepseek-ai/dsh-api-workspace-files/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SearchMatch } from './search-tree.ts'
 
-/** What one search asks the Host for. */
-export interface WorkspaceSearchRequest {
-  /** The query without surrounding whitespace; never empty. */
-  readonly query: string
-  /** The paths of the enabled exclusion rules, in list order, as `search-rules.ts` defines them. */
-  readonly excludedPaths: readonly string[]
-  /** Whether hidden entries may match: names starting with `.`, and on a Windows Host also entries with the hidden file attribute. */
-  readonly includeHidden: boolean
-  /** Whether entries the workspace's `.gitignore` files ignore are left out. */
-  readonly respectGitignore: boolean
-  /** How names are found, as the Host defines it; the query is one run of characters without it. */
-  readonly matching?: 'words' | 'loose'
-  /** The files were just changed, so that the Host's last listing of them does not do. */
-  readonly isListedAnew?: boolean
-}
-
-/** One settled search's matches. */
-export interface WorkspaceSearchAnswer {
-  /** The matches, in the Host's order. */
-  readonly matches: readonly SearchMatch[]
-  /** How many matched, those the Host does not return included. */
-  readonly total: number
-  /** The Host returned only its first matches because more matched than it returns. */
-  readonly truncated: boolean
+/** The Host's workspace search. The Session travels with each call because the Host resolves the workspace root from it. */
+export interface WorkspaceSearch {
   /**
-   * Part of the workspace was not searched: the Host's search passed its file
-   * limit, or a directory could not be read.
+   * Search once.
+   * @param sessionId - Session whose workspace is searched.
+   * @param request - the query and the preferences it follows.
+   * @param signal - the search's lifetime; aborting it ends the search on the Host too.
+   * @returns the matches in pages, as `WorkspaceFileSearchFrame` says; a search that fails throws its Remote failure.
    */
-  readonly incomplete: boolean
+  readonly search: (
+    sessionId: SessionId, request: WorkspaceFileSearchRequest, signal: AbortSignal,
+  ) => AsyncIterable<WorkspaceFileSearchFrame>
+  /**
+   * Have the Host keep the files listed, from before the first search on.
+   * @param sessionId - Session whose workspace is listed.
+   * @param filters - the preferences searches will follow.
+   * @param signal - ends it.
+   * @returns each whole listing, a later one whenever files came or went.
+   */
+  readonly keepListed: (
+    sessionId: SessionId, filters: WorkspaceFileFilters, signal: AbortSignal,
+  ) => AsyncIterable<WorkspaceFileListingFrame>
 }
 
-/**
- * One workspace search. The session travels with the call because the Host
- * resolves the workspace root from it. A failure settles the result's error
- * branch; aborting `signal` lets the caller drop the answer.
- * @param sessionId - Session whose workspace is searched.
- * @param request - the query and the preferences it follows.
- * @param signal - the search's lifetime; the face aborts it when a newer search or the end of the search replaces it.
- * @returns the matches, or why the Host could not search.
- */
-export type SearchWorkspace = (
-  sessionId: SessionId,
-  request: WorkspaceSearchRequest,
-  signal: AbortSignal,
-) => Promise<RemoteResult<WorkspaceSearchAnswer>>
-
-/**
- * The slice of the Client Remote face the search calls: the `workspaceFiles`
- * namespace's `search`, exactly as the Host's generated client declares it.
- */
-export type WorkspaceFilesSearchRemote = {
-  readonly workspaceFiles: Pick<ClientRemote['workspaceFiles'], 'search'>
+/** The slice of the Client Remote face the search calls, exactly as the Host's generated client declares it. */
+export type WorkspaceFilesSearchRemote = Pick<ClientRemote, '$stream'> & {
+  readonly workspaceFiles: Pick<ClientRemote['workspaceFiles'], 'search' | 'searchListing'>
 }
 
 /**
@@ -68,6 +44,28 @@ export type WorkspaceFilesSearchRemote = {
  * @param remote - the Client Remote face carrying the `workspaceFiles` namespace.
  * @returns the search the tree's face performs.
  */
-export function createSearch(remote: WorkspaceFilesSearchRemote): SearchWorkspace {
-  return (sessionId, request, signal) => remote.workspaceFiles.search(sessionId, request, signal)
+export function createSearch(remote: WorkspaceFilesSearchRemote): WorkspaceSearch {
+  return {
+    search: (sessionId, request, signal) => remote.workspaceFiles.search(sessionId, request, signal),
+    async* keepListed(sessionId, filters, signal) {
+      if (signal.aborted) return
+      // The Host gives the listing up when the connection is lost, and is asked again once there is another.
+      const stream = remote.$stream<WorkspaceFileListingFrame>({
+        name: 'workspace file listing',
+        open: lifetime => remote.workspaceFiles.searchListing(sessionId, filters, lifetime),
+        ended: () => /* plain-error: only says that the stream is not to be opened again */ new Error('Workspace file listing ended'),
+      })
+      const abort = (): void => { void stream.dispose() }
+      signal.addEventListener('abort', abort, { once: true })
+      try {
+        for await (const item of stream) {
+          item.accept()
+          yield item.value
+        }
+      } finally {
+        signal.removeEventListener('abort', abort)
+        await stream.dispose()
+      }
+    },
+  }
 }

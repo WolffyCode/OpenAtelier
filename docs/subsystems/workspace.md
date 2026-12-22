@@ -742,20 +742,32 @@ scopeOf(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceFileScope 
 @Remote({ mode: 'stream' }) async *list( workspaceFileScope: WorkspaceFileScope, path: string, order: WorkspaceDirectoryOrder, signal: AbortSignal, ): AsyncIterable<WorkspaceDirectoryPage>
 
 /**
- * Search files and their inferred ancestor directories with packaged ripgrep.
- * Native ignore rules apply unless disabled; VCS metadata, symlinks and empty
- * directories are absent. Within the bounded set of listed files, matches
- * sort by how well they match, then depth, then workspace-relative path.
+ * Search files and their inferred ancestor directories by name, in a listing of the workspace that is kept for the
+ * searches after it. While the files are first listed, matches come as they are found.
+ * Native ignore rules apply unless disabled; version-control data, symlinks and empty directories are absent.
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
- * @param request - the query, literal exclusions, and hidden/ignore switches.
- * @param signal - caller cancellation, forwarded to the subprocess; rejection preserves its reason.
- * @returns matches capped by search.maxResults, and how many there are in all; incomplete marks excess rg files or exit 2.
+ * @param request - the query, what to leave out, and hidden/ignore switches.
+ * @param signal - caller cancellation, which ends the search, and the listing under way when nobody else asks for it;
+ *   rejection preserves its reason.
+ * @returns the matches in pages, up to search.maxResults of them, and how many there are in all.
  * @throws RemoteError `gateway/bad-request`: the query is blank.
  * @throws RemoteError `workspace-file/not-found`: the workspace root does not exist.
  * @throws RemoteError `workspace-file/not-directory`: the workspace root is not a directory.
- * @throws RemoteError `workspace-file/search-failed`: subprocess is missing, rg cannot launch or execute, or the search times out.
+ * @throws RemoteError `workspace-file/search-failed`: subprocess is missing, rg cannot launch or execute, or listing times out.
  */
-@Remote async search( workspaceFileScope: WorkspaceFileScope, request: WorkspaceFileSearchRequest, signal: AbortSignal, ): Promise<WorkspaceFileSearchResult>
+@Remote({ mode: 'stream' }) async *search( workspaceFileScope: WorkspaceFileScope, request: WorkspaceFileSearchRequest, signal: AbortSignal, ): AsyncIterable<WorkspaceFileSearchFrame>
+
+/**
+ * Keep the workspace's files listed for searches with the same filters, from before the first of them, for as long as
+ * the stream is open. The files are listed again in the background when some came or went, and from time to time where
+ * the filesystem cannot tell.
+ * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
+ * @param filters - what to leave out, and hidden/ignore switches.
+ * @param signal - ends the stream.
+ * @returns each listing once it is whole: the first, and every one that takes its place.
+ * @throws RemoteError as {@link search} does for the workspace root and for listing.
+ */
+@Remote({ mode: 'stream' }) async *searchListing( workspaceFileScope: WorkspaceFileScope, filters: WorkspaceFileFilters, signal: AbortSignal, ): AsyncIterable<WorkspaceFileListingFrame>
 
 /**
  * Watch one file or a directory's direct entries in the Session's filesystem.

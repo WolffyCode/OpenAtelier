@@ -33,7 +33,7 @@ async function skippedIn(path: string): Promise<(path: string) => boolean> {
   })
   lifetime.controls = {
     isSearchOpen: false, isShowingHidden: true, toggleSearch: vi.fn(), showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
-    endSearch: vi.fn(), showRules: vi.fn(), commandEntries: () => [], entryAfter: () => undefined, searchChanged: vi.fn(),
+    endSearch: vi.fn(), commandEntries: () => [], entryAfter: () => undefined, searchChanged: vi.fn(),
     select: vi.fn(), openDirectory: vi.fn(), expandAll, listedIn: () => undefined,
   } satisfies FileBrowserControls
   const trees = new FileTrees({

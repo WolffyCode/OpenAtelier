@@ -52,6 +52,7 @@ export class Surface implements ComposerModel {
     if (this.cursor?.column === column) {  this.close(); return }
     const path = this.cursor?.path ?? snapshot.staged ?? snapshot.current
     if (!path) return
+    if (!this.cursor) this.session.source.recheck?.()
     this.cursor = { path, column, query: this.cursor?.query ?? '' }
     this.update()
   }

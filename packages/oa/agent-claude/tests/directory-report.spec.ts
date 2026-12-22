@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { test, type TestContext } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SupplierId } from '@openatelier/agent-contracts/public'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { claudeCode } from '../src/agent.ts'
 import { claudeFiles, inspectDirectory } from '../src/directory-report.ts'
@@ -19,7 +21,10 @@ function setup(context: TestContext) {
     return file
   }
   const state = write('state/.claude.json', { projects: { '/yes': { hasTrustDialogAccepted: true }, '/no': { hasTrustDialogAccepted: false }, '/odd': 1 } })
-  const files = { state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins'), sessions: '/none', agents: '/none/agents' }
+  const files = {
+    state, settings: join(root, 'state/settings.json'), plugins: join(root, 'state/plugins'), sessions: '/none', projects: '/none',
+    agents: '/none/agents',
+  }
   return { root, repo: join(root, 'repo/app'), write, files }
 }
 
@@ -176,7 +181,8 @@ test('a Session can start as an agent of the user or the project, and what the p
     { name: 'agent near: permissionMode', value: 'plan' }, { name: 'agent both: permissionMode', value: 'bypassPermissions', mayActUnasked: true },
   ])
   const claude = claudeCode({ ...files, agents: own })
-  const start = { cwd: repo, layers: [], plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'] }
+  const supplierId = brandString<SupplierId>('official')
+  const start = { cwd: repo, supplierId, layers: [], plugins: [], directories: [], personaId: 'both', fallbackModelIds: ['a', 'b'] }
   assert.deepEqual(claude.launchArguments?.(start), ['--agent=both', '--fallback-model=a,b'])
   assert.deepEqual((await claude.personasIn?.(undefined))?.length, 2)
 })
@@ -198,7 +204,8 @@ test('the directories it takes files from are those above that hold any, its MCP
 
 test('Claude Code keeps its state beside its directory, or inside one set for it', () => {
   assert.deepEqual(claudeFiles('/set'), {
-    state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins', sessions: '/set/sessions', agents: '/set/agents',
+    state: '/set/.claude.json', settings: '/set/settings.json', plugins: '/set/plugins', sessions: '/set/sessions',
+    projects: '/set/projects', agents: '/set/agents',
   })
   assert.ok(claudeFiles(undefined).plugins.endsWith('/.claude/plugins'))
 })

@@ -201,7 +201,7 @@
 .rootPlace {
   flex: none;
   margin-right: 2px;
-  padding: 8px 0 0 8px;
+  padding: 4px 0 0 8px;
   overflow: hidden;
   scrollbar-gutter: stable;
 }

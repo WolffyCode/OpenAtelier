@@ -15,7 +15,7 @@ afterEach(() => { vi.restoreAllMocks() })
 
 function setup() {
   let query: OptionsQuery | undefined
-  const list = vi.fn(({ cwd }: { cwd: string }) => Promise.resolve({ ok: true, value: [{ id: 'one', personas: cwd === '/a' ? [writer] : [] }] }))
+  const list = vi.fn(({ cwd }: { cwd: string }) => Promise.resolve({ ok: true, value: [{ id: 'one', suppliers: [], defaults: {}, personas: cwd === '/a' ? [writer] : [] }] }))
   const options = vi.fn((): Promise<unknown> => Promise.resolve({ ok: true, value: [quick] }))
   const offers = new DraftOffers({ remote: { oaAgentCatalog: { list, options } } } as never, () => query)
   const lookIn = (cwd: string | undefined) => {

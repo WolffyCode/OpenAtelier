@@ -7,7 +7,7 @@
   --files-row-hover: var(--v-hover);
   --files-row-current: var(--v-wash-4);
   --files-row-picked: var(--v-wash-4);
-  --files-row-picked-focused: var(--v-selected-focus);
+  --files-row-picked-focused: var(--v-wash-4);
   --files-row-icon: var(--v-icon);
   --files-row-drop: var(--v-selected-focus);
   --files-row-drop-line: var(--v-focus-line);
@@ -57,6 +57,35 @@
 }
 
 .notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding-right: 12px;
   color: var(--v-danger-soft-fg);
   font-size: var(--v-text-sm);
+}
+
+.notice > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.notice > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .notice > button:hover {
+    background: var(--v-hover);
+  }
 }

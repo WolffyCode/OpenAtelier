@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-/** Finding by name in a tree whose owner chose how: filtering, marking in the tree, the rules, and what is selected after. */
+/** Finding by name: what is found and what is left out, and what is selected after. */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent } from '@testing-library/react'
+import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { FileBrowserControls, FileBrowserInput } from '../src/client/FileBrowser.tsx'
-import type { TreeFinding } from '../src/client/FindBar.tsx'
 import { zh } from '../src/client/locales.ts'
 import type { DirLevel } from '../src/client/store.ts'
 import { mountBrowser, ROOT } from './mount.client.tsx'
@@ -14,18 +14,16 @@ const LEVEL: DirLevel = { entries: [
   { name: 'node_modules', type: 'directory' }, { name: 'src', type: 'directory' }, { name: 'README.md', type: 'file' }, { name: 'dist', type: 'directory' },
 ] }
 const SRC: DirLevel = { entries: [{ name: 'app.ts', type: 'file' }, { name: 'lib', type: 'directory' }] }
-const SKIPS = ['node_modules']
-const DEFAULTS = { showHidden: true, excluded: ['.git'] }
+const FINDING = { ignored: ['node_modules'] }
 
 beforeEach(() => { localStorage.clear() })
 afterEach(cleanup)
 
-async function open(shows: TreeFinding['shows'] = 'filter', over: Partial<FileBrowserInput> = {}) {
-  const onChange = vi.fn<TreeFinding['onChange']>()
+async function open(over: Partial<FileBrowserInput> = {}) {
   const onOpen = vi.fn<NonNullable<FileBrowserInput['onOpen']>>()
   let controls: FileBrowserControls | undefined
   const h = mountBrowser({
-    directory: ROOT, onOpen, defaults: DEFAULTS, finding: { shows, isExact: false, skips: SKIPS, onChange },
+    directory: ROOT, onOpen, isShowingHidden: true, finding: FINDING,
     root: {
       name: 'app', end: (given) => {
         controls = given
@@ -53,26 +51,22 @@ async function open(shows: TreeFinding['shows'] = 'filter', over: Partial<FileBr
   const said = (): string => container.querySelector('[data-files-search-status]')?.textContent ?? ''
   const row = (path: string): HTMLElement => container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/${path}"] button`)!
   const rootRow = (): HTMLElement => container.querySelector<HTMLElement>(`[data-files-path="${ROOT}"] > div > button`)!
-  return { ...h, onChange, onOpen, list, find, rows, picked, said, row, rootRow, controls: () => controls! }
+  return { ...h, onOpen, list, find, rows, picked, said, row, rootRow, controls: () => controls! }
 }
 
 const twoFound = answer(['src/lib/app.ts', 'src/app.ts'])
 
-it('asks for names, never in what is not looked into, and selects the best of them', async () => {
+it('asks for names, not in what is ignored, and selects the best of them', async () => {
   const h = await open()
   const field = await h.find('app', twoFound)
   expect(h.searches.started.at(-1)?.request).toEqual({
-    query: 'app', excludedPaths: ['.git', 'node_modules'], includeHidden: true, respectGitignore: true, matching: 'loose',
+    query: 'app', order: DEFAULT_DIRECTORY_ORDER, excludedPaths: ['node_modules'], includeHidden: true, respectGitignore: true, isByName: true,
   })
-  expect([h.rows(), h.picked(), h.said()]).toEqual([['src', 'src/lib', 'src/lib/app.ts', 'src/app.ts'], ['src/lib/app.ts'], '2 个'])
+  expect([h.rows(), h.picked(), h.said()]).toEqual([['src', 'src/lib', 'src/lib/app.ts', 'src/app.ts'], ['src/lib/app.ts'], '2 个结果'])
   fireEvent.keyDown(field, { key: 'ArrowDown' })
   expect(h.picked()).toEqual(['src/app.ts'])
   fireEvent.keyDown(field, { key: 'Enter' })
   expect(h.onOpen).toHaveBeenCalledExactlyOnceWith([`${ROOT}/src/app.ts`], undefined)
-  h.given.finding = { ...h.given.finding!, isExact: true }
-  h.rerender()
-  await act(searchesSettled)
-  expect(h.searches.started.at(-1)?.request.matching).toBe('words')
 })
 
 it('goes to what was selected when it ends, and back to where it was without that', async () => {
@@ -104,30 +98,11 @@ it('gives the keyboard to the directory\'s row when nothing was selected before,
   expect(document.activeElement).toBe(h.row('dist'))
 })
 
-it('marks what it found in the tree, and steps through it from the top', async () => {
-  const h = await open('mark')
-  const first = answer(['src/lib/app.ts', 'src/app.ts', 'README.md'])
-  const field = await h.find('a', first)
-  expect(h.rows()).toEqual(['dist', 'node_modules', 'src', 'README.md'])
-  expect(h.row('src').parentElement?.textContent).toBe('src2')
-  expect(h.said()).toBe('3 个')
-  fireEvent.keyDown(field, { key: 'Enter' })
-  await h.list(`${ROOT}/src`, SRC)
-  // `lib` comes before the files of `src`, and is opened for what is in it.
-  await h.list(`${ROOT}/src/lib`, { entries: [{ name: 'app.ts', type: 'file' }] })
-  expect([h.picked(), h.said()]).toEqual([['src/lib/app.ts'], '1 / 3'])
-  fireEvent.keyDown(field, { key: 'Enter', shiftKey: true })
-  expect([h.picked(), h.said()]).toEqual([['README.md'], '3 / 3'])
-  expect(document.activeElement).toBe(field)
-  fireEvent.keyDown(field, { key: 'Escape' })
-  expect(document.activeElement).toBe(h.row('README.md'))
-})
-
 it('says how much there is when not all of it is shown, that there is nothing, and that it failed', async () => {
   const h = await open()
   const cut = answer(['src/app.ts'], { truncated: true })
   if (cut.ok) await h.find('a', { ok: true, value: { ...cut.value, total: 7290 } })
-  expect(h.said()).toBe('7,290 个，仅显示前 1 个')
+  expect(h.said()).toBe('7,290 个结果，仅显示前 1 个')
   await h.find('b', answer([]))
   expect(h.said()).toBe(zh['find.none'])
   await h.find('c', { ok: false, error: new RemoteError('workspace-file/search-failed', 'gone', {}) })
@@ -154,38 +129,55 @@ it('keeps the row of the directory while nothing was found yet, nothing at all, 
   expect(h.rows()).toContain('README.md')
 })
 
-it('counts what it marked in the directory while that is closed', async () => {
-  const h = await open('mark')
-  await h.find('a', answer(['src/app.ts', 'README.md']))
-  expect(h.rootRow().parentElement?.textContent).toBe('appfind')
-  fireEvent.click(h.rootRow())
-  expect(h.rootRow().parentElement?.textContent).toBe('app2find')
-})
-
-it('changes how it finds, and opens the rules, which say what the tree lists too', async () => {
+it('leaves out what is written into it, and says so while that is put away', async () => {
   const h = await open()
-  act(() => { h.controls().showRules() })
-  expect(h.view.getByText(zh['rules.title'])).toBeTruthy()
-  const field = h.view.getByPlaceholderText(zh['settings.add'])
-  fireEvent.change(field, { target: { value: 'dist' } })
-  fireEvent.keyDown(field, { key: 'Enter' })
-  fireEvent.keyDown(field, { key: 'Escape' })
-  expect(h.rows()).toEqual(['node_modules', 'src', 'README.md'])
-  fireEvent.click(h.view.getByRole('radio', { name: zh['find.mark'] }))
-  fireEvent.click(h.view.getByText(zh['find.exact']))
-  expect(h.onChange.mock.calls).toEqual([[{ shows: 'mark' }], [{ isExact: true }]])
+  await h.find('app', twoFound)
+  const button = (name: string): HTMLElement => h.view.getByRole('button', { name })
+  const asked = () => h.searches.started.at(-1)?.request
+  expect(h.view.queryByLabelText(zh['find.excluded'], { selector: 'input' })).toBeNull()
+  fireEvent.click(button(zh['find.excluded']))
+  const field = h.view.getByLabelText(zh['find.excluded'], { selector: 'input' })
+  fireEvent.change(field, { target: { value: 'dist, *.log' } })
+  await act(searchesSettled)
+  expect(asked()).toMatchObject({ excludedPaths: ['dist', '*.log', 'node_modules'], respectGitignore: true })
+  // The tree goes on listing them, and the count stands below the field.
+  expect(h.said()).toBe('2 个结果')
+  const ignoring = button(zh['find.useIgnoreFiles'])
+  expect(ignoring.getAttribute('aria-pressed')).toBe('true')
+  fireEvent.click(ignoring)
+  await act(searchesSettled)
+  expect(asked()).toMatchObject({ excludedPaths: ['dist', '*.log'], respectGitignore: false })
+  fireEvent.click(button(zh['find.excluded']))
+  expect(button(zh['find.excludedInEffect']).hasAttribute('data-in-effect')).toBe(true)
+  fireEvent.click(button(zh['find.excludedInEffect']))
+  fireEvent.change(h.view.getByLabelText(zh['find.excluded'], { selector: 'input' }), { target: { value: '' } })
+  fireEvent.click(button(zh['find.useIgnoreFiles']))
+  fireEvent.click(button(zh['find.excluded']))
+  expect(button(zh['find.excluded']).hasAttribute('data-in-effect')).toBe(false)
+  fireEvent.keyDown(h.view.getByRole('searchbox'), { key: 'Escape' })
+  expect(h.rows()).toContain('dist')
 })
 
-it('leaves out what the owner says, and lists by its defaults until the reader chose', async () => {
-  const h = await open('filter', { isLeftOut: (_name, path) => path === `${ROOT}/src` })
+it('is emptied by its button, and keeps the keyboard', async () => {
+  const h = await open()
+  const field = await h.find('app', twoFound)
+  fireEvent.click(h.view.getByRole('button', { name: zh['search.clear'] }))
+  expect([(field as HTMLInputElement).value, document.activeElement, h.view.queryByRole('button', { name: zh['search.clear'] })]).toEqual(['', field, null])
+  expect(h.rows()).toContain('README.md')
+})
+
+it('leaves out what the owner says, and hides hidden entries when the owner does until the reader chose', async () => {
+  const h = await open({ isLeftOut: (_name, path) => path === `${ROOT}/src` })
   expect(h.rows()).toEqual(['dist', 'node_modules', 'README.md'])
-  h.given.defaults = { showHidden: true, excluded: ['dist'] }
+  await h.list(ROOT, { entries: [{ name: '.env', type: 'file' }, { name: 'README.md', type: 'file' }] })
+  expect(h.rows()).toEqual(['.env', 'README.md'])
+  h.given.isShowingHidden = false
   h.rerender()
-  expect(h.rows()).toEqual(['node_modules', 'README.md'])
+  expect(h.rows()).toEqual(['README.md'])
 })
 
 it('is a tree to a screen reader once it has a name, with what color and letter say in words', async () => {
-  const h = await open('filter', {
+  const h = await open({
     label: 'work', decorate: ({ path, isDirectory }) => isDirectory ? undefined : { color: 'red', letter: 'M', words: '已修改', title: path },
   })
   expect(h.view.getByRole('tree', { name: 'work' }).getAttribute('aria-multiselectable')).toBe('true')

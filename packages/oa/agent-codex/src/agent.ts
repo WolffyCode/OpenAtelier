@@ -88,8 +88,6 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     goals: { command: 'goal', pause: 'pause', quiet: ['', 'pause', 'clear'], paused: 'Goal paused.', none: /no goal exists/u },
     commands: appCommands,
     hiddenCommands: [],
-    // A Session's history is in the Codex home of the connection it was created on, which another one cannot read.
-    keepsSupplier: true,
     pluginParts,
     // Codex reaches an MCP server by its command or by streamable HTTP; it has no SSE transport.
     mcpTransports: { stdio: true, http: true },

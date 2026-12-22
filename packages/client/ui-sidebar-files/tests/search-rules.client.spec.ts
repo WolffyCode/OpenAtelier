@@ -41,7 +41,7 @@ describe('normalizeRulePath', () => {
   ])('normalizes %j to %j and keeps the result stable', (input, path) => {
     expect(normalizeRulePath(input)).toEqual({ kind: 'ok', path })
     expect(normalizeRulePath(path)).toEqual({ kind: 'ok', path })
-    const preferences = { rules: [{ path, enabled: true }], showHidden: false, respectGitignore: true }
+    const preferences = { rules: [{ path, enabled: true }], excluded: '', showHidden: false, respectGitignore: true }
     expect(readSearchPreferences(preferences)).toEqual(preferences)
   })
 
@@ -52,7 +52,7 @@ describe('normalizeRulePath', () => {
     expect(normalized.kind === 'ok' && normalized.path.length).toBe(path.length)
     expect(normalized).toEqual({ kind: 'ok', path })
     expect(normalizeRulePath(path)).toEqual({ kind: 'ok', path })
-    const preferences = { rules: [{ path, enabled: false }], showHidden: true, respectGitignore: false }
+    const preferences = { rules: [{ path, enabled: false }], excluded: '', showHidden: true, respectGitignore: false }
     expect(readSearchPreferences(preferences)).toEqual(preferences)
   })
 
@@ -93,7 +93,6 @@ describe('normalizeRulePath', () => {
     ['.', 'parent'],
     ['a/./b', 'parent'],
     ['a/.', 'parent'],
-    ['*.log', 'glob'],
     ['a?', 'glob'],
     ['[ab]', 'glob'],
     ['a]', 'glob'],
@@ -109,7 +108,7 @@ describe('rule list', () => {
   it('starts from every default, enabled, in default order', () => {
     expect(defaultRules()).toEqual(DEFAULTS.map(path => ({ path, enabled: true })))
     expect(enabledPaths(defaultRules())).toEqual(DEFAULTS)
-    expect(defaultSearchPreferences()).toEqual({ rules: defaultRules(), showHidden: false, respectGitignore: true })
+    expect(defaultSearchPreferences()).toEqual({ rules: defaultRules(), excluded: '', showHidden: false, respectGitignore: true })
     expect(defaultRules()).not.toBe(defaultRules())
     // Every default is a path the reader could type, unchanged by normalization.
     expect(DEFAULTS.map(path => normalizeRulePath(path))).toEqual(DEFAULTS.map(path => ({ kind: 'ok', path })))
@@ -167,12 +166,14 @@ describe('rule list', () => {
 
 describe('readSearchPreferences', () => {
   it('reads stored preferences back', () => {
-    const preferences = { rules: [{ path: 'out', enabled: false }, { path: 'dist', enabled: true }], showHidden: true, respectGitignore: false }
+    const preferences = {
+      rules: [{ path: 'out', enabled: false }, { path: 'dist', enabled: true }], excluded: 'dist, *.log', showHidden: true, respectGitignore: false,
+    }
     expect(readSearchPreferences(JSON.parse(JSON.stringify(preferences)))).toEqual(preferences)
   })
 
   it('keeps a stored empty list', () => {
-    const preferences = { rules: [], showHidden: false, respectGitignore: true }
+    const preferences = { rules: [], excluded: '', showHidden: false, respectGitignore: true }
     expect(readSearchPreferences(preferences)).toEqual(preferences)
   })
 
@@ -182,6 +183,7 @@ describe('readSearchPreferences', () => {
     ['no showHidden', { rules: [] }, { rules: [] }],
     ['a showHidden that is not a boolean', { rules: [], showHidden: 'yes' }, { rules: [] }],
     ['no .gitignore choice', { rules: [{ path: 'out', enabled: false }], showHidden: true }, { rules: [{ path: 'out', enabled: false }], showHidden: true }],
+    ['what is excluded as a list', { excluded: ['dist'], showHidden: true }, { showHidden: true }],
     ['a .gitignore choice that is a string', { respectGitignore: 'no' }, {}],
     ['a .gitignore choice that is a JSON null', { respectGitignore: null }, {}],
   ])('gives %s its default alone, keeping the other fields', (_label, stored, kept) => {
@@ -201,13 +203,14 @@ describe('readSearchPreferences', () => {
     const stored = {
       rules: [
         null, 'dist', { path: 'a' }, { enabled: true }, { path: 1, enabled: true }, { path: 'b', enabled: 'yes' },
-        { path: '../x', enabled: true }, { path: '*.log', enabled: true }, { path: '/abs', enabled: true }, { path: 'a\0b', enabled: true },
+        { path: '../x', enabled: true }, { path: '*.log', enabled: true }, { path: 'a?', enabled: true }, { path: '/abs', enabled: true }, { path: 'a\0b', enabled: true },
         { path: './out/', enabled: false }, { path: 'out', enabled: true }, { path: 'a\\b', enabled: true },
       ],
       showHidden: false,
     }
     expect(readSearchPreferences(stored)).toEqual({
-      rules: [{ path: 'out', enabled: false }, { path: 'a/b', enabled: true }], showHidden: false, respectGitignore: true,
+      rules: [{ path: '*.log', enabled: true }, { path: 'out', enabled: false }, { path: 'a/b', enabled: true }],
+      excluded: '', showHidden: false, respectGitignore: true,
     })
   })
 })
@@ -222,7 +225,8 @@ describe('changedSearchPreferences', () => {
     const reversed = [...defaults.rules].reverse()
     expect(changedSearchPreferences({ ...defaults, rules: reversed })).toEqual({ rules: reversed })
     const disabled = setRuleEnabled(defaults.rules, 'dist', false)
-    expect(changedSearchPreferences({ rules: disabled, showHidden: true, respectGitignore: false }))
+    expect(changedSearchPreferences({ ...defaults, excluded: 'dist, *.log' })).toEqual({ excluded: 'dist, *.log' })
+    expect(changedSearchPreferences({ ...defaults, rules: disabled, showHidden: true, respectGitignore: false }))
       .toEqual({ rules: disabled, showHidden: true, respectGitignore: false })
   })
 })

@@ -39,6 +39,13 @@ export const V1_DRAWINGS = {
     <rect x="7.6" y="7.4" width="4.4" height="3.6" rx=".6" fill="currentColor" opacity=".55" />
     <rect x="6.4" y="5.6" width="5.2" height="4.4" rx="1" stroke="currentColor" strokeWidth="1.1" />
   </> },
+  // Two folders trading places, as large as lucide's search beside it.
+  'folder-switch': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <>
+    <path transform='translate(0 -.6)' d='M3 4.7a1 1 0 0 1 1-1h2l1.3 1.5h3.2a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z' />
+    <path transform='translate(9.5 9.9)' d='M3 4.7a1 1 0 0 1 1-1h2l1.3 1.5h3.2a1 1 0 0 1 1 1V10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z' />
+    <path d='M14.5 5.2h1.6a2.2 2.2 0 0 1 2.2 2.2v2.8M16.2 8.2l2.1 2.1 2.1-2.1' />
+    <path d='M9.5 19H7.9a2.2 2.2 0 0 1-2.2-2.2V14M7.8 16l-2.1-2.1L3.6 16' />
+  </> },
   'lucide/archive': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><rect width='20' height='5' x='2' y='3' rx='1' /><path d='M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8' /><path d='M10 12h4' /></> },
   'lucide/archive-restore': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 13v8' /><path d='M20 8v11a2 2 0 01-2 2h-2' /><path d='M4 8v11a2 2 0 002 2h2' /><path d='m9 16 3-3 3 3' /><rect x='2' y='3' width='20' height='5' rx='1' /></> },
   'lucide/arrow-left': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m12 19-7-7 7-7' /><path d='M19 12H5' /></> },
@@ -56,7 +63,6 @@ export const V1_DRAWINGS = {
   'lucide/file-text': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z' /><path d='M14 2v5a1 1 0 0 0 1 1h5' /><path d='M10 9H8' /><path d='M16 13H8' /><path d='M16 17H8' /></> },
   'lucide/folder': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z' /></> },
   'lucide/folder-open': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2' /></> },
-  'lucide/folders': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M20 17a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3.9a2 2 0 0 1-1.69-.9l-.81-1.2a2 2 0 0 0-1.67-.9H8a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2Z' /><path d='M2 8v11a2 2 0 0 0 2 2h14' /></> },
   'lucide/folder-plus': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M12 10v6' /><path d='M9 13h6' /><path d='M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z' /></> },
   'lucide/git-branch': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><path d='M15 6a9 9 0 0 0-9 9V3' /><circle cx='18' cy='6' r='3' /><circle cx='6' cy='18' r='3' /></> },
   'lucide/git-fork': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <><circle cx='12' cy='18' r='3' /><circle cx='6' cy='6' r='3' /><circle cx='18' cy='6' r='3' /><path d='M18 9v2c0 .6-.4 1-1 1H7c-.6 0-1-.4-1-1V9' /><path d='M12 12v3' /></> },

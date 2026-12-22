@@ -8,7 +8,7 @@ import type {
   AgentEntry, HostId, ImportableSession, MessageId, OperationId, Origin, SessionEntry, SessionRef,
 } from '@openatelier/agent-contracts/public'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
-import { explained, type Translate } from '../errors.ts'
+import { explained, NEVER_MADE, type Translate } from '../errors.ts'
 import type { AskTrust, OpenBlank } from '../service.ts'
 import type { AgentSessions } from '../source.ts'
 import { storedMap, storeMap } from '../stored.ts'
@@ -97,16 +97,18 @@ export class Continuations {
   }
 
   /** See `AgentSessionsService.takeOver`. */
-  async takeOver({ agentId, key, cwd }: ImportableSession, ask: AskTrust): Promise<SessionId | undefined> {
+  async takeOver({ agentId, key, cwd, supplierId }: ImportableSession, ask: AskTrust): Promise<SessionId | undefined> {
     const { ctx, hostId, sessions, translate, nameOf } = this.parts
-    if (!await askTrust(ctx, { query: { hostId, agentId, cwd }, agent: nameOf(agentId) }, ask, translate)) return undefined
-    const attempt = `${agentId}\n${key}`
+    const made = supplierId === undefined ? {} : { supplierId }
+    if (!await askTrust(ctx, { query: { hostId, agentId, cwd, ...made }, agent: nameOf(agentId) }, ask, translate)) return undefined
+    const attempt = [agentId, supplierId, key].join('\n')
     const operationId = this.attempts.get(attempt) ?? brandString<OperationId>(randomUUID())
     this.attempts.set(attempt, operationId)
-    const result = await ctx.remote.oaSessionIndex.import({ operationId, hostId, agentId, key })
+    const result = await ctx.remote.oaSessionIndex.import({ operationId, hostId, agentId, key, ...made })
+    // The Host answers an operation that failed the same way again, so the next try is another one.
+    if (result.ok || NEVER_MADE.has(result.error.code)) this.attempts.delete(attempt)
     if (!result.ok) throw explained(result.error, translate)
-    this.attempts.delete(attempt)
-    return sessions.adopt(result.value, { agentId }, cwd)
+    return sessions.adopt(result.value, { agentId, ...made }, cwd)
   }
 }
 

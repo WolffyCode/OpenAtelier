@@ -13,12 +13,14 @@ import type {
 import type { ContextMenuTarget } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { HostObservable, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-host-directory-picker-auto/client'
+import { NEVER_SEARCHED_NAMES } from '@deepseek-ai/dsh-api-workspace-files/never-listed'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import { useObserved } from '@openatelier/canvas/client/use-observed'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
+import { Icon } from '@openatelier/ui-brand/client/icons'
 import { followScrolling, QUIET_SCROLL_CLASS } from '@openatelier/ui-brand/client/quiet-scroll'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import type { FilesKind, FilesService, FilesView } from '../../contract.ts'
@@ -98,21 +100,11 @@ function useOrder({ sortBy, isReversed, foldersFirst, letterCase }: FilesView) {
   )
 }
 
-/** What is no file of anybody's, whatever the rules say. */
-const LEFT_OUT: ReadonlySet<string> = new Set([COPYING_FOLDER])
-/** What others wrote, thousands at a time: listed, and never searched. */
-const NEVER_SEARCHED: readonly string[] = ['node_modules']
+/** What is no file of anybody's: version control's own folders, and what the system and this application write into folders. */
+const LEFT_OUT: ReadonlySet<string> = new Set([...NEVER_SEARCHED_NAMES, COPYING_FOLDER])
+/** What others wrote, thousands at a time: searched only along with what `.gitignore` says. */
+const FINDING: TreeFinding = { ignored: ['node_modules'] }
 const NO_STATES = new ValueSource<GitView | undefined>(undefined)
-
-/** How the tab's search finds, and what changes that. */
-function useFinding({ findsBy, isFindExact }: FilesView, setView: (change: Partial<FilesView>) => void): TreeFinding {
-  return useMemo(() => ({
-    shows: findsBy, isExact: isFindExact, skips: NEVER_SEARCHED,
-    onChange: ({ shows, isExact }) => {
-      setView({ ...shows === undefined ? {} : { findsBy: shows }, ...isExact === undefined ? {} : { isFindExact: isExact } })
-    },
-  }), [findsBy, isFindExact, setView])
-}
 
 /** The Git states of the directory, followed while they are of use to the tree; else asked for once, as the menus say what can be shown. */
 function useGitView(lifetime: TreeLifetime | undefined, directory: string | undefined, isUsed: boolean): GitView | undefined {
@@ -199,8 +191,6 @@ export function FilesTab({
   const { directory } = state
   const settings = useObserved(kept.settings)
   const view = viewOf(state, settings.view)
-  const setView = useCallback((change: Partial<FilesView>): void => { tabs.setView(tabId, change) }, [tabs, tabId])
-  const finding = useFinding(view, setView)
   const order = useOrder(view)
   const lifetime = trees.get(tabId)
   const git = useGitView(lifetime, directory, view.isGitShown || !view.isIgnoredShown)
@@ -208,7 +198,6 @@ export function FilesTab({
   const isIgnored = view.isIgnoredShown ? undefined : git?.isIgnored
   const isLeftOut = useMemo(() => isIgnored === undefined ? undefined : (_name: string, path: string) => isIgnored(path), [isIgnored])
   const nest = useMemo(() => view.isNested ? nestBy(settings.nesting) : undefined, [view.isNested, settings.nesting])
-  const defaults = useMemo(() => ({ showHidden: settings.isShowingHidden, excluded: settings.excluded }), [settings])
   const [about, setAbout] = useState<AboutItem>()
   const editor = useObserved(editorSource)
   const search = useObserved(searchSource)
@@ -316,7 +305,16 @@ export function FilesTab({
       <RootButtons directory={directory} recent={recent} controls={controls} onPick={pick} onOpen={onPicked} t={t} />
     </>
   ), [lifetime, directory, recent, pick, onPicked, t])
-  const told = useMemo(() => notice === undefined ? null : <p className={css.notice} role="alert">{notice}</p>, [notice])
+  // A directory that could be shown makes what was said of another old.
+  useEffect(() => { setNotice(undefined) }, [directory])
+  const told = useMemo(() => notice === undefined ? null : (
+    <div className={css.notice}>
+      <span role="alert">{notice}</span>
+      <button type="button" aria-label={t('notice.close')} title={t('notice.close')} data-oa-files-notice-close onClick={() => { setNotice(undefined) }}>
+        <Icon name="lucide/x" size={12} />
+      </button>
+    </div>
+  ), [notice, t])
   const rootOfTree = useMemo((): FileBrowserInput['root'] => ({
     name: nameOf(directory ?? ''), title: directory, end: rootButtons,
     below: told,
@@ -332,7 +330,7 @@ export function FilesTab({
       onPaste={onPaste} {...dropping.handlers} data-docked={job !== undefined || editingNotice !== undefined || undefined}>
       {renderFactorySlot('files.browser', {
         id: tabId, signal: lifetime.signal, directory: shown, current, root: rootOfTree, order, isCompact: view.isCompact,
-        leftOut: LEFT_OUT, isLeftOut, finding, defaults, decorate, nest, label: nameOf(shown),
+        leftOut: LEFT_OUT, isLeftOut, finding: FINDING, isShowingHidden: settings.isShowingHidden, decorate, nest, label: nameOf(shown),
         naming: namingField, dimmed, onRename, colors, isDraggable: true, dropInto: dropping.into, onExpandAll,
         startAt, onPlace, menuTarget,
         onOpen: editor === undefined ? undefined : openFiles,

@@ -2,7 +2,8 @@
  * A scripted Anthropic Messages endpoint on 127.0.0.1 for the real `claude` command, and the command shut off from
  * everything but that port. The newest user message picks the script: `FAIL 401`, `FAIL 429`, `FAIL 500` answer with that
  * status and Anthropic's error body, `FAIL timeout` never answers, `FAIL drop` closes the connection, `FAIL cut`
- * closes it in the middle of the answer; anything else is answered with `ok`. A request without the endpoint's key is refused like
+ * closes it in the middle of the answer; `RUN <command>` has the Bash tool run the command, then answers `ok` to its result; anything
+ * else is answered with `ok`. A request without the endpoint's key is refused like
  * `FAIL 401`, for `LATE` after a while. It costs nothing and reaches nothing outside this machine.
  */
 import { execFileSync } from 'node:child_process'
@@ -38,6 +39,8 @@ const failures: Readonly<Record<string, { status: number; type: string; message:
 }
 
 type Block = { readonly type?: string; readonly text?: string }
+/** A call of the Bash tool in place of the words. */
+interface Call { readonly command: string }
 type Message = { readonly role?: string; readonly content?: string | readonly Block[] }
 
 /** @param message A message of the request.
@@ -53,8 +56,13 @@ function textsOf(message: Message): string[] {
  * @param serial Number of the request, for an id of its own.
  * @param isStreamed Whether the request asked for server-sent events.
  * @param isCut Whether the connection closes after the first words.
+ * @param call The call to answer with, if any.
  */
-function answer(response: ServerResponse, model: string, serial: number, isStreamed: boolean, isCut = false): void {
+function answer(response: ServerResponse, model: string, serial: number, isStreamed: boolean, isCut = false, call?: Call): void {
+  const stop = call === undefined ? 'end_turn' : 'tool_use'
+  const input = call && { command: call.command, description: 'Run it' }
+  const opened = call === undefined ? { type: 'text', text: '' } : { type: 'tool_use', id: `toolu_${String(serial)}`, name: 'Bash', input: {} }
+  const words = { type: 'text_delta', text: isCut ? 'The first half' : 'ok' }
   const usage = { input_tokens: 1, output_tokens: 1 }
   const message = { id: `msg_${String(serial)}`, type: 'message', role: 'assistant', model, stop_sequence: null, usage }
   if (!isStreamed) {
@@ -64,15 +72,15 @@ function answer(response: ServerResponse, model: string, serial: number, isStrea
       return
     }
     response.writeHead(200, { 'content-type': 'application/json' })
-    response.end(JSON.stringify({ ...message, content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }))
+    response.end(JSON.stringify({ ...message, content: [input === undefined ? { type: 'text', text: 'ok' } : { ...opened, input }], stop_reason: stop }))
     return
   }
   const events = [
     { type: 'message_start', message: { ...message, content: [], stop_reason: null } },
-    { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-    { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: isCut ? 'The first half' : 'ok' } },
+    { type: 'content_block_start', index: 0, content_block: opened },
+    { type: 'content_block_delta', index: 0, delta: input === undefined ? words : { type: 'input_json_delta', partial_json: JSON.stringify(input) } },
     { type: 'content_block_stop', index: 0 },
-    { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1 } },
+    { type: 'message_delta', delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } },
     { type: 'message_stop' },
   ]
   response.writeHead(200, { 'content-type': 'text/event-stream' })
@@ -120,7 +128,10 @@ export async function fakeAnthropic(key: string) {
         request.socket.destroy()
         return
       }
-      answer(response, data.model, seen.length, data.stream === true, script === 'cut')
+      const last = data.messages.findLast(message => message.role === 'user')
+      const isResult = Array.isArray(last?.content) && last.content.some((block: Block) => block.type === 'tool_result')
+      const command = isResult ? undefined : /^RUN (.+)$/mu.exec(newest)?.[1]
+      answer(response, data.model, seen.length, data.stream === true, script === 'cut', command === undefined ? undefined : { command })
     })
   })
   server.listen(0, '127.0.0.1')

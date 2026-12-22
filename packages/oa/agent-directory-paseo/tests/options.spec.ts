@@ -125,7 +125,7 @@ test('a Session moves to another connection between turns, on that one\'s model,
   const steps = [calls.invokePluginRpc, calls.setAgentMetadata, calls.refreshAgent, calls.setAgentModel]
   const order = steps.map(call => call.mock.invocationCallOrder[0]!)
   assert.deepEqual(order, order.toSorted((a, b) => a - b))
-  const fixed = new PaseoOptions(runtime, instance, { ...scripted, suppliers: [relay], keepsSupplier: true }, noLaunches)
+  const fixed = new PaseoOptions(runtime, instance, { ...scripted, suppliers: [{ ...relay, places: { HOME_OF_AGENT: '/other' } }] }, noLaunches)
   await assert.rejects(fixed.configure(native, { configId: 'supplier', value: 'official' }, signal), failsWith('unsupported'))
   assert.ok(!(await fixed.configure(native, { configId: 'mode', value: 'default' }, signal)).some(({ id }) => id === 'supplier'))
   // A key may have changed, and the daemon may start the agent for any change.

@@ -253,7 +253,7 @@ describe('share reader access policy', () => {
       ['workspaceFiles/', 'directoryPicker/', 'officeKit/'].some(namespace => action.startsWith(namespace)))
     expect(fileActions).toEqual(expect.arrayContaining([
       'workspaceFiles/changes', 'workspaceFiles/list', 'workspaceFiles/read', 'workspaceFiles/readBytes',
-      'workspaceFiles/search', 'workspaceFiles/stat', 'directoryPicker/list', 'officeKit/render',
+      'workspaceFiles/search', 'workspaceFiles/searchListing', 'workspaceFiles/stat', 'directoryPicker/list', 'officeKit/render',
     ]))
     const directories = [HOME_DIRECTORY, '/', '/users/me/project'].map(directory => session(directoryPlace(directory)))
     for (const action of fileActions) {

@@ -1,11 +1,12 @@
 /** The workspace navigator's listed levels as the file tree's entries and directory states. */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import { makeTranslate, RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh } from '../src/client/locales.ts'
 import type { FilesTreeState } from '../src/client/store.ts'
 import { locateFile } from '../src/client/store.ts'
-import { parentOf, searchDirectories, treeRootOf, workspaceDirectories, workspaceLevels } from '../src/client/workspace-tree.ts'
+import { FoundLevelBuilder, parentOf, treeRootOf, workspaceDirectories, workspaceLevels, type FoundLevels } from '../src/client/workspace-tree.ts'
+import { FoundTree } from '../src/client/search-tree.ts'
 
 const t = makeTranslate(zh)
 
@@ -39,7 +40,6 @@ describe('workspace tree keys', () => {
     expect(parentOf(tree, `${key}/src`)).toBe(root)
     expect(parentOf(tree, `${key}/src/lib`)).toBe(`${key}/src`)
     expect(Object.keys(workspaceDirectories(tree, t, { showHidden: false }))).toEqual([key, `${key}/src`])
-    expect(Object.keys(searchDirectories(tree))).toEqual([key, `${key}/src`])
   })
 })
 
@@ -161,7 +161,24 @@ describe('hidden entries', () => {
     expect(workspaceLevels(listed(true), { showHidden: true, isLeftOut }).get('/r')).toBe(first)
   })
 
-  it('draws a search result directory without matches below it as a selection', () => {
-    expect(searchDirectories(tree)).toEqual({ '/r': { omitted: 'unmatched' }, '/r/.agents': { omitted: 'unmatched' } })
+  it('leaves the same out of what a search found, going only through what came since', () => {
+    const found = new FoundTree('/r', DEFAULT_DIRECTORY_ORDER)
+    const isLeftOut = vi.fn((name: string) => name === 'gone.ts')
+    const builder = new FoundLevelBuilder()
+    const namesIn = ({ levels }: FoundLevels, path: string) => levels.get(path)?.entries.map(entry => entry.name)
+    found.add([{ path: 'a/1.ts', type: 'file' }, { path: 'a/gone.ts', type: 'file' }, { path: 'b/1.ts', type: 'file' }])
+    const first = builder.levels(found.shape(), { showHidden: true, isLeftOut })
+    expect([namesIn(first, '/r'), namesIn(first, '/r/a')]).toEqual([['a', 'b'], ['1.ts']])
+    isLeftOut.mockClear()
+    found.add([{ path: 'b/2.ts', type: 'file' }])
+    const shape = found.shape()
+    const second = builder.levels(shape, { showHidden: true, isLeftOut })
+    expect(isLeftOut.mock.calls.map(([name]) => name)).toEqual(['1.ts', '2.ts'])
+    expect([namesIn(second, '/r/a'), namesIn(second, '/r/b')]).toEqual([['1.ts'], ['1.ts', '2.ts']])
+    expect(second.versions.basis).toBe(first.versions.basis)
+    // Another choice of what is shown makes all of it anew.
+    const all = builder.levels(shape, { showHidden: true })
+    expect(namesIn(all, '/r/a')).toEqual(['1.ts', 'gone.ts'])
+    expect(all.versions.basis).not.toBe(second.versions.basis)
   })
 })

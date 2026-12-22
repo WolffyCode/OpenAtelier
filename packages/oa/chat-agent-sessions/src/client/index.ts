@@ -253,7 +253,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
       states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
-      limits, settingsOf: session => sessions.settingsOf(session), change: (session, change) => sessions.states.change(session, change),
+      limits, settingsOf: session => sessions.settingsOf(session),
+      startingSettingsOf: session => sessions.startingSettingsOf(session),
+      change: (session, change) => sessions.states.change(session, change),
       choose: (draft, choice) => { drafts.choose(draft, choice) },
       showStarted: show => drafts.showStarted(show),
       showSessions: (bring) => {
@@ -270,6 +272,14 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       refresh: async () => {
         const result = await scope.remote.oaAgentCatalog.refresh({ hostId })
         if (!result.ok) throw result.error
+      },
+      recheck: () => {
+        const troubled = agents.getSnapshot().filter(({ suppliers }) => suppliers.some(({ problem }) => problem !== undefined))
+        for (const { id: agentId } of troubled) {
+          void scope.remote.oaAgentCatalog.recheck({ hostId, agentId }).then((result) => {
+            if (!result.ok) console.warn('[agent-sessions] the connections were not looked at again', result.error)
+          })
+        }
       },
     } satisfies AgentSessionsService)
   })

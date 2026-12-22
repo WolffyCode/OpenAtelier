@@ -15,7 +15,7 @@ import { NavigatorView, useShownEntries, type NavigatorLook, type NavigatorRows 
 import type { CommandEntry, TreeEntry, TreeEntryKind, TreeHandle } from './FileTree.tsx'
 import type {} from './locales.ts'
 import type { TreeFinding } from './FindBar.tsx'
-import { defaultRules, defaultSearchPreferences } from './search-rules.ts'
+import { defaultSearchPreferences } from './search-rules.ts'
 import type { createFilesStore } from './store.ts'
 import type { RowDecoration } from './tree-row-view.tsx'
 import type { NestFiles } from './tree-rows.ts'
@@ -38,8 +38,6 @@ export interface FileBrowserControls {
   readonly collapseAll: () => void
   /** Clear the search and hide its bar, which shows the tree again. */
   readonly endSearch: () => void
-  /** Show the search bar with the exclusion rules open. */
-  readonly showRules: () => void
   /**
    * What a command is for: of the selected entries those that have a row, or the one of the row it was given on when that
    * is not among them, which is then selected. The rows' own menus ask the same.
@@ -128,12 +126,12 @@ export interface FileBrowserInput {
   /** Whether the tree leaves an entry out, by its name and its absolute path. Keep it stable between renders. */
   readonly isLeftOut?: ((name: string, path: string) => boolean) | undefined
   /**
-   * How the search finds: by name, in a bar of its own, with the exclusion rules also saying what the tree lists. Without
-   * it the search matches one run of characters and the rules are the search's alone. Keep it stable between renders.
+   * The search finds by name, in a bar of its own that also says what is not searched. Without it the search matches one
+   * run of characters, and a panel holds its exclusion rules. Keep it stable between renders.
    */
   readonly finding?: TreeFinding | undefined
-  /** What a directory whose reader never chose lists and searches. Keep it stable between renders. */
-  readonly defaults?: { readonly showHidden: boolean; readonly excluded: readonly string[] } | undefined
+  /** Whether hidden entries are listed and searched in a directory whose reader never chose. */
+  readonly isShowingHidden?: boolean | undefined
   /** What else to show of an entry. Keep it stable between renders. */
   readonly decorate?: ((entry: DecoratedEntry) => RowDecoration | undefined) | undefined
   /** Which files of a directory are listed under others of it. Keep it stable between renders. */
@@ -219,20 +217,18 @@ const NOTHING_TO_REVEAL = ''
  */
 export function FileBrowser({
   id, signal, directory, current, onOpen, root, order, isCompact, leftOut, naming, dimmed, onRename, startAt, onPlace, menuTarget,
-  colors, dropInto, isDraggable, onExpandAll, isLeftOut, finding, defaults, decorate, nest, label,
+  colors, dropInto, isDraggable, onExpandAll, isLeftOut, finding, isShowingHidden: isShowingHiddenAtFirst, decorate, nest, label,
   focus, refresh, scrolled, useContextMenu,
   ...pane
 }: FactoryComponentPropsOf<'files.browser'>): ReactNode {
   const paneId = id as PaneId
   const {
     actions, useStore, collapseAll, searchChanged, selectEntries, openDirectory, expandAll, listedIn, setQuery,
-    setSearchPreferences, useSearchPreferences, setPreferenceDefaults, leaveSearch, openRules,
+    setSearchPreferences, useSearchPreferences, setPreferenceDefaults, leaveSearch,
   } = pane
   useLayoutEffect(() => {
-    if (defaults === undefined) return
-    const { showHidden, excluded } = defaults
-    setPreferenceDefaults({ ...defaultSearchPreferences(), showHidden, rules: defaultRules(excluded) })
-  }, [defaults, setPreferenceDefaults])
+    if (isShowingHiddenAtFirst !== undefined) setPreferenceDefaults({ ...defaultSearchPreferences(), showHidden: isShowingHiddenAtFirst })
+  }, [isShowingHiddenAtFirst, setPreferenceDefaults])
   const isFinding = finding !== undefined
   const { getTriggerProps } = useContextMenu()
   const isSearchOpen = useStore(store => store.byPane[paneId]?.searchBarOpen) === true
@@ -240,7 +236,7 @@ export function FileBrowser({
   /* v8 ignore next -- the fallback only satisfies the keyed hook's optional snapshot type. */
   const preferences = useSearchPreferences(directory) ?? defaultSearchPreferences()
   const isShowingHidden = preferences.showHidden
-  const shown = useShownEntries(directory, preferences, { leftOut, isLeftOut, finding })
+  const shown = useShownEntries(preferences, { leftOut, isLeftOut })
   const handle = useRef<TreeHandle | null>(null)
   const toggleSearch = useCallback((): void => {
     if (!isSearchOpen) focus(paneId)
@@ -258,7 +254,6 @@ export function FileBrowser({
       setQuery(paneId, directory, '')
       actions.searchBarShown(paneId, false)
     },
-    showRules: () => { openRules(paneId) },
     commandEntries: path => (handle.current?.commandEntries(path) ?? []).map(commandEntry),
     entryAfter: paths => handle.current?.entryAfter(paths),
     searchChanged: () => { searchChanged(paneId) },
@@ -268,7 +263,7 @@ export function FileBrowser({
     listedIn: path => listedIn(paneId, path),
   }), [
     isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, searchChanged, selectEntries,
-    openDirectory, expandAll, shown, listedIn, actions, setQuery, openRules, paneId,
+    openDirectory, expandAll, shown, listedIn, actions, setQuery, paneId,
   ])
   const rows = useMemo((): NavigatorRows => ({
     onOpen: (_root, paths, how) => { onOpen?.(paths, how) },

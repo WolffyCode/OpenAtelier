@@ -23,12 +23,14 @@ const below = (path: string): string => path.slice(ROOT.length + 1)
 /** An entry, with what is put away under it. */
 const told = ({ path, putAway = [] }: FileBrowserEntry): string => [path, ...putAway.map(each => each.path)].map(below).join(' + ')
 
+const LEFT_OUT: ReadonlySet<string> = new Set(['.git'])
+const FINDING = { ignored: [] }
+
 async function open(level = LEVEL, over: Partial<FileBrowserInput> = {}) {
   const menuTarget = vi.fn((entries: readonly FileBrowserEntry[]) => ({ kind: 'test', value: entries }) as never)
   const drawn: { controls?: FileBrowserControls } = {}
   const h = mountBrowser({
-    directory: ROOT, onOpen: vi.fn(), menuTarget, defaults: { showHidden: true, excluded: ['.git'] },
-    finding: { shows: 'filter', isExact: false, skips: [], onChange: vi.fn() },
+    directory: ROOT, onOpen: vi.fn(), menuTarget, isShowingHidden: true, leftOut: LEFT_OUT, finding: FINDING,
     root: { name: 'app', end: (controls) => { drawn.controls = controls; return null } },
     ...over,
   })

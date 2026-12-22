@@ -34,7 +34,7 @@ describe('workspaceKey', () => {
 describe('createSearchPreferenceBook', () => {
   it('writes only the roots the reader changed, and drops a root changed back to the defaults', () => {
     const book = persisted()
-    const chosen = { rules: [{ path: 'out', enabled: false }], showHidden: true, respectGitignore: false }
+    const chosen = { rules: [{ path: 'out', enabled: false }], excluded: 'dist', showHidden: true, respectGitignore: false }
     book.update('/work/app/', chosen)
     book.update('/work/lib', { ...defaultSearchPreferences(), showHidden: true })
     expect(stored()).toEqual({ '/work/app': chosen, '/work/lib': { showHidden: true } })
@@ -48,10 +48,10 @@ describe('createSearchPreferenceBook', () => {
     const book = persisted()
     book.update('/work/app', { showHidden: true })
     book.update('/work/app', { rules: [{ path: 'out', enabled: true }] })
-    expect(book.source('/work/app').getSnapshot()).toEqual({ rules: [{ path: 'out', enabled: true }], showHidden: true, respectGitignore: true })
+    expect(book.source('/work/app').getSnapshot()).toEqual({ rules: [{ path: 'out', enabled: true }], excluded: '', showHidden: true, respectGitignore: true })
     book.update('/work/app', { showHidden: false })
     book.update('/work/app', { respectGitignore: false })
-    expect(book.source('/work/app').getSnapshot()).toEqual({ rules: [{ path: 'out', enabled: true }], showHidden: false, respectGitignore: false })
+    expect(book.source('/work/app').getSnapshot()).toEqual({ rules: [{ path: 'out', enabled: true }], excluded: '', showHidden: false, respectGitignore: false })
     // A `.gitignore` choice alone differs from the defaults, so only it is stored.
     book.update('/work/app', { rules: defaultSearchPreferences().rules })
     expect(stored()).toEqual({ '/work/app': { respectGitignore: false } })
@@ -89,8 +89,8 @@ describe('createSearchPreferenceBook', () => {
       '/work/odd': 7,
     }))
     const book = persisted()
-    expect(book.source('/work/app').getSnapshot()).toEqual({ rules: [{ path: 'out', enabled: true }], showHidden: true, respectGitignore: true })
-    expect(book.source('/work/lib').getSnapshot()).toEqual({ rules: [], showHidden: false, respectGitignore: false })
+    expect(book.source('/work/app').getSnapshot()).toEqual({ rules: [{ path: 'out', enabled: true }], excluded: '', showHidden: true, respectGitignore: true })
+    expect(book.source('/work/lib').getSnapshot()).toEqual({ rules: [], excluded: '', showHidden: false, respectGitignore: false })
     // Saving an entry that stored every field keeps only those that differ from the defaults.
     book.update('/work/full', { showHidden: true })
     expect(stored()).toMatchObject({ '/work/full': { showHidden: true } })

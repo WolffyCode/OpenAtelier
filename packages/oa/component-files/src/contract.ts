@@ -44,16 +44,12 @@ export interface FilesView {
   readonly isGitShown: boolean
   /** Whether what a `.gitignore` leaves out is listed. */
   readonly isIgnoredShown: boolean
-  /** Whether a search leaves only what it found, or marks it in the tree. */
-  readonly findsBy: 'filter' | 'mark'
-  /** Whether a search takes only letters in a row. */
-  readonly isFindExact: boolean
 }
 
 /** What a tab shows its folders like until the user changes it, there or for every tab in the settings. */
 export const DEFAULT_VIEW: FilesView = {
   sortBy: 'name', isReversed: false, foldersFirst: true, letterCase: 'mixed', isCompact: true, isNested: false, isGitShown: true,
-  isIgnoredShown: true, findsBy: 'filter', isFindExact: false,
+  isIgnoredShown: true,
 }
 /** How many open folders a tab remembers over a restart. */
 export const EXPANDED_KEPT = 500

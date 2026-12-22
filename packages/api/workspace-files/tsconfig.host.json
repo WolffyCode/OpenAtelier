@@ -6,6 +6,7 @@
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
   "files": [
+    "src/around.ts",
     "src/desktop-files.ts",
     "src/index.ts",
     "src/types.ts",
@@ -16,6 +17,9 @@
     "src/order.ts",
     "src/descent.ts",
     "src/search.ts",
+    "src/listed-files.ts",
+    "src/kept-listings.ts",
+    "src/listing-news.ts",
     "src/search-listing.ts"
   ],
   "references": [

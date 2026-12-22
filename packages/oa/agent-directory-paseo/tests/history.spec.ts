@@ -145,7 +145,7 @@ test('a first message goes out without an earlier conversation that is lost, say
 test('the history an agent leaves behind when it goes back is not listed as a Session made elsewhere', async () => {
   const { channel, provider, state, calls } = setup()
   const persisted = (sessionId: string) => ({ persistence: { provider: 'scripted', sessionId } })
-  state.agents = [agentSnapshot(persisted('old'))]
+  state.agents = [agentSnapshot({ ...persisted('old'), metadata: { 'oa.sessionId': 'oa-1' } })]
   state.recent = ['old', 'new', 'other'].map(providerHandleId => (
     { providerHandleId, cwd: '/work', title: providerHandleId, firstPromptPreview: null, lastActivityAt: '2026-12-22T00:00:00.000Z' }
   ))
@@ -164,12 +164,13 @@ test('Sessions made elsewhere are listed until they are here, and one taken over
   const recent = (providerHandleId: string, title: string | null) => (
     { providerHandleId, cwd: '/work', title, firstPromptPreview: 'Fix it', lastActivityAt: '2026-12-22T00:00:00.000Z' }
   )
-  state.agents = [agentSnapshot({ persistence: { provider: 'scripted', sessionId: 'here' } })]
+  state.agents = [agentSnapshot({ persistence: { provider: 'scripted', sessionId: 'here' }, metadata: { 'oa.sessionId': 'oa-here' } })]
   state.recent = [recent('here', 'Known'), recent('s1', null), recent('s2', 'Named')]
   const listed = await provider.importable!({ hostId, cwd: '/work' }, signal)
   const updatedAt = Date.parse('2026-12-22T00:00:00.000Z')
   assert.deepEqual(listed, [
-    { agentId: 'scripted', key: 's1', title: 'Fix it', cwd: '/work', updatedAt }, { agentId: 'scripted', key: 's2', title: 'Named', cwd: '/work', updatedAt, isOpen: true },
+    { agentId: 'scripted', key: 's1', title: 'Fix it', cwd: '/work', updatedAt, supplierId: 'official' },
+    { agentId: 'scripted', key: 's2', title: 'Named', cwd: '/work', updatedAt, supplierId: 'official', isOpen: true },
   ])
   assert.deepEqual(calls.fetchRecentProviderSessions.mock.calls[0], [{ providers: ['scripted'], limit: 200, cwd: '/work' }])
   // Two requests at once, each with its own Session: only one takes it over.
@@ -182,12 +183,58 @@ test('Sessions made elsewhere are listed until they are here, and one taken over
   const taken = await create({ kind: 'import', key: 's1' })
   assert.deepEqual([taken.claimedId, taken.modeId, taken.supplierId], ['oa-1', 'default', 'official'])
   assert.deepEqual(calls.setAgentMode.mock.calls, [['imported-s1', 'default']])
+  // On the agent's own account too it starts anew, with the user's instructions.
+  assert.deepEqual(calls.refreshAgent.mock.calls.at(-1), ['imported-s1'])
   assert.equal(calls.createAgent.mock.calls.length, 0)
   await assert.rejects(create({ kind: 'import', key: 's1' }), failsWith('conflict'))
-  // One the daemon took over although its answer was lost is claimed, not taken over twice.
+  // One the daemon took over although its answer was lost is listed, and taken over anew: it may have gone on in the terminal.
   delete state.agents.find(({ id }) => id === 'imported-s1')!.metadata
+  assert.ok((await provider.importable!({ hostId, cwd: '/work' }, signal)).some(({ key, supplierId }) => key === 's1' && supplierId === 'official'))
   assert.equal((await create({ kind: 'import', key: 's1' })).native.id, 'imported-s1')
-  assert.equal(calls.importAgent.mock.calls.length, 1)
+  assert.deepEqual([calls.importAgent.mock.calls.length, calls.deleteAgent.mock.calls], [2, [['imported-s1']]])
+})
+
+test('Sessions a connection keeps in a place of its own are listed with it, and taken over on it', async () => {
+  const id = brandString<SupplierId>('work')
+  const kept = (key: string, updatedAt: number) => ({ key, title: key, cwd: '/work', updatedAt })
+  const keptSessions = vi.fn(() => Promise.resolve([kept('here', 9), kept('twice', 8), kept('far', Date.parse('2027-01-01'))]))
+  const supplier = {
+    id, label: 'Work', models: [], places: { AGENT_HOME: '/accounts/7' }, command: ['/bin/launcher'] as const,
+    environment: () => Promise.resolve({ AGENT_HOME: '/accounts/7' }),
+  }
+  const openSessions = (supplierId?: SupplierId) => Promise.resolve(new Set(supplierId === id ? ['far'] : []))
+  const agent = { ...able, suppliers: [supplier, { ...supplier, id: brandString<SupplierId>('relay'), places: undefined }], keptSessions, openSessions }
+  const { provider, calls, state } = setup({ ...agent, launchArguments: ({ supplierId }) => [`--not=${supplierId}`] } as PaseoAgent)
+  // The agent's own Session may have the same id as one of the connection, as after its file was copied.
+  state.agents = [
+    agentSnapshot({ persistence: { provider: 'scripted', sessionId: 'here' }, metadata: { 'oa.sessionId': 'oa-here', 'oa.supplierId': 'work', 'oa.places': supplier.places } }),
+    agentSnapshot({ id: 'agent-2', persistence: { provider: 'scripted', sessionId: 'twice' }, metadata: { 'oa.sessionId': 'oa-twice' } }),
+  ]
+  state.recent = [{ providerHandleId: 's1', cwd: '/work', title: 'Own', firstPromptPreview: null, lastActivityAt: '2026-12-22T00:00:00.000Z' }]
+  const listed = await provider.importable!({ hostId, cwd: '/work' }, signal)
+  assert.deepEqual(listed.map(({ key, supplierId, isOpen }) => [key, supplierId, isOpen]), [
+    ['far', 'work', true], ['s1', 'official', undefined], ['twice', 'work', undefined],
+  ])
+  assert.deepEqual(keptSessions.mock.calls, [['work', { cwd: '/work', limit: 200 }]])
+  const take = (key: string) => provider.create({
+    proposedId: brandString<OaSessionId>('oa-1'), resources: { carried: { pluginIds: [], mcpServerIds: [] }, origin: { kind: 'import', key } },
+    input: { operationId, hostId, agentId: scripted.id, cwd: '/work', supplierId: id },
+  }, signal)
+  await assert.rejects(take('twice'), failsWith('conflict'))
+  assert.equal(calls.importAgent.mock.calls.length, 0)
+  const taken = await take('far')
+  assert.equal(taken.supplierId, 'work')
+  // The connection is in place before the daemon opens the Session, and named to the runtime's plugin.
+  assert.deepEqual(calls.importAgent.mock.calls[0]?.[0].labels, { 'oa.supplierId': 'work' })
+  const supplied = calls.invokePluginRpc.mock.calls.findIndex(([, method]) => method === 'supply')
+  assert.ok(calls.invokePluginRpc.mock.invocationCallOrder[supplied]! < calls.importAgent.mock.invocationCallOrder[0]!)
+  assert.deepEqual(state.agents.find(({ id: key }) => key === 'imported-far')?.metadata?.['oa.places'], supplier.places)
+  // The daemon opened it without what it brings, so it is started anew with that before it gets its mode.
+  const prepared = calls.invokePluginRpc.mock.calls.find(([, method]) => method === 'prepare')?.[2]
+  assert.deepEqual((prepared as { arguments: string[] }).arguments, ['--not=work'])
+  assert.deepEqual(calls.refreshAgent.mock.calls, [['imported-far']])
+  const [renewed] = calls.refreshAgent.mock.invocationCallOrder
+  assert.ok(calls.setAgentMetadata.mock.invocationCallOrder[0]! < renewed! && renewed! < calls.setAgentMode.mock.invocationCallOrder[0]!)
 })
 
 test('a directory is given to a Session by starting its agent anew, and taken back when it does not start', async () => {

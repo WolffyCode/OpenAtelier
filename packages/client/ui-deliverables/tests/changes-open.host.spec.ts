@@ -51,7 +51,7 @@ async function fixture() {
         maxBytes: 1024,
         maxFileBytes: 1024,
         maxLines: 100,
-        search: { maxResults: 100, maxEntries: 1000, graceMs: 3000, timeoutMs: 30000, stderrMaxBytes: 65536 },
+        search: new WorkspaceFiles.Config().search,
       })
     },
   })

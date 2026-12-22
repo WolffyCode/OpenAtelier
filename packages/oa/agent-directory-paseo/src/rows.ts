@@ -164,7 +164,7 @@ function planEntry(task: Extract<Item, { type: 'todo' }>['items'][number]): Plan
 }
 
 /** Starts the message the daemon writes for a turn that failed (paseo 0.22.2 agent-manager appendSystemErrorTimelineMessage). */
-const systemErrorPrefix = '[System Error] '
+export const systemErrorPrefix = '[System Error] '
 
 /** The daemon tells a failed turn, such as one whose endpoint refused the key, as an assistant message, which would read as
  * the agent's reply. An agent's own reply has a message id, also one that starts with the same words, and this has none.

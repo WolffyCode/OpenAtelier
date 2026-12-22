@@ -122,7 +122,6 @@ export class FileTrees {
       view: viewOf(state, this.ports.kept.settings.getSnapshot().view),
       isInRepository: lifetime.git.view.getSnapshot() !== undefined,
       tellAbout: (path) => { lifetime.tellAbout?.(path) },
-      showRules: controls.showRules,
       openSettings: this.ports.openSettings(),
       isShowingHidden: controls.isShowingHidden,
       setView: (change) => { this.setView(tabId, change) },

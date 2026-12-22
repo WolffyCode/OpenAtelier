@@ -1,65 +1,115 @@
-/** Search results synthesized into a fully expanded tree, their count, and in-name highlights. */
+/** Search results synthesized into a tree that grows, and in-name highlights. */
 import { describe, expect, it } from 'vitest'
-import { buildSearchTree, matchRanges } from '../src/client/search-tree.ts'
-import type { SearchMatch } from '../src/client/search-tree.ts'
+import { DEFAULT_DIRECTORY_ORDER as order } from '@deepseek-ai/dsh-api-workspace-files/order'
+import type { WorkspaceFileSearchMatch } from '@deepseek-ai/dsh-api-workspace-files/types'
+import { FoundTree, matchRanges, type FoundShape } from '../src/client/search-tree.ts'
 
 const ROOT = '/work/app'
 
-describe('buildSearchTree', () => {
-  it('synthesizes every ancestor level and expands all of them', () => {
-    const tree = buildSearchTree(ROOT, [
-      { path: 'src/search/index.ts', type: 'file' },
-      { path: 'src/search.ts', type: 'file' },
-      { path: 'notes/search.txt', type: 'file' },
-    ])
-    expect(tree).toEqual({
-      autoRefresh: false,
-      root: ROOT,
-      levels: {
-        [ROOT]: { kind: 'ready', level: { entries: [{ name: 'src', type: 'directory' }, { name: 'notes', type: 'directory' }] } },
-        '/work/app/src': { kind: 'ready', level: { entries: [{ name: 'search', type: 'directory' }, { name: 'search.ts', type: 'file' }] } },
-        '/work/app/src/search': { kind: 'ready', level: { entries: [{ name: 'index.ts', type: 'file' }] } },
-        '/work/app/notes': { kind: 'ready', level: { entries: [{ name: 'search.txt', type: 'file' }] } },
-      },
-      expanded: [ROOT, '/work/app/src', '/work/app/src/search', '/work/app/notes'],
+/** Each level's names, directories with a `/` behind. */
+type Names = Record<string, readonly string[]>
+
+const namesOf = ({ levels }: FoundShape): Names => Object.fromEntries([...levels].map(([path, { entries }]) => (
+  [path, entries.map(({ name, meta }) => meta?.kind === 'directory' ? `${name}/` : name)]
+)))
+const file = (path: string): WorkspaceFileSearchMatch => ({ path, type: 'file' })
+function treeOf(...matches: readonly WorkspaceFileSearchMatch[]): FoundTree {
+  const found = new FoundTree(ROOT, order)
+  found.add(matches)
+  return found
+}
+
+describe('FoundTree', () => {
+  it('synthesizes every ancestor level, in the order of the tree and keyed as its rows are', () => {
+    const shape = treeOf(file('src/search/index.ts'), file('src/search.ts'), file('notes/search.txt')).shape()
+    expect(namesOf(shape)).toEqual({
+      [ROOT]: ['notes/', 'src/'],
+      [`${ROOT}/src`]: ['search/', 'search.ts'],
+      [`${ROOT}/src/search`]: ['index.ts'],
+      [`${ROOT}/notes`]: ['search.txt'],
     })
+    expect(shape.levels.get(`${ROOT}/notes`)).toEqual({
+      entries: [{ path: `${ROOT}/notes/search.txt`, name: 'search.txt', meta: { kind: 'file' } }], order,
+    })
+    expect(new FoundTree('', order).shape().levels.has('')).toBe(true)
   })
 
   it('gives a matched directory without matched descendants an empty level', () => {
-    const tree = buildSearchTree(ROOT, [{ path: 'lib/search', type: 'directory' }, { path: 'odd', type: 'other' }])
-    expect(tree.levels['/work/app/lib/search']).toEqual({ kind: 'ready', level: { entries: [] } })
-    expect(tree.levels[ROOT]).toEqual({ kind: 'ready', level: { entries: [{ name: 'lib', type: 'directory' }, { name: 'odd', type: 'other' }] } })
-    expect(tree.expanded).toEqual([ROOT, '/work/app/lib', '/work/app/lib/search'])
-  })
-
-  it('lists each child once and keeps a matched directory that also has matched descendants', () => {
-    const entries: SearchMatch[] = [
-      { path: 'search', type: 'directory' },
-      { path: 'search/a.ts', type: 'file' },
-      { path: 'search/a.ts', type: 'file' },
-    ]
-    const tree = buildSearchTree(ROOT, entries)
-    expect(tree.levels[ROOT]).toEqual({ kind: 'ready', level: { entries: [{ name: 'search', type: 'directory' }] } })
-    expect(tree.levels['/work/app/search']).toEqual({ kind: 'ready', level: { entries: [{ name: 'a.ts', type: 'file' }] } })
-  })
-
-  it('treats a name as a directory once any result passes through it, keeping its first position', () => {
-    const tree = buildSearchTree(ROOT, [{ path: 'x', type: 'file' }, { path: 'y', type: 'file' }, { path: 'x/z', type: 'file' }])
-    expect(tree.levels[ROOT]).toEqual({ kind: 'ready', level: { entries: [{ name: 'x', type: 'directory' }, { name: 'y', type: 'file' }] } })
-    expect(buildSearchTree(ROOT, [{ path: 'x/z', type: 'file' }, { path: 'x', type: 'file' }]).levels[ROOT])
-      .toEqual({ kind: 'ready', level: { entries: [{ name: 'x', type: 'directory' }] } })
-  })
-
-  it('joins paths the way the listed tree does, whatever the root spelling', () => {
-    const windows = buildSearchTree('C:\\work\\', [{ path: 'a/b.txt', type: 'file' }])
-    expect(windows.expanded).toEqual(['C:\\work\\', 'C:\\work/a'])
-    expect(buildSearchTree('/', [{ path: 'etc/x', type: 'file' }]).expanded).toEqual(['/', '/etc'])
-  })
-
-  it('draws no results as an expanded empty root', () => {
-    expect(buildSearchTree(ROOT, [])).toEqual({
-      autoRefresh: false, root: ROOT, levels: { [ROOT]: { kind: 'ready', level: { entries: [] } } }, expanded: [ROOT],
+    expect(namesOf(treeOf({ path: 'lib/search', type: 'directory' }, { path: 'odd', type: 'other' }).shape())).toEqual({
+      [ROOT]: ['lib/', 'odd'], [`${ROOT}/lib`]: ['search/'], [`${ROOT}/lib/search`]: [],
     })
+  })
+
+  it('lists each child once, and as a directory once any result passes through it', () => {
+    const directory: WorkspaceFileSearchMatch = { path: 'search', type: 'directory' }
+    expect(namesOf(treeOf(directory, file('search/a.ts'), file('search/a.ts')).shape())).toEqual({ [ROOT]: ['search/'], [`${ROOT}/search`]: ['a.ts'] })
+    const found = treeOf(file('a'), file('x'))
+    expect(namesOf(found.shape())[ROOT]).toEqual(['a', 'x'])
+    found.add([file('x/z')])
+    expect(namesOf(found.shape())[ROOT]).toEqual(['x/', 'a'])
+    expect(namesOf(treeOf(file('x/z'), file('x')).shape())[ROOT]).toEqual(['x/'])
+  })
+
+  it('is the same in the end whatever came first', () => {
+    const paths = ['b/2.ts', 'a10.ts', 'a9.ts', 'b/10.ts', 'c', 'b/1/x.ts']
+    const forth = new FoundTree(ROOT, order)
+    for (const path of paths) {
+      forth.add([file(path)])
+      forth.shape()
+    }
+    const whole = namesOf(forth.shape())
+    expect(whole).toEqual(namesOf(treeOf(...paths.toReversed().map(file)).shape()))
+    expect(whole[ROOT]).toEqual(['b/', 'a9.ts', 'a10.ts', 'c'])
+  })
+
+  it('tells which directories have changed, and keeps the levels of the others', () => {
+    const found = treeOf(file('a/1.ts'), file('b/deep/1.ts'))
+    const before = found.shape()
+    found.add([file('b/deep/2.ts'), file('c/1.ts')])
+    const now = found.shape()
+    expect(new Set(now.changed)).toEqual(new Set([ROOT, `${ROOT}/b/deep`, `${ROOT}/c`]))
+    expect(now.levels.get(`${ROOT}/a`)).toBe(before.levels.get(`${ROOT}/a`))
+    expect(before.levels.get(`${ROOT}/b/deep`)?.entries).toHaveLength(1)
+    const hasNewVersion = (path: string): boolean => now.versions.get(path) !== before.versions.get(path)
+    expect([ROOT, `${ROOT}/a`, `${ROOT}/b`, `${ROOT}/b/deep`].map(hasNewVersion)).toEqual([true, false, true, true])
+    expect(now.entries().map(({ path }) => path)).toEqual([`${ROOT}/a/1.ts`, `${ROOT}/b/deep/1.ts`, `${ROOT}/b/deep/2.ts`, `${ROOT}/c/1.ts`])
+  })
+
+  it('goes over to other results by what is different, and is then as if it had held no others', () => {
+    const before = ['a/1.ts', 'a/2.ts', 'b/deep/1.ts', 'c.ts', 'd'].map(file)
+    const directories: WorkspaceFileSearchMatch[] = [{ path: 'b', type: 'directory' }, { path: 'e', type: 'directory' }]
+    const after = [file('a/2.ts'), file('d/x.ts'), file('new/1.ts'), { path: 'c.ts', type: 'directory' as const }, directories[0]!]
+    const found = treeOf(...before, ...directories)
+    found.shape()
+    const differenceTo = (matches: readonly WorkspaceFileSearchMatch[]) => {
+      const difference = found.difference()
+      for (const match of matches) difference.take([match])
+      return { added: difference.added, removed: difference.removed() }
+    }
+    const { added, removed } = differenceTo(after)
+    expect(added.map(({ path }) => path)).toEqual(['d/x.ts', 'new/1.ts', 'c.ts'])
+    expect(removed).toEqual(['a/1.ts', 'b/deep/1.ts', 'c.ts', 'd', 'e'])
+    found.remove(removed)
+    found.add(added)
+    const [shape, alone] = [found.shape(), treeOf(...after).shape()]
+    expect(namesOf(shape)).toEqual(namesOf(alone))
+    expect(new Set(shape.versions.keys())).toEqual(new Set(alone.versions.keys()))
+    expect([shape.count, shape.entries().length]).toEqual([after.length, after.length])
+    expect(differenceTo(after)).toEqual({ added: [], removed: [] })
+  })
+
+  it('keeps a directory that is no longer found while something in it is', () => {
+    const found = treeOf({ path: 'app', type: 'directory' }, file('app/app.ts'))
+    found.remove(['app'])
+    expect(namesOf(found.shape())).toEqual({ [ROOT]: ['app/'], [`${ROOT}/app`]: ['app.ts'] })
+    expect(found.shape().marks.has(`${ROOT}/app`)).toBe(false)
+    found.remove(['app/app.ts'])
+    expect(namesOf(found.shape())).toEqual({ [ROOT]: [] })
+  })
+
+  it('says where the name of an entry matched, and which entries are only the way to one', () => {
+    const { marks } = treeOf({ path: 'src/app.ts', type: 'file', ranges: [[0, 3]] }).shape()
+    expect([marks.get(`${ROOT}/src/app.ts`), marks.has(`${ROOT}/src`)]).toEqual([[[0, 3]], false])
   })
 })
 

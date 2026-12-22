@@ -1,4 +1,6 @@
 /** An agent's Sessions in the private daemon: the directory's native view, empty creation and message delivery. */
+import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -9,7 +11,8 @@ import type {
   SupplierId, TurnFailureCode,
 } from '@openatelier/agent-contracts/public'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import { sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
+import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
+import { placesMetadataKey, sessionMetadataKey, supplierMetadataKey } from '@openatelier/paseo-runtime/supplier-names'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import { type PaseoAgent, type PaseoSupplier, providerKey } from './agent.ts'
 import { betweenTurns } from './catalog.ts'
@@ -25,8 +28,8 @@ import { outgoing } from './message.ts'
 import { creationMode, defaultModeId, modeEntries, settled, startingIn, startingMode } from './modes.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
-import { newestFailure } from './rows.ts'
-import { chosenModel, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
+import { newestFailure, systemErrorPrefix } from './rows.ts'
+import { chosenModel, connectionOf, hasOwnSignIn, placesOf, officialSupplier, supplierIdOf, supply } from './suppliers.ts'
 import { UpdateBuffer } from './update-buffer.ts'
 
 /** Agent metadata of a Session whose first message still has to take an earlier conversation along. */
@@ -113,10 +116,21 @@ function rewindFailure(words: string, scope: RewindInput['scope']): FailureCode 
 /** Failures that a new sign-in or another key mends; with an allowance used up it may be that of another account. */
 const signInFailures: ReadonlySet<TurnFailureCode> = new Set(['login-required', 'key-refused', 'usage-limit'])
 
+/** How long the words of a command that ended are waited for. */
+const lastWordsMs = 1_000
+const lastWordsPollMs = 100
+
 const newestTurn = { direction: 'tail', limit: 1, wholeTurns: true } as const
 
 /** What one delivery attempt established about its message. */
 type Attempt = 'not-sent' | 'answered' | 'unsettled'
+
+/** @param error What the daemon refused with.
+ * @returns Its words, which carry those of the agent's command.
+ */
+function reasonOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
 
 /** @param agent Daemon agent.
  * @returns Whether a turn runs or waits for the user.
@@ -185,6 +199,17 @@ function ownChoices(
     directories, ...(personaId === undefined ? {} : { personaId }),
     ...(fallbackModelIds.length === 0 ? {} : { fallback: { supplierId, modelIds: fallbackModelIds } }),
   }
+}
+
+/** @param supplier Connection of a Session, or undefined for the agent's own account.
+ * @returns The metadata that remembers it, and where it keeps the Session.
+ */
+function supplierMetadata(supplier: PaseoSupplier | undefined): Record<string, JsonValue> {
+  if (!supplier) {
+    return {}
+  }
+  const { id, places } = supplier
+  return { [supplierMetadataKey]: id, ...(places ? { [placesMetadataKey]: { ...places } } : {}) }
 }
 
 /** @param text An earlier conversation.
@@ -271,7 +296,12 @@ export class PaseoSessions {
     private readonly instance: InstanceId,
     private readonly agent: PaseoAgent,
     private readonly options: PaseoOptions,
-    private readonly parts: { readonly launches: PaseoLaunches; readonly report: (error: unknown) => void },
+    private readonly parts: {
+      readonly launches: PaseoLaunches
+      readonly report: (error: unknown) => void
+      /** Has what was wrong with a connection looked at again, while the Session starts on it all the same. */
+      readonly recheck: (id: SupplierId) => void
+    },
   ) {}
 
   /** @param signal Ends the stream.
@@ -333,7 +363,7 @@ export class PaseoSessions {
         ? { modeId: planningModeId, metadata: {} } : creationMode(this.agent, options.modeId)
       const metadata = {
         ...starting.metadata, ...chosenIn(this.agent, options.modeId),
-        [sessionMetadataKey]: proposedId, ...(supplier ? { [supplierMetadataKey]: supplier.id } : {}),
+        [sessionMetadataKey]: proposedId, ...supplierMetadata(supplier),
         ...launchMetadata({ ...resources.carried, ...ownChoices(input, supplier?.id ?? officialSupplier) }),
         ...(origin ? { [originKey]: true } : {}),
       }
@@ -352,7 +382,7 @@ export class PaseoSessions {
       } catch (error) {
         throw delivered(error)
       }
-      return this.inOwnMode(guard, created, () => guard.write(client => client.deleteAgent(created.id)))
+      return this.inOwnMode(guard, created)
     }, ({ outcome }) => {
       if ('error' in outcome) {
         throw translate(outcome.error)
@@ -584,72 +614,133 @@ export class PaseoSessions {
     return opened.workspace.id
   }
 
-  /** Takes over a Session the agent made elsewhere, on the agent's own account. One the daemon took over before, whose
-   * claim was not written then, is claimed now.
+  /** Takes over a Session the agent made elsewhere, on the connection it was made on. The daemon's own record of it goes when
+   * that fails, so it is listed again; the agent's file of the conversation is not touched by that (paseo 0.22.2
+   * handleDeleteAgentRequest).
    * @param guard The creating request.
    * @param request The Session to claim it for.
    * @param key The agent's own id of it.
    * @returns The daemon's agent.
    */
   private async takeOver(guard: Guard<Client>, request: Reservation, key: string): Promise<AgentSnapshot> {
-    const { input: { cwd }, proposedId, resources } = request
+    const { input: { cwd, supplierId = officialSupplier }, proposedId, resources } = request
+    const supplier = connectionOf(this.agent, { metadata: { [supplierMetadataKey]: supplierId } })
     const known = await importedAs(guard, this.agent, key)
+    if (known && !isDeepStrictEqual(placesOf(this.agent, known), supplier?.places ?? {})) {
+      const reason = 'A conversation with the same id that another model provider keeps is already here, so this one cannot be taken over.'
+      throw new ProviderFailure('conflict', 'The daemon has another Session of this id', { reason })
+    }
     if (known?.metadata?.[sessionMetadataKey] !== undefined) {
       throw new ProviderFailure('conflict', 'The Session is already here')
     }
     // The daemon would let it go on in a mode of its own choice.
     const metadata = {
       ...startingIn(defaultModeId(this.agent)), ...chosenIn(this.agent, defaultModeId(this.agent)), [sessionMetadataKey]: proposedId,
-      ...launchMetadata({ ...resources.carried, directories: [] }),
+      ...supplierMetadata(supplier), ...launchMetadata({ ...resources.carried, directories: [] }),
     }
-    const claim = (agentId: string, patch: Record<string, JsonValue>) => guard.write(client => client.setAgentMetadata(agentId, patch))
+    await this.admit(guard, supplier, cwd)
+    await this.parts.launches.prepare(guard, { cwd, metadata })
     let taken: AgentSnapshot
     try {
-      const agent = known ?? await this.import(guard, key, cwd)
-      await claim(agent.id, metadata)
+      if (known) {
+        // Left by a take-over that did not finish. The conversation may have gone on in the terminal since.
+        await guard.write(client => client.deleteAgent(known.id))
+      }
+      const agent = await this.import(guard, key, cwd, supplier)
+      await guard.write(client => client.setAgentMetadata(agent.id, metadata))
       taken = { ...agent, metadata: { ...agent.metadata, ...metadata } }
     } catch (error) {
-      throw delivered(error)
+      throw await this.notTaken(guard, key, error)
     }
-    // It is the user's conversation, so it is only let go: taking it over again finds it.
-    return this.inOwnMode(guard, taken, async () => {
-      await claim(taken.id, Object.fromEntries(Object.keys(metadata).map(name => [name, null])))
-    })
+    return this.inOwnMode(guard, taken, true)
+  }
+
+  /** @param guard The creating request.
+   * @param key The agent's own id of a Session.
+   * @param error Why it was not imported and claimed.
+   * @returns The failure: certain once the daemon has nothing left of it, and an unknown outcome when it cannot be asked.
+   */
+  private async notTaken(guard: Guard<Client>, key: string, error: unknown): Promise<unknown> {
+    const failure = delivered(error)
+    try {
+      const left = await importedAs(guard, this.agent, key)
+      if (left) {
+        await guard.write(client => client.deleteAgent(left.id))
+      }
+    } catch {
+      // The connection is gone, and the first failure says more.
+      return failure
+    }
+    return failure instanceof ProviderFailure && failure.code !== 'unknown-result'
+      ? failure : new ProviderFailure('unsupported', 'The Session was not taken over', { cause: error, reason: reasonOf(error) })
   }
 
   /** The last step of every way a Session comes about. One that cannot be put in its own mode is not left behind in another.
    * @param guard The creating request.
    * @param agent The daemon's agent.
-   * @param discard Takes back what was made.
+   * @param isStartedBefore See `enterOwnMode`.
    * @returns The agent in its own mode.
    */
-  private async inOwnMode(guard: Guard<Client>, agent: AgentSnapshot, discard: () => Promise<void>): Promise<AgentSnapshot> {
+  private async inOwnMode(guard: Guard<Client>, agent: AgentSnapshot, isStartedBefore = false): Promise<AgentSnapshot> {
     try {
-      return await this.enterOwnMode(guard, agent)
+      return await this.enterOwnMode(guard, agent, isStartedBefore)
     } catch (error) {
+      const said = await this.lastWords(guard, agent.id)
       try {
-        await discard()
+        await guard.write(client => client.deleteAgent(agent.id))
       } catch (failure) {
         // Nothing offers it, and it is set to its mode with the next connection (`settleLeft`).
         throw new ProviderFailure('unknown-result', 'The Session was not put in its mode', { cause: [error, failure] })
       }
-      throw new ProviderFailure('unsupported', 'The Session could not be put in its mode', { cause: error })
+      // The daemon may find out only as it sets the mode that the command did not start.
+      const refused = error instanceof ProviderFailure ? error.reason : reasonOf(error)
+      const reason = said ?? refused
+      throw new ProviderFailure('unsupported', 'The Session could not be put in its mode', { cause: error, ...(reason === undefined ? {} : { reason }) })
     }
+  }
+
+  /** @param guard The creating request.
+   * @param agentId An agent that failed and is about to go.
+   * @returns What its command said as it ended, of which a refusal only tells the exit code.
+   */
+  private async lastWords(guard: Guard<Client>, agentId: string): Promise<string | undefined> {
+    try {
+      // The daemon refuses first and writes this down a moment later, at the end of the last reply when there is one.
+      for (let waited = 0; waited < lastWordsMs; waited += lastWordsPollMs) {
+        const { entries } = (await guard.run(client => client.fetchAgentTimeline(agentId, newestTurn))).take()
+        const newest = entries.at(-1)?.item
+        const text = newest?.type === 'assistant_message' ? newest.text : ''
+        const startsAt = text.lastIndexOf(systemErrorPrefix)
+        if (startsAt >= 0) {
+          return proseWithoutKeys(text.slice(startsAt + systemErrorPrefix.length))
+        }
+        await guard.run(() => delay(lastWordsPollMs))
+      }
+    } catch {
+      // The refusal has to do as the reason.
+      return undefined
+    }
+    return undefined
   }
 
   /** Sets a Session to the mode it is to start in, after which it is offered. Doing it again changes nothing.
    * @param guard The request, which prepared the agent's start.
    * @param agent The agent, as created or taken over.
+   * @param isStartedBefore Whether its process may be from before the daemon knew what the Session brings. One the daemon takes
+   * over starts without the instructions, the tools it may not use and all else, and would keep to that.
    * @returns The agent in its own mode.
    * @throws When the daemon does not set the mode, or the agent is in another one all the same.
    */
-  private async enterOwnMode(guard: Guard<Client>, agent: AgentSnapshot): Promise<AgentSnapshot> {
+  private async enterOwnMode(guard: Guard<Client>, agent: AgentSnapshot, isStartedBefore = false): Promise<AgentSnapshot> {
     const modeId = startingMode(agent.metadata)
     if (modeId === undefined) {
       return agent
     }
     // One taken over may already go on by itself, in the mode it had there.
     await guard.write(client => pauseGoal(client, this.agent, agent))
+    if (isStartedBefore) {
+      await this.restart(guard, agent.id)
+    }
     await guard.write(client => client.setAgentMode(agent.id, modeId))
     const found = (await guard.run(client => client.fetchAgent(agent.id))).take()
     if (found?.agent.currentModeId !== modeId) {
@@ -677,12 +768,12 @@ export class PaseoSessions {
           if (now === undefined || startingMode(now.metadata) === undefined) {
             return
           }
-          const supplier = this.supplierOf(now)
+          const supplier = connectionOf(this.agent, now)
           if (supplier) {
             await supply(guard, supplier, now.cwd)
           }
           await this.parts.launches.prepare(guard, now)
-          await this.enterOwnMode(guard, now)
+          await this.enterOwnMode(guard, now, true)
         }, ({ outcome }) => { valueOf(outcome) }))
       } catch (error) {
         // A lost connection explains it, and the next one finds the Session again.
@@ -695,9 +786,11 @@ export class PaseoSessions {
     }
   }
 
-  private async import(guard: Guard<Client>, key: string, cwd: string): Promise<AgentSnapshot> {
+  private async import(guard: Guard<Client>, key: string, cwd: string, supplier: PaseoSupplier | undefined): Promise<AgentSnapshot> {
     const workspaceId = await this.workspaceOf(guard, cwd)
-    const request = { providerId: this.agent.provider, providerHandleId: key, cwd, workspaceId }
+    // An import takes no metadata, and the runtime's plugin has to know the connection as the agent is opened.
+    const labels = supplier && { [supplierMetadataKey]: supplier.id }
+    const request = { providerId: this.agent.provider, providerHandleId: key, cwd, workspaceId, ...(labels ? { labels } : {}) }
     return guard.write(client => client.importAgent(request))
   }
 
@@ -715,7 +808,7 @@ export class PaseoSessions {
       if (isBusy(found.agent)) {
         throw new ProviderFailure('busy', 'The conversation can only go back between turns')
       }
-      await this.admit(guard, this.supplierOf(found.agent), found.agent.cwd)
+      await this.admit(guard, connectionOf(this.agent, found.agent), found.agent.cwd)
       await this.parts.launches.prepare(guard, found.agent)
       const left = found.agent.persistence?.sessionId
       if (scope !== 'files' && left !== undefined) {
@@ -734,19 +827,6 @@ export class PaseoSessions {
     }, ({ outcome }) => { valueOf(outcome) })
   }
 
-  /** @param agent Daemon agent.
-   * @returns The connection its Session runs on, or undefined for the agent's own account.
-   * @throws When the connection is no longer configured.
-   */
-  private supplierOf(agent: AgentSnapshot): PaseoSupplier | undefined {
-    const id = supplierIdOf(agent)
-    const supplier = this.agent.suppliers.find(candidate => candidate.id === id)
-    if (!supplier && id !== officialSupplier) {
-      throw new ProviderFailure('unsupported', 'The connection of this Session was removed')
-    }
-    return supplier
-  }
-
   /** The step before a write: the key of a connection other than the agent's own account is in place.
    * @param guard The writing request.
    * @param supplier Connection of the Session, or undefined for the agent's own account.
@@ -754,6 +834,7 @@ export class PaseoSessions {
    */
   private async admit(guard: Guard<Client>, supplier: PaseoSupplier | undefined, directory: string): Promise<void> {
     if (supplier) {
+      this.parts.recheck(supplier.id)
       await supply(guard, supplier, directory)
     }
   }
@@ -765,20 +846,26 @@ export class PaseoSessions {
    * @returns Whether its process was started anew.
    */
   private async makeReady(guard: Guard<Client>, agent: AgentSnapshot): Promise<boolean> {
-    await this.admit(guard, this.supplierOf(agent), agent.cwd)
+    await this.admit(guard, connectionOf(this.agent, agent), agent.cwd)
     await this.parts.launches.prepare(guard, agent)
     if (!await this.holdsOldSignIn(guard, agent)) {
       return false
     }
-    const starting = guard.write(client => startAnew(client, this.agent, agent.id))
-    try {
-      await starting
-    } catch (error) {
-      // The message was not handed over, so this is no unknown outcome.
-      const reason = error instanceof Error ? error.message : String(error)
-      throw new ProviderFailure('offline', 'The agent did not start anew', { cause: error, reason })
-    }
+    // The message was not handed over, so a failure is no unknown outcome.
+    await this.restart(guard, agent.id)
     return true
+  }
+
+  /** @param guard The request, which prepared the agent's start.
+   * @param agentId Agent to start anew.
+   * @throws With the reason its command gave, when it does not start.
+   */
+  private async restart(guard: Guard<Client>, agentId: string): Promise<void> {
+    try {
+      await guard.write(client => startAnew(client, this.agent, agentId))
+    } catch (error) {
+      throw new ProviderFailure('offline', 'The agent did not start anew', { cause: error, reason: reasonOf(error) })
+    }
   }
 
   /** @param guard The delivering request.
@@ -805,7 +892,7 @@ export class PaseoSessions {
       return false
     }
     const { entries } = (await guard.run(client => client.fetchAgentTimeline(agent.id, newestTurn))).take()
-    const failure = newestFailure(entries, this.agent, supplierIdOf(agent) === officialSupplier)
+    const failure = newestFailure(entries, this.agent, hasOwnSignIn(this.agent, supplierIdOf(agent)))
     if (failure === undefined || !signInFailures.has(failure)) {
       return false
     }
@@ -961,7 +1048,7 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
   if (snapshot.status !== 'ready') {
     throw new ProviderFailure('offline', 'The agent is not ready for this directory')
   }
-  const { supplier, modelId: model } = chosenModel(agent, snapshot, input)
+  const { supplier, modelId: model, strengthId } = chosenModel(agent, snapshot, input)
   const modeId = input.modeId ?? defaultModeId(agent)
   if (!modeEntries(agent, snapshot.modes ?? []).some(mode => mode.id === modeId)) {
     throw new ProviderFailure('invalid', 'No selected or default mode is offered for this directory')
@@ -969,6 +1056,5 @@ function creationOptions(agent: PaseoAgent, snapshot: ProviderSnapshot | undefin
   if (input.directories?.length && !agent.takesDirectories) {
     throw new ProviderFailure('unsupported', 'The agent takes no further directories')
   }
-  const { strengthId } = input
   return { supplier, options: { model, modeId, ...(strengthId === undefined ? {} : { thinkingOptionId: strengthId }) } }
 }

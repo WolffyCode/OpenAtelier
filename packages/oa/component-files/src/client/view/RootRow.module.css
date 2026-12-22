@@ -39,7 +39,7 @@
   flex: none;
   align-items: center;
   height: var(--files-row-height);
-  margin: 8px 8px 0;
+  margin: 4px 8px 0;
   border-radius: var(--files-row-radius);
 }
 

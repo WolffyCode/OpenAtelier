@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chmod, mkdir, realpath, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { PassThrough } from 'node:stream'
-import { mountSearchSubprocess } from './search-harness.ts'
+import { mountSearchSubprocess, wholeSearch } from './search-harness.ts'
 import type { SubprocessHandle, SubprocessOutcome } from '@deepseek-ai/dsh-subprocess'
 import { WorkspaceFiles, type Config, type WorkspaceFileSearchRequest } from '../src/index.ts'
 import { failureOf, listAll, openWorkspace, signal, type Caps, type Harness } from './harness.ts'
@@ -28,92 +28,89 @@ const request = (query: string, options: Partial<WorkspaceFileSearchRequest> = {
   query, includeHidden: true, respectGitignore: false, excludedPaths: [], ...options,
 })
 const search = (query: string, caps?: Caps, options?: Partial<WorkspaceFileSearchRequest>, abort = signal()) =>
-  harness.endpoint(caps).search(harness.scope, request(query, options), abort)
-const listings = [{ listing: 'unsorted', sorted: false }, { listing: 'path-sorted', sorted: true }]
+  wholeSearch(harness.endpoint(caps).search(harness.scope, request(query, options), abort))
+/** What a search says that neither left nor missed anything. */
+const WHOLE = { truncated: false, isCut: false, incomplete: false }
 
 describe('ripgrep-backed workspace discovery', () => {
   beforeEach(async () => { await mountSearchSubprocess(harness) })
 
-  it('sorts shallow matches before path-sorted deep files and truncates only matching results', async () => {
+  it('returns the shallowest when more match as well as each other than the cap lets through', async () => {
     await files('a-match/deep-match/file-match', 'z-match', 'b-match')
     expect(await search('match', { search: { maxResults: 3 } })).toEqual({ matches: [
       { path: 'a-match', type: 'directory' }, { path: 'b-match', type: 'file' }, { path: 'z-match', type: 'file' },
-    ], total: 5, truncated: true, incomplete: false })
+    ], best: 'a-match', total: 5, ...WHOLE, truncated: true })
   })
 
-  it('puts the best name first when it finds files by name, and says what of each matched', async () => {
+  it('tells the best name when it finds files by name, and what of each matched', async () => {
     await files('src/my-app.ts', 'src/app.ts', 'src/FilePickerMenu.tsx')
-    expect(await search('app', undefined, { matching: 'words' })).toEqual({ matches: [
+    expect(await search('app', undefined, { isByName: true })).toEqual({ matches: [
       { path: 'src/app.ts', type: 'file', ranges: [[0, 3]] }, { path: 'src/my-app.ts', type: 'file', ranges: [[3, 6]] },
-    ], total: 2, truncated: false, incomplete: false })
-    expect((await search('fpm', undefined, { matching: 'loose' })).matches.map(match => match.path)).toEqual(['src/FilePickerMenu.tsx'])
+    ], best: 'src/app.ts', total: 2, ...WHOLE })
+    expect((await search('fpm', undefined, { isByName: true })).matches.map(match => match.path)).toEqual(['src/FilePickerMenu.tsx'])
   })
 
-  it('puts the letters of a query typed in a row to one listing', async () => {
+  it('puts the letters of a query typed in a row to one listing, which is there before the first', async () => {
     await files('app.ts', 'art.ts')
-    const original = harness.ctx.subprocess.spawn.bind(harness.ctx.subprocess)
-    const replaced = new AbortController()
-    const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn').mockImplementation((spec) => {
-      replaced.abort(new Error('another letter'))
-      return original(spec)
-    })
+    const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn')
     const endpoint = harness.endpoint()
-    const type = (query: string, abort = signal()) => endpoint.search(harness.scope, request(query, { matching: 'loose' }), abort)
-    const first = type('a', replaced.signal)
-    await expect(first).rejects.toThrow('another letter')
-    expect((await type('ap')).matches.map(match => match.path)).toEqual(['app.ts'])
-    expect((await type('ar')).matches.map(match => match.path)).toEqual(['art.ts'])
+    const open = new AbortController()
+    const { query: _query, ...filters } = request('')
+    const whole = endpoint.searchListing(harness.scope, filters, open.signal)[Symbol.asyncIterator]()
+    expect((await whole.next()).value).toMatchObject({ listed: 2 })
+    expect((await search('ap', undefined, { isByName: true })).matches.map(match => match.path)).toEqual(['app.ts'])
+    expect((await search('ar', undefined, { isByName: true })).matches.map(match => match.path)).toEqual(['art.ts'])
+    // One rule more only leaves more of the same listing out.
+    expect((await search('a', undefined, { excludedPaths: ['app.ts'] })).matches.map(match => match.path)).toEqual(['art.ts'])
     expect(spawn).toHaveBeenCalledTimes(1)
+    open.abort(new Error('closed'))
+    await expect(whole.next()).rejects.toThrow('closed')
   })
 
-  it('sorts full paths independently of rg directory visitation order', async () => {
-    await files('a/file', 'a-file/file')
-    expect((await search('file')).matches.map(match => match.path)).toEqual(['a-file', 'a-file/file', 'a/file'])
+  it('does not list again for folders with nothing in them and links', async () => {
+    await files('app.ts')
+    const changed: ((path: string | undefined) => void)[] = []
+    vi.spyOn(harness.ctx.fs, 'watchTree').mockImplementation((_target, observer) => {
+      changed.push((path) => { observer.changed(path) })
+      return Promise.resolve(() => Promise.resolve())
+    })
+    const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn')
+    const open = new AbortController()
+    const { query: _query, ...filters } = request('')
+    const endpoint = harness.endpoint({ search: { relistGapMs: 0 } })
+    const listings = endpoint.searchListing(harness.scope, filters, open.signal)[Symbol.asyncIterator]()
+    expect((await listings.next()).value).toMatchObject({ listed: 1 })
+    await mkdir(join(harness.workspace, 'empty'))
+    await symlink(join(harness.workspace, 'app.ts'), join(harness.workspace, 'link'))
+    for (const path of ['empty', 'link']) changed[0]?.(path)
+    await new Promise((resolve) => { setTimeout(resolve, 500) })
+    expect(spawn).toHaveBeenCalledTimes(1)
+    await files('empty/new.ts')
+    changed[0]?.('empty')
+    expect((await listings.next()).value).toMatchObject({ listed: 2 })
+    open.abort(new Error('closed'))
+    await expect(listings.next()).rejects.toThrow('closed')
   })
 
   it('does not truncate at exactly the result cap', async () => {
     await files('a1', 'a2')
-    expect(await search('a', { search: { maxResults: 2 } })).toMatchObject({ truncated: false, incomplete: false })
+    expect(await search('a', { search: { maxResults: 2 } })).toMatchObject(WHOLE)
   })
 
-  it.each([2, 3])('relists with path sorting only when %s files exceed the two-file cap', async (total) => {
-    await files(...Array.from({ length: total }, (_, i) => i < 2 ? `a${i}` : `z-a/a${i}`))
+  it.each([2, 3])('lists once, and says so when %s files exceed the two-file cap', async (total) => {
+    await files(...Array.from({ length: total }, (_, i) => `a${i}`))
     const original = harness.ctx.subprocess.spawn.bind(harness.ctx.subprocess)
-    const terminate = vi.fn()
     const waitForExit = vi.fn()
     const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn').mockImplementation((spec) => {
-      // Reverse path order makes the unsorted listing reach deep files first, as a parallel traversal may.
-      const handle = original(spec.argv.includes('--sort=path') ? spec : { ...spec, argv: [...spec.argv, '--sortr=path'] })
-      return { ...handle,
-        terminate: () => { terminate(); handle.terminate() },
-        waitForExit: async () => { waitForExit(); return handle.waitForExit() },
-      }
+      const handle = original(spec)
+      return { ...handle, waitForExit: async () => { waitForExit(); return handle.waitForExit() } }
     })
-    expect(await search('a', { search: { maxEntries: 2 } })).toEqual({ matches: [
-      { path: 'a0', type: 'file' }, { path: 'a1', type: 'file' },
-    ], total: 2, truncated: false, incomplete: total > 2 })
-    expect(spawn.mock.calls.map(([spec]) => spec.argv.includes('--sort=path'))).toEqual(total > 2 ? [false, true] : [false])
-    expect(terminate).toHaveBeenCalledTimes(total > 2 ? 2 : 0)
-    expect(waitForExit).toHaveBeenCalledTimes(total > 2 ? 2 : 1)
+    expect(await search('a', { search: { maxEntries: 2 } })).toMatchObject({ total: 2, ...WHOLE, isCut: total > 2 })
+    expect(spawn).toHaveBeenCalledOnce()
+    expect(waitForExit).toHaveBeenCalledOnce()
   })
 
-  it.each([
-    [0, { matches: [{ path: 'a0', type: 'file' }, { path: 'a1', type: 'file' }], total: 2, truncated: false, incomplete: false }],
-    [3, undefined],
-  ] as const)('classifies exit code %i of a path-sorted relisting that ends within the cap', async (exitCode, result) => {
-    await files('a0', 'a1', 'z-a/a2')
-    const original = harness.ctx.subprocess.spawn.bind(harness.ctx.subprocess)
-    vi.spyOn(harness.ctx.subprocess, 'spawn').mockImplementation((spec) => {
-      if (!spec.argv.includes('--sort=path')) return original(spec)
-      // Excluding z-a simulates the workspace shrinking below the cap before the relisting.
-      const handle = original({ ...spec, argv: [...spec.argv, '--glob=!z-a'] })
-      return { ...handle, done: handle.done.then(() => ({ exitCode, signal: null })) }
-    })
-    if (result !== undefined) expect(await search('a', { search: { maxEntries: 2 } })).toEqual(result)
-    else expect((await failureOf(search('a', { search: { maxEntries: 2 } }))).code).toBe('workspace-file/search-failed')
-  })
-
-  it('lists unsorted with native hidden/ignore switches, lossless separators and no ambient config', async () => {
+  it('lists with native hidden/ignore switches, lossless separators and no ambient config', async () => {
     const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn')
     await search('absent')
     expect(spawn).toHaveBeenCalledOnce()
@@ -121,7 +118,6 @@ describe('ripgrep-backed workspace discovery', () => {
     expect(spawn.mock.calls[0]?.[0].argv).toEqual(expect.arrayContaining([
       '--no-config', '--files', '--null', '--path-separator=/', '--hidden', '--no-ignore',
     ]))
-    expect(spawn.mock.calls[0]?.[0].argv).not.toContain('--sort=path')
     expect(spawn.mock.calls[0]?.[0].argv[1]).toBe('--no-config')
   })
 
@@ -137,10 +133,10 @@ describe('ripgrep-backed workspace discovery', () => {
     expect((await search('target', undefined, { excludedPaths: [`sub/${name}`] })).matches.map(m => m.path)).toEqual([`${name}/target`, 'x/target', 'y/target'].sort())
   })
 
-  it.skipIf(process.platform === 'win32')('quotes star, question mark and backslash names and preserves embedded newlines', async () => {
+  it.skipIf(process.platform === 'win32')('quotes question mark and backslash names, takes a star for any characters, and preserves embedded newlines', async () => {
     // Windows does not permit these literal filename characters.
-    await files('a*/target', 'a?/target', 'a\\b/target', 'ax/target', 'new\nline/target')
-    expect((await search('target', undefined, { excludedPaths: ['a*', 'a?', 'a\\b'] })).matches.map(m => m.path)).toEqual(['ax/target', 'new\nline/target'])
+    await files('b*/target', 'a?/target', 'a\\b/target', 'ax/target', 'new\nline/target')
+    expect((await search('target', undefined, { excludedPaths: ['b*', 'a?', 'a\\b'] })).matches.map(m => m.path)).toEqual(['ax/target', 'new\nline/target'])
   })
 
   it('does not return empty directories or directory links inside/outside the root', async () => {
@@ -171,7 +167,7 @@ describe('ripgrep-backed workspace discovery', () => {
     await symlink(harness.outside, join(harness.outside, 'again'), kind)
     expect(await search('needle')).toEqual({ matches: [
       { path: 'needle.txt', type: 'file' }, { path: 'src/needle.ts', type: 'file' },
-    ], total: 2, truncated: false, incomplete: false })
+    ], best: 'needle.txt', total: 2, ...WHOLE })
   })
 
   it('keeps git ignore repository detection and does not interpret core.ignorecase', async () => {
@@ -209,7 +205,7 @@ describe('ripgrep-backed workspace discovery', () => {
     const blocked = join(harness.workspace, 'blocked')
     await chmod(blocked, 0)
     try {
-      expect(await search('a.txt')).toEqual({ matches: [{ path: 'a.txt', type: 'file' }], total: 1, truncated: false, incomplete: true })
+      expect(await search('a.txt')).toEqual({ matches: [{ path: 'a.txt', type: 'file' }], best: 'a.txt', total: 1, ...WHOLE, incomplete: true })
     } finally {
       await chmod(blocked, 0o700)
     }
@@ -236,7 +232,7 @@ describe('ripgrep-backed workspace discovery', () => {
       const handle = original(spec)
       return { ...handle, done: handle.done.then(() => outcome) }
     })
-    if (outcome.exitCode === 2) expect(await search('a')).toEqual({ matches: [{ path: 'a.txt', type: 'file' }], total: 1, truncated: false, incomplete: true })
+    if (outcome.exitCode === 2) expect(await search('a')).toEqual({ matches: [{ path: 'a.txt', type: 'file' }], best: 'a.txt', total: 1, ...WHOLE, incomplete: true })
     else expect((await failureOf(search('a'))).code).toBe('workspace-file/search-failed')
   })
 
@@ -258,43 +254,45 @@ describe('ripgrep-backed workspace discovery', () => {
     await expect(search('a', undefined, undefined, aborted.signal)).rejects.toBe(reason)
   })
 
-  it.each(listings)('preserves cancellation after real stdout of the $listing listing arrives', async ({ sorted }) => {
-    await files('a0', 'a1', 'z-a/a2')
+  it('ends rg when the search is given up while files are listed, and waits for it to be gone', async () => {
+    await files('a0', 'a1')
     const active = new AbortController()
     const reason = new Error('cancel search')
     const original = harness.ctx.subprocess.spawn.bind(harness.ctx.subprocess)
-    const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn').mockImplementation((spec) => {
+    const gone = Promise.withResolvers<boolean>()
+    vi.spyOn(harness.ctx.subprocess, 'spawn').mockImplementation((spec) => {
       const handle = original(spec)
-      if (spec.argv.includes('--sort=path') === sorted) handle.stdout!.once('data', () => { active.abort(reason) })
-      return handle
+      handle.stdout!.once('data', () => { active.abort(reason) })
+      return { ...handle, waitForExit: async () => {
+        const isGone = await handle.waitForExit()
+        gone.resolve(isGone)
+        return isGone
+      } }
     })
-    await expect(search('a', { search: { maxEntries: 2 } }, undefined, active.signal)).rejects.toBe(reason)
-    expect(spawn).toHaveBeenCalledTimes(sorted ? 2 : 1)
+    await expect(search('a', undefined, undefined, active.signal)).rejects.toBe(reason)
+    expect(await gone.promise).toBe(true)
   })
 
-  it.each(listings)('enforces the configured deadline during the $listing listing and waits for process cleanup', async ({ sorted }) => {
+  it('enforces the configured deadline and waits for process cleanup', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
       const exited = vi.fn(async () => true)
       const hung = Promise.withResolvers<undefined>()
-      const spawn = vi.spyOn(harness.ctx.subprocess, 'spawn').mockImplementation((spec) => {
+      vi.spyOn(harness.ctx.subprocess, 'spawn').mockImplementation((spec) => {
         const stdout = new PassThrough()
         let finish!: (outcome: SubprocessOutcome) => void
         const done = new Promise<SubprocessOutcome>((resolve) => { finish = resolve })
         const terminate = () => { stdout.end(); finish({ exitCode: null, signal: 'SIGTERM' }) }
         spec.signal!.addEventListener('abort', terminate, { once: true })
-        if (spec.argv.includes('--sort=path') === sorted) hung.resolve(undefined)
-        // Three files exceed the two-file cap, so the unsorted listing stops and a path-sorted one follows.
-        else stdout.write('a0\0a1\0a2\0')
+        hung.resolve(undefined)
         return { stdout, stdin: undefined, stderr: undefined, control: undefined,
           collected: {}, done, terminate, waitForExit: exited } satisfies SubprocessHandle
       })
-      const pending = failureOf(search('a', { search: { timeoutMs: 1, maxEntries: 2 } }))
+      const pending = failureOf(search('a', { search: { timeoutMs: 1 } }))
       await hung.promise
       vi.advanceTimersByTime(1)
       expect((await pending).code).toBe('workspace-file/search-failed')
-      expect(spawn).toHaveBeenCalledTimes(sorted ? 2 : 1)
-      expect(exited).toHaveBeenCalledTimes(sorted ? 2 : 1)
+      expect(exited).toHaveBeenCalledOnce()
     } finally {
       vi.useRealTimers()
     }
@@ -313,7 +311,7 @@ const parseConfig = (input: object): Config => new WorkspaceFiles.Config(input a
 
 it('validates subprocess budgets and supplies defaults', () => {
   const defaults = new WorkspaceFiles.Config()
-  expect(defaults.search).toMatchObject({ graceMs: 3000, timeoutMs: 30000, stderrMaxBytes: 65536 })
+  expect(defaults.search).toMatchObject({ graceMs: 3000, timeoutMs: 120_000, stderrMaxBytes: 65536 })
   for (const name of ['graceMs', 'timeoutMs', 'stderrMaxBytes']) {
     expect(() => parseConfig({ search: { ...defaults.search, [name]: 0 } })).toThrow()
     expect(() => parseConfig({ search: { ...defaults.search, [name]: 1.5 } })).toThrow()
@@ -321,17 +319,22 @@ it('validates subprocess budgets and supplies defaults', () => {
   expect(() => parseConfig({ search: { ...defaults.search, timeoutMs: 2147483648 } })).toThrow()
 })
 
+const SEARCH_DEFAULTS = {
+  maxResults: 50_000, maxEntries: 1_000_000, graceMs: 3000, timeoutMs: 120_000, stderrMaxBytes: 65_536,
+  keptMs: 30_000, relistGapMs: 5000, recheckMs: 60_000,
+}
+
 it('fills every search default when the search group is omitted', () => {
   expect(parseConfig({ maxEntries: 7 })).toEqual({
     maxBytes: 2 * 1024 * 1024,
     maxFileBytes: 32 * 1024 * 1024,
     maxLines: 5000,
     maxEntries: 7,
-    search: { maxResults: 512, maxEntries: 100000, graceMs: 3000, timeoutMs: 30000, stderrMaxBytes: 65536 },
+    search: SEARCH_DEFAULTS,
   })
 })
 
 it('fills the remaining search defaults when the search group is partial', () => {
   expect(parseConfig({ search: { maxResults: 3, timeoutMs: 10 } }).search)
-    .toEqual({ maxResults: 3, maxEntries: 100000, graceMs: 3000, timeoutMs: 10, stderrMaxBytes: 65536 })
+    .toEqual({ ...SEARCH_DEFAULTS, maxResults: 3, timeoutMs: 10 })
 })

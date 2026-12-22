@@ -19,7 +19,7 @@ import {
 /**
  * The localStorage key the preferences of every workspace are stored under.
  *
- * Each entry holds whichever of `rules`, `showHidden`, and `respectGitignore`
+ * Each entry holds whichever of `rules`, `excluded`, `showHidden`, and `respectGitignore`
  * differ from their defaults. Every field is optional on read:
  * {@link readSearchPreferences} gives a missing or mistyped one its current
  * default and reads the others as usual. A change that an earlier build would
@@ -69,11 +69,9 @@ export interface WorkspaceSearchPreferenceBook {
    * entry keeps only the fields that differ from the defaults, and is removed
    * when none does.
    * @param cwd - the Session's working directory.
-   * @param patch - any of the exclusion rules, the hidden-entry choice, and the `.gitignore` choice.
+   * @param patch - any of the exclusion rules, what is excluded in writing, the hidden-entry choice, and the `.gitignore` choice.
    */
   readonly update: (cwd: string, patch: Partial<WorkspaceSearchPreferences>) => void
-  /** What a root the reader never changed gets. */
-  readonly defaults: HostObservable<WorkspaceSearchPreferences>
   /** Give the roots the reader never changed something else. @param defaults - what they get. */
   readonly setDefaults: (defaults: WorkspaceSearchPreferences) => void
 }
@@ -114,7 +112,6 @@ export function createSearchPreferenceBook(
   }
   return {
     source,
-    defaults,
     setDefaults(next) {
       if (JSON.stringify(next) !== JSON.stringify(defaults.getSnapshot())) defaults.set(next)
     },

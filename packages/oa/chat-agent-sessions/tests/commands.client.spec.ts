@@ -1,5 +1,6 @@
 /** What a conversation offers after `/`, and who carries a command out. */
-import type { Command } from '@openatelier/agent-contracts/public'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { Command, SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentCommands, type Speaker } from '../src/client/directory/commands.ts'
 import { entryOf, hostId, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -56,4 +57,17 @@ it('asks the agent once while the conversation reports none, and leaves the line
   commands.changed(sessionId)
   await names()
   expect(catalog.commands).toHaveBeenCalledTimes(4)
+})
+
+it('asks again when another connection was chosen before the answer came', async () => {
+  const { ctx, catalog } = scopeWith({})
+  const queryOn = (id: string) => ({ hostId, agentId: entryOf([]).agentId, cwd: '/work', supplierId: brandString<SupplierId>(id) })
+  let query = queryOn('one')
+  const commands = new AgentCommands(ctx, { queryOf: () => query, reportedOf: () => undefined, say: () => succeeded(undefined) }, translate)
+  catalog.commands.mockImplementationOnce(() => {
+    query = queryOn('two')
+    return succeeded([clear])
+  }).mockReturnValue(succeeded([context]))
+  expect(await commands.list(sessionId)).toMatchObject({ value: [{ name: 'context' }] })
+  expect(catalog.commands.mock.calls.map(([asked]) => (asked as { readonly supplierId: string }).supplierId)).toEqual(['one', 'two'])
 })

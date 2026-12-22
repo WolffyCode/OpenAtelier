@@ -4,8 +4,8 @@
  * A rule names files and directories the workspace search leaves out, by name
  * or by path. A path without `/` is a name and matches every file or directory
  * of that name at any depth; a path with `/` is relative to the workspace root
- * and matches that one file or directory. An excluded directory's contents are
- * left out with it. This module keeps the editable list, checks what the
+ * and matches that one file or directory. A `*` in either stands for any
+ * characters but `/`. An excluded directory's contents are left out with it. This module keeps the editable list, checks what the
  * reader types, and reads the list back from a stored value; the Host's
  * workspace search applies the rules.
  *
@@ -28,6 +28,8 @@ export interface ExclusionRule {
 export interface WorkspaceSearchPreferences {
   /** Exclusion rules, newest first. */
   readonly rules: readonly ExclusionRule[]
+  /** What a search by name leaves out, as its reader wrote it: rules apart by commas. */
+  readonly excluded: string
   /** Whether results include hidden entries. */
   readonly showHidden: boolean
   /** Whether the search leaves out entries the workspace's `.gitignore` files ignore. */
@@ -46,20 +48,19 @@ const DEFAULT_EXCLUDED_PATHS: readonly string[] = [
 ]
 
 /**
- * A rule list with every rule enabled.
- * @param paths - the rules' normalized paths; those a search leaves out by default without them.
- * @returns a new list in their order.
+ * The rules before the reader changes them, every one enabled.
+ * @returns a new list.
  */
-export function defaultRules(paths: readonly string[] = DEFAULT_EXCLUDED_PATHS): ExclusionRule[] {
-  return paths.map(path => ({ path, enabled: true }))
+export function defaultRules(): ExclusionRule[] {
+  return DEFAULT_EXCLUDED_PATHS.map(path => ({ path, enabled: true }))
 }
 
 /**
  * The preferences before the reader changes anything.
- * @returns the default rules, hidden entries not shown, and `.gitignore` respected.
+ * @returns the default rules, nothing excluded in writing, hidden entries not shown, and `.gitignore` respected.
  */
 export function defaultSearchPreferences(): WorkspaceSearchPreferences {
-  return { rules: defaultRules(), showHidden: false, respectGitignore: true }
+  return { rules: defaultRules(), excluded: '', showHidden: false, respectGitignore: true }
 }
 
 /**
@@ -112,12 +113,12 @@ export function enabledPaths(rules: readonly ExclusionRule[]): string[] {
 }
 
 /**
- * Whether two rule lists are the same: the same paths in the same order, and the same of them enabled.
+ * Whether a rule list is {@link defaultRules}: the same paths in the same order, all of them enabled.
  * @param rules - the current list.
- * @param defaults - the list it is compared with, {@link defaultRules} without it.
  * @returns `true` when nothing differs.
  */
-export function isDefaultRules(rules: readonly ExclusionRule[], defaults: readonly ExclusionRule[] = defaultRules()): boolean {
+export function isDefaultRules(rules: readonly ExclusionRule[]): boolean {
+  const defaults = defaultRules()
   return rules.length === defaults.length
     && rules.every((rule, index) => rule.path === defaults[index]?.path && rule.enabled === defaults[index].enabled)
 }
@@ -127,7 +128,7 @@ export function isDefaultRules(rules: readonly ExclusionRule[], defaults: readon
  * build or the reader may have written, after its JSON text was parsed.
  *
  * Each field is read on its own: a missing or mistyped `rules` array,
- * `showHidden`, or `respectGitignore` takes the current default, so an entry
+ * `excluded`, `showHidden`, or `respectGitignore` takes the current default, so an entry
  * that stores only the fields the reader changed keeps the defaults of the
  * running build for the rest. A value that is not an object gives the
  * defaults. Inside a `rules` array, a rule that is not an object with a string
@@ -144,8 +145,10 @@ export function readSearchPreferences(value: unknown, defaults = defaultSearchPr
   const rules = field('rules')
   const showHidden = field('showHidden')
   const respectGitignore = field('respectGitignore')
+  const excluded = field('excluded')
   return {
     rules: Array.isArray(rules) ? readRules(rules) : defaults.rules,
+    excluded: typeof excluded === 'string' ? excluded : defaults.excluded,
     showHidden: typeof showHidden === 'boolean' ? showHidden : defaults.showHidden,
     respectGitignore: typeof respectGitignore === 'boolean' ? respectGitignore : defaults.respectGitignore,
   }
@@ -181,24 +184,13 @@ export function changedSearchPreferences(
   preferences: WorkspaceSearchPreferences, defaults = defaultSearchPreferences(),
 ): Partial<WorkspaceSearchPreferences> | undefined {
   const changed: { -readonly [K in keyof WorkspaceSearchPreferences]?: WorkspaceSearchPreferences[K] } = {}
-  if (!isDefaultRules(preferences.rules, defaults.rules)) {
+  if (!isDefaultRules(preferences.rules)) {
     changed.rules = preferences.rules.map(rule => ({ path: rule.path, enabled: rule.enabled }))
   }
+  if (preferences.excluded !== defaults.excluded) changed.excluded = preferences.excluded
   if (preferences.showHidden !== defaults.showHidden) changed.showHidden = preferences.showHidden
   if (preferences.respectGitignore !== defaults.respectGitignore) changed.respectGitignore = preferences.respectGitignore
   return Object.keys(changed).length === 0 ? undefined : changed
-}
-
-/**
- * Which entries a rule list leaves out.
- * @param rules - the current list.
- * @returns tells it of an entry, by its name and its `/`-joined path below the root.
- */
-export function excludedBy(rules: readonly ExclusionRule[]): (name: string, relativePath: () => string) => boolean {
-  const paths = enabledPaths(rules)
-  const names = new Set(paths.filter(path => !path.includes('/')))
-  const places = new Set(paths.filter(path => path.includes('/')))
-  return (name, relativePath) => names.has(name) || (places.size > 0 && places.has(relativePath()))
 }
 
 /**

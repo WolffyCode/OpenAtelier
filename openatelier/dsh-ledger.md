@@ -1259,7 +1259,6 @@
 | 0321-D1229 | `packages/api/workspace-files/src/search-listing.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
 | 0321-D1229 | `packages/api/workspace-files/src/search.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
 | 0321-D1229 | `packages/api/workspace-files/src/types.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
-| 0321-D1229 | `packages/api/workspace-files/tests/search-listing.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
 | 0321-D1229 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
 | 0321-D1229 | `packages/api/workspace-files/tests/search.spec.ts` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
 | 0321-D1229 | `packages/api/workspace-files/tsconfig.host.json` | 找文件名按匹配程度排、带命中的位置和总数；一次列出的清单留 5 秒给接着打的字用，没人等就停 |
@@ -1316,7 +1315,6 @@
 | 0321-D1234 | `packages/api/workspace-files/src/search-listing.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
 | 0321-D1234 | `packages/api/workspace-files/src/search.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
 | 0321-D1234 | `packages/api/workspace-files/src/types.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
-| 0321-D1234 | `packages/api/workspace-files/tests/search-listing.spec.ts` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
 | 0321-D1234 | `packages/api/workspace-files/tsconfig.client.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
 | 0321-D1234 | `packages/api/workspace-files/tsconfig.host.json` | `normalizeRulePath` 挪到 `./excluded-paths`（浏览器和设置页共用一份）；`isListedAnew` 让刚改过文件的调用方不用留着的清单 |
 | 0321-D1234 | `packages/client/tsdown.client.ts` | `./excluded-paths` 跟 `./never-listed` 一样可以内联进插件 |
@@ -2194,6 +2192,164 @@
 | 0322-D2 | `packages/client/ui-approval/README.md` | 说明 detail 和 rule 的区别 |
 | 0322-D2 | `packages/client/ui-approval/README.zh.md` | 说明 detail 和 rule 的区别 |
 | 0322-D2 | `packages/client/ui-approval/README.i18n.yaml` | 同步 rule 说明的翻译记录 |
+| 0323-D1 | `packages/fs/fs/README.i18n.yaml` | 加 watchTree：目录下任意深度的出现、消失都通知；做不到的提供方直接拒绝，由调用方定时重看 |
+| 0323-D1 | `packages/fs/fs/README.md` | 加 watchTree：目录下任意深度的出现、消失都通知；做不到的提供方直接拒绝，由调用方定时重看 |
+| 0323-D1 | `packages/fs/fs/README.zh.md` | 加 watchTree：目录下任意深度的出现、消失都通知；做不到的提供方直接拒绝，由调用方定时重看 |
+| 0323-D1 | `packages/fs/fs/src/index.ts` | 加 watchTree：目录下任意深度的出现、消失都通知；做不到的提供方直接拒绝，由调用方定时重看 |
+| 0323-D1 | `packages/fs/fs-local/README.i18n.yaml` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/README.md` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/README.zh.md` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/src/directory-watch.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/src/index.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D1 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | Mac 和 Windows 用系统自带的整树监听，只开一个；Linux 上 Node 要给每个目录各开一个，所以拒绝 |
+| 0323-D2 | `packages/util/text-search/README.i18n.yaml` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/README.md` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/README.zh.md` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/src/file-names.ts` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/src/pinyin.ts` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/tests/file-names.spec.ts` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D2 | `packages/util/text-search/tests/pinyin.spec.ts` | 文件夹那一段只看一次；拼音首字母按字缓存，几万个中文名不用每打一个字重算；说明一次查询是否只会在上次结果里 |
+| 0323-D3 | `packages/api/workspace-files/src/excluded-paths.ts` | 排除规则认 *，能从逗号隔开的一行里读出来，主机和界面用同一套判断 |
+| 0323-D3 | `packages/api/workspace-files/src/never-listed.ts` | 版本库目录和 .DS_Store 永远不搜，不算用户的规则 |
+| 0323-D3 | `packages/api/workspace-files/src/index.ts` | search 改成流：列的时候有命中就送，只列一遍、不排序；新加 searchListing，搜索框开着就留着清单，文件变了在后台重列 |
+| 0323-D3 | `packages/api/workspace-files/src/kept-listings.ts` | search 改成流：列的时候有命中就送，只列一遍、不排序；新加 searchListing，搜索框开着就留着清单，文件变了在后台重列 |
+| 0323-D3 | `packages/api/workspace-files/src/listed-files.ts` | search 改成流：列的时候有命中就送，只列一遍、不排序；新加 searchListing，搜索框开着就留着清单，文件变了在后台重列 |
+| 0323-D3 | `packages/api/workspace-files/src/listing-news.ts` | search 改成流：列的时候有命中就送，只列一遍、不排序；新加 searchListing，搜索框开着就留着清单，文件变了在后台重列 |
+| 0323-D3 | `packages/api/workspace-files/src/search-listing.ts` | search 改成流：列的时候有命中就送，只列一遍、不排序；新加 searchListing，搜索框开着就留着清单，文件变了在后台重列 |
+| 0323-D3 | `packages/api/workspace-files/src/search.ts` | search 改成流：列的时候有命中就送，只列一遍、不排序；新加 searchListing，搜索框开着就留着清单，文件变了在后台重列 |
+| 0323-D3 | `packages/api/workspace-files/src/types.ts` | search 改成流：列的时候有命中就送，只列一遍、不排序；新加 searchListing，搜索框开着就留着清单，文件变了在后台重列 |
+| 0323-D3 | `packages/api/workspace-files/tests/binary-rpc.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/changes.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/directory-scope.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/excluded-paths.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/harness.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/kept-listings.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/listing-news.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/scope.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/search-frames.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/search-harness.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/tests/search.spec.ts` | 搜索流、清单保留与重列、哪些变化算数、排除规则的用例 |
+| 0323-D3 | `packages/api/workspace-files/README.i18n.yaml` | 搜索改成流的说明和编译清单 |
+| 0323-D3 | `packages/api/workspace-files/README.md` | 搜索改成流的说明和编译清单 |
+| 0323-D3 | `packages/api/workspace-files/README.zh.md` | 搜索改成流的说明和编译清单 |
+| 0323-D3 | `packages/api/workspace-files/tsconfig.host.json` | 搜索改成流的说明和编译清单 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 一个页签的搜索：保留清单、一批一批加进树里，批量按上次用时调 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/search-tree.ts` | 结果树能增能减，只重算变了的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/locales.ts` | 加“只搜了前 N 个文件”；通配符提示不再提 * |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/face.ts` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/index.ts` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/search-workspace.ts` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/store.ts` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/tree-selection.ts` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | 搜索结果按页加入；上方多出的行不挪动看着的那一行；行表按版本号跳过没变的文件夹 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/apply.client.spec.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/navigation.client.spec.tsx` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/search-fixture.client.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/search-rules.client.spec.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/search-tree.client.spec.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/store.client.spec.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 结果分页、清单、增减和行表版本的用例 |
+| 0323-D3 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 搜索一节的说明 |
+| 0323-D3 | `packages/client/ui-sidebar-files/README.md` | 搜索一节的说明 |
+| 0323-D3 | `packages/client/ui-sidebar-files/README.zh.md` | 搜索一节的说明 |
+| 0323-D3 | `packages/experimental/liveshare/src/endpoint-classification.ts` | searchListing 只给主人，分享会话被拒 |
+| 0323-D3 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | searchListing 只给主人，分享会话被拒 |
+| 0323-D3 | `packages/client/ui-deliverables/tests/changes-open.host.spec.ts` | 搜索配置多了几项，用例改用默认值 |
+| 0323-D3 | `packages/client/ui-deliverables/tests/present-open.host.spec.ts` | 搜索配置多了几项，用例改用默认值 |
+| 0323-D5 | `packages/fs/fs/README.i18n.yaml` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
+| 0323-D5 | `packages/fs/fs/README.md` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
+| 0323-D5 | `packages/fs/fs/README.zh.md` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
+| 0323-D5 | `packages/fs/fs/src/index.ts` | watchTree 的约定改成跟实际一致：系统会丢通知，调用方仍要隔一段时间重新看 |
+| 0323-D5 | `packages/fs/fs-local/README.i18n.yaml` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/README.md` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/README.zh.md` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/src/directory-watch.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/src/index.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D5 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | 本进程别的监听开始或结束后，告诉整树监听的观察方“都可能变了” |
+| 0323-D6 | `packages/util/text-search/README.i18n.yaml` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/README.md` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/README.zh.md` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/src/file-names.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/src/pinyin.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D6 | `packages/util/text-search/tests/file-names.spec.ts` | 每个名字记下能靠哪些字母找到（含拼音首字母），查询先按位比，绝大多数名字不用读 |
+| 0323-D7 | `packages/api/workspace-files/src/around.ts` | 从最合适的那条往前往后各取 100 条，第一页就是读者看着的那一屏 |
+| 0323-D7 | `packages/api/workspace-files/src/listed-files.ts` | 清单带内容指纹和每个名字的字母位；编号从时钟起，后台重启后不会跟以前的重号 |
+| 0323-D7 | `packages/api/workspace-files/src/kept-listings.ts` | 内容没变不换清单；有人用时 60 秒兜底重列；几份都合用取最新的；截断的不给多排除一些的搜索用 |
+| 0323-D7 | `packages/api/workspace-files/src/listing-news.ts` | 文件没了就不再等它，再建能搜到；重列失败不记忽略；同名文件夹换掉算过期；空文件夹和链接不算 |
+| 0323-D7 | `packages/api/workspace-files/src/index.ts` | 请求带树的次序，清单一帧带是否截断，兜底间隔的配置改名 recheckMs |
+| 0323-D7 | `packages/api/workspace-files/src/search-listing.ts` | 请求带树的次序，清单一帧带是否截断，兜底间隔的配置改名 recheckMs |
+| 0323-D7 | `packages/api/workspace-files/src/search.ts` | 请求带树的次序，清单一帧带是否截断，兜底间隔的配置改名 recheckMs |
+| 0323-D7 | `packages/api/workspace-files/src/types.ts` | 请求带树的次序，清单一帧带是否截断，兜底间隔的配置改名 recheckMs |
+| 0323-D7 | `packages/api/workspace-files/tests/around.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/harness.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/kept-listings.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/listing-news.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/search-frames.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 审核的反例变成用例：建删再建、重列失败、换掉文件夹、截断的清单、内容没变、挑最新的、第一页对着整棵树比 |
+| 0323-D7 | `packages/api/workspace-files/README.i18n.yaml` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
+| 0323-D7 | `packages/api/workspace-files/README.md` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
+| 0323-D7 | `packages/api/workspace-files/README.zh.md` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
+| 0323-D7 | `packages/api/workspace-files/tsconfig.host.json` | 新文件最迟多久能搜到、Linux 和 Windows 没验，写进说明 |
+| 0323-D8 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 按清单是不是换了一份决定重搜，不比大小；截断的清单跟主机一样换；收和画分开，中间不歇 |
+| 0323-D8 | `packages/client/ui-sidebar-files/src/client/search-tree.ts` | 排次序跟着收进来的那一段做；跟旧结果的差别边到边比 |
+| 0323-D8 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 注释挪回它说的那一行 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/search-fixture.client.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/search-tree.client.spec.ts` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D8 | `packages/client/ui-sidebar-files/tests/search.client.spec.tsx` | 主机从别的清单答、后台重启、清单截断时只重搜一次的用例 |
+| 0323-D10 | `packages/util/text-search/README.i18n.yaml` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/README.md` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/README.zh.md` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/src/file-names.ts` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/util/text-search/tests/file-names.spec.ts` | 去掉“只认连续的字”那种找法：连着的字优先，再认拼音首字母和驼峰 |
+| 0323-D10 | `packages/api/workspace-files/README.i18n.yaml` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/README.md` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/README.zh.md` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/index.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/never-listed.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/search.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/src/types.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/tests/search-frames.spec.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D10 | `packages/api/workspace-files/tests/search-rg.spec.ts` | 请求只说是不是按名字找；Thumbs.db 跟 .DS_Store 一样永远不搜 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FindBar.module.css` | 搜索条只剩放大镜、输入、清空；下面一行写几个结果，… 点开是“排除的文件”和齿轮，收起仍生效时带颜色 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | 搜索条只剩放大镜、输入、清空；下面一行写几个结果，… 点开是“排除的文件”和齿轮，收起仍生效时带颜色 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/search-preferences.ts` | 偏好多一项手写的排除，按目录记住；规则面板只剩 DeepSeek 自己的“文件”页在用 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/search-rules.ts` | 偏好多一项手写的排除，按目录记住；规则面板只剩 DeepSeek 自己的“文件”页在用 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 搜索结果里不固定上级文件夹；去掉收起文件夹上的命中数 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FilesBody.module.css` | 第一行上边留 4 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/locales.ts` | 八种语言换成新的搜索条文案 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FileNavigator.tsx` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/FileTree.module.css` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/SearchSettings.tsx` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/face.ts` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/store.ts` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/src/client/tree-row-view.tsx` | 去掉在树里标出命中、连续匹配、从外面打开规则面板；排除规则不再管树里列什么 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/command-rows.client.spec.tsx` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/search-preferences.client.spec.ts` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/search-rules.client.spec.ts` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/tests/store.client.spec.ts` | 跟着去掉的功能删用例，加排除、齿轮、清空的用例 |
+| 0323-D11 | `packages/client/ui-sidebar-files/README.i18n.yaml` | finding 一项的说明 |
+| 0323-D11 | `packages/client/ui-sidebar-files/README.md` | finding 一项的说明 |
+| 0323-D11 | `packages/client/ui-sidebar-files/README.zh.md` | finding 一项的说明 |
+| 0323-D13 | `packages/client/ui-sidebar-files/src/client/pane-search.ts` | 答搜索的不是自己跟的那份清单时，改跟答它的那份，那份变了才听得到 |
+| 0323-D13 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | 改跟以后不多搜；那份没了就回到原来的，也只多搜一次 |
 
 ## 删除
 
@@ -2569,6 +2725,23 @@
 | 0323-P1 | `pnpm-lock.yaml` | component-chat-tree 加 chat-composer-model 的开发依赖 |
 | 0323-P2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡两处登记的行号变了 |
 | 0323-P3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
+| 0323-D4 | `scripts/gen-cordis-catalog.ts` | 登记搜索流和整树监听的类型归哪篇说明 |
+| 0323-D4 | `docs/config-catalog.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/config-catalog.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/subsystems/filesystem.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/subsystems/filesystem.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/subsystems/workspace.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `docs/subsystems/workspace.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：搜索改成流、整树监听、搜索的新配置项 |
+| 0323-D4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成 |
+| 0323-D4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：目录树插槽的输入多了搜索结果一项 |
+| 0323-D9 | `docs/config-catalog.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
+| 0323-D9 | `docs/config-catalog.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
+| 0323-D9 | `docs/subsystems/filesystem.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
+| 0323-D9 | `docs/subsystems/filesystem.zh.md` | 由 gen-cordis-catalog、gen-config-catalog 生成：清单一帧带是否截断，搜索请求带次序，兜底间隔改名 |
+| 0323-D9 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成 |
+| 0323-D12 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog、gen-client-catalog 生成：搜索请求改成 isByName |
+| 0323-D20 | `docs/config-catalog.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
+| 0323-D20 | `docs/config-catalog.zh.md` | Claude 供应商的启动命令、自选模型、默认强度、禁用工具和默认供应商 |
 
 ## 迁走
 

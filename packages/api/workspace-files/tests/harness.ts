@@ -77,11 +77,10 @@ export async function openWorkspace(prefix: string): Promise<Harness> {
         maxFileBytes: caps?.maxFileBytes ?? 1024 * 1024,
         maxLines: caps?.maxLines ?? 5000,
         search: {
-          maxResults: caps?.search?.maxResults ?? 512,
-          maxEntries: caps?.search?.maxEntries ?? 100000,
-          graceMs: caps?.search?.graceMs ?? 3000,
-          timeoutMs: caps?.search?.timeoutMs ?? 30000,
-          stderrMaxBytes: caps?.search?.stderrMaxBytes ?? 65536,
+          maxResults: 512, maxEntries: 100_000, graceMs: 3000, timeoutMs: 30_000, stderrMaxBytes: 65_536,
+          // Files are made between one search of a test and the next.
+          keptMs: 0, relistGapMs: 5000, recheckMs: 60_000,
+          ...caps?.search,
         },
       })
       return service
