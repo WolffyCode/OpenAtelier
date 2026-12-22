@@ -506,6 +506,9 @@ export class PaseoTimeline {
         if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
           return
         }
+        if (rows.passOver(seq, event.item, event.turnId)) {
+          continue
+        }
         const held = rows.fold(seq, event.item, event.turnId, Date.parse(change.payload.timestamp))
         const row = publicRow(this.agent, rows, held)
         // What a stopped turn still wrote goes before its end, as it does in the history.

@@ -9,6 +9,7 @@ import type { AgentSnapshot, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { goalCommand } from '../src/goals.ts'
 import { agentProvider } from '../src/provider.ts'
+import { TimelineRows } from '../src/rows.ts'
 import { noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, next, providerSnapshot, scripted, scriptedKey } from './fake-paseo.ts'
 
@@ -178,6 +179,51 @@ test('a process that started since was told nothing: anew for a sign-in, with th
   await again.send('/goal write it')
   again.leases.at(-1)!.lost.abort()
   await assert.rejects(again.send('/goal resume'), failsWith('message-first'))
+})
+
+test('while any turn runs the goal it may have set is paused before the mode changes, whatever the turn says meanwhile', async () => {
+  const activeTurn = { turnId: 'turn-1', startedAt: null } as NonNullable<AgentSnapshot['activeTurn']>
+  const none = 'Failed to update goal: cannot update goal for thread t: no goal exists'
+  for (const [answer, pausedAt] of [['Goal paused.', 'number'], [none, 'undefined']] as const) {
+    const { change, said, asked, events, kept, calls } = setup({ status: 'running', activeTurn }, answer)
+    asked('set yourself a goal', 'turn-1')
+    const send = calls.sendAgentMessage.getMockImplementation()!
+    calls.sendAgentMessage.mockImplementation(async (agentId, text, options) => {
+      const sent = send(agentId, text, options)
+      said('still at it', 'turn-1')
+      return sent
+    })
+    await change('mode', 'default')
+    assert.deepEqual([events, typeof kept('oa.goalPausedAt')], [['/goal pause', 'mode default'], pausedAt])
+  }
+})
+
+test('the conversation holds no pause the user did not type nor its answer, and the reply it came into stays whole', () => {
+  const at = '2026-12-22T00:00:00.000Z'
+  const user = (text: string, messageId: string): TimelineEntry['item'] => ({ type: 'user_message', text, messageId })
+  const reply = (text: string, messageId?: string): TimelineEntry['item'] => (
+    { type: 'assistant_message', text, ...messageId === undefined ? {} : { messageId } }
+  )
+  const events = (pauseId: string): [TimelineEntry['item'], string?][] => [
+    [user('hello', 'message-1'), 'turn-1'], [reply('at ', 'reply-1'), 'turn-1'], [user('/goal pause', pauseId)], [reply('wo', 'reply-1'), 'turn-1'],
+    [reply('Goal paused.')], [reply('rk', 'reply-1'), 'turn-1'], [reply('Said without a turn')],
+  ]
+  const textsOf = (rows: TimelineRows) => rows.held().map(({ item }) => ('text' in item ? item.text : item.type))
+  /** As the daemon pages it, and as it arrives. */
+  const read = (pauseId: string) => {
+    const entries = events(pauseId).map(([item, turnId], index): TimelineEntry => (
+      { item, ...turnId === undefined ? {} : { turnId }, timestamp: at, seqStart: index + 1, seqEnd: index + 1 }
+    ))
+    const live = new TimelineRows('epoch-1', [], 0)
+    events(pauseId).forEach(([item, turnId], index) => {
+      if (!live.passOver(index + 1, item, turnId)) live.fold(index + 1, item, turnId, Date.parse(at))
+    })
+    return [textsOf(new TimelineRows('epoch-1', entries, entries.length)), textsOf(live)]
+  }
+  const whole = ['hello', 'at work', 'Said without a turn']
+  assert.deepEqual(read('oa-goal-pause-1'), [whole, whole])
+  // What the user typed is shown with its answer.
+  assert.ok(read('message-2').every(texts => texts.includes('/goal pause')))
 })
 
 test('a goal command never waits in the queue, where the mode could change before it', async () => {

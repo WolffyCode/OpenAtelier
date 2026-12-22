@@ -207,13 +207,15 @@ export class PaseoOptions {
   }
 
   /** Keeps a turn that did not take a change of the mode. It is in the mode it began in however often that is changed.
-   * @param snapshot Daemon agent as read before the change.
+   * @param before Daemon agent as read before the change.
+   * @param after Daemon agent as read after it.
    * @param chosen The mode chosen.
    * @param isTold Whether the daemon said that the turn goes on as before.
    */
-  private noteTurn({ id, currentModeId, activeTurn }: AgentSnapshot, chosen: string, isTold: boolean): void {
+  private noteTurn({ id, currentModeId, activeTurn }: AgentSnapshot, after: AgentSnapshot, chosen: string, isTold: boolean): void {
     const known = this.outrun.get(id)
-    const turnId = activeTurn?.turnId
+    // A turn that had only just been handed over shows in the later read alone.
+    const turnId = activeTurn?.turnId ?? (isTold ? after.activeTurn?.turnId : undefined)
     const isSame = known !== undefined && known.turnId === turnId
     const inMode = isSame ? known.inMode : currentModeId
     this.outrun.delete(id)
@@ -269,7 +271,9 @@ export class PaseoOptions {
           const changing = guard.write(client => applied(client, this.agent, found.agent, change))
           const isTold = await changing
           if (change.configId === modeOption) {
-            this.noteTurn(found.agent, String(change.value), isTold === true)
+            // Read before the rest, while the turn it was said of still runs.
+            const changed = (await guard.run(client => client.fetchAgent(native.id))).take()
+            this.noteTurn(found.agent, changed?.agent ?? found.agent, String(change.value), isTold === true)
           }
         } catch (error) {
           throw delivered(error)
