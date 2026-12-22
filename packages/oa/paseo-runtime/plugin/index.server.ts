@@ -1,7 +1,8 @@
 /**
  * Runs inside the private daemon, which compiles it. Gives an agent the environment of the connection its Session was
- * created with, and the plugins, MCP servers, instructions and directories the Session brings. The Host hands them over
- * just before they are needed and they stay in this process's memory, so no key is ever written to the daemon's files.
+ * created with, or that connection's own command, and the plugins, MCP servers, instructions and directories the Session
+ * brings. The Host hands them over just before they are needed and they stay in this process's memory, so no key is ever
+ * written to the daemon's files.
  * `src/supplier-names.ts` holds the same names for the Host.
  */
 import { defineRpc, defineSubscription } from '@getpaseo/plugin'
@@ -13,11 +14,12 @@ type McpServers = PluginSessionOpenRequest['mcpServers']
 const supplierMetadataKey = 'oa.supplierId'
 const sessionMetadataKey = 'oa.sessionId'
 const launchMetadataKey = 'oa.launch'
-const supply = defineRpc({
-  name: 'supply',
-  input: z.object({ supplierId: z.string(), environment: z.record(z.string(), z.string()) }),
-  output: z.object({}),
+const placesMetadataKey = 'oa.places'
+const places = z.record(z.string(), z.string()).default({})
+const supplied = z.object({
+  supplierId: z.string(), environment: z.record(z.string(), z.string()), command: z.array(z.string()).min(1).optional(),
 })
+const supply = defineRpc({ name: 'supply', input: supplied, output: z.object({}) })
 
 const request = { sessionId: z.string(), requestId: z.string() }
 const launch = z.object({
@@ -32,18 +34,30 @@ const hold = defineSubscription({ name: 'hold', input: z.object({ holdId: z.stri
 /** What one request of the Host handed over, and until when it holds. */
 interface Handed { readonly launch: z.output<typeof launch>; until: number }
 
-/** A launcher that starts the agent's command with more arguments, which the daemon's saved options cannot take back.
- * @param added Arguments that go after those of the daemon.
- * @returns It, or nothing without arguments.
+/** Drops the command the daemon found, with the script a runtime such as node would run, and leaves its arguments. */
+const dropCommand = 'while [ "$#" -gt 0 ]; do case "$1" in -*) break;; esac; shift; done; '
+
+/** @param words Words of a command line.
+ * @returns Them as a shell takes them literally.
  */
-function launcherWith(added: readonly string[]): Pick<PluginSessionOpenRequest, 'wrap'> {
-  if (added.length === 0) return {}
-  const quoted = added.map(argument => `'${argument.replaceAll("'", String.raw`'\''`)}'`)
-  return { wrap: ['/bin/sh', '-c', `exec "$@" ${quoted.join(' ')}`, 'sh'] }
+function quoted(words: readonly string[]): string {
+  return words.map(word => `'${word.replaceAll("'", String.raw`'\''`)}' `).join('')
+}
+
+/** A launcher that starts the agent with more arguments, which the daemon's saved options cannot take back, or starts
+ * another command in its place with the daemon's own arguments.
+ * @param command The command to start, with arguments that go first. Absent for the one the daemon found.
+ * @param added Arguments that go after those of the daemon.
+ * @returns It, or nothing when there is nothing to change.
+ */
+function launcherWith(command: readonly string[] | undefined, added: readonly string[]): Pick<PluginSessionOpenRequest, 'wrap'> {
+  if (command === undefined && added.length === 0) return {}
+  const start = command === undefined ? 'exec ' : `${dropCommand}exec ${quoted(command)}`
+  return { wrap: ['/bin/sh', '-c', `${start}"$@" ${quoted(added)}`, 'sh'] }
 }
 
 export default function contribute(server: PluginServerContext): () => void {
-  const environments = new Map<string, Record<string, string>>()
+  const suppliers = new Map<string, Pick<z.output<typeof supplied>, 'environment' | 'command'>>()
   // By Session, then by request of the Host. A Session may be asked for by two requests at once, each of which forgets
   // only its own.
   const launches = new Map<string, Map<string, Handed>>()
@@ -81,19 +95,25 @@ export default function contribute(server: PluginServerContext): () => void {
     if (handed) handed.until = Date.now() + forMs
     return Promise.resolve({})
   })
-  server.handle(supply, ({ supplierId, environment }) => {
-    environments.set(supplierId, environment)
+  server.handle(supply, ({ supplierId, environment, command }) => {
+    suppliers.set(supplierId, { environment, command })
     return Promise.resolve({})
   })
   return server.addHook('agent.open.before', ({ request }) => {
-    // Reading history starts no agent.
-    if (request.purpose === 'history') return Promise.resolve(undefined)
-    const supplierId = request.metadata?.[supplierMetadataKey]
-    const environment = supplierId === undefined ? {} : environments.get(String(supplierId))
+    // Reading history starts no agent, but has to look where the connection keeps it.
+    if (request.purpose === 'history') {
+      return Promise.resolve({ ...request, env: { ...request.env, ...places.parse(request.metadata?.[placesMetadataKey]) } })
+    }
+    // A Session taken over has no metadata yet when it is opened, and names its connection by a label.
+    const supplierId = request.metadata?.[supplierMetadataKey] ?? request.labels[supplierMetadataKey]
+    const supplier = supplierId === undefined ? { environment: {}, command: undefined } : suppliers.get(String(supplierId))
     // Never falls back: the agent would otherwise run on the user's own account.
-    if (!environment) return Promise.reject(new Error('This connection has no key'))
-    const env = { ...request.env, ...environment }
-    if (request.metadata?.[launchMetadataKey] === undefined) return Promise.resolve({ ...request, env })
+    if (!supplier) return Promise.reject(new Error('This connection has no key'))
+    const { command } = supplier
+    const env = { ...request.env, ...supplier.environment }
+    if (request.metadata?.[launchMetadataKey] === undefined) {
+      return Promise.resolve({ ...request, env, ...launcherWith(command, []) })
+    }
     const now = Date.now()
     const handed = [...launches.get(String(request.metadata[sessionMetadataKey]))?.values() ?? []]
     const brought = handed.findLast(({ until }) => until > now)?.launch
@@ -102,7 +122,7 @@ export default function contribute(server: PluginServerContext): () => void {
     return Promise.resolve({
       ...request, env, mcpServers: { ...request.mcpServers, ...brought.mcpServers },
       ...(brought.instructions === '' ? {} : { appendSystemPrompt: [...request.appendSystemPrompt ?? [], brought.instructions] }),
-      ...launcherWith(brought.arguments),
+      ...launcherWith(command, brought.arguments),
     })
   })
 }

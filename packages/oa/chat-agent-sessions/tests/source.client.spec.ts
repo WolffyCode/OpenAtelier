@@ -3,7 +3,7 @@
 import type { AttachmentId } from '@deepseek-ai/dsh-attachment/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
-import type { AgentEntry, AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, SupplierId, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { AgentSessions } from '../src/client/source.ts'
 import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
@@ -190,4 +190,29 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   await sessions.tasks.putAway(sessionId, task.id)
   sessions.update([entryOf(['send'])])
   expect(sessions.owns(child)).toBe(false)
+})
+
+it('starts a new conversation on the connection the Host sets, and like the one before where it sets none', () => {
+  const { agentId } = entryOf([])
+  const [relayId, workId] = [brandString<SupplierId>('relay'), brandString<SupplierId>('work')]
+  const model = { id: 'opus', label: 'Opus', description: '', strengths: [], defaultStrengthId: 'medium' }
+  const agent = (defaults: AgentEntry['defaults'], availability: AgentEntry['availability']): AgentEntry => ({
+    hostId, id: agentId, order: 0, label: 'One', availability, login: 'unknown', modes: [], capabilities: [], inputs, defaults,
+    suppliers: availability !== 'ready' ? [] : [{ id: workId, label: 'Work', official: false, status: 'ready', models: [model], defaultModelId: 'opus' }],
+  })
+  const startingWith = (defaults: AgentEntry['defaults'] | undefined, availability: AgentEntry['availability'] = 'ready') => {
+    const sessions = new AgentSessions(scopeWith({}).ctx, hostId, vi.fn(), translate, () => defaults && agent(defaults, availability))
+    sessions.update([entryOf(['send'], { supplierId: relayId, modelId: 'glm', modeId: 'plan' })])
+    return [sessions.startingSettingsOf(sessionId), sessions.settingsOf(sessionId)]
+  }
+  const before = { agentId, supplierId: relayId, modelId: 'glm', modeId: 'plan' }
+  expect(startingWith({ supplierId: workId, isSupplierSet: true })).toEqual([
+    { agentId, supplierId: workId, modelId: 'opus', strengthId: 'medium', modeId: 'plan' }, before,
+  ])
+  expect(startingWith({ supplierId: workId, isSupplierSet: false })).toEqual([before, before])
+  expect(startingWith({ supplierId: workId })).toEqual([before, before])
+  // Before the catalog has arrived the one before is not copied: it may run on the wrong account.
+  expect(startingWith({ supplierId: workId, isSupplierSet: true }, 'loading')[0]).toEqual({ agentId, supplierId: workId, modeId: 'plan' })
+  expect(startingWith({}, 'loading')[0]).toEqual({ agentId, modeId: 'plan' })
+  expect(startingWith(undefined)[0]).toEqual({ agentId, modeId: 'plan' })
 })

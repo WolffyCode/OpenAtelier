@@ -394,25 +394,28 @@ export interface Config {
   readonly maxFileBytes: number
   /** Default and largest page size in lines; a request asking for more is refused. */
   readonly maxLines: number
-  /** Budgets on one search's matches, listed files, deadline and ripgrep process. */
+  /** Budgets on search matches, listed files, and how long and how often files are listed. */
   readonly search: SearchLimits
 }
 
-/** Deployment budgets on one search's results, listed files and process. */
+/** Deployment budgets on search results, listed files, and how long and how often files are listed. */
 export interface SearchLimits {
-  /** Cap on returned matches; additional matches report truncation after the bounded scan. */
+  /** Cap on returned matches; the best are returned when more matched. */
   readonly maxResults: number
-  /**
-   * Cap on files considered from rg output. An extra file in the unsorted listing starts a path-sorted listing;
-   * an extra file there terminates rg and reports the search incomplete.
-   */
+  /** Cap on listed files. An extra file ends rg, and searches report that they looked through these alone. */
   readonly maxEntries: number
-  /** Search process termination grace in milliseconds. */
+  /** Listing process termination grace in milliseconds. */
   readonly graceMs: number
-  /** Search deadline in milliseconds; expiry rejects rather than returning partial results. */
+  /** Listing deadline in milliseconds; expiry rejects searches that wait for more. */
   readonly timeoutMs: number
-  /** Byte cap on retained search-process stderr diagnostics. */
+  /** Byte cap on retained listing-process stderr diagnostics. */
   readonly stderrMaxBytes: number
+  /** How long a listing nobody asks for any more is kept, in milliseconds. One under way is ended at once. */
+  readonly keptMs: number
+  /** Least time between two listings of a workspace whose files change, in milliseconds. */
+  readonly relistGapMs: number
+  /** After how long a listing in use is made anew though no change was heard of, in milliseconds. */
+  readonly recheckMs: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-api-workspace-files -->
@@ -6689,22 +6692,43 @@ export interface Config {
 export interface Config {
   /** Claude Code's configuration directory, when the runtime sets `CLAUDE_CONFIG_DIR` for it. Defaults to the home directory. */
   configDirectory?: string
-  /** Other endpoints, such as a relay. */
+  /** Other endpoints, such as a relay, and other commands that start Claude Code. */
   suppliers?: SupplierConfig[]
+  /**
+   * The connection every new Session starts on: the id of one of `suppliers`, or `official` for the user's own account.
+   * Without it a new Session starts on the one used last.
+   */
+  defaultSupplier?: string
 }
 
-/** One connection besides the user's own account. */
+/** One connection besides the user's own account: either `baseUrl` and `credential`, or `launch`. */
 export interface SupplierConfig {
   /** Stays the same for as long as Sessions use the connection. */
   id: string
   /** Name shown to the user. */
   label: string
   /** Address of the endpoint. */
-  baseUrl: string
+  baseUrl?: string
   /** Name of the key in the credential store. The key itself is never written here. */
-  credential: string
+  credential?: string
+  /** The command, for a connection with a sign-in of its own. */
+  launch?: SupplierLaunch | undefined
   /** Models offered, the default one first. */
   models: SupplierModel[]
+  /** Models for the names of Anthropic's families, which another endpoint may not know. */
+  aliases?: ModelAliases
+  /** Tools Claude Code may not use on it, such as one the endpoint does not serve. */
+  disallowedTools?: string[]
+}
+
+/** Another command that starts Claude Code. */
+export interface SupplierLaunch {
+  /** Absolute path of the command. */
+  command: string
+  /** Arguments that go before Claude Code's own. */
+  arguments?: string[]
+  /** Absolute path of the configuration directory the command has Claude Code use. */
+  configDirectory: string
 }
 
 /** A model a connection offers. */
@@ -6717,6 +6741,20 @@ export interface SupplierModel {
   description?: string
   /** Thinking levels the endpoint takes for it, from the least to the most. */
   strengths?: SupplierStrength[]
+  /** The level a new Session starts with, one of `strengths`. Claude Code's own default when absent. */
+  defaultStrength?: string
+}
+
+/** The models Claude Code takes where it, or the model, names one by its family. */
+export interface ModelAliases {
+  /** In place of the newest Opus. */
+  opus?: string
+  /** In place of the newest Sonnet. */
+  sonnet?: string
+  /** In place of the newest Haiku. */
+  haiku?: string
+  /** For every subagent, whatever its definition or the model asks for. The Session's own model when absent. */
+  subagent?: string
 }
 
 /** A thinking level of a model. */
@@ -6772,6 +6810,8 @@ export interface SupplierModel {
   description?: string
   /** Reasoning efforts the endpoint takes for it, from the least to the most. */
   strengths?: SupplierStrength[]
+  /** The effort a new Session starts with, one of `strengths`. Codex's own default when absent. */
+  defaultStrength?: string
 }
 
 /** A reasoning effort of a model. */
@@ -6927,8 +6967,9 @@ export interface PaseoInstallation {
 /**
  * What the private daemon may be told about one provider (Paseo's `agents.providers`): the environment of the command,
  * such as another endpoint and its token, the models it offers and the tools it may not use.
- * Nothing else Paseo accepts for a provider is allowed here, because a replacement command, provider options or
- * Paseo's own tools would change what runs in the private daemon.
+ * Nothing else Paseo accepts for a provider is allowed here, because provider options or Paseo's own tools would change
+ * what runs in the private daemon, and a command set here would run for every connection. A connection's own command
+ * comes through the runtime's plugin (`supplier-names.ts`).
  */
 export interface ProviderSettings {
   /** Environment of the command, such as an endpoint's address and its token; every value is a string. */

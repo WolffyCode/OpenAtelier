@@ -1,11 +1,14 @@
 /** A conversation's directories are asked about where a call is refused for what they bring. */
 import type { ApprovalAnswer, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SupplierId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
 import { SessionTrust } from '../src/client/directory/trust.ts'
 import { entryOf, hostId, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
-const entry = entryOf(['add-directory'])
+const supplierId = brandString<SupplierId>('work')
+const entry = entryOf(['add-directory'], { supplierId })
 
 /** What the Host says of a directory the user has not trusted yet. */
 const untrusted = (cwd: string) => succeeded({
@@ -31,6 +34,7 @@ it('asks about the directory being added, not the conversation\'s own, and tries
   const call = vi.fn().mockReturnValueOnce(refused('oa/untrusted')).mockReturnValueOnce(succeeded(undefined))
   expect(await trust.retry(sessionId, call, '/more')).toEqual({ ok: true, value: undefined })
   expect(asked(catalog.trust)).toEqual(['/more', '/work'])
+  expect(catalog.trust.mock.calls.map(([query]) => (query as { readonly supplierId?: string }).supplierId)).toEqual(['work', 'work'])
   expect(approve).toHaveBeenCalledOnce()
   expect(approve.mock.lastCall?.[1].location).toEqual({ label: 'Directory:', path: '/more' })
   expect(catalog.trustDirectory.mock.calls.map(([input]) => input)).toEqual([

@@ -33,7 +33,7 @@ function mount() {
   const script = scriptedList()
   /** The tabs the face placed itself beside, with each placement's release. */
   const placed: { readonly tabId: TabId; readonly face: FilesInjected; readonly release: Mock<() => void> }[] = []
-  const face = filesFace(script.list, script.watch, CAN_OPEN, scriptedSearch().search, memoryBook())({
+  const face = filesFace(script.list, script.watch, CAN_OPEN, scriptedSearch(), memoryBook())({
     keyOf: () => SESSION,
     navigationOf: () => ({ getSnapshot: () => ({ address: '', params: undefined, revision: 0 }), subscribe: () => () => {} }),
   }, instance, (tabId, bound) => {
@@ -237,7 +237,7 @@ describe('filesFace', () => {
     expect(instance.getSnapshot().byPane[moved]?.open).toBe(true)
     expect(instance.getSnapshot().byPane[moved]?.searchBarOpen).toBe(false)
     // The search field drawn there next takes the keyboard, not the tree.
-    const body = { scrollTop: 0, focus: vi.fn() }
+    const body = { scrollTop: 0, focus: vi.fn(), addEventListener: vi.fn() }
     face.bodyDrawn(moved, `${ROOT}/a.ts`, body as Partial<HTMLElement> as HTMLElement)
     const input = { focus: vi.fn() }
     face.searchDrawn(moved, input as Partial<HTMLInputElement> as HTMLInputElement)
@@ -252,7 +252,9 @@ describe('filesFace', () => {
     const h = mount()
     const src = `${ROOT}/src`
     const address = sessionFileAddress(SESSION, 'src/a.ts')
-    const body = { scrollTop: 0, contains: () => false, ownerDocument: {} as Document } as Partial<HTMLElement> as HTMLElement
+    const body = {
+      scrollTop: 0, contains: () => false, ownerDocument: {} as Document, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } as Partial<HTMLElement> as HTMLElement
     h.attach()
     h.face.hold(PANE, ROOT)
     await h.watches.ready(ROOT)
@@ -548,7 +550,9 @@ describe('filesFace pane records follow the tabs that drew them', () => {
     expect(h.instance.getSnapshot().byPane).toEqual({})
     const fresh = h.face.keyedHooks.rowWidth(PANE)
     expect(fresh).not.toBe(width)
-    const row = { contains: () => false, ownerDocument: {} as Document, parentElement: null } as Partial<HTMLElement> as HTMLElement
+    const row = {
+      contains: () => false, ownerDocument: {} as Document, parentElement: null, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } as Partial<HTMLElement> as HTMLElement
     const drawings: readonly ((drawn: boolean) => void)[] = [
       (drawn) => { h.face.toggleDrawn(PANE, drawn ? row : null) },
       (drawn) => { h.face.currentDrawn(PANE, drawn ? row : null) },

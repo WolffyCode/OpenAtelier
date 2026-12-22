@@ -16,6 +16,19 @@ export function fieldsOf(value: unknown): Fields {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Fields : {}
 }
 
+/** Reads text that may be no JSON at all, such as a line of a log.
+ * @param text The text.
+ * @returns The fields of the object it is, none for anything else.
+ */
+export function fieldsIn(text: string): Fields {
+  try {
+    return fieldsOf(JSON.parse(text))
+  } catch {
+    // Not JSON, or only a part of it, which holds no fields either.
+    return {}
+  }
+}
+
 /** Reads a list without trusting its shape.
  * @param value Untrusted value.
  * @returns Its items, none when it is no list.

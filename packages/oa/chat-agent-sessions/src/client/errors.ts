@@ -10,6 +10,11 @@ const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
   'oa/login-required': 'error.login', 'oa/unknown-result': 'error.unknownResult', 'oa/storage': 'error.storage', 'oa/timeout': 'error.timeout',
 }
 
+/** Answers that settle that no Session was made; after any other one there may be one. */
+export const NEVER_MADE: ReadonlySet<string> = new Set([
+  'oa/invalid', 'oa/unsupported', 'oa/not-found', 'oa/login-required', 'oa/busy',
+])
+
 /** Copy of this package in the interface's language. */
 export type Translate = (key: AgentSessionsKey, params?: Readonly<Record<string, string>>) => string
 
@@ -56,6 +61,7 @@ type Supplier = AgentEntry['suppliers'][number]
 
 const SUPPLIER_PROBLEMS: Readonly<Record<NonNullable<Supplier['problem']>, AgentSessionsKey>> = {
   'signed-out': 'supplier.signedOut', 'key-missing': 'supplier.keyMissing',
+  'command-failed': 'supplier.commandFailed', 'directory-mismatch': 'supplier.directoryMismatch',
 }
 
 /**

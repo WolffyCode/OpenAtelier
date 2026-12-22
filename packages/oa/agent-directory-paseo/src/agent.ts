@@ -3,11 +3,12 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModeEntry, ModelEntry, Pending, Question,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, ImportableSession,
+  Login, ModeEntry, ModelEntry, Pending, Question,
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
-import type { AgentSnapshot } from './client.ts'
+import type { AgentSnapshot, SlashCommand } from './client.ts'
 
 /** What reading the account can find. */
 export type AccountLogin = Extract<Login, 'authenticated' | 'signed-out' | 'unknown'>
@@ -17,7 +18,7 @@ export interface TurnFailure {
   /** The agent's own code for it. */
   readonly code?: string | undefined
   readonly words: string
-  /** Whether the Session runs on the agent's own account rather than on another connection. */
+  /** Whether the Session runs on an account signed in to in a terminal, rather than on a key stored here. */
   readonly isOwnAccount: boolean
 }
 
@@ -48,6 +49,18 @@ export interface RequestedCommand {
 /** Where a search looks and which files it takes in. */
 export type SearchScope = Pick<Extract<Detail, { kind: 'search' }>, 'path' | 'glob' | 'fileType'>
 
+/** A Session of the agent's own as the agent keeps it. `key` is its id there. */
+export type KeptSession = Pick<ImportableSession, 'key' | 'title' | 'cwd' | 'updatedAt'>
+
+/** A command as an agent reports it. */
+export type ReportedCommand = SlashCommand
+
+/** What a connection's own command says of itself. */
+export interface CommandCheck {
+  readonly version?: string
+  readonly problem?: 'signed-out' | 'command-failed' | 'directory-mismatch'
+}
+
 /** Another connection of an agent, such as a relay with its own address, key and models. */
 export interface PaseoSupplier {
   readonly id: SupplierId
@@ -56,6 +69,21 @@ export interface PaseoSupplier {
   readonly defaultModelId?: string
   /** @returns What the agent's process needs to use it, read anew each time, or undefined while no key is stored. */
   environment(): Promise<Readonly<Record<string, string>> | undefined>
+  /** The command it starts in place of the agent's, with arguments that go first. It has a sign-in of its own. */
+  readonly command?: readonly [string, ...string[]]
+  /** @returns What its own command says of itself. Present with `command`. */
+  check?(): Promise<CommandCheck>
+  /**
+   * @param signal Nobody waits for them any more.
+   * @returns The commands its own command has in a directory the user trusts, before a Session is there. Present with
+   * `command`, since the daemon asks only the command it found itself.
+   */
+  commandsIn?(directory: string, signal: AbortSignal): Promise<readonly ReportedCommand[]>
+  /**
+   * Variables, none of them secret, that say where the agent keeps the Sessions of this connection, when that is not its
+   * usual place. A Session can only move between connections that keep them in the same place.
+   */
+  readonly places?: Readonly<Record<string, string>>
   /**
    * @returns Why the key must not be handed over for a Session in a directory, in words for the user, such as settings
    * there that would pass it on. Undefined when nothing speaks against it.
@@ -116,8 +144,6 @@ export interface PaseoAgent {
     readonly paused: string
     readonly none: RegExp
   }
-  /** Set when a Session's history stays with the connection it was created on, so it cannot move to another one. */
-  readonly keepsSupplier?: true
   /** The parts of an agent plugin it takes. With `converted` MCP servers they are given to it apart from the plugin. */
   readonly pluginParts: readonly PartSupport[]
   /** How MCP servers it is given may be reached. */
@@ -126,8 +152,15 @@ export interface PaseoAgent {
   readonly rewinds?: readonly ('conversation' | 'files')[]
   /** Set when Sessions it made elsewhere can be taken over. */
   readonly importsSessions?: true
-  /** @returns The Sessions a terminal has open now, by the agent's own id. Absent when it does not tell. */
-  openSessions?(): Promise<ReadonlySet<string>>
+  /** @returns The Sessions a terminal has open now on a connection, by the agent's own id. Absent when it does not tell. */
+  openSessions?(supplierId?: SupplierId): Promise<ReadonlySet<string>>
+  /**
+   * @returns The Sessions made elsewhere on a connection that keeps them in a place of its own, which the daemon does not
+   * list, the latest first. Absent when those cannot be taken over.
+   */
+  keptSessions?(
+    supplierId: SupplierId, query: { readonly cwd?: string | undefined; readonly limit: number },
+  ): Promise<readonly KeptSession[]>
   /** Set when the daemon knows how much of the allowances of its account is used. */
   readonly reportsLimits?: true
   /** Set when it can work in further directories, through `launchArguments`. */
@@ -138,10 +171,11 @@ export interface PaseoAgent {
    * @returns The definitions of the user and of a directory it can start as, through `launchArguments`. Absent when it
    * cannot start as one.
    */
-  personasIn?(directory: string | undefined): Promise<NonNullable<AgentEntry['personas']>>
+  personasIn?(directory: string | undefined, supplierId?: SupplierId): Promise<NonNullable<AgentEntry['personas']>>
   /** @returns Arguments added to its command at each start in a directory the user trusts. */
   launchArguments?(brought: {
     readonly cwd: string
+    readonly supplierId: SupplierId
     /** Directories there that hold files it takes, all of which the user trusts for it (`DirectoryReport.layers`). */
     readonly layers: readonly string[]
     /** Directories to load plugins from. */
@@ -157,6 +191,8 @@ export interface PaseoAgent {
   pluginCommandName?(plugin: string, name: string): string
   /** Connections besides the agent's own account. */
   readonly suppliers: readonly PaseoSupplier[]
+  /** The connection every new Session starts on, one of `suppliers`. The first that is offered when absent. */
+  readonly defaultSupplierId?: SupplierId
   /**
    * Whether the directory the history gives for a command is the agent's own word. Otherwise its row names none. What a
    * request says is `commandDirectoryIn`.
@@ -199,7 +235,7 @@ export interface PaseoAgent {
   /** @returns Settings files the agent leaves out without saying so, for a directory or for the user alone. */
   settingsProblems?(directory: string | undefined): Promise<NonNullable<AgentEntry['settingsProblems']>>
   /** Present when the agent runs what a directory brings (`AgentProvider.inspectDirectory`). */
-  inspectDirectory?(directory: string): Promise<DirectoryReport>
+  inspectDirectory?(directory: string, supplierId?: SupplierId): Promise<DirectoryReport>
 }
 
 /** @param agent One agent in the daemon.

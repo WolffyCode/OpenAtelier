@@ -35,7 +35,8 @@ Where a Remote method takes a Session identity it also takes the key `directoryP
 | `read(path, { offset?, limit? })` | `WorkspaceFileText` = stat + `{ offset, text, lines, eof }` | One window of lines from a UTF-8 text file; `lines` counts them, so one empty line and a page past the end read differently |
 | `readBytes(path, { range?, baseFile? })` | `WorkspaceFileBytes` = stat + `{ offset, data, eof }` | Complete file or bounded byte range as `Uint8Array`; optionally resolve from another file's directory |
 | `list(path, order)` | a stream of `WorkspaceDirectoryPage { path, entries, total, isLast }` | Direct children of one directory, in the order asked for |
-| `search({ query, excludedPaths, includeHidden, respectGitignore, matching?, isListedAnew? })` | `WorkspaceFileSearchResult { matches, total, truncated, incomplete }` | Entries anywhere in the workspace whose name or relative path contains the query |
+| `search({ query, excludedPaths, includeHidden, respectGitignore, matching?, isListedAnew? })` | stream of `WorkspaceFileSearchFrame { matches, best?, total, listed, revision, startsOver?, isLast, truncated, isCut, incomplete }` | Entries anywhere in the workspace whose name or relative path contains the query |
+| `searchListing({ excludedPaths, includeHidden, respectGitignore })` | stream of `WorkspaceFileListingFrame { revision, listed, isCut }` | Keeps the workspace's files listed for searches while it is open |
 | `changes(path)` | stream of `WorkspaceFileWatchFrame` | Subscription readiness, then invalidations of one file or a directory's direct entries |
 
 The Host’s `ctx.desktopFiles.hostDesktop()` reports desktop availability, name, and file-manager behavior. Clients check availability with `desktopFiles.canOpen()` and query registered handlers through `desktopFiles.applications({ path })`. `desktopFiles.open({ path, action: "reveal" })` delegates file-manager navigation to the native adapter; omitting `action` opens the file-type association, including HTML and SVG. Both operations require the composed filesystem to map the requested Host path to the same canonical process path; unmapped remote paths are refused before a native command runs.
@@ -61,11 +62,19 @@ Every path-taking operation first uses `lstat` to reject a missing path or the w
 <a id="search"></a>
 ### Search
 
-`search` trims `query` and refuses an empty result as `gateway/bad-request`. Queries without `/` match names; queries with `/` match `/`-joined workspace-relative paths. Both use case-insensitive substring matching. With `matching`, the query is split at its spaces and every piece must be found, at least one of them in the name: `words` finds runs of characters and the pinyin first letters of Chinese, and `loose` the humps of a name too (`fpm` for `FilePickerMenu`); the best matches come first, each with the `ranges` of its name that matched. Such queries are typed letter by letter, so the listing they are put to is kept for five seconds, and a listing nobody waits for any more ends after one; `isListedAnew` lists again for a caller that just changed files. Matches include files and deduplicated ancestor directories inferred from those files; empty directories are absent. An `excludedPaths` value without `/` excludes that name at every depth; a value with `/` excludes the exact path rooted at the workspace. Glob metacharacters are literal. With `includeHidden` false, hidden files and directories are skipped; VCS metadata is always excluded.
+`search` trims `query` and refuses an empty result as `gateway/bad-request`. Queries without `/` match names; queries with `/` match `/`-joined workspace-relative paths. Both use case-insensitive substring matching. With `matching`, the query is split at its spaces and every piece must be found, at least one of them in the name: `words` finds runs of characters and the pinyin first letters of Chinese, and `loose` the humps of a name too (`fpm` for `FilePickerMenu`); each match tells the `ranges` of its name that matched. Matches include files and deduplicated ancestor directories inferred from those files; empty directories are absent. An `excludedPaths` value without `/` excludes that name at every depth; a value with `/` excludes the exact path rooted at the workspace. `*` stands for any characters but `/`, and other glob metacharacters are literal. With `includeHidden` false, hidden files and directories are skipped; VCS metadata and `.DS_Store` are always excluded.
+
+`search` answers in pages. While files are first listed, the matches among those listed so far come as they are found; afterwards all of them come at once, 500 and then 2,000 to a page. A request that says the `order` of the tree it draws gets as its first page, when there are more than 500, the matches next to the best one in that tree instead: the 100 before it, the 100 after it, and the matching folders on the way, so that the rows in sight stay as they are when the rest comes. Matches that come while files are still listed cannot be chosen so. The pages together hold every match in no particular order, and `best` names the one that fits best so far: by how well it matches, then depth, then path. When more matched than `search.maxResults`, `truncated` is set and the best that many are returned; matches sent before that was known are replaced by the page with `startsOver` and those after it. The same files give the same matches whatever order they were listed in.
 
 `respectGitignore` uses native ripgrep ignore rules, including its repository detection, nested and parent `.gitignore`, `.git/info/exclude`, global Git excludes and `.ignore`. Disabling it passes `--no-ignore`. The service does not parse Git configuration or apply `core.ignorecase` to ignore matching. `maxFileBytes` does not bound ignore files; read failures follow rg exit semantics.
 
-Each call obtains `subprocess` on demand and runs packaged `rg --files` without sorting, so rg traverses directories in parallel. When that listing exceeds `search.maxEntries` files, the call discards it and lists again with `--sort=path`, so the bounded set is the first `search.maxEntries` paths in path order rather than an arbitrary traversal prefix. The call sorts matches from that bounded set by depth then path and keeps `search.maxResults`; extra matches set `truncated`. An additional file record detects overflow without contributing matches. Exceeding the file cap in the path-sorted listing terminates rg and sets `incomplete`; rg exit 2 also returns partial results, while exit 1 means no results. File and directory links are neither returned nor followed. Cancellation reaches the subprocess and rejects with the signal reason after cleanup. Missing subprocess, launch/execution failure and timeout all fail with `workspace-file/search-failed`, with the cause explained in the message; no JS traversal fallback exists, and other file operations remain available.
+The files are listed once by packaged `rg --files`, unsorted, so that rg traverses directories in parallel, and the listing is kept for the searches after it. `searchListing` starts it before the first letter is typed and holds it while the stream is open. Searches and streams share one listing when their filters agree, or when a search only leaves out more and the listing has every file; of several that serve, the latest is taken. A listing nobody holds is kept for `search.keptMs`; one still under way ends at once, and its process with it. A longer query of the same text looks only through what the shorter one found.
+
+When files come or go, the workspace is listed again in the background, and searches go on in the old listing until the new one is whole. `searchListing` then tells its `revision`; when the same files came again, the old listing and its revision stay, and nobody searches anew. `fs.watchTree` tells of the changes. What is written into files, links, folders with nothing in them, and files a listing left out by the ignore rules cause no listing. Between two listings lie at least `search.relistGapMs` and ten times what the last one took. As systems drop some changes, and some cannot watch a tree at all, a listing that somebody holds is made again after `search.recheckMs` in any case, unless it was cut. `isListedAnew` lists at once, for a caller that just changed files.
+
+A new file is thus found after `search.relistGapMs` or ten times what a listing takes, whichever is longer: about 5 seconds in most workspaces, and 10 to 20 in one of 200,000 files. One whose coming went unheard is found after `search.recheckMs`, or ten times what a listing takes when that is longer.
+
+More than `search.maxEntries` files end rg and set `isCut`, and `listed` tells how many were searched. rg exit 2 sets `incomplete`, and exit 1 means no files. File and directory links are neither returned nor followed. Missing subprocess, launch/execution failure and timeout all fail with `workspace-file/search-failed`, with the cause explained in the message; no JS traversal fallback exists, and other file operations remain available.
 
 ### The change feed
 
@@ -79,11 +88,14 @@ Each call obtains `subprocess` on demand and runs packaged `rg --files` without 
 | `maxBytes` | `2097152` (2 MiB) | Inclusive byte cap on one page's text and on one byte window; a larger page or window fails |
 | `maxFileBytes` | `33554432` (32 MiB) | Inclusive complete-file cap for `readBytes` without `range`; larger files fail with `too-large` |
 | `maxLines` | `5000` | Default and largest page size in lines; a larger `limit` is refused |
-| `search.maxResults` | `512` | Returned match cap; additional matches set `truncated` |
-| `search.maxEntries` | `100000` | Cap on files considered from rg output; an extra file starts a path-sorted listing, and an extra file there terminates the process and sets `incomplete` |
+| `search.maxResults` | `50000` | Returned match cap; when more matched, the best are returned and `truncated` is set |
+| `search.maxEntries` | `1000000` | Cap on listed files; an extra file terminates the process and sets `isCut` |
 | `search.graceMs` | `3000` | Process termination grace in milliseconds |
-| `search.timeoutMs` | `30000` | Search deadline in milliseconds; expiry rejects |
+| `search.timeoutMs` | `120000` | Listing deadline in milliseconds; expiry rejects searches that wait for more |
 | `search.stderrMaxBytes` | `65536` | Retained process stderr diagnostic byte cap |
+| `search.keptMs` | `30000` | How long a listing nobody holds is kept, in milliseconds |
+| `search.relistGapMs` | `5000` | Least time between two listings of a workspace whose files change, in milliseconds |
+| `search.recheckMs` | `60000` | After how long a listing in use is made again though no change was heard of, in milliseconds |
 
 The generated [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-api-workspace-files) is the exhaustive source for every accepted field and its JSDoc.
 
@@ -119,9 +131,12 @@ Complete-file reads delegate size enforcement to `fs.readBytes` and return raw b
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `WorkspaceFiles`: the `workspaceFiles` service and Remote namespace, `Config`, the gates, the page cutter, `read`, `readBytes`, `stat`, `list`, `search` |
-| [`src/search.ts`](src/search.ts) | Matching, sorting and the result cap |
-| [`src/search-listing.ts`](src/search-listing.ts) | rg arguments, file-ancestor inference, the bounded listing and the last listings kept |
+| [`src/index.ts`](src/index.ts) | `WorkspaceFiles`: the `workspaceFiles` service and Remote namespace, `Config`, the gates, the page cutter, `read`, `readBytes`, `stat`, `list`, `search`, `searchListing` |
+| [`src/search.ts`](src/search.ts) | Matching, the pages and the result cap |
+| [`src/around.ts`](src/around.ts) | The matches next to one of them in the tree |
+| [`src/search-listing.ts`](src/search-listing.ts) | rg arguments and the bounded listing |
+| [`src/listed-files.ts`](src/listed-files.ts) | One listing: its files by folder, searched while it grows |
+| [`src/kept-listings.ts`](src/kept-listings.ts), [`listing-news.ts`](src/listing-news.ts) | How long listings are kept, and which changes have them made anew |
 | [`src/changes.ts`](src/changes.ts) | `WorkspaceChangeFeed`: target watchers, matching `fs/observed` notifications, and one queue per generation |
 | [`src/descent.ts`](src/descent.ts) | `workspaceDescent`: whether the backend's spelling of a directory is the root's spelling followed by child names |
 | [`src/types.ts`](src/types.ts) | Wire types and the `RemoteErrorDetailsMap` codes, published as `./types` for Client packages |
@@ -168,7 +183,8 @@ None; this package neither assembles nor sends a provider request.
 - **Reads are not transactional** — result metadata comes from stat before content is read; a concurrent write can make the reported version and returned contents differ.
 - **Unbounded generation queue** — a `changes` generation buffers operation observations and target invalidations until its consumer pulls; a stalled consumer grows Host memory for the life of the stream.
 - **Ordering by modification time looks at every child first** — the order needs a time for each, so the first page of a large directory waits for all of them; the other orders look only at the children of the page they are on.
-- **Search execution world** — each search starts rg without an index. The subprocess provider must execute the Host-packaged binary and share the filesystem workspace; otherwise search fails, including SSH profiles missing that path. The path prefix read before the file cap can omit shallower matches; `incomplete` reports that limitation.
+- **Search execution world** — the subprocess provider must execute the Host-packaged binary and share the filesystem workspace; otherwise search fails, including SSH profiles missing that path. Over the file cap, which files are listed depends on rg's traversal; `isCut` reports that limitation. The listing is held in memory, about 300 bytes a file, and twice that while a later one is made.
+- **Searching was measured and tried on macOS alone** — how fast it is, and that a kept listing follows changes, was not verified on Linux or Windows. On Linux no whole tree is watched, so a kept listing is only made again every `search.recheckMs`.
 - **Dead feeds retain metadata** — after the Host ends `changes` or the stream fails terminally, open values retain their last state until reopened.
 
 <a id="dev-note"></a>

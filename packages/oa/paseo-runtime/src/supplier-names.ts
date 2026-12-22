@@ -2,7 +2,7 @@
 
 /** The plugin's id in the daemon. */
 export const supplierPlugin = 'openatelier-suppliers'
-/** Takes a connection's `{ supplierId, environment }` and keeps it in memory. */
+/** Takes a connection's `{ supplierId, environment, command }` and keeps it in memory. `command` is started in place of the agent's. */
 export const supplyMethod = 'supply'
 /**
  * Takes what one Session's agent starts with, `{ sessionId, requestId, holdId, forMs, arguments, mcpServers, instructions }`,
@@ -21,3 +21,5 @@ export const supplierMetadataKey = 'oa.supplierId'
 export const sessionMetadataKey = 'oa.sessionId'
 /** Agent metadata that names what the Session brings to its agent. Absent when it brings nothing. */
 export const launchMetadataKey = 'oa.launch'
+/** Agent metadata with the variables that say where its connection keeps Sessions. Absent for the agent's usual place. */
+export const placesMetadataKey = 'oa.places'

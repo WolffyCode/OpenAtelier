@@ -60,7 +60,8 @@ export const zh = {
   'search.emptyHint.all': '隐藏项、排除的文件和目录，以及被忽略文件（如 .gitignore）忽略的文件和目录不会显示。',
   'search.emptyHint.label': '为什么没有匹配项',
   'search.truncated': '只显示前 {count} 个结果，请缩小搜索范围。',
-  'search.incomplete': '文件数超过搜索上限，或部分目录未能读取，因此结果可能不完整。',
+  'search.incomplete': '部分目录未能读取，因此结果可能不完整。',
+  'search.searchedFirst': '只搜了前 {count} 个文件',
   'search.failed': '搜索失败：{message}',
   'search.retry': '重试',
   'entry.linkTo': '链接到 {target}',
@@ -93,7 +94,7 @@ export const zh = {
   'settings.invalid.nul': '路径不能包含 NUL 字符。',
   'settings.invalid.absolute': '请使用相对于工作区的路径。',
   'settings.invalid.parent': '路径不能包含 . 或 .. 段。',
-  'settings.invalid.glob': '路径不能包含通配符 * ? [ ] { } !。',
+  'settings.invalid.glob': '路径不能包含通配符 ? [ ] { } !。',
 } satisfies Record<string, string>
 
 /** Files dictionary key union. */
@@ -141,7 +142,8 @@ export const en = {
   'search.emptyHint.all': 'Hidden entries, excluded files and directories, and those ignored by ignore files such as .gitignore, are not shown.',
   'search.emptyHint.label': 'Why there are no matches',
   'search.truncated': 'Showing only the first {count} results. Narrow the search to see the rest.',
-  'search.incomplete': 'The search passed its file limit, or some directories could not be read, so results may be incomplete.',
+  'search.incomplete': 'Some directories could not be read, so results may be incomplete.',
+  'search.searchedFirst': 'Only the first {count} files were searched',
   'search.failed': 'Search failed: {message}',
   'search.retry': 'Retry',
   'entry.linkTo': 'link to {target}',
@@ -174,7 +176,7 @@ export const en = {
   'settings.invalid.nul': 'The path cannot contain a NUL character.',
   'settings.invalid.absolute': 'Use a path relative to the workspace.',
   'settings.invalid.parent': 'The path cannot contain . or .. segments.',
-  'settings.invalid.glob': 'The path cannot contain wildcards * ? [ ] { } !.',
+  'settings.invalid.glob': 'The path cannot contain wildcards ? [ ] { } !.',
 } satisfies Record<SidebarFilesKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -219,7 +221,8 @@ export const ja = {
   'search.emptyHint.all': '隠し項目、除外したファイルとディレクトリ、および .gitignore などの無視ファイルで無視された項目は表示されません。',
   'search.emptyHint.label': '一致する項目がない理由',
   'search.truncated': '最初の {count} 件のみ表示しています。検索範囲を絞り込んでください。',
-  'search.incomplete': 'ファイル数が検索上限を超えたか、一部のディレクトリを読み取れなかったため、結果が不完全な可能性があります。',
+  'search.incomplete': '一部のディレクトリを読み取れなかったため、結果が不完全な可能性があります。',
+  'search.searchedFirst': '最初の {count} 個のファイルのみ検索しました',
   'search.failed': '検索に失敗しました: {message}',
   'search.retry': '再試行',
   'entry.linkTo': '{target} へのリンク',
@@ -252,7 +255,7 @@ export const ja = {
   'settings.invalid.nul': 'パスに NUL 文字は使用できません。',
   'settings.invalid.absolute': 'ワークスペースからの相対パスを使用してください。',
   'settings.invalid.parent': 'パスに . や .. のセグメントは使用できません。',
-  'settings.invalid.glob': 'パスにワイルドカード * ? [ ] { } ! は使用できません。',
+  'settings.invalid.glob': 'パスにワイルドカード ? [ ] { } ! は使用できません。',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -297,7 +300,8 @@ export const es = {
   'search.emptyHint.all': 'No se muestran las entradas ocultas, los archivos y directorios excluidos ni los ignorados por archivos de exclusión como .gitignore.',
   'search.emptyHint.label': 'Por qué no hay coincidencias',
   'search.truncated': 'Solo se muestran los primeros {count} resultados. Acote la búsqueda para ver el resto.',
-  'search.incomplete': 'La búsqueda superó su límite de archivos o no se pudieron leer algunos directorios, por lo que los resultados pueden estar incompletos.',
+  'search.incomplete': 'No se pudieron leer algunos directorios, por lo que los resultados pueden estar incompletos.',
+  'search.searchedFirst': 'Solo se buscó en los primeros {count} archivos',
   'search.failed': 'Error de búsqueda: {message}',
   'search.retry': 'Reintentar',
   'entry.linkTo': 'enlace a {target}',
@@ -330,7 +334,7 @@ export const es = {
   'settings.invalid.nul': 'La ruta no puede contener el carácter NUL.',
   'settings.invalid.absolute': 'Use una ruta relativa al espacio de trabajo.',
   'settings.invalid.parent': 'La ruta no puede contener segmentos «.» ni «..».',
-  'settings.invalid.glob': 'La ruta no puede contener comodines * ? [ ] { } !.',
+  'settings.invalid.glob': 'La ruta no puede contener comodines ? [ ] { } !.',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -375,7 +379,8 @@ export const fr = {
   'search.emptyHint.all': 'Les entrées masquées, les fichiers et répertoires exclus et ceux ignorés par des fichiers d’exclusion comme .gitignore ne sont pas affichés.',
   'search.emptyHint.label': 'Pourquoi aucune correspondance',
   'search.truncated': 'Seuls les {count} premiers résultats sont affichés. Affinez la recherche pour voir les autres.',
-  'search.incomplete': 'La recherche a dépassé sa limite de fichiers, ou certains répertoires n’ont pas pu être lus, les résultats peuvent donc être incomplets.',
+  'search.incomplete': 'Certains répertoires n’ont pas pu être lus, les résultats peuvent donc être incomplets.',
+  'search.searchedFirst': 'Recherche limitée aux {count} premiers fichiers',
   'search.failed': 'Échec de la recherche : {message}',
   'search.retry': 'Réessayer',
   'entry.linkTo': 'lien vers {target}',
@@ -408,7 +413,7 @@ export const fr = {
   'settings.invalid.nul': 'Le chemin ne peut pas contenir de caractère NUL.',
   'settings.invalid.absolute': 'Utilisez un chemin relatif à l’espace de travail.',
   'settings.invalid.parent': 'Le chemin ne peut pas contenir de segments « . » ou « .. ».',
-  'settings.invalid.glob': 'Le chemin ne peut pas contenir les caractères génériques * ? [ ] { } !.',
+  'settings.invalid.glob': 'Le chemin ne peut pas contenir les caractères génériques ? [ ] { } !.',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -453,7 +458,8 @@ export const de = {
   'search.emptyHint.all': 'Versteckte Einträge, ausgeschlossene sowie von Ignore-Dateien wie .gitignore ignorierte Dateien und Verzeichnisse werden nicht angezeigt.',
   'search.emptyHint.label': 'Warum es keine Treffer gibt',
   'search.truncated': 'Nur die ersten {count} Ergebnisse werden angezeigt. Grenzen Sie die Suche ein, um weitere zu sehen.',
-  'search.incomplete': 'Die Suche hat ihr Dateilimit überschritten oder einige Verzeichnisse konnten nicht gelesen werden, daher sind die Ergebnisse möglicherweise unvollständig.',
+  'search.incomplete': 'Einige Verzeichnisse konnten nicht gelesen werden, daher sind die Ergebnisse möglicherweise unvollständig.',
+  'search.searchedFirst': 'Nur die ersten {count} Dateien wurden durchsucht',
   'search.failed': 'Suche fehlgeschlagen: {message}',
   'search.retry': 'Erneut versuchen',
   'entry.linkTo': 'Link zu {target}',
@@ -486,7 +492,7 @@ export const de = {
   'settings.invalid.nul': 'Der Pfad darf kein NUL-Zeichen enthalten.',
   'settings.invalid.absolute': 'Verwenden Sie einen Pfad relativ zum Arbeitsbereich.',
   'settings.invalid.parent': 'Der Pfad darf keine Segmente . oder .. enthalten.',
-  'settings.invalid.glob': 'Der Pfad darf keine Platzhalter * ? [ ] { } ! enthalten.',
+  'settings.invalid.glob': 'Der Pfad darf keine Platzhalter ? [ ] { } ! enthalten.',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -531,7 +537,8 @@ export const ru = {
   'search.emptyHint.all': 'Скрытые записи, исключённые файлы и каталоги, а также игнорируемые файлами исключений (например, .gitignore), не показываются.',
   'search.emptyHint.label': 'Почему нет совпадений',
   'search.truncated': 'Показаны только первые {count} результатов. Уточните запрос, чтобы увидеть остальные.',
-  'search.incomplete': 'Поиск превысил лимит файлов или часть каталогов не удалось прочитать, поэтому результаты могут быть неполными.',
+  'search.incomplete': 'Часть каталогов не удалось прочитать, поэтому результаты могут быть неполными.',
+  'search.searchedFirst': 'Поиск выполнен только в первых файлах: {count}',
   'search.failed': 'Не удалось выполнить поиск: {message}',
   'search.retry': 'Повторить',
   'entry.linkTo': 'ссылка на {target}',
@@ -564,7 +571,7 @@ export const ru = {
   'settings.invalid.nul': 'Путь не может содержать символ NUL.',
   'settings.invalid.absolute': 'Укажите путь относительно рабочей области.',
   'settings.invalid.parent': 'Путь не может содержать сегменты «.» или «..».',
-  'settings.invalid.glob': 'Путь не может содержать подстановочные знаки * ? [ ] { } !.',
+  'settings.invalid.glob': 'Путь не может содержать подстановочные знаки ? [ ] { } !.',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -609,7 +616,8 @@ export const pt = {
   'search.emptyHint.all': 'Entradas ocultas, arquivos e diretórios excluídos e os ignorados por arquivos de exclusão como .gitignore não são mostrados.',
   'search.emptyHint.label': 'Por que não há correspondências',
   'search.truncated': 'Mostrando apenas os primeiros {count} resultados. Refine a pesquisa para ver o restante.',
-  'search.incomplete': 'A pesquisa ultrapassou seu limite de arquivos ou alguns diretórios não puderam ser lidos, então os resultados podem estar incompletos.',
+  'search.incomplete': 'Alguns diretórios não puderam ser lidos, então os resultados podem estar incompletos.',
+  'search.searchedFirst': 'Apenas os primeiros {count} arquivos foram pesquisados',
   'search.failed': 'Falha na pesquisa: {message}',
   'search.retry': 'Tentar novamente',
   'entry.linkTo': 'link para {target}',
@@ -642,5 +650,5 @@ export const pt = {
   'settings.invalid.nul': 'O caminho não pode conter o caractere NUL.',
   'settings.invalid.absolute': 'Use um caminho relativo ao espaço de trabalho.',
   'settings.invalid.parent': 'O caminho não pode conter segmentos “.” ou “..”.',
-  'settings.invalid.glob': 'O caminho não pode conter curingas * ? [ ] { } !.',
+  'settings.invalid.glob': 'O caminho não pode conter curingas ? [ ] { } !.',
 } satisfies Record<keyof typeof en, string>

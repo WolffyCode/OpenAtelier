@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
-import type { CatalogQuery, HostId } from '@openatelier/agent-contracts/public'
+import type { CatalogQuery, HostId, SupplierId } from '@openatelier/agent-contracts/public'
 import { PaseoAccount } from '../src/account.ts'
 import { PaseoCatalog } from '../src/catalog.ts'
 import { ProviderFailure } from '../src/failure.ts'
@@ -81,7 +81,7 @@ test('a ready, signed-in agent offers selectable models and modes, of which plan
   assert.equal(first.kind, 'baseline')
   assert.deepEqual(entryOf(first), {
     hostId, id: scripted.id, availability: 'loading', login: 'checking',
-    suppliers: [], modes: [], defaults: {}, inputs: nothing, capabilities: [],
+    suppliers: [], modes: [], defaults: { isSupplierSet: false }, inputs: nothing, capabilities: [],
   })
   const installed = entryOf(await next(stream))
   assert.equal(installed.availability, 'ready')
@@ -97,7 +97,7 @@ test('a ready, signed-in agent offers selectable models and modes, of which plan
     modes: [
       { id: 'default', label: 'Always Ask', description: 'Ask first', standing: { level: 'ask-always', practice: 'asks-before-changes' }, unattended: false },
     ],
-    defaults: { supplierId: 'official', modeId: 'default' },
+    defaults: { supplierId: 'official', isSupplierSet: false, modeId: 'default' },
     inputs: { prompt: { image: true, embeddedContext: true }, images: imageLimits, mcp: {}, plugins: [] },
     capabilities: ['create', 'fork', 'carry-in', ...onceCreated],
   })
@@ -108,7 +108,7 @@ test('a ready, signed-in agent offers selectable models and modes, of which plan
 test('an allowed default mode is offered as the default', async () => {
   const { stream } = await follow(({ state }) => { state.entries = [providerSnapshot({ defaultModeId: 'default' })] })
   await next(stream)
-  assert.deepEqual(entryOf(await next(stream)).defaults, { supplierId: 'official', modeId: 'default' })
+  assert.deepEqual(entryOf(await next(stream)).defaults, { supplierId: 'official', isSupplierSet: false, modeId: 'default' })
 })
 
 test('a missing command is not-installed and never asks for the account', async () => {
@@ -322,7 +322,7 @@ test('a lost lease reports the agent unreachable, then a new lease resumes with 
   assert.equal(lost.kind, 'upsert')
   assert.deepEqual(entryOf(lost), {
     hostId, id: scripted.id, availability: 'unreachable', login: 'unknown',
-    suppliers: [], modes: [], defaults: {}, inputs: nothing, capabilities: [],
+    suppliers: [], modes: [], defaults: { isSupplierSet: false }, inputs: nothing, capabilities: [],
   })
   assert.equal(leases[0]!.released, 1)
   assert.equal(listeners.size, 0)
@@ -510,7 +510,7 @@ test('a snapshot without models, modes or a default offers none', async () => {
     state.entries = [providerSnapshot({ models: undefined, modes: undefined, defaultModeId: null })]
   })
   const entry = await until(stream, candidate => candidate.login === 'authenticated')
-  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], {}, onceCreated])
+  assert.deepEqual([entry.suppliers, entry.modes, entry.defaults, entry.capabilities], [[], [], { isSupplierSet: false }, onceCreated])
 })
 
 test('a listener that cannot be added releases the lease and leaves nothing behind', async () => {
@@ -745,4 +745,65 @@ test('a view that resumes after its connection was replaced makes the newer conn
   assert.equal(entryOf(await next(stream)).availability, 'unreachable')
   assert.equal(await account.login(newer), 'signed-out')
   assert.equal(calls.getProviderDiagnostic.mock.calls.length, 1)
+})
+
+test('the command of a connection is asked once for every view, and again after a refresh', async () => {
+  const paseo = fakePaseo()
+  const { runtime } = fakeRuntime(paseo.client)
+  const answers = [{ version: '1.0.0' }, { problem: 'signed-out' as const }]
+  const check = vi.fn(() => Promise.resolve(answers[Math.min(check.mock.calls.length, answers.length) - 1]!))
+  const supplier = { id: brandString<SupplierId>('work'), label: 'Work', models: [], environment: () => Promise.resolve({}), check }
+  const agent = { ...scripted, suppliers: [supplier] }
+  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), vi.fn())
+  const controller = new AbortController()
+  const workOf = (entry: AgentReport) => entry.suppliers.find(({ id }) => id === supplier.id)
+  const views = [query, { hostId }].map(target => catalog.follow(target, controller.signal))
+  for (const view of views) await until(view, entry => workOf(entry)?.version === '1.0.0')
+  assert.equal(check.mock.calls.length, 1)
+  await catalog.refresh(query, controller.signal)
+  await until(views[0]!, entry => workOf(entry)?.problem === 'signed-out')
+  assert.equal(check.mock.calls.length, 2)
+  controller.abort()
+})
+
+test('a command that did not answer is asked again by the next reader and on request, once at a time, until it does', async () => {
+  const paseo = fakePaseo()
+  const { runtime } = fakeRuntime(paseo.client)
+  const report = vi.fn()
+  let isBroken = true
+  const held: (() => void)[] = []
+  const check = vi.fn(async () => {
+    if (check.mock.calls.length > 1) await new Promise<void>((resolve) => { held.push(resolve) })
+    if (check.mock.calls.length === 2) throw new Error('not even started')
+    return isBroken ? { problem: 'command-failed' as const } : { version: '1.0.0' }
+  })
+  const id = brandString<SupplierId>('work')
+  const agent = { ...scripted, suppliers: [{ id, label: 'Work', models: [], environment: () => Promise.resolve({}), check }] }
+  const catalog = new PaseoCatalog(runtime, agent, new PaseoAccount(runtime, agent, vi.fn()), report)
+  const controller = new AbortController()
+  const workOf = (entry: AgentReport) => entry.suppliers.find(supplier => supplier.id === id)
+  const first = catalog.follow(query, controller.signal)
+  const broken = await until(first, entry => workOf(entry)?.problem === 'command-failed')
+  // It holds no message back: whether it starts now is only known by starting it.
+  assert.equal(workOf(broken)?.status, 'ready')
+  catalog.recheck(brandString<SupplierId>('other'))
+  assert.equal(check.mock.calls.length, 1)
+  catalog.recheck(id)
+  catalog.recheck()
+  assert.equal(check.mock.calls.length, 2)
+  held.shift()!()
+  await settle()
+  assert.equal(report.mock.calls.length, 1)
+  // Another reader of the catalog asks as well, and both see what it finds.
+  isBroken = false
+  const second = catalog.follow({ hostId }, controller.signal)
+  await until(second, entry => workOf(entry)?.problem === 'command-failed')
+  await vi.waitFor(() => { assert.equal(check.mock.calls.length, 3) })
+  catalog.recheck()
+  assert.equal(check.mock.calls.length, 3)
+  held.shift()!()
+  for (const view of [first, second]) await until(view, entry => workOf(entry)?.version === '1.0.0' && workOf(entry)?.problem === undefined)
+  catalog.recheck()
+  assert.equal(check.mock.calls.length, 3)
+  controller.abort()
 })

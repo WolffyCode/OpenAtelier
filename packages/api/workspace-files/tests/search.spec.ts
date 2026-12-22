@@ -1,9 +1,9 @@
-/** The `search` endpoint: matching, filters, ignore files, caps, failures, cancellation, and links. */
+/** The `search` endpoint: matching, filters, and ignore files. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { mountSearchSubprocess } from './search-harness.ts'
-import type { WorkspaceFileSearchRequest, WorkspaceFileSearchResult } from '../src/index.ts'
+import { mountSearchSubprocess, wholeSearch, type Found } from './search-harness.ts'
+import type { WorkspaceFileSearchRequest } from '../src/index.ts'
 import { failureOf, openWorkspace, signal, type Caps, type Harness } from './harness.ts'
 
 let harness: Harness
@@ -40,18 +40,18 @@ const search = (
   options: Partial<Omit<WorkspaceFileSearchRequest, 'query'>> = {},
   caps?: Caps,
   abort: AbortSignal = signal(),
-): Promise<WorkspaceFileSearchResult> =>
-  harness.endpoint(caps).search(harness.scope, {
+): Promise<Found> =>
+  wholeSearch(harness.endpoint(caps).search(harness.scope, {
     query,
     excludedPaths: options.excludedPaths ?? [],
     includeHidden: options.includeHidden ?? false,
     respectGitignore: options.respectGitignore ?? false,
-  }, abort)
+  }, abort))
 
-const pathsOf = (result: WorkspaceFileSearchResult): string[] => result.matches.map(match => match.path)
+const pathsOf = (result: Found): string[] => result.matches.map(match => match.path)
 
 describe('workspaceFiles.search — matching', () => {
-  it('matches entry names case-insensitively, shallower levels first, with each type', async () => {
+  it('matches entry names case-insensitively, with each type', async () => {
     await files('src/deep/Button.tsx', 'BUTTON.md', 'notes.txt')
     await files('src/button-group/a', 'src/button-group/b')
     await mkdir(join(workspace, 'empty-button'))
@@ -62,8 +62,10 @@ describe('workspaceFiles.search — matching', () => {
         { path: 'src/button-group', type: 'directory' },
         { path: 'src/deep/Button.tsx', type: 'file' },
       ],
+      best: 'BUTTON.md',
       total: 3,
       truncated: false,
+      isCut: false,
       incomplete: false,
     })
   })
@@ -83,9 +85,9 @@ describe('workspaceFiles.search — matching', () => {
     await files('root-file')
     const service = harness.endpoint()
     const request = { query: 'a', excludedPaths: [], includeHidden: false, respectGitignore: false }
-    const missing = await failureOf(service.search({ ...harness.scope, workspaceRoot: join(workspace, 'gone') }, request, signal()))
+    const missing = await failureOf(wholeSearch(service.search({ ...harness.scope, workspaceRoot: join(workspace, 'gone') }, request, signal())))
     expect(missing.code).toBe('workspace-file/not-found')
-    const file = await failureOf(service.search({ ...harness.scope, workspaceRoot: join(workspace, 'root-file') }, request, signal()))
+    const file = await failureOf(wholeSearch(service.search({ ...harness.scope, workspaceRoot: join(workspace, 'root-file') }, request, signal())))
     expect(file).toMatchObject({ code: 'workspace-file/not-directory', details: { kind: 'file' } })
   })
 })
@@ -102,6 +104,12 @@ describe('workspaceFiles.search — exclusions and hidden entries', () => {
     const result = await search('target', { excludedPaths: ['a/b'] })
     expect(pathsOf(result)).toEqual(['a/target.txt', 'c/a/b/target.txt'])
     expect(pathsOf(await search('b', { excludedPaths: ['a/b'] }))).toEqual(['c/a/b'])
+  })
+
+  it('takes a star for any characters of a name, in a name and in a path', async () => {
+    await files('app.test.ts', 'src/app.test.ts', 'src/app.ts', 'src/gen/app.ts', 'src/gen/deep/app.ts')
+    expect(pathsOf(await search('app', { excludedPaths: ['*.test.*'] }))).toEqual(['src/app.ts', 'src/gen/app.ts', 'src/gen/deep/app.ts'])
+    expect(pathsOf(await search('app.ts', { excludedPaths: ['src/*/app.ts'] }))).toEqual(['src/app.ts', 'src/gen/deep/app.ts'])
   })
 
   it('leaves hidden entries out and unentered unless they are included', async () => {

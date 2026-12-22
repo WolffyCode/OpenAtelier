@@ -4,8 +4,8 @@
  * A rule names files and directories the workspace search leaves out, by name
  * or by path. A path without `/` is a name and matches every file or directory
  * of that name at any depth; a path with `/` is relative to the workspace root
- * and matches that one file or directory. An excluded directory's contents are
- * left out with it. This module keeps the editable list, checks what the
+ * and matches that one file or directory. A `*` in either stands for any
+ * characters but `/`. An excluded directory's contents are left out with it. This module keeps the editable list, checks what the
  * reader types, and reads the list back from a stored value; the Host's
  * workspace search applies the rules.
  *
@@ -14,7 +14,7 @@
  * The list records no origin: a default path the reader removed and then
  * added again by hand counts as a default that is present.
  */
-import { normalizeRulePath, type RuleInvalidReason } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
+import { normalizeRulePath, PathExclusions, type RuleInvalidReason } from '@deepseek-ai/dsh-api-workspace-files/excluded-paths'
 
 /** One exclusion rule as the settings list shows and stores it. */
 export interface ExclusionRule {
@@ -195,10 +195,8 @@ export function changedSearchPreferences(
  * @returns tells it of an entry, by its name and its `/`-joined path below the root.
  */
 export function excludedBy(rules: readonly ExclusionRule[]): (name: string, relativePath: () => string) => boolean {
-  const paths = enabledPaths(rules)
-  const names = new Set(paths.filter(path => !path.includes('/')))
-  const places = new Set(paths.filter(path => path.includes('/')))
-  return (name, relativePath) => names.has(name) || (places.size > 0 && places.has(relativePath()))
+  const exclusions = new PathExclusions(enabledPaths(rules))
+  return (name, relativePath) => exclusions.excludes(name, relativePath)
 }
 
 /**

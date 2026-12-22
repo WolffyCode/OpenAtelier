@@ -325,10 +325,13 @@ export function fakePaseo() {
       attachment: { type: 'text' as const, mimeType: 'text/plain' as const, text: '[User] earlier' },
     })),
     fetchRecentProviderSessions: vi.fn(async (_options: object) => ({ entries: state.recent })),
-    importAgent: vi.fn(async (input: { providerId: string; providerHandleId: string; cwd: string }) => {
+    importAgent: vi.fn(async (input: Parameters<PaseoClient['importAgent']>[0]) => {
+      if (state.agents.some(({ persistence }) => persistence?.sessionId === input.providerHandleId)) {
+        throw new Error(`Provider session is already imported: ${input.providerHandleId}`)
+      }
       const agent = agentSnapshot({
         id: `imported-${input.providerHandleId}`, provider: input.providerId, cwd: input.cwd, currentModeId: 'fast',
-        persistence: { provider: input.providerId, sessionId: input.providerHandleId },
+        persistence: { provider: input.providerId, sessionId: input.providerHandleId }, labels: input.labels ?? {},
       })
       state.agents.push(agent)
       return agent

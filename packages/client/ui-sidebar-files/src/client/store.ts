@@ -15,7 +15,7 @@ import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder } from '@deepseek
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { isAbsoluteWorkspacePath, parseFileAddress, relativePathUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import type { TreeReveal } from './FileTree.tsx'
-import type { NameRanges } from './search-tree.ts'
+import type { FoundShape, NameRanges } from './search-tree.ts'
 import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
 
 /** The navigator's width before a pane has a preference, in CSS pixels. */
@@ -107,28 +107,27 @@ export interface FilesTreeState {
 }
 
 /**
- * One settled search, as the pane draws it instead of the tree: the matches,
- * or why the Host could not search.
+ * What a search found so far, as the pane draws it instead of the tree, or why
+ * the Host could not search.
  */
 export type FilesSearchResult =
   | {
     readonly kind: 'found'
-    /** The trimmed query the search answered, which the rows highlight. */
+    /** Tells one search's results from another's; the same while they grow, and when files changed and they are found again. */
+    readonly series: number
+    /** The trimmed query the search answers, which the rows highlight. */
     readonly query: string
-    /** The matches as a tree; its `expanded` is the search's own and starts with every level. */
-    readonly tree: FilesTreeState
-    /** How many entries the search returned. */
+    /** The matches as a tree. */
+    readonly tree: FoundTreeState
+    /** How many entries are drawn. */
     readonly count: number
     /** How many matched, those not returned included. */
     readonly total: number
-    /** The entries it returned, the best first when it found them by name. */
-    readonly matches: readonly FoundEntry[]
-    /** More entries matched than the Host returns, so only its first `count` are drawn. */
+    /** More entries matched than the Host returns, so only the best `count` are drawn. */
     readonly truncated: boolean
-    /**
-     * Part of the workspace was not searched: the Host's search passed its file
-     * limit, or a directory could not be read.
-     */
+    /** How many files were searched, when the workspace has more than the Host lists. */
+    readonly searchedFirst?: number
+    /** A directory could not be read, so part of the workspace was not searched. */
     readonly incomplete: boolean
     /** Whether the search was asked to leave out hidden entries; it does not say that any were. */
     readonly hiddenLeftOut: boolean
@@ -145,6 +144,15 @@ export type FilesSearchResult =
     readonly failure: RemoteFailure
   }
 
+/** What a search found, as a tree whose directories are all open but those the reader put away. */
+export interface FoundTreeState {
+  /** Absolute path of the directory searched. */
+  readonly root: string
+  readonly shape: FoundShape
+  /** Tree keys of the directories put away. */
+  collapsed: string[]
+}
+
 /** One entry a search returned, by its key in the tree. */
 export interface FoundEntry {
   readonly path: string
@@ -155,9 +163,9 @@ export interface FoundEntry {
 
 /** One pane's search while its query is not blank. */
 export interface FilesSearchState {
-  /** A search is running; the last settled result stays drawn until its answer replaces it. */
+  /** A search is running, and what is drawn is what it found so far, or the last one's result until it finds something. */
   readonly pending: boolean
-  /** The last settled search; `undefined` until the pane's first search settles. */
+  /** What is drawn; `undefined` until the pane's first search finds something or ends. */
   readonly result: FilesSearchResult | undefined
 }
 
@@ -235,12 +243,26 @@ function windowsRoot(root: string): boolean {
  * @returns the ancestors found so far, the path's tree key, and whether a level is pending.
  */
 export function locateFile(tree: FilesTreeState, relativePath: string, last: 'file' | 'any' = 'file'): TreeFileLocation {
-  const caseless = windowsRoot(tree.root)
+  return locateIn(tree.root, path => tree.levels[path], relativePath, last)
+}
+
+/**
+ * As {@link locateFile}, in whatever knows its levels by path.
+ * @param root - the tree's root.
+ * @param levelAt - the level of a directory by its absolute path.
+ * @param relativePath - the path under the root, `/`-separated.
+ * @param last - what the last segment may name.
+ * @returns the location.
+ */
+export function locateIn(
+  root: string, levelAt: (path: string) => LevelState | undefined, relativePath: string, last: 'file' | 'any',
+): TreeFileLocation {
+  const caseless = windowsRoot(root)
   const parts = relativePath.split('/')
   const ancestors: { parent: string; path: string }[] = []
-  let parent = tree.root
+  let parent = root
   for (const [index, part] of parts.entries()) {
-    const level = tree.levels[parent]
+    const level = levelAt(parent)
     if (level?.kind !== 'ready') return { ancestors, current: undefined, pending: level === undefined || level.kind === 'loading' }
     const final = index === parts.length - 1
     const candidates = level.level.entries.filter(entry => (
@@ -329,7 +351,7 @@ type FilesActions = {
   forget: (draft: FilesState, paneId: PaneId) => void
   queried: (draft: FilesState, paneId: PaneId, query: string) => void
   searching: (draft: FilesState, paneId: PaneId) => void
-  searched: (draft: FilesState, paneId: PaneId, result: FilesSearchResult) => void
+  searched: (draft: FilesState, paneId: PaneId, result: FilesSearchResult, isPending?: boolean) => void
   searchToggled: (draft: FilesState, paneId: PaneId, path: string) => void
 }
 
@@ -529,28 +551,30 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
         }
       },
       /**
-       * Record a search's result, ending the pending search; ignored while the query is blank.
+       * Record what a search found; ignored while the query is blank.
        * @param d - draft state.
        * @param paneId - the pane being drawn.
        * @param result - what the search found, or why it failed.
+       * @param isPending - there may be more to come; the search has ended without it.
        */
-      searched: (d, paneId: PaneId, result: FilesSearchResult) => {
+      searched: (d, paneId: PaneId, result: FilesSearchResult, isPending = false) => {
         const state = d.byPane[paneId]
-        if (state !== undefined && state.query.trim() !== '') state.search = { pending: false, result }
+        if (state !== undefined && state.query.trim() !== '') state.search = { pending: isPending, result }
       },
       /**
        * Open a collapsed directory of the search's tree, or collapse an open
        * one; the listed tree's expansion stays as it was.
        * @param d - draft state.
        * @param paneId - the pane being drawn.
-       * @param path - absolute directory path.
+       * @param path - the directory's tree key.
        */
       searchToggled: (d, paneId: PaneId, path: string) => {
         const result = d.byPane[paneId]?.search?.result
         if (result?.kind !== 'found') return
-        const at = result.tree.expanded.indexOf(path)
-        if (at >= 0) result.tree.expanded.splice(at, 1)
-        else result.tree.expanded.push(path)
+        const { collapsed } = result.tree
+        const at = collapsed.indexOf(path)
+        if (at >= 0) collapsed.splice(at, 1)
+        else collapsed.push(path)
       },
     },
   })

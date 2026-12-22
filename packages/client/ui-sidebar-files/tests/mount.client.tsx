@@ -132,7 +132,7 @@ function harness(placement: Placement, controller: AbortController, book: Worksp
   const placed = new Map<TabId, number>()
   const navigation = createSnapshotStore({ address: placement.contentId, params: placement.params, revision: 0 })
   const owner = { keyOf: () => SESSION, navigationOf: () => navigation }
-  const face = filesFace(script.list, script.watch, canOpen, search, book)(owner, instance, (tabId) => {
+  const face = filesFace(script.list, script.watch, canOpen, searches, book)(owner, instance, (tabId) => {
     placed.set(tabId, (placed.get(tabId) ?? 0) + 1)
     return () => { placed.set(tabId, placed.get(tabId)! - 1) }
   })

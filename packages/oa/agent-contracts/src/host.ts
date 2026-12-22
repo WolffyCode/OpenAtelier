@@ -188,9 +188,11 @@ export interface AgentProvider {
   mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
   /**
    * Present when the agent runs hooks or MCP servers a directory brings. The directory then asks the user before the
-   * provider is asked to start anything there.
+   * provider is asked to start anything there. The connection is the one a new Session starts on when undefined.
    */
-  inspectDirectory?(cwd: string, signal: AbortSignal): Promise<DirectoryReport>
+  inspectDirectory?(cwd: string, supplierId: OA.SupplierId | undefined, signal: AbortSignal): Promise<DirectoryReport>
+  /** Starts looking again at what was wrong with its connections (`AgentCatalog.recheck`). */
+  recheck?(): void
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
   commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>
   limits?(query: OA.LimitsQuery, signal: AbortSignal): Promise<readonly OA.AccountLimit[]>

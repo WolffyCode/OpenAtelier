@@ -2,7 +2,7 @@
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { AgentChoice, AgentSessionsService } from '@openatelier/chat-agent-sessions/client/service'
 import type { AgentEntry, AgentId, Choice as DirectoryChoice, ConfigOption, SessionEntry, SupplierId } from '@openatelier/agent-contracts/public'
-import { resolveCli, type Cli } from './catalog.ts'
+import { resolveCli, withModel, type Cli } from './catalog.ts'
 import type { Choice, Item, SupplierEntry } from './types.ts'
 
 /** How the picker says the directory's login states. */
@@ -37,6 +37,7 @@ function supplierOf(supplier: AgentEntry['suppliers'][number], wording: Wording)
  */
 export function agentCli(entry: AgentEntry, wording: Wording): Cli {
   const problem = wording.problemOf(entry)
+  const { defaults } = entry
   return resolveCli({
     id: entry.id, label: entry.label, ...entry.icon === undefined ? {} : { icon: entry.icon },
     ...problem === undefined ? {} : { detail: problem },
@@ -48,7 +49,8 @@ export function agentCli(entry: AgentEntry, wording: Wording): Cli {
       // One that has another model decide still has its steps looked at.
       dangerous: mode.unattended && mode.standing?.level !== 'reviewed',
     })),
-    ...entry.defaults.modeId === undefined ? {} : { defaultModeId: entry.defaults.modeId },
+    ...defaults.modeId === undefined ? {} : { defaultModeId: defaults.modeId },
+    ...defaults.isSupplierSet === true && defaults.supplierId !== undefined ? { defaultSupplierId: defaults.supplierId } : {},
   })
 }
 
@@ -58,13 +60,14 @@ export function agentCli(entry: AgentEntry, wording: Wording): Cli {
  * @param session - the conversation.
  * @param config - what can be changed about it now, with the values in use.
  * @param wording - says why the agent, or a connection of it, cannot be used, and what its modes are.
- * @returns the agent, with its connection alone when the conversation has to stay with it.
+ * @returns the agent, with the connections the conversation can move to, or its own alone when it has to stay.
  */
 export function runningCli(entry: AgentEntry, session: SessionEntry, config: readonly ConfigOption[], wording: Wording): Cli {
   const canChange = session.actions.includes('configure') && config.length > 0
-  const canChangeSupplier = config.some(option => option.category === 'supplier')
-  const suppliers = canChangeSupplier || session.supplierId === undefined
-    ? entry.suppliers : entry.suppliers.filter(supplier => supplier.id === session.supplierId)
+  const offered = config.find(option => option.category === 'supplier')
+  const reachable = offered?.type === 'select' ? offered.options.map(({ value }) => value) : [session.supplierId]
+  const suppliers = session.supplierId === undefined
+    ? entry.suppliers : entry.suppliers.filter(({ id }) => reachable.some(value => value === id))
   // The mode it is in is shown even when the agent no longer offers it: nothing is known of that one.
   const modeId = modeIn(session, config)
   const isListed = modeId === undefined || entry.modes.some(({ id }) => id === modeId)
@@ -116,9 +119,14 @@ export function agentChoiceOf({ cliId, supplierId, modelId, strengthId, modeId }
 /**
  * Read what a draft will be started with as a selection of the picker.
  * @param chosen - the choice made for it.
- * @param cli - its agent, whose first connection stands for one the choice does not name.
+ * @param cli - its agent, whose default connection, or else its first, stands for one the choice does not name, with the model
+ * that connection starts on.
  * @returns the selection.
  */
 export function pickedChoice({ agentId, supplierId, ...settings }: AgentChoice, cli: Cli | undefined): Choice {
-  return { ...settings, cliId: agentId, supplierId: supplierId ?? cli?.suppliers[0]?.id ?? '' }
+  if (supplierId !== undefined) return { ...settings, cliId: agentId, supplierId }
+  const supplier = cli?.suppliers.find(({ id }) => id === cli.defaultSupplierId) ?? cli?.suppliers[0]
+  const route = { ...settings, cliId: agentId, supplierId: supplier?.id ?? '' }
+  const modelId = settings.modelId ?? supplier?.defaultModelId
+  return withModel(route, supplier?.models.find(({ id }) => id === modelId) ?? supplier?.models[0])
 }

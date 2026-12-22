@@ -2574,6 +2574,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['when the provider does not support watching or cannot initialize the watcher.'],
       },
       {
+        signature: 'watchTree(target: FsTarget, observer: FsTreeObserver, signal: AbortSignal): Promise<() => Promise<void>>',
+        description: 'Observe which entries come and go anywhere below a directory. Systems drop some of these events under load, so this tells its caller early and not surely: one that keeps what it knows of the directory looks at it again from time to time all the same. A provider that would need a watch for every directory rejects instead.',
+        parameters: [{ name: 'target', description: 'resolved directory.' }, { name: 'observer', description: 'hears of each change, and once if watching ends by itself.' }, { name: 'signal', description: 'cancels watcher initialization; the caller closes an initialized watcher.' }],
+        returns: 'a promise resolving once observation is active, with an asynchronous close function.',
+        throws: ['when the provider cannot watch a whole tree.'],
+      },
+      {
         signature: 'abstract resolve(path: string, opts?: { cwd?: string; signal?: AbortSignal }): Promise<FsTarget>',
         description: 'Resolve a model/plugin-supplied path into a stable FsTarget. May perform I/O (a remote/sandboxed backend may need a round-trip to map a path to a stable identity), hence async even though the local backend only normalizes + realpaths.',
         parameters: [{ name: 'path', description: 'the path to resolve; relative paths resolve against `opts.cwd`.' }, { name: 'opts', description: 'optional cwd override and cancellation signal.' }],
@@ -6593,11 +6600,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'every child, a page at a time; the first page comes before the rest is ordered.',
       },
       {
-        signature: '@Remote async search( workspaceFileScope: WorkspaceFileScope, request: WorkspaceFileSearchRequest, signal: AbortSignal, ): Promise<WorkspaceFileSearchResult>',
-        description: 'Search files and their inferred ancestor directories with packaged ripgrep. Native ignore rules apply unless disabled; VCS metadata, symlinks and empty directories are absent. Within the bounded set of listed files, matches sort by how well they match, then depth, then workspace-relative path.',
-        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'request', description: 'the query, literal exclusions, and hidden/ignore switches.' }, { name: 'signal', description: 'caller cancellation, forwarded to the subprocess; rejection preserves its reason.' }],
-        returns: 'matches capped by search.maxResults, and how many there are in all; incomplete marks excess rg files or exit 2.',
-        throws: ['RemoteError `gateway/bad-request`: the query is blank.', 'RemoteError `workspace-file/not-found`: the workspace root does not exist.', 'RemoteError `workspace-file/not-directory`: the workspace root is not a directory.', 'RemoteError `workspace-file/search-failed`: subprocess is missing, rg cannot launch or execute, or the search times out.'],
+        signature: '@Remote({ mode: \'stream\' }) async *search( workspaceFileScope: WorkspaceFileScope, request: WorkspaceFileSearchRequest, signal: AbortSignal, ): AsyncIterable<WorkspaceFileSearchFrame>',
+        description: 'Search files and their inferred ancestor directories by name, in a listing of the workspace that is kept for the searches after it. While the files are first listed, matches come as they are found. Native ignore rules apply unless disabled; version-control data, symlinks and empty directories are absent.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'request', description: 'the query, what to leave out, and hidden/ignore switches.' }, { name: 'signal', description: 'caller cancellation, which ends the search, and the listing under way when nobody else asks for it; rejection preserves its reason.' }],
+        returns: 'the matches in pages, up to search.maxResults of them, and how many there are in all.',
+        throws: ['RemoteError `gateway/bad-request`: the query is blank.', 'RemoteError `workspace-file/not-found`: the workspace root does not exist.', 'RemoteError `workspace-file/not-directory`: the workspace root is not a directory.', 'RemoteError `workspace-file/search-failed`: subprocess is missing, rg cannot launch or execute, or listing times out.'],
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) async *searchListing( workspaceFileScope: WorkspaceFileScope, filters: WorkspaceFileFilters, signal: AbortSignal, ): AsyncIterable<WorkspaceFileListingFrame>',
+        description: 'Keep the workspace\'s files listed for searches with the same filters, from before the first of them, for as long as the stream is open. The files are listed again in the background when some came or went, and from time to time where the filesystem cannot tell.',
+        parameters: [{ name: 'workspaceFileScope', description: 'header-derived workspace root for the Session identity on the wire.' }, { name: 'filters', description: 'what to leave out, and hidden/ignore switches.' }, { name: 'signal', description: 'ends the stream.' }],
+        returns: 'each listing once it is whole: the first, and every one that takes its place.',
+        throws: ['RemoteError as {@link search} does for the workspace root and for listing.'],
       },
       {
         signature: '@Remote({ mode: \'stream\' }) changes(workspaceFileScope: WorkspaceFileScope, path: string, signal: AbortSignal): AsyncIterable<WorkspaceFileWatchFrame>',
@@ -9401,7 +9415,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FileSystem',
-    declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    async scanDir(target: FsTarget, signal?: AbortSignal): Promise<readonly FsScannedEntry[]>;\n    async describeEntries(target: FsTarget, names: readonly  /* …truncated — full shape in source */',
+    declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    watchTree(target: FsTarget, observer: FsTreeObserver, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    async scanDir(target: FsTarget, signal?:  /* …truncated — full shape in source */',
   },
   {
     name: 'FileUploadReceiptId',
@@ -9882,6 +9896,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FsTargetKey',
     declaration: 'export type FsTargetKey = Branded<\'FsTargetKey\'>;',
+  },
+  {
+    name: 'FsTreeObserver',
+    declaration: 'export interface FsTreeObserver {\n    changed(path: string | undefined): void;\n    failed(error: Error): void;\n}',
   },
   {
     name: 'FsVersion',
@@ -14776,6 +14794,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type WorkspaceFileDiff = {\n    kind: \'text\';\n    path: string;\n    display: string;\n    before: boolean;\n    after: boolean;\n    hunks: WorkspaceDiffHunk[];\n    coarse: boolean;\n} | {\n    kind: \'binary\';\n    path: string;\n    display: string;\n} | {\n    kind: \'oversized\';\n    path: string;\n    display: string;\n};',
   },
   {
+    name: 'WorkspaceFileFilters',
+    declaration: 'export interface WorkspaceFileFilters {\n    readonly excludedPaths: readonly string[];\n    readonly includeHidden: boolean;\n    readonly respectGitignore: boolean;\n}',
+  },
+  {
+    name: 'WorkspaceFileListingFrame',
+    declaration: 'export interface WorkspaceFileListingFrame {\n    readonly revision: number;\n    readonly listed: number;\n    readonly isCut: boolean;\n}',
+  },
+  {
     name: 'WorkspaceFileRange',
     declaration: 'export interface WorkspaceFileRange {\n    readonly offset?: number;\n    readonly limit?: number;\n}',
   },
@@ -14784,16 +14810,16 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface WorkspaceFileScope {\n    readonly sessionId: SessionId;\n    readonly workspaceRoot: string;\n}',
   },
   {
+    name: 'WorkspaceFileSearchFrame',
+    declaration: 'export interface WorkspaceFileSearchFrame {\n    readonly matches: readonly WorkspaceFileSearchMatch[];\n    readonly best?: string;\n    readonly total: number;\n    readonly listed: number;\n    readonly revision: number;\n    readonly startsOver?: true;\n    readonly isLast: boolean;\n    readonly truncated: boolean;\n    readonly isCut: boolean;\n    readonly incomplete: boolean;\n}',
+  },
+  {
     name: 'WorkspaceFileSearchMatch',
     declaration: 'export interface WorkspaceFileSearchMatch {\n    readonly path: string;\n    readonly type: WorkspaceDirectoryEntry[\'type\'];\n    readonly ranges?: readonly (readonly [\n        number,\n        number\n    ])[];\n}',
   },
   {
     name: 'WorkspaceFileSearchRequest',
-    declaration: 'export interface WorkspaceFileSearchRequest {\n    readonly query: string;\n    readonly excludedPaths: readonly string[];\n    readonly includeHidden: boolean;\n    readonly respectGitignore: boolean;\n    readonly matching?: \'words\' | \'loose\';\n    readonly isListedAnew?: boolean;\n}',
-  },
-  {
-    name: 'WorkspaceFileSearchResult',
-    declaration: 'export interface WorkspaceFileSearchResult {\n    readonly matches: readonly WorkspaceFileSearchMatch[];\n    readonly total: number;\n    readonly truncated: boolean;\n    readonly incomplete: boolean;\n}',
+    declaration: 'export interface WorkspaceFileSearchRequest extends WorkspaceFileFilters {\n    readonly query: string;\n    readonly matching?: \'words\' | \'loose\';\n    readonly order?: WorkspaceDirectoryOrder;\n    readonly isListedAnew?: boolean;\n}',
   },
   {
     name: 'WorkspaceFileStat',

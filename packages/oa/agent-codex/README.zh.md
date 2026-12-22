@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用这个包
 
-在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `codex`，并在 Paseo 运行时里启用 `codex` 提供方。私有守护进程不会把用户环境里的 `CODEX_HOME` 传下去，所以 Codex 用 `~/.codex`；运行时的提供方设置给 Codex 另设了 `CODEX_HOME` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Responses 接口的端点：标识、名称、到 `/v1` 为止的地址（HTTPS，或本机的 HTTP）、模型，以及密钥在凭据库里的名字。每个端点在 `homesDirectory` 下有自己的 Codex 目录，默认是 `OA_DATA_ROOT` 里的 `oa/codex-homes`。配置里从不写密钥本身。去掉模块后，已有的 Codex 会话仍列在那里，并写明为什么用不了。
+在 `@openatelier/agent-directory-paseo` 之后加载这个模块，在目录的 agent 配置里列出 `codex`，并在 Paseo 运行时里启用 `codex` 提供方。私有守护进程不会把用户环境里的 `CODEX_HOME` 传下去，所以 Codex 用 `~/.codex`；运行时的提供方设置给 Codex 另设了 `CODEX_HOME` 时，把同一个目录写进 `configDirectory`。在 `suppliers` 里列出其他兼容 Responses 接口的端点：标识、名称、到 `/v1` 为止的地址（HTTPS，或本机的 HTTP）、模型，以及密钥在凭据库里的名字。每个端点在 `homesDirectory` 下有自己的 Codex 目录，默认是 `OA_DATA_ROOT` 里的 `oa/codex-homes`。配置里从不写密钥本身。模型可以写明新会话默认用哪一档强度（`defaultStrength`）。去掉模块后，已有的 Codex 会话仍列在那里，并写明为什么用不了。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

@@ -224,3 +224,29 @@ describe('files under others', () => {
     expect(drawn(builder.rows(input({ levels: listed })))).toEqual(['c.test.ts', 'a.test.ts', 'a.ts', 'b.test.ts'])
   })
 })
+
+describe('a tree that tells what of it changed', () => {
+  const all = { has: () => true }
+  const basis = {}
+  const records = { '/r': [directory('/r/a'), directory('/r/b')], '/r/a': [file('/r/a/1')], '/r/b': [file('/r/b/1')] }
+
+  it('has only the rows of what changed made anew, and all once another directory opens', () => {
+    const builder = new TreeRowBuilder()
+    const of = new Map([['/r', 1], ['/r/a', 1], ['/r/b', 1]])
+    const first = builder.rows(input({ levels: levels(records), expanded: all, versions: { basis, of } }))
+    expect(drawn(first)).toEqual(['a', '  1', 'b', '  1'])
+    // What is said to be as before is not looked at, so a change that nobody told of does not show.
+    const grown = levels({ ...records, '/r/a': [file('/r/a/1'), file('/r/a/2')], '/r/b': [file('/r/b/1'), file('/r/b/2')] })
+    const told = new Map([['/r', 2], ['/r/a', 1], ['/r/b', 2]])
+    expect(drawn(builder.rows(input({ levels: grown, expanded: all, versions: { basis, of: told } })))).toEqual(['a', '  1', 'b', '  1', '  2'])
+    const withoutB = { has: (path: string) => path !== '/r/b' }
+    expect(drawn(builder.rows(input({ levels: grown, expanded: withoutB, versions: { basis, of: told } })))).toEqual(['a', '  1', '  2', 'b'])
+  })
+
+  it('says nothing of an empty directory whose state tells so for all', () => {
+    const rows = new TreeRowBuilder().rows(input({
+      levels: levels({ '/r': [directory('/r/a')], '/r/a': [] }), expanded: all, otherDirectories: { omitted: 'unmatched' },
+    }))
+    expect(drawn(rows)).toEqual(['a'])
+  })
+})

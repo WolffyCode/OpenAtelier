@@ -113,11 +113,13 @@ export class DraftOffers {
     return this.asked.get(draft)?.answer
   }
 
-  private async personasOf({ hostId, agentId, cwd }: OptionsQuery): Promise<DraftOffer> {
+  private async personasOf({ hostId, agentId, cwd, supplierId }: OptionsQuery): Promise<DraftOffer> {
     try {
       const listed = await askTwice(() => this.ctx.remote.oaAgentCatalog.list({ hostId, agentId, ...cwd === undefined ? {} : { cwd } }))
       if (!listed.ok) throw listed.error
-      return { personas: listed.value.find(({ id }) => id === agentId)?.personas ?? [] }
+      const agent = listed.value.find(({ id }) => id === agentId)
+      const supplier = agent?.suppliers.find(({ id }) => id === (supplierId ?? agent.defaults.supplierId))
+      return { personas: supplier?.personas ?? agent?.personas ?? [] }
     } catch (error) {
       warn(error)
       return {}

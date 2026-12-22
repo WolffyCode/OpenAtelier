@@ -6,8 +6,9 @@ import type { AgentCatalog, TrustQuery } from '@openatelier/agent-contracts/publ
  * @param signal Caller cancellation.
  */
 export async function trustAsShown(
-  catalog: Pick<AgentCatalog, 'trust' | 'trustDirectory'>, { hostId, agentId, cwd }: TrustQuery, signal: AbortSignal,
+  catalog: Pick<AgentCatalog, 'trust' | 'trustDirectory'>, query: TrustQuery, signal: AbortSignal,
 ): Promise<void> {
-  const { shown } = await catalog.trust({ hostId, agentId, cwd }, signal)
+  const { hostId, cwd } = query
+  const { shown } = await catalog.trust(query, signal)
   await catalog.trustDirectory({ hostId, cwd, shown }, signal)
 }

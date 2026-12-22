@@ -39,6 +39,7 @@ export function agentSource(ctx: Context, binding: SessionBinding): Source {
       return () => { for (const stop of stops) stop() }
     },
     refresh: () => ctx.agentSessions.refresh(),
+    recheck: () => { ctx.agentSessions.recheck() },
     configure: choice => ctx.agentSessions.configure(sessionId, agentChoiceOf(choice)),
     setSwitch: async (id, value) => {
       // Only the switches that are settled at the start take several values.

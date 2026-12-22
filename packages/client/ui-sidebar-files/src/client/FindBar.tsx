@@ -26,14 +26,17 @@ export interface TreeFinding {
   readonly onChange: (change: Partial<Pick<TreeFinding, 'shows' | 'isExact'>>) => void
 }
 
-/** What to say of a search that ended. */
+/** What to say of what a search found so far. */
 function countOf(result: FilesSearchResult, at: number | undefined, t: TranslateNS<'sidebarFiles'>): string {
   if (result.kind === 'failed') return t('find.failed')
-  const { count, total, truncated } = result
+  const { count, total, truncated, searchedFirst } = result
   const written = (value: number): string => value.toLocaleString('en-US')
-  if (count === 0) return t('find.none')
-  if (truncated) return t('find.cut', { count: written(count), total: written(total) })
-  return at === undefined ? t('find.count', { count: written(count) }) : `${written(at)} / ${written(count)}`
+  const found = (): string => {
+    if (count === 0) return t('find.none')
+    if (truncated) return t('find.cut', { count: written(count), total: written(total) })
+    return at === undefined ? t('find.count', { count: written(count) }) : `${written(at)} / ${written(count)}`
+  }
+  return searchedFirst === undefined ? found() : `${found()} · ${t('search.searchedFirst', { count: written(searchedFirst) })}`
 }
 
 /**

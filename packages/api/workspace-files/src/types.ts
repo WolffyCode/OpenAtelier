@@ -148,21 +148,15 @@ export interface WorkspaceDirectoryPage {
   readonly isLast: boolean
 }
 
-/** One workspace-wide search by entry name or workspace-relative path. */
-export interface WorkspaceFileSearchRequest {
+/** Which files of the workspace a search looks through. */
+export interface WorkspaceFileFilters {
   /**
-   * Case-insensitive substring to find. Surrounding whitespace is trimmed, and
-   * an empty result is refused. Without `/` it matches entry names; with `/` it
-   * matches `/`-joined workspace-relative paths.
-   */
-  readonly query: string
-  /**
-   * Literal exclusions passed as escaped rg globs. A value without `/` excludes
-   * that name at any depth; a value with `/` excludes the exact path rooted at
-   * the workspace. Glob metacharacters in names are not interpreted as patterns.
+   * What to leave out, on top of version-control data and `.DS_Store`, which no search looks into. A value without `/`
+   * excludes that name at any depth; a value with `/` excludes the exact path rooted at the workspace. `*` stands for any
+   * characters but `/`, and every other character for itself.
    */
   readonly excludedPaths: readonly string[]
-  /** Whether rg includes hidden files and directories; VCS metadata remains excluded. */
+  /** Whether hidden files and directories are searched. */
   readonly includeHidden: boolean
   /**
    * Whether native rg ignore rules apply, including repository detection,
@@ -171,16 +165,31 @@ export interface WorkspaceFileSearchRequest {
    * `--no-ignore`.
    */
   readonly respectGitignore: boolean
+}
+
+/** One workspace-wide search by entry name or workspace-relative path. */
+export interface WorkspaceFileSearchRequest extends WorkspaceFileFilters {
+  /**
+   * Case-insensitive substring to find. Surrounding whitespace is trimmed, and
+   * an empty result is refused. Without `/` it matches entry names; with `/` it
+   * matches `/`-joined workspace-relative paths.
+   */
+  readonly query: string
   /**
    * How a file is found by its name: `words` splits the query at its spaces and finds every piece as a run of characters
    * or as the pinyin first letters of Chinese, and `loose` finds a piece by the humps of a name too, `fpm` for
-   * `FilePickerMenu`. The best matches then come first, each with what of its name matched. Without it the whole query
-   * is one run of characters, and matches come in path order.
+   * `FilePickerMenu`. Each match then says what of its name matched. Without it the whole query is one run of characters,
+   * and every match is as good as another.
    */
   readonly matching?: 'words' | 'loose'
   /**
-   * List the files anew for a search by {@link matching}, whose listing is otherwise kept for a few seconds. For a caller
-   * that just changed some of them.
+   * The order of the tree the matches are drawn as. Of many matches those next to the best one in that tree then come
+   * first, or without `matching` those at its top, so that the rows a reader sees at first stay as they are.
+   */
+  readonly order?: WorkspaceDirectoryOrder
+  /**
+   * Search only a listing begun after this call. For a caller that just changed some of the files, or whose reader asked
+   * for the present state.
    */
   readonly isListedAnew?: boolean
 }
@@ -195,23 +204,43 @@ export interface WorkspaceFileSearchMatch {
   readonly ranges?: readonly (readonly [number, number])[]
 }
 
-/** The outcome of one workspace search. */
-export interface WorkspaceFileSearchResult {
-  /**
-   * Matching files and inferred ancestor directories from the bounded set of
-   * listed files, sorted by depth then workspace-relative path, or for a search
-   * by `matching` the best first, and cut to the configured result cap.
-   */
+/**
+ * One page of what a workspace search found. While files are still being listed, the matches among those listed so far
+ * come as they are found. All pages together hold every match, or when more matched than the result cap, the best of them.
+ */
+export interface WorkspaceFileSearchFrame {
+  /** Matching files and inferred ancestor directories that no earlier page has, in no particular order. */
   readonly matches: readonly WorkspaceFileSearchMatch[]
-  /** How many matched in the bounded file set, those over the result cap included. */
-  readonly total: number
-  /** Whether matches exceeded the result cap after scanning the bounded file set. */
-  readonly truncated: boolean
   /**
-   * Whether rg listed more files than the file cap and was terminated early,
-   * or exited with code 2 to report partial discovery.
+   * The match that fits the query best of all found so far, then the least deep, then the first by path; absent while
+   * nothing matched. Its own entry may be on a later page.
    */
+  readonly best?: string
+  /** How many matched so far, those over the result cap included. */
+  readonly total: number
+  /** How many files are listed so far. */
+  readonly listed: number
+  /** Which listing was searched; a later one has a higher number. */
+  readonly revision: number
+  /** The matches of earlier pages are not the best ones after all: this page and those after it replace them. */
+  readonly startsOver?: true
+  /** No page follows. */
+  readonly isLast: boolean
+  /** More matched than the result cap. */
+  readonly truncated: boolean
+  /** The workspace has more files than the file cap, and only {@link listed} of them were searched. */
+  readonly isCut: boolean
+  /** Some of the workspace could not be read. */
   readonly incomplete: boolean
+}
+
+/** One whole listing of the workspace's files, kept for searches; another follows when files came or went. */
+export interface WorkspaceFileListingFrame {
+  /** Tells this listing from others, as {@link WorkspaceFileSearchFrame.revision} does. */
+  readonly revision: number
+  readonly listed: number
+  /** The workspace has more files than were listed. A search that leaves out more needs a listing of its own. */
+  readonly isCut: boolean
 }
 
 /**
@@ -244,7 +273,7 @@ export type WorkspaceFileWatchFrame =
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
   interface RemoteErrorDetailsMap {
-    /** Search cannot run: missing subprocess, launch/execution failure, or configured timeout. */
+    /** The files cannot be listed: missing subprocess, launch/execution failure, or configured timeout. */
     'workspace-file/search-failed': Record<string, never>
     /** The filesystem provider cannot initialize a watch for this target. */
     'workspace-file/watch-unsupported': { readonly path: string }
