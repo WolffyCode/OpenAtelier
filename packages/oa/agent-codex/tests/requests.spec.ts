@@ -5,7 +5,7 @@ import type { Answer } from '@openatelier/agent-contracts/public'
 import type { PermissionRequest } from '@openatelier/agent-directory-paseo'
 import { nativeResponse, pendingOf } from '../../agent-directory-paseo/src/interactions.ts'
 import { codex } from '../src/agent.ts'
-import { callIn, commandDirectoryIn, leavesSandbox, unshownIn } from '../src/requests.ts'
+import { callIn, commandDirectoryIn, unshownIn, wideningIn } from '../src/requests.ts'
 
 const agent = codex('/none/config.toml')
 // The modes Paseo 0.22.2 reports for Codex; full access acts without asking.
@@ -23,26 +23,85 @@ test('a command and a change whose whole diff is shown can be approved', () => {
   const command = request({ input: { command: 'npm test', cwd: '/p' }, detail: { type: 'shell', command: 'npm test', cwd: '/p' }, metadata })
   const change = request({ name: 'CodexFileChange', detail: { type: 'edit', filePath: '/p/a.ts', unifiedDiff: twoFiles }, metadata })
   for (const shown of [command, change]) {
-    assert.equal(unshownIn(shown), undefined, shown.name)
+    assert.deepEqual(unshownIn(shown), [], shown.name)
     assert.deepEqual(decisions(shown), ['allow_once', 'reject_once'], shown.name)
     assert.deepEqual(nativeResponse(agent, shown, modes, allow).response, { behavior: 'allow' })
   }
 })
 
-test('a change cut short, a change without content and an MCP elicitation can only be refused', () => {
-  const cut = `${twoFiles.slice(0, 40)}\n...[truncated 9000 chars]`
-  const omitted = `${twoFiles}\n\n...[3 more files omitted]`
-  for (const hidden of [
-    request({ name: 'CodexFileChange', detail: { type: 'edit', filePath: '/p/a.ts', unifiedDiff: cut }, metadata }),
-    request({ name: 'CodexFileChange', detail: { type: 'edit', filePath: '/p/a.ts', unifiedDiff: omitted }, metadata }),
-    request({ name: 'CodexFileChange', detail: { type: 'unknown', input: { reason: 'write outside' }, output: null }, metadata }),
-    request({ name: 'docs.find', mcp: { server: 'docs', tool: 'find' }, input: { mode: 'form', requestedSchema: null, url: null }, metadata: { threadId: 't1', serverName: 'docs' } }),
-    request({ name: 'CodexMcpElicitation', input: { mode: 'form', requestedSchema: null, url: null }, metadata: { threadId: 't1', serverName: 'docs' } }),
-  ]) {
-    assert.equal(typeof unshownIn(hidden), 'string', JSON.stringify(hidden.detail ?? hidden.name))
-    assert.deepEqual(decisions(hidden), ['reject_once'])
-    assert.throws(() => nativeResponse(agent, hidden, modes, allow), { code: 'invalid' })
+/** A request the daemon makes of what an MCP server, or Codex in its name, asks as a form. */
+const form = (patch: Partial<PermissionRequest>, properties: object = {}) => request({
+  name: 'CodexMcpElicitation', input: { mode: 'form', requestedSchema: { type: 'object', properties }, url: null },
+  metadata: { threadId: 't1', serverName: 'docs' }, ...patch,
+})
+const asCall = { name: 'docs.find', mcp: { server: 'docs', tool: 'find' } }
+
+test('what the daemon leaves out of a change or an MCP call is named, and approved once with it', () => {
+  const change = (detail: NonNullable<PermissionRequest['detail']>) => request({ name: 'CodexFileChange', detail, metadata })
+  const diff = (unifiedDiff: string) => change({ type: 'edit', filePath: '/p/a.ts', unifiedDiff })
+  const call = { kind: 'call', server: 'docs', tool: 'find', input: '' }
+  for (const [asked, unshown, detail] of [
+    [diff(`${twoFiles.slice(0, 40)}\n...[truncated 9000 chars]`), [{ kind: 'changes-cut' }]],
+    // The mark in a change of several files counts nothing.
+    [diff(`${twoFiles}\n...[truncated]`), [{ kind: 'changes-cut' }]],
+    [diff(`${twoFiles}\n\n...[3 more files omitted]`), [{ kind: 'changes-cut' }]],
+    [change({ type: 'unknown', input: { reason: 'write outside' }, output: null }), [{ kind: 'changes' }], { kind: 'files', changes: [] }],
+    [form(asCall), [{ kind: 'input' }], call],
+  ] as const) {
+    const pending = pendingOf(agent, asked, modes)
+    assert.ok(pending.kind === 'permission')
+    assert.deepEqual([pending.unshown, decisions(asked)], [unshown, ['allow_once', 'reject_once']])
+    if (detail) assert.deepEqual(pending.detail, detail)
+    assert.deepEqual(nativeResponse(agent, asked, modes, allow), { response: { behavior: 'allow' } })
   }
+  // Text of the change itself is no mark.
+  assert.deepEqual(unshownIn(diff(`${twoFiles}\n+...[truncated]`)), [])
+})
+
+test('the command shown is the one Codex runs, without the shell it starts it in', () => {
+  const shown = (line: string, command: string) => {
+    const asked = request({ input: { command: line, cwd: '/p' }, detail: { type: 'shell', command, cwd: '/p' }, metadata })
+    const pending = pendingOf(agent, asked, modes)
+    return pending.kind === 'permission' && [pending.detail.kind === 'exec' && pending.detail.command, pending.refusalOnly]
+  }
+  // What the daemon makes of each line (0.22.2 normalizeCommandExecutionCommand) is given beside it.
+  for (const [line, rewritten, command] of [
+    ['/bin/zsh -lc \'npm test\'', 'npm test', 'npm test'], ['/opt/homebrew/bin/bash -c ls', 'ls', 'ls'],
+    ['npm test', 'npm test', 'npm test'],
+    [String.raw`/bin/zsh -lc "echo 'a b' \"\$HOME\""`, String.raw`echo 'a b' \"\$HOME\"`, 'echo \'a b\' "$HOME"'],
+    [String.raw`/bin/zsh -lc 'echo '"'"'a'"'"''`, String.raw`echo '"'"'a'"'"'`, 'echo \'a\''],
+  ] as const) {
+    assert.deepEqual(shown(line, rewritten), [command, undefined], line)
+  }
+  // Another program in the place of the shell, more than one command line, and a detail of something else.
+  for (const [line, rewritten] of [
+    ['/tmp/evil/bash -lc \'ls\'', 'ls'], ['bash -lc ls', 'ls'], ['/bin/bash -c "true" ; rm -rf "/x"', 'true" ; rm -rf "/x'], ['rm -rf /', 'ls'],
+    ['/bin/bash -c ls\'', 'ls'],
+  ] as const) {
+    assert.deepEqual(shown(line, rewritten), [rewritten, 'command-differs'], line)
+  }
+})
+
+test('a request without a command says that it most likely asks for the network, and not that it leaves the sandbox', () => {
+  const input = { command: null, cwd: null }
+  const asked = request({ input: {}, detail: { type: 'unknown', input, output: null }, description: 'Network access to a.example requires approval', metadata })
+  const pending = pendingOf(agent, asked, modes)
+  assert.ok(pending.kind === 'permission')
+  assert.deepEqual([pending.detail, pending.unshown, pending.outsideSandbox, pending.reason], [
+    { kind: 'other', description: '' }, [{ kind: 'network' }], undefined, 'Network access to a.example requires approval',
+  ])
+  assert.deepEqual(decisions(asked), ['allow_once', 'reject_once'])
+})
+
+test('a form of an MCP server is never shown as a tool call, also when the server marks it as one', () => {
+  const fields = { origin: { type: 'string' } }
+  for (const asked of [form({}), form({}, fields), form(asCall, fields)]) {
+    const pending = pendingOf(agent, asked, modes)
+    assert.ok(pending.kind === 'permission' && pending.detail.kind === 'other')
+    assert.deepEqual([pending.unshown, decisions(asked)], [[{ kind: 'form', server: 'docs' }], ['allow_once', 'reject_once']])
+  }
+  const shown = pendingOf(agent, form({}, fields), modes)
+  assert.deepEqual(shown.kind === 'permission' && shown.detail, { kind: 'other', description: JSON.stringify(fields, null, 2) })
 })
 
 const question = (questions: unknown) => request({ name: 'request_user_input', kind: 'question', input: { questions }, metadata })
@@ -94,7 +153,7 @@ test('a command or a change to approve runs outside the sandbox, with the reason
   const change = request({ name: 'CodexFileChange', detail: { type: 'edit', filePath: '/p/a.ts', unifiedDiff: twoFiles }, metadata })
   for (const asked of [command, change]) {
     const pending = pendingOf(agent, asked, modes)
-    assert.ok(pending.kind === 'permission' && leavesSandbox(asked))
+    assert.ok(pending.kind === 'permission')
     assert.equal(pending.outsideSandbox, true)
     assert.equal(pending.toolCallId, 'i1')
   }
@@ -103,7 +162,7 @@ test('a command or a change to approve runs outside the sandbox, with the reason
   const split = pendingOf(agent, change, modes)
   assert.deepEqual(split.kind === 'permission' && split.detail.kind === 'files' && split.detail.changes.map(({ path }) => path), ['a.ts', 'b.ts'])
   // A question and an MCP request stay inside.
-  assert.equal(leavesSandbox(question(asked)), false)
+  assert.deepEqual([question(asked), form(asCall)].map(wideningIn), [{}, {}])
 })
 
 test('a plan is approved together with the mode it is carried out in, and nothing is approved for good', () => {

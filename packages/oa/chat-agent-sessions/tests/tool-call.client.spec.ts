@@ -28,7 +28,7 @@ it('draws a new file as written, an edit as a diff and a patch from its hunks', 
   expect(call({ kind: 'files', changes: [{ path: '/a', before: 'old', after: 'new' }] })).toMatchObject({
     name: 'edit', args: { file_path: '/a', old_string: 'old', new_string: 'new' }, result: { meta: { diffs: [{ path: '/a', oldText: 'old', newText: 'new' }] } },
   })
-  const diff = '--- a\n+++ a\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n\\ No newline at end of file\n@@ -9 +9 @@\n-x\n+y'
+  const diff = '--- a\n+++ a\n@@ -1,2 +1,2 @@\n same\n-old\n+new\n\\ No newline at end of file\n@@ -9 +9 @@\n-x\n+y\n...[truncated]'
   expect(call({ kind: 'files', changes: [{ path: '/a', diff }] }).result?.meta).toEqual({
     diffs: [{ path: '/a', oldText: 'same\nold', newText: 'same\nnew' }, { path: '/a', oldText: 'x', newText: 'y' }],
   })

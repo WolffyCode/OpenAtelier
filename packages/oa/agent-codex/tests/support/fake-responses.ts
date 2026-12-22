@@ -2,7 +2,8 @@
  * A scripted OpenAI Responses endpoint on 127.0.0.1 for the real `codex` command. The newest user message picks the
  * script: `SAY <word>` thinks, then streams the word; `RUN <command>` asks to run the command outside the sandbox, and
  * `EXEC <command>` runs it in the sandbox, `BG <command>` leaves it running in a terminal outside the sandbox;
- * `PATCH <file> <file>` changes one existing file and adds another;
+ * `PATCH <file> <file>` changes one existing file and adds another; `LONGPATCH <file> <file>` does with a file too long to
+ * be shown whole;
  * `SEARCH <query>` searches the web; `ASK` asks one question; `COUNT [lines]` streams slowly, 400 lines unless told;
  * `PLAN` proposes a plan; `RECALL` answers with the word of the first `SAY`; `MCP <namespace> <tool> [arguments] [times]`
  * finds the tool with Codex's tool search, then calls it with the arguments (JSON without spaces), once after another
@@ -35,6 +36,8 @@ type Item = Readonly<Record<string, unknown>>
 
 const countDelayMs = 150
 const countLines = 400
+/** Lines of `new file` that pass the 12000 characters of a diff the daemon keeps. */
+const longPatchLines = 2000
 
 /** @param item An input item.
  * @returns Its text, from every text part it has.
@@ -119,12 +122,13 @@ class Reply {
 }
 
 /** @param patch Text after `PATCH`: the existing file, then the new one.
+ * @param lines How many lines the new one gets.
  * @returns An apply_patch call that changes the first and adds the second.
  */
-function patchOf(patch: string): string {
+function patchOf(patch: string, lines = 1): string {
   const [changed = '', added = ''] = patch.trim().split(/\s+/)
   return [
-    '*** Begin Patch', `*** Update File: ${changed}`, '@@', '-before', '+after', `*** Add File: ${added}`, '+new file', '*** End Patch', '',
+    '*** Begin Patch', `*** Update File: ${changed}`, '@@', '-before', '+after', `*** Add File: ${added}`, ...Array.from({ length: lines }, () => '+new file'), '*** End Patch', '',
   ].join('\n')
 }
 
@@ -175,7 +179,10 @@ function replyTo(input: readonly Item[], id: string): { reply: Reply; delayMs: n
         }),
       }), delayMs: 0 }
     case 'PATCH':
-      return { reply: reply.item({ type: 'custom_tool_call', id: `ct_${id}`, call_id: `call_${id}`, name: 'apply_patch', input: patchOf(argument) }), delayMs: 0 }
+    case 'LONGPATCH': {
+      const input = patchOf(argument, command === 'PATCH' ? 1 : longPatchLines)
+      return { reply: reply.item({ type: 'custom_tool_call', id: `ct_${id}`, call_id: `call_${id}`, name: 'apply_patch', input }), delayMs: 0 }
+    }
     case 'SEARCH':
       return { reply: reply.item({ type: 'web_search_call', id: `ws_${id}`, status: 'completed', action: { type: 'search', query: argument } }).say('searched'), delayMs: 0 }
     case 'ASK':

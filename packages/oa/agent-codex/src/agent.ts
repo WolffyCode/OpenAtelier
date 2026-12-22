@@ -7,7 +7,7 @@ import type { AccountLogin, PaseoAgent, PaseoSupplier } from '@openatelier/agent
 import { inspectDirectory } from './directory-report.ts'
 import { appCommands } from './commands.ts'
 import {
-  answerInput, callIn, commandDirectoryIn, lastingIn, leavesSandbox, modesAfter, questionsIn, unshownIn,
+  answerInput, callIn, commandDirectoryIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
 import { turnFailureCode } from './turn-failure.ts'
 
@@ -93,7 +93,9 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     namesCommandDirectory: true,
     commandDirectoryIn,
     callIn,
-    leavesSandbox,
+    wideningIn,
+    detailIn,
+    commandIn,
     loginOf,
     turnFailureCode,
     unshownIn,

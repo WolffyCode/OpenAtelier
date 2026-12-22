@@ -502,6 +502,38 @@ describe('ApprovalPanel', () => {
     expect(screen.getByText('It holds for every agent')).toBeTruthy()
   })
 
+  it('takes no approval before the end of the caution was in sight', async () => {
+    const pending = new PendingApproval(id('s1'), { toolName: 'exec', reason: 'Run it?', command: 'ls', caution: 'Runs on\nRuns outside' })
+    const answer = vi.spyOn(pending, 'answer')
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    const body = document.querySelector<HTMLElement>('[data-approval-scroll]')!
+    const caution = document.querySelector<HTMLElement>('[data-approval-caution]')!
+    // The box is 100 high and holds 200; the caution ends at 90, where the edge still fades.
+    for (const [name, value] of [['offsetHeight', 100], ['clientHeight', 100], ['scrollHeight', 200]] as const) {
+      Object.defineProperty(body, name, { value })
+    }
+    vi.spyOn(body, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 200, 100))
+    vi.spyOn(caution, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 0, 200, 90 - body.scrollTop))
+    const allow = screen.getByRole<HTMLButtonElement>('button', { name: 'Allow once' })
+    fireEvent.scroll(body)
+    expect([allow.disabled, allow.title]).toEqual([true, 'caution.unread'])
+    body.focus()
+    fireEvent.keyDown(body, { key: 'Enter' })
+    expect(answer).not.toHaveBeenCalled()
+    body.scrollTop = 40
+    fireEvent.scroll(body)
+    expect([allow.disabled, allow.title]).toEqual([false, ''])
+    // Enter allows on the button alone, by its own click.
+    fireEvent.keyDown(body, { key: 'Enter' })
+    expect(answer).not.toHaveBeenCalled()
+    expect(fireEvent.keyDown(allow, { key: 'Enter' })).toBe(true)
+    // It stays read when scrolled back.
+    body.scrollTop = 0
+    fireEvent.scroll(body)
+    fireEvent.click(allow)
+    await expect(pending.result).resolves.toBe('allowed-once')
+  })
+
   it('calls allowing what the asker calls it', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'directory', reason: 'Trust it?', allowLabel: 'Trust' })
     render(<ApprovalPanel {...panelProps(pending)} />)

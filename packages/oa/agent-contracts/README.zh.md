@@ -33,7 +33,7 @@ kind: "package-reference"
 
 `SessionState` 存放会话此刻的状态，与正文各行分开。`state` 帧替换它带的字段。`SessionState.turn` 换成别的轮次或变成空以后，原轮次的行不再变化。
 
-批准请求总是带上已知的调用内容。`unclear` 写明缺什么，这时只提供拒绝。`directoryUnknown` 说明没人知道命令会在哪里执行，用户可以接受这一点；`outsideSandbox` 说明批准后这次调用会离开 agent 平时所在的沙箱。Host 入口从工作区服务转出活动类型。
+批准请求总是带上已知的调用内容。每个请求用户都可以批准或拒绝，只有一种例外：带 `refusalOnly` 的只提供拒绝，主要是因为显示的命令和实际要运行的不一样。`unshown` 逐条列出显示不了的内容，如调用的参数；`outsideSandbox`、`runsInBackground`、`replacesAll` 说明这次调用比平常多做了什么。界面在用户决定之前把它们都显示出来，这类请求只提供单次批准。`directoryUnknown` 说明没人知道命令会在哪里执行，用户可以接受这一点。Host 入口从工作区服务转出活动类型。
 
 模型或提供方出错导致本轮对话终止时，正文中的错误条目使用 `turn-failed`。单次操作失败沿用该操作的错误码。
 

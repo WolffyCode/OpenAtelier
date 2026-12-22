@@ -3,7 +3,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
-  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Question, SupplierId, TurnFailureCode,
+  AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, Login, ModelEntry, Pending, Question, SupplierId,
+  TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
 import type { AgentSnapshot } from './client.ts'
@@ -32,6 +33,16 @@ export type AppCommand = Extract<Command, { runner: 'app' }>
 /** An approval that outlasts the call: what it covers from then on and how the agent is told. */
 export interface LastingApproval extends Pick<Extract<DecisionOption, { kind: 'allow_always' }>, 'scope' | 'rule' | 'wholeTools'> {
   readonly updatedPermissions: NonNullable<Extract<AgentPermissionResponse, { behavior: 'allow' }>['updatedPermissions']>
+}
+
+/** What sets an approved call apart from the agent's ordinary ones. */
+export type Widening = Pick<Extract<Pending, { kind: 'permission' }>, 'outsideSandbox' | 'runsInBackground' | 'replacesAll'>
+
+/** A command as the agent asks to run it. */
+export interface RequestedCommand {
+  readonly text: string
+  /** How else the daemon may write the same command in its detail. */
+  readonly rewritten?: string
 }
 
 /** Where a search looks and which files it takes in. */
@@ -127,19 +138,26 @@ export interface PaseoAgent {
   callIn(request: PermissionRequest): string | undefined
   /** @returns Where the command of a request will run, only as the agent itself says it. */
   commandDirectoryIn(request: PermissionRequest): string | undefined
-  /** @returns Whether an approved call runs outside the sandbox the agent otherwise works in. */
-  leavesSandbox(request: PermissionRequest): boolean
+  /** @returns In what an approved call goes further than the agent's ordinary ones. */
+  wideningIn(request: PermissionRequest): Widening
   /** @returns The account state, from the daemon's diagnostic text. Anything unexpected is unknown, not signed out. */
   loginOf(diagnostic: string): AccountLogin
   /** @returns What a failed turn came from, by the agent's own code; `turn-failed` for one it does not know. */
   turnFailureCode(failure: TurnFailure): TurnFailureCode
-  /** @returns Why a call can only be refused although its detail is complete, such as input the detail leaves out. */
-  unshownIn(request: PermissionRequest): string | undefined
+  /** @returns What a tool request is about, where the daemon's detail tells it wrongly or leaves out what the input has. */
+  detailIn?(request: PermissionRequest): Detail | undefined
+  /** @returns What the user cannot be shown of a tool request, besides what is missing in the daemon's detail. */
+  unshownIn(request: PermissionRequest): readonly Unshown[]
+  /**
+   * @returns The command that would run, from the request's own input, or undefined when it names none. It is what the user
+   * is shown. When the daemon's detail has another, the request can only be refused.
+   */
+  commandIn(request: PermissionRequest): RequestedCommand | undefined
   /** @returns Where a search looks, from the request's own input: the daemon's detail keeps only the text looked for. */
   searchScopeIn(request: PermissionRequest): SearchScope | undefined
   /** @returns The questions of a request, or undefined when any of them cannot be shown faithfully. */
   questionsIn(request: PermissionRequest): Question[] | undefined
-  /** @returns The lasting approvals the agent itself would offer for a call. */
+  /** @returns The lasting approvals the agent itself would offer for a call. They are left out for one that needs a warning. */
   lastingIn(request: PermissionRequest): readonly LastingApproval[]
   /**
    * @returns The modes a Session can go on in once the request is approved, the most cautious first. A plan needs one, and
