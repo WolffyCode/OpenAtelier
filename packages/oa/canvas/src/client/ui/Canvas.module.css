@@ -1524,7 +1524,11 @@
 .card[data-oa-status='failed'] { --oa-st: var(--dsw-alias-state-error-primary); }
 .card[data-oa-status='approval'] { --oa-st: var(--oa-attention); }
 .card[data-oa-status='replied'] { --oa-st: var(--oa-unread); }
-.card[data-oa-status='running'],
+.card[data-oa-status='running'] {
+  --oa-st: var(--oa-status-running);
+  --oa-card-ring-focused: transparent;
+  --oa-card-ring-status: transparent;
+}
 .card[data-oa-status='creating'] { --oa-st: var(--oa-status-running); }
 
 /* :where() so the rule says only when it applies and weighs what .card[data-…] does: a link mark after it wins, and the
