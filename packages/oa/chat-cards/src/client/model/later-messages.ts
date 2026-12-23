@@ -1,20 +1,45 @@
-/** What the user wrote after a fence. A card that asks reads its answer from there, so nothing else has to be kept. */
+/** Messages and last occurrences shared by every card of a chat snapshot. */
 import type { ChatSnapshot } from '@deepseek-ai/dsh-client-ui-chat/client'
+import type { CardReader } from './registry.ts'
 
-/**
- * Read the user's messages after the reply that holds a fence.
- * @param chat - the conversation.
- * @param fence - the fence's body.
- * @returns the messages, oldest first; none when the reply is not loaded.
- */
-export function messagesAfter(chat: ChatSnapshot, fence: string): readonly string[] {
-  const { nodes } = chat.legacy
-  const at = nodes.findLastIndex(node => node.kind === 'assistant'
-    && node.blocks.some(block => block.kind === 'text' && block.text.includes(fence)))
-  if (at === -1) return []
-  return nodes.slice(at + 1).flatMap(node => node.kind === 'user'
-    ? [node.content.map(part => part.type === 'text' ? part.text : '').join('')]
-    : [])
+type Nodes = ChatSnapshot['legacy']['nodes']
+
+/** Index only recorded answers and completed fences. */
+export class CardHistory {
+  private readonly cache = new WeakMap<Nodes, ReturnType<CardHistory['collect']>>()
+
+  constructor(private readonly reader: CardReader) {}
+
+  private collect(nodes: Nodes) {
+    const latest = new Map<string, number>()
+    const messages: { seq: number; text: string }[] = []
+    for (const node of nodes) {
+      if (node.kind === 'user' || node.kind === 'steering') {
+        messages.push({ seq: node.seq, text: node.content.map(part => part.type === 'text' ? part.text : '').join('') })
+      }
+      if (node.kind !== 'assistant') continue
+      for (const block of node.blocks) {
+        if (block.kind !== 'text') continue
+        for (const [, lang, code] of block.text.matchAll(/^ {0,3}```([\w-]+)[^\n]*\n([\s\S]*?)^ {0,3}```\s*$/gmu)) {
+          if (!lang || !code) continue
+          const card = this.reader.readFence(lang.toLowerCase(), code.trimEnd(), false)
+          if (card && 'key' in card && card.keyed) latest.set(card.key, node.seq)
+        }
+      }
+    }
+    return { latest, messages, after: new Map<number, readonly string[]>() }
+  }
+
+  /** Look up a single reply.
+   * @param nodes - transcript. @param seq - reply sequence. @param key - subject. @returns later answers and freshness. */
+  lookup(nodes: Nodes, seq: number | undefined, key?: string) {
+    if (seq === undefined) return { laterMessages: [], isLatest: true }
+    const index = this.cache.get(nodes) ?? this.collect(nodes)
+    this.cache.set(nodes, index)
+    const laterMessages = index.after.get(seq) ?? index.messages.filter(entry => entry.seq > seq).map(entry => entry.text)
+    index.after.set(seq, laterMessages)
+    return { laterMessages, isLatest: key === undefined || (index.latest.get(key) ?? seq) <= seq }
+  }
 }
 
 /**

@@ -5,6 +5,7 @@
  */
 import type {} from '@deepseek-ai/cordis'
 import type { LocaleNamespaceMap, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ComponentType } from 'react'
 
 /** The service name of {@link ChatCardService}. */
@@ -27,6 +28,7 @@ export interface CommandRun {
   readonly lines: readonly CommandLine[] | undefined
   /** What it printed, without color codes. */
   readonly output: string
+  readonly isCut: boolean
   /** Undefined when it ended without one. */
   readonly exitCode?: number
 }
@@ -72,6 +74,8 @@ export interface ChatCardProps<Data, Words extends CardWords> {
   /** Words of the card's own dictionary, in the language of the window. */
   readonly t: TranslateNS<Words>
   readonly data: Data
+  readonly sessionId: SessionId
+  readonly isLatest: boolean
   readonly actions: ChatCardActions
   /** The fence is still being written; false for a command. */
   readonly isWriting: boolean
@@ -89,6 +93,8 @@ export interface ChatCard<Data, Words extends CardWords> {
   readonly id: string
   /** The card's own dictionary; register it with `ctx.locale` before the card. */
   readonly locale: Words
+  /** Distinguish independent subjects. @param data - parsed data. @returns the subject within this kind. */
+  readonly keyOf?: (data: Data) => string
   /** Reads the card from a command. A turn shows the last command of each kind. */
   readonly fromCommand?: {
     /**

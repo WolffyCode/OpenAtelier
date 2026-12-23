@@ -62,11 +62,10 @@ export function readCommandLine(command: string): readonly CommandLine[] | undef
     if (name === undefined) continue
     if (KEYWORDS.has(name)) return undefined
     if (name === 'cd' && target !== undefined && program.length === 2) {
-      directory = target
+      directory = directory === undefined || target.startsWith('/') ? target : `${directory}/${target}`
       continue
     }
     lines.push({ words: program, ...directory === undefined ? {} : { directory } })
-    directory = undefined
   }
   return lines
 }

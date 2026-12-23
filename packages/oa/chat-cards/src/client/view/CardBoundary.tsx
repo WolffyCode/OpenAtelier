@@ -2,6 +2,7 @@
 import { Component, type ReactNode } from 'react'
 
 interface CardBoundaryProps {
+  readonly revision?: object
   readonly cardId: string
   /** Shown once the card threw. */
   readonly fallback: ReactNode
@@ -9,8 +10,12 @@ interface CardBoundaryProps {
 }
 
 /** @see CardBoundaryProps */
-export class CardBoundary extends Component<CardBoundaryProps, { readonly hasFailed: boolean }> {
-  override state = { hasFailed: false }
+export class CardBoundary extends Component<CardBoundaryProps, { readonly hasFailed: boolean; readonly revision?: object | undefined }> {
+  override state = { hasFailed: false, revision: this.props.revision }
+
+  static getDerivedStateFromProps(props: CardBoundaryProps, state: { revision?: object }) {
+    return props.revision === state.revision ? null : { revision: props.revision, hasFailed: false }
+  }
 
   static getDerivedStateFromError(): { hasFailed: boolean } {
     return { hasFailed: true }

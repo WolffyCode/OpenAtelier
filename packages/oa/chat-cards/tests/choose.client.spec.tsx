@@ -2,6 +2,7 @@
 // The choice: what is read while it is written and when it is whole, and taking an option with the mouse and the keys.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ChatCardActions } from '../src/contract.ts'
 import { ChooseCard } from '../src/client/cards/choose/ChooseCard.tsx'
 import { chooseWords } from '../src/client/cards/choose/locales.ts'
@@ -66,7 +67,7 @@ describe('taking an option', () => {
   const show = (data = choice(), laterMessages: readonly string[] = [], isTaken = true) => {
     const send = vi.fn(() => Promise.resolve(isTaken))
     const actions: ChatCardActions = { send, openFile: () => {}, openUrl: () => {} }
-    render(<ChooseCard data={data} actions={actions} isWriting={false} laterMessages={laterMessages} run={undefined} notes={[]} t={t} />)
+    render(<ChooseCard data={data} actions={actions} sessionId={'test' as SessionId} isLatest isWriting={false} laterMessages={laterMessages} run={undefined} notes={[]} t={t} />)
     return send
   }
   const checked = () => screen.queryAllByRole('radio').filter(option => option.ariaChecked === 'true').map(option => option.ariaLabel)

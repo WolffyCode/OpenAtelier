@@ -10,6 +10,8 @@ import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { CHAT_CARDS_SERVICE } from '../contract.ts'
 import { cardActions } from './actions.ts'
+import { askCard, askWords } from './cards/ask/Ask.tsx'
+import { Answer, answersRule } from './cards/ask/Answer.tsx'
 import { chooseCard } from './cards/choose/index.ts'
 import { chooseWords } from './cards/choose/locales.ts'
 import { NOTES_LANGUAGE } from './model/notes.ts'
@@ -35,9 +37,15 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.reflect.provide(CHAT_CARDS_SERVICE, registry), 'chat cards: ctx.chatCards')
   ctx.effect(() => ctx.locale.register(chooseCard.locale, chooseWords), 'chat cards: words of the choice')
   ctx.effect(() => registry.register(chooseCard), 'chat cards: choice')
+  ctx.effect(() => ctx.locale.register(askCard.locale, askWords), 'chat cards: questionnaire words')
+  ctx.effect(() => registry.register(askCard), 'chat cards: questionnaire')
+  ctx.effect(() => ctx.uiConversation.userText.register(answersRule), 'chat cards: submitted answers')
+  ctx.slots.inject('conversation.user.text.node', () => ctx.slots.register({
+    name: 'conversation.user.text.node', key: 'oaAnswers', priority: 100,
+  }, Answer))
   const bindWords = (namespace: string): Translate => ctx.locale.bind(namespace)
   const inject = (sessionId: SessionId): CardPlaceInjected => ({
-    hooks: { cardReader: registry.reader, language: ctx.locale }, bindWords, actions: cardActions(ctx, sessionId),
+    sessionId, hooks: { cardReader: registry.reader, language: ctx.locale }, bindWords, actions: cardActions(ctx, sessionId),
   })
   // Notes are read by the cards they are about; alone they say too little to stand in the reply.
   ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
@@ -49,18 +57,26 @@ export function apply(ctx: Context): void {
 
   // One layer for each language that has a card, following the kinds as they come and go.
   ctx.slots.inject('conversation.chat.markdown.fence', () => {
-    let release: (() => void)[] = []
+    const release = new Map<string, () => void>()
     const follow = (): void => {
-      for (const dispose of release) dispose()
-      release = registry.languages.getSnapshot().map(language => ctx.slots.register({
-        name: 'conversation.chat.markdown.fence', key: language, id: `@openatelier/chat-cards/fence/${language}`, inject,
-      }, FenceCard))
+      const languages = new Set(registry.languages.getSnapshot())
+      for (const [language, dispose] of release) {
+        if (languages.has(language)) continue
+        dispose()
+        release.delete(language)
+      }
+      for (const language of languages) {
+        if (release.has(language)) continue
+        release.set(language, ctx.slots.register({
+          name: 'conversation.chat.markdown.fence', key: language, id: `@openatelier/chat-cards/fence/${language}`, inject,
+        }, FenceCard))
+      }
     }
     const stop = registry.languages.subscribe(follow)
     follow()
     return () => {
       stop()
-      for (const dispose of release) dispose()
+      for (const dispose of release.values()) dispose()
     }
   })
 }

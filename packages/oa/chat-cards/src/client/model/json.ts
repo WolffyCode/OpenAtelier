@@ -5,39 +5,39 @@ const CLOSERS: Readonly<Record<string, string>> = { '{': '}', '[': ']' }
 /** Everything up to the last finished value, with what is open closed. */
 function finishedPart(text: string): string | undefined {
   const open: string[] = []
-  let finished: string | undefined
+  let end = 0
+  let previous = ''
   let isInString = false
   // Where a string began that may turn out to be a key; a key alone finishes nothing.
-  let stringStart = -1
-  const keep = (end: number): void => {
-    finished = text.slice(0, end) + open.toReversed().map(bracket => CLOSERS[bracket] ?? '').join('')
-  }
+  let isKey = false
+  const keep = (position: number): void => { end = position }
   for (let at = 0; at < text.length; at++) {
     const character = text.charAt(at)
     if (isInString) {
       if (character === '\\') at++
       else if (character === '"') {
         isInString = false
-        const isKey = open.at(-1) === '{' && /[{,]\s*$/u.test(text.slice(0, stringStart))
+        previous = character
         if (!isKey) keep(at + 1)
       }
       continue
     }
     if (character === '"') {
       isInString = true
-      stringStart = at
+      isKey = open.at(-1) === '{' && (previous === '{' || previous === ',')
     } else if (character === '{' || character === '[') {
       open.push(character)
       keep(at + 1)
     } else if (character === '}' || character === ']') {
       open.pop()
       keep(at + 1)
-    } else if (character === ',' && /[\w.]\s*$/u.test(text.slice(0, at))) {
+    } else if (character === ',' && /[\w.]/u.test(previous)) {
       // A number, true, false or null ends only where something follows it.
       keep(at)
     }
+    if (!/\s/u.test(character)) previous = character
   }
-  return finished
+  return end === 0 ? undefined : text.slice(0, end) + open.reverse().map(bracket => CLOSERS[bracket]).join('')
 }
 
 /**
@@ -47,6 +47,7 @@ function finishedPart(text: string): string | undefined {
  * @returns the value; undefined when it is not JSON.
  */
 export function readJson(text: string, isGrowing: boolean): unknown {
+  if (text.length > 65536) return undefined
   const source = isGrowing ? finishedPart(text) : text
   if (source === undefined) return undefined
   try {

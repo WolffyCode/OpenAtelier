@@ -1,4 +1,5 @@
 /** The kinds of cards of this window. A drawn card carries its own component, so its data's type stays inside. */
+import { CardHistory } from './later-messages.ts'
 import { createElement, type ReactElement } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -13,6 +14,8 @@ export type CardSurroundings = Omit<ChatCardProps<unknown, CardWords>, 'data' | 
 /** A card ready to be drawn. */
 export interface ReadCard {
   readonly id: string
+  readonly key: string
+  readonly keyed: boolean
   readonly draw: (surroundings: CardSurroundings) => ReactElement
 }
 
@@ -26,9 +29,10 @@ interface Kind {
   readonly readFence: (text: string, isWriting: boolean) => ReadFence | undefined
 }
 
-function kindOf<Data, Words extends CardWords>({ id, locale, fromCommand, fromFence, View }: ChatCard<Data, Words>): Kind {
+function kindOf<Data, Words extends CardWords>({ id, keyOf, locale, fromCommand, fromFence, View }: ChatCard<Data, Words>): Kind {
   const cardOf = (data: Data, run?: CommandRun): ReadCard => ({
-    id, draw: ({ wordsOf, ...surroundings }) => createElement(View, { ...surroundings, data, run, t: wordsOf(locale) }),
+    id, key: JSON.stringify([id, keyOf?.(data)]), keyed: keyOf !== undefined,
+    draw: ({ wordsOf, ...surroundings }) => createElement(View, { ...surroundings, data, run, t: wordsOf(locale) }),
   })
   return {
     id, language: fromFence?.language,
@@ -46,6 +50,7 @@ function kindOf<Data, Words extends CardWords>({ id, locale, fromCommand, fromFe
 
 /** Reads commands and fences with the kinds there were when it was made. */
 export class CardReader {
+  readonly history = new CardHistory(this)
   /** @param kinds - the kinds. */
   constructor(private readonly kinds: readonly Kind[]) {}
 
@@ -58,10 +63,16 @@ export class CardReader {
     const last = new Map<string, ReadCard>()
     for (const run of runs) {
       for (const kind of this.kinds) {
-        const card = kind.readCommand(run)
+        let card
+        try {
+          card = kind.readCommand(run)
+        } catch {
+          console.error(`Cannot read command for ${kind.id}`)
+          continue
+        }
         if (card === undefined) continue
-        last.delete(kind.id)
-        last.set(kind.id, card)
+        last.delete(card.key)
+        last.set(card.key, card)
       }
     }
     return [...last.values()]
@@ -75,7 +86,14 @@ export class CardReader {
    * @returns its card or plain lines; undefined shows it as code.
    */
   readFence(language: string, text: string, isWriting: boolean): ReadFence | undefined {
-    return this.kinds.find(kind => kind.language === language)?.readFence(text, isWriting)
+    if (text.length > 65536 || new TextEncoder().encode(text).length > 65536) return undefined
+    const kind = this.kinds.find(entry => entry.language === language)
+    try {
+      return kind?.readFence(text, isWriting)
+    } catch {
+      console.error(`Cannot read fence for ${kind?.id}`)
+      return undefined
+    }
   }
 }
 

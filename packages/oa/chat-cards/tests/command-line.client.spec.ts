@@ -26,7 +26,9 @@ it.each([
 
 it('reads the exit code from the last line, removes colors, and leaves a huge output alone', () => {
   expect(commandRun('1', 'x', '\u001B[32mok\u001B[0m\r\ndone\n[exit code: 2]')).toMatchObject({ output: 'ok\ndone', exitCode: 2 })
-  expect(commandRun('1', 'x', 'ok')).toMatchObject({ output: 'ok', exitCode: 0 })
+  expect(commandRun('1', 'x', 'ok')?.exitCode).toBeUndefined()
+  expect(commandRun('1', 'x', '…\nlog', true)).toMatchObject({ output: 'log', isCut: true })
+  expect(readCommandLine('cd app && tsc ; jest')?.map(line => line.directory)).toEqual(['app', 'app'])
   expect(commandRun('1', 'x', 'x'.repeat(1_000_001))).toBeUndefined()
   expect(plainOutput('\u001B]8;;http://a\u0007link\u001B]8;;\u0007')).toBe('link')
 })

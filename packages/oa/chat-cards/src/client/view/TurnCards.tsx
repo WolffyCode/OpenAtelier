@@ -12,7 +12,7 @@ const NO_MESSAGES: readonly string[] = []
  * @param props - the turn and the kinds of cards.
  * @returns the cards; nothing for a turn without such commands.
  */
-export function TurnCards({ turn, useChat, useCardReader, useLanguage, bindWords, actions }:
+export function TurnCards({ sessionId, turn, useChat, useCardReader, useLanguage, bindWords, actions }:
 PropsRuntime<'conversation.chat.turnTail'> & InjectFace<CardPlaceInjected>): ReactNode {
   const reader = useCardReader(value => value)
   const wordsOf = useWords(useLanguage, bindWords)
@@ -21,8 +21,8 @@ PropsRuntime<'conversation.chat.turnTail'> & InjectFace<CardPlaceInjected>): Rea
   const reply = useChat(chat => cards.length === 0 ? '' : replyOf(chat, turn.turn))
   const notes = useMemo(() => notesIn(reply), [reply])
   return cards.map(card => (
-    <CardBoundary key={card.id} cardId={card.id} fallback={null}>
-      {card.draw({ wordsOf, actions, isWriting: false, laterMessages: NO_MESSAGES, notes })}
+    <CardBoundary key={card.key} revision={card} cardId={card.id} fallback={null}>
+      {card.draw({ wordsOf, actions, sessionId, isLatest: true, isWriting: false, laterMessages: NO_MESSAGES, notes })}
     </CardBoundary>
   ))
 }

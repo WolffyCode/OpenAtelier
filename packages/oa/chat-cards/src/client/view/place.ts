@@ -1,4 +1,5 @@
 /** What the plugin gives the places of the cards. */
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { useMemo } from 'react'
 import type { HostObservable, InjectFace, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ChatCardActions } from '../../contract.ts'
@@ -6,6 +7,7 @@ import type { CardReader } from '../model/registry.ts'
 
 /** Injected into both places. */
 export interface CardPlaceInjected {
+  readonly sessionId: SessionId
   readonly hooks: {
     readonly cardReader: HostObservable<CardReader>
     /** Counts the changes of the window's language. */

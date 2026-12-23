@@ -184,6 +184,7 @@ function settledCall(update: ToolRow, head: CallHead, words: ToolWords): Settled
   const { detail, output, name } = update
   const text = resultText(update, words)
   if (output === undefined) return { ...head, text }
+  if (detail.kind === 'exec' && output.truncated) return { ...head, text, meta: { ...head.meta, truncated: true } }
   if (detail.kind === 'read') {
     const file = fileContent(detail, output)
     // A name DSH has no view for shows the output as it is.
