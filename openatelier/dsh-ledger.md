@@ -2792,6 +2792,7 @@
 | 0328-H17 | `packages/client/ui-deliverables/src/client/locales.ts` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
 | 0328-H17 | `packages/client/ui-deliverables/tests/changed-files-hover.client.spec.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
 | 0328-H17 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
 
 ## 删除
 

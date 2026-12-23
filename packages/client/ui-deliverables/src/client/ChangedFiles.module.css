@@ -45,7 +45,7 @@ button.header:disabled { cursor: progress; }
 @media (hover: hover) {
   .open:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
 }
-.line:has(> .fill .header) .open { background: var(--changes-fill); }
+.card[data-single='true'] .open { background: var(--changes-fill); }
 
 .preview { max-height: 100%; overflow: hidden; }
 .below { max-height: 320px; border-top: 0.5px solid var(--dsw-alias-border-l2); border-bottom: 0.5px solid var(--dsw-alias-border-l2); }
