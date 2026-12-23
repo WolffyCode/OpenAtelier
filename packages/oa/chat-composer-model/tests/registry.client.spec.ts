@@ -1,5 +1,7 @@
+// @vitest-environment jsdom
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { DshSessionSettings } from '../src/dsh-settings.ts'
 import { createComposerRegistry } from '../src/index.ts'
 
 /** The directory's own words, short. */
@@ -50,7 +52,7 @@ function setup(blank = false) {
     choices.set(next)
   })
   const session = Object.assign(store({ blank, running: false }), {
-    projections: { faceOf: () => store(undefined) },
+    projections: { faceOf: (name: string) => store(name === 'plan' ? { active: false, pending: false } : undefined) },
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
@@ -81,12 +83,24 @@ function setup(blank = false) {
   return { registry, left, right, agents, choose, select, directory, directoryFor, catalog, block, set, initial, commandsRunning }
 }
 
+it('reports an acknowledged plan command that never changed mode', async () => {
+  const plan = vi.spyOn(DshSessionSettings.prototype, 'setPlanning').mockResolvedValue(false)
+  const { left, registry } = setup(true)
+  try {
+    left.setSwitch('plan', true)
+    await vi.waitFor(() => { expect(left.getSnapshot().error?.message).toContain('计划模式未切换') })
+  } finally {
+    registry.dispose()
+    plan.mockRestore()
+  }
+})
+
 it('shares the current selection and ignores obsolete detection replies', async () => {
   const { registry, left, right, select, directory, directoryFor, catalog, block, initial } = setup()
   expect(directoryFor).toHaveBeenCalledTimes(1)
   const refresh = left.refresh()
   left.toggle('model')
-  left.pick('model', 'n', false)
+  left.pick('model', 'n')
   expect(block.getSnapshot()?.reason).toBeTruthy()
   expect(select).toHaveBeenCalledWith({ provider: 'p', model: 'n' })
   catalog.resolve({ ok: true, value: { ...initial, groups: [] } })
@@ -105,7 +119,7 @@ it('releases the DSH block on a failed switch and reports the failure', async ()
   const { left, right, select, registry, block } = setup()
   select.mockRejectedValueOnce(new Error('selection rejected'))
   left.toggle('model')
-  left.pick('model', 'n', false)
+  left.pick('model', 'n')
   expect(right.getSnapshot().canEdit).toBe(false)
   expect(block.getSnapshot()).toBeDefined()
   await vi.waitFor(() => { expect(right.getSnapshot().error?.message).toBe('selection rejected') })
@@ -119,7 +133,7 @@ it('clears the session block on disposal and cannot clear a successor after sett
   const request = Promise.withResolvers<{ ok: boolean }>()
   select.mockReturnValueOnce(request.promise)
   left.toggle('model')
-  left.pick('model', 'n', false)
+  left.pick('model', 'n')
   expect(block.getSnapshot()).toBeDefined()
   registry.dispose()
   expect(block.getSnapshot()).toBeUndefined()
@@ -133,7 +147,7 @@ it('clears the session block on disposal and cannot clear a successor after sett
 it('does not remove a block that another feature put in place during selection', async () => {
   const { left, registry, block } = setup()
   left.toggle('model')
-  left.pick('model', 'n', false)
+  left.pick('model', 'n')
   block.set({ reason: 'other' })
   await vi.waitFor(() => { expect(left.getSnapshot().isSaving).toBe(false) })
   expect(block.getSnapshot()?.reason).toBe('other')
@@ -154,15 +168,16 @@ it('offers the agents of the directory in a draft and leaves the draft to the on
   expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['dsh', false], ['one', false], ['three', true]])
   expect(left.getSnapshot().current).toMatchObject({ cliId: 'dsh', modelId: 'm' })
   left.toggle('cli')
-  left.pick('cli', 'one', false)
-  left.pick('model', 'big', false)
+  left.showOfficial(true)
+  left.pick('cli', 'one')
+  left.pick('model', 'big')
   expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
   expect(select).not.toHaveBeenCalled()
   expect(left.getSnapshot().chosen?.cli.id).toBe('one')
   await vi.waitFor(() => { expect(left.getSnapshot().isSaving).toBe(false) })
-  left.pick('cli', 'dsh', false)
-  left.pick('model', 'n', false)
-  expect(choose).toHaveBeenLastCalledWith('s', undefined)
+  left.pick('cli', 'dsh')
+  left.pick('model', 'n')
+  await vi.waitFor(() => { expect(choose).toHaveBeenLastCalledWith('s', undefined) })
   registry.dispose()
 })
 
@@ -172,8 +187,9 @@ it('lets an agent without a sign-in be picked, on its own account as well', () =
   agents.set([agent('one', { login: 'signed-out', suppliers: [own] })])
   expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['one', false]])
   left.toggle('cli')
-  left.pick('cli', 'one', false)
-  left.pick('model', 'big', false)
+  left.showOfficial(true)
+  left.pick('cli', 'one')
+  left.pick('model', 'big')
   expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
   registry.dispose()
 })

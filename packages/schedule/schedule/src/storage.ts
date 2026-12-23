@@ -45,6 +45,7 @@ const deliveryHistorySchema = z.object({
 })
 
 const createSpecSchema = z.object({
+  permissionPreset: z.string().min(1).exactOptional(),
   cwd: z.string().min(1).exactOptional(),
   agentPreset: z.string().min(1).exactOptional(),
 }).strict()

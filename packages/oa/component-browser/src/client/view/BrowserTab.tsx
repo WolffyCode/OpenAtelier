@@ -14,11 +14,16 @@ import {
 import type { PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BrowserKind } from '../../contract.ts'
 import type { BrowserSessions } from '../sessions.ts'
+import { LoadFailure } from './LoadFailure.tsx'
+import { SiteWarning } from './SiteWarning.tsx'
 import css from './browser.module.css'
+import colors from './chrome-colors.module.css'
 
 /** What the registration hands every tab body besides the canvas's own props. */
 export interface BrowserInjected {
   readonly sessions: BrowserSessions
+  /** The language the window speaks now; the canvas draws the body again when it changes. */
+  readonly language: () => string
 }
 
 /** What the body reads of what the canvas hands it: the tab's info. It uses none of the hooks every component gets. */
@@ -28,6 +33,8 @@ type Translate = TranslateNS<'oaBrowser'>
 /** Where an address opens outside of the tab: a window of the system browser that knows nothing of this page. */
 const EXTERNAL_WINDOW_TARGET = '_blank'
 const EXTERNAL_WINDOW_FEATURES = 'noopener,noreferrer'
+/** What is struck through of the address of a site whose certificate is not to be trusted. */
+const SECURE_SCHEME = 'https:'
 /** An unsubscribe for a session that is not there; nothing to stop then. */
 const RELEASE_NOTHING = (): (() => void) => () => {}
 
@@ -65,25 +72,37 @@ interface AddressBarProps {
   readonly value: string
   /** The page moved on to an address the carrier cannot read: the bar says so beside the address last asked for. */
   readonly isUnknown: boolean
+  /** What stands before the address of a site that is not to be trusted. */
+  readonly warning: ReactNode
   readonly inputRef: RefObject<HTMLInputElement | null>
   readonly onChange: (value: string) => void
   readonly t: Translate
 }
 
 /** The address bar: the page's address to edit, and the way to submit what was typed. */
-function AddressBar({ value, isUnknown, inputRef, onChange, t }: AddressBarProps): ReactNode {
+function AddressBar({ value, isUnknown, warning, inputRef, onChange, t }: AddressBarProps): ReactNode {
   const className = isUnknown ? `${css.address} ${css.addressUnknown}` : css.address
+  const isStruck = warning !== undefined && value.startsWith(SECURE_SCHEME)
   return (
-    <div className={css.addressBox}>
-      <input
-        ref={inputRef}
-        className={className}
-        value={value}
-        aria-label={t('address.placeholder')}
-        placeholder={t('address.placeholder')}
-        spellCheck={false}
-        onChange={(event) => { onChange(event.currentTarget.value) }}
-      />
+    <div className={warning === undefined ? css.addressBox : `${css.addressBox} ${css.addressWarned}`}>
+      {warning}
+      <div className={isStruck ? `${css.addressField} ${css.addressFieldStruck}` : css.addressField}>
+        <input
+          ref={inputRef}
+          className={className}
+          value={value}
+          aria-label={t('address.placeholder')}
+          placeholder={t('address.placeholder')}
+          spellCheck={false}
+          onChange={(event) => { onChange(event.currentTarget.value) }}
+        />
+        {/* An input draws all of its text alike: this is drawn over it while nobody types. */}
+        {isStruck && (
+          <span className={`${css.addressStruck} ${colors.colors}`} aria-hidden>
+            <s>{SECURE_SCHEME.slice(0, -1)}</s>{value.slice(SECURE_SCHEME.length - 1)}
+          </span>
+        )}
+      </div>
       {isUnknown && <span className={css.addressChanged}>{t('address.changed')}</span>}
       <button type='submit' className={`${css.tool} ${css.addressGo}`} aria-label={t('go')} title={t('go')}>
         <IconLinkOutlineRegular />
@@ -107,7 +126,7 @@ function useAddressDraft(url: string | undefined, revision: number): readonly [s
  * @param props - the canvas's body props, the dictionary and the sessions.
  * @returns the tab's content.
  */
-export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode {
+export function BrowserTab({ useComponentInfo, t, sessions, language }: Props): ReactNode {
   const info = useComponentInfo<BrowserKind>()
   const component = info.component
   const actions = info.actions
@@ -158,6 +177,11 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
   // What the toolbar sends: bound to the session, so the parts that take them need not change each time it draws.
   const toggleSandbox = useCallback((enabled: boolean): void => { session?.setSandbox(enabled) }, [session])
   const restore = useCallback((): void => { session?.restore() }, [session])
+  const leaveRefusedPage = useCallback((): void => { session?.leaveRefusedPage() }, [session])
+  const reload = useCallback((): void => { session?.reload() }, [session])
+  const acceptCertificate = useCallback((refusalId: string): void => { session?.acceptCertificate(refusalId) }, [session])
+  const revokeCertificates = useCallback((): void => { session?.revokeCertificates() }, [session])
+  const openBeside = useCallback((url: string): void => { session?.openBeside(url) }, [session])
   const [draft, setDraft] = useAddressDraft(shownUrl, snapshot?.addressRevision ?? 0)
   // A tab that just closed keeps its body a moment longer, without a session.
   if (session === undefined || snapshot === undefined) return null
@@ -171,6 +195,9 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
   }
   const isPlaceholderShown = snapshot.restoreTarget === undefined && snapshot.error === undefined
     && (shownUrl === undefined || snapshot.isLoading)
+  const isAccepted = snapshot.hasAcceptedCertificate
+  const isWarned = isAccepted || snapshot.error?.kind === 'certificate'
+  const warning = isWarned ? <SiteWarning isAccepted={isAccepted} onWarnAgain={revokeCertificates} t={t} /> : undefined
   return (
     <div className={css.root} data-oa-browser=''>
       <form className={css.toolbar} onSubmit={submit}>
@@ -186,7 +213,7 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
           disabled={shownUrl === undefined || !snapshot.isAttached} onClick={() => { session.reload() }}>
           <IconRefreshOutlineRegular />
         </button>
-        <AddressBar value={draft} isUnknown={isAddressUnknown} inputRef={addressInput} onChange={setDraft} t={t} />
+        <AddressBar value={draft} isUnknown={isAddressUnknown} warning={warning} inputRef={addressInput} onChange={setDraft} t={t} />
         <button type='button' className={css.tool} aria-label={t('external')} title={t('external')} disabled={openableUrl === undefined}
           onClick={openExternally}>
           <IconRightUpOutlineRegular size={14} />
@@ -196,14 +223,10 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
         )}
       </form>
       {snapshot.sandboxEnabled === false && <div className={css.sandboxWarning} role='status'>{t('sandbox.warning')}</div>}
-      {snapshot.error !== undefined && <div className={css.failure} role='status'>
-        {snapshot.error.code !== undefined && snapshot.error.description !== undefined
-          ? t('load.failed.detail', { code: String(snapshot.error.code), description: snapshot.error.description })
-          : t('load.failed')}
-      </div>}
       {snapshot.addressFailure !== undefined && (
         <div className={css.failure} role='alert'>{t(`error.${snapshot.addressFailure}`)}</div>
       )}
+      {snapshot.isRevocationUnsaved && <div className={css.failure} role='alert'>{t('insecure.unsaved')}</div>}
       <div className={css.content} aria-busy={snapshot.isLoading}>
         {/* The session puts the page's element here; focus reaching it means the user is working in the page. */}
         <div ref={viewport} id={viewportId} className={css.viewport} aria-label={t('kind')} onFocus={() => { actions.claimFocus() }} />
@@ -216,6 +239,10 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
               {t('restore.action')}
             </Button>
           </section>
+        )}
+        {snapshot.error !== undefined && (
+          <LoadFailure error={snapshot.error} address={shownUrl} language={language()} t={t}
+            onLeave={leaveRefusedPage} onReload={reload} onProceed={acceptCertificate} onOpen={openBeside} />
         )}
         {isPlaceholderShown && (
           <div className={css.placeholder}>

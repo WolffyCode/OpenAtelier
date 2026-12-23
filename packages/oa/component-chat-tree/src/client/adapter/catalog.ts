@@ -90,6 +90,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
     const flags = table.get(summary.id)
     const projections = list.projectionsBySession[summary.id]?.values
     const lastPromptAt = projections?.sessionListMetadata?.lastPromptAt
+    const lastPrompt = lastPromptAt == null ? {} : { lastPromptAt }
     const timing = projections?.subagentTiming
     const lastActiveAt = timing?.active?.through ?? timing?.lastTurnEndedAt
     const release = detached.get(summary.id)
@@ -107,7 +108,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
       const { cwd, archived: isArchived } = agentSession
       sessions.push({
         id, kind: 'ordinary', title: summary.title?.trim() || null, project: projectAt.get(cwd) ?? null,
-        archived: isArchived, cwd,
+        archived: isArchived, cwd, ...lastPrompt, lastActiveAt: agentSession.updatedAt,
         can: agentCapabilities(agentSession), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
         status: {
           running: flags?.running ?? summary.running, unread: false, failed: false, ...interaction(flags?.pendingInteraction?.kind),
@@ -143,7 +144,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
         failed: flags?.completionFailed ?? false, ...interaction(flags?.pendingInteraction?.kind),
       },
       ...(summary.cwd ? { cwd: summary.cwd } : {}),
-      ...(lastPromptAt == null ? {} : { lastPromptAt }),
+      ...lastPrompt,
       ...(lastActiveAt === undefined ? {} : { lastActiveAt }),
     })
   }

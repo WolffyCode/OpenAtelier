@@ -1,17 +1,28 @@
 /**
  * Linkage in the whole window (开发员丙, S9): the panel a card's menu opens, choosing how a conversation opens code
  * files, picking a card, and what a conversation opens landing where the panel says. The probe registers a code
- * viewer, so code files have a card that shows them; the other kinds of content have none and are greyed out.
+ * viewer that takes code links before the product's own file component.
  */
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { absoluteFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { NOTE_SCENE, addSecondCard, cards, openAnotherWindow, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
+import { NOTE_SCENE, ORPHAN_SCENE, addSecondCard, cards, openAnotherWindow, openCanvas, newChat, storedRecord, bringHeadDown } from './support/composition-window.ts'
 
 const panel = '[data-oa-link-panel]'
 const CODE = CHAT_SCENES.code
+
+/** Files the Host finds: a link to a file that is not there opens nothing. */
+const folder = realpathSync(mkdtempSync(join(tmpdir(), 'oa-links-')))
+for (const name of ['a.ts', 'b.ts', 'c.ts', 'source.ts']) writeFileSync(join(folder, name), '')
+
+/** Open one of those files as a link of the Session does, by its rule or beside. */
+async function openFile(page: Page, session: string, name: string, how: 'openIn' | 'openBeside' = 'openIn') {
+  await page.evaluate(`window.__OA_PROBE__.${how}(${JSON.stringify(session)}, ${JSON.stringify(absoluteFileAddress(join(folder, name)))})`)
+}
 
 /** The conversation tab and its session, after the probe's code viewer is registered. */
 async function conversationWithViewer(page: Page, withNotes = false) {
@@ -48,10 +59,9 @@ it('opens the card\'s linkage panel under its head and chooses how the conversat
   const expectedLeft = leftwards >= 8 ? leftwards : button.x
   expect(box.x).toBeCloseTo(expectedLeft, 0)
   expect(box.width).toBe(392)
-  // The current tab starts open: code files have a card that shows them, the rest none.
+  // The current tab starts open, and code files have a card that shows them.
   const code = page.locator(`[data-oa-link-scene="${CODE}"]`)
   await expect.poll(() => code.getAttribute('data-shown')).toBe('true')
-  expect(await page.locator(`[data-oa-link-scene="${CHAT_SCENES.web}"]`).getAttribute('data-shown')).toBe('false')
   await expect.poll(() => code.textContent()).toContain('Pinned · not opened yet')
 
   await code.click()
@@ -71,8 +81,8 @@ it('opens the card\'s linkage panel under its head and chooses how the conversat
 it('opens what a conversation opens where its rule says: pinned into one card beside it, or a new card each time', async () => {
   const { page } = await openCanvas()
   const { session, card: source } = await conversationWithViewer(page)
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/a.ts')`)
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/b.ts')`)
+  await openFile(page, session, 'a.ts')
+  await openFile(page, session, 'b.ts')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   const sourceBox = await source.boundingBox()
   const target = page.locator(cards).filter({ hasText: 'Code' }).first()
@@ -87,14 +97,14 @@ it('opens what a conversation opens where its rule says: pinned into one card be
   await page.locator(`[data-oa-link-scene="${CODE}"]`).click()
   await page.locator(`[data-oa-link-choices="${CODE}"] [data-oa-link-choice="new"]`).click()
   await page.keyboard.press('Escape')
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/c.ts')`)
+  await openFile(page, session, 'c.ts')
   await expect.poll(() => page.locator(cards).count()).toBe(3)
 })
 
 it('picks the card code files open into with a real click, shaking the hint on a click beside every card', async () => {
   const { page, sandbox } = await openCanvas()
   const { componentId, session, card } = await conversationWithViewer(page)
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/a.ts')`)
+  await openFile(page, session, 'a.ts')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   const target = page.locator(cards).filter({ hasText: 'Code' }).first()
   const targetId = await target.getAttribute('data-oa-card')
@@ -124,7 +134,7 @@ it('picks the card code files open into with a real click, shaking the hint on a
 it('draws a plugin-defined Note row and the line in its registered colour', async () => {
   const { page } = await openCanvas()
   const chat = await conversationWithViewer(page, true)
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(chat.session)}, '/w/source.ts')`)
+  await openFile(page, chat.session, 'source.ts')
   const source = page.locator(cards).filter({ hasText: 'Code' }).first()
   await openCardPanel(page, source)
   const row = page.locator(`[data-oa-link-scene="${NOTE_SCENE}"]`)
@@ -140,6 +150,35 @@ it('draws a plugin-defined Note row and the line in its registered colour', asyn
   await source.locator('[data-oa-card-head]').hover()
   const outgoing = page.locator(`[data-oa-link-line$=">${chat.cardId}"]`)
   await expect.poll(() => lineColour(outgoing)).toContain(noteColour)
+})
+
+it('says so where no card can show what a tab opens, and greys its choices out', async () => {
+  const { page } = await openCanvas()
+  const { session } = await conversationWithViewer(page, true)
+  await openFile(page, session, 'source.ts')
+  await openCardPanel(page, page.locator(cards).filter({ hasText: 'Code' }))
+  // A kind nothing shows: the attention strip, and its choices greyed out and dead.
+  await page.locator(`[data-oa-link-scene="${ORPHAN_SCENE}"]`).click()
+  const orphans = page.locator(`[data-oa-link-choices="${ORPHAN_SCENE}"]`)
+  const warn = orphans.locator('[data-oa-link-warn="no-receiver"]')
+  await expect.poll(() => warn.textContent()).toContain('No card can show it')
+  const strip = await warn.evaluate((element) => {
+    const probe = element.ownerDocument.createElement('span')
+    probe.style.background = 'var(--oa-attention-bg)'
+    element.append(probe)
+    const expected = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return { actual: getComputedStyle(element).backgroundColor, expected }
+  })
+  expect(strip.actual).toBe(strip.expected)
+  const greyed = orphans.locator('[data-oa-link-choice="new"]')
+  expect(await greyed.getAttribute('aria-disabled')).toBe('true')
+  expect(await greyed.evaluate(element => getComputedStyle(element).opacity)).toBe('0.42')
+  // A real press on it: Playwright's own click refuses a disabled control, the user's pointer does not.
+  const greyedBox = await greyed.boundingBox()
+  if (greyedBox === null) throw new Error('no greyed choice')
+  await page.mouse.click(greyedBox.x + greyedBox.width / 2, greyedBox.y + greyedBox.height / 2)
+  expect(await greyed.getAttribute('aria-checked')).toBe('false')
 })
 
 it('lets the very next click open another panel when a second window closes the source', async () => {
@@ -182,7 +221,7 @@ async function sizeOf(page: Page, selector: string) {
   return box
 }
 
-it('lays the panel out as S9 draws it: header, tab heads, choices, the together list, greyed kinds and the footer', async () => {
+it('lays the panel out as S9 draws it: header, tab heads, choices, the together list and the footer', async () => {
   const { page } = await openCanvas()
   const { card } = await conversationWithViewer(page)
   // A second conversation on the canvas: its scenes are 「别的卡」 for the first one's together list.
@@ -214,35 +253,13 @@ it('lays the panel out as S9 draws it: header, tab heads, choices, the together 
   await factory.hover()
   await expect.poll(() => page.getByRole('tooltip').textContent()).toBe('Default')
   const mates = choices.locator('[data-oa-link-mate]')
-  expect(await mates.count()).toBe(4)
-  expect(await mates.evaluateAll(items => items.map(item => item.getAttribute('aria-checked')))).toEqual(['true', 'true', 'true', 'true'])
-  await choices.getByRole('button', { name: /^Other cards: 5$/u }).click()
-  expect(await mates.count()).toBe(9)
+  expect(await mates.count()).toBe(6)
+  expect(await mates.evaluateAll(items => items.every(item => item.getAttribute('aria-checked') === 'true'))).toBe(true)
+  await choices.getByRole('button', { name: /^Other cards: 7$/u }).click()
+  expect(await mates.count()).toBe(13)
   // Untick web: it goes into a group of its own and says so.
   await mates.filter({ hasText: 'Web addresses' }).first().click()
   await expect.poll(() => mates.filter({ hasText: 'Web addresses' }).first().getAttribute('aria-checked')).toBe('false')
-  // A kind nothing shows: the attention strip, and its choices greyed out and dead.
-  await page.locator(`[data-oa-link-scene="${CHAT_SCENES.document}"]`).click()
-  const documents = page.locator(`[data-oa-link-choices="${CHAT_SCENES.document}"]`)
-  const warn = documents.locator('[data-oa-link-warn="no-receiver"]')
-  await expect.poll(() => warn.textContent()).toContain('No card can show it')
-  const strip = await warn.evaluate((element) => {
-    const probe = element.ownerDocument.createElement('span')
-    probe.style.background = 'var(--oa-attention-bg)'
-    element.append(probe)
-    const expected = getComputedStyle(probe).backgroundColor
-    probe.remove()
-    return { actual: getComputedStyle(element).backgroundColor, expected }
-  })
-  expect(strip.actual).toBe(strip.expected)
-  const greyed = documents.locator('[data-oa-link-choice="new"]')
-  expect(await greyed.getAttribute('aria-disabled')).toBe('true')
-  expect(await greyed.evaluate(element => getComputedStyle(element).opacity)).toBe('0.42')
-  // A real press on it: Playwright's own click refuses a disabled control, the user's pointer does not.
-  const greyedBox = await greyed.boundingBox()
-  if (greyedBox === null) throw new Error('no greyed choice')
-  await page.mouse.click(greyedBox.x + greyedBox.width / 2, greyedBox.y + greyedBox.height / 2)
-  expect(await greyed.getAttribute('aria-checked')).toBe('false')
   // The footer: nothing opens into a conversation yet.
   await expect.poll(() => page.locator('[data-oa-link-opened-into]').textContent()).toContain('None yet')
 })
@@ -254,7 +271,7 @@ it('shrinks to the window less 16 in a narrow window, keeps the list alone scrol
   // A closed tab head shows one 7px dot per scene, 4 apart.
   await page.locator('[data-oa-link-tab-head]').first().click()
   const dots = page.locator('[data-oa-link-dot]')
-  expect(await dots.count()).toBe(5)
+  expect(await dots.count()).toBe(7)
   const [first, second] = [await dots.nth(0).boundingBox(), await dots.nth(1).boundingBox()]
   expect(first).toMatchObject({ width: 7, height: 7 })
   expect((second?.x ?? 0) - ((first?.x ?? 0) + 7)).toBe(4)
@@ -296,7 +313,7 @@ it('opens one tab\'s panel from its menu, without the footer; a grid tab opens n
 it('keeps a changed rule through a restart, and says a picked card was closed until 知道了', async () => {
   const { page, sandbox, restart } = await openCanvas()
   const { componentId, session, card } = await conversationWithViewer(page)
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/a.ts')`)
+  await openFile(page, session, 'a.ts')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   const target = page.locator(cards).filter({ hasText: 'Code' }).first()
   const targetId = await target.getAttribute('data-oa-card') ?? ''
@@ -330,7 +347,7 @@ it('keeps a changed rule through a restart, and says a picked card was closed un
 /** A conversation and the code card it opened, both on screen, the code card on its right. */
 async function linkedPair(page: Page) {
   const linked = await conversationWithViewer(page)
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(linked.session)}, '/w/a.ts')`)
+  await openFile(page, linked.session, 'a.ts')
   await expect.poll(() => page.locator(cards).count()).toBe(2)
   const target = page.locator(cards).filter({ hasText: 'Code' }).first()
   const targetId = await target.getAttribute('data-oa-card') ?? ''
@@ -463,7 +480,7 @@ it('lights the card a link opens into in its kind\'s colour for 900ms, and says 
   await expect.poll(() => glow.evaluate(element => getComputedStyle(element).opacity), { timeout: 3000 }).toBe('0')
   // The card shows whole, so switching to it by the link only takes the focus: the camera stays (镜头过渡规格 8).
   const before = await target.boundingBox()
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/a.ts')`)
+  await openFile(page, session, 'a.ts')
   await page.getByText('Already open · switched to it').waitFor()
   expect(await page.locator(cards).count()).toBe(2)
   await page.waitForTimeout(400)
@@ -538,7 +555,7 @@ it('selects a drawn line with a click, shows its bar and tip, and 断开 it so t
   await expect.poll(() => line.count()).toBe(0)
   const rules = () => (storedRecord(sandbox.home, componentId) as { linkRules?: Record<string, { choice: string }> } | undefined)?.linkRules
   await expect.poll(() => rules()?.[CODE]?.choice).toBe('pin')
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/b.ts')`)
+  await openFile(page, session, 'b.ts')
   await expect.poll(() => page.locator(cards).count()).toBe(3)
   expect(await page.locator(`[data-oa-card="${targetId}"]`).count()).toBe(1)
 })
@@ -583,7 +600,7 @@ it('leads back from a tab a link opened to the tab it came from, restoring a max
   const { card, session, target } = await linkedPair(page)
   const sourceId = await card.getAttribute('data-oa-card') ?? ''
   // A second file goes into the same card, so its tabs show in a strip and each has its own menu.
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/b.ts')`)
+  await openFile(page, session, 'b.ts')
   await expect.poll(() => target.locator('[data-tab]').count()).toBe(2)
   const sourceBox = await card.boundingBox()
   // The code tab opens nothing, yet a link opened it: its menu has 联动设置…, whose panel only leads back.
@@ -610,12 +627,12 @@ it('opens a link asked for beside in a new card without changing the rule, and t
   const { componentId, session, targetId } = await linkedPair(page)
   // Opening by the rule taught ⇧ once already.
   await page.getByText('⇧-click always opens a new card').waitFor()
-  await page.evaluate(`window.__OA_PROBE__.openBeside(${JSON.stringify(session)}, '/w/b.ts')`)
+  await openFile(page, session, 'b.ts', 'openBeside')
   await expect.poll(() => page.locator(cards).count()).toBe(3)
   expect(linkRulesOf(sandbox.home, componentId)).toBeUndefined()
   // An open by the rule into the card it already pinned teaches ⇧ again: that is where ⇧ helps most.
   await page.getByText('⇧-click always opens a new card').waitFor({ state: 'hidden' })
-  await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/c.ts')`)
+  await openFile(page, session, 'c.ts')
   await expect.poll(() => page.locator(`[data-oa-card="${targetId}"] [data-tab]`).count()).toBe(2)
   await page.getByText('⇧-click always opens a new card').waitFor()
   expect(await page.locator(cards).count()).toBe(3)
@@ -632,16 +649,17 @@ it('draws the line a pointed link goes along while the pointer is on it (L3)', a
   await expect.poll(() => line.count()).toBe(0)
   await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, 'dsh-resource://file/session/x//w/z.ts')`)
   await expect.poll(() => line.count()).toBe(1)
-  // A web address goes along no line of this tab yet: nothing drawn.
-  await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, 'https://example.com/')`)
+  // An address of no kind the tab opens goes along no line.
+  await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, 'dsh-resource://elsewhere/x')`)
   await expect.poll(() => line.count()).toBe(0)
-  await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, 'dsh-resource://file/session/x//w/z.ts')`)
+  // Out of the box every kind is pinned into one card, so a web address would open along the same line.
+  await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, 'https://example.com/')`)
   await expect.poll(() => line.count()).toBe(1)
   await page.evaluate(`window.__OA_PROBE__.pointAt(${JSON.stringify(session)}, undefined)`)
   await expect.poll(() => line.count()).toBe(0)
 })
 
-it('asks before closing a linked card, listing the line it breaks, Cancel first; undone, card and line come back (S9 五, 审查 1.1)', async () => {
+it('asks before closing a linked card, listing the line it breaks, neither answer picked; undone, card and line come back (S9 五, 审查 1.1)', async () => {
   const { page } = await openCanvas()
   const { card, target, line } = await linkedPair(page)
   const dialog = page.getByRole('alertdialog')
@@ -649,12 +667,17 @@ it('asks before closing a linked card, listing the line it breaks, Cancel first;
   await dialog.waitFor()
   const lines = dialog.locator('[data-oa-confirm-line]')
   expect(await lines.count()).toBe(1)
-  // The pinned group carries the code with the sub-agents: one line for the card, its kinds in S9's order.
-  expect(await lines.first().innerText()).toBe('Code files, Sub-agents → “Code”')
+  // The pinned group carries every kind a conversation opens: one line for the card, its kinds in S9's order.
+  expect(await lines.first().innerText()).toBe('Code files, Documents, Images, Folders, Commands, Web addresses, Sub-agents → “Code”')
   // One card: the singular form of the sentence (S9 规则表「关有联动的卡」).
   expect(await dialog.innerText()).toContain('Linked cards: 1. Closing it breaks this line; that card stays:')
-  // Cancel has the keyboard: ↩ keeps the card (S9 规则表「关有联动的卡」).
-  expect(await page.evaluate(() => document.activeElement?.textContent)).toMatch(/^Cancel/u)
+  // Neither answer is picked for the user, and the two weigh the same: ↩ does nothing until one is chosen.
+  const [cancel, close] = [dialog.getByRole('button', { name: 'Cancel', exact: true }), dialog.getByRole('button', { name: 'Close', exact: true })]
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('alertdialog')
+  const [cancelBox, closeBox] = [await cancel.boundingBox(), await close.boundingBox()]
+  expect([cancelBox?.width, cancelBox?.height]).toEqual([closeBox?.width, closeBox?.height])
+  await page.keyboard.press('Enter')
+  expect(await dialog.count()).toBe(1)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   expect(await card.count()).toBe(1)
@@ -941,6 +964,12 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   await markShot(page, '01-overlapping')
 
   await openCardPanel(page, card)
+  // Folded, the panel ends above the square looked at under the source; unfolded, its seven rows would cover it.
+  await page.locator('[data-oa-link-tab-head]').first().click()
+  await expect.poll(async () => {
+    const { y, height } = await sizeOf(page, panel)
+    return y + height
+  }).toBeLessThan(covered.y - 40)
   await page.mouse.move(1500, 900)
   const outline = page.locator(`[data-oa-card="${targetId}"][data-oa-link-mark="panel-target"]`)
   await outline.waitFor()
@@ -969,6 +998,7 @@ it('draws the open panel\'s outline and the pick marks on their own card, so a c
   })
 
   // Picking the card code files open into: the target, not under the pointer, is dimmed on its own card too.
+  await page.locator('[data-oa-link-tab-head]').first().click()
   await page.locator(`[data-oa-link-scene="${CODE}"]`).click()
   await page.locator(`[data-oa-link-choices="${CODE}"] [data-oa-link-choice="existing"]`).click()
   await page.mouse.move(1500, 900)

@@ -105,6 +105,8 @@ export interface ApprovalPresentationRequest {
   readonly changes?: DiffHunk[]
   /** Document asked about, such as a plan, drawn as Markdown. */
   readonly document?: string
+  /** Show the complete document on the owning surface. */
+  readonly onOpenDocument?: () => void
   /** Ways to allow it, the most cautious first and chosen until the user takes another. */
   readonly choices?: readonly ApprovalChoice[]
   /** What the user may write to go with a refusal; absent when the requester takes no words. */
@@ -318,6 +320,8 @@ export interface ApprovalCardInput {
   changes?: DiffHunk[]
   /** Document the decision is about, drawn as Markdown. */
   document?: string
+  /** Open on the owning surface when supplied. */
+  onOpenDocument?: () => void
   /** Ways to allow it; the first is chosen to begin with. */
   choices?: readonly ApprovalChoice[]
   /** Asks for words to go with a refusal. */

@@ -324,8 +324,7 @@ export class ApiSessionAgentController {
 
   private releasedSetup(composition: ApiSessionComposition): AgentSetup {
     return async (agentCtx, agent) => {
-      const permissions = agentCtx.get('permissionPresets')
-      if (permissions) permissions.set(agent.session, permissions.defaultPreset)
+      agentCtx.get('permissionPresets')?.releaseDelegation(agent.session)
       const commit = await composition.setup(agentCtx, agent)
       if (composition.agentPreset && this.presetForSession(agent.session) !== composition.agentPreset) {
         agent.session.append('agent-preset/selected', { agentPreset: composition.agentPreset })

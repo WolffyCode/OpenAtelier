@@ -8,7 +8,7 @@ import { TerminalView, type TerminalNamespace, type TerminalRemote } from './mod
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { directoryOfPlace } from '@deepseek-ai/dsh-session/directory-place'
-import type { TerminalShell, WebTerminalId, WebTerminalInfo } from '../types.ts'
+import { PREFILL_REFUSED_CHARACTERS, type TerminalShell, type WebTerminalId, type WebTerminalInfo } from '../types.ts'
 import { preferredShell, rememberShell } from './shell-preference.ts'
 import { TerminalCloseRequests, type TerminalCloseRequest } from './close-requests.ts'
 import { TerminalWindowHold } from './retention.ts'
@@ -25,6 +25,8 @@ export interface TerminalLaunchOptions {
   readonly shellPath?: string
   /** Run in the shell as soon as it starts; only a directory place has it, since no Session's Agent is involved. */
   readonly command?: string
+  /** One line left at the first prompt for the person to submit; a directory place only, and never with a command. */
+  readonly prefill?: string
 }
 
 /** What a view is installed with: its identity, whether it may allocate, and how it starts. */
@@ -35,7 +37,8 @@ interface ViewStart extends TerminalLaunchOptions {
 
 /**
  * The terminal Remote as seen from a directory that owns its terminals: no operation resolves a Session, so each one
- * that would takes the Host's directory form. A create request passes as it is, a `command` included.
+ * that would takes the Host's directory form. A create request passes as it is, a `command` or
+ * `prefill` included.
  * @param remote - the generated terminal namespace.
  * @param directory - the directory, as the caller names it.
  * @returns the operations of that directory.
@@ -159,7 +162,7 @@ export class ClientTerminals extends Service {
    * shell. Asking again for the identity returns the model it already has.
    * @param place - the Session owning the terminal, or the key {@link directoryPlace} makes for a directory.
    * @param id - the terminal's identity, new to this Host lifetime.
-   * @param launch - the shell to start and the command to run first.
+   * @param launch - the shell to start and the command to run first or the line to leave at the prompt.
    * @returns its observable state and terminal commands.
    */
   start(place: SessionId, id: WebTerminalId, launch: TerminalLaunchOptions = {}): TerminalView {
@@ -170,6 +173,13 @@ export class ClientTerminals extends Service {
     return this.install(place, id, { id, createWhenMissing: true, ...launch })
   }
 
+  /**
+   * Whether the Host takes a text as a {@link TerminalLaunchOptions.prefill}.
+   * @param text - the line to leave at the prompt.
+   * @returns false for more than one line, and for control and invisible characters.
+   */
+  canPrefill(text: string): boolean { return !PREFILL_REFUSED_CHARACTERS.test(text) }
+
   private viewsAt(place: SessionId): Map<string, TerminalView> {
     let views = this.views.get(place)
     if (views === undefined) { views = new Map(); this.views.set(place, views) }
@@ -178,7 +188,7 @@ export class ClientTerminals extends Service {
 
   private install(place: SessionId, key: string, start: ViewStart): TerminalView {
     const view = new TerminalView(place, this.remoteAt(place), this.ctx.remote, this.inventory(place), start.id, start.createWhenMissing,
-      start.shellPath, signal => this.hold(place, start.id).ready(signal), start.command)
+      start.shellPath, signal => this.hold(place, start.id).ready(signal), start)
     this.viewsAt(place).set(key, view)
     this.reconcileHolds()
     void view.refresh()

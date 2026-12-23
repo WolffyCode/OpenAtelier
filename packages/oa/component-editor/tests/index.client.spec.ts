@@ -87,3 +87,14 @@ it('provides ctx.editor while it is loaded, and takes the kind, the body and the
   expect([kinds, bodies]).toEqual([[], []])
   expect([...resources.followers.values()]).toEqual([0])
 })
+
+it('accepts absolute chat file targets of all three classes, preserving one identity per file', async () => {
+  const { kinds } = await start()
+  for (const scene of ['openatelier.chat/code', 'openatelier.chat/document', 'openatelier.chat/image'] as const) {
+    const take = kinds[0]?.accepts?.[scene]
+    expect(take?.({ address: 'dsh-resource://file/session/chat//work/a%20b.ts' }, undefined)).toEqual({ path: '/work/a b.ts' })
+    expect(take?.({ address: 'dsh-resource://file/absolute/work/a.md' }, undefined)).toEqual({ path: '/work/a.md' })
+    expect(take?.({ address: 'dsh-resource://file/session/chat/../secret' }, undefined)).toBeUndefined()
+    expect(take?.({ address: 'dsh-resource://file/absolute/%zz' }, undefined)).toBeUndefined()
+  }
+})

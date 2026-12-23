@@ -42,13 +42,20 @@ function stateStatus(state: ToolRowState, t: BashRowProps['t']): string | null {
  * @param props - tool call, Session sources, locale, and inspection callback.
  * @returns the Bash output row.
  */
-export const BashRow = memo(function BashRow({ toolName, block, sessionId, useSessions, inspect, useDisclosure, t }: BashRowProps) {
+export const BashRow = memo(function BashRow({
+  toolName, block, sessionId, useContextMenu, useSessions, inspect, useDisclosure, t,
+}: BashRowProps) {
   const model = useMemo(() => toolRowModel(toolName, block), [toolName, block])
   // An omitted shell workdir is the session workspace; relative values resolve
   // against it before reaching the terminal primitive.
   const cwd = useSessions(list => list.byId[sessionId]?.cwd)
   const terminalModel = useMemo(() => terminalCardModel(block, cwd), [block, cwd])
   const terminal = useMemo(() => terminalModel === null ? null : localizeTerminalCardModel(terminalModel, t), [terminalModel, t])
+  const { getTriggerProps } = useContextMenu()
+  const directory = terminalModel?.card.cwd
+  const menu = terminalModel?.copy.kind === 'shell' && directory
+    ? getTriggerProps({ kind: 'shell-command', value: { sessionId, cwd: directory, command: terminalModel.copy.command } })
+    : undefined
   const labels = useMemo(() => terminalBlockLabels(t), [t])
   // Exit failures are result data even when the tool call itself succeeds.
   const state = model.state === 'ok' && terminalModel !== null && terminalFailed(terminalModel)
@@ -132,7 +139,7 @@ export const BashRow = memo(function BashRow({ toolName, block, sessionId, useSe
     )
   }, [background, body, inspect, labels, model.output, open, state, t, terminal])
   return (
-    <div className={css.card} data-inspect-scope data-sample="bash" data-variant="bash" data-state={state}>
+    <div {...menu} className={css.card} data-inspect-scope data-sample="bash" data-variant="bash" data-state={state}>
       {status !== null && <span className={css.visuallyHidden}>{status}</span>}
       <DisclosureRow
         icon={BASH_ICON}

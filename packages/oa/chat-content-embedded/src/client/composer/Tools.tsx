@@ -8,15 +8,18 @@ import css from './Composer.module.css'
 import { ModePicker } from './ModePicker.tsx'
 import { PlanningMark } from './PlanningMark.tsx'
 import { ContextRing } from './ContextRing.tsx'
-import { Segments } from './Picker.tsx'
-import type { ComposerModel, Snapshot, composerLayout } from '@openatelier/chat-composer-model'
+import { ModelPicker } from './Picker.tsx'
+import type { ComposerModel, Snapshot } from '@openatelier/chat-composer-model'
 import { usePopup } from './popup.ts'
-import { Switches } from './Switches.tsx'
 
-const TOOL_SIZE = 15
-const STOP_SIZE = 12
+const TOOL_SIZE = 16
+const STOP_SIZE = 11
 
-function Attach({ bar }: { bar: ComposerBarViewProps }) {
+function Attach({ bar, snapshot, model }: {
+  bar: ComposerBarViewProps
+  snapshot: Snapshot | undefined
+  model: ComposerModel | undefined
+}) {
   const t = useWords()
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
@@ -27,16 +30,23 @@ function Attach({ bar }: { bar: ComposerBarViewProps }) {
     input?.click()
   }
   const picker = bar.filePicker
+  const plan = snapshot?.switches.find(item => item.category === 'planning' && item.type === 'boolean')
   return <div ref={anchor} className={css.anchor}>
-    <button type="button" className={css.add} disabled={bar.locked || !picker.enabled} aria-label={t('attach')}
+    <button type="button" className={css.add} disabled={bar.locked || (!picker.enabled && !plan)} aria-label={t('attach')}
       title={t('attach')} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }}>
       <Icon name="lucide/plus" size={TOOL_SIZE} />
     </button>
     <input hidden multiple type="file" ref={bar.fileInputRef} accept={picker.accept} disabled={!picker.enabled} onChange={picker.onChange} />
     <input hidden multiple type="file" ref={images} accept={picker.accept ?? 'image/*'} disabled={!picker.enabled} onChange={picker.onChange} />
     {open && <MenuSurface role="menu" className={[css.popover, css.attachMenu].join(' ')}>
-      <button className={css.attachItem} role="menuitem" type="button" onClick={() => { pick(images.current) }}>{t('images')}</button>
-      <button className={css.attachItem} role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}>{t('files')}</button>
+      <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick(images.current) }}>
+        <Icon name="lucide/image" size={15} />{t('images')}</button>
+      <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}><Icon name="lucide/file-text" size={15} />{t('files')}</button>
+      {plan && model && <button type="button" className={css.attachItem} role="menuitemcheckbox" aria-checked={plan.currentValue === true}
+        disabled={snapshot?.isSaving || snapshot?.isChangingDirectory} onClick={() => {
+          model.setSwitch(plan.id, plan.currentValue !== true)
+          setOpen(false)
+        }}><Icon name="lucide/square-check" size={15} />{t('planMode')}</button>}
     </MenuSurface>}
   </div>
 }
@@ -58,36 +68,29 @@ function Actions({ bar }: { bar: ComposerBarViewProps }) {
 
 /**
  * Render the toolbar and the host's activity seat.
- * @param props - DSH controls and the model's width decision.
+ * @param props - DSH controls and the Session snapshot.
  * @returns the toolbar.
  */
-export function Tools({ bar, model, snapshot, layout }: {
+export function Tools({ bar, model, snapshot }: {
   bar: ComposerBarViewProps
   model: ComposerModel | undefined
   snapshot: Snapshot | undefined
-  layout: ReturnType<typeof composerLayout>
 }) {
-  const t = useWords()
   const active = bar.hasInput && bar.sessionId !== undefined
-  return <div className={css.toolbar} data-compact={layout.isCompact ? '' : undefined}
+  return <div className={css.toolbar}
     data-changing-directory={snapshot?.isChangingDirectory ? '' : undefined}>
     {bar.typingElsewhere && <span data-composer-typing-elsewhere="" role="status">{bar.t('input.typingElsewhere')}</span>}
     <div className={css.controls} hidden={bar.activity || bar.typingElsewhere}>
-      <Attach bar={bar} />
-      {model && snapshot && <Segments model={model} snapshot={snapshot} layout={layout} />}
-      {model && snapshot && <ModePicker snapshot={snapshot} model={model} showName={layout.showModeName} />}
-      {model && snapshot && <PlanningMark model={model} snapshot={snapshot} showName={layout.showModeName} />}
-      {active && bar.renderChild('conversation.input.plan', { locked: bar.locked })}
+      <Attach bar={bar} model={model} snapshot={snapshot} />
+      {model && snapshot && <ModePicker snapshot={snapshot} model={model} />}
+      {model && snapshot && <PlanningMark model={model} snapshot={snapshot} />}
       {active && bar.renderChild('conversation.input.left', {})}
+      <span className={css.space} />
       {active && bar.renderChild('conversation.input.right', {})}
-      {model && snapshot && snapshot.switches.length > 0
-        ? <Switches snapshot={snapshot} model={model} showName={layout.showAdvancedName} />
-        : <span title={t('unavailable')} className={css.advanced}>
-          <Icon name="lucide/sliders-horizontal" size={TOOL_SIZE} />{layout.showAdvancedName && t('advanced')}
-        </span>}
+      {model && snapshot && snapshot.phase !== 'draft' && <ContextRing usage={snapshot.context} model={model} />}
+      {model && snapshot && <ModelPicker model={model} snapshot={snapshot} />}
     </div>
     {active && bar.renderChild('conversation.input.activity', { locked: bar.locked, onActiveChange: bar.onActivityChange })}
-    {model && snapshot?.context && <ContextRing usage={snapshot.context} model={model} />}
     <Actions bar={bar} />
   </div>
 }

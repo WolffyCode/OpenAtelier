@@ -1,0 +1,81 @@
+.backdrop {
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  padding: 16px;
+  overflow: auto;
+  background: var(--dsw-alias-bg-mask-1);
+}
+
+.panel {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+  padding: 16px;
+  color: var(--dsw-alias-label-primary);
+  font: var(--dsw-font-xs-13);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  outline: none;
+}
+
+.title {
+  margin: 0 0 12px;
+  font: var(--dsw-font-sm-14);
+  font-weight: 500;
+}
+
+.subtitle {
+  margin: 14px 0 6px;
+  font: var(--dsw-font-xs-13);
+  font-weight: 500;
+}
+
+.rows {
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding: 3px 0;
+}
+
+.row dt {
+  flex: 0 0 88px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.row dd {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fault {
+  display: block;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.fingerprint {
+  margin: 0;
+  font-size: 12px;
+  font-family: var(--dsw-font-family-mono, monospace);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}

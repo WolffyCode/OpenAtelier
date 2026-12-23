@@ -38,13 +38,15 @@ function supplierOf(supplier: AgentEntry['suppliers'][number], wording: Wording)
 export function agentCli(entry: AgentEntry, wording: Wording): Cli {
   const problem = wording.problemOf(entry)
   const { defaults } = entry
+  const unavailable = entry.availability === 'not-connected' ? 'not-connected' : 'unavailable'
   return resolveCli({
     id: entry.id, label: entry.label, ...entry.icon === undefined ? {} : { icon: entry.icon },
     ...problem === undefined ? {} : { detail: problem },
-    availability: problem === undefined ? 'ready' : 'unavailable',
+    availability: problem === undefined ? 'ready' : unavailable,
     login: LOGINS[entry.login],
     capabilities: [], models: [], suppliers: entry.suppliers.map(supplier => supplierOf(supplier, wording)),
     modes: entry.modes.map(mode => ({
+      ...mode.standing ? { level: mode.standing.level } : {},
       ...wording.modeWords(mode), id: mode.id, showsDetail: true, isSelected: false, requiresConfirmation: mode.unattended,
       // One that has another model decide still has its steps looked at.
       dangerous: mode.unattended && mode.standing?.level !== 'reviewed',

@@ -598,3 +598,17 @@ describe('JsonBlock', () => {
     expect(body).toContain('截断')
   })
 })
+
+it('links a diagnostic and inline file and localhost references inside a conversation', () => {
+  const openFile = vi.fn()
+  const openExternalLink = vi.fn()
+  const text = 'Error at src/app.ts:42:5 and `README.md` and `localhost:5173/dev`'
+  render(<MarkdownDelegateProvider openFile={openFile} openExternalLink={openExternalLink}>
+    <MarkdownText text={text} />
+  </MarkdownDelegateProvider>)
+  fireEvent.click(screen.getByText('src/app.ts:42:5'))
+  fireEvent.click(screen.getByText('README.md'))
+  fireEvent.click(screen.getByText('localhost:5173/dev'))
+  expect(openFile.mock.calls).toEqual([['src/app.ts', { line: 42 }], ['README.md', undefined]])
+  expect(openExternalLink).toHaveBeenCalledWith('http://localhost:5173/dev')
+})

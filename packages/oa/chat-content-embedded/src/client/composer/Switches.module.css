@@ -1,30 +1,7 @@
-.button {
-  anchor-name: --oa-switches;
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  height: var(--tool-size);
-  padding: 0 var(--tool-inset);
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--v-fg-muted);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.button[aria-expanded='true'] { background: var(--v-wash-2); color: var(--v-fg); }
-@media (hover: hover) and (pointer: fine) {
-  .button:hover { background: var(--v-wash-2); color: var(--v-fg); }
-}
-/* Placed on the toolbar, not on the button: a small card has no room for it on either side of the button. */
 .panel {
-  --panel-width: 260px;
-  position-anchor: --oa-switches;
-  left: max(0px, min(anchor(left), 100% - var(--panel-width)));
-  width: var(--panel-width);
-  max-width: 100%;
+  left: auto;
+  right: 0;
+  width: min(260px, 100cqw - 24px);
 }
 /* It scrolls inside the panel, whose background would scroll away with it. */
 .entries {

@@ -196,7 +196,7 @@ describe('the confirmation', () => {
     await expect(third).resolves.toBe(false)
   })
 
-  it('draws the question with the keyboard on Cancel, keeps Tab inside and answers', async () => {
+  it('picks neither answer when something is lost, keeps Tab inside and answers', async () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)
     let answer: Promise<boolean> = Promise.resolve(false)
@@ -205,6 +205,11 @@ describe('the confirmation', () => {
     expect(box.textContent).toContain('Chat A')
     expect(box.textContent).toContain('will stop')
     const [cancel, go] = [...box.querySelectorAll('button')]
+    expect(document.activeElement).toBe(box)
+    fireEvent.keyDown(box, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(go)
+    box.focus()
+    fireEvent.keyDown(box, { key: 'Tab' })
     expect(document.activeElement).toBe(cancel)
     fireEvent.keyDown(cancel as Element, { key: 'Tab' })
     expect(document.activeElement).toBe(go)
@@ -217,7 +222,7 @@ describe('the confirmation', () => {
     expect(view.queryByRole('alertdialog')).toBeNull()
   })
 
-  it('gives the answer the keyboard and says ↩ on it when it loses nothing; Cancel says Esc either way (S14 图 08)', () => {
+  it('gives the answer the keyboard and says the keys only when it loses nothing (S14 图 08)', () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)
     act(() => { void confirm.ask({ ...question, danger: false }) })
@@ -226,8 +231,8 @@ describe('the confirmation', () => {
     expect([cancel?.textContent, yes?.textContent]).toEqual(['confirm.cancelEsc', 'Delete↩'])
     act(() => { void confirm.ask(question) })
     const [dangerCancel, dangerYes] = [...view.getByRole('alertdialog').querySelectorAll('button')]
-    expect(document.activeElement).toBe(dangerCancel)
-    expect(dangerYes?.textContent).toBe('Delete')
+    expect(document.activeElement).toBe(view.getByRole('alertdialog'))
+    expect([dangerCancel?.textContent, dangerYes?.textContent]).toEqual(['confirm.cancel', 'Delete'])
     act(() => { confirm.answer(false) })
   })
 
@@ -246,15 +251,15 @@ describe('the confirmation', () => {
   it('draws a body in paragraphs, its strong runs bold, as a translated template fills them in (S14 图 08)', () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)
-    const moved = strongValues('有 {count}在范围外：{names}。会挪进来。', { count: '2 张卡', names: '「会话」「周报」' })
+    const moved = strongValues('有 {count}在范围外：{names}。会挪进来。', { count: '2 张卡', names: '「对话」「周报」' })
     expect(moved).toEqual([
-      { text: '有 ' }, { text: '2 张卡', isStrong: true }, { text: '在范围外：' }, { text: '「会话」「周报」', isStrong: true },
+      { text: '有 ' }, { text: '2 张卡', isStrong: true }, { text: '在范围外：' }, { text: '「对话」「周报」', isStrong: true },
       { text: '。会挪进来。' },
     ])
     act(() => { void confirm.ask({ ...question, body: [[{ text: '画布只往右长。' }], moved] }) })
     const paragraphs = [...view.getByRole('alertdialog').querySelectorAll('p')].slice(0, 2)
-    expect(paragraphs.map(paragraph => paragraph.textContent)).toEqual(['画布只往右长。', '有 2 张卡在范围外：「会话」「周报」。会挪进来。'])
-    expect([...paragraphs[1]!.querySelectorAll('b')].map(strong => strong.textContent)).toEqual(['2 张卡', '「会话」「周报」'])
+    expect(paragraphs.map(paragraph => paragraph.textContent)).toEqual(['画布只往右长。', '有 2 张卡在范围外：「对话」「周报」。会挪进来。'])
+    expect([...paragraphs[1]!.querySelectorAll('b')].map(strong => strong.textContent)).toEqual(['2 张卡', '「对话」「周报」'])
     act(() => { confirm.answer(false) })
   })
 

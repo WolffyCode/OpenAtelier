@@ -62,7 +62,7 @@ it('boots the complete graph, sends on the focused card and restores it after re
   await say(page, '你好')
   await page.locator('p').filter({ hasText: reply }).waitFor()
   const { first, second } = await addSecondCard(page)
-  await second.getByRole('button', { name: '/ No project' }).waitFor()
+  await second.getByRole('button', { name: 'Choose a project' }).waitFor()
   // Wait for the editable hero, which can replace the settling composer after the initial focus request.
   await second.locator(focus).hover({ trial: true })
   await page.keyboard.insertText('草稿二')
@@ -837,7 +837,7 @@ it('holds the undo bar while the pointer is on it, undoes once, and closes on ×
   expect(await timesUndone(page)).toBe(0)
 })
 
-it('grows the confirmation from its anchor with the keyboard on Cancel when it deletes, on the answer otherwise, keeps Tab inside, and answers no on Esc or outside (G3, S14 图 08)', async () => {
+it('grows the confirmation from its anchor with neither answer picked when it deletes, the answer picked otherwise, keeps Tab inside, and answers no on Esc or outside (G3, S14 图 08)', async () => {
   const { page } = await openCanvas()
   const dialog = page.getByRole('alertdialog')
   const anchor = { x: 1200, y: 60, width: 120, height: 28 }
@@ -854,10 +854,15 @@ it('grows the confirmation from its anchor with the keyboard on Cancel when it d
   await dialog.waitFor()
   const box = await dialog.boundingBox()
   expect(box === null ? undefined : [Math.round(box.x + box.width), Math.round(box.y)]).toEqual([1320, 94])
+  // Neither answer has the keyboard or says a key, and both are as wide.
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('alertdialog')
+  const answers = await dialog.getByRole('button').evaluateAll((buttons: HTMLElement[]) => buttons.map(button => ({ text: button.innerText, width: button.offsetWidth })))
+  expect(answers.map(({ text }) => text)).toEqual(['Cancel', 'Delete'])
+  expect(answers[0]?.width).toBe(answers[1]?.width)
+  await page.keyboard.press('Enter')
+  expect(await dialog.count()).toBe(1)
+  await page.keyboard.press('Tab')
   expect(await focused()).toBe('Cancel')
-  // Cancel says Esc; a delete does not say ↩, which presses Cancel.
-  expect(await dialog.getByRole('button').evaluateAll((buttons: HTMLElement[]) => buttons.map(button => button.innerText)))
-    .toEqual(['CancelEsc', 'Delete'])
   await page.keyboard.press('Tab')
   expect(await focused()).toBe('Delete')
   await page.keyboard.press('Tab')

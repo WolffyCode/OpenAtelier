@@ -44,10 +44,12 @@ export interface BrowserTabSnapshot {
    * once a body comes back.
    */
   readonly isAttached: boolean
-  /** Why the last page load failed, as the carrier reported it. */
+  /** Why there is no page, as far as the carrier says. */
   readonly error: BrowserLoadError | undefined
   /** Whether the page runs under the sandbox; undefined for a carrier without that control. */
   readonly sandboxEnabled: boolean | undefined
+  /** The page's host is one whose certificate the user accepted although the system does not trust it. */
+  readonly hasAcceptedCertificate: boolean
   /**
    * The address kept from before this run (or by another window): the tab offers it and loads it only when the user asks.
    * Undefined while the page has an address.
@@ -55,6 +57,11 @@ export interface BrowserTabSnapshot {
   readonly restoreTarget: BrowserTarget | undefined
   /** Why the address given last was refused; cleared by the next address or command. */
   readonly addressFailure: BrowserAddressFailure | undefined
+  /**
+   * The user asked to be warned of the page's host again, and that could not be saved: it holds until the application
+   * quits. Cleared by the next address or command.
+   */
+  readonly isRevocationUnsaved: boolean
   /** Grows each time the address changes or a command is sent; a view clears what was typed in the address bar then. */
   readonly addressRevision: number
 }

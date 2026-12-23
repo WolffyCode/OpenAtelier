@@ -590,12 +590,24 @@
 /* An embedded occurrence makes no room: its column already follows its frame's width. */
 .embeddedBody {
   overflow: hidden;
-  --dsh-chat-content-width: min(calc(100% - 32px), 880px);
-  --dsh-composer-card-max-width: min(calc(100% - 16px), 912px);
-  --dsh-composer-side-clearance: 8px;
+  --dsh-chat-inline-padding: 0px;
+  --dsh-chat-content-width-resolved: min(calc(100cqw - 32px), 640px);
+  --dsh-composer-card-max-width: var(--dsh-chat-content-width);
+  --dsh-composer-side-clearance: 16px;
   --dsh-composer-dock-inset: 8px;
   --dsh-chat-end-reserve-max: 0px;
   --dsh-chat-end-inset: 0px;
+}
+
+@container (min-width: 856px) {
+  .embeddedBody {
+    --dsh-chat-content-width-resolved: 768px;
+  }
+}
+
+.embeddedBody .scrollBody {
+  margin-right: 0;
+  scrollbar-gutter: stable both-edges;
 }
 
 .scrollBody {
@@ -784,6 +796,16 @@
 .embeddedBody[data-content-phase='hero'] :where(:scope, *) .scrollBody {
   justify-content: center;
   overflow-y: auto;
+}
+
+.embeddedBody[data-composer-home] :where(:scope, *) .scrollBody {
+  justify-content: flex-start;
+}
+
+.embeddedBody[data-composer-home] .scrollBody::before {
+  content: '';
+  flex: 0 1 25%;
+  min-height: 36px;
 }
 
 /* Settling (session replaying, hero/docked unknown): keep the composer seat

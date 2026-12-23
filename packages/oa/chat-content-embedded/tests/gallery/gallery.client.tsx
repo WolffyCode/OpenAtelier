@@ -1,25 +1,33 @@
 /** Render the production controls against snapshots unavailable from the scripted host. */
 import '../../../../client/ui-theme/src/styles/base.css'
+import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { composerLayout, type ComposerModel, type Row, type Snapshot } from '@openatelier/chat-composer-model'
+import { type ComposerModel, type Row, type Snapshot } from '@openatelier/chat-composer-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { writeCanvasTone } from '../../../shell/src/client/canvas-tone.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
+import { ComposerLanguage, zh, type ComposerWords } from '../../src/client/composer/locales.ts'
 import { Tools } from '../../src/client/composer/Tools.tsx'
 import css from '../../src/client/composer/Composer.module.css'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
+const translate: ComposerWords = (key, values) => Object.entries(values ?? {}).reduce<string>(
+  (text, [name, value]) => text.replace('{' + name + '}', String(value)), zh[key],
+)
 const scene = document.body.dataset.scene ?? ''
 const long = scene === '20'
+const sample = scene.startsWith('claude')
+const unavailable = scene === '11'
 const items = (names: string[], selected = 0): Row[] => names.map((label, index) => ({
-  id: label, label, isDisabled: false, isWarning: false, isDefault: false, isSelected: selected === index, isInUse: false,
+  id: label, label, isDisabled: false, isWarning: false, isSelected: selected === index,
 }))
-const strengths = items(['off', 'low', 'medium', 'high', 'xhigh', 'max'], 5)
+const strengths = sample ? items(['low', 'medium', 'high', 'xhigh', 'max'], 2) : items(['off', 'low', 'medium', 'high', 'xhigh', 'max'], 5)
 const cli = items(['DeepSeek', 'Claude', 'Codex', ...long ? ['Aider', 'OpenCode', 'Pi', '开发工作室的命令行工具', '其他'] : []], 1)
-const suppliers = items(['官方', 'GLM (OpenCodeBay)', ...long ? Array.from({ length: 7 }, (_, i) => '公司内网中转配置 ' + String(i)) : []], 1)
-const models = items(['Opus 5.5', 'GLM 5.4 (1M)', 'Sonnet', 'Haiku'], 1)
+const extraProviders = long ? Array.from({ length: 7 }, (_, i) => '公司内网中转配置 ' + String(i)) : []
+const suppliers = sample ? items(['Alpha Studio', 'Claude Relay', 'Model Lab', 'DeepSeek']) : items(['官方', 'GLM (OpenCodeBay)', ...extraProviders], 1)
+const models = sample ? items(['Opus 5.6', 'Sonnet 5.6', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5']) : items(['Opus 5.5', 'GLM 5.4 (1M)', 'Sonnet', 'Haiku'], 1)
 const choice = { cliId: 'Claude', supplierId: 'GLM', modelId: 'GLM 5.4 (1M)' }
-const modes = items(['仅可查看', '工作区内修改', '完全权限'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))
+const modes = items(['仅可查看', '工作区内修改', '完全访问'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))
 const warning = scene === '11'
 const kind = warning ? 'warning' : 'custom'
 const loading = scene === '12'
@@ -28,16 +36,17 @@ const pickerOpen = ['07', '08', '10', '11', '19', '20'].includes(scene)
 const chosen: Snapshot['chosen'] = {
   cli: { label: long ? '工作室自定义的命令行工具' : 'Claude', id: 'Claude', icon: 'claude', isDisabled: false },
   supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: scene === '11-missing' ? 'missing' : kind, isOfficial: false },
-  model: { label: 'GLM 5.4 (1M)', id: 'glm' }, mode: modes[1] ?? null, level: 5, strengths, isModelLoading: scene === '12-model',
+  model: { label: sample ? 'Opus 5.6' : 'GLM 5.4 (1M)', id: 'model' },
+  mode: modes[sample ? 2 : 1] ?? null, level: sample ? 2 : 5, strengths, isModelLoading: scene === '12-model',
 }
 const picker: Snapshot['picker'] = {
-  path: choice, column: scene === '08' ? 'supplier' : 'model', query: scene === '10' ? 'glm' : '', hasSearch: scene === '10',
-  applies: 'nextTurn', trail: [cli, suppliers].flatMap(rows => rows.filter(row => row.isSelected)),
+  path: choice, column: scene === '08' ? 'supplier' : 'model', showsOfficial: true,
+  applies: 'nextTurn',
   rows: {
-    cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: i === 2 })),
+    cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: !sample && i === 2, ...unavailable && i === 2 ? { problem: '未安装' } : {} })),
     supplier: suppliers.map((row, index) => ({
       ...row, detail: index === 0 ? '用它自己的登录' : '配置的模型连接', isWarning: warning && index === 1,
-      isSelected: index === (scene === '08' ? 0 : 1), isInUse: scene === '08' && index === 1,
+      isSelected: index === (sample || scene === '08' ? 0 : 1),
     })),
     model: scene === '10' ? models.filter(row => row.label.includes('GLM')) : models, strength: strengths,
   },
@@ -55,22 +64,40 @@ const snapshot: Snapshot = {
 const bar: Partial<ComposerBarViewProps> = {
   filePicker: { enabled: true, accept: undefined, onChange: () => {} }, primary: { kind: 'send', disabled: true, label: '发送', onPress: () => {} }, renderChild: () => null,
 }
-const model: Partial<ComposerModel> = { close() {}, selectMode() {} }
+const usage = {
+  used: 64000, max: 200000, percent: 32, level: 'normal' as const, turn: {},
+  session: { steps: 15, turns: 3, tokens: 543000, cacheHitPercent: 97, tokensPerSecond: 296 },
+}
 
 function Sample({ width }: { width: number }) {
-  return <div className={[V1_TOKENS_CLASS, css.composer].join(' ')} style={{ width: width + 42 }} data-oa-composer="">
-    <div className={css.surface} data-composer-card="">
-      <div className={css.input}>接着聊</div>
-      <Tools bar={bar as ComposerBarViewProps} model={model as ComposerModel}
-        snapshot={snapshot} layout={composerLayout(width, snapshot.chosen)} />
+  const [open, setOpen] = useState(pickerOpen || sample)
+  const [official, setOfficial] = useState(false)
+  const model: Partial<ComposerModel> = {
+    close() { setOpen(false) }, toggle() { setOpen(!open) }, selectMode() {}, showOfficial: setOfficial,
+    allowances: async () => undefined,
+  }
+  const state: Snapshot = {
+    ...snapshot, context: usage, picker: open ? { ...picker, showsOfficial: official } : null,
+  }
+  return <div data-gallery-card="" data-conversation-scroll="" style={{
+    width, fontFamily: 'system-ui', marginInline: 'auto', containerType: 'inline-size', background: 'var(--dsw-alias-bg-layer-1)',
+    ...sample ? { height: 720, paddingTop: 308, boxSizing: 'border-box' } : {},
+  }}>
+    <div className={[V1_TOKENS_CLASS, css.composer].join(' ')} style={{ width: Math.min(768, width - 32) }} data-oa-composer="">
+      <div className={css.surface} data-composer-card="">
+        <div className={css.input}>接着聊</div>
+        <Tools bar={bar as ComposerBarViewProps} model={model as ComposerModel} snapshot={state} />
+      </div>
     </div>
   </div>
 }
 
 for (const [token, modesOfToken] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modesOfToken.dark)
 writeCanvasTone(document.body, 'purple')
-const widths = scene === '17' ? [660, 600, 545, 460, 405, 350, 300, 260] : [660]
+const regular = scene === '17' ? [660, 600, 545, 460, 405, 350, 320, 300, 260] : [660]
+const widths = sample ? [Number(scene.slice('claude'.length))] : regular
+const offset = scene === '17' ? 50 : 500
 const root = document.getElementById('root')
-if (root) createRoot(root).render(<div style={{ paddingTop: scene === '17' ? 50 : 500 }}>
+if (root) createRoot(root).render(<ComposerLanguage.Provider value={translate}><div style={{ paddingTop: sample ? 0 : offset }}>
   {widths.map(width => <Sample key={width} width={width} />)}
-</div>)
+</div></ComposerLanguage.Provider>)

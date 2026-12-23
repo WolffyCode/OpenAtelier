@@ -11,6 +11,7 @@ import type { ShortcutCatalogEntry, ShortcutCommandId } from '@deepseek-ai/dsh-c
 import type {
   HostObservable, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, TranslateNS,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { resolveTreeKey, type Command, type TreeKey, type ProjectId, type TreeRow, type TreeSnapshot, type TreeModel } from '@openatelier/chat-tree-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
@@ -261,14 +262,13 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     const box = element?.getBoundingClientRect()
     if (box !== undefined) openRowMenu(resolved.key, { x: box.left, y: box.bottom })
   }, [menu, catalog, snapshot, send, scroller, openRowMenu])
-  const pressSearchKey = useCallback((event: KeyboardEvent<HTMLInputElement>) => pressKey(event, 'search'), [pressKey])
+  const pressSearchKey = useCallback((event: KeyboardEvent<HTMLInputElement>) => { pressKey(event, 'search') }, [pressKey])
   const env: Omit<RowEnv, 'flashing'> = {
-    detaching: snapshot.confirmation?.detach ? snapshot.confirmation.ids[0] : undefined,
     selecting,
     t,
     now,
     focus: isKeyboardLed ? snapshot.focus : null,
-    searchSelection: searching && !menu ? snapshot.focus : null,
+    lit: litRow(snapshot, menu !== undefined),
     searching,
     projects: snapshot.projects,
     showProject: snapshot.state.preferences.showProject,
@@ -343,6 +343,14 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
       })}
     </div>
   )
+}
+
+/** The row that is lit, as one row at most is. */
+function litRow({ editing, confirmation, focus }: TreeSnapshot, isMenuOpen: boolean): TreeKey | null {
+  if (editing) return editing.key
+  if (confirmation?.detach) return brandString<TreeKey>('session:' + (confirmation.ids[0] ?? ''))
+  // The row the menu is on has a look of its own.
+  return isMenuOpen ? null : focus
 }
 
 /** The list, once the element it scrolls in is there. */

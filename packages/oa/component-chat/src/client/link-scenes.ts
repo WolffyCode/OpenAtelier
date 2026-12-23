@@ -1,7 +1,7 @@
 /** Classifies addresses supplied by conversation links and tools. @module */
 import { CHAT_SCENES } from '../contract.ts'
 
-type AddressScene = Exclude<typeof CHAT_SCENES[keyof typeof CHAT_SCENES], typeof CHAT_SCENES.conversation>
+type AddressScene = typeof CHAT_SCENES['code' | 'document' | 'image' | 'web' | 'subagent']
 
 /** The address DeepSeek Harness gives a sub-agent's conversation (ui-subagent `dsh-resource://subagentchat/session/…`). */
 const SUBAGENT_ADDRESS_PREFIX = 'dsh-resource://subagentchat/'
@@ -28,6 +28,7 @@ function fileNameOf(address: string): string {
  * @returns the scene; undefined for a harness resource the canvas does not open.
  */
 export function sceneOfAddress(address: string): AddressScene | undefined {
+  if (/^dsh-resource:\/\/plan(?:-review)?\/[^/?#]+\/[^?#]+$/u.test(address)) return CHAT_SCENES.document
   if (address.startsWith(SUBAGENT_ADDRESS_PREFIX)) return CHAT_SCENES.subagent
   const isHarnessFile = address.startsWith(FILE_ADDRESS_PREFIX)
   if (address.startsWith(HARNESS_ADDRESS_PREFIX) && !isHarnessFile) return undefined

@@ -35,14 +35,6 @@ async function setMode(page: Page, card: Locator, name: string) {
   await expect.poll(() => card.locator('[data-mode]').getAttribute('aria-label')).toContain(name)
 }
 
-/** Let the agent do everything unasked, which is asked about first. */
-async function allowEverything(page: Page, card: Locator) {
-  await card.locator('[data-mode]').click()
-  await page.getByRole('menuitem', { name: /full access/iu }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Switch', exact: true }).click()
-  await expect.poll(() => modeOf(card)).toMatch(/full access/iu)
-}
-
 const modeOf = (card: Locator) => card.locator('[data-mode]').getAttribute('aria-label')
 
 async function send(page: Page, card: Locator, text: string) {
@@ -57,7 +49,7 @@ async function agentDraft(agent: object = {}) {
   const { page } = window
   await newChat(page)
   const card = page.locator(cards).last()
-  await card.locator('[data-column=cli]').click()
+  await card.locator('[data-column=model]').click()
   await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await card.getByRole('menuitemradio', { name: /Official/u }).click()
   await card.getByRole('menuitemradio', { name: 'Small' }).click()
@@ -65,17 +57,57 @@ async function agentDraft(agent: object = {}) {
   return { ...window, card }
 }
 
+it('keeps the hidden official account out of a new path and remembers the explicit choice', async () => {
+  const { page } = await openCanvas('script', 'dark', [directory, {
+    id: 'fixture-scripted-agent', name: scriptedAgent, config: { connected: true, tunable: true, models: 10 },
+  }])
+  await newChat(page)
+  const card = page.locator(cards).last()
+  const open = card.locator('[data-model-picker]')
+  await open.click()
+  await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  const official = card.getByRole('menuitemradio', { name: 'Official', exact: true })
+  expect(await official.count()).toBe(0)
+  await expect.poll(() => card.locator('[data-list=model] button').allTextContents()).toEqual(['Far'])
+  expect(await card.getByText('Show official').count()).toBe(0)
+  const toggle = card.getByRole('switch', { name: 'Show official' })
+  await card.locator('[data-agent-switches]').click()
+  await toggle.click()
+  await page.keyboard.press('Escape')
+  await open.click()
+  await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  await official.click()
+  expect(await card.getByRole('menu').locator('input').count()).toBe(0)
+  await card.getByRole('menuitemradio', { name: 'Large' }).click()
+  await card.getByRole('menuitemradio', { name: 'High' }).click()
+  await card.getByRole('menu').waitFor({ state: 'hidden' })
+  await expect.poll(() => open.getAttribute('title')).toContain('Official')
+  await open.click()
+  await official.waitFor()
+  await card.locator('[data-agent-switches]').click()
+  await toggle.click()
+  await page.keyboard.press('Escape')
+  await open.click()
+  expect(await official.getAttribute('aria-checked')).toBe('true')
+  await page.keyboard.press('Escape')
+  expect(await open.getAttribute('title')).toContain('Official')
+  await open.click()
+  await card.locator('[data-agent-switches]').click()
+  await card.getByRole('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await card.getByRole('dialog').waitFor({ state: 'hidden' })
+})
+
 it('stays read-only and planning in the directory picked', async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const card = page.locator(cards)
   await setMode(page, card, 'Read Only')
   const commands = commandsOf(page)
-  await send(page, card, '/plan')
-  // The first Enter takes the command from the list, the second runs it.
-  await page.keyboard.press('Enter')
+  await card.getByRole('button', { name: 'Attachments' }).click()
+  await card.getByRole('menuitemcheckbox', { name: 'Plan mode' }).click()
   await expect.poll(() => commands.map(({ line }) => line)).toEqual(['/plan'])
-  const planning = card.getByRole('button', { name: 'Plan mode on, press to turn off' })
+  const planning = card.getByRole('button', { name: /Plan mode/i })
   await planning.waitFor()
   const { isReplaced, release } = await pickHeld(page, sandbox.home)
   const prompts = promptsOf(page)
@@ -110,7 +142,7 @@ it('starts the agent chosen before, set as it was, in the directory picked', asy
   expect(await planning.isDisabled()).toBe(true)
   release()
   await expect.poll(isReplaced).toBe(true)
-  await card.getByRole('button', { name: 'CLI Fixture' }).waitFor()
+  await card.getByRole('button', { name: /Model Fixture/u }).waitFor()
   expect(await planning.count()).toBe(1)
   expect(started).toEqual([])
   await send(page, card, 'edit the note')
@@ -142,7 +174,7 @@ it('changes nothing when the mode cannot be taken along, and says which setting 
   await card.getByText('“Access mode” could not be taken to the new directory').waitFor({ timeout: SETTING_MS })
   expect(await sessionShown(page)).toBe(left)
   expect(await modeOf(card)).toContain('Read Only')
-  await expect.poll(() => card.getByRole('button', { name: '/ No project' }).isEnabled()).toBe(true)
+  await expect.poll(() => card.getByRole('button', { name: 'Choose a project' }).isEnabled()).toBe(true)
   // The conversation goes on as before.
   const prompts = promptsOf(page)
   await send(page, card, 'look around')
@@ -188,17 +220,17 @@ it('asks whether to trust the directory picked before the agent starts there', a
   await card.getByText('The note now says card.').waitFor()
 })
 
-it('starts a new conversation with the usual mode on a blank one left with Full access, and asks before allowing it again', async () => {
+it('starts a new conversation with Full access, also on a blank one left read-only, and asks before going back to it', async () => {
   const { page, sandbox } = await openCanvas()
   await newChat(page)
   const { first, second } = await addSecondCard(page)
-  const usual = await modeOf(second)
-  await allowEverything(page, second)
+  expect(await modeOf(second)).toMatch(/full access/iu)
+  await setMode(page, second, 'Read Only')
   const left = await sessionShown(page)
   mkdirSync(join(sandbox.home, 'Picked folder'))
   await chooseFolder(page, join(sandbox.home, 'Picked folder'), second)
   await expect.poll(() => sessionShown(page)).not.toBe(left)
-  await expect.poll(() => modeOf(second)).toMatch(/full access/iu)
+  await expect.poll(() => modeOf(second)).toContain('Read Only')
   const known = await page.locator(cards).evaluateAll(all => all.map(card => card.getAttribute('data-oa-card')))
   // A new one goes to the directory of the conversation the user is in: the one left.
   await first.locator(editor).click()
@@ -206,9 +238,10 @@ it('starts a new conversation with the usual mode on a blank one left with Full 
   const third = page.locator(cards + known.map(id => `:not([data-oa-card="${String(id)}"])`).join(''))
   await third.locator('[data-mode]').waitFor()
   expect(await sessionShown(page)).toBe(left)
-  expect(await modeOf(third)).toBe(usual)
+  expect(await modeOf(third)).toMatch(/full access/iu)
+  await setMode(page, third, 'Workspace Write')
   await third.locator('[data-mode]').click()
   await page.getByRole('menuitem', { name: /full access/iu }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
-  expect(await modeOf(third)).toBe(usual)
+  expect(await modeOf(third)).toContain('Workspace Write')
 })

@@ -8,7 +8,7 @@ import { RemoteError, remoteErrorOf, type RemoteResult, type RemoteStreamHandle,
 import type {} from '@deepseek-ai/dsh-api-terminal-controller/remote'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
-  TerminalCreateRequest, TerminalInput, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome,
+  DirectoryTerminalCreateRequest, TerminalCreateRequest, TerminalInput, TerminalEnvironment, TerminalFrame, TerminalHandBackOutcome,
   WebTerminalId, WebTerminalInfo,
 } from '../types.ts'
 
@@ -54,6 +54,9 @@ export interface TerminalViewState {
   readonly issue?: TerminalViewIssue | undefined
 }
 
+/** What a new terminal's shell is given first. */
+type TerminalFirstInput = Pick<DirectoryTerminalCreateRequest, 'command' | 'prefill'>
+
 interface InputCost {
   readonly inputBytes: number
   readonly frameBytes: number
@@ -96,7 +99,7 @@ export class TerminalView {
    * @param createWhenMissing - allow allocation only for a new tab, never a listed terminal.
    * @param shellPath - explicit shell chosen at the guide; omission uses the remembered available shell.
    * @param retain - window hold acknowledgement required before output attachment.
-   * @param command - run in the shell as soon as the Host starts it; a directory place only, sent with the creation.
+   * @param input - what the Host runs first or leaves at the prompt; a directory place only, sent with the creation.
    */
   constructor(
     private readonly sessionId: SessionId,
@@ -107,7 +110,7 @@ export class TerminalView {
     private createWhenMissing = true,
     private readonly shellPath?: string,
     private readonly retain?: (signal: AbortSignal) => Promise<void>,
-    private readonly command?: string,
+    private readonly input: TerminalFirstInput = {},
   ) {}
 
   /**
@@ -166,10 +169,12 @@ export class TerminalView {
   private async create(environment: TerminalEnvironment, shellPath?: string): Promise<void> {
     this.patch({ phase: 'creating', error: undefined, issue: undefined })
     this.creation = (async () => {
-      const request: TerminalCreateRequest & { readonly command?: string } = {
+      const { command, prefill } = this.input
+      const request: TerminalCreateRequest & TerminalFirstInput = {
         id: this.id, ...shellPath === undefined ? {} : { shellPath },
         cols: Math.min(80, environment.maxCols), rows: Math.min(24, environment.maxRows),
-        ...this.command === undefined ? {} : { command: this.command },
+        ...command === undefined ? {} : { command },
+        ...prefill === undefined ? {} : { prefill },
       }
       const info = valueOf(await this.remote.create(this.sessionId, request, this.lifetime.signal))
       if (!this.lifetime.signal.aborted) {

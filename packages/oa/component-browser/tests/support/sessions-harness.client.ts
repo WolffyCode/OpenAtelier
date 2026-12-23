@@ -5,7 +5,7 @@
  * @module
  */
 import type {
-  DesktopBrowserBridge, DesktopBrowserLeaseId, DesktopBrowserReservation,
+  DesktopBrowserBridge, DesktopBrowserLeaseId, DesktopBrowserRefusedCertificate, DesktopBrowserReservation,
 } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { CardId, ComponentId, ComponentWriteResult } from '@openatelier/canvas/client/contract'
@@ -88,6 +88,7 @@ export function drivenGuests(): DrivenGuests {
         clearHistory: vi.fn(() => { history.splice(0, history.length, shown.address); position = 0 }),
         getURL: () => shown.address, getTitle: () => shown.title, isLoading: () => shown.loading,
         canGoBack: () => position > 0, canGoForward: () => position < history.length - 1,
+        executeJavaScript: vi.fn(async () => false),
       })
       guests.push({
         element, loadURL, goBack, goForward, reload,
@@ -115,6 +116,10 @@ export function fakeBridge() {
       listeners.set(lease, listener)
       return () => { listeners.delete(lease) }
     }),
+    refusedCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId): Promise<DesktopBrowserRefusedCertificate | undefined> => undefined),
+    acceptCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId, _refusalId: string) => true),
+    isCertificateAccepted: vi.fn(async (_lease: DesktopBrowserLeaseId) => false),
+    revokeCertificates: vi.fn(async (_lease: DesktopBrowserLeaseId) => {}),
   } satisfies DesktopBrowserBridge
   return { bridge, listeners }
 }
@@ -196,7 +201,7 @@ function electronCarrier(): Carrier {
     },
     async fail(root) {
       const guest = await guestOf(root)
-      guest.emit('did-fail-load', { isMainFrame: true, errorCode: -105, errorDescription: 'ERR_NAME_NOT_RESOLVED' })
+      guest.emit('did-fail-load', { isMainFrame: true, errorCode: -105, errorDescription: 'ERR_NAME_NOT_RESOLVED', validatedURL: 'https://example.test/' })
     },
     async moveOn(root) {
       const guest = await guestOf(root)

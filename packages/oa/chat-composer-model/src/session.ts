@@ -2,7 +2,7 @@
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
-import { roster, type Browse } from './picker.ts'
+import { permittedRoute, roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
 import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Phase, Snapshot, SwitchChange } from './types.ts'
 
@@ -60,6 +60,7 @@ function choosable(clis: readonly Cli[], choice: Choice) {
 /** One selection transaction at a time. The original route stays authoritative until acknowledgement. */
 export class ComposerSession {
   private staged: Choice | null = null
+  private modeChosen = false
   private saving = false
   private isChangingDirectory = false
   private refreshing = false
@@ -91,7 +92,9 @@ export class ComposerSession {
     const { isChangingDirectory } = this
     const canConfigure = !isChangingDirectory && (draft || cli?.capabilities.includes('configure') === true)
     const canCarry = cli?.capabilities.includes('carry') === true
-    const browse: Browse = { current, clis, draft, recall: this.recall, host: places.hostId, canCarry, canSwitch: facts.canSwitch }
+    const browse: Browse = {
+      current, clis, draft, modeChosen: this.modeChosen, recall: this.recall, host: places.hostId, canCarry, canSwitch: facts.canSwitch,
+    }
     const chosen = chosenOf(clis, selected, facts.loading)
     const modes = (resolvePath(clis, selected).cli?.modes ?? []).map(mode => ({
       ...mode, isSelected: mode.id === selected?.modeId,
@@ -108,14 +111,14 @@ export class ComposerSession {
     // Enter sends nothing on a connection that cannot be used.
     const canSend = !draft || readiness !== 'ready' || available(clis, selected)
     const clisForMenu = roster(browse, selected)
-    const showStarters = draft && location.project && !facts.draft && !facts.attachments
+    const showStarters = draft && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
       phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none'),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory,
       canRefresh: clisForMenu.some(entry => entry.isDisabled) || readiness === 'none' || !!facts.error
-        || resolvePath(clis, selected).cli?.suppliers.some(({ problem }) => problem !== undefined) === true,
+        || clis.some(entry => entry.suppliers.some(supplier => !!supplier.problem || supplier.status !== 'ready')),
       isRefreshing: this.refreshing, isSaving, switches: facts.switches ?? [],
       error: this.error ?? facts.error,
     }
@@ -139,12 +142,12 @@ export class ComposerSession {
     }
   }
 
-  commit(choice: Choice, confirmed = false) {
+  commit(selection: Choice, selectsMode = false) {
     const { base, browse } = this.read()
-    if (this.disposed || base.isSaving || !base.canConfigure || !choosable(browse.clis, choice)) return
-    const target = resolvePath(browse.clis, choice).cli
-    const mode = target?.modes.find(entry => entry.id === choice.modeId)
-    if (mode?.requiresConfirmation && !confirmed && base.current?.modeId !== mode.id && this.staged?.modeId !== mode.id) return
+    if (this.disposed || base.isSaving || !base.canConfigure) return
+    const choice = selectsMode ? selection : permittedRoute(selection, browse)
+    if (!choice || !choosable(browse.clis, choice)) return
+    if (selectsMode) this.modeChosen = true
     if (!browse.draft && base.current?.cliId !== choice.cliId) {
       this.staged = choice
       this.error = null

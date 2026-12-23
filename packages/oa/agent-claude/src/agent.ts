@@ -25,7 +25,7 @@ const pluginParts: readonly PartSupport[] = ([
 ] as const).map(part => ({ part, support: 'native' }))
 
 /** What each asks about was measured on Claude Code 2.1.354 (tests/real-glm-modes.host.spec.ts). Paseo 0.22.2 defaults to
- * auto, where a classifier approves on the user's behalf.
+ * auto, where a classifier approves on the user's behalf; a new Session starts in the one that asks for nothing.
  */
 const modes: readonly [AgentMode, ...AgentMode[]] = [
   { id: 'default', level: 'ask-always', practice: 'asks-before-changes' },

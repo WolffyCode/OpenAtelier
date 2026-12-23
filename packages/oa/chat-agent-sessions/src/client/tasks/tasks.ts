@@ -69,11 +69,11 @@ export class AgentTasks {
     return new Map([...this.opened.getSnapshot()].flatMap(([session, { owner, taskId, title }]) => {
       const entry = owners.get(owner)
       if (entry === undefined) return []
-      const { undelivered: _undelivered, problem: _problem, ...shared } = entry
+      const { undelivered: _undelivered, problem: _problem, lastPromptAt: _lastPromptAt, ...shared } = entry
       const listed = states.get(owner)?.tasks?.find(task => task.id === taskId)
       const isRunning = listed?.status === 'running' || (states.get(session)?.turn ?? null) !== null
       return [[session, {
-        ...shared, title: listed?.title ?? title, unread: false, status: isRunning ? 'running' : 'idle', actions: ['follow'],
+        ...shared, title: listed?.title ?? title, updatedAt: listed?.endedAt ?? shared.updatedAt, unread: false, status: isRunning ? 'running' : 'idle', actions: ['follow'],
       }] as const]
     }))
   }

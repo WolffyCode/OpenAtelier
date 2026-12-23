@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { expect, it, vi } from 'vitest'
 import { Recall, resolveCli, type Cli } from '../src/catalog.ts'
 import { ComposerSession, type Facts, type Source } from '../src/session.ts'
@@ -57,60 +58,114 @@ it('browses without changing the toolbar and uses the provider default before th
   const { view, configure, session } = setup()
   const sibling = new Surface(session, 'second')
   view.toggle('supplier')
-  view.pick('supplier', 'two', true)
+  view.pick('supplier', 'two')
   const snapshot = view.getSnapshot()
   expect(snapshot.chosen?.supplier.kind).toBe('official')
   expect(snapshot.picker?.path).toMatchObject({ modelId: 'b', strengthId: 'low' })
-  expect(snapshot.picker?.rows.model.some(row => row.isInUse)).toBe(false)
-  expect(snapshot.picker?.rows.supplier[0]?.isInUse).toBe(true)
-  expect(snapshot.picker?.trail.map(row => row.label)).toEqual(['Local', 'Two'])
+  expect(snapshot.picker?.rows.supplier.find(row => row.isSelected)?.label).toBe('Two')
   expect(configure).not.toHaveBeenCalled()
-  view.pick('model', 'a', false)
+  view.pick('model', 'a')
   expect(view.getSnapshot().picker?.column).toBe('strength')
   expect(sibling.getSnapshot().picker).toBeNull()
   expect(sibling.getSnapshot().chosen?.supplier).toMatchObject({ kind: 'warning', problem: 'warn' })
   expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'low' })
   await Promise.resolve()
-  view.pick('model', '0', true)
-  expect(view.getSnapshot().picker?.column).toBe('model')
+  view.pick('model', '0')
+  expect(view.getSnapshot().picker).toBeNull()
   expect(view.getSnapshot().current).not.toHaveProperty('strengthId')
-  expect(view.pickerKey({ key: 'ArrowRight' }, false)).toBe(true)
+  view.open('model')
+  expect(view.pickerKey({ key: 'ArrowRight' })).toBe(true)
   expect(view.getSnapshot().picker?.column).toBe('model')
 })
 
-it('filters eight names, protects search cursor and IME and keeps keyboard browsing local', () => {
+it('keeps an active official connection visible only in the conversation that uses it', () => {
+  const { view, configure } = setup()
+  view.open('model')
+  expect(view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
+  expect(view.getSnapshot().picker?.showsOfficial).toBe(false)
+  const otherChat = setup()
+  otherChat.facts.phase = 'draft'
+  otherChat.view.open('model')
+  expect(otherChat.view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
+  otherChat.view.pick('cli', 'other')
+  expect(otherChat.view.getSnapshot().picker?.rows.supplier).toMatchObject([{ official: true, isSelected: true }])
+  expect(otherChat.view.getSnapshot().picker?.rows.model.map(item => item.id)).toContain('a')
+  otherChat.view.showOfficial(true)
+  expect(otherChat.view.getSnapshot().picker?.rows.supplier).toHaveLength(1)
+  const sibling = new Surface(otherChat.session, 'second')
+  sibling.open('model')
+  expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
+  sibling.showOfficial(false)
+  expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
+  expect(view.getSnapshot().current).toEqual(initial)
+  expect(configure).not.toHaveBeenCalled()
+  expect(otherChat.configure).not.toHaveBeenCalled()
+})
+
+it('changes only effort on a draft using the official account while the preference is off', () => {
+  const { facts, view, configure } = setup()
+  facts.phase = 'draft'
+  view.open('strength')
+  expect(view.getSnapshot().picker?.path).toEqual(initial)
+  view.pick('strength', 'low')
+  expect(configure).toHaveBeenCalledExactlyOnceWith({ ...initial, strengthId: 'low' })
+})
+
+it('offers a usable official account when all other connections are unavailable', () => {
+  const { facts, view } = setup()
+  facts.phase = 'draft'
+  facts.current = { ...initial, cliId: 'other', supplierId: 'other' }
+  facts.clis = [other, { ...local, suppliers: local.suppliers.map(item => item.official ? item : { ...item, status: 'unavailable' }) }]
+  view.open('cli')
+  view.pick('cli', 'local')
+  expect(view.getSnapshot().picker?.path).toMatchObject({ cliId: 'local', supplierId: 'one' })
+  expect(view.getSnapshot().picker?.rows.supplier[0]).toMatchObject({ official: true, isSelected: true })
+})
+
+it('closes after choosing a strength with the pointer or keyboard', () => {
+  const { view, configure } = setup()
+  view.open('model')
+  view.pick('strength', 'low')
+  expect(view.getSnapshot().picker).toBeNull()
+  expect(configure).toHaveBeenCalledWith({ ...initial, strengthId: 'low' })
+  const second = setup().view
+  second.open('strength')
+  second.pickerKey({ key: 'Enter' })
+  expect(second.getSnapshot().picker).toBeNull()
+})
+
+it('keeps all models in the keyboard list and ignores composition', () => {
   const { view, configure } = setup()
   view.toggle('model')
-  expect(view.getSnapshot().picker?.hasSearch).toBe(true)
-  view.search('  tESt 5 ')
-  expect(view.getSnapshot().picker?.rows.model.map(row => row.id)).toEqual(['5'])
-  expect(view.pickerKey({ key: 'ArrowLeft' }, true)).toBe(false)
-  expect(view.pickerKey({ key: 'Enter', composing: true }, true)).toBe(false)
-  view.pickerKey({ key: 'ArrowDown' }, true)
-  expect(view.getSnapshot().picker?.path.modelId).toBe('5')
+  expect(view.getSnapshot().picker?.rows.model).toHaveLength(8)
+  expect(view.pickerKey({ key: 'Enter', composing: true })).toBe(false)
+  view.pickerKey({ key: 'ArrowDown' })
+  expect(view.getSnapshot().picker?.path.modelId).toBe('b')
   expect(configure).not.toHaveBeenCalled()
-  view.pickerKey({ key: 'Enter' }, true)
-  expect(configure).toHaveBeenCalledWith({ cliId: 'local', supplierId: 'one', modelId: '5' })
-  view.pickerKey({ key: 'Escape' }, false)
+  view.pickerKey({ key: 'Enter' })
+  expect(configure).toHaveBeenCalledWith({ ...initial, modelId: 'b', strengthId: 'low' })
+  view.pickerKey({ key: 'Escape' })
   expect(view.getSnapshot().picker).toBeNull()
 })
 
 it('skips disabled runtimes and lets the user cancel a staged switch', () => {
   const { view, configure } = setup()
   view.toggle('cli')
-  view.pick('cli', 'offline', true)
+  view.showOfficial(true)
+  view.pick('cli', 'offline')
   expect(view.getSnapshot().picker?.column).toBe('cli')
-  view.pickerKey({ key: 'ArrowDown' }, false)
+  view.pickerKey({ key: 'ArrowDown' })
   expect(view.getSnapshot().picker?.path.cliId).toBe('other')
   expect(view.getSnapshot().picker?.applies).toBe('switchWithoutContext')
-  view.pick('model', 'a', false)
+  view.pick('model', 'a')
   expect(view.getSnapshot().staged?.cliId).toBe('other')
   expect(view.getSnapshot().current).toEqual(initial)
   view.cancelSwitch()
   expect(view.getSnapshot().staged).toBeNull()
   view.toggle('cli')
-  view.pick('cli', 'other', true)
-  view.pick('model', 'b', false)
+  view.pick('cli', 'other')
+  view.pick('model', 'b')
+  view.showOfficial(false)
   expect(view.getSnapshot().staged?.modelId).toBe('b')
   expect(configure).not.toHaveBeenCalled()
 })
@@ -130,6 +185,68 @@ it('locks a started session without configure and requires acknowledgement for d
   expect(configure).toHaveBeenCalledWith({ ...initial, modeId: 'full' })
 })
 
+it('goes to another CLI whose new conversations start in a mode that asks for nothing', () => {
+  const { view, facts, configure, update } = setup()
+  facts.phase = 'draft'
+  facts.clis = [local, { ...other, modes: local.modes, defaultModeId: 'full' }]
+  update()
+  view.toggle('cli')
+  view.pick('cli', 'other', true)
+  view.pick('model', 'a', false)
+  expect(configure).toHaveBeenCalledWith(expect.objectContaining({ cliId: 'other', modelId: 'a', modeId: 'full' }))
+})
+
+const cautious = { id: 'ask', label: 'Ask', level: 'ask-always', isSelected: false, dangerous: false, requiresConfirmation: false } as const
+const full = { ...local.modes[0]!, level: 'never-ask' } as const
+
+it.each(['draft', 'idle'] as const)('keeps the current mode across suppliers in a %s conversation', async (phase) => {
+  const { view, facts, configure, recall, update } = setup()
+  facts.phase = phase
+  facts.clis = [{ ...local, modes: [cautious, full], defaultModeId: 'full' }]
+  facts.current = { ...initial, modeId: 'full' }
+  recall.remember('host', { ...initial, supplierId: 'two', modeId: 'full' })
+  update()
+  view.selectMode('ask')
+  await Promise.resolve()
+  view.toggle('supplier')
+  view.pick('supplier', 'two', true)
+  view.pick('model', 'a', false)
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'ask' }))
+})
+
+it('carries a user choice by level across CLIs even when the same mode id means more access', async () => {
+  const { view, facts, configure, update } = setup()
+  facts.phase = 'draft'
+  facts.current = { ...initial, modeId: 'full' }
+  facts.clis = [
+    { ...local, modes: [cautious, full], defaultModeId: 'full' },
+    { ...other, modes: [{ ...full, id: 'ask' }, { ...cautious, id: 'readonly' }], defaultModeId: 'ask' },
+  ]
+  update()
+  view.selectMode('ask')
+  await Promise.resolve()
+  view.toggle('cli')
+  view.pick('cli', 'other', true)
+  view.pick('model', 'a', false)
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ cliId: 'other', modeId: 'readonly' }))
+})
+
+it('falls back only to a stricter level and blocks a switch with no safe choice', () => {
+  const { view, facts, update } = setup()
+  facts.current = { ...initial, modeId: 'edit' }
+  const edits = { ...cautious, id: 'edit', level: 'ask-beyond-workspace' } as const
+  facts.clis = [{ ...local, modes: [edits, full] }, { ...other, modes: [full], defaultModeId: 'full' }]
+  update()
+  view.toggle('cli')
+  view.pick('cli', 'other', true)
+  expect(view.getSnapshot().picker?.path.cliId).toBe('local')
+  facts.clis = [facts.clis[0]!, { ...other, modes: [full, cautious], defaultModeId: 'full' }]
+  update()
+  view.pick('cli', 'other', true)
+  view.pick('model', 'a', false)
+  expect(view.getSnapshot().staged?.modeId).toBe('ask')
+})
+
 it('lets a conversation leave a connection that stopped working for another of its CLI', () => {
   const { view, facts, configure, update } = setup()
   const [one, two] = local.suppliers
@@ -137,8 +254,8 @@ it('lets a conversation leave a connection that stopped working for another of i
   update()
   expect(view.getSnapshot()).toMatchObject({ readiness: 'ready', canConfigure: true, chosen: { supplier: { kind: 'warning', problem: 'signed out' } } })
   view.toggle('supplier')
-  view.pick('supplier', 'two', false)
-  view.pick('model', 'b', false)
+  view.pick('supplier', 'two')
+  view.pick('model', 'b')
   expect(configure).toHaveBeenLastCalledWith({ cliId: 'local', supplierId: 'two', modelId: 'b', strengthId: 'low' })
 })
 
@@ -181,12 +298,12 @@ it('projects only advertised efforts and labels and preserves failures independe
 it('derives occupancy and cumulative totals without charging reasoning twice or inventing cost', () => {
   const meter = {
     pressure: { projectedTokens: 70, pressureTokens: 51, contextWindow: 100 }, breakdown: undefined,
-    stats: { steps: 4, turns: 2, llmMs: 300, toolMs: 150, ttftMs: 0, ttftSteps: 0, decodeMs: 0, decodeTokens: 0 },
+    stats: { steps: 4, turns: 2, llmMs: 300, toolMs: 150, ttftMs: 0, ttftSteps: 0, decodeMs: 200, decodeTokens: 20 },
     usage: { uncachedInputTokens: 10, cacheReadTokens: 50, cacheWriteTokens: 40, outputTokens: 5 },
   }
   const result = contextOf(meter)
   expect(result?.level).toBe('filling')
-  expect(result?.session).toEqual({ tokens: 105, steps: 4, workDurationMs: 450, cacheHitPercent: 50 })
+  expect(result?.session).toEqual({ tokens: 105, turns: 2, tokensPerSecond: 100, steps: 4, cacheHitPercent: 50 })
   meter.pressure.projectedTokens = 90
   expect(contextOf(meter)?.level).toBe('full')
   expect(contextOf({ ...meter, cost: { amount: 1.5, currency: 'USD' } })?.session.cost).toEqual({ amount: 1.5, currency: 'USD' })
@@ -212,9 +329,9 @@ it('groups host projects, requests workspace changes and inserts editable starte
   expect(onRequest.mock.calls).toEqual([
     [{ kind: 'project', id: 'default-workspace' }], [{ kind: 'project', id: 'two' }], [{ kind: 'other' }],
   ])
-  expect(view.getSnapshot().quickStarts).toHaveLength(3)
-  view.applyQuickStart('changes')
-  expect(setDraft).toHaveBeenCalledWith('最近 7 天改了什么，有没有风险', 'first')
+  expect(view.getSnapshot().quickStarts.map(item => item.id)).toEqual(['structure', 'fix', 'tests', 'changes'])
+  view.applyQuickStart('changes', '整理改动：')
+  expect(setDraft).toHaveBeenCalledWith('整理改动：', 'first')
   facts.draft = 'text'
   update()
   expect(view.getSnapshot().quickStarts).toHaveLength(0)
@@ -272,9 +389,9 @@ it('looks again at a troubled connection as the picker opens, and offers a refre
   expect(view.getSnapshot().canRefresh).toBe(true)
   // It may work by now, so it can be chosen and started on.
   facts.phase = 'draft'
-  view.pick('supplier', 'two', false)
-  view.pick('model', 'b', false)
-  view.pick('strength', 'low', false)
+  view.pick('supplier', 'two')
+  view.pick('model', 'b')
+  view.pick('strength', 'low')
   expect(configure).toHaveBeenCalledWith(expect.objectContaining({ supplierId: 'two', modelId: 'b' }))
   facts.clis = [resolveCli({ ...local, suppliers: local.suppliers.map(({ problem: _problem, ...entry }) => ({ ...entry, status: 'ready' as const })) })]
   update()

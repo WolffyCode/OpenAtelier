@@ -501,6 +501,15 @@ describe('ApprovalPanel', () => {
     expect(container.querySelector('[data-approval-rule]')?.textContent).toBe('Bash(npm test:*)')
   })
 
+  it('opens even a short review beside the approval without answering', () => {
+    const onOpenDocument = vi.fn()
+    const pending = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Read', document: '# Plan', onOpenDocument })
+    render(<ApprovalPanel {...panelProps(pending)} />)
+    fireEvent.click(screen.getByRole('button', { name: 'document.open' }))
+    expect(onOpenDocument).toHaveBeenCalledOnce()
+    expect(pending.answerable).toBe(true)
+  })
+
   it('draws a document and sends the words written to its refusal', async () => {
     const pending = new PendingApproval(id('s1'), { toolName: 'plan', reason: 'Go?', document: '# The plan', noteLabel: 'What to change' })
     render(<ApprovalPanel {...panelProps(pending)} />)

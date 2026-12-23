@@ -109,6 +109,9 @@ export function createEditorService(canvas: CanvasOfFiles, sessions: TabSessions
       const refusal = refusalOf(options)
       return refusal === undefined ? inTurn({ ...options, path: settledPath(options.path) }) : Promise.resolve({ status: 'rejected', reason: refusal })
     },
+    goTo(tabId, line) {
+      if (Number.isSafeInteger(line) && line >= 1) sessions.get(tabId)?.goTo(line)
+    },
     getSnapshot: snapshotOf,
     subscribe: (tabId, listener) => follow(() => tabId, listener),
     current: derived([{ getSnapshot: () => undefined, subscribe: listener => follow(readCurrent, listener) }], () => {

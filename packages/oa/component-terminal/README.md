@@ -50,8 +50,11 @@ if (opened.status === 'opened') {
 - `cwd` is an absolute directory. Without it the shell starts in the user's home directory. A path that is not absolute is refused as `relative-directory`.
 - `shell` is the path of an executable or the name of an installed shell, such as `bash`. Without it the user's login shell starts. A shell that is not installed is refused as `shell-unavailable`.
 - `command` runs in the shell as soon as it starts, as if the user had typed it and pressed Enter.
+- `prefill` is one line left at the shell's first prompt for the user to submit. The Host writes it only once the shell itself reads the keys, so it never answers a question of a startup file and a long line is not cut. When no prompt shows within 10 seconds it is not written, and the tab says so and offers **Copy command**. Prompts are recognized in zsh and in bash 4.4 or later; every other shell gets the copy. Together with `command`, with several lines, or with control or invisible characters it is refused as `invalid-prefill`; `ctx.terminal.canPrefill(text)` tells beforehand.
+- `from` is the tab that asks, such as a conversation. The terminal goes where that tab's link rule for commands sends it, and `cardId` is not looked at.
 - `cardId` names the card whose new tab shows the terminal; it must be on the canvas shown. Without it a new card opens beside the focused one. When the canvas takes no tab, the answer is `no-card`.
-- `open` answers once the tab is placed, and the terminal may still be `starting` then. A refusal starts nothing and adds no tab.
+- `open` answers once the tab is placed, and the terminal may still be `starting` then. A refusal starts nothing and adds no tab; its `message` says why in the window's language, ready to be shown.
+- A conversation's `openatelier.chat/terminal` link carries a terminal's identity and the key the Host keeps it under, and a terminal tab takes it.
 - A snapshot tells `id`, `title`, `cwd`, `status`, `isRunning`, `exitCode` and, when the terminal cannot be used, `error`. `cwd` is the directory the terminal was opened in and does not follow `cd`.
 - `subscribe` calls its listener after each change of the snapshot, not at once.
 

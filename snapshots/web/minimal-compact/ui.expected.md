@@ -13,8 +13,6 @@
 - button "Completed in {{duration}}"
 - paragraph: MINIMAL_COMPACT_READY
 - button "Copy"
-- button "Good response"
-- button "Bad response"
 - button "Branch into a new conversation"
 - text: {{clock}}
 - button "compact Compacted 2 history items (~{{tokens}} tokens) View compaction summary in the sidebar"
@@ -24,8 +22,6 @@
 - button "Completed in {{duration}}"
 - paragraph: MINIMAL_COMPACT_OK
 - button "Copy"
-- button "Good response"
-- button "Bad response"
 - button "Branch into a new conversation"
 - text: {{clock}}
 - textbox "Message or run a task, / commands, @ files or sessions"

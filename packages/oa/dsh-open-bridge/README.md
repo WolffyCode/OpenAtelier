@@ -25,7 +25,13 @@ The plugin registers one open handler with `ctx.sidebarRight`. Disposing it rest
 
 ## Understand the implementation
 
-The handler captures the current canvas and the chat component matching the initiating Session. It logs those IDs, the entry kind and the trigger to the browser console without logging addresses or content. An address goes to the canvas from that chat component as the scene the chat component's `sceneOfAddress` names (a code file, a document, an image, a web address or a sub-agent), so it follows the chat tab's link rule for it, and the canvas reports when nothing can show it. A link asked for beside (⇧-click or middle click, which DSH sends as `preferNewPane`) opens with `alwaysNew`, a new card whatever the rule. A link the pointer is on reaches the canvas's `pointLink` as the chat tab and the link's scene, so the canvas draws its line, and `undefined` when the pointer leaves. A harness resource that is none of these gets the same notice as content and tab requests. Content and tab requests get a localized notice through the shared notification service.
+The handler captures the current canvas and the chat component matching the initiating Session. It logs those IDs, the entry kind and the trigger to the browser console without logging addresses or content. An address goes to the canvas from that chat component as the scene the chat component's `sceneOfAddress` names (a code file, a document, an image, a web address, a plan or a sub-agent), so it follows the chat tab's link rule for it, and the canvas reports when nothing can show it. A request for a browser tab with an address counts as a web address. A link asked for beside (⇧-click or middle click, which DSH sends as `preferNewPane`) opens with `alwaysNew`, a new card whatever the rule. A link the pointer is on reaches the canvas's `pointLink` as the chat tab and the link's scene, so the canvas draws its line, and `undefined` when the pointer leaves. Any other harness resource, content request or tab request gets a localized notice through the shared notification service.
+
+The Host checks a file address against the initiating Session's directory first, and the canvas gets the absolute path. An address that turns out to be a folder takes the folder scene instead, once the Host lists it under that directory. A file with a line goes to it once shown; with the file in several cards, once the user has picked one. The jump uses `ctx.editor`: without the file component only that step is missing, and every other link works.
+
+The plugin registers a kind of its own, `openatelier.plan`, that shows one plan. Its tab keeps only the address. A submitted plan is read from the Session's log and one waiting for approval from `ctx.agentSessions.planReviews`, so it is there again after the canvas was switched or the window reloaded. One that was answered or cannot be read says that the plan has already been handled. The tab is for reading; approval stays in the conversation.
+
+With the terminal component installed, a command in a conversation offers **Open in terminal** and **Run again** in its context menu. The latter only leaves the command at the prompt for the user to press Enter. It is disabled, with the reason, for a command of several lines or with invisible characters. When no terminal opens, the reason the terminal component gives is shown.
 
 ## Model Experience
 
@@ -37,7 +43,9 @@ Prompt content and cache keys stay unchanged.
 
 ## Known Limitations and Deferred Work
 
-- No component on the canvas displays these destinations yet. The handler reports all tab kinds as unavailable.
+- Of the tab requests only a browser with an address is taken; every other tab kind is reported as unavailable.
+- A plan waiting for approval cannot be read while its conversation's card is closed, so its tab also says it was handled; the text returns once the conversation is open again.
+- A folder link opens a new tree instead of locating the folder in one that is open.
 
 ### Dev Note
 

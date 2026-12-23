@@ -3,10 +3,11 @@
  * (`lucide/<lucide name>`, lucide-react 1.86.0, ISC; see packages/oa/NOTICE) on lucide's 24 grid, drawn as v1 drew
  * them before 0272: the line stays 1.25 screen pixels wide at any size, 1.5 from 20 pixels up. The CLI marks
  * (`cli/<cli id>`) are v1's own drawings (views/cli-icon.tsx): Claude's star keeps its brand color, Codex draws in
- * currentColor; any other CLI, the built-in DeepSeek included, takes `lucide/bot`.
+ * currentColor. DeepSeek's whale is DSH's own mark, in currentColor too. Any other CLI takes `lucide/bot`.
  * @module
  */
 import type { SVGProps } from 'react'
+import { FISH_LOGO_PATH, FISH_LOGO_VIEWBOX } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** v1's line: 1.25 screen pixels, 1.5 from 20 pixels up (v1's packages/ui/src/icons.tsx). */
 const V1_LINE_PX = 1.25
@@ -30,9 +31,23 @@ const LUCIDE_ROOT: SVGProps<SVGSVGElement> = { fill: 'none', stroke: 'currentCol
 /** Claude's brand color, the same in every theme (v1 cli-icon.tsx). */
 const CLAUDE_MARK_COLOR = '#d97757'
 
+/** The grid of the CLI marks. The whale is as wide as it, with the room above and below shared. */
+const MARK_GRID = 24
+const WHALE_SCALE = MARK_GRID / FISH_LOGO_VIEWBOX.width
+const WHALE_TOP = (MARK_GRID - FISH_LOGO_VIEWBOX.height * WHALE_SCALE) / 2
+
 /* jscpd:ignore-start */
 /** v1's icons by name; spread into the one icon table in icons.tsx. */
 export const V1_DRAWINGS = {
+  'lucide/bug': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <>
+    <path d="M8 2l2 2m6-2-2 2M9 7V6a3 3 0 0 1 6 0v1M6 13H2m16 0h4M12 20a6 6 0 0 1-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3a6 6 0 0 1-6 6v-9M3 21q0-4 4-4m10 0q4 0 4 4" />
+  </> },
+  'lucide/diff': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <>
+    <path d="M12 3v14M5 10h14M5 21h14" />
+  </> },
+  'lucide/image': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <>
+    <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3-3q-1.5-1.5-3 0l-9 9" />
+  </> },
   minimap: { grid: 16, root: { fill: 'none' }, body: <>
     <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
     <rect x="3.6" y="4.6" width="3.2" height="2.6" rx=".6" fill="currentColor" opacity=".55" />
@@ -99,6 +114,10 @@ export const V1_DRAWINGS = {
     grid: 24,
     root: { fill: 'none', stroke: CLAUDE_MARK_COLOR, strokeWidth: 2.6, strokeLinecap: 'round', strokeLinejoin: 'round' },
     body: <><path d='M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4' /></>,
+  },
+  'cli/deepseek': {
+    grid: MARK_GRID, root: { fill: 'currentColor' },
+    body: <path transform={`translate(0 ${String(WHALE_TOP)}) scale(${String(WHALE_SCALE)})`} d={FISH_LOGO_PATH} />,
   },
   'cli/codex': {
     grid: 24,

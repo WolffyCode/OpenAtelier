@@ -3,62 +3,56 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/feedback/command-feedback/README.md
 /:
-  en: 6fde8a2c01a13756
-  zh: 63b06f1e5373a1f0
+  en: 1ec6b2f33d56e139
+  zh: d5a7d10aec7238f4
 /deepseek-ai-dsh-command-feedback:
   en: ba9f49666fd040a4
   zh: 9b2ab90df6a7d96a
 /deepseek-ai-dsh-command-feedback/summary:
-  en: b3803d4fff915e52
-  zh: d2584d750443fd91
+  en: 0e85bf1a18a18b03
+  zh: 098115690ad54a5c
 /deepseek-ai-dsh-command-feedback/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-command-feedback/use-this-package:
-  en: 2e9c7334f5ed57b3
-  zh: 8c25b5a898fb5895
-/deepseek-ai-dsh-command-feedback/use-this-package/the-feedback-command:
-  en: 645ee72ee1af491d
-  zh: 32b86c39307093e3
-/deepseek-ai-dsh-command-feedback/use-this-package/the-web-feedback-dialog:
-  en: 21fae542942446d2
-  zh: 34d83535891dabee
-/deepseek-ai-dsh-command-feedback/use-this-package/recording-feedback-from-your-own-ui:
-  en: c6ee98ae5229d76f
-  zh: e058dae4cb5dd254
+  en: a869e34ee2129c46
+  zh: 29f9dce3cafdc628
+/deepseek-ai-dsh-command-feedback/use-this-package/categories:
+  en: 26aa843feb66c163
+  zh: bb3631e36a27962f
 /deepseek-ai-dsh-command-feedback/understand-the-implementation:
   en: 42b15ac6321706aa
   zh: 4ed0861911abaf5d
 /deepseek-ai-dsh-command-feedback/understand-the-implementation/design-concept:
-  en: 8363f597c28788d2
-  zh: 9dda2a864a01f4ce
+  en: 9f34b85bc9a041c9
+  zh: d34c19ccc6842cb9
 /deepseek-ai-dsh-command-feedback/understand-the-implementation/how-a-remark-is-recorded:
-  en: 0c6ceecbb1f45224
-  zh: 8138bb0fd3e68317
+  en: 97a9f2f2a6774cb7
+  zh: 9a8da5860258cc54
 /deepseek-ai-dsh-command-feedback/understand-the-implementation/source-map:
-  en: cb5f1c6c4dfd08b5
-  zh: f5785924c0f42afc
+  en: d19e3a616bc509fd
+  zh: 54f5a4f595d136de
 /deepseek-ai-dsh-command-feedback/further-exploration:
-  en: 3f3b9c53cd589403
-  zh: 13ca15c564be3521
+  en: 04f4ffad1fe7ae2d
+  zh: f3bf8c893c63349c
 /deepseek-ai-dsh-command-feedback/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
-/deepseek-ai-dsh-command-feedback/model-experience/human-feedback-capture:
-  en: 987bab29bbe8ec43
-  zh: 725efc45361172b5
-/deepseek-ai-dsh-command-feedback/model-experience/human-feedback-capture/what-the-model-sees:
-  en: 6ad8e2a4f961d2f4
-  zh: b510d05a74d6df0c
-/deepseek-ai-dsh-command-feedback/model-experience/human-feedback-capture/token-effect:
-  en: 1fcbd4d84eff267f
-  zh: 8da9902c44bf8dc4
-/deepseek-ai-dsh-command-feedback/model-experience/human-feedback-capture/kv-cache-effect:
+/deepseek-ai-dsh-command-feedback/model-experience/session-feedback:
+  en: 5e35cfa60ecfc00a
+  zh: c0fa536d171760a9
+/deepseek-ai-dsh-command-feedback/model-experience/session-feedback/what-the-model-sees:
+  en: 18a54081e2bd7b03
+  zh: d03fb415b30dc838
+/deepseek-ai-dsh-command-feedback/model-experience/session-feedback/token-effect:
+  en: 9bc35147925aafb9
+  zh: 1f4c6f3d7e2ae8fb
+/deepseek-ai-dsh-command-feedback/model-experience/session-feedback/kv-cache-effect:
   en: c72e7dfee7b0957a
   zh: b122fce5efccfafa
 /deepseek-ai-dsh-command-feedback/known-limitations-and-deferred-work:
-  en: b45e656a009e37b7
-  zh: 4949bd712564ee54
+  en: ef10ed08dd6913c2
+  zh: 58858ec84981b84e
 /deepseek-ai-dsh-command-feedback/known-limitations-and-deferred-work/dev-note:
-  en: b4bf58d55f599bc2
-  zh: fea7a6b69b0266e1
+  en: b6d03d75182fc5b0
+  zh: 219c0d3814766fb5

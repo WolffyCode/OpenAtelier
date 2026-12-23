@@ -543,7 +543,7 @@ describe('BashRow terminal card', () => {
 
   const rowProps = (block: StartedToolCall | ToolResultNode): BashRowProps => ({
     useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
-    sessionId: SID, useSessions: bindSnapshotSelector(list()),
+    sessionId: SID, useContextMenu: () => ({ getTriggerProps: () => ({}) }), useSessions: bindSnapshotSelector(list()),
     t,
   } as BashRowProps)
 

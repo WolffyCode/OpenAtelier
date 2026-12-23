@@ -4,6 +4,8 @@
  * canvas's component contract and the other tests can have the kind without a plugin context.
  * @module
  */
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
+import type {} from '@openatelier/component-chat/client/service'
 import type { CanvasComponentType } from '@openatelier/canvas/client/contract'
 import { TERMINAL_KIND } from './contract.ts'
 import { terminalStateSchema } from './state.ts'
@@ -29,6 +31,7 @@ export function terminalKind(tabs: TerminalTabs, label: () => string): CanvasCom
     defaultSize: CARD_SIZE, minSize: SMALLEST_CARD_SIZE,
     // The shell runs on the computer the card is on; the tab records which one, for when cards can be on others.
     host: 'per-host', multiple: true, state: terminalStateSchema, start: context => tabs.start(context),
+    accepts: { [CHAT_SCENES.terminal]: target => terminalStateSchema.safeParse(target).data },
     title: ({ state }) => tabs.titleOf(state.terminalId),
     // A running process is work the canvas asks about before the tab or its card closes.
     unfinished: ({ state }) => tabs.unfinishedOf(state.terminalId),

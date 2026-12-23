@@ -3768,6 +3768,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the effective preset name, or `custom` when nothing matches.',
       },
       {
+        signature: 'releaseDelegation(session: Session): void',
+        description: 'Remove a delegated approval pin without changing a recognized preset or widening the sandbox.',
+        parameters: [{ name: 'session', description: 'a detached child becoming a regular session.' }],
+      },
+      {
         signature: 'resolve(name: string): PresetSpec',
         description: 'Resolve an available preset\'s knob bundle.',
         parameters: [{ name: 'name', description: 'the preset name to resolve.' }],
@@ -4392,9 +4397,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'The updated task, the deletion outcome, or a non-mutating miss or conflict.',
       },
       {
-        signature: 'async edit( request: ScheduleEditRequest, actorSessionId?: SessionId, signal?: AbortSignal, ): Promise<ScheduleEditResult>',
+        signature: 'async edit( request: ScheduleEditRequest, actorSessionId?: SessionId, signal?: AbortSignal, actorPermission?: string, ): Promise<ScheduleEditResult>',
         description: 'Update or delete one task and record the acting Agent\'s Session as involved; the Remote form omits that Session.\n\nAn update applies every patch field in one write and recomputes the next occurrence when the rule changes or the task resumes. A supplied `expectedUpdatedAt` that differs from the stored value returns `schedule_conflict`.',
-        parameters: [{ name: 'request', description: 'Task identity and one update or delete operation.' }, { name: 'actorSessionId', description: 'Session of the acting Agent, or undefined for a human caller.' }, { name: 'signal', description: 'Cancellation checked before the durable write begins, including after FIFO waits.' }],
+        parameters: [{ name: 'request', description: 'Task identity and one update or delete operation.' }, { name: 'actorSessionId', description: 'Session of the acting Agent, or undefined for a human caller.' }, { name: 'signal', description: 'Cancellation checked before the durable write begins, including after FIFO waits.' }, { name: 'actorPermission', description: 'maximum access for a new Session receiving an edited reminder.' }],
         returns: 'The updated task, the deletion outcome, or a non-mutating miss or conflict.',
       },
     ],
@@ -5707,9 +5712,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote async createInDirectory(directory: string, request: DirectoryTerminalCreateRequest, signal: AbortSignal): Promise<WebTerminalInfo>',
         description: 'Allocate a user shell once for a caller-generated identity in a directory that belongs to no Session, without Agent sandbox or approval restrictions.',
-        parameters: [{ name: 'directory', description: 'an absolute directory the shell starts in, or `~` for the user\'s home directory.' }, { name: 'request', description: 'initial dimensions, idempotency identity, an optional shell and the command to run first.' }, { name: 'signal', description: 'allocation cancellation; committed terminals survive disconnection.' }],
-        returns: 'the existing or newly committed terminal.',
-        throws: ['RemoteError `terminal/invalid-directory` for a directory that is neither, and `terminal/limit-reached` when the directory keeps as many terminals as `maxTerminals`.'],
+        parameters: [{ name: 'directory', description: 'an absolute directory the shell starts in, or `~` for the user\'s home directory.' }, { name: 'request', description: 'initial dimensions, idempotency identity, an optional shell and either the command to run first or the line to leave at the first prompt.' }, { name: 'signal', description: 'allocation cancellation; committed terminals survive disconnection.' }],
+        returns: 'the existing or newly committed terminal; a prefill is written later, once the shell is at its prompt.',
+        throws: ['RemoteError `terminal/invalid-directory` for a directory that is neither, and `terminal/limit-reached` when the directory keeps as many terminals as `maxTerminals`.', 'Error for a prefill that comes with a command, is longer than `maxInputBytes`, or holds a refused character.'],
       },
       {
         signature: 'async openForAgent(agent: Agent, request: AgentTerminalRequest, signal: AbortSignal): Promise<AgentTerminal>',
@@ -9127,7 +9132,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DirectoryTerminalCreateRequest',
-    declaration: 'export interface DirectoryTerminalCreateRequest extends TerminalCreateRequest {\n    readonly command?: string;\n}',
+    declaration: 'export interface DirectoryTerminalCreateRequest extends TerminalCreateRequest {\n    readonly command?: string;\n    readonly prefill?: string;\n}',
   },
   {
     name: 'DocumentRenderer',
@@ -12255,7 +12260,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleSessionCreateSpec',
-    declaration: 'export interface ScheduleSessionCreateSpec {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n}',
+    declaration: 'export interface ScheduleSessionCreateSpec {\n    readonly permissionPreset?: string;\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n}',
   },
   {
     name: 'ScheduleTarget',
@@ -13649,7 +13654,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubprocessTerminalActivity',
-    declaration: 'export interface SubprocessTerminalActivity {\n    state: \'idle\' | \'busy\' | \'unknown\';\n    revision: number;\n}',
+    declaration: 'export interface SubprocessTerminalActivity {\n    state: \'idle\' | \'busy\' | \'unknown\';\n    revision: number;\n    atPrompt?: boolean;\n}',
   },
   {
     name: 'SubprocessTerminalEnvironment',
@@ -14611,7 +14616,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebTerminalInfo',
-    declaration: 'export interface WebTerminalInfo {\n    readonly id: WebTerminalId;\n    readonly title: string;\n    readonly shell: TerminalShell;\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly state: \'running\' | \'exited\' | \'failed\';\n    readonly exitCode: number | null;\n    readonly error?: string;\n    readonly origin: TerminalParty;\n    readonly control: TerminalParty;\n    readonly agentReleased?: boolean;\n    readonly sandboxMode?: TerminalSandboxMode;\n}',
+    declaration: 'export interface WebTerminalInfo {\n    readonly id: WebTerminalId;\n    readonly title: string;\n    readonly shell: TerminalShell;\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly state: \'running\' | \'exited\' | \'failed\';\n    readonly exitCode: number | null;\n    readonly error?: string;\n    readonly origin: TerminalParty;\n    readonly control: TerminalParty;\n    readonly agentReleased?: boolean;\n    readonly sandboxMode?: TerminalSandboxMode;\n    readonly unwrittenPrefill?: string;\n}',
   },
   {
     name: 'WebUpgradeRoute',

@@ -17,6 +17,7 @@ export interface WebviewElement extends HTMLElement {
   goForward(): void
   reload(): void
   isLoading(): boolean
+  executeJavaScript(code: string): Promise<unknown>
 }
 
 /** Physical attachment notifications; hiding a retained body emits neither. */

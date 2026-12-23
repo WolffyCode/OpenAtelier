@@ -223,7 +223,10 @@ export interface SessionEntry {
   readonly agentId: AgentId
   readonly title: string
   readonly cwd: string
+  /** Moves with everything about the Session: its turns, a new name, a changed setting. */
   readonly updatedAt: number
+  /** When the user last sent it a message, or when it was made while none was sent. Absent when its agent does not tell. */
+  readonly lastPromptAt?: number
   readonly archived: boolean
   readonly unread: boolean
   readonly reachable: boolean

@@ -1387,15 +1387,11 @@
       }
     },
     {
-      "type": "command/run",
+      "type": "feedback/record",
       "seq": 53,
       "time": 0,
       "data": {
-        "commandId": "{{command:1}}",
-        "name": "feedback",
-        "source": {
-          "kind": "user"
-        }
+        "text": "The session needs a clearer explanation."
       }
     },
     {
@@ -1403,30 +1399,12 @@
       "seq": 54,
       "time": 0,
       "data": {
-        "text": "The session needs a clearer explanation."
-      }
-    },
-    {
-      "type": "command/done",
-      "seq": 55,
-      "time": 0,
-      "data": {
-        "commandId": "{{command:1}}",
-        "kind": "success",
-        "text": "Feedback recorded for session {{parent}}\nAnonymous user: {{anonymous-user}}."
-      }
-    },
-    {
-      "type": "feedback/record",
-      "seq": 56,
-      "time": 0,
-      "data": {
         "category": "other"
       }
     },
     {
       "type": "feedback/message-put",
-      "seq": 57,
+      "seq": 55,
       "time": 0,
       "data": {
         "sessionId": "{{parent}}",
@@ -1443,7 +1421,7 @@
     },
     {
       "type": "feedback/message-put",
-      "seq": 58,
+      "seq": 56,
       "time": 0,
       "data": {
         "sessionId": "{{parent}}",
@@ -1459,7 +1437,7 @@
     },
     {
       "type": "feedback/message-delete",
-      "seq": 59,
+      "seq": 57,
       "time": 0,
       "data": {
         "sessionId": "{{parent}}",
@@ -1468,7 +1446,7 @@
     },
     {
       "type": "turn/end",
-      "seq": 60,
+      "seq": 58,
       "time": 0,
       "data": {
         "turn": 1,
@@ -4795,15 +4773,11 @@
       "payload": {
         "sessionId": "{{parent}}",
         "event": {
-          "type": "command/run",
+          "type": "feedback/record",
           "seq": 53,
           "time": 0,
           "data": {
-            "commandId": "{{command:1}}",
-            "name": "feedback",
-            "source": {
-              "kind": "user"
-            }
+            "text": "The session needs a clearer explanation."
           }
         }
       }
@@ -4817,36 +4791,6 @@
           "seq": 54,
           "time": 0,
           "data": {
-            "text": "The session needs a clearer explanation."
-          }
-        }
-      }
-    },
-    {
-      "method": "session.event",
-      "payload": {
-        "sessionId": "{{parent}}",
-        "event": {
-          "type": "command/done",
-          "seq": 55,
-          "time": 0,
-          "data": {
-            "commandId": "{{command:1}}",
-            "kind": "success",
-            "text": "Feedback recorded for session {{parent}}\nAnonymous user: {{anonymous-user}}."
-          }
-        }
-      }
-    },
-    {
-      "method": "session.event",
-      "payload": {
-        "sessionId": "{{parent}}",
-        "event": {
-          "type": "feedback/record",
-          "seq": 56,
-          "time": 0,
-          "data": {
             "category": "other"
           }
         }
@@ -4858,7 +4802,7 @@
         "sessionId": "{{parent}}",
         "event": {
           "type": "feedback/message-put",
-          "seq": 57,
+          "seq": 55,
           "time": 0,
           "data": {
             "sessionId": "{{parent}}",
@@ -4881,7 +4825,7 @@
         "sessionId": "{{parent}}",
         "event": {
           "type": "feedback/message-put",
-          "seq": 58,
+          "seq": 56,
           "time": 0,
           "data": {
             "sessionId": "{{parent}}",
@@ -4903,7 +4847,7 @@
         "sessionId": "{{parent}}",
         "event": {
           "type": "feedback/message-delete",
-          "seq": 59,
+          "seq": 57,
           "time": 0,
           "data": {
             "sessionId": "{{parent}}",
@@ -4918,7 +4862,7 @@
         "sessionId": "{{parent}}",
         "event": {
           "type": "turn/end",
-          "seq": 60,
+          "seq": 58,
           "time": 0,
           "data": {
             "turn": 1,

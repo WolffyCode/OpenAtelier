@@ -926,7 +926,7 @@ it('lists a conversation in no project in every tree, one in a project under tha
       await chat.getByText(folder, { exact: true }).first().waitFor()
       await chat.locator(editor).click()
     } else {
-      await chat.getByRole('button', { name: '/ No project' }).waitFor()
+      await chat.getByRole('button', { name: 'Choose a project' }).waitFor()
     }
     await say(page, message)
     await chat.locator('p').filter({ hasText: reply }).waitFor()
@@ -1197,7 +1197,7 @@ it('lets the / and @ menus, the access and model menus and search take Escape fi
     await page.keyboard.press('Backspace')
     await expect.poll(() => input.textContent()).toBe('')
   }
-  for (const trigger of ['[data-mode]', '[data-column=model]']) {
+  for (const trigger of ['[data-mode]', '[data-model-picker]']) {
     await card.locator(trigger).click()
     const open = page.getByRole('menu')
     await open.waitFor()
@@ -2131,7 +2131,7 @@ it.each(['open', 'closed'])('skips a blank on another canvas when switching work
   await closeOriginalIfNeeded(page, status)
 
   await switchTo('Canvas 2')
-  await page.locator(cards).getByText('No project', { exact: true }).click()
+  await page.locator(cards).getByRole('button', { name: 'Choose a project' }).click()
   await page.getByText(folder, { exact: true }).click()
   await page.locator(cards).getByText(folder, { exact: true }).waitFor()
   const created = await blankSessions(page, 1, away)
@@ -2194,7 +2194,7 @@ async function holdSessionMade(page: Page) {
 
 /** The buttons that set what a blank conversation runs with, and the one for its directory. */
 const settingButtons = (card: Locator) => [
-  ...['cli', 'model'].map(column => card.locator(`[data-column=${column}]`)), card.locator('[data-mode]'), card.locator('button[title="Directory"]'),
+  card.locator('[data-model-picker]'), card.locator('[data-mode]'), card.getByRole('button', { name: 'Choose a project' }),
 ]
 
 it.each([
@@ -2392,7 +2392,7 @@ it('ignores a directory whose project is made only after that was given up, and 
   expect(await sessionShown(page)).toBe(left)
   await chooser.ask()
   await chooser.answer(other)
-  await card.getByRole('button', { name: '/ Other folder' }).waitFor()
+  await card.getByRole('button', { name: 'Choose a project' }).getByText('Other folder', { exact: true }).waitFor()
 })
 
 it('sends as ever once the system chooser was cancelled', async () => {
@@ -2460,7 +2460,7 @@ it.each(['written', 'rejected'])('isolates concurrent workspace switches when th
   const pick = async (card: Locator, text: string) => {
     await card.locator(editor).click()
     await page.keyboard.insertText(text)
-    await card.getByText('No project', { exact: true }).click()
+    await card.getByRole('button', { name: 'Choose a project' }).click()
     await page.getByRole('menuitem', { name: folder, exact: true }).click()
   }
   try {

@@ -2,13 +2,11 @@
 import { useCallback, useId, useRef, useState, type ChangeEvent } from 'react'
 import { Button, MenuSurface, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { AgentSwitch, ComposerModel, Snapshot, SwitchChange, SwitchValue } from '@openatelier/chat-composer-model'
-import { Icon } from '@openatelier/ui-brand/client/icons'
 import { useWords } from './locales.ts'
-import { usePopup, useRoomInCard } from './popup.ts'
+import { useRoomInCard } from './popup.ts'
 import css from './Switches.module.css'
 import shared from './Composer.module.css'
 
-const ICON_SIZE = 15
 
 type Words = ReturnType<typeof useWords>
 
@@ -92,34 +90,25 @@ function SwitchRow({ entry, model, isBusy }: { entry: AgentSwitch; model: Compos
   </div>
 }
 
-function Panel({ snapshot, model }: { snapshot: Snapshot; model: ComposerModel }) {
+/**
+ * Render the settings opened from the model menu.
+ * @param props - agent switches and their owner.
+ * @returns the settings panel.
+ */
+export function Switches({ snapshot, model, showsOfficial }: { snapshot: Snapshot; model: ComposerModel; showsOfficial: boolean }) {
   const t = useWords()
   const root = useRef<HTMLDivElement>(null)
   useRoomInCard(root)
+  const toggleOfficial = useCallback((value: boolean) => { model.showOfficial(value) }, [model])
   const isBusy = snapshot.isSaving || snapshot.isChangingDirectory
-  return <MenuSurface ref={root} role="dialog" aria-label={t('advanced')} className={[shared.popover, css.panel].join(' ')}>
+  return <MenuSurface ref={root} data-align-end="" role="dialog" aria-label={t('advanced')} className={[shared.popover, css.panel].join(' ')}>
     <div className={css.entries}>
-      {snapshot.switches.map(entry => <SwitchRow key={entry.id} entry={entry} model={model} isBusy={isBusy} />)}
+      <div className={css.row}>
+        <span className={css.words}>{t('showOfficial')}</span>
+        <Switch checked={showsOfficial} label={t('showOfficial')} onChange={toggleOfficial} />
+      </div>
+      {snapshot.switches.filter(entry => entry.category !== 'planning').map(entry => <SwitchRow key={entry.id} entry={entry} model={model} isBusy={isBusy} />)}
       {snapshot.error !== null && <p role="alert" className={css.failure}>{snapshot.error.message}</p>}
     </div>
   </MenuSurface>
-}
-
-/**
- * Open the agent's own settings from the toolbar.
- * @param props - the settings, their owner and whether the button has room for its name.
- * @returns the button and its panel.
- */
-export function Switches({ snapshot, model, showName }: { snapshot: Snapshot; model: ComposerModel; showName: boolean }) {
-  const t = useWords()
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement>(null)
-  usePopup(root, open, () => { setOpen(false) })
-  return <div ref={root}>
-    <button type="button" className={css.button} aria-label={t('advanced')} title={t('advanced')} aria-haspopup="dialog" aria-expanded={open}
-      data-agent-switches="" onClick={() => { setOpen(!open) }}>
-      <Icon name="lucide/sliders-horizontal" size={ICON_SIZE} />{showName && t('advanced')}
-    </button>
-    {open && <Panel snapshot={snapshot} model={model} />}
-  </div>
 }

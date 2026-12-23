@@ -181,7 +181,6 @@
     { "path": "./packages/client/ui-directory-picker-native" },
     { "path": "./packages/host/directory-picker-auto/tsconfig.client.json" },
     { "path": "./packages/client/ui-goal" },
-    { "path": "./packages/client/ui-message-feedback" },
     { "path": "./packages/client/ui-connector-account/tsconfig.client.json" },
     { "path": "./packages/client/ui-model-selection" },
     { "path": "./packages/client/ui-agent-preset" },

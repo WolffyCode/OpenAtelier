@@ -121,7 +121,12 @@ describe.skipIf(process.platform === 'win32' || !existsSync('/bin/zsh'))('Zsh te
 
   it('refuses idle evidence when custom signal traps may run without terminal input', async () => {
     const h = await shell('/bin/zsh', "trap ':' USR1")
+    // It is at its prompt all the same, until something is typed there.
+    await expect.poll(async () => (await h.handle.inspectActivity()).atPrompt).toBe(true)
     expect(await h.activity()).toBe('unknown')
+    await h.handle.write('partial')
+    expect(await h.handle.inspectActivity()).not.toHaveProperty('atPrompt')
+    await h.handle.write('\x15')
     await h.handle.write('trap - USR1\r')
     await expectActivity(h, 'idle')
   })

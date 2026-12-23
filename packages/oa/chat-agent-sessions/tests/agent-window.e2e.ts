@@ -1,13 +1,15 @@
 /** A directory agent's conversation in the card every conversation is shown in, in the whole canvas window. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
-import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
+import {
+  addSecondCard, cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton,
+} from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
@@ -43,8 +45,16 @@ async function agentDraft(agent: object = {}) {
   ])
   const { page } = window
   await newChat(page)
-  const card = page.locator(cards).last()
-  await card.locator('[data-column=cli]').click()
+  // The canvas orders its cards by their random ids, so a place among them stops naming this one once another opens.
+  const card = page.locator(`[data-oa-card="${await page.locator(cards).getAttribute('data-oa-card') ?? ''}"]`)
+  const picker = card.locator('[data-model-picker]')
+  await picker.click()
+  if ('connected' in agent || 'standard' in agent) {
+    await card.locator('[data-agent-switches]').click()
+    await card.getByRole('switch', { name: 'Show official' }).click()
+    await page.keyboard.press('Escape')
+    await picker.click()
+  }
   await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await card.getByRole('menuitemradio', { name: /Official/u }).click()
   await card.getByRole('menuitemradio', { name: 'Small' }).click()
@@ -285,7 +295,7 @@ it('goes on with another model, strength and mode, and says how full the context
   await card.getByText('The note now says card.').waitFor()
   await settled()
   await page.keyboard.press('Meta+Shift+Enter')
-  await card.locator('[data-column=model]').click()
+  await card.locator('[data-model-picker]').click()
   await card.getByRole('menuitemradio', { name: 'Large' }).click()
   await card.getByRole('menuitemradio', { name: 'High' }).click()
   await page.keyboard.press('Escape')
@@ -317,7 +327,7 @@ it('says how full the context is, what the conversation has cost and what is lef
     const size = cardSizes[index - 1]
     if (size !== undefined) await resizeCard(page, card, size)
     await ring.click()
-    await panel.getByText(`${String(tokens / 2000)}% of the context used`).waitFor()
+    await panel.getByText(`· ${String(tokens / 2000)}%`, { exact: false }).waitFor()
     await panel.getByText('$1.84').waitFor()
     await panel.getByText('Week').waitFor()
     await shoot(page, `35-context-${level}`)
@@ -338,11 +348,12 @@ it('starts as a definition of the user, with models to fall back on and the agen
     expect(box.x + box.width).toBeLessThanOrEqual(shown.x + shown.width)
     expect(box.y).toBeGreaterThanOrEqual(shown.y)
   }
+  await card.locator('[data-model-picker]').click()
   await card.locator('[data-agent-switches]').click()
   // Told of before one is chosen: any conversation can hand work to it.
   await panel.getByText('reviewer may act without asking you when given work').waitFor()
   await panel.getByRole('combobox', { name: 'Start as' }).selectOption('reviewer')
-  await panel.getByText('Its file asks for “Never ask”').waitFor()
+  await panel.getByText('Its file asks for “Full access”').waitFor()
   await shoot(page, '84-draft-switches')
   await isInCard()
   await panel.getByRole('checkbox', { name: 'Large' }).check()
@@ -362,6 +373,7 @@ it('starts as a definition of the user, with models to fall back on and the agen
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
   await settled()
+  await card.locator('[data-model-picker]').click()
   await card.locator('[data-agent-switches]').click()
   await panel.getByText('Started as').waitFor()
   await panel.getByText('reviewer', { exact: true }).waitFor()
@@ -375,9 +387,34 @@ it('starts as a definition of the user, with models to fall back on and the agen
   await isInCard()
   await shoot(page, '81-switches')
   await page.reload()
+  await card.locator('[data-model-picker]').click()
   await card.locator('[data-agent-switches]').click()
   await expect.poll(() => quick.getAttribute('aria-checked')).toBe('true')
   await expect.poll(() => tone.inputValue()).toBe('plain')
+})
+
+it('keeps an explicitly restricted mode when a running conversation changes connection', async () => {
+  const { page, card, say, settled } = await agentDraft({ connected: true, fullDefault: true })
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  const mode = card.locator('[data-mode]')
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('Full access')
+  await mode.click()
+  await card.getByRole('menuitem', { name: 'Always ask' }).click()
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
+  await page.keyboard.press('Meta+Shift+Enter')
+  await card.locator('[data-column=supplier]').click()
+  await card.getByRole('menuitemradio', { name: 'Relay' }).click()
+  await card.getByRole('menuitemradio', { name: 'Far' }).click()
+  await expect.poll(() => card.locator('[data-column=supplier]').innerText()).toContain('Relay')
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
+  await page.keyboard.press('Escape')
+  await say('edit the note again')
+  await expect.poll(() => card.getByText('The note now says card.').count()).toBe(2)
+  await settled()
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
+  await shoot(page, 'supplier-permission')
 })
 
 it('goes on over another connection of the agent, on its own model', async () => {
@@ -385,47 +422,46 @@ it('goes on over another connection of the agent, on its own model', async () =>
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
   await settled()
-  await card.locator('[data-column=model]').click()
-  await card.getByRole('button', { name: /Official/u }).click()
+  await card.locator('[data-model-picker]').click()
+  expect(await card.getByRole('menuitemradio', { name: 'Official' }).getAttribute('aria-checked')).toBe('true')
   await card.getByRole('menuitemradio', { name: 'Relay' }).click()
   await card.getByText('sends this conversation’s history to Relay').waitFor()
   await shoot(page, '40-other-connection-440')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Meta+Shift+Enter')
-  await card.locator('[data-column=supplier]').click()
-  await card.getByText('Applies immediately to the next turn').waitFor()
+  await card.locator('[data-model-picker]').click()
+  expect(await card.getByRole('menuitemradio', { name: 'Official' }).getAttribute('aria-checked')).toBe('true')
   await card.getByRole('menuitemradio', { name: 'Relay' }).click()
   await card.getByText('sends this conversation’s history to Relay').waitFor()
   await shoot(page, '40-other-connection')
   await card.getByRole('menuitemradio', { name: 'Far' }).click()
-  await expect.poll(() => card.locator('[data-column=supplier]').innerText()).toContain('Relay')
+  await expect.poll(() => card.locator('[data-model-picker]').getAttribute('title')).toContain('Relay')
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toContain('Far')
   await shoot(page, '40-connection')
 })
 
 it('starts every new conversation on the connection set as the default, also after another was used, and says what is wrong with it', async () => {
-  const { page, say } = await agentDraft({ standard: true })
+  const { page, card, say } = await agentDraft({ standard: true })
   await say('edit the note')
-  await page.locator(cards).last().getByText('The note now says card.').waitFor()
-  await newChat(page)
-  const next = page.locator(cards).last()
-  await next.locator('[data-column=cli]').click()
+  await card.getByText('The note now says card.').waitFor()
+  const { second: next } = await addSecondCard(page)
+  await next.locator('[data-model-picker]').click()
   await next.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await expect.poll(() => next.getByRole('menuitemradio', { name: /Relay/u }).getAttribute('aria-checked')).toBe('true')
   await shoot(page, '41-default-connection-menu')
-  await page.keyboard.press('Enter')
+  await next.getByText('Its command did not answer', { exact: false }).waitFor()
   await next.getByRole('menuitemradio', { name: 'Far' }).click()
   await page.keyboard.press('Escape')
-  const chosen = next.locator('[data-column=supplier]')
-  await expect.poll(() => chosen.innerText()).toContain('Relay')
+  const chosen = next.locator('[data-model-picker]')
+  await expect.poll(() => chosen.getAttribute('title')).toContain('Relay')
+  await expect.poll(() => chosen.locator('[data-column=model]').getAttribute('data-failed')).toBe('true')
   await shoot(page, '41-default-connection')
-  await expect.poll(() => chosen.getAttribute('title')).toContain('Its command did not answer')
 })
 
 it('lets every one of many models be reached and chosen in a small card, before and after the start', async () => {
   const { page, card, say, settled } = await agentDraft({ models: 12 })
   const choose = async (name: string, shot: string) => {
-    await card.locator('[data-column=model]').click()
+    await card.locator('[data-model-picker]').click()
     const row = card.getByRole('menuitemradio', { name, exact: true })
     await row.scrollIntoViewIfNeeded()
     await shoot(page, shot)
@@ -443,8 +479,9 @@ it('lets every one of many models be reached and chosen in a small card, before 
     await choose(`More ${String(11 - index)}`, `43-models-${String(size.width)}`)
   }
   await resizeCard(page, card, { width: 440, height: 360 })
-  await card.locator('[data-column=model]').click()
-  await card.getByPlaceholder('Search models').fill('more 7')
+  await card.locator('[data-model-picker]').click()
+  expect(await card.getByRole('menu').locator('input').count()).toBe(0)
+  await card.getByRole('menuitemradio', { name: 'More 7', exact: true }).scrollIntoViewIfNeeded()
   await shoot(page, '44-models-found')
   await card.getByRole('menuitemradio', { name: 'More 7', exact: true }).click()
   await expect.poll(() => card.locator('[data-column=model]').innerText()).toBe('More 7')
@@ -684,7 +721,7 @@ it('offers the commands of the agent before and after the start, and carries out
   await say('/plan')
   await page.keyboard.press('Meta+Shift+Enter')
   const planning = card.locator('[data-planning]')
-  await expect.poll(() => planning.innerText()).toBe('Plan first')
+  await expect.poll(() => planning.innerText()).toBe('Plan')
   // The mode chosen stays in sight beside it.
   await expect.poll(() => card.locator('[data-mode]').innerText()).toContain('Always ask')
   await page.keyboard.press('Meta+Shift+Enter')
@@ -741,12 +778,10 @@ it('lets a command through from now on with the rule in sight, and carries out o
     }
   }
   await card.getByRole('button', { name: 'Enlarge' }).click()
-  const whole = page.getByRole('dialog', { name: 'Go ahead with this plan?' })
-  await expect.poll(() => shownWhole(whole.getByText('Step 12 of the plan'))).toBe(true)
-  await whole.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
+  const whole = page.locator('[data-plan-preview]')
+  await whole.getByText('Step 12 of the plan', { exact: false }).first().waitFor()
+  expect(await page.locator('[data-oa-card]').count()).toBe(2)
   await shoot(page, '41-plan-whole')
-  await page.keyboard.press('Escape')
-  await whole.waitFor({ state: 'hidden' })
   await card.getByRole('button', { name: /say what to change/u }).click()
   await card.getByPlaceholder(/say what to change/u).fill('Smaller steps')
   await card.getByRole('button', { name: 'Reject' }).click()
@@ -765,7 +800,7 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('free')
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
-  const confirmation = page.getByRole('dialog', { name: 'Go on in “Never ask”?' })
+  const confirmation = page.getByRole('dialog', { name: 'Go on in “Full access”?' })
   await confirmation.getByText('From then on it acts without asking').waitFor()
   await confirmation.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
   await shoot(page, '45-confirm-mode')
@@ -1115,4 +1150,102 @@ it('loads no image of a plan by itself either, though its card takes the place o
   await waiting.click()
   await expect.poll(() => card.getByRole('img', { name: 'progress' }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(120)
   expect(asked).toEqual(['/progress.svg'])
+})
+
+/** The card, told by its id, that something opened from a conversation came into. */
+async function cardOf(page: Page, content: Locator): Promise<Locator> {
+  await content.waitFor()
+  const id = await content.evaluate(element => element.closest('[data-oa-card]')?.getAttribute('data-oa-card'))
+  return page.locator(`[data-oa-card="${id ?? ''}"]`)
+}
+
+it('links file positions, folders and a local web page to one companion card', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await page.route('http://localhost:5173/**', route => route.fulfill({ body: 'Local preview', contentType: 'text/html' }))
+  await say('links')
+  const source = card.getByText('source', { exact: true })
+  await source.waitFor({ timeout: 15_000 })
+  await settled()
+  await source.click()
+  const linked = await cardOf(page, page.locator('[data-oa-editor]'))
+  await expect.poll(() => linked.getByText('line160', { exact: true }).evaluateAll(lines => lines.length)).toBeGreaterThan(0)
+  await expect.poll(() => shownWhole(linked.locator('[data-oa-editor]').getByText('line160', { exact: true }).last())).toBe(true)
+  await shoot(page, 'link-file')
+  await card.getByText('folder', { exact: true }).click()
+  await linked.locator('[data-oa-files-change]').waitFor()
+  await shoot(page, 'link-folder')
+  await card.getByText('local', { exact: true }).click()
+  await linked.locator('[data-oa-browser]').waitFor()
+  await shoot(page, 'link-browser')
+  expect(await page.locator(cards).count()).toBe(2)
+})
+
+it('shows a waiting plan beside its conversation for as long as it waits, and says so once it was handled', async () => {
+  const { page, card, say, settled, restart } = await agentDraft()
+  await say('plan the change')
+  await card.getByRole('button', { name: 'Enlarge' }).click()
+  const beside = await cardOf(page, page.locator('[data-plan-preview]'))
+  const text = beside.getByText('Step 12 of the plan', { exact: false })
+  await text.waitFor()
+  await page.locator('[data-oa-canvas-name]').click()
+  await page.getByRole('option', { name: /^New canvas/u }).click()
+  await page.locator('[data-oa-canvas-naming]').getByRole('textbox').press('Enter')
+  await page.locator('[data-oa-canvas-name]').filter({ hasText: 'Canvas 2' }).waitFor()
+  await beside.waitFor({ state: 'detached' })
+  await page.locator('[data-oa-canvas-name]').click()
+  await page.locator('[data-oa-canvas-row]').filter({ hasText: 'Canvas 1' }).click()
+  await text.waitFor()
+  await page.reload()
+  await text.waitFor()
+  await shoot(page, 'plan-after-reload')
+  await card.getByRole('button', { name: 'Reject' }).click()
+  await settled()
+  const handled = beside.getByText('This plan has already been handled')
+  await handled.waitFor()
+  await shoot(page, 'plan-handled')
+  await restart()
+  await handled.waitFor()
+})
+
+/** Run the recorded `seq 9000` again from its menu, in a home whose shell starts with `startup`. */
+async function runAgain(startup: string) {
+  const { page, card, say, settled, sandbox } = await agentDraft()
+  for (const file of ['.zshrc', '.bashrc']) writeFileSync(join(sandbox.home, file), startup)
+  await say('tools')
+  await card.getByText('Every tool was tried.').waitFor()
+  await settled()
+  await card.getByText(/^Completed in/u).click()
+  await card.getByText(/^Ran commands/u).click()
+  await card.getByText('seq 9000', { exact: true }).first().click({ button: 'right' })
+  const again = page.getByText('Run again', { exact: true })
+  await again.waitFor()
+  await again.evaluate(button => Promise.allSettled(button.getAnimations().map(motion => motion.finished)))
+  await shoot(page, 'link-menu')
+  await again.click()
+  const terminal = page.locator('[data-oa-terminal]')
+  await terminal.waitFor()
+  return { page, terminal }
+}
+
+it('leaves a repeated command at the prompt once, for Enter, and never in answer to a startup question', async () => {
+  const { page, terminal } = await runAgain('read -k1 "answer?Update? [y/N] "\necho "answered=$answer"\n')
+  await expect.poll(() => terminal.innerText()).toContain('Update?')
+  await terminal.locator('.xterm-screen').click()
+  await page.keyboard.press('n')
+  await expect.poll(() => terminal.innerText()).toContain('seq 9000')
+  const shown = await terminal.innerText()
+  expect(shown).toContain('answered=n')
+  expect(shown.split('seq 9000')).toHaveLength(2)
+  expect(shown).not.toContain('8999')
+  await shoot(page, 'link-terminal')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => terminal.innerText()).toContain('8999')
+})
+
+it('offers to copy a repeated command when the shell shows no prompt', async () => {
+  const { page, terminal } = await runAgain('read "answer?Name? "\n')
+  await terminal.getByText('The shell showed no prompt in time').waitFor({ timeout: 20_000 })
+  expect(await terminal.locator('.xterm-screen').innerText()).not.toContain('seq 9000')
+  await terminal.getByRole('button', { name: 'Copy command' }).waitFor()
+  await shoot(page, 'link-terminal-copy')
 })

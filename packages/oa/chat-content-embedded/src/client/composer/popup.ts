@@ -51,6 +51,12 @@ export function useRoomInCard(popup: RefObject<HTMLElement | null>) {
       const rect = anchor.getBoundingClientRect()
       const scale = rect.height / anchor.offsetHeight
       const bounds = viewport.getBoundingClientRect()
+      const centered = panel.hasAttribute('data-align-end')
+      if (centered) {
+        const min = (rect.right - bounds.right) / scale + GAP
+        const max = (rect.right - bounds.left) / scale - panel.offsetWidth - GAP
+        panel.style.right = String(Math.max(min, Math.min(0, max))) + 'px'
+      }
       panel.style.setProperty('--popup-room', String(bounds.height / scale - 2 * GAP) + 'px')
       // With too little room above, the popup covers what it opens from rather than being cut off.
       const above = (rect.top - bounds.top) / scale - GAP
@@ -59,6 +65,8 @@ export function useRoomInCard(popup: RefObject<HTMLElement | null>) {
     place()
     const observer = new ResizeObserver(place)
     observer.observe(panel)
+    observer.observe(viewport)
+    observer.observe(anchor)
     return () => { observer.disconnect() }
   }, [popup])
 }

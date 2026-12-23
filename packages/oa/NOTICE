@@ -41,3 +41,7 @@ Copyright (c) 2022-present zh-lx. It is licensed under the MIT License.
 File and folder icons are those of Material Icon Theme
 (https://github.com/material-extensions/vscode-material-icon-theme).
 Copyright (c) 2025 Material Extensions. It is licensed under the MIT License. See LICENSE-material-icon-theme-MIT.txt.
+
+The pages a browser tab shows when a page does not load are those of Chromium (https://www.chromium.org): their layout,
+colors, icons and words, with the application's name in place of Chrome's.
+Copyright 2015 The Chromium Authors. It is licensed under the BSD 3-Clause License. See LICENSE-chromium-BSD-3-Clause.txt.

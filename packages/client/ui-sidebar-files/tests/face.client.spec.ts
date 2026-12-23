@@ -117,6 +117,8 @@ describe('filesFace', () => {
     await watches.ready(ROOT)
     const error = new RemoteError('workspace-file/not-directory', 'not a directory', { path: ROOT, kind: 'file' })
     await settle({ ok: false, error })
+    // Its watch came into place meanwhile, so it is listed once more.
+    await settle({ ok: false, error })
     expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'failed', failure: error })
   })
 

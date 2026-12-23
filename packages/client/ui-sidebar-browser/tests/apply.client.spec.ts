@@ -76,6 +76,8 @@ describe('ui-sidebar-browser apply', () => {
       acquire,
       release: vi.fn(async () => {}),
       onOpenRequested: vi.fn(() => () => {}),
+      refusedCertificate: vi.fn(async () => undefined), acceptCertificate: vi.fn(async () => false),
+      isCertificateAccepted: vi.fn(async () => false), revokeCertificates: vi.fn(async () => {}),
     }
     vi.stubGlobal('dshDesktop', { protocolVersion, browser: bridge })
     const h = await boot()

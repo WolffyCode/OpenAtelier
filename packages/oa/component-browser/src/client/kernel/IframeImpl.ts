@@ -53,7 +53,7 @@ export class IframeImpl implements BrowserFrame {
    */
   handleLoadFailed(revision: number): void {
     if (this.disposed || this.navigation.snapshot.request?.revision !== revision) return
-    this.error = { code: undefined, description: undefined }
+    this.error = { kind: 'unknown' }
     this.publish()
   }
 
@@ -109,7 +109,7 @@ export class IframeImpl implements BrowserFrame {
     const loading = state.navigation.status === 'loading' && this.error === undefined
     return { target, address: addressKnowledge(target, state.navigation.status), loading,
       canGoBack: this.navigation.canGoBack, canGoForward: this.navigation.canGoForward,
-      error: this.error, sandboxEnabled: this.sandboxed }
+      error: this.error, sandboxEnabled: this.sandboxed, hasAcceptedCertificate: false }
   }
 
   private publish(): void {

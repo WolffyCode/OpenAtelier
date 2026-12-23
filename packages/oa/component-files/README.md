@@ -58,6 +58,7 @@ if (opened.status === 'opened') {
 
 - `directory` is an absolute path. Without it the tab opens empty. Any other path is refused as `relative-directory`. A directory that does not exist still opens, and its tree says so.
 - `cardId` names the open card, on the canvas shown, that takes the tab. Without it a new card opens beside the focused one. When the canvas takes no tab, the answer is `no-card`.
+- A conversation's `openatelier.chat/folder` link opens a tree with that directory as its root; a path that is not absolute is not taken.
 - `setDirectory` moves a tab whether or not its card is in sight. It answers `changed`, or refuses with `relative-directory`, `no-tab` or `not-saved`.
 - A snapshot tells `tabId` and `directory`, which is undefined until one is chosen.
 - `subscribe` calls its listener after each change of the snapshot, the tab's coming and going included, and not at once.

@@ -1,5 +1,6 @@
 /** Session commands whose activation policy is explicit at each Remote method. */
 
+import type {} from '@deepseek-ai/dsh-permission-presets'
 import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { continuationProjectionDefinition, type ContinuationState } from './continuation.ts'
 
@@ -313,7 +314,15 @@ export class SessionCommandController {
       await agents.createFromData(child, {
         mode: 'create',
         agentOptions: { provider, model },
-        setup: composition.setup,
+        setup: (scope, agent) => {
+          const permissions = scope.get('permissionPresets')
+          if (permissions) {
+            const live = this.ctx.sessions.get(request.sessionId)
+            const mode = live ? permissions.current(live) : source.projections?.values.permissions?.currentValue
+            permissions.set(agent.session, mode === undefined || mode === 'custom' ? 'read-only' : mode)
+          }
+          return composition.setup(scope, agent)
+        },
       })
     } catch (error) {
       throw new RemoteError(

@@ -53,7 +53,7 @@ export function createComposerRegistry(ctx: Context): ComposerRegistry {
   let disposed = false
   return {
     open(binding, instance) {
-      if (disposed) throw new HarnessError('会话目录已关闭', 'OA_COMPOSER_DISPOSED')
+      if (disposed) throw new HarnessError('对话目录已关闭', 'OA_COMPOSER_DISPOSED')
       let session = sessions.get(binding)
       if (!session) {
         const isAgentSession = ctx.agentSessions.sessions.getSnapshot().has(binding.sessionId)

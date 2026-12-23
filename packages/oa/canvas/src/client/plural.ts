@@ -15,6 +15,7 @@ function isPluralForm(category: string): category is PluralForm {
 }
 
 /**
+ * Choose the form a counted sentence is said in.
  * @param count - how many.
  * @param locale - the window's language (`zh`, `en`, `ru`…).
  * @returns the form to say it in.

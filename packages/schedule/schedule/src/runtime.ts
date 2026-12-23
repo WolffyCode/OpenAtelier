@@ -18,6 +18,7 @@ import { TimeSource } from './time-source.ts'
 import { SessionPersistenceNotFoundError } from '@deepseek-ai/dsh-session-persistence'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
+import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-session-title'
 import type {} from '@deepseek-ai/dsh-workspace'
 import {
@@ -28,6 +29,28 @@ import { formatScheduleLocalTime } from './domain.ts'
 import { appendDelivery } from './delivery-history.ts'
 import type { ScheduleTask } from './storage.ts'
 import type { DeliveryRetentionBounds, ScheduleDeliveryReceipt, ScheduleId, ScheduleSessionCreateSpec } from './types.ts'
+
+const permissionOrder = ['read-only', 'workspace-write', 'auto', 'danger-full-access']
+
+/**
+ * Bound new-session delivery by both the author and the recipient.
+ * @param saved - permission at creation, omitted on old tasks.
+ * @param current - permission at edit or delivery.
+ * @returns the more restrictive of the two, read-only if either is unknown.
+ */
+export function permissionCeiling(saved: string | undefined, current: string): string {
+  const limit = Math.min(permissionOrder.indexOf(saved ?? 'read-only'), permissionOrder.indexOf(current))
+  return permissionOrder[limit] ?? 'read-only'
+}
+
+/** A retry may find a reserved session whose user already lowered its permissions. */
+function restrictCreatedSession(agent: Agent, create: ScheduleSessionCreateSpec): void {
+  const permissions = agent.ctx.get('permissionPresets')
+  if (!permissions) throw new SourceError('Cannot establish session permissions.', 'SOURCE_TASK_UNAVAILABLE')
+  const current = permissions.current(agent.session)
+  const allowed = permissionCeiling(create.permissionPreset, current)
+  if (allowed !== current) permissions.set(agent.session, allowed)
+}
 
 /** Fixed per-task delivery floor interval, timed or manual, of a target other than `new`; it matches the shortest recurrence spacing. */
 export const MIN_DELIVERY_INTERVAL_MS = MIN_EVERY_INTERVAL_SECONDS * 1_000
@@ -480,6 +503,7 @@ export class ScheduleRuntime {
     agent ??= await this.createAgent(sessionId, target.create)
     await this.joinWorkspace(sessionId, target.create.cwd)
     this.nameSession(agent, task)
+    restrictCreatedSession(agent, target.create)
     return { sessionId, agent }
   }
 

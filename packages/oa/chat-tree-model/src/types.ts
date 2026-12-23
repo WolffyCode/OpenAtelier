@@ -160,7 +160,6 @@ export type TreeRow = Common & (
   readonly title: string | null
   readonly path: readonly string[]
   readonly checked: boolean
-  readonly opened: boolean
   readonly pinned: boolean
   readonly priority: Priority
   readonly time?: number

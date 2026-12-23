@@ -1,0 +1,491 @@
+/*
+ * The pages Chrome shows when a page does not load, for a tab. Adapted from Chromium's interstitial and network error
+ * pages (components/security_interstitials/core/common/resources/interstitial_core.css and
+ * components/neterror/resources/neterror.css): what those ask of the window is asked of the tab here.
+ *
+ * Copyright 2013-2017 The Chromium Authors
+ * Use of this source code is governed by a BSD-style license that can be
+ * found in packages/oa/LICENSE-chromium-BSD-3-Clause.txt.
+ */
+
+.page {
+  --page-font: system-ui, "PingFang SC", STHeiti, sans-serif;
+
+  position: absolute;
+  inset: 0;
+  contain: layout;
+  container-type: size;
+  color: var(--page-text);
+  font: 15px / normal var(--page-font);
+  background: var(--page-background);
+}
+
+.scroller {
+  height: 100%;
+  overflow: auto;
+  /* The scrollbar of a page, in place of the application's own: a color of its own turns that one off. */
+  scrollbar-color: var(--page-scrollbar-thumb) var(--page-scrollbar-track);
+}
+
+.body {
+  margin: 8px;
+  overflow-wrap: break-word;
+}
+
+.wrapper {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 600px;
+  margin: 14cqh auto 0;
+  line-height: 1.6em;
+}
+
+.wrapper p {
+  margin: 1em 0;
+}
+
+.icon {
+  width: 72px;
+  height: 72px;
+  margin: 0 0 40px;
+  background-repeat: no-repeat;
+  background-size: 100%;
+}
+
+.certificate .icon {
+  background-image: image-set(url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABICAMAAABiM0N1AAABAlBMVEUAAADcRTfcRDfdRET/gIDcRjr/ZmbjVTncRDfcRTfcRDfdRDzgSTncRDjeSDvcRTjbRDfbRDjeRzvcRjfbRjjcRTjcRTjcRTfdRTfcRDjdRTjcRTjbRDjbRTjbRTjbRTfcRjjdRDrcRjfbRTjZQzfcRDjZRDfZRzbWQzXXRDXXQzbXQzbWQjXYSDvWQjbbRDfOQDPSQTTUQjXCPDDNPzPJPjLGPTHVQjXMPzPRQTTWQjXLPzPDPDHYQzbAOzDTQTXHPTLIPjK8Oi++Oy/FPTHEPTHPQDTQQDTUQTXBPDDKPjK/OzC9Oi/////PQDPRQDS3OS66OS7TQTTEPDHXQjbMPjMBhLaWAAAAL3RSTlMA4tgPAhYFCcL98B4x9ie1+s49WICbqXNKZY3pjuqcgVdLZnL2qKg9zmXpjfontV8LANsAAAJrSURBVHhe7ZTnduIwFAY3ARIgBAg9vW1v173ROylby/u/yso2Fx3MNaxs9h/zAHM+Sfa8+M/s2LFjx+3tdjwH+/sHWxHVAerb8KSyANnUFkRXwLiK78llgJHJxRalwSMd11OGOeV4nsM9FO0dxhJdw4LrOJ6jYy46PoohqgEHatE9JViiFNWTPIElTpIRRXcQ4C6aJ3EJAS4TkUQXsMJFFE++CCsU8xFEBSAoiHsaQNIQ7yuQCFe3DiHUhftKIlzdKoRSFe0r8sXDAkSoumkIigYaIOkIfeWi56EESFm8r1w0fFIl4epWgBA9qOMpmirCfeWijtoa9WSx6taAELFBRl/vilS3BJRIbRk9/VFTsLrifUXRuNfXLU0y/7m6p0CKxqN+v6lJU/k3eJxu7Os5LWKDHi1tYstKG1zON1X3DGiRMR80Mx3fdCbc1+bQe3o2SJrYXcV0fFMxL9xXiz0987BBtux65qaCeF8lHCR3FabBTQ3xvk4M1yN5B/Mw2+urew8hTP1BM38Qnu5evK8gMw+7IcfH9E3ZlEBfMSO//Kf35+Cm6ua+rhbSYDeEa9CUyW3qK1HIjj5DBz8dWd0bWCd6Ult/uMPEr+BmbV/JHrVG/a9MsEybV5fsK50R3frmBFXtCtVXmt73H4PhQ4t9k9rkJ55tYXwZrO4rCEUfPHfUEcuaZC/umw97TfaVpslu2tCb2lRWnBlKFtf+huwrjaa6Pxv7RfgW7nubJPtKI/X0puQO4k/Pfe/ovtLY7KbxVwve0/sE3VeaLosIbkEDvt8Hoq/hKGwQYvoq5OMnoq/hLAbgc/FVn33PX7pAfE5QHR6fAAAAAElFTkSuQmCC") 1x, url("data:image/png;base64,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") 2x);
+}
+
+.network .icon {
+  display: inline-block;
+  background-image: image-set(url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABIAQMAAABvIyEEAAAABlBMVEUAAABTU1OoaSf/AAAAAXRSTlMAQObYZgAAAENJREFUeF7tzbEJACEQRNGBLeAasBCza2lLEGx0CxFGG9hBMDDxRy/72O9FMnIFapGylsu1fgoBdkXfUHLrQgdfrlJN1BdYBjQQm3UAAAAASUVORK5CYII=") 1x, url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAACQAQMAAADdiHD7AAAABlBMVEUAAABTU1OoaSf/AAAAAXRSTlMAQObYZgAAAFJJREFUeF7t0cENgDAMQ9FwYgxG6WjpaIzCCAxQxVggFuDiCvlLOeRdHR9yzjncHVoq3npu+wQUrUuJHylSTmBaespJyJQoObUeyxDQb3bEm5Au81c0pSCD8HYAAAAASUVORK5CYII=") 2x);
+}
+
+.network .iconOffline {
+  background-image: image-set(url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEgAAABIAQMAAABvIyEEAAAABlBMVEUAAABTU1OoaSf/AAAAAXRSTlMAQObYZgAAAGxJREFUeF7tyMEJwkAQRuFf5ipMKxYQiJ3Z2nSwrWwBA0+DQZcdxEOueaePp9+dQZFB7GpUcURSVU66yVNFj6LFICatThZB6r/ko/pbRpUgilY0Cbw5sNmb9txGXUKyuH7eV25x39DtJXUNPQGJtWFV+BT/QAAAAABJRU5ErkJggg==") 1x, url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAJAAAACQBAMAAAAVaP+LAAAAGFBMVEUAAABTU1NNTU1TU1NPT09SUlJSUlJTU1O8B7DEAAAAB3RSTlMAoArVKvVgBuEdKgAAAJ1JREFUeF7t1TEOwyAMQNG0Q6/UE+RMXD9d/tC6womIFSL9P+MnAYOXeTIzMzMzMzMzaz8J9Ri6HoITmuHXhISE8nEh9yxDh55aCEUoTGbbQwjqHwIkRAEiIaG0+0AA9VBMaE89Rogeoww936MQrWdBr4GN/z0IAdQ6nQ/FIpRXDwHcA+JIJcQowQAlFUA0MfQpXLlVQfkzR4igS6ENjknm/wiaGhsAAAAASUVORK5CYII=") 2x);
+}
+
+:global(body[data-ds-dark-theme]) .network .icon {
+  filter: invert(1);
+}
+
+.title {
+  margin: 0.67em 0 16px;
+  color: var(--page-heading);
+  font-weight: normal;
+  font-size: 1.6em;
+  line-height: 1.25em;
+}
+
+.network .title {
+  margin-top: 0;
+  font-weight: 500;
+}
+
+.message > p {
+  display: inline;
+}
+
+.wrapper strong {
+  font-weight: bold;
+}
+
+.link {
+  color: var(--page-link);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.network .link {
+  color: var(--page-suggestion-link);
+  text-decoration: none;
+}
+
+.suggestions p {
+  margin-block: 1em 0;
+}
+
+.suggestions ul {
+  margin: 0 0 1em;
+  padding: 0 0 0 40px;
+  list-style: disc;
+}
+
+.suggestions .single {
+  padding-left: 0;
+  list-style: none;
+}
+
+.errorCode {
+  margin-top: 12px;
+  color: var(--page-error-code);
+  font-size: 0.8em;
+  text-transform: uppercase;
+}
+
+.certificate .errorCode {
+  display: block;
+  cursor: default;
+}
+
+.debugging {
+  font-size: 0.8em;
+}
+
+.debugging p {
+  margin: 1em 0 0;
+  line-height: 1em;
+}
+
+.debuggingTitle {
+  font-weight: bold;
+}
+
+.pem {
+  display: block;
+  margin-top: 0.5em;
+  font-size: 1.2em;
+  font-family: monospace;
+  white-space: pre-wrap;
+}
+
+.nav {
+  margin-top: 51px;
+}
+
+.nav::after {
+  display: table;
+  clear: both;
+  width: 100%;
+  content: "";
+}
+
+.button {
+  float: right;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 16px;
+  color: var(--page-primary-text);
+  font-weight: 400;
+  font-size: 0.875em;
+  font-family: system-ui;
+  line-height: normal;
+  background: var(--page-primary);
+  border: 0;
+  border-radius: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.network .button {
+  font-family: Arial;
+}
+
+.button:active {
+  background: var(--page-primary-active);
+}
+
+.nav .secondary {
+  float: none;
+  color: var(--page-secondary-text);
+  background: var(--page-secondary);
+  border: 1px solid var(--page-secondary-border);
+}
+
+@media (hover: hover) {
+  .nav .secondary:hover {
+    background: var(--page-secondary-hover);
+    border-color: var(--page-secondary-border-hover);
+  }
+}
+
+.nav .secondary:active {
+  border-color: var(--page-secondary-border-active);
+  box-shadow: 0 1px 2px 0 rgba(60, 64, 67, 0.3), 0 2px 6px 2px rgba(60, 64, 67, 0.15);
+}
+
+.network .nav .secondary {
+  float: left;
+}
+
+.details {
+  margin: 0 0 50px;
+}
+
+.paragraph + .paragraph {
+  margin-top: 20px;
+}
+
+.proceed {
+  color: var(--page-secondary-text);
+  font-size: 0.875em;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.fix {
+  margin-top: 18px;
+}
+
+.fixTitle {
+  margin-bottom: 4px;
+  font-weight: bold;
+}
+
+.fixBody {
+  color: var(--page-fix);
+}
+
+@container (max-width: 700px) {
+  .wrapper {
+    padding: 0 10%;
+  }
+
+  .debugging {
+    overflow: auto;
+  }
+}
+
+@container (max-width: 420px) {
+  .button {
+    float: none;
+    width: 100%;
+    margin: 0;
+    padding: 16px 24px;
+    font-weight: 500;
+    font-size: 0.825em;
+  }
+
+  .proceed {
+    font-weight: 500;
+    /* Chrome draws no Chinese smaller. */
+    font-size: max(12px, 0.825em);
+  }
+
+  .details {
+    margin: 20px 0;
+  }
+
+  .paragraph + .paragraph {
+    margin-top: 10px;
+  }
+
+  .wrapper {
+    padding: 0 5%;
+  }
+
+  .nav {
+    margin-top: 30px;
+  }
+
+  .nav .secondary {
+    display: block;
+    margin: 16px 0 0;
+    padding-block: 16px;
+    text-align: center;
+    border: 0;
+  }
+}
+
+/* The buttons stay at the bottom, and the details take the place of the message. */
+@container ((min-width: 240px) and (max-width: 420px) and (min-height: 401px)) or ((min-width: 421px) and (min-height: 240px) and (max-height: 560px)) {
+  .page .nav {
+    position: absolute;
+    right: var(--page-scrollbar-width);
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    width: calc(100% - var(--page-scrollbar-width));
+    max-width: 736px;
+    margin: 0 auto;
+    padding-inline: 24px;
+    background: var(--page-background);
+    box-shadow: 0 -12px 24px var(--page-background);
+    /* Upwards alone: beside it is the scrollbar. */
+    clip-path: inset(-36px 0 0);
+  }
+
+  .wrapper {
+    max-width: 736px;
+  }
+
+  .details,
+  .main {
+    padding-bottom: 40px;
+  }
+
+  .details {
+    padding-top: 5.5cqh;
+  }
+
+  .isOpen .main {
+    display: none;
+  }
+}
+
+@container ((max-width: 420px) and (orientation: portrait)) or (max-height: 560px) {
+  .body {
+    margin: 0 auto;
+  }
+
+  .button,
+  .nav .secondary {
+    margin: 6px 0;
+    font-size: 0.933em;
+    font-family: Roboto-Regular, Helvetica;
+  }
+
+  .certificate .primary {
+    font-family: system-ui;
+  }
+
+  .nav {
+    box-sizing: border-box;
+    padding-bottom: 8px;
+  }
+
+  .details {
+    box-sizing: border-box;
+    margin: 0;
+  }
+
+  .title {
+    margin-bottom: 8px;
+    font-size: 1.5em;
+  }
+
+  .icon {
+    margin-bottom: 5.69cqh;
+  }
+
+  .wrapper {
+    margin: 7cqh auto 12px;
+    padding: 0 24px;
+  }
+
+  .wrapper p {
+    margin-top: 8px;
+    font-size: 0.95em;
+    line-height: 1.61em;
+  }
+}
+
+@container (min-width: 421px) and (min-height: 500px) and (max-height: 560px) {
+  .wrapper {
+    margin-top: 10cqh;
+  }
+}
+
+@container (min-height: 400px) and (orientation: portrait) {
+  .wrapper {
+    margin-bottom: 145px;
+  }
+}
+
+@container (min-height: 299px) {
+  .nav {
+    padding-bottom: 16px;
+  }
+}
+
+@container (min-height: 650px) and (max-width: 414px) and (orientation: portrait) {
+  .wrapper {
+    margin-top: 10cqh;
+  }
+}
+
+/* Too low for buttons that stay at the bottom. */
+@container ((max-height: 400px) and (orientation: portrait)) or ((max-height: 239px) and (orientation: landscape)) or ((max-width: 419px) and (max-height: 399px)) {
+  .wrapper {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 0;
+  }
+
+  .details,
+  .main {
+    flex: 1 1 auto;
+    order: 0;
+  }
+
+  .nav {
+    position: relative;
+    flex: 0 1 auto;
+    order: 1;
+    width: 100%;
+    margin-top: 8px;
+    padding-inline: 0;
+  }
+
+  .button,
+  .nav .secondary {
+    padding: 16px 24px;
+  }
+}
+
+@container (max-width: 640px) or (max-height: 640px) {
+  .network .title {
+    margin: 0 0 15px;
+  }
+
+  .fix {
+    margin-top: 10px;
+  }
+
+  .fixTitle {
+    margin-bottom: 0;
+  }
+}
+
+.offline .wrapper {
+  max-width: 600px;
+  margin: 0 auto;
+  padding-top: 100px;
+  line-height: 1.55;
+}
+
+@container (max-height: 350px) {
+  .network .icon {
+    margin: 0 0 10px;
+  }
+
+  .network .wrapper {
+    margin-top: 5%;
+  }
+
+  .network .nav {
+    margin-top: 30px;
+  }
+}
+
+@container (max-width: 360px) and (max-height: 480px) {
+  .offline .wrapper {
+    padding-top: 60px;
+  }
+}
+
+@container (min-height: 240px) and (orientation: landscape) {
+  .offline .wrapper {
+    margin-bottom: 90px;
+  }
+
+  .network .iconOffline {
+    margin-bottom: 20px;
+  }
+}
+
+@container (max-height: 320px) and (orientation: landscape) {
+  .network .iconOffline {
+    margin-bottom: 0;
+  }
+}
+
+@container (max-width: 240px) {
+  .button {
+    padding-inline: 12px;
+  }
+
+  .network .wrapper {
+    padding: 0 8px;
+  }
+}

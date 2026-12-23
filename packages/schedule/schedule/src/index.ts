@@ -16,7 +16,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionActivity } from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
-import { ScheduleRuntime, type ScheduleRuntimeLimits } from './runtime.ts'
+import { permissionCeiling, ScheduleRuntime, type ScheduleRuntimeLimits } from './runtime.ts'
 import { scheduleDomain, scheduleTaskSchema, type ScheduleTask } from './storage.ts'
 import { deliveryHistoryPage } from './delivery-history.ts'
 import { createScheduleRecord, updateScheduleRecord } from './update.ts'
@@ -176,6 +176,7 @@ function createSpec(spec: ScheduleSessionCreateSpec | undefined): ScheduleSessio
   }
   return {
     ...(spec?.cwd === undefined ? {} : { cwd: spec.cwd }),
+    ...(spec?.permissionPreset === undefined ? {} : { permissionPreset: spec.permissionPreset }),
     ...(spec?.agentPreset === undefined ? {} : { agentPreset: spec.agentPreset }),
   }
 }
@@ -593,12 +594,14 @@ export class ScheduleService extends TypertRemoteService {
    * @param request - Task identity and one update or delete operation.
    * @param actorSessionId - Session of the acting Agent, or undefined for a human caller.
    * @param signal - Cancellation checked before the durable write begins, including after FIFO waits.
+   * @param actorPermission - maximum access for a new Session receiving an edited reminder.
    * @returns The updated task, the deletion outcome, or a non-mutating miss or conflict.
    */
   async edit(
     request: ScheduleEditRequest,
     actorSessionId?: SessionId,
     signal?: AbortSignal,
+    actorPermission?: string,
   ): Promise<ScheduleEditResult> {
     if (request.action === 'update' && Object.keys(request.patch).length === 0) {
       throw new ScheduleInputError('invalid_rule', 'An update patch requires at least one field.')
@@ -626,7 +629,13 @@ export class ScheduleService extends TypertRemoteService {
         await this.validateTarget(effectiveTarget, signal)
         signal?.throwIfAborted()
       }
-      const task = revisedTask(current, request.patch, target, actorSessionId, Date.now())
+      let destination = target
+      if (actorPermission !== undefined && effectiveTarget.kind !== 'session') {
+        const create = effectiveTarget.create
+        const permissionPreset = permissionCeiling(create.permissionPreset, actorPermission)
+        destination = { ...effectiveTarget, create: { ...create, permissionPreset } }
+      }
+      const task = revisedTask(current, request.patch, destination, actorSessionId, Date.now())
       await tasks.put(request.id, task)
       this.emitChanged()
       this.runtime?.requestDrive()

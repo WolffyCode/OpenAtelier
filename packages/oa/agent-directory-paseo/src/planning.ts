@@ -8,7 +8,7 @@ import type { JsonValue } from '@getpaseo/protocol/agent-types'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client } from './client.ts'
 import { modeSetNow } from './goals.ts'
-import { defaultModeId } from './modes.ts'
+import { mostCautiousModeId } from './modes.ts'
 
 /** The daemon's name of Codex's own switch, taken for all. */
 export const planningOption = 'plan_mode'
@@ -35,7 +35,7 @@ export function chosenModeId(agent: PaseoAgent, snapshot: AgentSnapshot): string
   }
   const chosen = snapshot.metadata?.[chosenModeKey]
   const isKnown = [...agent.modes, ...snapshot.availableModes].some(({ id }) => id === chosen && id !== agent.planningModeId)
-  return typeof chosen === 'string' && isKnown ? chosen : defaultModeId(agent)
+  return typeof chosen === 'string' && isKnown ? chosen : mostCautiousModeId(agent)
 }
 
 /** @param agent The agent asked for.
@@ -131,7 +131,7 @@ export async function switchPlanning(
   if (isOn === isPlanning(agent, snapshot)) {
     return
   }
-  const modeId = chosenModeId(agent, snapshot) ?? defaultModeId(agent)
+  const modeId = chosenModeId(agent, snapshot) ?? mostCautiousModeId(agent)
   if (!isOn) {
     await client.setAgentMode(snapshot.id, modeId)
     return

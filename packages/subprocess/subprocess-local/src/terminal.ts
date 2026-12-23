@@ -166,10 +166,12 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
   async inspectActivity(): Promise<SubprocessTerminalActivity> {
     let state: SubprocessTerminalActivity['state'] = this.quiescent ? 'idle' : 'unknown'
     let revision = 0
+    let atPrompt = false
     if (!this.quiescent) {
       try {
-        const shell = this.shellActivity?.inspect(this.pid) ?? { state: 'unknown' as const, revision: 0 }
+        const shell: SubprocessTerminalActivity = this.shellActivity?.inspect(this.pid) ?? { state: 'unknown', revision: 0 }
         revision = shell.revision
+        atPrompt = !this.exited && shell.atPrompt === true && this.inspector.foregroundPgid(this.pid) === this.pid
         const observed = this.inspector.snapshot()
         const descendants = this.descendants(observed)
         const root = observed.tree(this.pid).find(member => member.pid === this.pid)
@@ -190,7 +192,7 @@ export class LocalTerminalHandle implements SubprocessTerminalHandle {
     }
     const key = `${revision}:${state}`
     if (key !== this.activityKey) { this.activityKey = key; this.activityRevision++ }
-    return { state, revision: this.activityRevision }
+    return { state, revision: this.activityRevision, ...atPrompt ? { atPrompt } : {} }
   }
 
   async signalForeground(signal: SubprocessTerminalSignal): Promise<number> {

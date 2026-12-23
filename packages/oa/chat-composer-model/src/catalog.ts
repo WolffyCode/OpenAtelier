@@ -70,26 +70,24 @@ export class Recall {
   restore(host: string, cli: Cli, supplierId?: string): Choice | null {
     const standard = supplierId === undefined ? cli.suppliers.find(entry => entry.id === cli.defaultSupplierId) : undefined
     // Taken with whatever is wrong with it, which then shows: another one would run on another account unnoticed.
-    if (standard) return this.starting(host, cli, standard)
+    if (standard) return this.starting(cli, standard)
     const usableSuppliers = cli.suppliers.filter(entry => entry.status !== 'unavailable')
     const remembered = this.choices.get(JSON.stringify([host, cli.id]))
     const wanted = supplierId ?? remembered?.supplierId
     const supplier = usableSuppliers.find(entry => entry.id === wanted)
       ?? usableSuppliers.find(entry => entry.status === 'ready') ?? usableSuppliers[0]
     if (!supplier) return null
-    return this.starting(host, cli, supplier, this.choices.get(JSON.stringify([host, cli.id, supplier.id])))
+    return this.starting(cli, supplier, this.choices.get(JSON.stringify([host, cli.id, supplier.id])))
   }
 
   /**
    * Start on a connection with its own defaults, or as it was used last.
-   * @param host - Host the conversation is on.
    * @param cli - its CLI.
    * @param supplier - the connection.
    * @param last - model and effort used there last, left out for the defaults.
    */
-  private starting(host: string, cli: Cli, supplier: SupplierEntry, last?: Choice): Choice {
-    const used = this.choices.get(JSON.stringify([host, cli.id, supplier.id]))
-    const modeId = prefer(cli.modes, used?.modeId, cli.defaultModeId)
+  private starting(cli: Cli, supplier: SupplierEntry, last?: Choice): Choice {
+    const modeId = prefer(cli.modes, cli.defaultModeId)
     const model = supplier.models.find(entry => entry.id === last?.modelId)
       ?? supplier.models.find(entry => entry.id === supplier.defaultModelId) ?? supplier.models[0]
     return withModel({

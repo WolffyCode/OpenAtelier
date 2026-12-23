@@ -10,11 +10,13 @@ it('clears a failed load when the main page retries without a toolbar command', 
   const element: WebviewElement = Object.assign(document.createElement('div'), {
     loadURL: vi.fn(async () => {}), getURL: () => url, getTitle: () => 'Recovered',
     canGoBack: () => false, canGoForward: () => false, clearHistory: vi.fn(),
-    goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), isLoading: () => loading,
+    goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), isLoading: () => loading, executeJavaScript: vi.fn(async () => false),
   })
   const bridge: DesktopBrowserBridge = {
     acquire: vi.fn(async () => ({ lease: 'lease' as DesktopBrowserLeaseId, partition: 'partition' })),
     release: vi.fn(async () => {}), onOpenRequested: () => () => {},
+    refusedCertificate: vi.fn(async () => undefined), acceptCertificate: vi.fn(async () => false),
+    isCertificateAccepted: vi.fn(async () => false), revokeCertificates: vi.fn(async () => {}),
   }
   const presentation = new ElectronWebviewPresentation({ mounted: () =>{  frame.attach() }, unmounted: () =>{  frame.detach() } })
   const frame = new ElectronWebViewImpl({ initial: undefined, persist: vi.fn(), openRequested: vi.fn() },
@@ -31,10 +33,10 @@ it('clears a failed load when the main page retries without a toolbar command', 
     element.dispatchEvent(Object.assign(new Event('did-fail-load'), {
       isMainFrame: true, errorCode: -105, errorDescription: 'ERR_NAME_NOT_RESOLVED',
     }))
-    expect(frame.getSnapshot().error?.code).toBe(-105)
+    expect(frame.getSnapshot().error).toMatchObject({ kind: 'network', code: -105 })
     element.dispatchEvent(new Event('page-title-updated'))
     element.dispatchEvent(Object.assign(new Event('did-start-navigation'), { isMainFrame: false }))
-    expect(frame.getSnapshot().error?.code).toBe(-105)
+    expect(frame.getSnapshot().error).toMatchObject({ kind: 'network', code: -105 })
 
     element.dispatchEvent(Object.assign(new Event('did-start-navigation'), { isMainFrame: true }))
     expect(frame.getSnapshot()).toMatchObject({ error: undefined, loading: true })

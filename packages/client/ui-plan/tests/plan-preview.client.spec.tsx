@@ -12,7 +12,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import { en, zh } from '../src/client/locales.ts'
 import { PlanCards, PlanReviewOpen } from '../src/client/PlanCard.tsx'
-import { PlanPreview, PlanTitle } from '../src/client/PlanPreview.tsx'
+import { PlanDocumentView, PlanPreview, PlanTitle } from '../src/client/PlanPreview.tsx'
 import { planAddress, parsePlanAddress, submittedPlan } from '../src/client/plan.ts'
 import { reviewPreviewAddress, isReviewPreviewAddress } from '../src/client/review-preview.ts'
 import { planDefinition } from '../src/client/plan-definition.ts'
@@ -306,6 +306,10 @@ describe('plan entry points and document', () => {
       useTabInfo: () => ({ tab: { title: 'Plan', navigation: { address, params: { line: 2 } } } }),
     } as unknown as Parameters<typeof PlanPreview>[0]} />)
     expect(screen.getByRole('status').textContent).toBe(en['preview.expired'])
+    // A surface that cannot reopen it from a card says in its own words what became of it.
+    const useResource = (() => ({ status: 'none' })) as Parameters<typeof PlanDocumentView>[0]['useResource']
+    view.rerender(<PlanDocumentView address={address} review={undefined} gone="Handled" useResource={useResource} t={t} />)
+    expect(screen.getByRole('status').textContent).toBe('Handled')
   })
   it('shows restored Markdown and its heading as the tab title', () => {
     const props = {

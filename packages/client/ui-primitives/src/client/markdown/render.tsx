@@ -25,6 +25,7 @@ import { normalizeUri } from 'micromark-util-sanitize-uri'
 import type { CodeToolbarLabels } from '../CodeToolbar.tsx'
 import { FenceCodeBlock, FenceMathBlock } from './FenceBlocks.tsx'
 import { isExplicitFilePath, parseFileLink } from './file-link.ts'
+import { isFileName, literalLinks, type LiteralLink } from './literal-links.ts'
 import { renderTexToReact } from './katex.tsx'
 import type {} from './math.ts'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
@@ -316,7 +317,7 @@ function renderChildren(
 function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderContext): ReactNode {
   switch (node.type) {
     case 'text':
-      return node.value
+      return context.inLink || context.streaming ? node.value : linkedText(node.value)
     case 'paragraph':
       return <p key={key} className={css.paragraph}>{renderChildren(node.children, context)}</p>
     case 'heading':
@@ -372,7 +373,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
           </code>
         )
       }
-      return <code key={key}>{value}</code>
+      return <code key={key}>{context.inLink || context.streaming ? value : linkedText(value, true)}</code>
     }
     case 'html':
       // No HTML parser enters the pipeline: raw HTML is literal text, or nothing where the owner omits it.
@@ -587,6 +588,35 @@ function renderTableRow(
  */
 function anchorWrapsOnlyImages(children: Md.PhrasingContent[]): boolean {
   return children.length > 0 && children.every(child => child.type === 'image' || child.type === 'imageReference')
+}
+
+/**
+ * Render one literal link found in a text.
+ * @param link - where it leads.
+ * @param children - the text it covers, styled as its surroundings are.
+ * @param key - identity among its siblings.
+ * @returns the link, or only its text where the surrounding view cannot open it.
+ */
+export function renderLiteralLink(link: LiteralLink, children: ReactNode[], key: Key): ReactNode {
+  if (link.kind === 'url') return renderSafeLink(link.href, children, key, false)
+  const file = { path: link.path, ...link.line === undefined ? {} : { line: link.line } }
+  return <MarkdownFileLink key={key} file={file} glyph={false}>{children}</MarkdownFileLink>
+}
+
+/** Keep the spelling of a text while what it names can be opened; a complete inline code token may name a file alone. */
+function linkedText(text: string, inline = false): ReactNode {
+  if (inline && isFileName(text)) return renderLiteralLink({ start: 0, end: text.length, kind: 'file', path: text }, [text], 'file')
+  // In a command written as inline code an address is an argument, so there only a whole token is one to open.
+  const links = literalLinks(text).filter(({ kind, start, end }) => !inline || kind === 'file' || end - start === text.length)
+  if (links.length === 0) return text
+  const parts: ReactNode[] = []
+  let cursor = 0
+  for (const link of links) {
+    parts.push(text.slice(cursor, link.start), renderLiteralLink(link, [text.slice(link.start, link.end)], link.start))
+    cursor = link.end
+  }
+  parts.push(text.slice(cursor))
+  return parts
 }
 
 /** Anchor over a safe absolute href, with optional owner navigation for HTTP(S). */

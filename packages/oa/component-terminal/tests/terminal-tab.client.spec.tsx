@@ -237,6 +237,19 @@ describe('the terminal tab', () => {
     expect(statusOf(h.view)).toBe(en.unavailable)
   })
 
+  it('offers to copy the command the shell showed no prompt for, and puts the line away once it was copied', async () => {
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText } }))
+    const h = mountTab(running)
+    expect(h.view.container.querySelector('[data-oa-unwritten-prefill]')).toBeNull()
+    h.set({ ...running, info: { ...infoOf(terminalId, '/workspace'), unwrittenPrefill: 'yarn build' } })
+    expect(statusOf(h.view)).toContain(en['prefill.unwritten'])
+    fireEvent.click(h.view.getByRole('button', { name: en['prefill.copy'] }))
+    await waitFor(() => { expect(h.view.getByRole('button', { name: en['prefill.copied'] })).toBeDefined() })
+    expect(writeText).toHaveBeenCalledWith('yarn build')
+    await waitFor(() => { expect(h.view.queryByRole('status')).toBeNull() }, { timeout: 3000 })
+  })
+
   it('says a terminal the Host no longer has is gone, and opens a new one in the tab that ends the old and takes the keyboard', async () => {
     const h = mountTab({ phase: 'failed', writable: false, issue: 'missingTerminal' })
     expect(h.view.getByRole('alert').textContent).toBe(en.missingTerminal)

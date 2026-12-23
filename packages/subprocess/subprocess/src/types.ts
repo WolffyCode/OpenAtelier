@@ -246,6 +246,11 @@ export interface SubprocessTerminalActivity {
   state: 'idle' | 'busy' | 'unknown'
   /** Changes with input, shell transitions, and changed process observations; scoped to this handle. */
   revision: number
+  /**
+   * True only while the top-level shell owns the foreground and reported an empty new command line that has received no
+   * input since. Unlike `idle` it holds beside background jobs and shell handlers; absent means it could not be observed.
+   */
+  atPrompt?: boolean
 }
 
 /**

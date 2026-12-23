@@ -41,26 +41,82 @@ async function capture(page: Page, name: string) {
   await page.screenshot({ path: join(shots, name + '.png') })
 }
 
+it('aligns both edges of the chat and composer across the card breakpoints', async () => {
+  const { chat } = await openChat()
+  await chat.setViewportSize({ width: 1600, height: 1080 })
+  const card = chat.locator('[data-oa-card]').first()
+  const content = card.locator('[data-conversation-content]')
+  const resize = async (width: number, height: number) => {
+    await card.evaluate((node, size) => {
+      node.style.setProperty('width', String(size.width) + 'px', 'important')
+      node.style.setProperty('height', String(size.height) + 'px', 'important')
+      node.style.setProperty('translate', '20px 20px', 'important')
+    }, { width, height })
+    await chat.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  }
+  const shot = async (label: string) => {
+    if (!shots) return
+    mkdirSync(shots, { recursive: true })
+    await card.screenshot({ path: join(shots, label + '.png'), animations: 'disabled' })
+  }
+  for (const width of [1100, 440, 400]) {
+    await resize(width, 720)
+    await content.click({ position: { x: 16, y: 30 } })
+    await shot('empty' + String(width))
+    await card.locator('[data-model-picker]').click()
+    await checkColumns(chat)
+    await shot('picker' + String(width))
+    await chat.keyboard.press('Escape')
+  }
+  await chat.locator(editor).click()
+  await say(chat, 'scenario-hold 0')
+  await chat.getByText('waiting on the card', { exact: false }).first().waitFor()
+  for (const width of [1100, 440, 400, 800, 855, 856, 857, 858]) {
+    await resize(width, 880)
+    const metrics = await content.evaluate((node) => {
+      const rect = node.getBoundingClientRect()
+      const bounds = (selector: string) => {
+        const box = node.querySelector(selector)?.getBoundingClientRect()
+        return box && [box.left - rect.left, box.right - rect.left]
+      }
+      return { width: rect.width, chat: bounds('[data-chat-flow]'), composer: bounds('[data-composer-card]') }
+    })
+    const size = metrics.width >= 856 ? 768 : Math.min(640, metrics.width - 32)
+    await shot('running' + String(width))
+    expect.soft(metrics.composer, JSON.stringify(metrics)).toEqual(metrics.chat)
+    expect.soft(metrics.chat, JSON.stringify(metrics)).toEqual([(metrics.width - size) / 2, (metrics.width + size) / 2])
+  }
+})
+
 it('uses the draft and live editor heights, opens only the two file choices and sends through the card', async () => {
   const { chat, sandbox } = await openChat()
   const input = chat.locator(editor)
-  await expect.poll(() => input.getAttribute('data-placeholder')).toBe('说说要做什么')
-  await chat.getByRole('button', { name: '本机', exact: true }).waitFor()
+  await expect.poll(() => input.getAttribute('data-placeholder')).toBe('说说要做什么，用 @ 加文件，用 / 选命令')
+  for (const label of ['看懂这个项目', '修一个报错', '补上测试', '整理改动']) {
+    await chat.getByRole('button', { name: label, exact: true }).waitFor()
+  }
+  await chat.getByRole('button', { name: '选择项目', exact: true }).waitFor()
+  expect(await chat.getByRole('heading').evaluate(node => getComputedStyle(node).color)).toBe('rgb(228, 231, 236)')
+  expect(await chat.locator('[data-oa-card-head]').first().innerText()).toContain('新对话')
   await capture(chat, '01')
-  expect(await input.evaluate(node => node.getBoundingClientRect().height)).toBe(60)
-  expect(await chat.locator(surface).evaluate(node => node.getBoundingClientRect().height)).toBe(101)
+  expect(await input.evaluate(node => node.getBoundingClientRect().height)).toBe(66)
+  expect(await chat.locator(surface).evaluate(node => node.getBoundingClientRect().height)).toBe(113)
   await say(chat, 'scenario-hold 0')
   await chat.getByText('waiting on the card', { exact: false }).first().waitFor()
-  await chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止').waitFor()
-  expect(await input.evaluate(node => node.getBoundingClientRect().height)).toBe(36)
-  expect(await chat.locator(surface).evaluate(node => node.getBoundingClientRect().height)).toBe(77)
+  await chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止').waitFor({ state: 'attached' })
+  expect(await input.evaluate(node => node.getBoundingClientRect().height)).toBe(37)
+  expect(await chat.locator(surface).evaluate(node => node.getBoundingClientRect().height)).toBe(81)
+  expect(await chat.locator('[data-composer-dock]').count()).toBe(0)
+  await chat.locator('[data-context-ring]').click()
+  await chat.locator('[data-context-panel]').waitFor()
+  await chat.keyboard.press('Escape')
   await capture(chat, '05')
   const plus = chat.getByRole('button', { name: '附件', exact: true })
   await plus.click()
-  expect(await chat.getByRole('menuitem').allTextContents()).toEqual(['从电脑选图片…', '从电脑选文件…'])
+  expect(await chat.getByRole('menuitem', { exact: false, name: /从电脑/u }).allTextContents()).toEqual(['从电脑选图片…', '从电脑选文件…'])
   await chat.keyboard.press('Escape')
   await chat.getByRole('menu').waitFor({ state: 'hidden' })
-  await chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止').waitFor()
+  await chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止').waitFor({ state: 'attached' })
   await input.click()
   await chat.keyboard.press('Escape')
   await expect.poll(() => chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止').count()).toBe(0)
@@ -76,7 +132,7 @@ it('uses the draft and live editor heights, opens only the two file choices and 
   await chat.keyboard.press('Backspace')
   await plus.click()
   const choosing = chat.waitForEvent('filechooser')
-  await chat.getByRole('menuitem').last().click()
+  await chat.getByRole('menuitem', { name: /选文件/u }).click()
   const chooser = await choosing
   await chooser.setFiles([{ name: 'error.log', mimeType: 'text/plain', buffer: Buffer.from('example') }])
   await chat.getByText('error.log', { exact: true }).first().waitFor()
@@ -101,13 +157,13 @@ it('opens just the directory flow and moves the existing draft into the chosen p
   mkdirSync(directory)
   writeFileSync(join(directory, 'session.ts'), 'export {}')
   await chat.keyboard.insertText('看一下这个项目')
-  const picker = chat.locator('[data-oa-composer] button[title="目录"]')
+  const picker = chat.locator('[data-oa-composer] button[aria-label="选择项目"]')
   await picker.click()
-  await chat.getByPlaceholder('搜目录').waitFor()
-  const laptop = chat.locator('[data-list] svg').first()
+  await chat.getByRole('menuitem', { name: '选别的文件夹…' }).waitFor()
+  const laptop = chat.getByRole('menuitem').locator('svg').first()
   expect(await laptop.evaluate(node => node.getBoundingClientRect().width)).toBe(15)
   await capture(chat, '03')
-  await chat.getByRole('menuitem', { name: '从本机选别的目录…' }).click()
+  await chat.getByRole('menuitem', { name: '选别的文件夹…' }).click()
   await chat.getByRole('button', { name: '编辑路径' }).waitFor()
   await capture(chat, '03-addOnly')
   await chat.getByRole('button', { name: '编辑路径' }).click()
@@ -118,7 +174,7 @@ it('opens just the directory flow and moves the existing draft into the chosen p
   await expect.poll(() => picker.textContent()).toContain('acme-api')
   const input = chat.locator(editor)
   await expect.poll(() => input.textContent()).toContain('看一下这个项目')
-  await chat.getByText('~/acme-api', { exact: true }).waitFor()
+  expect(await picker.locator('span[title]').getAttribute('title')).toContain('acme-api')
   await capture(chat, '02')
   await input.click()
   await chat.keyboard.press('End')
@@ -129,25 +185,36 @@ it('opens just the directory flow and moves the existing draft into the chosen p
   await input.click()
   await chat.keyboard.press('Meta+a')
   await chat.keyboard.press('Backspace')
-  const starter = chat.getByRole('button', { name: '最近改了什么' })
+  const starter = chat.getByRole('button', { name: '整理改动' })
   await starter.hover()
   await capture(chat, '02-starters')
   await starter.click()
-  await expect.poll(() => input.textContent()).toContain('最近 7 天')
+  await expect.poll(() => input.textContent()).toContain('整理改动：')
   await picker.click()
-  await chat.getByPlaceholder('搜目录').waitFor()
+  await chat.getByRole('menuitem', { name: '选别的文件夹…' }).waitFor()
   await capture(chat, '03-project')
 })
 
 it('browses the narrow CLI list and the full model picker without committing unavailable rows', async () => {
   const { chat } = await openChat()
-  const cli = chat.locator('[data-column=cli]')
+  const cli = chat.locator('[data-model-picker]')
   await cli.click()
   const lists = chat.locator('[data-list]')
-  await expect.poll(() => lists.count()).toBe(1)
-  const rows = chat.getByRole('menuitemradio')
+  await expect.poll(() => lists.count()).toBe(4)
+  expect(await chat.getByRole('menu').locator('input').count()).toBe(0)
+  const rows = chat.locator('[data-list=cli]').getByRole('menuitemradio')
   expect(await rows.filter({ hasText: 'Claude' }).isDisabled()).toBe(true)
   expect(await rows.filter({ hasText: 'Codex' }).isDisabled()).toBe(true)
+  const refresh = chat.locator('[data-list=cli] button[title="没接上，点一下重新检测"]')
+  expect(await refresh.count()).toBe(2)
+  const centers = await rows.locator('svg').evaluateAll(icons => icons.map((icon) => {
+    const rect = icon.getBoundingClientRect()
+    return rect.left + rect.width / 2
+  }))
+  expect.soft(new Set(centers).size, JSON.stringify(centers)).toBe(1)
+  const starts = await rows.locator('span').evaluateAll(labels => labels.map(label => label.getBoundingClientRect().left))
+  expect(new Set(starts).size, JSON.stringify(starts)).toBe(1)
+  await refresh.first().click()
   await chat.keyboard.press('ArrowDown')
   expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('DeepSeek')
   await chat.keyboard.press('ArrowUp')
@@ -169,9 +236,19 @@ it('browses the narrow CLI list and the full model picker without committing una
   await expect.poll(() => lists.count()).toBe(0)
 })
 
+/** Leave the mode new conversations start in, which asks for nothing, for the first one that asks. */
+async function chooseAskingMode(page: Page) {
+  const mode = page.locator('[data-mode]')
+  await mode.click()
+  await page.locator('[role=menuitem][data-danger=false]').first().click()
+  await expect.poll(() => mode.getAttribute('data-danger')).toBe('false')
+}
+
 it('confirms a dangerous mode only after explicit acknowledgement and lets Escape cancel first', async () => {
   const { chat } = await openChat()
   const mode = chat.locator('[data-mode]')
+  expect(await mode.getAttribute('data-danger')).toBe('true')
+  await chooseAskingMode(chat)
   const original = await mode.getAttribute('title')
   await mode.click()
   const danger = chat.locator('[role=menuitem][data-danger=true]').first()
@@ -184,7 +261,7 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   expect(await dialog.evaluate(node => node.getBoundingClientRect().width)).toBe(440)
   expect(await chat.evaluate(() => document.activeElement?.textContent)).toBe('切换')
   expect(await dialog.locator('p').textContent()).toContain('敏感操作')
-  expect(await dialog.locator('h2').textContent()).toBe('切到「完全权限」？')
+  expect(await dialog.locator('h2').textContent()).toBe('切到「完全访问」？')
   await capture(chat, '21')
   await chat.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
@@ -196,26 +273,42 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   await capture(chat, '14-danger')
 })
 
+it('offers copying and branching below a reply, and no rating of it or command for feedback', async () => {
+  const { chat } = await openChat()
+  await say(chat, '你好')
+  await chat.locator('p').filter({ hasText: 'script completed' }).waitFor()
+  const copy = chat.locator('[data-oa-card]').getByRole('button', { name: '复制', exact: true }).last()
+  await copy.waitFor()
+  const names = await copy.evaluate(button => [...button.parentElement?.querySelectorAll('button') ?? []].map(each => each.getAttribute('aria-label')))
+  expect(names).toEqual(['复制', '在新对话中分支'])
+  await capture(chat, '0327-回答底下')
+  await chat.locator(editor).click()
+  await chat.keyboard.insertText('/')
+  await chat.locator('[data-trigger-menu]').waitFor()
+  expect(await chat.locator('[data-trigger-menu]').innerText()).not.toMatch(/反馈|feedback/iu)
+})
+
 it('renders the host language on the default English canvas', async () => {
   const { chat: page } = await openChat('en-US')
-  await page.getByRole('button', { name: 'No project' }).waitFor()
-  await page.getByText('↩ Send · ⇧↩ New line').waitFor()
+  await page.getByRole('button', { name: 'Choose a project' }).waitFor()
+  expect(await page.getByText('↩ Send · ⇧↩ New line').count()).toBe(0)
   expect(await page.locator(editor).getAttribute('data-placeholder')).toBe('What would you like to do?')
   await page.getByRole('button', { name: 'Attachments', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Choose images from computer…' }).waitFor()
   await capture(page, '01-en')
-  const heights = await page.getByRole('menuitem').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
-  expect(heights).toEqual([32, 32])
+  const heights = await page.getByRole('menuitem', { name: /computer/u }).evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
+  expect(heights).toEqual([30, 30])
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'No project' }).click()
+  await page.getByRole('button', { name: 'Choose a project' }).click()
   await page.getByText('Choose another directory on this computer…').waitFor()
   await capture(page, '03-en')
   await page.keyboard.press('Escape')
-  await page.locator('[data-column=cli]').click()
+  await page.locator('[data-model-picker]').click()
   await page.locator('[data-list=cli]').waitFor()
-  await checkSingleColumn(page)
+  await checkColumns(page)
   await capture(page, '09-en')
   await page.keyboard.press('Escape')
+  await chooseAskingMode(page)
   await page.locator('[data-mode]').click()
   const danger = page.locator('[role=menuitem][data-danger=true]').first()
   await danger.waitFor()
@@ -229,7 +322,7 @@ it('renders the host language on the default English canvas', async () => {
   await page.locator(editor).click()
   await page.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => page.locator(surface).evaluate(node => node.clientWidth)).toBeGreaterThanOrEqual(610)
-  await page.locator('[data-column=cli]').click()
+  await page.locator('[data-model-picker]').click()
   await expect.poll(() => page.locator('[data-list]').count()).toBe(4)
   const names = page.locator('[data-list=cli] button:disabled')
   for (const name of ['Claude', 'Codex']) {
@@ -243,8 +336,10 @@ it('renders the host language on the default English canvas', async () => {
 
 it('cancels the dangerous confirmation with Escape without interrupting a running reply', async () => {
   const { chat, sandbox } = await openChat()
+  await chooseAskingMode(chat)
+  await chat.locator(editor).click()
   await say(chat, 'scenario-hold 0')
-  const reply = chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止')
+  const reply = chat.getByText('waiting on the card', { exact: false }).first()
   await reply.waitFor()
   await chat.locator('[data-mode]').click()
   await chat.locator('[role=menuitem][data-danger=true]').first().click()
@@ -262,15 +357,14 @@ it('tabs through the wide draft in visual order and keeps the location visible w
   const { chat } = await openChat()
   await chat.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBeGreaterThanOrEqual(610)
-  const host = chat.getByRole('button', { name: '本机', exact: true })
+  const host = chat.getByRole('button', { name: '选择项目', exact: true })
   await host.focus()
   await capture(chat, '01-wide')
   await chat.locator(editor).click()
   await chat.keyboard.insertText('示例')
   await host.focus()
   const order = [
-    'button[title="目录"]', '[data-composer-input]', 'button[aria-label="附件"]', '[data-column=cli]',
-    '[data-column=supplier]', '[data-column=model]', '[data-mode]', '[data-action=send]',
+    '[data-composer-input]', 'button[aria-label="附件"]', '[data-mode]', '[data-model-picker]', '[data-action=send]',
   ]
   for (const [index, selector] of order.entries()) {
     await chat.keyboard.press('Tab')
@@ -280,9 +374,9 @@ it('tabs through the wide draft in visual order and keeps the location visible w
   await chat.locator(editor).click()
   await chat.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBeLessThan(610)
-  for (const target of [660, 600, 545, 460, 405, 350, 300, 260]) {
+  for (const target of [630, 600, 545, 460, 405, 350, 300, 260]) {
     await resizeComposer(chat, target)
-    expect(await host.locator('svg').first().evaluate(node => node.getBoundingClientRect().width)).toBe(15)
+    expect(await host.locator('svg').first().evaluate(node => node.getBoundingClientRect().width)).toBe(16)
     await capture(chat, '01-' + String(target))
   }
 })
@@ -305,23 +399,21 @@ it('shows the German draft hint on a narrow card', async () => {
   const { chat } = await openChat('de-DE')
   await resizeComposer(chat, 260)
   await capture(chat, '01-de-260')
-  await chat.locator('[data-column=cli]').click()
-  await checkSingleColumn(chat)
+  await chat.locator('[data-model-picker]').click()
+  await checkColumns(chat)
   await capture(chat, '09-de-260')
 })
 
-async function checkSingleColumn(page: Page) {
-  const panel = page.locator('[data-single=true]')
+async function checkColumns(page: Page) {
+  const panel = page.getByRole('menu')
   await panel.waitFor()
   const menu = await panel.boundingBox()
   const card = await page.locator('[data-oa-card]').first().boundingBox()
   if (!menu || !card) throw new Error('Missing picker or card')
-  expect(menu.width).toBe(288)
+  const lists = panel.locator('[data-list]')
+  const starts = await lists.evaluateAll(items => items.map(item => item.getBoundingClientRect().top))
+  expect(starts).toHaveLength(4)
+  expect(new Set(starts).size).toBe(1)
   expect(menu.x).toBeGreaterThanOrEqual(card.x)
   expect(menu.x + menu.width).toBeLessThanOrEqual(card.x + card.width)
-  const footer = panel.locator('footer')
-  expect(await footer.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
-  const explanation = footer.locator('span').first()
-  expect(await explanation.evaluate(node => node.getBoundingClientRect().height)).toBeLessThanOrEqual(36)
-  expect(await footer.locator('button').evaluate(node => node.getBoundingClientRect().height)).toBe(24)
 }

@@ -39,9 +39,17 @@ export function modeEntries(agent: PaseoAgent, listed: readonly DaemonMode[]): M
 }
 
 /** @param agent The agent asked for.
- * @returns The mode a new Session starts in unless the user chooses another.
+ * @returns The mode a new Session starts in unless the user chooses another: the one that asks for nothing, or the most
+ * cautious for an agent without one.
  */
 export function defaultModeId(agent: PaseoAgent): string {
+  return agent.modes.find(({ level }) => level === 'never-ask')?.id ?? mostCautiousModeId(agent)
+}
+
+/** @param agent The agent asked for.
+ * @returns The mode of a Session whose own the user chose is not known.
+ */
+export function mostCautiousModeId(agent: PaseoAgent): string {
   return agent.modes[0].id
 }
 

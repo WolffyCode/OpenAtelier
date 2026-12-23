@@ -16,6 +16,8 @@ declare module '@openatelier/canvas/client/contract' {
     [CHAT_SCENES.code]: AddressTarget
     [CHAT_SCENES.document]: AddressTarget
     [CHAT_SCENES.image]: AddressTarget
+    [CHAT_SCENES.folder]: { readonly directory: string }
+    [CHAT_SCENES.terminal]: { readonly terminalId: string; readonly place: SessionId }
     [CHAT_SCENES.web]: AddressTarget
     [CHAT_SCENES.subagent]: AddressTarget
   }

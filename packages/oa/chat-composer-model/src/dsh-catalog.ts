@@ -7,6 +7,10 @@ import type { Choice, Item, Mode, SupplierEntry } from './types.ts'
 const FULL_ACCESS = 'danger-full-access'
 const AUTO_REVIEW = 'auto'
 
+const levels = new Map<string, NonNullable<Mode['level']>>([
+  ['read-only', 'ask-always'], ['workspace-write', 'ask-beyond-workspace'], [AUTO_REVIEW, 'reviewed'], [FULL_ACCESS, 'never-ask'],
+])
+
 function itemOf(entry: { id: string; name: string; description?: string }): Item {
   return { id: entry.id, label: entry.name, ...entry.description ? { detail: entry.description } : {} }
 }
@@ -45,11 +49,15 @@ function suppliersOf(routes: Routes): SupplierEntry[] {
  * @returns the agent with every live connection.
  */
 export function embeddedCli({ id, label, icon }: Item, routes: Routes, permissions?: PermissionCatalog): Cli {
-  const modes: Mode[] = (permissions?.options ?? []).map(option => ({
-    id: option.value, label: option.name, ...option.description ? { detail: option.description } : {},
-    isSelected: false, dangerous: option.value === FULL_ACCESS,
-    requiresConfirmation: option.value === FULL_ACCESS || option.value === AUTO_REVIEW,
-  }))
+  const modes: Mode[] = (permissions?.options ?? []).map((option) => {
+    const level = levels.get(option.value)
+    return {
+      ...level === undefined ? {} : { level },
+      id: option.value, label: option.name, ...option.description ? { detail: option.description } : {},
+      isSelected: false, dangerous: option.value === FULL_ACCESS,
+      requiresConfirmation: option.value === FULL_ACCESS || option.value === AUTO_REVIEW,
+    }
+  })
   const connections = suppliersOf(routes)
   const ready = connections.some(provider => provider.models.length > 0)
   const problem = connections[0]?.problem
