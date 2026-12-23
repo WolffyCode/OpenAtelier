@@ -1,7 +1,7 @@
 /** Classifies addresses supplied by conversation links and tools. @module */
 import { CHAT_SCENES } from '../contract.ts'
 
-type AddressScene = Exclude<typeof CHAT_SCENES[keyof typeof CHAT_SCENES], typeof CHAT_SCENES.conversation>
+type AddressScene = Exclude<typeof CHAT_SCENES[keyof typeof CHAT_SCENES], typeof CHAT_SCENES.conversation | typeof CHAT_SCENES.folder>
 
 /** The address DeepSeek Harness gives a sub-agent's conversation (ui-subagent `dsh-resource://subagentchat/session/…`). */
 const SUBAGENT_ADDRESS_PREFIX = 'dsh-resource://subagentchat/'

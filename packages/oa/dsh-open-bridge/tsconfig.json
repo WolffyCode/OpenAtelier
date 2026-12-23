@@ -3,6 +3,8 @@
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
   "include": ["src"],
   "references": [
+    { "path": "../../util/workspace-path" },
+    { "path": "../../api/workspace-files/tsconfig.client.json" },
     { "path": "../../client/ui-sidebar-browser/tsconfig.client.json" },
     { "path": "../../client/ui-sidebar-documentpreview/tsconfig.client.json" },
     { "path": "../component-editor" },

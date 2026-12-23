@@ -22,6 +22,7 @@ it('captures the initiating chat, routes an address through the canvas, and hand
   onTestFinished(() => { controller.tabDomain.dispose() })
   const available = controller.canOpen('browser')
   expect(available.getSnapshot()).toBe(true)
+  ctx.provide('remote', { workspaceFiles: {} } as never)
   const parent = brandString<SessionId>('parent')
   let canvasId = 'first'
   const chat = (id: string, session: string) => ({ id, kind: CHAT_KIND, state: { target: { type: 'session', session } } })
@@ -53,6 +54,7 @@ it('captures the initiating chat, routes an address through the canvas, and hand
   await owner.await()
   expect(available.getSnapshot()).toBe(false)
   controller.openResource('dsh-resource://subagentchat/session/child', { origin: parent })
+  await Promise.resolve()
   controller.openTab('browser', { trigger: 'auto' })
   expect(debug.mock.calls).toEqual([
     ['Canvas open', { canvasId: 'first', componentId: 'source-chat', entry: 'resource', trigger: 'user' }],
@@ -82,6 +84,9 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   onTestFinished(() => { controller.tabDomain.dispose() })
   const source = brandString<SessionId>('source')
   const open = vi.fn(() => Promise.resolve({ status: 'rejected', reason: 'no-acceptor' }))
+  const stat = vi.fn(async () => ({ ok: true, value: { absolutePath: '/proj/src/a.ts' } }))
+  const list = vi.fn(async function* () { yield { entries: [], isLast: true } })
+  ctx.provide('remote', { workspaceFiles: { stat, list } } as never)
   const pointLink = vi.fn()
   const goTo = vi.fn()
   ctx.provide('editor', { goTo } as never)
@@ -102,19 +107,33 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   expect(controller.canOpen('browser').getSnapshot()).toBe(true)
   const url = 'http://localhost:5173/app'
   controller.openTab('browser', { origin: source, params: { url } })
+  await Promise.resolve()
   expect(open).toHaveBeenLastCalledWith({ scene: CHAT_SCENES.web, target: { address: url } }, { from: 'source-chat', userInitiated: true })
   const file = 'dsh-resource://file/session/source//proj/src/a.ts'
   controller.openResource(file, { origin: source, preferNewPane: true })
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2))
   expect(open).toHaveBeenLastCalledWith(
-    { scene: CHAT_SCENES.code, target: { address: file } },
+    { scene: CHAT_SCENES.code, target: { address: 'dsh-resource://file/absolute/proj/src/a.ts' } },
     { from: 'source-chat', userInitiated: true, alwaysNew: true },
   )
   for (const [status, line] of [['opened', 8], ['revealed', 19]] as const) {
     open.mockResolvedValueOnce({ status, componentId: 'file-tab', cardId: 'files' } as never)
     controller.openResource(file, { origin: source, params: { line } })
-    await Promise.resolve()
-    expect(goTo).toHaveBeenLastCalledWith('file-tab', line)
+    await vi.waitFor(() => expect(goTo).toHaveBeenLastCalledWith('file-tab', line))
   }
+  const directory = { ok: false, error: { code: 'workspace-file/not-regular-file', details: { kind: 'directory' } } }
+  stat.mockResolvedValueOnce(directory as never)
+  controller.openResource('dsh-resource://file/session/source//proj/src', { origin: source })
+  await vi.waitFor(() => expect(open).toHaveBeenLastCalledWith(
+    { scene: 'openatelier.chat/folder', target: { directory: '/proj/src' } },
+    { from: 'source-chat', userInitiated: true },
+  ))
+  expect(list).toHaveBeenCalledWith(source, '/proj/src', expect.anything(), expect.anything())
+  stat.mockResolvedValueOnce(directory as never)
+  list.mockImplementationOnce(async function* () { throw new Error('outside workspace') })
+  controller.openResource('dsh-resource://file/session/source//elsewhere', { origin: source })
+  await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(2))
+  expect(open).toHaveBeenCalledTimes(5)
   controller.pointResource(file, { origin: source })
   controller.pointResource('dsh-resource://elsewhere/x', { origin: source })
   controller.pointResource(file)

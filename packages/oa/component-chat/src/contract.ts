@@ -34,6 +34,7 @@ export const CHAT_SCENES = {
   code: 'openatelier.chat/code',
   document: 'openatelier.chat/document',
   image: 'openatelier.chat/image',
+  folder: 'openatelier.chat/folder',
   web: 'openatelier.chat/web',
   subagent: 'openatelier.chat/subagent',
 } as const

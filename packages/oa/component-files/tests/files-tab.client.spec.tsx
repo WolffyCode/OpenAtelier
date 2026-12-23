@@ -721,3 +721,10 @@ it('offers to paste what is held in any tree, and what can be taken back in the 
   await act(async () => { await tabMenu?.find(row => row.id === 'undo')?.run() })
   await vi.waitFor(() => { expect(existsSync(join(directory, 'a.ts'))).toBe(true) })
 })
+
+it('shows a linked directory as the expanded root', async () => {
+  const { kinds } = await start()
+  const accept = kinds[0]?.accepts?.['openatelier.chat/folder']
+  expect(accept?.({ directory: '/work/src' }, undefined)).toEqual({ directory: '/work/src' })
+  expect(accept?.({ directory: '../outside' }, undefined)).toBeUndefined()
+})

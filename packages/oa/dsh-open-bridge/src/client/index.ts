@@ -1,6 +1,8 @@
 /** Route sidebar navigation to the canvas window that received it. */
 import type {} from '@openatelier/component-editor/client/contract'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
+import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
+import { absoluteFileAddress, isAbsoluteWorkspacePath, parseFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -48,8 +50,27 @@ function originComponent(ctx: Context, origin: SessionId | undefined): Component
   return ctx.canvas.components.getSnapshot().find(entry => entry.kind === CHAT_KIND && targetsSession(entry.state, session))?.id
 }
 
+// A file stat alone does not authorize listing a directory. Ask for the first page in the originating workspace.
+async function destination(ctx: Context, address: string, origin: SessionId | undefined, signal: AbortSignal) {
+  const scene = sceneOfAddress(address)
+  if (scene === undefined) return undefined
+  if (scene === CHAT_SCENES.web || scene === CHAT_SCENES.subagent) return { scene, target: { address } } as const
+  const file = parseFileAddress(address)
+  if (!file || origin === undefined || (file.scope === 'session' && file.sessionId !== origin)) return undefined
+  const files = ctx.remote.workspaceFiles
+  const status = await files.stat(origin, file.path, signal)
+  if (status.ok) return { scene, target: { address: absoluteFileAddress(status.value.absolutePath) } } as const
+  if (status.error.code !== 'workspace-file/not-regular-file' || status.error.details.kind !== 'directory') return undefined
+  if (!isAbsoluteWorkspacePath(file.path)) return undefined
+  const order = { by: 'name', isReversed: false, directoriesFirst: true, letterCase: 'mixed' } as const
+  for await (const _page of files.list(origin, file.path, order, signal)) {
+    return { scene: CHAT_SCENES.folder, target: { directory: file.path } } as const
+  }
+  return undefined
+}
+
 /** Browser services the plugin uses. */
-export const inject = ['sidebarRight', 'canvas', 'contextMenus', 'locale']
+export const inject = ['remote', 'sidebarRight', 'canvas', 'contextMenus', 'locale']
 
 /**
  * Capture the source before showing feedback. A destination address can refer to an entirely different Session.
@@ -57,6 +78,8 @@ export const inject = ['sidebarRight', 'canvas', 'contextMenus', 'locale']
  */
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(locale, { zh, en, ja, es, fr, de, ru, pt }), 'open bridge: messages')
+  const closing = new AbortController()
+  ctx.effect(() => () => { closing.abort() }, 'open bridge: target lookup')
   const t = ctx.locale.bind(locale)
   ctx.effect(() => ctx.sidebarRight.registerOpenHandler({
     canOpen: kind => kind === 'browser'
@@ -72,8 +95,7 @@ export function apply(ctx: Context): void {
         const params = request.options.params
         if (params && 'url' in params && typeof params.url === 'string' && sceneOfAddress(params.url) === CHAT_SCENES.web) address = params.url
       }
-      const scene = address === undefined ? undefined : sceneOfAddress(address)
-      if (address === undefined || scene === undefined) {
+      if (address === undefined) {
         ctx.contextMenus.notify(t('notYet'), false)
         return
       }
@@ -82,18 +104,25 @@ export function apply(ctx: Context): void {
       // the rule (S9 K10).
       const isAlwaysNew = request.options.preferNewPane === true
       const line = request.entry === 'resource' ? request.options.params?.line : undefined
-      ctx.canvas.open(
-        { scene, target: { address } },
-        {
+      const open = async (): Promise<void> => {
+        const target = await destination(ctx, address, request.origin, closing.signal)
+        if (closing.signal.aborted || canvasId !== ctx.canvas.currentCanvas.getSnapshot()) return
+        if (target === undefined) {
+          ctx.contextMenus.notify(t('notYet'), false)
+          return
+        }
+        const result = await ctx.canvas.open(target, {
           ...componentId === undefined ? {} : { from: componentId },
           userInitiated: request.trigger === 'user',
           ...isAlwaysNew ? { alwaysNew: true } : {},
-        },
-      ).then((result) => {
+        })
         if (line !== undefined && (result.status === 'opened' || result.status === 'revealed')) {
           ctx.get('editor')?.goTo(result.componentId, line)
         }
-      }).catch(() => { ctx.contextMenus.notify(t('notYet'), false) })
+      }
+      void open().catch(() => {
+        if (!closing.signal.aborted) ctx.contextMenus.notify(t('notYet'), false)
+      })
     },
     // A link pointed at in a conversation draws the line to where its rule sends it (S9 三).
     point(request) {
