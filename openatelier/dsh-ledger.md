@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0329-G5 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 下张请求或换输入框时清掉上次交接的输入监听和计时 |
 | 0329-G4 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 回答后紧接的第二次回车不发送草稿 |
 | 0329-G4 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 输入框按光标交接状态决定能否用回车发送 |
 | 0329-G4 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 光标回来后短暂保护草稿，再输入即解除 |

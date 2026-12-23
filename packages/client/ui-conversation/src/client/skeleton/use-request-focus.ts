@@ -24,17 +24,20 @@ function isKeyboardFree(): boolean {
 export function useFocusReturn(awaitsUser: boolean, root: HTMLElement | null, giveBack: () => void): () => boolean {
   const isOwed = useRef(false)
   const backAt = useRef(-Infinity)
-  const onOver = useEffectEvent(() => {
-    giveBack()
-    backAt.current = performance.now()
-    // Whoever has written something since means the draft.
-    root?.addEventListener('beforeinput', () => { backAt.current = -Infinity }, { once: true })
-  })
+  const onOver = useEffectEvent(giveBack)
   useLayoutEffect(() => {
     if (!awaitsUser) {
-      if (isOwed.current && isKeyboardFree()) onOver()
+      const restore = isOwed.current && isKeyboardFree()
       isOwed.current = false
-      return undefined
+      if (!restore || root === null) return undefined
+      onOver()
+      backAt.current = performance.now()
+      const clear = () => { backAt.current = -Infinity }
+      root.addEventListener('beforeinput', clear, { once: true })
+      return () => {
+        root.removeEventListener('beforeinput', clear)
+        clear()
+      }
     }
     if (root === null) return undefined
     // Still so where the composer has just been put away: the browser takes the keyboard from it only when it draws.
