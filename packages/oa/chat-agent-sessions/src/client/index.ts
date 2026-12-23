@@ -379,6 +379,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
       importable: () => continuations.importable(), takeOver: found => continuations.takeOver(found),
       onCommand: (action, run) => sessions.commands.register(action, run),
+      async stopCommand(session, taskId) {
+        const task = sessions.states.current.getSnapshot().get(session)?.tasks?.find(item => item.id === taskId)
+        if (task?.kind !== 'command' || task.status !== 'running' || !task.actions.includes('stop-task')) return false
+        await sessions.tasks.stop(session,task.id)
+        return true
+      },
       async replayTests(session, callId, execute, signal) {
         const result = await scope.remote.oaConversation.replayTests(sessions.refOf(session),callId,execute,signal)
         return result.ok ? result.value : null

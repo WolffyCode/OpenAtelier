@@ -1,5 +1,6 @@
 /** An identified series of steps with recorded command output. */
-import { useCallback, useEffect, useState } from 'react'
+import type { AgentSessionsService } from '@openatelier/chat-agent-sessions/client/service'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { ChatCard, ChatCardProps, FenceReading } from '../../../contract.ts'
 import { fieldsOf, lineOf, listOf, wordOf } from '../../model/fields.ts'
 import { readJson } from '../../model/json.ts'
@@ -12,6 +13,7 @@ interface Step {
   status: keyof typeof states
   reason: string | undefined
   call: string | undefined
+  task: string | undefined
   action: string | undefined
 }
 interface Steps { id: string; steps: Step[] }
@@ -30,7 +32,8 @@ export function readSteps(body: string, growing: boolean): FenceReading<Steps> |
       if (!growing) return undefined
       break
     }
-    steps.push({ name, status, reason: lineOf(item.reason), call: lineOf(item.callId), action: lineOf(item.action) })
+    steps.push({ name, status, reason: lineOf(item.reason), call: lineOf(item.callId),
+      task: lineOf(item.taskId), action: lineOf(item.action) })
   }
   return key && steps.length ? { kind: 'card', data: { id:key, steps } } : undefined
 }
@@ -52,7 +55,19 @@ function Body({ step, output, actions, t, restart }: Pick<Props,'actions'|'t'> &
   </div>
 }
 
-function View({ data, actions, t, isLatest, activity }: Props) {
+function View({ data, actions, t, isLatest, activity, sessions, sessionId, isWriting }: Props & { sessions: AgentSessionsService }) {
+  const subscribe = useCallback((notify: () => void) => sessions.states.subscribe(notify),[sessions])
+  const snapshot = useCallback(() => sessions.states.getSnapshot().get(sessionId),[sessions,sessionId])
+  const session = useSyncExternalStore(subscribe,snapshot)
+  const [stopped, markStopped] = useState<string>()
+  const currentTask = (taskId: string | undefined) => session?.tasks?.find(task =>
+    task.id === taskId && task.kind === 'command' && task.status === 'running')
+  const task = currentTask(data.steps.find(step => step.status === 'running')?.task)
+  const stop = useCallback(async () => {
+    if (!task || !await sessions.stopCommand(sessionId,task.id)) return false
+    markStopped(task.id)
+    return actions.send(t('halt'))
+  }, [task, sessions, sessionId, actions, t])
   const [expanded, show] = useState(false)
   const [all, expand] = useState(false)
   const [reset, resume] = useState<number>()
@@ -65,7 +80,8 @@ function View({ data, actions, t, isLatest, activity }: Props) {
   const steps = data.steps.map((step,i) => {
     if (reset !== undefined && i > reset) return { ...step, status:'waiting' as const }
     const record = step.call && activity?.get(step.call)
-    if (step.status === 'running' && !record) return { ...step, status:'stopped' as const }
+    if (step.status === 'running' && stopped && step.task === stopped) return { ...step, status:'stopped' as const }
+    if (step.status === 'running' && !isWriting && (!record || record.end !== undefined) && !currentTask(step.task) && !session?.turn) return { ...step, status:'stopped' as const }
     return step
   })
   const busy = steps.some(step => step.status === 'running')
@@ -82,23 +98,32 @@ function View({ data, actions, t, isLatest, activity }: Props) {
   const skip = !all && current > 8 ? current : 0
   const items: RowItem[] = steps.slice(skip).map((entry,i) => {
     const record = entry.call ? activity?.get(entry.call) : undefined
-    const side = record ? t('seconds',{ n: Math.max(0, Math.round(((record.end ?? now) - record.start) / 1000)) }) : undefined
+    const start = record?.start ?? currentTask(entry.task)?.startedAt
+    const side = start !== undefined ? t('seconds',{ n: Math.max(0, Math.round(((record?.end ?? now) - start) / 1000)) }) : undefined
     const open = entry.status !== 'waiting' && (!!record?.output || !!entry.reason || entry.status === 'blocked')
     return { id:String(i+skip), state:states[entry.status], name:entry.name, side, isOpen:i+skip === current,
       body:open ? <Body step={entry} t={t} actions={actions} restart={restart} output={record?.output} /> : undefined }
   })
-  const title = step ? t(step.status, { name:step.name }) : t('done',{ n:count })
+  let title = step ? t(step.status, { name:step.name }) : t('done',{ n:count })
+  if (stopped && stopped === step?.task) title = t('halted')
   const toggleLabel = expanded ? t('less') : t('more')
+  const canStop = task?.actions.includes('stop-task') && step?.task === task.id && !stopped
   return <CardFrame cardId={id}>
     <CardHead title={title} state={step ? states[step.status] : 'passed'}
       facts={[{ text:t('count',{ n:count, total:steps.length }) }]} parts={steps.map(s => ({ state:states[s.status], count:1 }))}
-      actions={!step && <CardButton label={toggleLabel} onPress={toggle} />} />
+      actions={<>
+        {!step && <CardButton label={toggleLabel} onPress={toggle} />}
+        {canStop && <OnceButton label={t('stop')} sentLabel={t('halted')} onSend={stop} />}
+      </>} />
     {skip > 0 && <button type="button" className={css.earlier} onClick={() => { expand(true) }}>{t('earlier',{ n:skip })}</button>}
     {(!!step || expanded) && <Rows items={items} isLinked />}
   </CardFrame>
 }
 
-/** Repeated updates replace only the same list. */
-export const stepsCard: ChatCard<Steps,'oaSteps'> = {
-  id, locale:'oaSteps', keyOf:data => data.id, fromFence:{ language:'oa-steps', read:readSteps }, View,
+/** Step updates. @param sessions - live commands. @returns the list registration. */
+export function stepsCard(sessions: AgentSessionsService): ChatCard<Steps,'oaSteps'> {
+  return {
+    id, locale:'oaSteps', keyOf:data => data.id, fromFence:{ language:'oa-steps', read:readSteps },
+    View:props => <View {...props} sessions={sessions} />,
+  }
 }

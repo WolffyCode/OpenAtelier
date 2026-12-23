@@ -57,3 +57,17 @@ export function hyperfine(run: CommandRun): Metrics | undefined {
   })))
   return result.length ? result : undefined
 }
+
+/** Find the exact output path requested by hyperfine.
+ * @param run - recorded tool call.
+ * @returns project path for the host to check.
+ */
+export function benchmarkFile(run: CommandRun): string | undefined {
+  const cmd = run.lines?.find(entry => entry.words[0] === 'hyperfine')
+  if (!cmd) return undefined
+  const index = cmd.words.findIndex(word => word === '--export-json' || word.startsWith('--export-json='))
+  if (index === -1) return undefined
+  const file = cmd.words[index]?.split('=')[1] ?? cmd.words[index+1]
+  if (!file || file.startsWith('-')) return undefined
+  return cmd.directory && !file.startsWith('/') ? `${cmd.directory}/${file}` : file
+}
