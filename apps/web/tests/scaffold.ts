@@ -672,13 +672,6 @@ export async function launchWebScaffold(options: LaunchOptions = {}): Promise<We
         trustedHosts: [
           ...publicHost === undefined ? [] : [publicHost],
           ...options.remoteAuthority === undefined ? [] : [options.remoteAuthority],
-          // The shipped adaptive directory picker resolves browse whenever the
-          // deployment trusts a non-loopback authority. The lane's goldens are
-          // interaction-specific (workspace-management drives the in-app browse
-          // dialog a Playwright page can drive), so this test-only trusted host
-          // makes every host resolve browse deterministically. It authorizes no
-          // real browser origin; loopback pages keep their normal trust path.
-          'directory-picker.preview.invalid',
         ],
       },
     },

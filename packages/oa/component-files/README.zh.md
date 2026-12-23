@@ -77,7 +77,7 @@ if (opened.status === 'opened') {
 
 `src/contract.ts` 定义种类、页签的状态和服务。状态里有目录、和默认不同的显示选项、展开的文件夹（最多 500 个）、目录自己是不是收起和滚动位置。`src/client/service.ts` 是服务：读画布对页签的记录，经 `ctx.canvas.setState` 写。`src/client/lifetime.ts` 决定一个页签的树留多久，由画布的 `TabSessions` 给每个页签留一份。`src/client/links.ts` 说明哪些树和哪些页签是一起的。`src/client/trees.ts` 把页签的记录和画出来的树合成菜单要用的样子，`src/client/menu.ts` 列出各处的菜单项，`src/client/commands.ts` 里的快捷键跑的是同样这些项。
 
-`src/client/view/FilesTab.tsx` 交给 `@deepseek-ai/dsh-client-ui-sidebar-files` 的 `files.browser` 工厂；列目录、监听、搜索和画树都由它做，第一行也在内。第一行右边的两个按钮，和没有树时的第一行，在 `src/client/view/RootRow.tsx`。选目录用的是 `directory.browser` 工厂，对话树的「添加项目」也用它。`ctx.editor` 来了就用，走了就放开。
+`src/client/view/FilesTab.tsx` 交给 `@deepseek-ai/dsh-client-ui-sidebar-files` 的 `files.browser` 工厂；列目录、监听、搜索和画树都由它做，第一行也在内。第一行右边的两个按钮，和没有树时的第一行，在 `src/client/view/RootRow.tsx`。选目录用的是 `ctx.filePicker`，应用里选文件、选文件夹的唯一弹窗。它和 `ctx.editor` 都是来了就用，走了就放开。
 
 `src/client/tree-editing.ts` 是一个页签的改动：起名、粘贴时的提问、进度、撤销，一次只做一件。一批项目怎么一个个放进文件夹、重名怎么问、两个文件夹怎么合并在 `src/client/carrying.ts`。它经 `src/client/disk.ts` 调主机半边，`src/client/history.ts` 记下每一步。
 

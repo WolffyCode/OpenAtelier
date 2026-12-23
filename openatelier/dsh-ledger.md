@@ -1253,7 +1253,6 @@
 | 0321-D1144 | `packages/client/ui-sidebar-files/tests/mount.client.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
 | 0321-D1144 | `packages/client/ui-sidebar-files/tests/navigation.client.spec.tsx` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
 | 0321-D1144 | `packages/client/ui-sidebar-files/tests/search-face.client.spec.ts` | files.browser 和 sidebar 配置的用例；其余跟着 face 的入参改 |
-| 0321-D1144 | `packages/host/directory-picker-auto/src/client/index.ts` | 把 directory.browser 工厂的类型从入口带出来，别的包才能直接画它 |
 | 0321-D1145 | `apps/desktop-host/package.json` | 桌面主机依赖目录树、文件两个组件包 |
 | 0321-D1145 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面打包清单带上目录树、文件两个组件包 |
 | 0321-D1145 | `apps/desktop/tests/prepare-package-set.spec.ts` | 桌面打包清单用例的插件名单带上目录树、文件两个组件包 |
@@ -3423,6 +3422,210 @@
 | 0329-M2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成：排队的动作、文件动作 |
 | 0329-M2 | `scripts/product-package-policy.ts` | 两个反馈包声明为可选：只给加了它们的 Python SDK 组合用 |
 | 0329-M2 | `tsconfig.base.json` | 画布的复数规则对到源码 |
+| 0330-D1 | `packages/client/shortcuts/README.md` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/README.zh.md` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/src/client/dom.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/src/client/index.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/src/client/registry.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/src/client/types.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/tests/dom.client.spec.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/tests/fixed-input.client.spec.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D1 | `packages/client/shortcuts/tests/registry.client.spec.ts` | 弹窗打开时自己的键先于应用的命令（registerModalKeys） |
+| 0330-D2 | `AGENTS.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `apps/cli/tests/profiles/sdk/parity-exceptions.ts` | 用例跟上旧选择器的删除 |
+| 0330-D2 | `apps/cli/tests/web-agent-presets.e2e.ts` | 用例跟上旧选择器的删除 |
+| 0330-D2 | `apps/desktop-host/package.json` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `apps/desktop/README.md` | 桌面版不再弹系统选择框 |
+| 0330-D2 | `apps/desktop/scripts/prepare-package-set.ts` | 桌面版不再弹系统选择框 |
+| 0330-D2 | `apps/desktop/src/ipc.ts` | 桌面版不再弹系统选择框 |
+| 0330-D2 | `apps/desktop/src/main.ts` | 桌面版不再弹系统选择框 |
+| 0330-D2 | `apps/desktop/src/preload-app.ts` | 桌面版不再弹系统选择框 |
+| 0330-D2 | `apps/desktop/tests/main-startup.spec.ts` | 桌面版不再弹系统选择框 |
+| 0330-D2 | `apps/desktop/tests/preload-app.spec.ts` | 桌面版不再弹系统选择框 |
+| 0330-D2 | `apps/web/tests/caption-overlays.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/client-plugin-live.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/client-style-scope.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/connection-recovery.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/cua-optin.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/default-workspace.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/device-pairing.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/devtools-frontend.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/dingtalk-connection.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/document-preview.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/entry-customization.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/exec-host-directory-browser.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/feishu-connection.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/inspector-late-enable.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/inspector-panels.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/inspector-source-build.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/layout-bottom.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/layout-widths.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/linear-connection.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/mention-path-presence.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/notion-connection.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/official-subagent-bundle.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/pairing-completion.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/pairing-recovery.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/plugin-config.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/plugin-manager.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/plugin-market-toolbar.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/preview-boot.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/remote-connection-fixture.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/scaffold.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/server-restart.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/session-inspector.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/session-reading.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/settings-appearance.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/settings-chrome.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/shared-inspector.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/shortcuts-workspace.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/sidebar-alignment.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/sidebar-drawer.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/sidebar-fullscreen.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/smoke-real.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/standalone-string-editor.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/support.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/tencent-docs-connection.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/tencent-meeting-connection.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/web-search-round.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/wecom-connection.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/workspace-management.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `apps/web/tests/worktree-opt-in.e2e.ts` | 用例改用新选择器，去掉钉选择器的配置 |
+| 0330-D2 | `docs/capability-seams.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `docs/subsystems/workspace.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `docs/subsystems/workspace.zh.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/api/workspace-controller/README.md` | 去掉目录选择的后台接口 |
+| 0330-D2 | `packages/api/workspace-controller/README.zh.md` | 去掉目录选择的后台接口 |
+| 0330-D2 | `packages/api/workspace-controller/package.json` | 去掉目录选择的后台接口 |
+| 0330-D2 | `packages/api/workspace-controller/src/index.ts` | 去掉目录选择的后台接口 |
+| 0330-D2 | `packages/api/workspace-controller/src/types.ts` | 去掉目录选择的后台接口 |
+| 0330-D2 | `packages/api/workspace-controller/tsconfig.client.json` | 去掉目录选择的后台接口 |
+| 0330-D2 | `packages/api/workspace-controller/tsconfig.host.json` | 去掉目录选择的后台接口 |
+| 0330-D2 | `packages/bundle/web-app/cordis.patch.yml` | 不再装旧的目录选择器 |
+| 0330-D2 | `packages/bundle/web-app/package.json` | 不再装旧的目录选择器 |
+| 0330-D2 | `packages/client/README.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/client/README.zh.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/client/connection/tests/http-bridge.host.spec.ts` | 示例接口换一个还在的 |
+| 0330-D2 | `packages/client/ui-sidebar/README.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/client/ui-sidebar/README.zh.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/client/ui-workspace/README.md` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/README.zh.md` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/package.json` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/src/client/WorkspacePicker.tsx` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/src/client/index.ts` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/src/client/locales.ts` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/src/client/navigation.ts` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/src/client/rows/WorkspaceBrowser.tsx` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tests/access-assembly.client.spec.tsx` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tests/host-home-staleness.client.spec.tsx` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tests/rename-assembly.client.spec.tsx` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tests/workspace-browser.client.spec.tsx` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tests/workspace-picker.client.spec.tsx` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tests/workspaces-service.client.spec.ts` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/client/ui-workspace/tsconfig.client.json` | 选工作区文件夹改走 ctx.filePicker，去掉 directory.browser 插槽和 pickDirectory |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/README.md` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/README.zh.md` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/package.json` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/src/client/ExecHostOption.module.css` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/src/client/ExecHostOption.tsx` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/src/client/HostPathDialog.tsx` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/src/client/locales.ts` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/tests/option.client.spec.tsx` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-exec-host/tsconfig.client.json` | 远程主机的目录改成手写路径，不再借用目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-im-connector/README.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/experimental/client-ui-im-connector/README.zh.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 去掉旧目录选择的远程接口 |
+| 0330-D2 | `packages/experimental/liveshare/src/host/shareable-catalog.ts` | 去掉旧目录选择的远程接口 |
+| 0330-D2 | `packages/experimental/liveshare/tests/viewer-access-policy.spec.ts` | 去掉旧目录选择的远程接口 |
+| 0330-D2 | `packages/experimental/liveshare/tests/viewer-fixture.client.ts` | 去掉旧目录选择的远程接口 |
+| 0330-D2 | `packages/host/README.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/host/README.zh.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/sandbox/sandbox-windows-acl/tsdown.config.ts` | 注释不再提旧选择器 |
+| 0330-D2 | `packages/util/launch-environment/README.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/util/launch-environment/README.zh.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/util/native-command/README.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `packages/util/native-command/README.zh.md` | 说明不再提旧的目录选择器 |
+| 0330-D2 | `scripts/client-bundle-purity.spec.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/gen-cordis-catalog.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/gen-doc-graphs.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/no-unknown-casts.baseline.json` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/package-dependency-policy.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/plugin-entry-existing-exports.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/run-gates.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/typed-errors.baseline.json` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/verify-cordis-config.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/verify-package-readme-model-experience.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/verify-product-use.spec.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `scripts/verify-product-use.ts` | 检查脚本去掉旧选择器的登记 |
+| 0330-D2 | `tsconfig.base.json` | 去掉旧选择器、加上 @openatelier/file-picker 的源码路径 |
+| 0330-D2 | `tsconfig.client.json` | 去掉旧选择器、加上 @openatelier/file-picker 的源码路径 |
+| 0330-D2 | `tsconfig.host.json` | 去掉旧选择器、加上 @openatelier/file-picker 的源码路径 |
+| 0330-D2 | `vendor/README.md` | 说明不再提旧的目录选择器 |
+| 0330-D3 | `apps/desktop/README.i18n.yaml` | 说明里去掉系统文件夹对话框，中英重新配对 |
+| 0330-D3 | `apps/desktop/README.md` | 说明里去掉系统文件夹对话框，中英重新配对 |
+| 0330-D3 | `apps/desktop/README.zh.md` | 说明里去掉系统文件夹对话框，中英重新配对 |
+| 0330-D3 | `apps/web/tests/file-upload-round.e2e.ts` | 没有选择器的组合里，附件改用粘贴加进来 |
+| 0330-D3 | `apps/web/tests/hover-input.e2e.ts` | 没有选择器的组合里，附件改用粘贴加进来 |
+| 0330-D3 | `apps/web/tests/support.ts` | 没有选择器的组合里，附件改用粘贴加进来 |
+| 0330-D3 | `docs/capability-seams.i18n.yaml` | 去掉目录选择，补上 filePlaces |
+| 0330-D3 | `docs/capability-seams.md` | 去掉目录选择，补上 filePlaces |
+| 0330-D3 | `docs/capability-seams.zh.md` | 去掉目录选择，补上 filePlaces |
+| 0330-D3 | `docs/subsystems/workspace.md` | 重新生成：filePlaces.fileTarget |
+| 0330-D3 | `docs/subsystems/workspace.zh.md` | 重新生成：filePlaces.fileTarget |
+| 0330-D3 | `packages/api/workspace-controller/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/client/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/client/shortcuts/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/client/ui-conversation/README.i18n.yaml` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/README.md` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/README.zh.md` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/package.json` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/apply.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/locales.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/service.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/input-matrix.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tsconfig.client.json` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-sidebar/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/client/ui-workspace/README.i18n.yaml` | 说明和用例跟上选择器的回答 |
+| 0330-D3 | `packages/client/ui-workspace/README.md` | 说明和用例跟上选择器的回答 |
+| 0330-D3 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 说明和用例跟上选择器的回答 |
+| 0330-D3 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 说明和用例跟上选择器的回答 |
+| 0330-D3 | `packages/experimental/client-ui-exec-host/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/experimental/client-ui-im-connector/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成：工作区服务不再有选目录的三个方法 |
+| 0330-D3 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 工作区服务不再有选目录的三个方法 |
+| 0330-D3 | `packages/host/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/util/launch-environment/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/util/native-command/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `scripts/gen-cordis-catalog.ts` | 登记 FileTarget 的说明在哪，补 filePlaces 的用途 |
+| 0330-D3 | `scripts/gen-cordis-inspect-catalog.ts` | 工作区服务不再有选目录的三个方法 |
+| 0330-D3 | `scripts/gen-doc-graphs.ts` | 登记 FileTarget 的说明在哪，补 filePlaces 的用途 |
+| 0330-D4 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
+| 0330-D4 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
+| 0330-D4 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
+| 0330-D5 | `packages/client/shortcuts/src/client/registry.ts` | 重复登记弹窗按键的错误写明为什么是普通错误 |
+| 0330-D5 | `packages/client/ui-theme/tests/menu-surfaces.client.spec.ts` | 文件选择器里的列表是弹窗的内容，不是浮层菜单 |
+| 0330-D5 | `packages/experimental/client-ui-exec-host/src/client/ExecHostOption.tsx` | 普通错误写明原因，换掉过时的事件类型 |
+| 0330-D5 | `packages/experimental/client-ui-exec-host/src/client/HostPathDialog.tsx` | 普通错误写明原因，换掉过时的事件类型 |
+| 0330-D5 | `scripts/typed-errors.baseline.json` | 去掉不再有的旧登记 |
+| 0330-D6 | `packages/experimental/liveshare/package.json` | 分享页的测试名单补上文件编辑器插件，对话里的代码由它登记的显示插件上色 |
+| 0330-D6 | `packages/experimental/liveshare/tests/viewer-page-roster.client.ts` | 分享页的测试名单补上文件编辑器插件，对话里的代码由它登记的显示插件上色 |
+| 0330-D7 | `packages/client/ui-conversation/src/client/input/facade.ts` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/client/ui-workspace/README.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/client/ui-workspace/README.zh.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/client/ui-workspace/README.i18n.yaml` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/experimental/client-ui-exec-host/docs/DETAIL.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
+| 0330-D7 | `packages/experimental/client-ui-exec-host/docs/DETAIL.zh.md` | 说明和注释不再提已删的系统选择框和目录浏览器 |
 
 ## 删除
 
@@ -3481,6 +3684,18 @@
 | 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 | 0328-F2 | `packages/client/ui-primitives/tests/command-text.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 | 0328-F8 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0330-D2 | `apps/desktop/src/directory-picker.ts` | 桌面版的系统选择框，不再用 |
+| 0330-D2 | `apps/desktop/tests/directory-picker.spec.ts` | 桌面版系统选择框的用例 |
+| 0330-D2 | `apps/web/tests/pin-browse-picker.overlay.yml` | 只为把选择器钉成应用内那种的测试配置 |
+| 0330-D2 | `packages/api/workspace-controller/src/directory-picker.ts` | 目录选择的后台接口，不再用 |
+| 0330-D2 | `packages/api/workspace-controller/tests/directory-picker.host.spec.ts` | 目录选择后台接口的用例 |
+| 0330-D2 | `packages/client/ui-directory-picker-browse/` | 旧的应用内目录选择器和系统选择框，换成 @openatelier/file-picker |
+| 0330-D2 | `packages/client/ui-directory-picker-native/` | 旧的应用内目录选择器和系统选择框，换成 @openatelier/file-picker |
+| 0330-D2 | `packages/host/directory-picker-auto/` | 旧的应用内目录选择器和系统选择框，换成 @openatelier/file-picker |
+| 0330-D2 | `packages/host/directory-picker-browse/` | 旧的应用内目录选择器和系统选择框，换成 @openatelier/file-picker |
+| 0330-D2 | `packages/host/directory-picker-native/` | 旧的应用内目录选择器和系统选择框，换成 @openatelier/file-picker |
+| 0330-D2 | `packages/host/directory-picker/` | 旧的应用内目录选择器和系统选择框，换成 @openatelier/file-picker |
+| 0330-D2 | `snapshots/web/workspace-management/directory-browser.expected.md` | 旧目录选择器的快照 |
 | 0329-H6 | `packages/client/ui-deliverables/src/client/ReviewTab.module.css` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H6 | `packages/client/ui-deliverables/src/client/ReviewTab.tsx` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H6 | `packages/client/ui-deliverables/src/client/review-definition.ts` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
@@ -3907,6 +4122,18 @@
 | 0329-M2 | `pnpm-lock.yaml` | 声明用到的 dsh-llm、ui-session 类型 |
 | 0329-M2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：文件动作的参数单独成类型 |
 | 0329-M2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：目标组件的说明 |
+| 0330-D2 | `docs/config-catalog.md` | 重新生成：去掉旧选择器的配置 |
+| 0330-D2 | `docs/config-catalog.zh.md` | 重新生成：去掉旧选择器的配置 |
+| 0330-D2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：去掉目录选择，加上 filePlaces |
+| 0330-D2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：去掉旧选择器的包 |
+| 0330-D2 | `pnpm-lock.yaml` | 去掉旧选择器的依赖，加上 @openatelier/file-picker |
+| 0330-D3 | `docs/config-catalog.md` | 重新生成：Claude 启动参数的说明 |
+| 0330-D3 | `docs/config-catalog.zh.md` | 重新生成：Claude 启动参数的说明 |
+| 0330-D3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：选附件、filePlaces.fileTarget |
+| 0330-D3 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：选附件、filePlaces.fileTarget |
+| 0330-D3 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：加上 @openatelier/file-picker |
+| 0330-D3 | `pnpm-lock.yaml` | 对话包加 @openatelier/file-picker 的类型依赖 |
+| 0330-D6 | `pnpm-lock.yaml` | 分享包的测试加文件编辑器插件的开发依赖 |
 
 ## 迁走
 

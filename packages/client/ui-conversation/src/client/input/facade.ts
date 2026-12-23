@@ -993,7 +993,7 @@ export class SessionInputShell implements SessionInput {
   }
 
   /**
-   * Open the native file dialog when the mounted composer accepts files.
+   * Open the file picker when the mounted composer accepts files.
    * @returns whether the opener was called.
    */
   pickFiles(): boolean {

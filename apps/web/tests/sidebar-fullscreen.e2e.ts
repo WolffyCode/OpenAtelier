@@ -1,12 +1,10 @@
 /** Native fullscreen material changes through the shipped sidebar composition. */
-import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import { launchWebScaffold } from './scaffold.ts'
 
 it.each(['light', 'dark'] as const)('fades the macOS fullscreen fill without fading content in %s mode', async (colorScheme) => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     const browser = await chromium.launch()

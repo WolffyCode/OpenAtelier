@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
+import type {} from '@openatelier/file-picker/client/contract'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/canvas/client/contract'
 import { isUnassignedWorkspace } from '@openatelier/chat-composer-model/unassigned-workspace'
@@ -173,7 +174,7 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
   }
   return {
     sessions, edges, projects, open: [...open], connection, ...(active ? { active } : {}),
-    canPick: ctx.slots.entries('sidebar.workspaces.directoryFlow').length > 0,
+    canPick: ctx.get('filePicker') !== undefined,
     pinnedSessionIds: workspaces.pinnedSessionIds.map(toOaSessionId),
     archiveOrder: workspaces.archivedSessionIds.map(toOaSessionId),
     searchLimit: ctx.sessions.searchResultLimit,
@@ -223,7 +224,11 @@ export function catalogSource(ctx: Context): Source<Catalog> {
     subscribe(listener) {
       if (listeners.size === 0) {
         stops = sources.map(source => source.subscribe(refresh))
-        stops.push(ctx.slots.subscribe('sidebar.workspaces.directoryFlow', refresh))
+        const picker = ctx.inject(['filePicker'], (scope) => {
+          refresh()
+          scope.effect(() => refresh, 'component-chat-tree: file picker')
+        })
+        stops.push(() => { void picker.dispose() })
       }
       listeners.add(listener)
       if (listeners.size === 1) {

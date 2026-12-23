@@ -183,7 +183,7 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
     expect(tripwire.warnings).toEqual([])
   })
 
-  it.each(['Search sessions', 'View options', 'Add workspace'])('keeps the %s tooltip visible across its full bounds', async (name) => {
+  it.each(['Search sessions', 'View options'])('keeps the %s tooltip visible across its full bounds', async (name) => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-toolbar-tooltip'))
     const trigger = page.getByRole('button', { name, exact: true })
     await trigger.hover()
@@ -214,7 +214,6 @@ describe('web e2e: sidebar search alignment and row action targets', () => {
         else element.setAttribute('style', originalStyle)
       }
     })
-    if (name === 'Add workspace') expect(bounds.outsideSidebar).toBe(true)
     expect(bounds.hits).toEqual([true, true, true, true])
     await page.mouse.move(1000, 400)
     await tooltip.waitFor({ state: 'detached' })

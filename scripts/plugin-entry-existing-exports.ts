@@ -76,11 +76,6 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'goalProjectionDefinition',
   ],
   '@deepseek-ai/dsh-goal-round-driver': ['renderGoalRoundPrompt'],
-  '@deepseek-ai/dsh-host-directory-picker-auto': [
-    'BACKEND_PACKAGES', 'canExecute', 'hasLinuxChooserBinary', 'resolveDirectoryPickerBackend',
-  ],
-  '@deepseek-ai/dsh-host-directory-picker-browse': ['boundedInsert', 'fullyQualified', 'raceAbort'],
-  '@deepseek-ai/dsh-host-directory-picker-native': ['pickNativeDirectory'],
   '@deepseek-ai/dsh-host-plugin-inventory': ['pluginEntryId', 'readPluginInventory'],
   '@deepseek-ai/dsh-host-product-telemetry-otel': ['Config'],
   '@deepseek-ai/dsh-host-webserver': [

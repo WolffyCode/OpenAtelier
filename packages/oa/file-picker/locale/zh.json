@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "文件选择器",
+    "description": "选文件和文件夹的弹框，由 ctx.filePicker 打开。"
+  }
+}

@@ -9,8 +9,8 @@
   en: b286adf3aca51710
   zh: 6122f6e7c8015197
 /deepseek-ai-dsh-client-ui-workspace/summary:
-  en: 4da23e0757d7d72f
-  zh: c33c49723a16c411
+  en: 25ead2180bc3b2f4
+  zh: 9ad87a088243fc25
 /deepseek-ai-dsh-client-ui-workspace/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -27,23 +27,23 @@
   en: 1a1e90c2ed1fd3c1
   zh: b57fedcec1f00367
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/managing-sessions:
-  en: 0ae74614b4665c58
-  zh: bff468e0d5f8b404
+  en: 1f05f960ee99c7b1
+  zh: 7d4d931c756ab434
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/pending-interactions:
   en: 27089341ac2cbcc4
   zh: 63d818a53a7c20e9
 /deepseek-ai-dsh-client-ui-workspace/use-this-package/active-schedule-markers:
-  en: 04ada9f36e980c14
-  zh: b253557c9ec82001
+  en: 6a8c84c2e19d212b
+  zh: abf0960c304238f5
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation:
   en: 6e8188698a5df565
   zh: 35f5d7b79c5ac1db
-/deepseek-ai-dsh-client-ui-workspace/understand-the-implementation/the-directory-flow-hole:
-  en: b4c44f1b6d96966d
-  zh: 96e9c8c003e2341a
+/deepseek-ai-dsh-client-ui-workspace/understand-the-implementation/choosing-the-folder-of-a-new-workspace:
+  en: 019a47061c45b013
+  zh: 46ad714784fc7ac7
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation/the-reusable-workspace-picker:
-  en: 320966989eb56fd7
-  zh: 19dfcc9ada9852c5
+  en: a48fdf803b31eb03
+  zh: 9a6ccccb71d3e329
 /deepseek-ai-dsh-client-ui-workspace/understand-the-implementation/session-row-actions:
   en: d309a8bc5085616b
   zh: 66152a89d58cb7cb
@@ -60,8 +60,8 @@
   en: 8bcb7bd90d7c5773
   zh: 17663be926a099d2
 /deepseek-ai-dsh-client-ui-workspace/further-exploration:
-  en: 501db8436d33c980
-  zh: 61424b3e6d6ba84f
+  en: a33b9cdc70085e06
+  zh: 24a457b6dab779c0
 /deepseek-ai-dsh-client-ui-workspace/model-experience:
   en: 3120df665299c634
   zh: 1d9f365d091d0d2a
@@ -69,8 +69,8 @@
   en: ca75c51c89c2c9b0
   zh: de54f3467ef3b9be
 /deepseek-ai-dsh-client-ui-workspace/known-limitations-and-deferred-work:
-  en: 8e27cfff83b9d9e9
-  zh: b455f137f8d88454
+  en: a4c945913b35969f
+  zh: 4145cd2bba2e1f1d
 /deepseek-ai-dsh-client-ui-workspace/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

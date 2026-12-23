@@ -7,7 +7,6 @@ import type {} from '@deepseek-ai/dsh-api-remote-access'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { WorkspaceCommands } from './commands.ts'
 import { WorkspaceDetachError } from '@deepseek-ai/dsh-workspace'
-import { DirectoryPickerController } from './directory-picker.ts'
 import { WorkspaceFeed, workspaceView } from './feed.ts'
 import { defaultWorkspaceDirectory, validateDocumentsDirectory } from './default-directory.ts'
 import { ARCHIVE_TIME_BATCH_SIZE } from './types.ts'
@@ -41,7 +40,6 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
-export { DirectoryPickerController } from './directory-picker.ts'
 
 /** First-use directory policy for the Host account. */
 export interface Config {
@@ -88,11 +86,6 @@ export class WorkspaceController extends TypertRemoteService {
     if (this.config.documentsDirectory !== undefined) validateDocumentsDirectory(this.config.documentsDirectory)
     this.commands = new WorkspaceCommands(ctx)
     this.feed = new WorkspaceFeed(ctx)
-    // This package is the Loader entry for both Remote owners it hosts: the
-    // directory-picking seam is abstract and never an entry itself. The child
-    // stays pending until a picking backend is composed, so a host without one
-    // registers no picking namespace instead of answering an unservable verb.
-    ctx.plugin(DirectoryPickerController)
   }
 
   /**

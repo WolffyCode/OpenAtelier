@@ -1,14 +1,10 @@
 // @vitest-environment jsdom
-/** The New Session option: the execution-host menu, and the directory browser Factory that picks its directory. */
+/** The New Session option: the execution-host menu, and the dialog that takes the path of its directory. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { RemoteError, type RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
-import type { RenderFactorySlot } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { DirectoryBrowserDialogProps } from '@deepseek-ai/dsh-client-ui-directory-picker-browse/src/client/flow.ts'
-import { DirectoryBrowserDialog } from '@deepseek-ai/dsh-client-ui-directory-picker-browse/src/client/flow.ts'
-import { en as browserEn } from '@deepseek-ai/dsh-client-ui-directory-picker-browse/src/client/locales.ts'
 import type { ExecHostFace, ExecHostSnapshot } from '../src/client/controller.ts'
 import { en, zh, type ExecHostLocaleKey } from '../src/client/locales.ts'
 import { ExecHostOption, type ExecHostOptionProps } from '../src/client/ExecHostOption.tsx'
@@ -23,18 +19,6 @@ function fill(text: string, params?: Record<string, string>): string {
 
 function translator(dictionary: Record<ExecHostLocaleKey, string>): ExecHostOptionProps['t'] {
   return ((key: ExecHostLocaleKey, params?: Record<string, string>): string => fill(dictionary[key], params)) as ExecHostOptionProps['t']
-}
-
-/** One English label the browse package's dialog Factory injects. */
-function copy(key: keyof typeof browserEn): string {
-  return browserEn[key]
-}
-
-/** Stand-in for the renderer's standing seat: renders the real dialog definition the browse provider registers. */
-const renderFactorySlot: RenderFactorySlot = (name, props) => {
-  if (name !== 'directory.browser.dialog') return null
-  const t = ((key: keyof typeof browserEn, params?: Record<string, string>): string => fill(browserEn[key], params)) as Parameters<typeof DirectoryBrowserDialog>[0]['t']
-  return <DirectoryBrowserDialog {...(props as DirectoryBrowserDialogProps)} t={t} />
 }
 
 const STATE: ExecHostOptionState = {
@@ -101,7 +85,7 @@ function renderOption(state: ExecHostSnapshot = { status: 'ready', state: STATE 
   const ensure = vi.fn()
   const props: ExecHostOptionProps = {
     t: translator(script.dictionary ?? en), useExecHost: bindSnapshotSelector(store),
-    ensure, listDirectories, select, clear, renderFactorySlot,
+    ensure, listDirectories, select, clear,
   }
   render(<ExecHostOption {...props} />)
   return { store, ensure, listDirectories, select, clear }
@@ -119,11 +103,18 @@ function item(name: string | RegExp): HTMLElement {
   return screen.getByRole('menuitem', { name })
 }
 
-/** Choose a host from the menu, which opens the browser on its home directory. */
+/** Choose a host from the menu, which asks for a directory and starts at its home directory. */
 async function browse(name: string): Promise<void> {
   fireEvent.click(trigger())
   fireEvent.click(item(name))
-  await screen.findByRole('dialog', { name: copy('browser.title') })
+  await screen.findByRole('dialog', { name: `Directory on ${name}` })
+}
+
+/** The dialog's path field, once it holds the home directory. */
+async function pathField(): Promise<HTMLInputElement> {
+  const field = screen.getByRole<HTMLInputElement>('textbox', { name: en.pathLabel })
+  await waitFor(() => { expect(field.value).toBe('/home/build') })
+  return field
 }
 
 /** The dialog's bottom-row button. */
@@ -155,7 +146,7 @@ it('names the local machine and lists the hosts, without a directory stage of it
   expect(item('Local machine')).toBeDefined()
   expect(item('Build host')).toBeDefined()
   expect(item('CI host')).toBeDefined()
-  // The directory navigation lives in the shared browser, so the menu holds no directory rows.
+  // The directory navigation lives in the dialog, so the menu holds no directory rows.
   expect(screen.queryAllByRole('menuitem')).toHaveLength(3)
 })
 
@@ -167,35 +158,30 @@ it('closes the menu from its own button', () => {
   expect(screen.queryByRole('menuitem')).toBeNull()
 })
 
-it('opens the shared browser on the chosen host, starting at its home directory', async () => {
+it('asks for a directory on the chosen host, starting at its home directory', async () => {
   const { listDirectories } = renderOption()
   await browse('Build host')
   expect(listDirectories).toHaveBeenCalledWith('build', undefined, expect.anything())
-  // The menu is gone, and the browser shows the level's child directory.
   expect(screen.queryByRole('menuitem')).toBeNull()
-  expect(await screen.findByRole('button', { name: copy('browser.home') })).toBeTruthy()
-  expect(await screen.findByText('alpha')).toBeTruthy()
-  // The option creates no folders, so the browser offers no New folder action.
-  expect(screen.queryByRole('button', { name: 'New folder' })).toBeNull()
+  await pathField()
 })
 
-it('commits the confirmed directory to the chosen host and closes the browser', async () => {
+it('commits the confirmed directory to the chosen host and closes the dialog', async () => {
   const { select } = renderOption()
   await browse('Build host')
-  fireEvent.click(await screen.findByText('alpha'))
-  await waitFor(() => { expect(dialogButton(copy('browser.open'))).toBeTruthy() })
-  fireEvent.click(dialogButton(copy('browser.open')))
+  fireEvent.change(await pathField(), { target: { value: '/home/build/alpha' } })
+  fireEvent.click(dialogButton(en.pathUse))
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   expect(select).toHaveBeenCalledWith('build', '/home/build/alpha')
 })
 
-it('keeps the previous selection when the browser is cancelled', async () => {
+it('keeps the previous selection when the dialog is cancelled', async () => {
   const { select } = renderOption({
     status: 'ready',
     state: { ...STATE, selection: { host: 'build', cwd: '/srv/app' } },
   })
   await browse('Build host')
-  fireEvent.click(dialogButton(copy('browser.cancel')))
+  fireEvent.click(screen.getByText(en.pathCancel))
   await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull() })
   expect(select).not.toHaveBeenCalled()
   // The chip still names the committed selection.
@@ -209,7 +195,8 @@ it.each([
 ] as const)('pins the reason a %s refusal stays where it was', async (reason, message) => {
   const { select } = renderOption(undefined, { select: async () => ({ ok: false, error: refused('build', reason) }) })
   await browse('Build host')
-  fireEvent.click(dialogButton(copy('browser.open')))
+  await pathField()
+  fireEvent.click(dialogButton(en.pathUse))
   expect(await screen.findByRole('status')).toBeTruthy()
   expect(screen.getByRole('status').textContent).toBe(fill(message, { host: 'Build host' }))
   expect(select).toHaveBeenCalledOnce()
@@ -223,7 +210,8 @@ it.each([
 ])('pins the localized notice for a failed remote selection (%s)', async (failure, message) => {
   renderOption(undefined, { select: async () => ({ ok: false, error: failure }) })
   await browse('Build host')
-  fireEvent.click(dialogButton(copy('browser.open')))
+  await pathField()
+  fireEvent.click(dialogButton(en.pathUse))
   expect((await screen.findByRole('status')).textContent).toBe(fill(message, { host: 'Build host' }))
 })
 
@@ -270,7 +258,7 @@ it('shows a selection whose host is gone, and can still return to the local mach
   expect(item('Local machine')).toBeDefined()
 })
 
-it('shows the browser failure when the host cannot list the directory it asked for', async () => {
+it('shows the failure when the host cannot list the directory it asked for', async () => {
   const { listDirectories } = renderOption(undefined, {
     listDirectories: async (_handle, path) => ({ ok: false, error: missing(path ?? '/home/build', '/home') }),
   })
@@ -284,7 +272,8 @@ it('shows the missing Node.js recovery instructions in Chinese when opening a re
     host: 'build', reason: 'nodeNotFound',
   })
   renderOption(undefined, { dictionary: zh, listDirectories: async () => ({ ok: false, error: failure }) })
-  await browse('Build host')
+  fireEvent.click(trigger())
+  fireEvent.click(item('Build host'))
   expect((await screen.findByRole('alert')).textContent).toBe(fill(zh.nodeNotFound, { host: 'Build host' }))
 })
 
@@ -298,7 +287,8 @@ it('shows a localized fallback when the home or directory failure has no known c
     listDirectories: async (_handle, path) => path === undefined ? { ok: true, value: APP } : { ok: false, error: failure },
   })
   await browse('Build host')
-  fireEvent.click(await screen.findByText('alpha'))
+  fireEvent.change(await pathField(), { target: { value: '/home/build/alpha' } })
+  fireEvent.click(dialogButton(en.pathUse))
   expect((await screen.findByRole('alert')).textContent).toBe(fill(en.directoryReadFailed, { path: '/home/build/alpha', host: 'Build host' }))
 })
 

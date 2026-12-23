@@ -334,8 +334,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'uiWorkspace',
-    summary: 'Workspace archive and directory operations consumed by Client UI domains.',
-    description: 'Workspace archive and directory operations consumed by Client UI domains.',
+    summary: 'Workspace navigation and archive operations consumed by Client UI domains.',
+    description: 'Workspace navigation and archive operations consumed by Client UI domains.',
     methods: [
       {
         signature: 'openSession(target: SessionTarget): void',
@@ -375,24 +375,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'unarchiveSession(sessionId: SessionId): Promise<void>',
         description: 'Unarchive a Session, restoring it to its recorded Workspace position.',
         parameters: [{ name: 'sessionId', description: 'Session to unarchive.' }],
-      },
-      {
-        signature: 'pickDirectory(): Promise<string | null>',
-        description: 'Open the Host-native directory picker.',
-        parameters: [],
-        returns: 'the selected directory, or null when cancelled.',
-      },
-      {
-        signature: 'listDirectory(path?: string, signal?: AbortSignal): Promise<DirectoryListing>',
-        description: 'List one Host directory level.',
-        parameters: [{ name: 'path', description: 'directory path; absent selects the Host home.' }, { name: 'signal', description: 'cancellation for a superseded scan.' }],
-        returns: 'directory entries and breadcrumb ancestry.',
-      },
-      {
-        signature: 'createDirectory(path: string, name: string): Promise<string>',
-        description: 'Create a child directory.',
-        parameters: [{ name: 'path', description: 'existing parent directory.' }, { name: 'name', description: 'child directory name.' }],
-        returns: 'created absolute path.',
       },
     ],
   },

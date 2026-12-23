@@ -1,5 +1,5 @@
-// Web e2e scenario: generic file upload round trip. A real chromium picks a
-// file through the composer paperclip input; the upload RPC stores the exact
+// Web e2e scenario: generic file upload round trip. A real chromium pastes a
+// file into the composer; the upload RPC stores the exact
 // bytes below the scaffold's isolated DSH_HOME, the prompt cites the staged
 // reference, request assembly projects the file block to handle text, and the
 // model (replayed or live) reads the saved copy with the REAL read tool. The
@@ -18,7 +18,7 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden, fixtureUserPrompts,
   launchWebScaffold, recordFixture, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace, newEnglishPage, saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, newEnglishPage, pasteFiles, saveFailureShot } from './support.ts'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/file-upload-round', import.meta.url))
 const FIXTURE = fileURLToPath(new URL('../../../snapshots/web/file-upload-round/session.v3.jsonl', import.meta.url))
@@ -235,11 +235,10 @@ describe('web e2e: generic file upload through the real assembly', () => {
     await expect.poll(() => modelTrigger.getAttribute('aria-label'), { timeout: 10_000 })
       .toContain('DeepSeek-V4-Flash-Vision-Exp')
     const imageBytes = await readFile(IMAGE_FIXTURE)
-    // Pick through the composer's hidden file input: the upload RPC runs
-    // immediately and the pending card appears before any prompt is typed.
-    await page.locator('input[type="file"]').setInputFiles([
-      { name: FILE_NAME, mimeType: 'text/plain', buffer: Buffer.from(FILE_TEXT) },
-      ...IMAGE_NAMES.map(name => ({ name, mimeType: 'image/png', buffer: imageBytes })),
+    // The upload RPC runs immediately and the pending card appears before any prompt is typed.
+    await pasteFiles(page, [
+      { name: FILE_NAME, type: 'text/plain', bytes: Buffer.from(FILE_TEXT) },
+      ...IMAGE_NAMES.map(name => ({ name, type: 'image/png', bytes: imageBytes })),
     ])
     await page.getByTitle(FILE_NAME).waitFor({ timeout: 10_000 })
     const rail = page.getByRole('group', { name: 'Pending attachments' })

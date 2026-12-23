@@ -1102,6 +1102,9 @@ importers:
       '@openatelier/dsh-open-bridge':
         specifier: workspace:*
         version: link:../../packages/oa/dsh-open-bridge
+      '@openatelier/file-picker':
+        specifier: workspace:*
+        version: link:../../packages/oa/file-picker
       '@openatelier/hosts':
         specifier: workspace:*
         version: link:../../packages/oa/hosts
@@ -2477,9 +2480,6 @@ importers:
       '@deepseek-ai/dsh-error':
         specifier: workspace:*
         version: link:../../util/error
-      '@deepseek-ai/dsh-host-directory-picker':
-        specifier: workspace:*
-        version: link:../../host/directory-picker
       '@deepseek-ai/dsh-remote-mock':
         specifier: workspace:*
         version: link:../../test-support/remote-mock
@@ -3913,12 +3913,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-device-info':
         specifier: workspace:*
         version: link:../../client/ui-device-info
-      '@deepseek-ai/dsh-client-ui-directory-picker-browse':
-        specifier: workspace:*
-        version: link:../../client/ui-directory-picker-browse
-      '@deepseek-ai/dsh-client-ui-directory-picker-native':
-        specifier: workspace:*
-        version: link:../../client/ui-directory-picker-native
       '@deepseek-ai/dsh-client-ui-dockkit':
         specifier: workspace:*
         version: link:../../client/ui-dockkit
@@ -4123,15 +4117,6 @@ importers:
       '@deepseek-ai/dsh-host-authentication-token':
         specifier: workspace:*
         version: link:../../host/authentication-token
-      '@deepseek-ai/dsh-host-directory-picker-auto':
-        specifier: workspace:*
-        version: link:../../host/directory-picker-auto
-      '@deepseek-ai/dsh-host-directory-picker-browse':
-        specifier: workspace:*
-        version: link:../../host/directory-picker-browse
-      '@deepseek-ai/dsh-host-directory-picker-native':
-        specifier: workspace:*
-        version: link:../../host/directory-picker-native
       '@deepseek-ai/dsh-host-frontend-static':
         specifier: workspace:*
         version: link:../../host/frontend-static
@@ -5677,6 +5662,9 @@ importers:
       '@lexical/utils':
         specifier: ^0.49.0
         version: 0.49.0(typescript@6.0.3)
+      '@openatelier/file-picker':
+        specifier: workspace:*
+        version: link:../../oa/file-picker
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
@@ -5849,75 +5837,6 @@ importers:
       playwright:
         specifier: ^1.49.0
         version: 1.61.1
-
-  packages/client/ui-directory-picker-browse:
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@deepseek-ai/dsh-api-remotes':
-        specifier: workspace:*
-        version: link:../../api/remotes
-      '@deepseek-ai/dsh-client-locale':
-        specifier: workspace:*
-        version: link:../locale
-      '@deepseek-ai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@deepseek-ai/dsh-client-ui-primitives':
-        specifier: workspace:*
-        version: link:../ui-primitives
-      '@deepseek-ai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@deepseek-ai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      '@deepseek-ai/dsh-client-ui-workspace':
-        specifier: workspace:*
-        version: link:../ui-workspace
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      clsx:
-        specifier: ^2.0.0
-        version: 2.1.1
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-
-  packages/client/ui-directory-picker-native:
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@deepseek-ai/dsh-api-remote-access':
-        specifier: workspace:*
-        version: link:../../api/remote-access
-      '@deepseek-ai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@deepseek-ai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../ui-renderer
-      '@deepseek-ai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../ui-slots
-      '@deepseek-ai/dsh-client-ui-workspace':
-        specifier: workspace:*
-        version: link:../ui-workspace
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
 
   packages/client/ui-dockkit:
     devDependencies:
@@ -8927,6 +8846,9 @@ importers:
       '@deepseek-ai/dsh-util-workspace-path':
         specifier: workspace:*
         version: link:../../util/workspace-path
+      '@openatelier/file-picker':
+        specifier: workspace:*
+        version: link:../../oa/file-picker
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
@@ -12407,9 +12329,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: workspace:*
         version: link:../../client/ui-conversation
-      '@deepseek-ai/dsh-client-ui-directory-picker-browse':
-        specifier: workspace:*
-        version: link:../../client/ui-directory-picker-browse
       '@deepseek-ai/dsh-client-ui-primitives':
         specifier: workspace:*
         version: link:../../client/ui-primitives
@@ -14613,6 +14532,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-sidebar':
         specifier: workspace:*
         version: link:../../client/ui-sidebar
+      '@deepseek-ai/dsh-client-ui-sidebar-documentpreview':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar-documentpreview
       '@deepseek-ai/dsh-client-ui-sidebar-right':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-right
@@ -17700,105 +17622,6 @@ importers:
         specifier: workspace:*
         version: link:../../util/crypto
 
-  packages/host/directory-picker:
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-
-  packages/host/directory-picker-auto:
-    dependencies:
-      '@deepseek-ai/dsh-launch-environment':
-        specifier: workspace:*
-        version: link:../../util/launch-environment
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      '@deepseek-ai/cordis-plugin-include':
-        specifier: workspace:~
-        version: link:../../../vendor/include
-      '@deepseek-ai/cordis-plugin-loader':
-        specifier: workspace:~
-        version: link:../../../vendor/loader
-      '@deepseek-ai/dsh-api-remote-access':
-        specifier: workspace:*
-        version: link:../../api/remote-access
-      '@deepseek-ai/dsh-client-connection':
-        specifier: workspace:*
-        version: link:../../client/connection
-      '@deepseek-ai/dsh-client-test-runtime':
-        specifier: workspace:*
-        version: link:../../test-support/client-runtime
-      '@deepseek-ai/dsh-client-ui-directory-picker-browse':
-        specifier: workspace:*
-        version: link:../../client/ui-directory-picker-browse
-      '@deepseek-ai/dsh-client-ui-directory-picker-native':
-        specifier: workspace:*
-        version: link:../../client/ui-directory-picker-native
-      '@deepseek-ai/dsh-client-ui-renderer':
-        specifier: workspace:*
-        version: link:../../client/ui-renderer
-      '@deepseek-ai/dsh-client-ui-slots':
-        specifier: workspace:*
-        version: link:../../client/ui-slots
-      '@deepseek-ai/dsh-client-ui-workspace':
-        specifier: workspace:*
-        version: link:../../client/ui-workspace
-      '@deepseek-ai/dsh-host-directory-picker':
-        specifier: workspace:*
-        version: link:../directory-picker
-      '@deepseek-ai/dsh-host-directory-picker-browse':
-        specifier: workspace:*
-        version: link:../directory-picker-browse
-      '@deepseek-ai/dsh-host-directory-picker-native':
-        specifier: workspace:*
-        version: link:../directory-picker-native
-      '@deepseek-ai/dsh-host-webserver':
-        specifier: workspace:*
-        version: link:../webserver
-      '@testing-library/react':
-        specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react:
-        specifier: ^19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: ^19.3.1
-        version: 19.3.1(react@19.3.1)
-
-  packages/host/directory-picker-browse:
-    dependencies:
-      '@deepseek-ai/dsh-host-directory-picker':
-        specifier: workspace:*
-        version: link:../directory-picker
-      '@deepseek-ai/schemastery':
-        specifier: link:../../../vendor/schemastery
-        version: link:../../../vendor/schemastery
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-
-  packages/host/directory-picker-native:
-    dependencies:
-      '@deepseek-ai/dsh-host-directory-picker':
-        specifier: workspace:*
-        version: link:../directory-picker
-      '@deepseek-ai/dsh-native-command':
-        specifier: workspace:*
-        version: link:../../util/native-command
-      koffi:
-        specifier: 3.1.1
-        version: 3.1.1
-    devDependencies:
-      '@deepseek-ai/cordis':
-        specifier: workspace:~
-        version: link:../../../vendor/cordis
-      tsx:
-        specifier: ^4.23.13
-        version: 4.23.13
-
   packages/host/frontend-static:
     dependencies:
       '@deepseek-ai/schemastery':
@@ -19674,6 +19497,9 @@ importers:
       '@openatelier/chat-content-embedded':
         specifier: workspace:~
         version: link:../chat-content-embedded
+      '@openatelier/file-picker':
+        specifier: workspace:~
+        version: link:../file-picker
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
@@ -20131,6 +19957,9 @@ importers:
       '@openatelier/component-chat':
         specifier: workspace:~
         version: link:../component-chat
+      '@openatelier/file-picker':
+        specifier: workspace:~
+        version: link:../file-picker
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts
@@ -20309,9 +20138,6 @@ importers:
       '@deepseek-ai/dsh-file-reference':
         specifier: workspace:*
         version: link:../../context/file-reference
-      '@deepseek-ai/dsh-host-directory-picker-auto':
-        specifier: workspace:*
-        version: link:../../host/directory-picker-auto
       '@deepseek-ai/dsh-subprocess':
         specifier: workspace:*
         version: link:../../subprocess/subprocess
@@ -20330,6 +20156,9 @@ importers:
       '@openatelier/component-terminal':
         specifier: workspace:~
         version: link:../component-terminal
+      '@openatelier/file-picker':
+        specifier: workspace:~
+        version: link:../file-picker
       '@openatelier/search':
         specifier: workspace:~
         version: link:../search
@@ -20534,6 +20363,82 @@ importers:
       zod:
         specifier: 4.6.6
         version: 4.6.6
+
+  packages/oa/file-picker:
+    dependencies:
+      '@deepseek-ai/dsh-typert-protocol':
+        specifier: workspace:*
+        version: link:../../typert/protocol
+      '@deepseek-ai/dsh-util-text-search':
+        specifier: workspace:*
+        version: link:../../util/text-search
+      '@openatelier/component-files':
+        specifier: workspace:*
+        version: link:../component-files
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6
+    devDependencies:
+      '@deepseek-ai/cordis':
+        specifier: workspace:~
+        version: link:../../../vendor/cordis
+      '@deepseek-ai/dsh-api-remotes':
+        specifier: workspace:*
+        version: link:../../api/remotes
+      '@deepseek-ai/dsh-api-workspace-files':
+        specifier: workspace:*
+        version: link:../../api/workspace-files
+      '@deepseek-ai/dsh-client-locale':
+        specifier: workspace:*
+        version: link:../../client/locale
+      '@deepseek-ai/dsh-client-shortcuts':
+        specifier: workspace:*
+        version: link:../../client/shortcuts
+      '@deepseek-ai/dsh-client-ui-context-menu':
+        specifier: workspace:*
+        version: link:../../client/ui-context-menu
+      '@deepseek-ai/dsh-client-ui-layout':
+        specifier: workspace:*
+        version: link:../../client/ui-layout
+      '@deepseek-ai/dsh-client-ui-primitives':
+        specifier: workspace:*
+        version: link:../../client/ui-primitives
+      '@deepseek-ai/dsh-client-ui-renderer':
+        specifier: workspace:*
+        version: link:../../client/ui-renderer
+      '@deepseek-ai/dsh-client-ui-slots':
+        specifier: workspace:*
+        version: link:../../client/ui-slots
+      '@deepseek-ai/dsh-error':
+        specifier: workspace:*
+        version: link:../../util/error
+      '@deepseek-ai/dsh-session':
+        specifier: workspace:*
+        version: link:../../core/session
+      '@openatelier/canvas':
+        specifier: workspace:~
+        version: link:../canvas
+      '@openatelier/hosts':
+        specifier: workspace:~
+        version: link:../hosts
+      '@openatelier/shell':
+        specifier: workspace:~
+        version: link:../shell
+      '@openatelier/ui-brand':
+        specifier: workspace:~
+        version: link:../ui-brand
+      '@testing-library/react':
+        specifier: ^16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      playwright:
+        specifier: ^1.49.0
+        version: 1.61.1
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
 
   packages/oa/hosts:
     dependencies:

@@ -3,7 +3,6 @@ import type { DesktopHostProcessOptions } from '../src/host-process.ts'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import { WINDOWS_TITLEBAR_HEIGHT } from '../src/windows-layout.ts'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -264,7 +263,7 @@ const harness = await vi.hoisted(async () => {
       readonly unlocked: boolean
       readonly bundledDshVersion?: string
     } | undefined) { feedStateOnSwitch = value },
-    dialog: { showOpenDialog: vi.fn(), showErrorBox: vi.fn(), showMessageBox: vi.fn() },
+    dialog: { showErrorBox: vi.fn(), showMessageBox: vi.fn() },
     openExternal: vi.fn(async () => {}),
     showItemInFolder: vi.fn(),
     protocolHandle: vi.fn<(scheme: string, handler: (request: Request) => Response | Promise<Response>) => void>(),
@@ -1801,20 +1800,6 @@ describe('desktop main startup', () => {
     listener(event, false)
     expect(window.setMinimumSize).toHaveBeenLastCalledWith(520, 600)
     expect(window.setSize).not.toHaveBeenCalled()
-  })
-
-  it('registers the window-owned directory picker during startup and rejects foreign callers', async () => {
-    await import('../src/main.ts')
-    await harness.preparing.promise
-    const window = harness.windows[0]!
-    const handler = harness.handlers.get(DESKTOP_IPC.directoryPick) as (event: IpcMainInvokeEvent) => Promise<string | null>
-    expect(handler).toBeTypeOf('function')
-    const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame } as unknown as IpcMainInvokeEvent
-    harness.dialog.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: ['/workspace'] })
-    await expect(handler(event)).resolves.toBe('/workspace')
-    expect(harness.dialog.showOpenDialog).toHaveBeenCalledExactlyOnceWith(window, { properties: ['openDirectory', 'createDirectory'] })
-    window.webContents.mainFrame.url = 'https://other.example/'
-    await expect(handler(event)).rejects.toThrow('unowned renderer')
   })
 
   it('holds boot injections until the Host is ready and rejects foreign boot callers', async () => {

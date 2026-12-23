@@ -180,6 +180,8 @@ async function scopedBench(register?: (inputTriggers: InputTriggerService) => vo
     inputActions: shell.actions,
     keyboard: shell,
     addFiles: () => null,
+    pickFiles: undefined,
+    useCanPickFiles: bindSnapshotSelector(createSnapshotStore(false)),
     useFileUploads: bindSnapshotSelector(createSnapshotStore({})),
     retryFileUpload: undefined,
     registerFileIntake: createComposerFileIntake(),

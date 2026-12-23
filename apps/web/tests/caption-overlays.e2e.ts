@@ -1,5 +1,4 @@
 /** Browser geometry for settings, expanded plugin dialogs, and their menus under Windows caption markers. */
-import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
@@ -8,7 +7,6 @@ import { openSettings, ZH_BROWSER_LOCALE } from './support.ts'
 it('keeps settings and expanded plugin dialogs clear of the Windows caption across fullscreen transitions', async () => {
   const scaffold = await launchWebScaffold({
     profile: { packages: [] },
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     const browser = await chromium.launch()

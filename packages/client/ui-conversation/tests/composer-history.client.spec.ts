@@ -418,6 +418,7 @@ describe('history arrow routing', () => {
         current: {
           ...gate, isJustBack: () => false, editable: !gate.locked, canSteerQueue: false, running: false, steeringAvailable: false, busyEnter: 'queue',
           intakeFiles: () => {}, uploadsPending: false, uploadsHeldText: '', refuseAttachments: () => {}, canAcceptDrop: false,
+          refusalOf: () => null, canPickFiles: false, pickFiles: () => {},
         },
       }))
       window.getSelection()?.collapse(root.firstElementChild ?? root, 0)

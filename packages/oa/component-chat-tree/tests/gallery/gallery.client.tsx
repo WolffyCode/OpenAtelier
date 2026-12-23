@@ -117,7 +117,7 @@ function sceneNamed(name: string | undefined): GalleryScene {
 
 function SceneCard({ scene, model }: { readonly scene: GalleryScene; readonly model: TreeModel }): ReactNode {
   const props: TreeViewProps = {
-    model, t: translate, shortcutCatalog: constant([]),
+    model, t: translate, shortcutCatalog: constant([]), pickFolder: () => Promise.resolve(undefined),
     renderSlot: (name, owner) => {
       if (name !== 'sidebar.session.row.trailing' || !scene.name.startsWith('18-')) return null
       if (!('sessionId' in owner) || String(owner.sessionId) !== sessionId('rate')) return null

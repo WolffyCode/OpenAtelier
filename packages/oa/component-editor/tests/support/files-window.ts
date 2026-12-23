@@ -239,15 +239,3 @@ export async function newCardAt(page: Page, spot: { readonly x: number; readonly
   await card.locator('[data-oa-grid]').waitFor()
   return card
 }
-
-/** Pick a folder in the application's own picker by typing its path, the way a person who knows it does. */
-export async function pickDirectory(page: Page, path: string): Promise<void> {
-  const dialog = page.getByRole('dialog', { name: '选择工作区目录' })
-  await dialog.waitFor()
-  await dialog.getByRole('button', { name: '编辑路径' }).click()
-  await dialog.getByRole('textbox').fill(path)
-  await page.keyboard.press('Enter')
-  await dialog.getByRole('textbox').waitFor({ state: 'detached' })
-  await dialog.getByRole('button', { name: '打开', exact: true }).click()
-  await dialog.waitFor({ state: 'detached' })
-}

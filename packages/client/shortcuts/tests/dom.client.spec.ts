@@ -49,6 +49,20 @@ it.each(['macos', 'windows'] as const)('leaves configurable %s shortcuts to nati
   expect(fixed.mock.lastCall?.[0]).toMatchObject({ type: 'keydown', gesture: { code: 'KeyG' } })
 })
 
+it('hands an open dialog its own keys from the page on a Desktop whose native input knows none of them', () => {
+  const { registry } = mount('desktop', 'macos')
+  dispose?.()
+  dispose = installKeyboard(window, registry, undefined, new PressClaims())
+  const dialog = document.createElement('div')
+  dialog.setAttribute('role', 'dialog'); dialog.setAttribute('aria-modal', 'true'); dialog.dataset.shortcutModal = 'dialog'
+  document.body.append(dialog)
+  const run = vi.fn()
+  registry.registerModalKeys('dialog', gesture => gesture.code === 'KeyD' ? run : undefined)
+  expect(press(dialog, { code: 'KeyD', key: 'd', ctrlKey: false, metaKey: true }).defaultPrevented).toBe(true)
+  expect(press(dialog, { code: 'KeyE', key: 'e', ctrlKey: false, metaKey: true }).defaultPrevented).toBe(false)
+  expect(run).toHaveBeenCalledOnce()
+})
+
 const optionCommandN = { key: 'Dead', code: 'KeyN', ctrlKey: false, altKey: true, metaKey: true } as const
 const commandSlash = { ctrlKey: false, metaKey: true } as const
 function mountMacNewSession() {

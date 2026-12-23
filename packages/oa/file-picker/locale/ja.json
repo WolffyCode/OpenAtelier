@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "ファイル選択",
+    "description": "ファイルとフォルダを選ぶダイアログ。ctx.filePicker で開きます。"
+  }
+}

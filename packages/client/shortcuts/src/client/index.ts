@@ -14,7 +14,7 @@ import { installNativeKeyboard } from './native.ts'
 import { PressClaims } from './press-claims.ts'
 import { KEY_NAMES_NAMESPACE, keyNameDictionaries, spokenKeyNames, type SpokenKey } from './key-names.ts'
 
-export type { ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, ShortcutRunResult, Shortcuts } from './types.ts'
+export type { ModalKeys, ShortcutCatalogEntry, ShortcutCommand, ShortcutContext, ShortcutGesture, ShortcutRunResult, Shortcuts } from './types.ts'
 export type { ShortcutFixedInput, ShortcutFixedCommand, ShortcutFixedCatalogEntry } from './types.ts'
 export type { ShortcutBinding, ShortcutCommandId, ShortcutPlatform, ShortcutRuntime } from '../protocol.ts'
 
@@ -47,6 +47,16 @@ export default class ShortcutsService extends Service implements Shortcuts {
   private connected = false
   private readonly registry: ShortcutRegistry
   private readonly keyNames: () => SpokenKeyNames
+
+  /**
+   * Give a dialog its own keys while it is the foreground modal.
+   * @param modal - the dialog's `data-shortcut-modal`.
+   * @param keys - takes or leaves each press.
+   * @returns disposer giving the keys back.
+   */
+  registerModalKeys(modal: string, keys: Parameters<Shortcuts['registerModalKeys']>[1]): () => void {
+    return this.registry.registerModalKeys(modal, keys)
+  }
 
   /** @param ctx - plugin-owned Client context. */
   constructor(ctx: Context) {

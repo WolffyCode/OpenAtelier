@@ -282,10 +282,6 @@ export type Command = Invoke | { readonly type: 'toggleRead'; readonly key: Tree
   readonly type: 'query' | 'edit'
   readonly value: string
 } | {
-  readonly type: 'directoryError'
-  readonly reason: string
-  readonly replace?: ProjectId
-} | {
   readonly type: 'directory'
   readonly path: string
   readonly replace?: ProjectId

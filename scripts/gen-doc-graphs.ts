@@ -126,6 +126,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Tells the owner’s file trees what an item is, how large a folder is, and the Git states below a directory.',
   },
   {
+    key: 'filePlaces',
+    pkg: '@openatelier/file-picker',
+    title: 'File picker places',
+    mode: 'service',
+    consumers: ['@openatelier/file-picker'],
+    note: 'Tells the owner’s file picker the favorites, disks and tags of the computer, folders by name, which items are closed to the application, and the file a picked path leads to.',
+  },
+  {
     key: 'deviceHub',
     pkg: 'device-hub',
     title: 'Device directory',
@@ -605,13 +613,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'Host Workspace Remote controller',
     mode: 'core',
     note: 'Owns Workspace commands and reconnect-safe Workspace state delivery through the generated Remote namespace.',
-  },
-  {
-    key: 'directoryPickerController',
-    pkg: 'api-workspace-controller',
-    title: 'Host directory-picking Remote controller',
-    mode: 'core',
-    note: 'Carries the picking seam onto the wire: capability gating, cancellation, and the seam-coded failures a browser directory flow discriminates on.',
   },
   {
     key: 'typert',
@@ -1147,15 +1148,6 @@ const SERVICE_ROLES: ServiceRole[] = [
     implementations: ['spill-local'],
     consumers: ['spill-policy'],
     note: 'The backend saves oversized tool text and returns a model-facing locator plus retrieval hint; spill-policy is the tools/post-execute consumer that decides when to spill.',
-  },
-  {
-    key: 'directoryPicker',
-    pkg: 'host-directory-picker',
-    title: 'Workspace-directory picking seam',
-    mode: 'seam',
-    implementations: ['host-directory-picker-native', 'host-directory-picker-browse'],
-    consumers: ['api-workspace-controller'],
-    note: 'Discriminated interaction capability: the native backend opens one OS chooser on the host display, the browse backend serves listing/creation primitives for the in-app browser; dual-face backends fill ui-workspace directory-flow slots from their browser halves (no wire advertisement).',
   },
   {
     key: 'webServer',
