@@ -509,7 +509,7 @@ it('keeps the sender through queue delivery, confirmation and reading a message 
   await frames.return?.()
 })
 
-it('holds a child update while the parent is offline, and releases it once after a user send', async () => {
+it('delivers a child update once when its parent reconnects without a user send', async () => {
   const source = provider('other')
   host.register(source.adapter)
   const child = await host.create({ ...source.input, operationId: brandString<OperationId>('child'), parent: ref }, live)
@@ -518,14 +518,13 @@ it('holds a child update while the parent is offline, and releases it once after
   await store.update((state) => { state.bindings[0]!.reachable = false })
   const update = { ...inputOf('result'), whenBusy: 'queue' as const, from: child }
   await host.send(ref, update, live)
-  expect(isPaused()).toBe(true)
+  expect(isPaused()).toBe(false)
   expect(waiting()).toEqual(['result'])
   expect(fake.channel.send).not.toHaveBeenCalled()
   await store.update((state) => { state.bindings[0]!.reachable = true })
-  await host.send(ref, inputOf('continue'), live)
-  expect(isPaused()).toBe(false)
-  await vi.waitFor(() => { expect(fake.conversation.size).toBe(1) })
-  begins()
-  await turnEnds(1)
-  expect(waiting()).toEqual([])
+  await watched()
+  ends()
+  await vi.waitFor(() => { expect(waiting()).toEqual([]) })
+  expect(fake.channel.send).toHaveBeenCalledOnce()
+  expect(fake.channel.send.mock.calls[0]?.[1].operationId).toBe(update.operationId)
 })

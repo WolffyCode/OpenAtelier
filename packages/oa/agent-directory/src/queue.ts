@@ -19,6 +19,8 @@ const imageScheme = 'oa-queue:'
 export interface QueuePorts {
   /** Follows a conversation without a reader. */
   readonly watch: (ref: SessionRef, signal: AbortSignal) => AsyncIterable<ConversationFrame>
+  /** Whether the Session provider is registered and can be followed now. */
+  readonly ready: (id: OaSessionId) => boolean
   /** Finds where a Session takes messages, or throws when it takes none now. */
   readonly select: (ref: SessionRef) => SendTarget
   /** Time before a Session that could not be followed or was busy is tried again. */
@@ -95,9 +97,8 @@ export class Queues {
 
   /** Follow every Session a message waits for, and no other. */
   refresh(): void {
-    for (const { id, items, paused } of this.store.state.queues) {
-      const unavailable = paused && !this.store.state.bindings.some(row => row.id === id && row.reachable && !row.removed)
-      if (items.length === 0 || unavailable) this.unwatch(id)
+    for (const { id, items } of this.store.state.queues) {
+      if (items.length === 0 || !this.ports.ready(id)) this.unwatch(id)
       else if (this.watches.has(id)) this.wake(id)
       else this.watch(id)
     }

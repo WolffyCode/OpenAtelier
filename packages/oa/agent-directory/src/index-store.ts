@@ -328,7 +328,13 @@ export class IndexStore {
     const areQueuesChanged = JSON.stringify(next.queues) !== JSON.stringify(before.queues)
     if (areQueuesChanged) await this.sweep()
     const areSendsChanged = JSON.stringify(next.sends) !== JSON.stringify(before.sends)
-    if (areQueuesChanged || areSendsChanged) for (const notify of this.listeners) notify()
+    const routesChanged = next.queues.some(({ id, items }) => {
+      if (!items.length) return false
+      const was = before.bindings.find(row => row.id === id)
+      const now = next.bindings.find(row => row.id === id)
+      return was?.reachable !== now?.reachable || was?.removed !== now?.removed
+    })
+    if (areQueuesChanged || areSendsChanged || routesChanged) for (const notify of this.listeners) notify()
   }
 
   async close(): Promise<void> {

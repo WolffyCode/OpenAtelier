@@ -120,3 +120,32 @@ it('reports an interrupted child once when a Host restart leaves only a partial 
     expect(JSON.stringify(send.mock.calls[1])).toContain('answer')
   } finally { restored.close() }
 })
+
+it('replays an unknown delivery unchanged after a rename and a parent turn ending', async (context) => {
+  const root = isolation(context).env.OA_DATA_ROOT
+  const { history, rows, make, send, upsert } = setup(root)
+  rows[0] = { ...parent, status: 'running' }
+  let tasks = make()
+  try {
+    const sent = await tasks.send(parent.ref, child.ref, 'work')
+    send.mockImplementationOnce((_ref, input) => Promise.resolve({
+      operationId: input.operationId, messageId: brandString<MessageId>('update'), status: 'unknown',
+    }))
+    upsert(message(sent.messageId))
+    upsert(answer)
+    history.push(idle)
+    await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(2) })
+    const first = send.mock.calls[1]?.[1]
+    expect(first?.whenBusy).toBe('steer')
+    tasks.close()
+    rows[0] = parent
+    rows[1] = { ...child, title: 'Renamed' }
+    tasks = make()
+    await tasks.start()
+    await vi.waitFor(() => { expect(history.size === 1 || send.mock.calls.length === 3).toBe(true) })
+    history.push({ cursor, kind: 'baseline', page: { rows: [message(sent.messageId), answer], state: { turn: null }, pending: [], hasEarlier: false } })
+    await vi.waitFor(() => { expect(send).toHaveBeenCalledTimes(3) })
+    expect(send.mock.calls[2]?.[1]).toEqual(first)
+    await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
+  } finally { tasks.close() }
+})

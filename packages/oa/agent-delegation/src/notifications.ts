@@ -20,6 +20,9 @@ const taskSchema = z.strictObject({
   operationId: z.string().transform(value => brandString<OperationId>(value)),
   messageId: z.string().transform(value => brandString<MessageId>(value)),
   askedAt: z.number(), toldNeedsInput: z.boolean(),
+  delivery: z.strictObject({
+    outcome: z.enum(['needs-user', 'finished', 'errored']), text: z.string(), whenBusy: z.enum(['steer', 'queue']),
+  }).optional(),
 })
 type Task = z.output<typeof taskSchema>
 type Outcome = 'needs-user' | 'finished' | 'errored' | 'stopped'
@@ -183,11 +186,35 @@ export class Notifications {
     }
   }
 
+  private async deliver(task: Task, signal: AbortSignal) {
+    const delivery = task.delivery
+    if (!delivery) return true
+    const { child, parent, messageId } = task
+    const { text, whenBusy, outcome } = delivery
+    const operationId = brandString<OperationId>(`agent:${child.id}:${messageId}:${outcome}`)
+    if (!this.directory.delegation.accepted(parent, operationId)) {
+      const receipt = await this.directory.delegation.send(parent, {
+        operationId, prompt: [{ type: 'text', text }], from: child, whenBusy,
+      }, signal)
+      if (receipt.status !== 'accepted') return false
+    }
+    if (outcome !== 'needs-user') {
+      await this.forget(task)
+      return false
+    }
+    await this.edit(tasks => tasks.map(entry => entry.messageId === messageId
+      ? { ...entry, delivery: undefined, toldNeedsInput: true } : entry))
+    delete task.delivery
+    task.toldNeedsInput = true
+    return true
+  }
+
   private watch(task: Task) {
     const local = new AbortController()
     const signal = AbortSignal.any([local.signal, this.lifetime.signal])
     this.listening.set(task.messageId, local)
     const run = async () => {
+      if (task.delivery && !await this.deliver(task, signal)) return
       const answer = new Answer(task.messageId)
       for await (const frame of this.directory.conversation.follow(task.child, undefined, signal)) {
         const observed = answer.apply(frame)
@@ -199,20 +226,16 @@ export class Notifications {
         if (!child || !parent || !connected(rows, task)) return this.forget(task)
         const interrupted = frame.kind === 'baseline' && child.status === 'closed' && observed === 'finished' && !answer.hasEnd()
         const outcome = interrupted ? 'errored' : observed
-        const operationId = brandString<OperationId>(`agent:${child.ref.id}:${task.messageId}:${outcome}`)
-        if (!this.directory.delegation.accepted(parent.ref, operationId)) {
-          const reason = interrupted ? 'The child process closed without a confirmed turn end.\n' : ''
-          const text = outcome === 'needs-user' ? 'Waiting for user input.' : reason + answer.text()
-          const tag = `<openatelier-agent-update agent="${child.ref.id}" title="${escaped(child.title)}" status="${outcome}">`
-          const receipt = await this.directory.delegation.send(parent.ref, {
-            operationId, prompt: [{ type: 'text', text: `${tag}\n${escaped(text)}\n</openatelier-agent-update>` }],
-            from: child.ref, whenBusy: parent.status === 'running' && parent.actions.includes('steer') ? 'steer' : 'queue',
-          }, signal)
-          if (receipt.status !== 'accepted') return
+        const reason = interrupted ? 'The child process closed without a confirmed turn end.\n' : ''
+        const text = outcome === 'needs-user' ? 'Waiting for user input.' : reason + answer.text()
+        const tag = `<openatelier-agent-update agent="${child.ref.id}" title="${escaped(child.title)}" status="${outcome}">`
+        const delivery: NonNullable<Task['delivery']> = {
+          outcome, text: `${tag}\n${escaped(text)}\n</openatelier-agent-update>`,
+          whenBusy: parent.status === 'running' && parent.actions.includes('steer') ? 'steer' : 'queue',
         }
-        if (outcome !== 'needs-user') return this.forget(task)
-        await this.edit(tasks => tasks.map(entry => entry.messageId === task.messageId ? { ...entry, toldNeedsInput: true } : entry))
-        task.toldNeedsInput = true
+        await this.edit(tasks => tasks.map(entry => entry.messageId === task.messageId ? { ...entry, delivery } : entry))
+        task.delivery = delivery
+        if (!await this.deliver(task, signal)) return
       }
     }
     run().catch(() => {

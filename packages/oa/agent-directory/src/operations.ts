@@ -265,7 +265,7 @@ export class Operations implements ActivitySource {
   /** Have a message wait for the turn to end. It is accepted once it is stored.
    * @param ref Session it is for.
    * @param input The message as the user sent it, which another try repeats.
-   * @param paused Hold an offline notification until a user resumes sending.
+   * @param paused Hold a notification for a removed connection until the user can resume sending.
    * @returns The receipt, the same for another try.
    */
   async enqueue(ref: SessionRef, input: Outgoing, paused = false): Promise<SendReceipt> {

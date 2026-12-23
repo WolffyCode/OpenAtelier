@@ -168,7 +168,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         if (this.registrations.get(provider.key) !== registration) break
         ready()
         this.loaded.add(registration)
-        this.offline.delete(registration)
+        if (this.offline.delete(registration)) this.queues.refresh()
         this.sessions.changes.publish()
       }
     }, unavailable)
@@ -176,6 +176,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       row => this.refreshCreation(row), key => this.registrations.get(key), key => this.forgetEarlier(key))
     this.queues = new Queues(store, this.operations, {
       watch: (ref, signal) => this.read(ref, 'follow', signal, (channel, native, scope) => channel.follow(native, undefined, scope)),
+      ready: id => this.store.state.bindings.some(row => row.id === id && row.reachable && !row.removed && !!this.registration(row)),
       select: ref => this.channel(ref, 'send'), retryMs: timeoutMs,
     })
     // Whether a message is on its way or its outcome unknown shows in the list as well.
@@ -232,6 +233,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       registration.lifetime.abort()
       for (const view of this.catalogs.values()) view.feed.detach(registration)
       this.sessions.detach(registration)
+      this.queues.refresh()
     }
   }
 
@@ -683,7 +685,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         this.checkOpen(ref)
         const target = this.store.state.bindings.find(row => row.id === ref.id)
         if (target && (!target.reachable || !this.registration(target) || target.problem === 'supplier-removed')) {
-          return this.operations.enqueue(ref, input, true)
+          return this.operations.enqueue(ref, input, target.problem === 'supplier-removed')
         }
       }
       return input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input)
