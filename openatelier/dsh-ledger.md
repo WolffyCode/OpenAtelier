@@ -1450,6 +1450,8 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0327-A6 | `docs/capability-seams.zh.md` | 去掉已删除的反馈命令说明 |
+| 0327-A6 | `docs/capability-seams.i18n.yaml` | 更新双语校验记录 |
 | 0327-A4 | `packages/api/session-controller/src/commands.ts` | 分叉使用源对话当前权限，未知权限按只读处理 |
 | 0327-A4 | `packages/api/session-controller/tests/fork-source.host.spec.ts` | 验证从完全访问的旧消息分叉仍保留当前只读权限 |
 | 0327-A3 | `packages/api/session-controller/package.json` | 登记权限服务与测试依赖 |
