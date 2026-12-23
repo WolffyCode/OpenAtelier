@@ -57,6 +57,24 @@ export interface SessionSource {
    * @param sessionId - Session no source owns.
    */
   offersCommands?(sessionId: SessionId): boolean
+  /** Absent for a source whose Sessions cannot be archived. */
+  readonly archive?: SessionSourceArchive
+}
+
+/** Where a source puts away the Sessions it owns, in place of the Host's archive. */
+export interface SessionSourceArchive {
+  /**
+   * Tell whether archiving would stop work, which the user is asked about first.
+   * @param sessionId - owned Session.
+   */
+  isRunning(sessionId: SessionId): boolean
+  /**
+   * Archive a Session, whatever it runs, or bring it back.
+   * @param sessionId - owned Session.
+   * @param archived - whether it is to be put away.
+   * @returns once the source has done so; rejects when it could not.
+   */
+  setArchived(sessionId: SessionId, archived: boolean): Promise<void>
 }
 
 /** The service `ctx.sessionSources`, which adds Sessions this Host's Session log does not contain. */
@@ -87,6 +105,12 @@ export interface SessionSourceRegistry {
    * @returns whether a source keeps it.
    */
   isKeptElsewhere(sessionId: SessionId): boolean
+  /**
+   * Find where a Session is archived.
+   * @param sessionId - Session to put away or bring back.
+   * @returns the archive of the source that owns it, or undefined for a Session of the Host.
+   */
+  archiveOf(sessionId: SessionId): SessionSourceArchive | undefined
 }
 
 /** Registered sources and the Remote surface that routes each call to the owner of its Session. */

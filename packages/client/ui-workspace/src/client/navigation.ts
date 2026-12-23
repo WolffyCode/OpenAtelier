@@ -601,12 +601,16 @@ class UiWorkspaceService extends Service implements UiWorkspace {
   }
 
   async archiveSession(sessionId: SessionId, options: { readonly stopActivity?: boolean } = {}): Promise<void> {
-    await this.workspaces.archiveSession(sessionId, options)
+    const elsewhere = this.ctx.get('sessionSources')?.archiveOf(sessionId)
+    if (elsewhere === undefined) await this.workspaces.archiveSession(sessionId, options)
+    else await elsewhere.setArchived(sessionId, true)
     if (this.mainReference?.sessionId === sessionId) this.clearMain()
   }
 
   async unarchiveSession(sessionId: SessionId): Promise<void> {
-    await this.workspaces.unarchiveSession(sessionId)
+    const elsewhere = this.ctx.get('sessionSources')?.archiveOf(sessionId)
+    if (elsewhere === undefined) await this.workspaces.unarchiveSession(sessionId)
+    else await elsewhere.setArchived(sessionId, false)
   }
 
   async archiveAllSessions(workspaceId: WorkspaceId): Promise<readonly SessionId[]> {

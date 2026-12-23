@@ -8,6 +8,14 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0329-G2 | `packages/api/session-controller/src/client/sessions/sources.ts` | 别处的对话由它自己的来源归档 |
+| 0329-G2 | `packages/api/session-controller/src/client/sessions/service.ts` | 按归属找归档的地方 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/navigation.ts` | 归档和取消归档按对话的归属走 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/index.ts` | 别处正在跑的先问再归档，归档失败要说 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 归档失败的提示 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/toast/register.ts` | 归档失败的提示 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/locales.ts` | 归档失败的提示，八种语言 |
+| 0329-G2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 别处的对话归到别处，正在跑的先问，失败要说 |
 | 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 请求走了把光标还给输入框，填空题能答了自动落光标 |
 | 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求能答时把光标放进它的填空 |
 | 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 请求走了接回光标 |
