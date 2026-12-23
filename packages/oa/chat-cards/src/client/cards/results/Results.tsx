@@ -17,7 +17,7 @@ function Results(props: Props & { replay: Replay }) {
   const { actions, data, replay, run, sessionId, t } = props
   const running = useRef<AbortController | undefined>(undefined)
   const [allowed, allow] = useState(false)
-  const [status, setStatus] = useState<'running'|'stopped'|'unavailable'|'mock'>()
+  const [status, setStatus] = useState<'running'|'stopped'|'unavailable'|'manual'>()
   const [manual, replace] = useState<Report>()
   const call = data.kind === 'tests' ? run?.callId : undefined
   useEffect(() => {
@@ -47,7 +47,7 @@ function Results(props: Props & { replay: Replay }) {
       const next = output && report('tests',output)
       if (!next) { setStatus('unavailable'); return }
       replace(next)
-      setStatus('mock')
+      setStatus('manual')
     })
   }, [sessionId,call,replay,data.file,actions])
   const [loaded, load] = useState<Report>()
@@ -95,8 +95,7 @@ function Summary(props: Props & { repeat: React.ReactNode; status: string | unde
       return row.state
     }
     const priority = (row: Entry) => ['failed','warning','running','passed'].indexOf(row.state)
-    const ordered = items.toSorted((a,b) => priority(a.row) - priority(b.row))
-    if (isTest || isStack) ordered.splice(0, ordered.length, ...items)
+    const ordered = isTest || isStack ? items : items.toSorted((a,b) => priority(a.row) - priority(b.row))
     const grouped = Map.groupBy(ordered,keyOf)
     const result: PaneGroup[] = []
     let more = 0
@@ -104,7 +103,6 @@ function Summary(props: Props & { repeat: React.ReactNode; status: string | unde
       const bad = entries.some(({ row }) => row.state === 'failed')
       if (isTest && rows.length > 100 && !bad && entries.every(e => e.row.state === 'passed')) { more++; continue }
       const shown = entries.filter(e => !isTest || rows.length <= 100 || e.row.state !== 'passed')
-      if (props.status) facts.push({ state:'running', text:props.status })
       let label = key
       if (isTest) label = key.split('/').at(-1) ?? key
       else if (isStack) label = t(key === 'lib' ? 'lib' : 'ours')
@@ -141,10 +139,15 @@ function Summary(props: Props & { repeat: React.ReactNode; status: string | unde
   if (failed) title = t('checks',{ n:failed })
   if (many) title = t('organize',{ n:total })
   if (isTest) title = failed ? t('tests',{ n:failed }) : t('success',{ n:passed })
+  const running = count('running')
+  const waiting = count('waiting')
+  if (isTest && !failed && !passed && skipped) title = `${skipped} ${t('skipped')}`
+  if (isTest && (running || waiting)) title = `${t('running')} ${rows.length - waiting - running} / ${rows.length}`
   if (data.error) title = data.error
   const parts = [{ state:'failed',count:failed },{ state:'warning',count:warnings },
     { state:'passed',count:passed },{ state:'skipped',count:skipped }] as const
-  const facts: { state: CardState; text: string }[] = parts.filter(p => p.count && p.state !== 'failed').map(p => ({ state:p.state, text:`${p.count} ${t(p.state)}` }))
+  const facts: { state: CardState; text: string }[] = parts.filter(p => p.count && p.state !== 'failed')
+    .map(p => ({ state:p.state, text:`${p.count} ${t(p.state)}` }))
   if (props.status) facts.push({ state:'running', text:props.status })
   let label = t('fixAll')
   let message = t('repairAll',{ n: total })
@@ -154,6 +157,8 @@ function Summary(props: Props & { repeat: React.ReactNode; status: string | unde
   if (!total && !isTest) { label = t('recheck'); message = label }
   let state: CardState = warnings ? 'warning' : 'passed'
   if (failed) state = 'failed'
+  if (isTest && !failed && !passed && skipped) state = 'skipped'
+  if (running || waiting) state = 'running'
   const detail = useCallback((id: string) => {
     const row = rows[Number(id)]
     if (!row) return null
