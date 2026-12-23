@@ -705,7 +705,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
     this.channel(ref, 'cancel')
     await this.operations.admit(signal, async () => {
-      // Before the turn ends: its end would have the next one sent.
+      // Before the turn ends: its end would have the next one sent. The turn is stopped whether or not this is stored.
       await this.queues.pause(ref.id)
       const { channel, binding, signal: scope, provider } = this.channel(ref, 'cancel')
       await callProvider(provider.key, 'cancel', this.report, scope, () => channel.cancel(binding.native, scope))

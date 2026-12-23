@@ -45,8 +45,11 @@ export class Queues {
   private readonly watches = new Map<OaSessionId, Watch>()
   /** The message each Session is being handed now. */
   private readonly sending = new Map<OaSessionId, MessageId>()
+  /** Tries again to store that the user stopped a queue. */
+  private readonly holdRetries = new Map<OaSessionId, ReturnType<typeof setTimeout>>()
   private readonly listeners = new Set<() => void>()
   private readonly leaveStore: () => void
+  private isClosed = false
 
   constructor(private readonly store: IndexStore, private readonly operations: Operations, private readonly ports: QueuePorts) {
     this.leaveStore = store.subscribe(() => {
@@ -56,7 +59,10 @@ export class Queues {
   }
 
   close(): void {
+    this.isClosed = true
     this.leaveStore()
+    for (const retry of this.holdRetries.values()) clearTimeout(retry)
+    this.holdRetries.clear()
     for (const id of [...this.watches.keys()]) this.unwatch(id)
   }
 
@@ -85,7 +91,7 @@ export class Queues {
 
   isWaitedFor(id: OaSessionId): boolean {
     const queue = this.of(id)
-    return queue !== undefined && queue.items.length > 0 && !queue.paused
+    return queue !== undefined && queue.items.length > 0 && !this.operations.isHeld(id)
   }
 
   holds(id: OaSessionId, operationId: Waiting['operationId']): boolean {
@@ -113,12 +119,21 @@ export class Queues {
     }
   }
 
-  /** What waits stays until the user sends something. */
+  /** What waits stays until the user sends something. A full disk does not keep the user from stopping. */
   async pause(id: OaSessionId): Promise<void> {
-    await this.store.update((state) => {
-      const queue = state.queues.find(row => row.id === id)
-      if (queue?.items.length && !queue.paused) hold(state, id)
-    })
+    if (await this.operations.holdQueue(id)) return
+    this.publish()
+    this.storeHoldLater(id)
+  }
+
+  private storeHoldLater(id: OaSessionId): void {
+    clearTimeout(this.holdRetries.get(id))
+    this.holdRetries.set(id, setTimeout(() => {
+      this.holdRetries.delete(id)
+      void this.operations.storeHold(id).then((isStored) => {
+        if (!isStored && !this.isClosed) this.storeHoldLater(id)
+      })
+    }, this.ports.retryMs))
   }
 
   async change(ref: SessionRef, change: QueueChange): Promise<void> {
@@ -158,8 +173,8 @@ export class Queues {
         messageId, queuedAt, prompt: blocks.map(shownBlock), ...isSending ? { isSending } : {}, ...isUnclear ? { isUnclear } : {},
       }
     })
-    const { paused, problem, revision } = queue
-    return { queue: items, queueHeld: paused && items.length > 0, queueRevision: revision, queueProblem: problem }
+    const { problem, revision } = queue
+    return { queue: items, queueHeld: items.length > 0 && this.operations.isHeld(id), queueRevision: revision, queueProblem: problem }
   }
 
   /** @returns The content of a waiting image, or undefined when the address is of no such image. */
@@ -237,7 +252,7 @@ export class Queues {
     const watch = this.watches.get(id)
     const queue = this.of(id)
     const [item] = queue?.items ?? []
-    if (watch?.isIdle !== true || this.sending.has(id) || !item || queue?.paused) return
+    if (watch?.isIdle !== true || this.sending.has(id) || !item || this.operations.isHeld(id)) return
     // Nothing goes out behind a message nobody knows the outcome of.
     if (this.store.state.sends.some(send => send.id === id && send.status === 'unknown')) return
     watch.isIdle = false

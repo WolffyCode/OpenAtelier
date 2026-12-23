@@ -231,11 +231,40 @@ it('holds what waits before it stops a turn, over a restart too, until the user 
   expect(given()).toEqual(['refused', 'mine', 'one'])
 })
 
-it('does not stop the turn when what waits cannot be held', async () => {
+it('stops the turn and holds what waits when that cannot be stored, and stores it once it can', async () => {
+  await restart(20)
   await queue('one')
+  await watched()
+  begins()
+  const update = vi.spyOn(store, 'update').mockRejectedValue(failure('storage'))
+  await host.cancel(ref, live)
+  expect(fake.channel.cancel).toHaveBeenCalledOnce()
+  ends()
+  await quiet()
+  expect([given(), isPaused(), (await shown()).queueHeld]).toEqual([[], false, true])
+  update.mockRestore()
+  await vi.waitFor(() => { expect(isPaused()).toBe(true) })
+  await restart(20)
+  await watched()
+  ends()
+  await quiet()
+  expect([given(), waiting()]).toEqual([[], ['one']])
+})
+
+it('lets what waits go on after a stop that was never stored, once the user sends something', async () => {
+  await queue('one')
+  await watched()
+  begins()
   vi.spyOn(store, 'update').mockRejectedValueOnce(failure('storage'))
-  await expect(host.cancel(ref, live)).rejects.toMatchObject({ code: 'oa/storage' })
-  expect(fake.channel.cancel).not.toHaveBeenCalled()
+  await host.cancel(ref, live)
+  ends()
+  await quiet()
+  expect(given()).toEqual([])
+  await queue('mine')
+  expect((await shown()).queueHeld).toBe(false)
+  begins()
+  await turnEnds(2)
+  expect([given(), isPaused()]).toEqual([['mine', 'one'], false])
 })
 
 it('holds the rest when the agent refuses a message, says why, and tries the same one when the user goes on', async () => {
