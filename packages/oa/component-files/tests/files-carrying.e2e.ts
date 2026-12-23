@@ -286,7 +286,8 @@ it('opens a folder let go over an empty tab, and offers it again in the next', {
   await page.mouse.up()
   await rowOf(cardOf(page, first.cardId), join(other, 'only.md')).waitFor({ timeout: ANSWER_TIMEOUT })
   await probe.setDirectory(first.tabId, project)
-  const card = await newCardAt(page, { x: 1100, y: 700 })
+  // High enough to be in sight as a whole: a pick in a card does not move the canvas.
+  const card = await newCardAt(page, { x: 1100, y: 320 })
   await card.locator('[data-oa-grid] button[data-kind="openatelier.files"]').click()
   await card.getByText('最近打开的').waitFor()
   await shoot(page, '49-最近打开的')

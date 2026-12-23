@@ -222,7 +222,7 @@ function Choices({ feature, features, names, context }: {
             className={css.link}
             title={t('link.reveal')}
             aria-label={t('link.reveal')}
-            onClick={() => { stage.revealCard(targetCardId) }}
+            onClick={() => { stage.aimAtCard(targetCardId) }}
           ><Icon name='general/locate' size={12} /></button>
           {'·'}
           <button type='button' className={css.link} onClick={() => { links.startPicking(feature) }}>{t('link.repick')}</button>
@@ -403,7 +403,7 @@ function SourceChip({ source, items, label, names, context }: {
   readonly context: CardContext
 }) {
   const { t } = context
-  return <Tooltip label={t('link.revealSource', { source: names.tab(source) })} detail={t('link.revealDetail')} portal>
+  return <Tooltip label={t('link.revealSource', { source: names.tab(source) })} portal>
     <button type='button' className={css.chip} data-oa-link-source={source} onClick={() => { backTo(source, context) }}>
       {items.map(item => <i key={item.scene} className={css.dot} style={colorStyle(item)} />)}
       <KindIcon componentId={source} context={context} size={12} />

@@ -138,7 +138,7 @@ export function cameraCommands(stage: StageController, keyPan: Pick<KeyPanModel,
       resolve: () => {
         const cardId = stage.model.focused.getSnapshot()?.cardId
         if (cardId === undefined) return { status: 'blocked', reason: copy.noFocus() }
-        return { status: 'handled', run: () => { stage.revealCard(cardId) } }
+        return { status: 'handled', run: () => { stage.aimAtCard(cardId) } }
       },
     },
   ]

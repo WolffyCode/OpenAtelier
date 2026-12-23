@@ -5,7 +5,7 @@
  * `d3.interpolateZoom` uses), never below 50%, so no card changes tier on the way. Pure: the controller plays them.
  * @module
  */
-import { READABLE_ZOOM } from './camera.ts'
+import { READABLE_ZOOM, cameraRevealing, cameraShowing, isCardInWindow, visibleShareOf } from './camera.ts'
 import { ACTUAL_SIZE, type AreaSize, type Camera, type Point, type WorldRect } from './world.ts'
 
 /** How long a near flight lasts, at least and at most (S3 2.4). */
@@ -108,6 +108,37 @@ export function cameraCentering(camera: Camera, rect: WorldRect, area: AreaSize)
   const zoom = camera.zoom < READABLE_ZOOM ? ACTUAL_SIZE : camera.zoom
   const centered = { x: rect.x + rect.w * HALF - area.width * HALF / zoom, y: rect.y + rect.h * HALF - area.height * HALF / zoom }
   return { x: Math.min(centered.x, rect.x), y: Math.min(centered.y, rect.y), zoom }
+}
+
+/**
+ * Why the camera goes to a card (镜头过渡规格 1, 8): `aim`, the user asked for the camera itself to go there (⇧⌘2);
+ * `switch`, the user opened or went to a card that is already open; `show`, the card was just made.
+ */
+export type CameraMove = 'aim' | 'switch' | 'show'
+
+/** Where bringing a card to the user ends, and whether that puts the card in the middle. */
+export interface CameraDestination {
+  readonly to: Camera
+  readonly isCentered: boolean
+}
+
+/**
+ * Where the camera ends for a card. Aimed at, the card goes to the middle. Switched to, a card in the window leaves the
+ * camera alone, one that shows less moves it only as far as shows it whole, and one out of sight goes to the middle.
+ * Just made, the least move shows it whole and readable.
+ * @param camera - the camera now.
+ * @param rect - the card.
+ * @param area - the canvas area.
+ * @param move - why the camera goes there.
+ * @returns the end; its camera is the same object when nothing needs to move.
+ */
+export function cameraDestination(camera: Camera, rect: WorldRect, area: AreaSize, move: CameraMove): CameraDestination {
+  if (move === 'show') return { to: cameraRevealing(camera, rect, area), isCentered: false }
+  const isSwitch = move === 'switch'
+  if (isSwitch && isCardInWindow(camera, rect, area)) return { to: camera, isCentered: false }
+  const isPartlyInSight = visibleShareOf(camera, rect, area) > 0
+  if (isSwitch && isPartlyInSight) return { to: cameraShowing(camera, rect, area), isCentered: false }
+  return { to: cameraCentering(camera, rect, area), isCentered: true }
 }
 
 /**

@@ -46,6 +46,7 @@ import type { CanvasLocaleKey } from './locales.ts'
 import { derived, derivedList, sameItems, sameItemsBy, sameSet, ValueSource } from './observable.ts'
 import { CardStatusModel } from './card-status.ts'
 import { CardView } from './card-view.ts'
+import type { CameraMove } from '../layout/camera-flight.ts'
 import type { CameraController } from './camera-controller.ts'
 import type { CanvasRecords, CanvasRecordsView } from './records.ts'
 import { EdgeMarks, type EdgeMarkSource } from './edge-dots.ts'
@@ -645,7 +646,17 @@ export class CanvasModel implements CanvasService {
   }
 
   reveal(target: CardId | ComponentId, options: RevealOptions): Promise<OpenResult> {
-    return this.settle(this.enqueue(() => this.revealStep(target, options)))
+    return this.settle(this.enqueue(() => this.revealStep(target, options, 'switch')))
+  }
+
+  /**
+   * Aim the camera at a card: it goes to the middle even when it is in sight, and becomes the focused one. The keyboard
+   * stays where it is.
+   * @param cardId - the card.
+   * @returns the outcome.
+   */
+  aimAt(cardId: CardId): Promise<OpenResult> {
+    return this.settle(this.enqueue(() => this.revealStep(cardId, { userInitiated: true, focus: false }, 'aim')))
   }
 
   /**
@@ -837,7 +848,7 @@ export class CanvasModel implements CanvasService {
       this.focused.set({ cardId, componentId: shown })
       this.requestKeyboard(shown)
     }
-    this.bringIntoView(opened, false)
+    this.bringIntoView(opened, 'show')
     return written
   }
 
@@ -1418,7 +1429,7 @@ export class CanvasModel implements CanvasService {
       this.focused.set({ cardId: card.id, componentId: placeholder.id })
       // A starting view takes the keyboard while its tab is made, so what the user types right away is kept (K12).
       if (placeholder.hasStartingView) this.requestKeyboard(placeholder.id)
-      if (!keepsCamera) this.bringIntoView(card, false)
+      if (!keepsCamera) this.bringIntoView(card, isNewCard ? 'show' : 'switch')
     }
     return { result: { status: 'held', placeholder }, written }
   }
@@ -1456,7 +1467,7 @@ export class CanvasModel implements CanvasService {
     }
     if (existing !== undefined) {
       const withdrawn = this.withdraw(placeholder)
-      const revealed = this.revealComponent(existing, placeholder.userInitiated, placeholder.userInitiated, 'centre')
+      const revealed = this.revealComponent(existing, placeholder.userInitiated, placeholder.userInitiated)
       return { result: revealed.result, written: Promise.all([withdrawn, revealed.written]).then(() => undefined) }
     }
     this.dropPlaceholder(placeholder)
@@ -1480,7 +1491,7 @@ export class CanvasModel implements CanvasService {
     target: ResolvedDestination, userInitiated: boolean,
   ): StepOutcome<OpenResult> {
     const existing = this.findSame(this.currentCanvasId(), type, hostId, state)
-    if (existing !== undefined) return this.revealComponent(existing, userInitiated, userInitiated, 'centre')
+    if (existing !== undefined) return this.revealComponent(existing, userInitiated, userInitiated)
     return this.placeAnew(type, state, hostId, target, userInitiated)
   }
 
@@ -1507,8 +1518,7 @@ export class CanvasModel implements CanvasService {
   ): StepOutcome<OpenResult> {
     const merge = this.mergeIn(this.componentsOf(card.id), type, hostId, state)
     const kept = merge && this.component(merge.kept)
-    // Keep the link source in sight. A fully visible destination only takes focus (镜头过渡规格 8).
-    if (kept) return this.revealComponent(kept, userInitiated, userInitiated, 'least', merge.state)
+    if (kept) return this.revealComponent(kept, userInitiated, userInitiated, { mergedState: merge.state })
     const extras = openedFrom === undefined ? {} : { openedFrom }
     return this.commitInto(card, type, hostId, state, userInitiated, extras)
   }
@@ -1565,16 +1575,16 @@ export class CanvasModel implements CanvasService {
     if (userInitiated || wasFocused) this.focused.set(committed)
     if (userInitiated) {
       this.requestKeyboard(component.id)
-      if (!keepsCamera) this.bringIntoView(opened, false)
+      if (!keepsCamera) this.bringIntoView(opened, isNewCard ? 'show' : 'switch')
     }
     return { result, written }
   }
 
   // ---- reveal, close -----------------------------------------------------------------------------------------------
 
-  private revealStep(target: CardId | ComponentId, options: RevealOptions): StepOutcome<OpenResult> {
+  private revealStep(target: CardId | ComponentId, options: RevealOptions, move: CameraMove): StepOutcome<OpenResult> {
     const component = this.options.records.getSnapshot().components.get(target)
-    if (component !== undefined) return this.revealComponent(component, options.userInitiated, options.focus, 'centre')
+    if (component !== undefined) return this.revealComponent(component, options.userInitiated, options.focus, { move })
     const card = this.cardRecord(target)
     if (card === undefined || card.status === 'pending') {
       return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
@@ -1583,7 +1593,7 @@ export class CanvasModel implements CanvasService {
     const shown = selected === undefined ? undefined : this.options.records.getSnapshot().components.get(selected)
     // A card without a stored tab is an old one: cards are made with a grid tab now, and old data is not repaired.
     if (shown === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
-    return this.revealComponent(shown, options.userInitiated, options.focus, 'centre')
+    return this.revealComponent(shown, options.userInitiated, options.focus, { move })
   }
 
   /**
@@ -1591,13 +1601,13 @@ export class CanvasModel implements CanvasService {
    * @param component - the component.
    * @param userInitiated - whether the user asked, so it takes the focus and the camera goes to it.
    * @param focus - whether its content takes the keyboard.
-   * @param camera - `centre` flies the card to the middle (the session panel, search, notices, aiming); `least` moves
-   *   only as far as shows it whole, and not at all when it shows whole already (a link switching to it).
-   * @param mergedState - replacement from the kind, written together with selection.
+   * @param extras - why the camera goes there, `switch` unless the user aims at the card; and a replacement state from
+   *   the kind, written together with the selection.
    * @returns the outcome.
    */
   private revealComponent(
-    component: ComponentRecord, userInitiated: boolean, focus: boolean, camera: 'centre' | 'least', mergedState?: JsonValue,
+    component: ComponentRecord, userInitiated: boolean, focus: boolean,
+    { move = 'switch', mergedState }: { readonly move?: CameraMove; readonly mergedState?: JsonValue | undefined } = {},
   ): StepOutcome<OpenResult> {
     const card = this.cardRecord(component.cardId)
     if (card === undefined) return { result: { status: 'rejected', reason: 'invalid-target' }, written: NOTHING_WRITTEN }
@@ -1612,7 +1622,7 @@ export class CanvasModel implements CanvasService {
     const written = this.write(changes)
     if (userInitiated) {
       this.focused.set({ cardId: card.id, componentId: component.id })
-      this.bringIntoView(selected, camera === 'centre')
+      this.bringIntoView(selected, move)
     }
     if (focus) this.requestKeyboard(component.id)
     return { result: { status: 'revealed', cardId: card.id, componentId: component.id }, written }
@@ -2137,15 +2147,14 @@ export class CanvasModel implements CanvasService {
   /**
    * Bring a card the user asked for into sight.
    * @param card - the card.
-   * @param center - aimed at (a reveal, an open of what already exists): it goes to the middle (S3); just opened: the
-   *   least move shows it.
+   * @param move - why the camera goes there.
    */
-  private bringIntoView(card: CardRecord, center: boolean): void {
+  private bringIntoView(card: CardRecord, move: CameraMove): void {
     // Going to another card while one is maximized restores it first (spec 4-11, as VS Code's maximized editor group).
     const maximized = this.maximized.getSnapshot()
     if (maximized === card.id) return
     if (maximized !== undefined) this.restore()
-    this.options.camera.reveal({ cardId: card.id, rect: this.drawnRectOf(card), isPinned: isPinned(card) }, { userInitiated: true, center })
+    this.options.camera.reveal({ cardId: card.id, rect: this.drawnRectOf(card), isPinned: isPinned(card) }, { userInitiated: true, move })
   }
 
   private bumpLocal(): void {

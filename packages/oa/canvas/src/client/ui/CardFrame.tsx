@@ -964,7 +964,7 @@ export function CardFrame({ card, isFocused, maximized, flight, menus, context }
       }
       stage.focusCard(cardId, false)
     },
-    onDoubleClick: () => { stage.revealCard(cardId) },
+    onDoubleClick: () => { stage.aimAtCard(cardId) },
     onContextMenu: (event) => {
       event.preventDefault()
       event.stopPropagation()

@@ -797,6 +797,25 @@ describe('reveal and close', () => {
     expect(cardOf(harness, cardId)?.x).toBe(12 + GRID_CARD_SIZE.w + 12)
   })
 
+  it('leaves the camera alone when the user opens or goes to a card in the window, and centres it only when aimed at (owner 2026-12-23)', async () => {
+    const harness = noteHarness()
+    const { model, camera } = harness
+    const first = placeOf(await model.open(openRequest('s1'), { userInitiated: true }))
+    await model.open(openRequest('s2'), { userInitiated: true })
+    const arranged = camera.getSnapshot()
+    expect(await model.open(openRequest('s1'), { userInitiated: true })).toEqual({ ...first, status: 'revealed' })
+    await model.reveal(first.cardId, { userInitiated: true, focus: true })
+    await model.reveal(first.componentId, { userInitiated: true, focus: true })
+    expect(model.focused.getSnapshot()).toEqual({ cardId: first.cardId, componentId: first.componentId })
+    expect(camera.getSnapshot()).toBe(arranged)
+    await model.aimAt(first.cardId)
+    const card = cardOf(harness, first.cardId)
+    const area = harness.area.getSnapshot()
+    expect(camera.getSnapshot()).toEqual({
+      x: (card?.x ?? 0) + (card?.w ?? 0) / 2 - area.width / 2, y: (card?.y ?? 0) + (card?.h ?? 0) / 2 - area.height / 2, zoom: 1,
+    })
+  })
+
   it('reveals a grid card through its grid tab, and refuses an old card with no tab and what is not there', async () => {
     const harness = noteHarness()
     const grid = placeOf(await harness.model.createCard({ userInitiated: false }))

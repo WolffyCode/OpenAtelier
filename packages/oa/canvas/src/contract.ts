@@ -485,6 +485,14 @@ export interface CanvasService {
   canOpen(request: SceneRequest): HostObservable<boolean>
   createCard(options: CreateCardOptions): Promise<OpenResult>
   addComponent(cardId: CardId, component: NewComponent, options: { readonly userInitiated: boolean }): Promise<OpenResult>
+  /**
+   * Go to a card or tab that is there, reopening its card when closed. Asked for by the user it takes the focus; the
+   * camera stays when the card is in the window, moves only as far as shows it when little of it is, and puts it in the
+   * middle when none is.
+   * @param target - the card or the tab.
+   * @param options - whether the user asked for it, and whether it takes the keyboard.
+   * @returns where it is; rejected when it is not there.
+   */
   reveal(target: CardId | ComponentId, options: RevealOptions): Promise<OpenResult>
   /**
    * Replace the state of a tab of the caller's own kind. A tab's body has the same as `actions.setState`; a service

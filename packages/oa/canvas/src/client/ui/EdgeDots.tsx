@@ -56,7 +56,7 @@ export function EdgeDots({ dots, stage }: { readonly dots: HostObservable<readon
       const id = idOf(dot)
       const go = () => {
         setPointed(undefined)
-        stage.revealCard(first)
+        stage.aimAtCard(first)
       }
       if (pointed === id) {
         return <button

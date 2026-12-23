@@ -94,7 +94,7 @@ function revealFocusedItem(stage: StageController, mode: CanvasMode, t: Translat
   } as const
   if (mode === 'fixed') return { ...item, disabled: true, disabledReason: t('mode.allInSight') }
   if (focused === undefined) return { ...item, disabled: true, disabledReason: t('command.noFocus') }
-  return { ...item, run: () => { stage.revealCard(focused.cardId) } }
+  return { ...item, run: () => { stage.aimAtCard(focused.cardId) } }
 }
 
 /** A mode in the menu's 「画布模式」 group: the current one checked, the bounded ones saying how far they reach. */

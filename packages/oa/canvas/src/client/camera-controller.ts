@@ -6,10 +6,10 @@
  * @module
  */
 import {
-  cameraFitting, cameraRevealing, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, zoomTier, type WheelDelta, type WheelZoom,
+  cameraFitting, nextZoomStep, wheelZoomedCamera, zoomAroundCenter, zoomTier, type WheelDelta, type WheelZoom,
   type ZoomTier,
 } from '../layout/camera.ts'
-import { cameraCentering, isWithinSnap, planFlight, type CameraFlight } from '../layout/camera-flight.ts'
+import { cameraDestination, isWithinSnap, planFlight, type CameraFlight, type CameraMove } from '../layout/camera-flight.ts'
 import {
   ACTUAL_SIZE, cameraInsideInsets, cameraOutsideInsets, pannedCamera, usableAreaOf, viewportOf, worldPointAt,
   type AreaInsets, type AreaSize, type Camera, type Point, type WorldRect,
@@ -83,13 +83,10 @@ export interface RevealTarget {
   readonly isPinned: boolean
 }
 
-/**
- * How a reveal moves the camera: only a move the user asked for moves it (L7, S3, owner 12-16). Aiming at a card puts
- * it in the middle (⇧⌘2, the Sessions panel, search, notifications); a card just opened is shown with the least move.
- */
+/** How a reveal moves the camera: only a move the user asked for moves it (L7, S3, owner 12-16). */
 export interface CameraRevealOptions {
   readonly userInitiated: boolean
-  readonly center: boolean
+  readonly move: CameraMove
 }
 
 /** What a flight in progress shows besides the camera (S3 2.2, 2.6, 3). */
@@ -258,26 +255,27 @@ export class CameraController {
   }
 
   /**
-   * Bring a card to the user (S3 2): aimed at, it flies to the middle; just opened, the least move shows it whole. A
-   * pinned card, or one aimed at that is already within 24 screen pixels of the middle, keeps the camera where it is.
+   * Bring a card to the user (S3 2), as {@link cameraDestination} says for the move. A pinned card, or one going to the
+   * middle that is already within 24 screen pixels of it, keeps the camera where it is. During a flight, what counts
+   * is where that flight lands: a card in sight there lets it go on.
    * @param target - the card.
-   * @param options - whether the user asked for it, and whether it is aimed at.
+   * @param options - whether the user asked for it, and why the camera goes there.
    */
   reveal(target: RevealTarget, options: CameraRevealOptions): void {
     if (!options.userInitiated || target.isPinned) return
-    const from = this.camera.getSnapshot()
+    const from = this.playing?.to ?? this.camera.getSnapshot()
     // Shown outside the bars: the middle and the margins are those of the part the bars leave free.
     const insets = this.options.insets()
     const usable = usableAreaOf(this.area.getSnapshot(), insets)
     const inside = cameraInsideInsets(from, insets)
-    const toInside = options.center ? cameraCentering(inside, target.rect, usable) : cameraRevealing(inside, target.rect, usable)
+    const { to: toInside, isCentered } = cameraDestination(inside, target.rect, usable, options.move)
     // A bounded canvas moves only the way it can: a fixed one not at all, the card just takes the focus (S14 六).
     const bounded = (camera: Camera) => cameraInExtent(camera, this.options.extent(), this.options.cardArea())
     const to = toInside === inside ? from : bounded(cameraOutsideInsets(toInside, insets))
-    const isNearlyThere = options.center && isWithinSnap(from, to)
+    const isNearlyThere = isCentered && isWithinSnap(from, to)
     if (to === from || isNearlyThere) return
     const anchor = { x: target.rect.x + target.rect.w / 2, y: target.rect.y + target.rect.h / 2 }
-    this.fly(to, anchor, options.center ? target.cardId : undefined)
+    this.fly(to, anchor, isCentered ? target.cardId : undefined)
   }
 
   /** Stop a flight where it is (S3 2.9): the next move starts from here. */
