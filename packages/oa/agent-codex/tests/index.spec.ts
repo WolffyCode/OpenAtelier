@@ -4,7 +4,7 @@ import { test, vi } from 'vitest'
 import type { PaseoAgent } from '@openatelier/agent-directory-paseo'
 import { apply, Config, inject, name } from '../src/index.ts'
 
-test('Codex is registered for as long as the module lives', async () => {
+test('Codex is registered for as long as the module lives', () => {
   assert.deepEqual([name, inject], ['oaAgentCodex', ['oaPaseoAgents', 'credentials']])
   const registered: PaseoAgent[] = []
   const unregister = vi.fn()
@@ -26,7 +26,6 @@ test('Codex is registered for as long as the module lives', async () => {
   assert.deepEqual([agent?.opensMentionsInLastTextOnly, transports], [false, { stdio: true, http: true }])
   assert.deepEqual(agent?.pluginParts.filter(({ support }) => support !== 'unsupported'), [{ part: 'mcp-servers', support: 'converted' }])
   assert.equal(agent?.loginOf('Codex\n  Version: 0.177.4'), 'unknown')
-  assert.deepEqual(await agent?.inspectDirectory?.('/none/repo'), { trusted: [], runs: [], plugins: [], widens: [], unreadable: [], layers: [] })
   dispose()
   assert.equal(unregister.mock.calls.length, 1)
 })

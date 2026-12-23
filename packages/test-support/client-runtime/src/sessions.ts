@@ -114,12 +114,13 @@ export class FixtureSession implements SessionFace {
    * Minimal local-echo registration: mints an identity without touching the
    * fixture snapshot (submission echoes are client-only presentation state).
    * Supply `beginSubmission` on the fixture's session face to observe echoes.
-   * @returns a handle whose abandon is a no-op.
+   * @returns a handle whose operations are no-ops.
    */
   beginSubmission(): SubmissionHandle {
     this.submissionSeq += 1
     return {
       requestId: `test-submission-${this.submissionSeq}` as SessionRequestId,
+      show: () => {},
       abandon: () => {},
     }
   }

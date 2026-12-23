@@ -72,7 +72,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await page.keyboard.press('Escape')
 
   const mode = card.locator('[data-mode]')
-  await expect.poll(() => mode.getAttribute('aria-label'), { timeout: HOST_MS }).toContain('每次都问')
+  await expect.poll(() => mode.getAttribute('aria-label'), { timeout: HOST_MS }).toContain('完全访问')
   const menu = card.getByRole('menu')
   await inBothSizes('1-menu', async () => {
     if (!await menu.isVisible()) await mode.click()
@@ -90,7 +90,10 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await confirmation.getByText('由另一个模型替你决定').waitFor()
   await shoot('3-confirm')
   await confirmation.getByRole('button', { name: '取消' }).click()
-  await expect.poll(() => mode.getAttribute('aria-label')).toContain('每次都问')
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('完全访问')
+
+  await mode.click()
+  await menu.getByRole('menuitem', { name: /^每次都问/u }).click()
 
   // Planning is chosen beside the mode, before the first message too.
   const switches = card.locator('[data-agent-switches]')
@@ -126,10 +129,9 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await inMode('每次都问')
 
   await say(subject.plans[0])
-  await card.getByRole('button', { name: '信任', exact: true }).click({ timeout: TURN_MS })
   const ways = card.locator('[data-approval-choices]')
   await ways.waitFor({ timeout: TURN_MS })
-  expect(await ways.locator('option').allInnerTexts()).toEqual(['每次都问', '工作区内不问'])
+  expect(await ways.locator('option').allInnerTexts()).toEqual(['每次都问', '工作区内不问', '自动审查', '完全访问'])
   // Which one it is stays in sight in the smallest card, whose list has no room for a name.
   const isInSight = (text: string) => async () => {
     const practice = card.locator('[data-approval-lets]')
@@ -185,7 +187,7 @@ it.skipIf(!entry)('shows the modes of the real claude command', { timeout: 6 * T
       onTestFinished(() => relay.stopDaemon())
       return [relay.patch]
     }, {
-      name: 'claude', switches: [], practice: '读项目外的文件、搜网页，都先问你',
+      name: 'claude', switches: [], practice: '读项目外的文件、用 MCP 工具、上网查，都先问你',
       choose: async (card) => {
         await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
         await card.getByRole('menuitemradio', { name: 'GLM', exact: true }).click()
@@ -212,7 +214,7 @@ it.skipIf(!codex)('shows the modes of the real codex command', { timeout: 6 * TU
     onTestFinished(() => offline.stopDaemon())
     return [offline.patch]
   }, {
-    name: 'codex', switches: ['处理速度', '标准'], practice: '命令先在只能看、不能改、不能联网的环境里跑',
+    name: 'codex', switches: ['处理速度', '标准'], practice: '命令先在只能看的沙箱里跑',
     choose: async (card) => {
       await card.getByRole('menuitemradio', { name: 'Codex' }).click({ timeout: HOST_MS })
       await card.getByRole('menuitemradio', { name: '官方' }).click()

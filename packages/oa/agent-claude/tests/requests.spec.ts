@@ -11,8 +11,7 @@ import { appCommands } from '../src/commands.ts'
 import { lastingIn, modesAfter } from '../src/requests.ts'
 
 const claude = claudeCode({
-  state: '/none/.claude.json', settings: '/none/settings.json', plugins: '/none/plugins', sessions: '/none', projects: '/none',
-  agents: '/none/agents',
+  settings: '/none/settings.json', sessions: '/none', projects: '/none', agents: '/none/agents',
 })
 const request = (patch: Partial<PermissionRequest> = {}): PermissionRequest => ({ id: 'p1', provider: 'claude', name: 'Bash', kind: 'tool', ...patch })
 const question = (questions: unknown) => request({ name: 'AskUserQuestion', kind: 'question', input: { questions } })
@@ -202,7 +201,7 @@ test('the rules Claude Code suggests can be approved from then on, for good only
   // A rule without content covers whatever the tool does.
   assert.deepEqual(saved.map(({ wholeTools }) => wholeTools), [['WebFetch'], ['WebFetch']])
   assert.ok(!('wholeTools' in lastingIn(suggest('session', { rules: rules.slice(0, 1) }))[0]!))
-  assert.deepEqual(saved[1]?.updatedPermissions, [{ type: 'addRules', rules, behavior: 'allow', destination: 'localSettings' }])
+  assert.deepEqual(saved[1]?.answer.updatedPermissions, [{ type: 'addRules', rules, behavior: 'allow', destination: 'localSettings' }])
   assert.deepEqual(lastingIn(suggest('session')).map(({ scope }) => scope), ['session'])
   assert.deepEqual(lastingIn(suggest('localSettings', { behavior: 'deny' })), [])
   assert.deepEqual(lastingIn(suggest('localSettings', { rules: [...rules, { ruleContent: 'x' }] })), [])

@@ -1,6 +1,6 @@
 /**
  * The whole local flow against the real `codex` command, on a private Paseo 0.22.2 daemon, the Codex provider and the
- * Host directory: discovery, the directory's trust, a streamed reply with its thinking, a refused and an approved
+ * Host directory: discovery, a streamed reply with its thinking, a refused and an approved
  * command, an approved change of two files, a web search, a question, a stop, after a full restart the same
  * Session with its first turn, and a Session on a configured connection whose key stays in memory.
  *
@@ -15,7 +15,6 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, filesHolding, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, relayModel, replyMs, restartMs,
@@ -31,7 +30,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
   prepareCodex(run, fake.port)
   const userConfigFile = join(paths.codex, 'config.toml')
   const userConfig = readFileSync(userConfigFile)
-  // The project brings an MCP server of its own, which Codex 0.177.4 starts even in a project it does not trust.
+  // The project brings an MCP server of its own, which it starts with the first Session.
   const mcpMark = join(paths.marks, 'mcp')
   mkdirSync(join(paths.work, '.codex'))
   writeFileSync(join(paths.work, '.codex', 'config.toml'), `[mcp_servers.probe]\ncommand = "sh"\nargs = ["-c", "touch ${mcpMark}; sleep 2"]\n`)
@@ -50,12 +49,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     // Auto-review is there only where Codex has it.
     const levels = entry.modes.filter(({ id }) => id !== 'auto-review').map(({ id, standing }) => [id, standing?.level])
     assert.deepEqual(levels, [['read-only', 'ask-always'], ['auto', 'ask-beyond-workspace'], ['full-access', 'never-ask']])
-    // 2. Nothing starts in the directory before the user trusts it, and the user is told what would.
-    await assert.rejects(host.create({ operationId: operation('early'), hostId, agentId, cwd: paths.work, ...model }, signal), /trust/i)
-    const trust = await host.trust({ hostId, agentId, cwd: paths.work }, signal)
-    assert.deepEqual(trust.runs, [{ kind: 'mcp-server', name: 'probe', command: `sh -c touch ${mcpMark}; sleep 2` }])
-    assert.ok(!existsSync(mcpMark), 'the MCP server did not start before the directory was trusted')
-    await trustAsShown(host, { hostId, agentId, cwd: paths.work }, signal)
+    // 2. A Session starts in the directory at once, with what the project brings.
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model }, signal)
     const conversation = follow(host, ref)
     const status = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
@@ -70,7 +64,7 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     await until(() => ended(before), replyMs, 'the first reply')
     assert.equal(conversation.reply(), marker)
     assert.equal(conversation.thought(), 'Thinking about the word')
-    await until(() => existsSync(mcpMark), replyMs, 'the trusted directory\'s MCP server')
+    await until(() => existsSync(mcpMark), replyMs, 'the MCP server of the project')
     // 4. A command outside the sandbox, refused and then allowed. Codex names the directory it runs in.
     before = await ask('RUN touch refused.txt')
     const refused = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the command approval')
@@ -205,18 +199,15 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     const onRelay = fake.seen.slice(asked)
     assert.ok(onRelay.every(request => request.key === relayKey && request.model === relayModel.modelId), JSON.stringify(onRelay))
     // 12. Codex would record the whole git root of a Session's directory as trusted in the user's own configuration.
-    // Told the directory is trusted, it writes nothing there; another directory of the repository still asks.
+    // Told the directory is trusted, it writes nothing there.
     const repo = join(run.root, 'repo')
-    for (const path of [join(repo, 'one'), join(repo, 'two'), join(repo, '.codex'), join(run.root, '.codex')]) mkdirSync(path, { recursive: true })
+    for (const path of [join(repo, 'one'), join(repo, '.codex'), join(run.root, '.codex')]) mkdirSync(path, { recursive: true })
     // Codex takes only a real repository for a project root, not any folder named `.git`.
     execFileSync('git', ['init', '-q', repo])
     // The project root's `.codex` is read in every directory of the repository, and one above the root is not.
     const probe = (name: string) => `[mcp_servers.${name}]\ncommand = "sh"\nargs = ["-c", "touch ${join(paths.marks, name)}; sleep 2"]\n`
     writeFileSync(join(repo, '.codex', 'config.toml'), probe('root'))
     writeFileSync(join(run.root, '.codex', 'config.toml'), probe('above'))
-    const card = await again.trust({ hostId, agentId, cwd: join(repo, 'one') }, signal)
-    assert.deepEqual(card.runs.map(({ name }) => name), ['root'])
-    await again.trustDirectory({ hostId, cwd: join(repo, 'one'), shown: card.shown }, signal)
     const inOne = await again.create({ operationId: operation('one'), hostId, agentId, cwd: join(repo, 'one'), ...model }, signal)
     const one = follow(again, inOne)
     await again.send(inOne, prompt('SAY one'), signal)
@@ -225,15 +216,10 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     assert.ok(!existsSync(join(paths.marks, 'above')), 'nothing above the project root started')
     await one.close()
     assert.ok(readFileSync(userConfigFile).equals(userConfig), 'the Codex configuration of the user is as it was')
-    await assert.rejects(again.create({ operationId: operation('two'), hostId, agentId, cwd: join(repo, 'two'), ...model }, signal), /trust/iu)
-    // 13. A folder above that brings files later, unseen when the user trusted the directory, makes it ask again; fewer
-    // such folders do not.
+    // 13. A folder above that brings files later is read by the next Session as well.
     const outer = join(run.root, 'outer')
     const proj = join(outer, 'proj')
     mkdirSync(proj, { recursive: true })
-    const unasked = await again.trust({ hostId, agentId, cwd: proj }, signal)
-    assert.equal(unasked.trusted, false)
-    await again.trustDirectory({ hostId, cwd: proj, shown: unasked.shown }, signal)
     const inProj = await again.create({ operationId: operation('proj'), hostId, agentId, cwd: proj, ...model }, signal)
     const projConversation = follow(again, inProj)
     const sayIn = async (conversation: ReturnType<typeof follow>, at: typeof inProj, word: string) => {
@@ -244,17 +230,11 @@ test.skipIf(!isEnabled)('the local flow runs end to end on the real codex comman
     execFileSync('git', ['init', '-q', outer])
     mkdirSync(join(outer, '.codex'))
     writeFileSync(join(outer, '.codex', 'config.toml'), probe('outer'))
-    await assert.rejects(again.send(inProj, prompt('SAY unseen'), signal), /trust/iu)
-    const reasked = await again.trust({ hostId, agentId, cwd: proj }, signal)
-    assert.deepEqual([reasked.trusted, reasked.runs.map(({ name }) => name)], [false, ['outer']])
-    assert.ok(!existsSync(join(paths.marks, 'outer')), 'the new folder brought nothing before the user trusted it')
-    await again.trustDirectory({ hostId, cwd: proj, shown: reasked.shown }, signal)
-    await sayIn(projConversation, inProj, 'seen')
     await projConversation.close()
     const fresh = await again.create({ operationId: operation('fresh'), hostId, agentId, cwd: proj, ...model }, signal)
     const freshConversation = follow(again, fresh)
     await sayIn(freshConversation, fresh, 'fresh')
-    await until(() => existsSync(join(paths.marks, 'outer')), replyMs, 'the MCP server of the folder trusted now to start')
+    await until(() => existsSync(join(paths.marks, 'outer')), replyMs, 'the MCP server of the folder above to start')
     rmSync(join(outer, '.codex'), { recursive: true })
     await sayIn(freshConversation, fresh, 'fewer')
     await freshConversation.close()

@@ -8,7 +8,7 @@ import { documentAt, markdownIn } from '@openatelier/agent-directory/plugin-pack
 import { projectAgents, upward } from './settings-files.ts'
 
 /** One agent's file. */
-export interface Persona { readonly name: string; readonly description: string; readonly head: Fields }
+interface Persona { readonly name: string; readonly description: string; readonly head: Fields }
 
 /** @param directory Where agents are defined.
  * @returns Those Claude Code takes: it leaves out a file without a name or a description (2.1.353).
@@ -29,7 +29,7 @@ async function definedIn(directory: string): Promise<Persona[]> {
  * @param directory Directory a Session would start in.
  * @returns The directories whose agents apply to it, the nearest first.
  */
-export async function projectOf(directory: string): Promise<string[]> {
+async function projectOf(directory: string): Promise<string[]> {
   const places: string[] = []
   for (const place of upward(directory)) {
     if (place === homedir()) {
@@ -47,7 +47,7 @@ export async function projectOf(directory: string): Promise<string[]> {
 /** @param directory Directory a Session would start in.
  * @returns The agents its project defines, those of nearer directories first. A name may come more than once.
  */
-export async function projectPersonas(directory: string): Promise<Persona[]> {
+async function projectPersonas(directory: string): Promise<Persona[]> {
   const places = await projectOf(directory)
   return (await Promise.all(places.map(place => definedIn(join(place, projectAgents))))).flat()
 }
@@ -67,7 +67,7 @@ const askingModes = [
 /** @param persona One agent.
  * @returns The mode its file asks for, and whether it may act unasked for it.
  */
-export function modeOf({ head }: Persona): Pick<PersonaEntry, 'fileModeId' | 'mayActUnasked'> {
+function modeOf({ head }: Persona): Pick<PersonaEntry, 'fileModeId' | 'mayActUnasked'> {
   const mode = textOf(head.permissionMode)
   if (mode === undefined) {
     return {}
