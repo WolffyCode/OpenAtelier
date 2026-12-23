@@ -429,12 +429,25 @@ export async function openCanvas(
   const startHost = async () => {
     web = await startCanvasWeb(sandbox, { ...options, port: new URL(web.url).port })
   }
-  return { page, sandbox, model, stopHost, startHost, allowErrors, restart: async () => {
+  const again = async (end: () => Promise<void>) => {
     await page.goto('about:blank')
-    await stopHost()
+    await end()
     await startHost()
     await launch(page, web.url, false)
-  } }
+  }
+  return {
+    page, sandbox, model, stopHost, startHost, allowErrors,
+    /** @param meanwhile - done while no Host runs. */
+    restart: (meanwhile = () => {}) => again(async () => {
+      await stopHost()
+      meanwhile()
+    }),
+    /** As `restart`, with a Host that is killed instead of told to stop. */
+    restartAfterCrash: (meanwhile = () => {}) => again(async () => {
+      await web.crash()
+      meanwhile()
+    }),
+  }
 }
 
 /**

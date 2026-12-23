@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { test, type TestContext, vi } from 'vitest'
 import { createHostClient } from '@getpaseo/client/node'
@@ -17,7 +18,9 @@ type Control = ConstructorParameters<typeof PaseoRuntime>[0]['control']
 const repository = join(import.meta.dirname, '../../../..')
 const script = join(import.meta.dirname, '../scripts/stop-later.mjs')
 const startMs = 90_000
-const waitMs = 500
+/** Long enough for the script to start and read the journal, and for a Host to connect after that. */
+const waitMs = 6_000
+const readMs = 2_000
 
 /** One Host's runtime on the real daemon, and what it asks to have stopped later. */
 async function real(context: TestContext) {
@@ -28,34 +31,57 @@ async function real(context: TestContext) {
   const control = (await import(controlUrl)) as Control
   const environment = { HOME: env.HOME, PATH: env.PATH, TMPDIR: env.TMPDIR, LANG: 'en_US.UTF-8' }
   const asked: [home: string, journal: string, waitMs: number][] = []
-  const runtime = new PaseoRuntime({
+  const host = () => new PaseoRuntime({
     root: env.OA_DATA_ROOT, channel: 'alpha', installationId: 'stop-later', providers: {},
     control, client: createHostClient, server: serverResources(repository, controlUrl),
     command: process.execPath, executable: 'node', environment, stopLater: (...request) => { asked.push(request) },
     timeoutMs: startMs, retries: 0, retryDelayMs: 0, report: () => {},
   })
-  return { runtime, control, environment, asked, home: env.PASEO_HOME, journal: join(env.OA_DATA_ROOT, 'oa', 'contract', 'paseo-instance.json') }
+  return { runtime: host(), host, control, environment, asked, home: env.PASEO_HOME, journal: join(env.OA_DATA_ROOT, 'oa', 'contract', 'paseo-instance.json') }
 }
 
-test('the daemon goes once the wait is over, and stays while its journal has a newer owner', { timeout: 2 * startMs }, async (context) => {
-  const { runtime, control, environment, asked } = await real(context)
+test('the daemon goes once the wait is over, and stays when another Host took it over', { timeout: 2 * startMs }, async (context) => {
+  const { runtime, host, control, environment, asked } = await real(context)
   const lease = await runtime.acquire(AbortSignal.timeout(startMs))
   runtime.recordProbe('discovery', lease.generation, 'start')
   const stopped = await runtime.stop('quit', performance.now() + startMs, AbortSignal.timeout(startMs))
   assert.deepEqual(stopped, { kind: 'pending', reason: 'refresh' })
   const [home, journal] = asked[0]!
-  /** Runs the script to its end, changing the journal while it waits if asked to. */
-  const run = async (change?: () => void) => {
+  /** Runs the script to its end. `meanwhile` starts once it has read the journal, which it says by nothing else. */
+  const run = async (meanwhile = async () => {}) => {
     const child = spawn(process.execPath, [script, home, journal, String(waitMs)], { env: { ...environment, PASEO_HOME: home }, stdio: 'inherit' })
-    // Changed all along, since nothing tells when the script has read it for the first time.
-    const changing = setInterval(() => change?.(), waitMs / 10)
-    assert.deepEqual(await once(child, 'exit'), [0, null])
-    clearInterval(changing)
+    const ended = once(child, 'exit')
+    await delay(readMs)
+    await meanwhile()
+    assert.deepEqual(await ended, [0, null])
     return await control.readDaemonInstance(home)
   }
-  const daemon = await run(() => { writeFileSync(journal, `${readFileSync(journal, 'utf8')}\n`) })
+  const next = host()
+  const daemon = await run(async () => { await next.acquire(AbortSignal.timeout(startMs)) })
   assert.ok(daemon)
+  assert.equal(next.health.state, 'online')
+  await next.stop('quit', performance.now() + startMs, AbortSignal.timeout(startMs))
   assert.equal(await run(), null)
+})
+
+test('a daemon started while another one still held its private channel is not left behind', { timeout: 2 * startMs }, async (context) => {
+  const { runtime, host, control, home, journal } = await real(context)
+  await runtime.acquire(AbortSignal.timeout(startMs))
+  // Its Host is gone, so it starts no other daemon when this one ends.
+  await runtime.freeze(AbortSignal.timeout(startMs))
+  const held = await control.readDaemonInstance(home)
+  assert.ok(held)
+  const aside = `${home}.aside`
+  // Its directory went away under it, as when somebody starts over with fresh data.
+  renameSync(home, aside)
+  rmSync(journal)
+  const next = host()
+  await assert.rejects(next.acquire(AbortSignal.timeout(startMs)), /still serves this home/)
+  assert.deepEqual([next.health, await control.readDaemonInstance(home)], [{ state: 'offline', reason: 'leaving' }, null])
+  process.kill(held.pid, 'SIGTERM')
+  await vi.waitFor(() => { assert.throws(() => process.kill(-held.pid, 0), { code: 'ESRCH' }) }, { timeout: startMs, interval: 100 })
+  assert.equal((await next.acquire(AbortSignal.timeout(startMs))).generation, 1)
+  assert.deepEqual(await next.stop('quit', performance.now() + startMs, AbortSignal.timeout(startMs)), { kind: 'stopped' })
 })
 
 for (const { budgetMs, result } of [

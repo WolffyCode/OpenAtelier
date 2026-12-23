@@ -174,8 +174,32 @@ test('late cold inspection cannot spend a second stop budget', async (context) =
     clock.mockReturnValue(now + 6000)
     return null
   }
-  assert.deepEqual(await new PaseoRuntime(config).stop('update', now + 1000, signal), unresolved)
+  assert.deepEqual(await new PaseoRuntime(config).stop('update', now + 1000, signal), { kind: 'pending', reason: 'timeout' })
   assert.deepEqual(cleanups, [])
+})
+
+test('a stop of a daemon an earlier Host left running has it stopped once its discovery is over', async (context) => {
+  const { runtime, config, record, stops, stopLater, env } = fixture(context)
+  await runtime.acquire(signal)
+  // That Host died here. This one never opened a connection of its own.
+  const next = new PaseoRuntime(config)
+  assert.deepEqual(await next.stop('dispose', deadline(), signal), protectedStop)
+  assert.deepEqual([stops, stopLater.mock.calls], [[], [[env.PASEO_HOME, record, 65_000]]])
+  assert.equal((readJson(record) as Journal).owner.stage, 'pending')
+})
+
+test('a stop of a daemon no client ever reached stops it at once', async (context) => {
+  const { runtime, config, state, stops, stopLater } = fixture(context)
+  state.connected = Promise.reject(new Error('refused'))
+  await assert.rejects(runtime.acquire(signal), /refused/)
+  assert.deepEqual(await runtime.stop('dispose', deadline(), signal), stopped)
+  assert.deepEqual([stops.length, stopLater.mock.calls.length, state.lock], [1, 0, null])
+  // Neither does one another installation runs there instead count as left by this one.
+  state.connected = Promise.resolve()
+  await runtime.acquire(signal)
+  state.lock!.startedAt = 'newer'
+  assert.deepEqual(await new PaseoRuntime(config).stop('dispose', deadline(), signal), conflict)
+  assert.equal(stops.length, 1)
 })
 
 for (const frozen of [true, false]) {
@@ -238,20 +262,27 @@ for (const field of ['uid', 'desktopManaged']) {
   })
 }
 
-test('recovery retains pending journal until confirmed stop', async (context) => {
+test('taking a daemon over withdraws the request to stop it, and it still goes once nobody needs it', async (context) => {
   vi.useFakeTimers()
-  const { runtime, config, record } = fixture(context)
+  const { runtime, config, record, state, stops } = fixture(context)
   await runtime.acquire(signal)
   runtime.recordProbe('probe', 1, 'start')
   await runtime.stop('quit', deadline(), signal)
-  const pending = readFileSync(record, 'utf8')
+  const stage = () => (readJson(record) as Journal).owner
+  assert.equal(stage().stage, 'pending')
   const reopened = new PaseoRuntime(config)
   const lease = await reopened.acquire(signal)
-  assert.equal(readFileSync(record, 'utf8'), pending)
+  // The process the earlier Host left to stop the daemon goes by this file, and leaves alone what it no longer names.
+  assert.deepEqual([stage().stage, stage().reason], ['online', undefined])
   reopened.recordProbe('baseline', lease.generation, 'finish')
   lease.release()
   await vi.advanceTimersByTimeAsync(64_999)
-  assert.equal(readFileSync(record, 'utf8'), pending)
-  await vi.advanceTimersByTimeAsync(1)
+  assert.equal(stage().stage, 'online')
+  // An agent works on although its window was closed.
+  state.working = [{}]
+  await vi.advanceTimersByTimeAsync(65_000)
+  assert.deepEqual([stage().stage, stops], ['online', []])
+  state.working = []
+  await vi.advanceTimersByTimeAsync(65_000)
   assert.equal((readJson(record) as Journal).owner.stage, 'stopped')
 })

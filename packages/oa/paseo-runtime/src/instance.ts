@@ -5,7 +5,7 @@ import type * as Official from '@getpaseo/server/daemon-control'
 import type { createHostClient } from '@getpaseo/client/node'
 import { supervisorEnvironment } from './environment.ts'
 import { endpoint, isLocal } from './policy.ts'
-import { IdentityConflict, ChannelFiles, type PaseoInstallation, type Owner } from './storage.ts'
+import { IdentityConflict, ChannelFiles, UnusableDaemon, type PaseoInstallation, type Owner } from './storage.ts'
 
 type Control = Pick<typeof Official, 'readDaemonInstance' | 'startDaemonInstance' | 'stopDaemonInstance'>
 type Client = ReturnType<typeof createHostClient>
@@ -33,17 +33,21 @@ export interface Deployment<C extends Connection> extends PaseoInstallation {
   retryDelayMs: number
 }
 
-/** @param owner Journal entry the lock must belong to.
- * @param lock Lock of a daemon that is ready.
- * @param version Pinned server version.
+/** An earlier daemon of this home has not gone yet, so another one cannot serve it. Trying again later helps. */
+export class StillLeaving extends /* plain-error: Callers catch the class. */ Error {}
+
+/** Says whose process a daemon is, which is all it takes to stop it. Whether a client can use it is another matter.
+ * @param owner Journal entry the lock must belong to.
+ * @param lock Lock of a running daemon. While its worker starts it names neither listener nor server.
  */
-function checkLock(owner: Owner | undefined, lock: Lock, version: string): asserts owner is Owner {
+function checkOwnership(owner: Owner | undefined, lock: Lock): asserts owner is Owner {
   const same = owner && owner.stage !== 'stopped' && owner.pid === lock.pid && owner.startedAt === lock.startedAt
   const privateLock = lock.uid === process.getuid?.() && !lock.desktopManaged && lock.pid > 1
-  if (!same || !privateLock || owner.version !== version) {
+  if (!same || !privateLock) {
     throw new IdentityConflict('Daemon ownership mismatch')
   }
-  if (lock.listen !== owner.listen || !lock.serverId || (owner.serverId && owner.serverId !== lock.serverId)) {
+  const isOtherServer = lock.serverId && owner.serverId && owner.serverId !== lock.serverId
+  if ((lock.listen && lock.listen !== owner.listen) || isOtherServer) {
     throw new IdentityConflict('Daemon endpoint mismatch')
   }
 }
@@ -63,26 +67,61 @@ export class Instance<C extends Connection> {
    */
   async open(signal: AbortSignal) {
     const { storage, config } = this
-    const { server, timeoutMs } = config
-    let lock = await this.liveLock()
-    let owner = storage.owner()
-    const attached = !!lock
-    if (!lock) {
-      if (owner && !await this.recover(owner, performance.now() + timeoutMs, signal)) {
-        throw new IdentityConflict('Previous instance not released')
+    const running = await this.liveLock()
+    const previous = storage.owner()
+    if (running) {
+      checkOwnership(previous, running)
+      try {
+        return { ...await this.connect(previous, running, signal), attached: true, recovering: previous.stage === 'pending' }
+      } catch (error) {
+        if (!(error instanceof UnusableDaemon)) {
+          throw error
+        }
       }
-      lock = await this.launch(signal)
-      owner = storage.owner()
     }
-    checkLock(owner, lock, server.version)
-    if (!lock.ownerEndpoint) {
-      throw new IdentityConflict('The daemon has no private channel')
+    if (previous) {
+      const deadline = performance.now() + config.timeoutMs
+      // A daemon of this installation that no client can use, such as one an earlier release started, would keep its home
+      // from every later one.
+      const isReleased = running ? await this.stop(previous, deadline, signal) : await this.recover(previous, deadline, signal)
+      if (!isReleased) {
+        throw new StillLeaving('Previous instance not released')
+      }
+    }
+    const lock = await this.launch(signal)
+    const owner = storage.owner()
+    checkOwnership(owner, lock)
+    try {
+      return { ...await this.connect(owner, lock, signal), attached: false, recovering: false }
+    } catch (error) {
+      if (!(error instanceof UnusableDaemon)) {
+        throw error
+      }
+      // Paseo goes on without its private channel while another daemon of the same home still holds the socket.
+      await this.stop(owner, performance.now() + config.timeoutMs, signal)
+      throw new StillLeaving('Another daemon still serves this home', { cause: error })
+    }
+  }
+
+  /** @param owner Journal entry of the daemon.
+   * @param lock Its lock.
+   * @param signal Cancellation for the shared startup.
+   * @returns Connected client and the journal entry, which now names this Host's connection.
+   * @throws UnusableDaemon when no client can use the daemon as it is.
+   */
+  private async connect(owner: Owner, lock: Lock, signal: AbortSignal) {
+    const { storage, config: { server, timeoutMs, client: createClient } } = this
+    if (owner.version !== server.version) {
+      throw new UnusableDaemon('The daemon is of another release')
+    }
+    if (!lock.listen || !lock.serverId || !lock.ownerEndpoint) {
+      throw new UnusableDaemon('The daemon has no private channel')
     }
     storage.verify(owner.listen)
     // Only this socket makes the client the daemon's owner. Its name is bound to this home, so it is never the socket
     // of another daemon of the same user, whose sockets share the directory.
     const channel = storage.ownerChannel(lock.ownerEndpoint)
-    const client = config.client(channel, {
+    const client = createClient(channel, {
       clientId: randomUUID(), clientType: 'cli',
       reconnect: { enabled: false }, connectTimeoutMs: timeoutMs,
     })
@@ -90,15 +129,14 @@ export class Instance<C extends Connection> {
       await client.connect()
       signal.throwIfAborted()
       const info = client.getLastServerInfoMessage()
-      if (info?.serverId !== lock.serverId || info?.version !== server.version) {
+      if (info?.serverId !== lock.serverId || info.version !== server.version) {
         throw new IdentityConflict('Unexpected server handshake')
       }
-      const online: Owner = { ...owner, serverId: info.serverId, ownerEndpoint: channel, stage: 'online' }
-      const recovering = owner.stage === 'pending'
-      if (!recovering) {
-        storage.save(online)
-      }
-      return { client, owner: online, attached, recovering }
+      const { pid, startedAt, version, listen } = owner
+      const online: Owner = { pid, startedAt, version, listen, serverId: info.serverId, ownerEndpoint: channel, stage: 'online' }
+      // Also over an earlier Host's request to stop the daemon: `stop-later.mjs` leaves it alone once the journal changed.
+      storage.save(online)
+      return { client, owner: online }
     } catch (error) {
       await client.close()
       throw error
@@ -123,7 +161,7 @@ export class Instance<C extends Connection> {
       },
       onReady: (lock) => {
         const owner = storage.owner()
-        checkLock(owner, lock, server.version)
+        checkOwnership(owner, lock)
         if (owner.stage === 'pending') {
           // The Host stops, and what it wrote last is what the later stop goes by.
           return
@@ -185,8 +223,8 @@ export class Instance<C extends Connection> {
     if (!lock) {
       return this.recover(owner, deadline, signal)
     }
-    checkLock(storage.owner(), lock, config.server.version)
-    checkLock(owner, lock, config.server.version)
+    checkOwnership(storage.owner(), lock)
+    checkOwnership(owner, lock)
     const timeoutMs = Math.floor(deadline - performance.now())
     signal.throwIfAborted()
     if (timeoutMs <= 0) {
@@ -199,6 +237,19 @@ export class Instance<C extends Connection> {
       return false
     }
     return !(await this.liveLock()) && storage.released(owner)
+  }
+
+  /** @param owner Journal entry.
+   * @returns Whether its daemon runs.
+   * @throws IdentityConflict when another one runs in this home.
+   */
+  async isRunning(owner: Owner): Promise<boolean> {
+    const lock = await this.liveLock()
+    if (!lock) {
+      return false
+    }
+    checkOwnership(owner, lock)
+    return true
   }
 
   /** Paseo refuses to read a lock it cannot parse, so neither adoption nor cleanup can prove ownership.

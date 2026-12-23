@@ -60,6 +60,9 @@ export class IdentityConflict extends /* plain-error: Callers catch the class. *
   readonly code = 'conflict'
 }
 
+/** The daemon is this installation's own, and no client can use it as it is. It may be stopped and started anew. */
+export class UnusableDaemon extends /* plain-error: Callers catch the class. */ Error {}
+
 function privateDirectory(path: string) {
   const stats = lstatSync(path, { throwIfNoEntry: false })
   if (!stats) {
@@ -200,13 +203,15 @@ export class ChannelFiles {
     write(this.config, this.policy(listen))
   }
 
-  /** @param listen Listener reported by the owned lock. */
+  /** @param listen Listener reported by the owned lock.
+   * @throws UnusableDaemon when the daemon runs with other settings or another plugin than this release gives it.
+   */
   verify(listen: string): void {
     if (!isDeepStrictEqual(read(this.config), this.policy(listen))) {
-      throw new IdentityConflict('Private daemon policy changed')
+      throw new UnusableDaemon('Private daemon policy changed')
     }
     if (!isPluginIntact(this.home)) {
-      throw new IdentityConflict('Private daemon plugin changed')
+      throw new UnusableDaemon('Private daemon plugin changed')
     }
   }
 
@@ -256,12 +261,19 @@ export class ChannelFiles {
 
   /** @param path Private channel named by the owned lock.
    * @returns The same path, checked to be this home's socket in a directory only the user can enter.
+   * @throws UnusableDaemon when the socket is gone, as after the system emptied its temporary directory.
    */
   ownerChannel(path: string): string {
-    const directory = lstatSync(dirname(path))
-    const socket = lstatSync(path)
+    if (!this.isOwnChannel(path)) {
+      throw new IdentityConflict('Unsafe daemon channel')
+    }
+    const directory = lstatSync(dirname(path), { throwIfNoEntry: false })
+    const socket = lstatSync(path, { throwIfNoEntry: false })
+    if (!directory || !socket) {
+      throw new UnusableDaemon('The private channel is gone')
+    }
     const isPrivate = directory.isDirectory() && directory.uid === process.getuid?.() && !(directory.mode & unsafe)
-    if (!this.isOwnChannel(path) || !isPrivate || !socket.isSocket() || socket.uid !== directory.uid || (socket.mode & unsafe)) {
+    if (!isPrivate || !socket.isSocket() || socket.uid !== directory.uid || (socket.mode & unsafe)) {
       throw new IdentityConflict('Unsafe daemon channel')
     }
     return path
