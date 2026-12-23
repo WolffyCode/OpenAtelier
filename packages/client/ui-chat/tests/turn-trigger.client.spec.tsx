@@ -100,12 +100,12 @@ describe('Turn trigger notices', () => {
   })
 
   it.each([
-    ['completed', 'Subagent run completed', '子智能体已完成任务'],
-    ['aborted', 'Subagent run stopped', '子智能体任务已停止'],
-    ['error', 'Subagent run failed', '子智能体执行失败'],
-    ['max-tokens', 'Subagent reached the token limit', '子智能体已达 token 上限'],
-    ['refusal', 'Subagent declined the task', '子智能体拒绝执行'],
-    ['backend-specific', 'Subagent run ended unexpectedly', '子智能体异常结束'],
+    ['completed', 'Subagent run completed', '子 agent 已完成任务'],
+    ['aborted', 'Subagent run stopped', '子 agent 任务已停止'],
+    ['error', 'Subagent run failed', '子 agent 执行失败'],
+    ['max-tokens', 'Subagent reached the token limit', '子 agent 已达 token 上限'],
+    ['refusal', 'Subagent declined the task', '子 agent 拒绝执行'],
+    ['backend-specific', 'Subagent run ended unexpectedly', '子 agent 异常结束'],
   ])('presents only the recorded %s outcome in both locales', (stopReason, english, chinese) => {
     const source = { kind: 'subagent-settled', stopReason, senderSessionId: 'child-1' }
     const node = trigger(source)
