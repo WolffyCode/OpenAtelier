@@ -571,8 +571,10 @@ it('shows what runs beside the conversation as pills, opens a subagent to look a
     const panel = pills.locator('[data-oa-pill-panel=agents]')
     await expect.poll(() => shownWhole(panel)).toBe(true)
     await shoot(page, `55-agents-${String(size.width)}`)
-    await scripts.click()
+    // In the smallest card the panel lies over the pills, so it is closed before the next one is pressed.
+    await page.keyboard.press('Escape')
     await panel.waitFor({ state: 'hidden' })
+    await scripts.click()
     await expect.poll(() => shownWhole(pills.locator('[data-oa-pill-panel=scripts]'))).toBe(true)
     await shoot(page, `55-scripts-${String(size.width)}`)
     await page.keyboard.press('Escape')
@@ -630,10 +632,12 @@ it('has room for every pill at once, and marks the agent at work by its own mark
     await shoot(page, `59-all-${String(size.width)}`)
     for (const key of ['goal', 'agents', 'scripts', 'todos']) {
       await pills.locator(`[data-oa-pill=${key}]`).click()
-      await expect.poll(() => shownWhole(pills.locator(`[data-oa-pill-panel=${key}]`))).toBe(true)
+      const panel = pills.locator(`[data-oa-pill-panel=${key}]`)
+      await expect.poll(() => shownWhole(panel)).toBe(true)
       await shoot(page, `59-${key}-${String(size.width)}`)
+      await page.keyboard.press('Escape')
+      await panel.waitFor({ state: 'hidden' })
     }
-    await page.keyboard.press('Escape')
   }
   // The key closed the panel alone: the turn goes on.
   await running.getByText(/^Working for/u).waitFor()
@@ -644,6 +648,15 @@ it('keeps the goal in a pill of its own beside the to-dos, and has it changed, p
   await say('edit the note')
   await card.getByText('The note now says card.').waitFor()
   await settled()
+  // What the turn used, as far as the agent tells: it gives no whole.
+  const usage = card.getByRole('button', { name: 'Turn usage' })
+  await usage.click()
+  const used = page.getByRole('dialog', { name: 'Turn usage' })
+  await used.waitFor()
+  expect((await used.locator('dd').allInnerTexts()).map(figure => figure.split(' ')[0])).toEqual(['opus-5.6', '93%', '12.4K', '8.3K'])
+  await shoot(page, '60-usage')
+  await usage.click()
+  await used.waitFor({ state: 'hidden' })
   const pills = card.locator('[data-oa-pills]')
   const todos = pills.locator('[data-oa-pill=todos]')
   expect(await todos.innerText()).toBe('To-dos 1/2')
