@@ -9,7 +9,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
 import { Feed } from '../../agent-directory/tests/provider.ts'
-import { Answer, Notifications } from '../src/notifications.ts'
+import { Notifications } from '../src/notifications.ts'
 
 const hostId = brandString<HostId>('host')
 const parent: SessionEntry = {
@@ -31,6 +31,7 @@ const idle = { cursor, kind: 'state', state: { turn: null } } as const
 function setup(root: string) {
   mkdirSync(join(root, 'oa'), { recursive: true })
   const history = new Feed<ConversationFrame>()
+  const nested = new Feed<ConversationFrame>()
   const index = new Feed<IndexFrame>()
   const rows: SessionEntry[] = [parent, child]
   const send = vi.fn<Directory['delegation']['send']>((_ref, input) => Promise.resolve({
@@ -40,10 +41,10 @@ function setup(root: string) {
   const make = () => new Notifications(root, {
     index: { list: () => Promise.resolve(rows), follow: (_query, signal) => index.read(signal, { kind: 'baseline', entries: rows }) },
     delegation: { send, accepted },
-    conversation: { follow: (_ref, _from, signal) => history.read(signal) },
+    conversation: { follow: (ref, _from, signal) => (ref.id === child.ref.id ? history : nested).read(signal) },
   }, hostId)
   const upsert = (row: Row) => { history.push({ cursor, kind: 'upsert', row }) }
-  return { make, history, index, send, accepted, rows, upsert }
+  return { make, history, nested, index, send, accepted, rows, upsert }
 }
 
 it.for(['finished', 'errored', 'cancelled', 'archived', 'detached', 'parent archived'])('settles only the delegated turn when %s', async (reason, context) => {
@@ -157,24 +158,31 @@ const finalReply = { ...answer, id: brandString<ItemId>('final'), order: 3, turn
   },
 } } as const
 
-it.for(['empty', 'command', 'subagent'] as const)('waits past an %s turn for the final reply', (kind) => {
-  const requested = brandString<MessageId>('asked')
-  const watching = new Answer(requested)
-  const tasks = kind === 'empty' ? [] : [{
-    id: brandString<TaskId>('task'), title: 'work', kind, status: 'running' as const, actions: [], detail: '',
-  }]
-  const rows = kind === 'empty' ? [message(requested)] : [message(requested), answer]
-  const page = { rows, pending: [], hasEarlier: false, state: { turn: null, tasks } }
-  expect(watching.apply({ cursor, kind: 'baseline', page })).toBeUndefined()
-  expect(watching.apply({ cursor, kind: 'state', state: { tasks: [] } })).toBeUndefined()
-  watching.apply({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
-  watching.apply({ cursor, kind: 'upsert', row: finalReply })
-  expect(watching.apply(idle)).toBe('finished')
-  expect(watching.text()).toBe('final result')
+it.for(['command', 'subagent', 'follow-up'] as const)('waits for background work and the latest reply: %s', async (mode, context) => {
+  const kind = mode === 'follow-up' ? 'command' : mode
+  const { make, history, send } = setup(isolation(context).env.OA_DATA_ROOT)
+  const tasks = make()
+  try {
+    const requested = await tasks.send(parent.ref, child.ref, 'work')
+    const running = { id: brandString<TaskId>('task'), title: 'work', kind, status: 'running' as const, actions: [], detail: '' }
+    const page = { rows: [message(requested.messageId), answer], pending: [], hasEarlier: false, state: { turn: null, tasks: [running] } }
+    history.push({ cursor, kind: 'baseline', page })
+    await new Promise(resolve => setImmediate(resolve))
+    expect(send).toHaveBeenCalledOnce()
+    if (mode === 'follow-up') history.push({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
+    history.push({ cursor, kind: 'state', state: { tasks: [] } })
+    if (mode === 'follow-up') {
+      history.push({ cursor, kind: 'upsert', row: finalReply })
+      history.push(idle)
+    }
+    await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(send.mock.calls[1])).toContain(mode === 'follow-up' ? 'final result' : 'answer')
+  } finally { tasks.close() }
 })
 
-it('keeps the parent waiting for a grandchild and relays only the follow-up answer', async (context) => {
-  const { make, rows, history, send, upsert } = setup(isolation(context).env.OA_DATA_ROOT)
+it.for(['cancelled', 'finished'])('rechecks the child after its grandchild is %s', async (reason, context) => {
+  const { make, rows, history, nested, send, upsert } = setup(isolation(context).env.OA_DATA_ROOT)
   const grandchild = { ...child, ref: { ...child.ref, id: brandString<OaSessionId>('grandchild') }, parent: child.ref }
   rows.push(grandchild)
   const tasks = make()
@@ -184,18 +192,82 @@ it('keeps the parent waiting for a grandchild and relays only the follow-up answ
     upsert(message(requested.messageId))
     upsert(answer)
     history.push(idle)
-    await vi.waitFor(() => { expect(history.size).toBe(2) })
-    const last = brandString<TurnId>('nested')
-    upsert({ ...message(delegated.messageId), turn: last, id: brandString<ItemId>('nested'), order: 2 })
-    upsert({ ...answer, turn: last, id: brandString<ItemId>('nested-result'), order: 3 })
-    history.push(idle)
+    nested.push({ cursor, kind: 'upsert', row: message(delegated.messageId) })
+    if (reason === 'cancelled') nested.push({ cursor, kind: 'upsert', row: item(2, { kind: 'turn-end', reason }) })
+    else nested.push({ cursor, kind: 'upsert', row: answer })
+    nested.push(idle)
     await vi.waitFor(() => { expect(tasks.waiting(grandchild.ref.id)).toBe(false) })
-    expect(send.mock.calls.filter(([ref]) => ref.id === parent.ref.id)).toHaveLength(0)
+    if (reason === 'finished') {
+      expect(send.mock.calls.filter(([ref]) => ref.id === parent.ref.id)).toHaveLength(0)
+      history.push({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
+      upsert(finalReply)
+      history.push(idle)
+    }
+    await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
+    expect(send).toHaveBeenCalledTimes(reason === 'finished' ? 4 : 3)
+    expect(send.mock.calls.at(-1)?.[0]).toEqual(parent.ref)
+    expect(JSON.stringify(send.mock.calls.at(-1))).toContain(reason === 'finished' ? 'final result' : 'answer')
+  } finally { tasks.close() }
+})
+
+it.for(['timeout', 'resume'])('waits for 30 continuous idle seconds after an empty turn: %s', async (mode, context) => {
+  const { make, history, send, upsert } = setup(isolation(context).env.OA_DATA_ROOT)
+  const tasks = make()
+  try {
+    const sent = await tasks.send(parent.ref, child.ref, 'work')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    upsert(message(sent.messageId))
+    history.push(idle)
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(send).toHaveBeenCalledOnce()
+    if (mode === 'resume') history.push({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
+    else history.push({ cursor, kind: 'state', state: { tasks: [] } })
+    await vi.advanceTimersByTimeAsync(1)
+    vi.useRealTimers()
+    if (mode === 'resume') {
+      upsert(finalReply)
+      history.push(idle)
+    }
+    await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(send.mock.calls[1])).toContain(mode === 'resume' ? 'final result' : 'no text reply')
+  } finally { vi.useRealTimers(); tasks.close() }
+})
+
+it.for(['finished', 'errored', 'interrupted'])('reports one %s result for all seen requests and keeps the queued request', async (mode, context) => {
+  const root = isolation(context).env.OA_DATA_ROOT
+  const { make, history, send, rows, upsert } = setup(root)
+  const path = join(root, 'oa/delegations.json')
+  let tasks = make()
+  try {
+    const first = await tasks.send(parent.ref, child.ref, 'first')
+    const second = await tasks.send(parent.ref, child.ref, 'second')
+    const queued = await tasks.send(parent.ref, child.ref, 'queued')
+    const seen = [message(first.messageId), { ...message(second.messageId), id: brandString<ItemId>('second'), order: 1 }]
+    if (mode === 'interrupted') {
+      tasks.close()
+      rows[1] = { ...child, status: 'closed', recovery: 'requires-resume' }
+      tasks = make()
+      await tasks.start()
+      await vi.waitFor(() => { expect(history.size).toBeGreaterThan(0) })
+      history.push({ cursor, kind: 'baseline', page: { state: { turn: null }, pending: [], rows: seen, hasEarlier: false } })
+    } else {
+      for (const row of seen) upsert(row)
+      upsert({ ...answer, order: 2 })
+      if (mode === 'errored') upsert(item(3, { kind: 'error', code: 'turn-failed', message: 'failed' }))
+      history.push(idle)
+    }
+    await vi.waitFor(() => { expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual([expect.objectContaining({ messageId: queued.messageId })]) })
+    expect(send).toHaveBeenCalledTimes(4)
+    expect(JSON.stringify(send.mock.calls[3])).toContain(mode === 'finished' ? 'finished' : 'errored')
+    rows[1] = child
     history.push({ cursor, kind: 'state', state: { turn: { id: nextTurn } } })
-    upsert({ ...finalReply, order: 4 })
+    upsert({ ...message(queued.messageId), id: brandString<ItemId>('queued'), order: 4, turn: nextTurn })
+    upsert({ ...finalReply, order: 5 })
     history.push(idle)
     await vi.waitFor(() => { expect(tasks.waiting(child.ref.id)).toBe(false) })
-    expect(JSON.stringify(send.mock.calls.at(-1))).toContain('final result')
+    expect(send).toHaveBeenCalledTimes(5)
+    expect(JSON.stringify(send.mock.calls[4])).toContain('final result')
   } finally { tasks.close() }
 })
 
