@@ -7,7 +7,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { CodeBlock, codeToolbarLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { FindBar } from '../src/client/find-bar.tsx'
-import { findMatches } from '../src/client/find-matches.ts'
+import { centerMatch, findMatches } from '../src/client/find-matches.ts'
 import { readWholeHistory } from '../src/client/whole-history.ts'
 import { zh } from '../src/client/locales.ts'
 
@@ -176,6 +176,33 @@ it('leaves room for itself above the first message, and what is read where it is
     fireEvent.keyDown(words(), { key: 'Escape' })
     expect([roomOf(), scroller.scrollTop]).toEqual([0, from])
   }
+})
+
+it('brings a match into sight through a part of the transcript that scrolls by itself', () => {
+  const body = document.createElement('div')
+  body.innerHTML = '<div style="overflow-y: auto"><div style="overflow-y: auto"><p>here</p></div></div><div></div>'
+  const line = body.querySelector('p')!
+  const inner = line.parentElement!
+  const outer = inner.parentElement!
+  // The part is 200 high and stands 800 down a transcript 600 high; the line is 1000 down the part.
+  const topOfPart = () => 800 - outer.scrollTop
+  const topOfLine = () => topOfPart() + 1000 - inner.scrollTop
+  for (const [scroller, height, boxOf] of [
+    [outer, 600, () => new DOMRect(0, 0, 100, 600)], [inner, 200, () => new DOMRect(0, topOfPart(), 100, 200)],
+  ] as const) {
+    vi.spyOn(scroller, 'scrollHeight', 'get').mockReturnValue(3000)
+    vi.spyOn(scroller, 'clientHeight', 'get').mockReturnValue(height)
+    vi.spyOn(scroller, 'offsetHeight', 'get').mockReturnValue(height)
+    vi.spyOn(scroller, 'getBoundingClientRect').mockImplementation(boxOf)
+  }
+  const bar = body.lastElementChild!
+  vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 48))
+  const match = document.createRange()
+  match.selectNodeContents(line)
+  match.getBoundingClientRect = () => new DOMRect(0, topOfLine(), 100, 20)
+  centerMatch(match, body, bar)
+  // In the middle of the part, and that between the bar and the control over the input.
+  expect([topOfLine() + 10 - topOfPart(), topOfLine() + 10]).toEqual([100, 298])
 })
 
 it('finds words in the folded middle of code, and opens it when the reader gets there', async () => {

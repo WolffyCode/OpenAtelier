@@ -126,22 +126,29 @@ export function hasPlace(match: Range): boolean {
 const END_CONTROL_HEIGHT = 52
 
 /**
- * Bring a match to the middle of what is in sight between the search bar and the message input.
+ * Bring a match to the middle of what is in sight between the search bar and the message input. A match in a part that
+ * scrolls by itself, such as the output of a command, is brought into the middle of that part first.
  * @param match - where the reader goes.
  * @param body - the card's content around the transcript.
  * @param bar - the search bar.
  */
 export function centerMatch(match: Range, body: Element, bar: Element): void {
-  const scroller = scrollerOf(match.startContainer.parentElement, body)
-  if (scroller === undefined) return
-  const frame = scroller.getBoundingClientRect()
-  const place = match.getBoundingClientRect()
-  // The canvas draws the card at its zoom, and scrolling counts without it.
-  const zoom = frame.height / scroller.offsetHeight
-  const top = bar.getBoundingClientRect().bottom
-  const input = body.querySelector('[data-composer-seat]')?.getBoundingClientRect().top ?? frame.bottom
-  const bottom = Math.max(top, input - END_CONTROL_HEIGHT * zoom)
-  scroller.scrollTop += (place.top + place.height / 2 - (top + bottom) / 2) / zoom
+  let scroller = scrollerOf(match.startContainer.parentElement, body)
+  while (scroller !== undefined) {
+    const around = scrollerOf(scroller.parentElement, body)
+    const frame = scroller.getBoundingClientRect()
+    // The canvas draws the card at its zoom, and scrolling counts without it.
+    const zoom = frame.height / scroller.offsetHeight
+    let { top, bottom } = frame
+    if (around === undefined) {
+      top = bar.getBoundingClientRect().bottom
+      const input = body.querySelector('[data-composer-seat]')?.getBoundingClientRect().top ?? frame.bottom
+      bottom = Math.max(top, input - END_CONTROL_HEIGHT * zoom)
+    }
+    const place = match.getBoundingClientRect()
+    scroller.scrollTop += (place.top + place.height / 2 - (top + bottom) / 2) / zoom
+    scroller = around
+  }
 }
 
 /** Where a match ends on screen; one folded away is where its fold is. */
