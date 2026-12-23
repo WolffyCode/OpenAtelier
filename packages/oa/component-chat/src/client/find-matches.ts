@@ -14,9 +14,9 @@ function folded(text: string): string {
   return lower.length === text.length ? lower : text
 }
 
-function rangesIn(pieces: readonly Piece[], words: string): Range[] {
+/** Add the places of a text in one block. */
+function collect(pieces: readonly Piece[], words: string, ranges: Range[]): void {
   const text = folded(pieces.map(piece => piece.node.data).join(''))
-  const ranges: Range[] = []
   // Matches come in order, so each is looked for from where the one before ended: a long code block has a node per token.
   let index = 0
   const pieceAt = (place: number): Piece | undefined => {
@@ -33,7 +33,6 @@ function rangesIn(pieces: readonly Piece[], words: string): Range[] {
     range.setEnd(last.node, end - last.start)
     ranges.push(range)
   }
-  return ranges
 }
 
 /**
@@ -56,7 +55,7 @@ export function findMatches(root: Element, query: string): Range[] {
     if (!(node instanceof Text)) continue
     const owner = node.parentElement?.closest(BLOCKS) ?? null
     if (owner !== block) {
-      ranges.push(...rangesIn(pieces, words))
+      collect(pieces, words, ranges)
       block = owner
       pieces = []
       length = 0
@@ -64,7 +63,8 @@ export function findMatches(root: Element, query: string): Range[] {
     pieces.push({ node, start: length })
     length += node.data.length
   }
-  return [...ranges, ...rangesIn(pieces, words)]
+  collect(pieces, words, ranges)
+  return ranges
 }
 
 /** Names of the marks in the stylesheet. The browser keeps one set of each for the whole page. */
