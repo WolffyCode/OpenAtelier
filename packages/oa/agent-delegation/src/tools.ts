@@ -75,7 +75,8 @@ function lineage(rows: readonly SessionEntry[], id: string) {
 
 function available(entries: readonly AgentEntry[]) {
   return entries.filter(entry => isCli(entry.id)).map(entry => ({
-    provider: providerOf(entry.id), availability: entry.availability, defaultSupplierId: entry.defaults.supplierId,
+    provider: providerOf(entry.id), availability: entry.availability,
+    ...entry.defaults.isSupplierSet || entry.suppliers.length === 1 ? { defaultSupplierId: entry.defaults.supplierId } : {},
     suppliers: entry.suppliers.map(({ id, label, status, problem, models, defaultModelId }) => ({
       id, label, status, problem, defaultModelId, models: models.map(model => ({
         id: model.id, strengths: model.strengths.map(choice => choice.id),
@@ -129,9 +130,13 @@ export class Delegation {
     } finally { end.abort() }
   }
 
-  private async admit(id: string, run: (rows: readonly SessionEntry[], path: SessionEntry[]) => Promise<unknown>) {
+  private async admit(id: string, serialized: boolean, run: (rows: readonly SessionEntry[], path: SessionEntry[]) => Promise<unknown>) {
     const list = () => this.directory.index.list({ hostId: this.hostId }, this.signal)
-    const root = lineage(await list(), id)?.at(-1)?.ref.id
+    const initial = await list()
+    const owners = lineage(initial, id)
+    if (!owners) return failed(missing)
+    if (!serialized) return run(initial, owners)
+    const root = owners.at(-1)?.ref.id
     if (!root) return failed(missing)
     const previous = this.tails.get(root)
     const gate = Promise.withResolvers<void>()
@@ -186,6 +191,9 @@ export class Delegation {
     const target = entries.find(entry => isCli(entry.id) && providerOf(entry.id) === provider)
     if (!target || target.availability !== 'ready') failed(`CLI unavailable. Choices: ${JSON.stringify(available(entries))}`)
     const same = parent.agentId === target.id
+    if (!same && input.supplierId === undefined && !target.defaults.isSupplierSet && target.suppliers.length > 1) {
+      failed(`Choose a connection with supplierId. Choices: ${JSON.stringify(available([target]))}`)
+    }
     const wanted = input.supplierId ?? (same ? parent.supplierId : target.defaults.supplierId)
     const supplier = target.suppliers.find(entry => entry.id === wanted)
     const inherits = same && wanted === parent.supplierId
@@ -207,8 +215,16 @@ export class Delegation {
       hostId: this.hostId, parent: parent.ref, operationId: operation(), agentId: target.id, cwd,
       supplierId: supplier.id, modelId: model.id, modeId: mode.id, ...strength ? { strengthId: strength } : {},
     }, this.signal)
-    await this.directory.index.rename(child, input.title, this.signal)
-    return this.ask(parent, child, input.prompt)
+    try {
+      await this.directory.index.rename(child, input.title, this.signal)
+      return await this.ask(parent, child, input.prompt)
+    } catch (error) {
+      try { await this.directory.index.archive(child, this.signal) }
+      catch {
+        failed(`Could not start or archive agent ${child.id}. Check it before creating another.`)
+      }
+      throw error
+    }
   }
 
   private async recent(child: SessionEntry, limit: number) {
@@ -230,8 +246,8 @@ export class Delegation {
     const server = new McpServer({ name: 'openatelier', version: '1' })
     const query = { readOnlyHint: true }
     const edit = { destructiveHint: false, openWorldHint: false }
-    const use = async (run: (rows: readonly SessionEntry[], path: SessionEntry[]) => Promise<unknown>) => {
-      try { return result(await this.admit(caller, run)) }
+    const use = async (run: (rows: readonly SessionEntry[], path: SessionEntry[]) => Promise<unknown>, serialized = false) => {
+      try { return result(await this.admit(caller, serialized, run)) }
       catch (error) {
         if (error instanceof Refusal) return result(error.message, true)
         if (error instanceof Error && 'code' in error && error.code === 'oa/untrusted') return result('The directory needs user trust.', true)
@@ -243,14 +259,14 @@ export class Delegation {
     server.registerTool('list_providers', { description: 'List local CLIs, connections, models and reasoning levels.', inputSchema: none, annotations: query },
       () => use(async (_rows, path) => available(await this.providers((path[0] ?? failed(missing)).cwd))))
     server.registerTool('create_agent', { description: 'Start an independent local child. Results arrive automatically. Do not poll.', inputSchema: create, annotations: edit },
-      input => use((rows, path) => this.open(rows, path, input)))
+      input => use((rows, path) => this.open(rows, path, input), true))
     server.registerTool('send_agent_prompt', { description: 'Send a follow-up. Results arrive automatically. Do not poll.', inputSchema: next, annotations: edit },
       input => use(async (rows, path) => {
         const target = child(rows, input.agentId)
         if (!lineage(rows, input.agentId)) failed(missing)
         if (!this.active(target)) this.check(family(rows, path.at(-1)?.ref.id ?? failed(missing)).filter(this.active).length, 'maxRunning', 'Wait for a child to finish.')
         return this.ask(path[0] ?? failed(missing), target.ref, input.prompt)
-      }))
+      }, true))
     server.registerTool('list_agents', { description: 'List your descendants and their statuses.', inputSchema: none, annotations: query },
       () => use(rows => Promise.resolve(family(rows, caller).map(summary))))
     server.registerTool('get_agent_status', { description: 'Check one descendant’s status, connection and model.', inputSchema: one, annotations: query },

@@ -30,3 +30,15 @@ test('Codex is registered for as long as the module lives', async () => {
   dispose()
   assert.equal(unregister.mock.calls.length, 1)
 })
+
+test('registers the configured default and refuses an unlisted connection', () => {
+  const registered: PaseoAgent[] = []
+  const host = {
+    oaPaseoAgents: { register: (agent: PaseoAgent) => { registered.push(agent); return () => {} } },
+    credentials: { resolve: () => Promise.resolve(undefined) },
+    effect: (register: () => () => void) => { register() },
+  }
+  apply(host, Config({ defaultSupplier: 'official' }))
+  assert.equal(registered[0]?.defaultSupplierId, 'official')
+  assert.throws(() => { apply(host, Config({ defaultSupplier: 'missing' })) }, TypeError)
+})

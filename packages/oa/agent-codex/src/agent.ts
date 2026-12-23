@@ -2,7 +2,7 @@
 import { realpathSync } from 'node:fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
-import type { AgentId } from '@openatelier/agent-contracts/public'
+import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AccountLogin, AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { inspectDirectory } from './directory-report.ts'
 import { appCommands } from './commands.ts'
@@ -68,9 +68,10 @@ function loginOf(): AccountLogin {
 
 /** @param userConfig Codex's own configuration file, read for where the user already trusted a project.
  * @param suppliers Connections besides the user's own account.
+ * @param defaultSupplier Explicit initial connection, absent when the user chooses.
  * @returns Codex for the private daemon.
  */
-export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = []): PaseoAgent {
+export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = [], defaultSupplier?: string): PaseoAgent {
   return {
     id: codexId,
     provider: 'codex',
@@ -98,6 +99,7 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     importsSessions: true,
     launchArguments,
     suppliers,
+    ...defaultSupplier === undefined ? {} : { defaultSupplierId: brandString<SupplierId>(defaultSupplier) },
     // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.
     opensMentionsInLastTextOnly: false,
     // Each command item of the history carries the directory Codex ran it in.

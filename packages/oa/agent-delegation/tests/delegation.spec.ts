@@ -23,13 +23,16 @@ const agent: AgentEntry = {
   suppliers: [{ id: supplierId, label: 'Test', official: false, status: 'ready', models: [{ id: 'test-model', label: 'Test', description: '', strengths: [] }] }],
 }
 
-it('checks the caller on every request and serializes concurrent creations across a family', async (context) => {
-  const root = isolation(context).env.OA_DATA_ROOT
+async function setup(root: string) {
   const rows = [base, { ...base, ref: ref('other') }]
   const cancel = vi.fn().mockResolvedValue(undefined)
+  const agents = [agent]
+  const rename = vi.fn().mockResolvedValue(undefined)
+  const archive = vi.fn().mockResolvedValue(undefined)
+  const send = vi.fn().mockResolvedValue({ status: 'accepted' })
   const tools = new Delegation({
-    catalog: { list: () => Promise.resolve([agent]) },
-    index: { list: () => Promise.resolve(rows), archive: vi.fn(), rename: vi.fn() },
+    catalog: { list: () => Promise.resolve(agents) },
+    index: { list: () => Promise.resolve(rows), archive, rename },
     delegation: {
       opening: () => false, accepted: () => false,
       create: async ({ parent }) => {
@@ -48,9 +51,9 @@ it('checks the caller on every request and serializes concurrent creations acros
     },
   }, hostId, { maxDepth: 2, maxRunning: 1, maxOpen: 3 }, {
     waiting: () => false,
-    send: vi.fn().mockResolvedValue({ status: 'accepted' }),
+    send,
   })
-  let service = await listen(root, tools)
+  const service = await listen(root, tools)
   const first = service.launch('root')
   const call = async (name: string, args: object, headers: Record<string, string> = first.headers) => {
     const response = await fetch(first.url, {
@@ -59,6 +62,14 @@ it('checks the caller on every request and serializes concurrent creations acros
     })
     return { status: response.status, text: await response.text() }
   }
+  return { first, rows, agents, send, cancel, rename, archive, service, tools, call }
+}
+
+it('checks the caller on every request and serializes concurrent creations across a family', async (context) => {
+  const root = isolation(context).env.OA_DATA_ROOT
+  const test = await setup(root)
+  const { first, rows, tools, call, cancel } = test
+  let service = test.service
   try {
     expect(statSync(join(root, 'oa/delegation.key')).mode & 0o777).toBe(0o600)
     expect((await call('list_agents', {}, {})).status).toBe(403)
@@ -76,6 +87,54 @@ it('checks the caller on every request and serializes concurrent creations acros
     rows[0] = { ...base, archived: true }
     expect((await call('list_agents', {}, service.launch('child2').headers)).status).toBe(403)
   } finally {
+    service.close()
+    tools.close()
+  }
+})
+
+const task = { title: 'Review', prompt: 'Inspect' }
+
+it('requires an explicit connection when crossing CLIs with no configured default and multiple connections', async (context) => {
+  const { call, rows, agents, tools, service } = await setup(isolation(context).env.OA_DATA_ROOT)
+  const claude = brandString<AgentId>('claude-code')
+  rows[0] = { ...base, agentId: claude }
+  const official = brandString<SupplierId>('official')
+  const primary = { ...agent.suppliers[0]!, defaultModelId: 'test-model' }
+  const other = { ...primary, official: true, id: official }
+  agents[0] = { ...agent, suppliers: [other, primary], defaults: { supplierId: official, isSupplierSet: false } }
+  agents.push({ ...agent, id: claude })
+  try {
+    const response = await call('create_agent', { ...task, provider: 'codex' })
+    expect(response.text).toContain('official')
+    expect(response.text).toContain('test')
+    expect(rows).toHaveLength(2)
+    agents[0] = { ...agents[0], defaults: { supplierId, isSupplierSet: true } }
+    expect((await call('create_agent', { ...task, provider: 'codex' })).text).toContain('accepted')
+  } finally { service.close(); tools.close() }
+})
+
+it.for(['rename', 'send'])('archives a new child on a failed %s', async (stage, context) => {
+  const test = await setup(isolation(context).env.OA_DATA_ROOT)
+  test[stage === 'rename' ? 'rename' : 'send'].mockRejectedValueOnce(new Error('refused'))
+  try {
+    await test.call('create_agent', task)
+    expect(test.archive).toHaveBeenCalledWith(ref('child2'), expect.any(AbortSignal))
+  } finally { test.service.close(); test.tools.close() }
+})
+
+it('answers queries during an unfinished creation', async (context) => {
+  const { rename, call, service, tools } = await setup(isolation(context).env.OA_DATA_ROOT)
+  const blocked = Promise.withResolvers<undefined>()
+  const started = Promise.withResolvers<undefined>()
+  rename.mockImplementationOnce(() => { started.resolve(undefined); return blocked.promise })
+  const pending = call('create_agent', task)
+  try {
+    await started.promise
+    const result = await Promise.race([call('list_agents', {}), new Promise<null>((resolve) => { setTimeout(resolve, 1000, null) })])
+    expect(result?.text).toContain('child2')
+  } finally {
+    blocked.resolve(undefined)
+    await pending
     service.close()
     tools.close()
   }
