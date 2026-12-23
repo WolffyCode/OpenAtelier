@@ -45,8 +45,9 @@ export function roster(facts: Browse, path: Choice | null) {
 }
 
 function visibleSuppliers(cli: Cli, showsOfficial: boolean, facts: Browse) {
+  if (showsOfficial || !cli.suppliers.some(entry => !entry.official)) return cli.suppliers
   const current = facts.current
-  return cli.suppliers.filter(entry => !entry.official || showsOfficial ||
+  return cli.suppliers.filter(entry => !entry.official ||
     (!facts.draft && current?.cliId === cli.id && current.supplierId === entry.id))
 }
 
@@ -96,7 +97,7 @@ function pathThrough(cursor: Cursor, column: Column, id: string, facts: Browse) 
     if (facts.current?.cliId === id) return facts.current
     const next = facts.clis.find(cli => cli.id === id)
     if (!next) return null
-    return firstPath(next, cursor.showsOfficial, facts) ?? facts.recall.restore(facts.host, next)
+    return firstPath(next, cursor.showsOfficial, facts)
   }
   const { cli, supplier } = resolvePath(facts.clis, path)
   if (!cli) return null
