@@ -784,7 +784,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PendingSubmission',
-    declaration: 'export interface PendingSubmission {\n    readonly requestId: SessionRequestId;\n    readonly placement: PendingSubmissionPlacement;\n    readonly time: number;\n    readonly text: string;\n    readonly attachments: readonly PendingSubmissionAttachment[];\n}',
+    declaration: 'export interface PendingSubmission {\n    readonly requestId: SessionRequestId;\n    readonly isShownAhead?: true;\n    readonly placement: PendingSubmissionPlacement;\n    readonly time: number;\n    readonly text: string;\n    readonly attachments: readonly PendingSubmissionAttachment[];\n}',
   },
   {
     name: 'PendingSubmissionAttachment',
@@ -1184,7 +1184,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubmissionHandle',
-    declaration: 'export interface SubmissionHandle {\n    readonly requestId: SessionRequestId;\n    abandon(): void;\n}',
+    declaration: 'export interface SubmissionHandle {\n    readonly requestId: SessionRequestId;\n    show(): void;\n    abandon(): void;\n}',
   },
   {
     name: 'ThemeDefinition',

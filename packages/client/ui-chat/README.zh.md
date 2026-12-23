@@ -143,7 +143,7 @@ Chat Builder 按节点发布 `bottomSource`：节点可见且属于已加载的�
 
 助手收尾消息的复制与分支操作在默认内容字号下使用 16px SVG 框、固定 1px 描边与 28px 点击区域。SVG 框不会在 flex 行中收缩；图标与点击区域尺寸均跟随内容字号增量。
 
-运行状态，以及以子 agent 为主的分组标题，都画这个对话所用 agent 的标（[ui-primitives](../ui-primitives/README.zh.md#component-catalog) 的 `AgentMark`）。运行状态里的标会轻轻摆，启用减少动态效果时不动。
+提前公开的消息（`isShownAhead`）还在等它的轮次时，也显示运行状态。运行状态，以及以子 agent 为主的分组标题，都画这个对话所用 agent 的标（[ui-primitives](../ui-primitives/README.zh.md#component-catalog) 的 `AgentMark`）。运行状态里的标会轻轻摆，启用减少动态效果时不动。
 
 滚动边缘渐隐在 `ResizeObserver` 报告已展开组的布局后初始化；展开组时不会在 layout effect 中立即读取滚动尺寸。
 

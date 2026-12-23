@@ -22,6 +22,11 @@ function isTranscriptEcho(item: PendingInput): boolean {
   return isLocalSubmission(item) && item.placement === 'transcript'
 }
 
+/** Whether the echo is of a message shown before the Host accepted it, whose agent may take long to start. */
+function isShownAhead(item: PendingInput): boolean {
+  return isLocalSubmission(item) && item.isShownAhead === true
+}
+
 /** Render the flow without adding a DOM parent or changing keyed row positions. */
 export const ChatFlow = memo(function ChatFlow({
   sessionId, entries, pendingInputs, lastInputTurn, deferCollapse,
@@ -34,6 +39,7 @@ export const ChatFlow = memo(function ChatFlow({
   const running = useSession(snapshot => snapshot.running)
   const waitingFor = useSessionStatus(statuses => statuses.get(sessionId)?.pendingInteraction?.kind)
   const isWaiting = running && waitingFor !== undefined
+  const isAtWork = running || pendingInputs.some(isShownAhead)
   const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
   const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
   const runningStartTime = useChatNode(latestTurnAnchor ?? '', (node) => {
@@ -46,7 +52,7 @@ export const ChatFlow = memo(function ChatFlow({
     const location = node?.location
     return (location?.kind === 'turn' || location?.kind === 'step') && location.turn.status === 'open'
   })
-  const holding = !running && latestTurnOpen
+  const holding = !isAtWork && latestTurnOpen
   const seatProps = {
     nodeStore, useChatNode, useChatNodeBottom, useChatNodeProcess, usePresentation,
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
@@ -97,7 +103,7 @@ export const ChatFlow = memo(function ChatFlow({
   return [
     ...rows, ...leadingRows, ...openingRows,
     ...isWaiting ? [<WaitingStatus key="waiting" sessionId={sessionId} kind={waitingFor} t={t} />] : [],
-    ...(running && !isWaiting) || holding ? [<RunningStatus key="running" sessionId={sessionId} startTime={runningStartTime} paused={disconnected}
+    ...(isAtWork && !isWaiting) || holding ? [<RunningStatus key="running" sessionId={sessionId} startTime={runningStartTime} paused={disconnected}
       holding={holding} t={t} />] : [],
     ...pendingRows,
   ]

@@ -82,6 +82,7 @@ export const InputBar = memo(function InputBar({
       && typeof message.source === 'object' && message.source !== null && 'kind' in message.source
       && message.source.kind === 'user') ?? false)
   const historyOpen = useSession(s => s.openState === 'open') ?? false
+  const isShownAhead = useSession(s => s.pendingSubmissions.some(submission => submission.isShownAhead === true)) ?? false
   const submissionPending = useSession(s => s.pendingSubmissions.length > 0) ?? false
   const subagent = useSession(s => s.subagent) ?? null
   const removed = useSession(s => s.removed) ?? false
@@ -186,6 +187,8 @@ export const InputBar = memo(function InputBar({
   const machineBusy = input?.phase === 'adjudicating' || input?.phase === 'submitting' || input?.phase === 'sending'
   // The message waits for the Host to accept it; Send shows progress instead of the arrow.
   const sending = input?.phase === 'sending'
+  // The conversation shows the message already. The draft stays in the editor unseen, to be there again if it is refused.
+  const isDraftAway = machineBusy && isShownAhead
   // The no-workspace surface remains the resident DOM node but acts as the
   // existing picker trigger. Message controls stay locked until a Session
   // exists; the trigger itself is read-only rather than disabled so pointer
@@ -482,7 +485,7 @@ export const InputBar = memo(function InputBar({
     cardRef,
     fileInputRef,
     ...(!input || !view ? {} : { references: {
-      items: input.occurrences,
+      items: isDraftAway ? [] : input.occurrences,
       remove: (item) => { if (editable) view.removeReference(item, input.draftRev) },
     } }),
     draft: {
@@ -499,7 +502,8 @@ export const InputBar = memo(function InputBar({
       workspacePickerOpen,
       onWorkspaceKeyDown,
       hint,
-      showPlaceholder: draft === '' && attachments.length === 0 && !claimActive,
+      showPlaceholder: isDraftAway || (draft === '' && attachments.length === 0 && !claimActive),
+      isAway: isDraftAway,
     },
     notice,
     dismissNotice,
@@ -511,7 +515,7 @@ export const InputBar = memo(function InputBar({
     onCardMouseDown,
     keepFocus,
     attachments: {
-      attachments,
+      attachments: isDraftAway ? [] : attachments,
       canAcceptDrop,
       onAddFiles: intakeFiles,
       onRemoveAttachment: (id) => { removeAttachment?.(id) },

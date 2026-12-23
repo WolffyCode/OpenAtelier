@@ -2482,6 +2482,21 @@ describe('ChatView', () => {
     expect(flow()).toEqual(['s1', 's2', 'next', 'title', 'status'])
   })
 
+  it('counts a message shown ahead of the Host as work, before a turn runs and while the history opens', () => {
+    const echo = { requestId: 'next' as never, placement: 'transcript' as const, time: 1_000, text: 'next prompt', attachments: [] }
+    const h = makeHarness({}, { openState: 'loading', pendingSubmissions: [echo] })
+    const view = render(<h.ChatView {...h.props} />)
+    const working = () => view.container.querySelectorAll('[data-chat-running]').length
+    expect(working()).toBe(0)
+    act(() => { h.setSession({ pendingSubmissions: [{ ...echo, isShownAhead: true }] }) })
+    expect(working()).toBe(1)
+    expect(view.queryByText('载入历史…')).toBeNull()
+    act(() => { h.setSession({ running: true }) })
+    expect(working()).toBe(1)
+    act(() => { h.setSession({ running: false, pendingSubmissions: [] }) })
+    expect(working()).toBe(0)
+  })
+
   it('keeps the rest of a stopped Turn\'s claim as echoes after the empty control as its rows become durable', () => {
     const local = (requestId: string, placement: 'steering' | 'transcript', text: string) => ({
       requestId: requestId as never, placement, time: 1_000, text, attachments: [],
