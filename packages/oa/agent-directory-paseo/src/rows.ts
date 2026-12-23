@@ -573,10 +573,11 @@ export class TimelineRows {
       const usage = this.usages.get(turnId)
       const reason = this.stopped.has(turnId) ? 'cancelled' : 'end_turn'
       const last = this.rows.findLast(row => row.turnId === turnId)
-      return last ? [{
+      if (!last) return []
+      return [{
         id: brandString<ItemId>(`${this.epoch}:${turnId}:end`), turn: brandString<TurnId>(turnId), order: last.anchor + turnEndOffset,
         item: { kind: 'turn-end', reason, ...(usage ? { usage } : {}) },
-      }] : []
+      }]
     })
   }
 
