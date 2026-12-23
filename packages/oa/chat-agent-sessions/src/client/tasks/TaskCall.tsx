@@ -3,7 +3,7 @@ import { useCallback, type ReactNode } from 'react'
 import { AgentMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ToolRow, type ToolCallViewProps, type ToolRowState } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { PillFacts, PillTask } from '../dock/pills.ts'
+import { isCutShort, type CutShort, type PillFacts, type PillTask } from '../dock/pills.ts'
 import { Failure, useAction } from '../extensions/action.tsx'
 import { TASK_CALL } from '../transcript/tool-call.ts'
 
@@ -17,6 +17,8 @@ export interface TaskCallInjected {
   readonly showChild: (id: string) => Promise<void>
   /** Says that a subagent failed, and why. */
   readonly failed: (title: string, reason: string) => string
+  /** Says what cut a subagent short. */
+  readonly cutShort: (status: CutShort) => string
 }
 
 /** Props of the line. */
@@ -25,7 +27,7 @@ export type TaskCallProps = ToolCallViewProps & InjectFace<TaskCallInjected> & P
 const MARK_PX = 14
 
 const TASK_STATES: Readonly<Record<PillTask['status'], ToolRowState>> = {
-  running: 'running', completed: 'ok', failed: 'error', stopped: 'stopped',
+  running: 'running', completed: 'ok', failed: 'error', stopped: 'stopped', 'output-limit': 'stopped', 'blocked': 'stopped',
 }
 
 function callState({ phase, block }: Pick<TaskCallProps, 'phase' | 'block'>): ToolRowState {
@@ -39,13 +41,19 @@ function firstLine(text: string): string {
   return text.trimStart().split(/\r?\n/u, 1)[0] ?? ''
 }
 
-/** The subagent a call started: named by the call of a directory's agent, and by the result of DSH's. */
-function taskIdOf(block: TaskCallProps['block']): string | undefined {
-  const named = block.args.text('taskId')
-  if (named !== undefined || !('kind' in block)) return named
-  const { meta } = block
-  const started: unknown = typeof meta === 'object' && meta !== null ? Reflect.get(meta, 'subagentId') : undefined
-  return typeof started === 'string' ? started : undefined
+/** Finds the subagent a call started: the call of a directory's agent tells its id, the result of DSH's the name it goes by. */
+function startedBy(block: TaskCallProps['block']): (task: PillTask) => boolean {
+  const taskId = block.args.text('taskId')
+  if (taskId !== undefined) return ({ id }) => id === taskId
+  const meta = 'kind' in block ? block.meta : undefined
+  const started: unknown = typeof meta === 'object' && meta !== null ? Reflect.get(meta, 'name') : undefined
+  return ({ name }) => name !== undefined && name === started
+}
+
+/** What cut the subagent short, or the call before there was one. */
+function cutOf(state: ToolRowState, task: PillTask | undefined): CutShort | undefined {
+  if (state !== 'stopped') return undefined
+  return task !== undefined && isCutShort(task.status) ? task.status : 'stopped'
 }
 
 /**
@@ -54,10 +62,9 @@ function taskIdOf(block: TaskCallProps['block']): string | undefined {
  * @returns the line.
  */
 export function TaskCall({
-  sessionId, toolName, phase, block, usePills, showChild, failed, useDisclosure, inspect, t,
+  sessionId, toolName, phase, block, usePills, showChild, failed, cutShort, useDisclosure, inspect, t,
 }: TaskCallProps): ReactNode {
-  const taskId = taskIdOf(block)
-  const task = usePills(facts => facts.tasks.find(({ id }) => id === taskId))
+  const task = usePills(facts => facts.tasks.find(startedBy(block)))
   const child = block.args.text('childSessionId')
   const view = task?.view ?? (child ? () => showChild(child) : undefined)
   const { run, failure } = useAction()
@@ -71,11 +78,13 @@ export function TaskCall({
   const title = described === '' ? firstLine(block.args.text('prompt') ?? '') || (block.args.text('name') ?? '') : described
   const said = 'kind' in block ? block.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n') : ''
   const called = callState({ phase, block })
-  const state = task === undefined || called === 'error' || called === 'stopped' ? called : TASK_STATES[task.status]
+  // Stopping the main conversation ends the call and not always the subagent: Codex lets its own go on.
+  const state = task === undefined || called === 'error' ? called : TASK_STATES[task.status]
+  const cut = cutOf(state, task)
   const reason = called === 'error' ? firstLine(said) : ''
   return <div data-oa-task-call="">
     <ToolRow t={t} variant="others" toolName={toolName} state={state} icon={<AgentMark sessionId={sessionId} size={MARK_PX} />}
-      title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={title}
+      title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={cut === undefined ? title : `${title} · ${cutShort(cut)}`}
       errorSummary={state === 'error' ? failed(title, reason) : null}
       output={said === '' && view === undefined ? null : said} useDisclosure={useRow}
       inspect={view === undefined ? inspect : undefined} />

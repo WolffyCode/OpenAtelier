@@ -5,7 +5,7 @@
 import z from '@deepseek-ai/schemastery'
 import type { PaseoAgents } from '@openatelier/agent-directory-paseo'
 import { claudeCode } from './agent.ts'
-import { claudeFiles } from './directory-report.ts'
+import { claudeFiles } from './settings-files.ts'
 import { type KeyStore, ownAccount, type SupplierConfig, suppliersOf } from './suppliers.ts'
 
 export type {
@@ -74,6 +74,6 @@ export function apply(ctx: Host, config: Config): void {
       `The default connection of Claude Code is not one of its connections: ${defaultSupplier}`,
     )
   }
-  const agent = claudeCode(claudeFiles(configDirectory), { configs, suppliers, defaultSupplier })
+  const agent = claudeCode(claudeFiles(configDirectory), { configs, suppliers, defaultSupplier, configDirectory })
   ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

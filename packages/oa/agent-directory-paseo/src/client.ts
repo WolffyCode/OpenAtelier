@@ -109,7 +109,7 @@ type SubagentTimeline = Result<'fetchProviderSubagentTimeline'>
 /** The newest rows of a subagent's conversation. */
 export type SubagentPage = Pick<SubagentTimeline, 'epoch' | 'rows'> & {
   readonly window: Pick<SubagentTimeline['window'], 'maxSeq'>
-  readonly descriptor?: Pick<Subagent, 'status'> | null | undefined
+  readonly descriptor?: Pick<Subagent, 'id' | 'status' | 'updatedAt'> | null | undefined
 }
 
 /** An earlier conversation as the daemon hands it to another agent. */

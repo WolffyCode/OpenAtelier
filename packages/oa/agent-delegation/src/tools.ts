@@ -251,7 +251,6 @@ export class Delegation {
       try { return result(await this.admit(caller, serialized, run)) }
       catch (error) {
         if (error instanceof Refusal) return result(error.message, true)
-        if (error instanceof Error && 'code' in error && error.code === 'oa/untrusted') return result('The directory needs user trust.', true)
         return result('The directory could not complete this operation. Check the agent status and connection.', true)
       }
     }

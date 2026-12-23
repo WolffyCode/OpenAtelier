@@ -10,7 +10,7 @@ import type {
   ExtensionState, McpServerEntry, McpServerId, McpServerInput, PartSupport, PluginContents, PluginEntry, PluginId, PluginPreview,
   PluginReach,
 } from '@openatelier/agent-contracts/extensions'
-import type { Carried, CarriedPlugin, CarriedServer, Resources, ResourceSource, TrustedDirectories } from '@openatelier/agent-contracts/host'
+import type { Carried, CarriedPlugin, CarriedServer, Resources, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { AgentId } from '@openatelier/agent-contracts/public'
 import type { EarlierStore } from './earlier-texts.ts'
 import type { ExtensionStore, StoredExtensions } from './extension-store.ts'
@@ -70,7 +70,7 @@ export class Extensions implements ResourceSource {
 
   constructor(
     private readonly store: Pick<ExtensionStore, 'state' | 'update'>, private readonly secrets: SecretStore,
-    private readonly copies: PluginCopies, readonly earlier: EarlierStore, readonly trust: TrustedDirectories,
+    private readonly copies: PluginCopies, readonly earlier: EarlierStore,
   ) {}
 
   /** Takes note of an agent for as long as it is registered.
@@ -120,7 +120,7 @@ export class Extensions implements ResourceSource {
       return this.store.update((state) => {
         // Agents call its commands and servers by the name.
         if (state.plugins.some(entry => plainName(entry.name) === plainName(name) && entry.path !== root)) {
-          throw failure('invalid', undefined, undefined, `There is another plugin called ${name}`)
+          throw failure('invalid', undefined, undefined, { reason: `There is another plugin called ${name}` })
         }
         const known = state.plugins.find(entry => entry.path === root)
         if (known) return Object.assign(known, { name, fingerprint })
@@ -260,7 +260,7 @@ export class Extensions implements ResourceSource {
       return await this.copies.staged(root, async copy => use(root, await readPluginPackage(copy.directory), copy))
     } catch (error) {
       if (error instanceof RemoteError) throw error
-      throw failure('invalid', error, undefined, error instanceof UnusablePackage ? error.message : undefined)
+      throw failure('invalid', error, undefined, error instanceof UnusablePackage ? { reason: error.message } : {})
     }
   }
 

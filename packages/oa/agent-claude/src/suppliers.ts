@@ -51,7 +51,7 @@ export interface ModelAliases {
 export interface SupplierLaunch {
   /** Absolute path of the command. */
   command: string
-  /** Arguments that go before Claude Code's own. */
+  /** Arguments that go before Claude Code's own. They are shown when the user signs in, so none may hold a key. */
   arguments?: string[]
   /** Absolute path of the configuration directory the command has Claude Code use. */
   configDirectory: string
@@ -146,8 +146,8 @@ function byCommand(id: string, launch: SupplierLaunch, aliases: Readonly<Record<
     check: () => checkCommand(id, line, environment, configDirectory),
     commandsIn: (directory, signal) => listCommands(line, environment, directory, signal),
     refusalIn: () => {
-      if (!isExecutable(command)) return Promise.resolve(`The command of this model provider cannot be run: ${command}`)
-      return Promise.resolve(isDirectoryThere() ? undefined : `The configuration directory of this model provider is gone: ${configDirectory}`)
+      if (!isExecutable(command)) return Promise.resolve({ reason: `The command of this model provider cannot be run: ${command}` })
+      return Promise.resolve(isDirectoryThere() ? undefined : { reason: `The configuration directory of this model provider is gone: ${configDirectory}` })
     },
   }
 }

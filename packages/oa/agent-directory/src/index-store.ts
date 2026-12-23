@@ -53,7 +53,7 @@ const binding = z.strictObject({
   recovery: z.enum(['ready', 'requires-resume', 'history-only', 'unknown']),
   actions: z.array(z.enum(capabilities)), problem: z.literal('supplier-removed').optional(),
 })
-const rejection = z.enum(['invalid', 'unsupported', 'untrusted', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'login-required', 'storage'])
+const rejection = z.enum(['invalid', 'unsupported', 'not-found', 'conflict', 'stale', 'message-first', 'goal-running', 'login-required', 'storage'])
 const storedBlock = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('text'), text: z.string() }),
   z.strictObject({ type: z.literal('resource_link'), uri: z.string(), name: z.string(), mimeType: z.string().optional() }),
@@ -72,13 +72,10 @@ const waiting = z.strictObject({
 })
 type StoredBlock = z.output<typeof storedBlock>
 type StoredImage = Extract<StoredBlock, { type: 'image' }>
-const snapshot = z.strictObject({
+/** Parts an earlier Host kept that this one has no use for are left out as the index is read. */
+const snapshot = z.object({
   queues: z.array(waiting).default([]),
   formatVersion: z.literal(formatVersion), hostId,
-  /** Directories the user trusts, by their real path. */
-  trusted: z.array(cwd).default([]),
-  /** The directories an agent took files from there, as the user was shown them when trusting one. */
-  trustedLayers: z.array(z.strictObject({ directory: cwd, agentId, layers: z.array(cwd) })).default([]),
   bindings: z.array(binding),
   creates: z.array(z.strictObject({
     ...operation, ...route, parent: reference.optional(), agentId, cwd, proposedId: sessionId, configure: z.literal(true).optional(),
@@ -205,7 +202,7 @@ export class IndexStore {
     await privateDirectory(join(root, 'oa'))
     await privateDirectory(directory)
     const path = join(directory, 'index.json')
-    const empty = { queues: [], trusted: [], trustedLayers: [], bindings: [], creates: [], sends: [] }
+    const empty = { queues: [], bindings: [], creates: [], sends: [] }
     const store = new IndexStore(path, { formatVersion, hostId: owner, ...empty })
     const acquired = Promise.withResolvers<undefined>()
     store.writer = withFileLock(path, async () => {

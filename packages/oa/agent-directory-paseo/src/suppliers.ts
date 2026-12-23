@@ -4,7 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { Choice, CreateInput, Login, ModelEntry, SupplierEntry, SupplierId } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf } from '@openatelier/agent-directory/parsing'
 import { placesMetadataKey, supplierMetadataKey, supplierPlugin, supplyMethod } from '@openatelier/paseo-runtime/supplier-names'
-import type { CommandCheck, PaseoAgent, PaseoSupplier } from './agent.ts'
+import type { CommandCheck, PaseoAgent, PaseoSupplier, SignIn } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 import type { Guard } from './leases.ts'
@@ -47,6 +47,27 @@ function standingOf({ isKeyless, problem }: SupplierFindings): Pick<SupplierEntr
   return { status: 'ready', ...(problem === undefined ? {} : { problem }) }
 }
 
+/** @param word One word of a command line.
+ * @returns It as a shell reads it back.
+ */
+function quoted(word: string): string {
+  return !word.startsWith('=') && /^[\w%+,./:=@-]+$/u.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`
+}
+
+/** @param signIn How the agent's accounts are signed in to.
+ * @param supplier A connection with a command of its own, or undefined for the agent's own account.
+ * @returns The line that signs in to that account, whatever the terminal's own variables are.
+ */
+function signInLine(signIn: SignIn, supplier?: PaseoSupplier): string {
+  const places = Object.entries(supplier?.places ?? signIn.places)
+  const unset = places.flatMap(([name, value]) => value === undefined ? ['-u', name] : [])
+  const set = places.flatMap(([name, value]) => value === undefined ? [] : [`${name}=${value}`])
+  return ['env', ...unset, ...set, ...supplier?.command ?? [signIn.command], ...signIn.arguments].map(quoted).join(' ')
+}
+
+/** What was found out that leaves open which account a command would sign in to. */
+const uncertain: ReadonlySet<CommandCheck['problem']> = new Set(['command-failed', 'directory-mismatch'])
+
 /** @param agent The agent described.
  * @param snapshot Its daemon entry.
  * @param login Its account.
@@ -64,15 +85,20 @@ export function supplierEntries(
       id: officialSupplier, label: agent.label, official: true, models,
       status: 'ready', ...(login === 'signed-out' ? { problem: 'signed-out' } : {}),
       ...(defaultModel ? { defaultModelId: defaultModel.id } : {}),
+      ...(agent.signIn === undefined ? {} : { signIn: signInLine(agent.signIn) }),
     })
   }
-  for (const { id, label, models: offered, defaultModelId } of agent.suppliers) {
+  for (const supplier of agent.suppliers) {
+    const { id, label, models: offered, defaultModelId, command } = supplier
     const found = findings.get(id) ?? {}
-    const { version, personas } = found
+    const { version, personas, problem } = found
+    // env reads a command containing '=' as another assignment, even when the shell quotes it.
+    const isCertain = command !== undefined && !command[0].includes('=') && !uncertain.has(problem)
     entries.push({
       id, label, official: false, models: offered, ...standingOf(found),
       ...(version === undefined ? {} : { version }), ...(personas === undefined ? {} : { personas }),
       ...(defaultModelId === undefined ? {} : { defaultModelId }),
+      ...(agent.signIn === undefined || !isCertain ? {} : { signIn: signInLine(agent.signIn, supplier) }),
     })
   }
   return entries
@@ -193,9 +219,9 @@ export function connectionOf(
  * @param directory Where the Session works.
  */
 export async function supply(guard: Guard<Client>, supplier: PaseoSupplier, directory: string): Promise<void> {
-  const reason = await supplier.refusalIn?.(directory)
-  if (reason !== undefined) {
-    throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', { reason })
+  const refusal = await supplier.refusalIn?.(directory)
+  if (refusal !== undefined) {
+    throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', refusal)
   }
   const environment = await supplier.environment()
   if (!environment) {

@@ -5,6 +5,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
 import { canGoOnFrom } from '../directory/origins.ts'
 import { useAction } from '../extensions/action.tsx'
+import { isTaskSession } from '../tasks/tasks.ts'
 
 /** What the user can do about the way a turn ended. */
 export type EndingAction = 'again' | 'another' | 'goOn' | 'compact'
@@ -27,8 +28,8 @@ export type EndingActionsProps =
 export type GoOnWritingProps =
   PropsRuntime<'conversation.chat.turn-max-tokens.actions'> & Pick<EndingActionsInjected, 'act'> & PropsLocale<'oaAgentSessions'>
 
-/** Failures that pass by themselves, or may. */
-const PASSING: ReadonlySet<string> = new Set(['rate-limited', 'service-error', 'timeout', 'disconnected', 'turn-failed'])
+/** Failures that pass by themselves, or may, and one that is over once the user has signed in. */
+const PASSING: ReadonlySet<string> = new Set(['login-required', 'rate-limited', 'service-error', 'timeout', 'disconnected', 'turn-failed'])
 
 /**
  * Tell what helps after a turn failed.
@@ -67,6 +68,7 @@ export function EndingActions({ sessionId, seq, code, useProjection, useEntries,
   const press = useCallback(() => {
     if (action !== undefined) run(() => act(sessionId, action))
   }, [run, act, sessionId, action])
-  if (action === undefined || (action === 'another' && !hasAnother)) return null
+  // Nothing can be said to a subagent that is only looked at.
+  if (action === undefined || isTaskSession(sessionId) || (action === 'another' && !hasAnother)) return null
   return <button type="button" disabled={isBusy} title={failure} data-oa-ending={action} onClick={press}>{t(`ending.${action}`)}</button>
 }

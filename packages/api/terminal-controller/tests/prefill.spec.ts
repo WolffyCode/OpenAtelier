@@ -61,6 +61,7 @@ async function start(shell: string, startup: string, request: Partial<DirectoryT
     }
   })()
   let sequence = 0
+  if (request.prefill !== undefined) input.push({ type: 'resize', sequence: ++sequence, cols: 80, rows: 24 })
   const type = (data: string): void => { input.push({ type: 'write', sequence: ++sequence, data, typed: true }) }
   /** Type, and wait until the shell's terminal has it. */
   const typeThrough = (data: string): Promise<void> => new Promise((resolve) => {

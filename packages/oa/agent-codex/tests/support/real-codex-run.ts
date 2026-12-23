@@ -22,7 +22,6 @@ import { PluginCopies } from '../../../agent-directory/src/plugin-copies.ts'
 import { memorySecrets } from '../../../agent-directory/tests/support/extensions.ts'
 import { IndexStore } from '../../../agent-directory/src/index-store.ts'
 import { Roster } from '../../../agent-directory/src/roster.ts'
-import { Trust } from '../../../agent-directory/src/trust.ts'
 import { agentProvider } from '../../../agent-directory-paseo/src/provider.ts'
 import type { PaseoClient } from '../../../agent-directory-paseo/src/client.ts'
 import { protectionMs } from '../../../paseo-runtime/src/activity.ts'
@@ -30,7 +29,7 @@ import { PaseoRuntime } from '../../../paseo-runtime/src/runtime.ts'
 import type { Connection } from '../../../paseo-runtime/src/instance.ts'
 import { serverResources } from '../../../paseo-runtime/src/resources.ts'
 import { codex } from '../../src/agent.ts'
-import { codexConfigFile } from '../../src/directory-report.ts'
+import { codexConfigFile } from '../../src/project-settings.ts'
 import { suppliersOf } from '../../src/suppliers.ts'
 import { offlineConfig, offlineKeyName, realCodex, writeOfflineCodex } from './offline-codex.ts'
 
@@ -88,7 +87,7 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
   const runtime = new PaseoRuntime({
     root: paths.data, channel: 'alpha', installationId: 'real-codex',
     control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node', stopLater: () => {},
+    command: process.execPath, executable: 'node', stopLater: () => {}, processStartedAt: async () => undefined,
     // No proxy settings reach the daemon; the sandbox keeps Codex from the system's own.
     environment: { HOME: paths.home, PATH: `${paths.bin}:${process.env.PATH ?? ''}`, LANG: 'en_US.UTF-8', TMPDIR: paths.home, NO_PROXY: local },
     timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,
@@ -98,7 +97,7 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
   const earlier = new EarlierTexts(join(paths.index, 'earlier'))
   const extensionStore = await ExtensionStore.open(paths.index)
   const copies = new PluginCopies(join(paths.index, 'plugins'))
-  const extensions = new Extensions(extensionStore, memorySecrets(), copies, earlier, new Trust(store))
+  const extensions = new Extensions(extensionStore, memorySecrets(), copies, earlier)
   const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, resources: extensions }
   const relay = {
     id: supplierId, label: 'Relay', baseUrl: `http://127.0.0.1:${port}/v1`, credential: 'RELAY_KEY',

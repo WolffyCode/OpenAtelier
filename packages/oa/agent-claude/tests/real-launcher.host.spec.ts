@@ -15,7 +15,6 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type { ConfigChange, SessionRef, SupplierId } from '@openatelier/agent-contracts/public'
 import type { DirectoryHost } from '../../agent-directory/src/directory.ts'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import type { SupplierConfig } from '../src/suppliers.ts'
 import { fakeAnthropic, realClaude, writeOfflineClaude } from './support/fake-anthropic.ts'
 import { claudeEnvironment, relayEntry, relayModels, type RelayEntry } from './support/glm-relay.ts'
@@ -110,7 +109,6 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
   ))
   let host = await begin()
   try {
-    await trustAsShown(host.host, { hostId, agentId, cwd, supplierId: work }, signal)
     const listed = (await host.host.listAgents({ hostId, cwd }, signal, agentId)).find(({ id }) => id === agentId)
     run.record('catalog', listed?.suppliers.map(({ id, status, problem, version }) => ({ id, status, problem, version })))
     const chosen = { hostId, agentId, cwd, supplierId: work, modelId, strengthId }
@@ -132,7 +130,6 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
     // A further directory has the process started anew.
     const more = join(run.root, 'more')
     mkdirSync(more)
-    await trustAsShown(host.host, { hostId, agentId, cwd: more, supplierId: work }, signal)
     const before = sessions().length
     await host.host.addDirectory(ref, more, signal)
     assert.ok((await talk.say('Which word did I ask you to reply with at first? Reply with it only.')).reply.includes(word))
@@ -150,7 +147,6 @@ test.skipIf(!isEnabled)('a conversation on a launcher keeps to its command and d
     assert.ok((await other.say('Which word did I ask you to reply with at first? Reply with it only.')).reply.includes(word))
     await other.close()
     await talk.close()
-    assert.ok(sessions().every(line => line.includes('--settings {"useAutoModeDuringPlan":false}')))
     run.record('started', sessions())
   } catch (error) {
     throw scrubbed(run.redact, error)
@@ -203,7 +199,6 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('a conversation made in a termin
     })
     inTerminal.child.stdin?.end()
     await inTerminal
-    await trustAsShown(host, { hostId, agentId, cwd, supplierId: work }, signal)
     const [found, ...others] = (await host.importable({ hostId, agentId }, signal)).filter(({ supplierId }) => supplierId === work)
     assert.ok(found && others.length === 0)
     assert.equal(found.cwd, cwd)
@@ -240,7 +235,6 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, 
   const { run, host, endpoint, sessions, signal, cwd, finish } = await offline()
   try {
     const outcomes = async (supplierId: SupplierId) => {
-      await trustAsShown(host, { hostId, agentId, cwd, supplierId }, signal)
       return Promise.all(['default', 'acceptEdits', 'auto', 'bypassPermissions', 'planning'].map(async (modeId) => {
         const isPlanning = modeId === 'planning'
         const ref = await host.create({
@@ -261,7 +255,6 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('each mode, and planning first, 
     run.record('modes', { direct, launched })
     assert.deepEqual(launched, direct)
     assert.deepEqual(launched[0]?.slice(1, 3), ['asked: touch connection-default.txt', 'asked: mkdir connection-default'])
-    assert.equal(launched[4]?.[1], 'asked: touch connection-planning.txt')
     assert.ok(sessions().length >= 5)
     // Going back reads and copies the transcript in the launcher's directory.
     const ref = await host.create({ operationId: operation('back'), hostId, agentId, cwd, supplierId: work, modelId, strengthId }, signal)
@@ -290,7 +283,6 @@ test.skipIf(process.env.OA_REAL_CLAUDE !== '1')('the commands offered before a c
     writeFileSync(join(configDirectory, 'commands', 'of-work.md'), '---\ndescription: Only there\n---\nSay ok\n')
     const listsOn = async (supplierId: SupplierId) => {
       const query = { hostId, agentId, cwd, supplierId }
-      await trustAsShown(host, query, signal)
       const before = (await host.commands(query, signal)).map(({ name }) => name)
       const ref = await host.create({ operationId: operation(supplierId), ...query, modelId, strengthId }, signal)
       const talk = talking(run, host, ref, signal)
@@ -321,7 +313,6 @@ test.skipIf(given.length === 0)('each launcher given greets and asks before it c
   try {
     for (const { id, models } of given) {
       const supplierId = brandString<SupplierId>(id)
-      await trustAsShown(host, { hostId, agentId, cwd, supplierId }, signal)
       const [cheapest] = models
       assert.ok(cheapest)
       const ref = await host.create({ operationId: operation(id), hostId, agentId, cwd, supplierId, modelId: cheapest.id, strengthId: 'low' }, signal)

@@ -3,11 +3,11 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, AgentQuery, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
-  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryTrust, EarlierPage, ImageBlock,
+  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
   ListQuery, OptionsQuery, QueueChange,
   HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
-  SessionEntry, SessionIndex, SessionRef, TaskId, TrustInput, TrustQuery,
+  SessionEntry, SessionIndex, SessionRef, TaskId,
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
@@ -70,16 +70,6 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   @Remote
   async limits(query: LimitsQuery, signal: AbortSignal): Promise<readonly AccountLimit[]> {
     return this.host.ask(query, 'limits', signal, (provider, scope) => provider.limits?.(query, scope))
-  }
-
-  @Remote
-  async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
-    return this.host.trust(query, signal)
-  }
-
-  @Remote
-  async trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void> {
-    await this.host.trustDirectory(input, signal)
   }
 }
 

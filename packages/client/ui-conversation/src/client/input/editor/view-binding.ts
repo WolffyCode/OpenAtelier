@@ -32,6 +32,8 @@ interface DraftViewGate {
   /** Whether the draft can be typed in. */
   editable: boolean
   machineBusy: boolean
+  /** Whether the caret has only just come back from a request and nothing was written since, so an Enter may still be meant for that. */
+  isJustBack: () => boolean
   canSteerQueue: boolean
   running: boolean
   steeringAvailable: boolean
@@ -143,7 +145,7 @@ export function installDraftKeymap(
       if (gate.current.machineBusy || gate.current.locked) return false
       return keyboard.recallHistory(direction)
     },
-    canSubmit: () => !gate.current.locked && !gate.current.machineBusy,
+    canSubmit: () => !gate.current.locked && !gate.current.machineBusy && !gate.current.isJustBack(),
     submit: (accelerated) => {
       const g = gate.current
       // Empty-draft accelerated Enter acts on the queue instead of the

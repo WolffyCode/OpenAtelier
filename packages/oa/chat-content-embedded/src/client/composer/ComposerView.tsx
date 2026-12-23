@@ -60,6 +60,9 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   const hint = snapshot?.hint
   const key = snapshot?.phase === 'running' ? 'running' : hint?.placeholder
   const placeholder = key && !bar.locked ? t(key) : bar.draft.placeholderText
+  const failure = snapshot?.error
+  // Another card may have brought the agent back meanwhile, and then this card's failed try says nothing any more.
+  const isStillAway = failure?.kind === 'refresh' && snapshot?.clis.some(({ problem }) => problem !== undefined) === true
   return (
     <div
       className={[V1_TOKENS_CLASS, css.composer].join(' ')}
@@ -88,7 +91,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       {snapshot?.isChangingDirectory && <div role="status" className={css.below}><span>{t('changingDirectory')}</span></div>}
       {snapshot?.phase === 'draft' && !snapshot.isChangingDirectory && snapshot.readiness === 'none' &&
         <div role="status" className={css.below}>{t('cliMissing')}</div>}
-      {snapshot?.error?.kind === 'mode' && <div role="alert" className={css.notice}>{snapshot.error.message}</div>}
+      {failure && (failure.kind === 'mode' || isStillAway) && <div role="alert" className={css.notice}>{failure.message}</div>}
       {snapshot && snapshot.phase !== 'draft' && <div className={css.below}>
         <FixedPlace location={snapshot.location} />
         {hint && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}

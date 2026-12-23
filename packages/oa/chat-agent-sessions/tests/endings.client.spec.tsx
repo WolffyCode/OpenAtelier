@@ -9,6 +9,7 @@ import { EndingActions, type EndingActionsProps } from '../src/client/endings/En
 import { entryOf, hostId } from './support/directory.client.ts'
 
 const session = brandString<SessionId>('s1')
+const subagent = brandString<SessionId>('s1/task/subagent:scout')
 const agentOf = (id: string): AgentEntry => ({
   hostId, id: brandString<AgentId>(id), label: id, order: 0, availability: 'ready', login: 'authenticated',
   suppliers: [], modes: [], defaults: {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: ['carry-in'],
@@ -18,10 +19,10 @@ const entry = entryOf(['fork'], { agentId: own.id })
 
 type DrawnProps = Pick<EndingActionsProps, 'sessionId' | 'seq' | 'code' | 'act' | 't' | 'useProjection' | 'useEntries' | 'useAgents'>
 
-function drawn(code: string | undefined, { agents = [own, other], ending = null as number | null } = {}) {
+function drawn(code: string | undefined, { agents = [own, other], ending = null as number | null, sessionId = session } = {}) {
   const act = vi.fn<EndingActionsProps['act']>(() => Promise.resolve())
   const props: DrawnProps = {
-    sessionId: session, seq: 7, code, act, t: key => key,
+    sessionId, seq: 7, code, act, t: key => key,
     useProjection: (key: string) => key === 'conversationContinuation' ? ending : undefined,
     useEntries: select => select(new Map([[session, entry]])),
     useAgents: select => select(agents),
@@ -33,16 +34,17 @@ function drawn(code: string | undefined, { agents = [own, other], ending = null 
 afterEach(cleanup)
 
 it.each([
-  ['timeout', 'again'], ['turn-failed', 'again'], ['usage-limit', 'another'], ['context-full', 'compact'],
+  ['timeout', 'again'], ['login-required', 'again'], ['turn-failed', 'again'], ['usage-limit', 'another'], ['context-full', 'compact'],
 ])('offers what helps after %s', async (code, action) => {
   const act = drawn(code)
   fireEvent.click(screen.getByRole('button', { name: `ending.${action}` }))
   await waitFor(() => { expect(act).toHaveBeenCalledExactlyOnceWith(session, action) })
 })
 
-it('offers nothing that would not help: a refused key, or another agent where there is none', () => {
+it('offers nothing that would not help: a refused key, another agent where there is none, or a subagent that is only looked at', () => {
   drawn('key-refused')
   drawn('usage-limit', { agents: [own] })
+  drawn('turn-failed', { sessionId: subagent })
   expect(screen.queryByRole('button')).toBeNull()
 })
 

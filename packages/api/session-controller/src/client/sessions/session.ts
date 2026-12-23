@@ -140,8 +140,8 @@ export class Session implements SessionFace {
   private lastAgentError: string | null = null
   /** Local submission echoes, insertion-ordered, including those the Host has not accepted yet. */
   private pendingSubmissions: readonly PendingSubmission[] = []
-  /** The accepted echoes, published as SessionSnapshot.pendingSubmissions; rebuilt when one is accepted or removed. */
-  private acceptedSubmissions: readonly PendingSubmission[] = []
+  /** Accepted or early echoes, rebuilt when a submission is accepted, shown or removed. */
+  private publishedSubmissions: readonly PendingSubmission[] = []
   /** Per-echo settlement state; `retiring` latches the first observation so a
    *  Inbox projection and its durable event cannot both retire one echo. */
   private readonly submissionSettlements = new Map<SessionRequestId, {
@@ -155,8 +155,10 @@ export class Session implements SessionFace {
     }
     /** Durable admission may precede the Inbox projection acknowledging its claim. */
     admitted?: readonly (ImageAttachmentRef | FileAttachmentRef)[]
-    /** Whether the Host accepted the prompt; the echo is published only from then on. */
+    /** Whether the Host accepted the prompt; the echo is published from then on. */
     accepted: boolean
+    /** Whether the submitter had the echo published before that. */
+    isShownAhead: boolean
     readonly onAccept?: (() => void) | undefined
     readonly onRetire?: ((retirement: PendingSubmissionRetirement) => void) | undefined
     retiring: boolean
@@ -252,9 +254,22 @@ export class Session implements SessionFace {
       attachments: input.attachments,
     }]
     this.submissionSettlements.set(requestId, {
-      placement, accepted: false, onAccept: input.onAccept, onRetire: input.onRetire, retiring: false,
+      placement, accepted: false, isShownAhead: false, onAccept: input.onAccept, onRetire: input.onRetire, retiring: false,
     })
-    return { requestId, abandon: () => { this.retireFailedSubmission(requestId) } }
+    return {
+      requestId,
+      show: () => { this.showSubmission(requestId) },
+      abandon: () => { this.retireFailedSubmission(requestId) },
+    }
+  }
+
+  /** Publish an echo the Host has not accepted yet (see SubmissionHandle.show). */
+  private showSubmission(requestId: SessionRequestId): void {
+    const settlement = this.submissionSettlements.get(requestId)
+    if (settlement === undefined || settlement.accepted || settlement.placement !== 'transcript') return
+    settlement.isShownAhead = true
+    this.refreshPublishedSubmissions()
+    this.notifier.markDirty()
   }
 
   /**
@@ -336,7 +351,7 @@ export class Session implements SessionFace {
     if (settlement?.accepted === true) return
     if (settlement !== undefined) {
       settlement.accepted = true
-      this.refreshAcceptedSubmissions()
+      this.refreshPublishedSubmissions()
     }
     this.promptAttempted = true
     this.blankBit = false
@@ -1014,9 +1029,12 @@ export class Session implements SessionFace {
     this.finishSubmission(requestId, { reason: 'failed' })
   }
 
-  private refreshAcceptedSubmissions(): void {
-    this.acceptedSubmissions = this.pendingSubmissions
-      .filter(echo => this.submissionSettlements.get(echo.requestId)?.accepted === true)
+  private refreshPublishedSubmissions(): void {
+    this.publishedSubmissions = this.pendingSubmissions.flatMap((echo) => {
+      const settlement = this.submissionSettlements.get(echo.requestId)
+      if (settlement?.isShownAhead === true) return [{ ...echo, isShownAhead: true as const }]
+      return settlement?.accepted === true ? [echo] : []
+    })
   }
 
   /** Single removal point: drop the echo, publish, then notify the owner. */
@@ -1026,7 +1044,7 @@ export class Session implements SessionFace {
     if (settlement === undefined) return
     this.submissionSettlements.delete(requestId)
     this.pendingSubmissions = this.pendingSubmissions.filter(echo => echo.requestId !== requestId)
-    if (settlement.accepted) this.refreshAcceptedSubmissions()
+    if (settlement.accepted || settlement.isShownAhead) this.refreshPublishedSubmissions()
     this.notifier.markDirty()
     settlement.onRetire?.(retirement)
   }
@@ -1047,9 +1065,11 @@ export class Session implements SessionFace {
 
   private buildSnapshot(): SessionSnapshot {
     const identity = this.projections.values().subagent
+    // The Session itself turns engaging only as the Host accepts the prompt, so an echo that retires leaves it as it was.
+    const isStartShown = this.blankBit && this.publishedSubmissions.some(echo => echo.isShownAhead === true)
     return {
       sessionId: this.sessionId,
-      pendingSubmissions: this.acceptedSubmissions,
+      pendingSubmissions: this.publishedSubmissions,
       running: this.running,
       subagent: this.address === undefined
         ? null
@@ -1066,11 +1086,11 @@ export class Session implements SessionFace {
       loadingOlder: this.loadingOlder,
       historyLoadStatus: this.historyLoadStatus,
       promptError: this.promptError,
-      blank: this.blankBit,
+      blank: this.blankBit && !isStartShown,
       lastAgentError: this.lastAgentError,
-      promptAttempted: this.promptAttempted,
+      promptAttempted: this.promptAttempted || isStartShown,
       // The flag is set before the receipt; the Session leaves blank only once the Host accepted the prompt.
-      awaitingFirstTurn: this.firstPromptPendingTurn && !this.blankBit,
+      awaitingFirstTurn: isStartShown || (this.firstPromptPendingTurn && !this.blankBit),
     }
   }
 

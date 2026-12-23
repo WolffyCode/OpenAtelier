@@ -72,7 +72,7 @@ test('the private daemon starts, serves a client and stops without Paseo bundled
   const runtime = new PaseoRuntime({
     root: env.OA_DATA_ROOT, channel: 'alpha', installationId: 'bundled-plugins',
     control, client: createHostClient, server: serverResources(deployment, controlUrl),
-    command: process.execPath, executable: 'node', stopLater: () => {},
+    command: process.execPath, executable: 'node', stopLater: () => {}, processStartedAt: async () => undefined,
     environment: { HOME: env.HOME, PATH: env.PATH, TMPDIR: env.TMPDIR, LANG: 'en_US.UTF-8' },
     timeoutMs: startMs, retries: 0, retryDelayMs: 0, report: (error) => { reports.push(String(error)) },
   })

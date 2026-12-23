@@ -332,6 +332,7 @@
       "@deepseek-ai/dsh-tool-todo/client": ["./packages/todo/tool-todo/src/client.ts"],
       "@deepseek-ai/dsh-session-title/types": ["./packages/session/session-title/src/types.ts"],
       "@deepseek-ai/dsh-session-title/client": ["./packages/session/session-title/src/client.ts"],
+      "@deepseek-ai/dsh-subagent/agent-message-text": ["./packages/subagent/subagent/src/agent-message-text.ts"],
       "@deepseek-ai/dsh-subagent/client": ["./packages/subagent/subagent/src/client.ts"],
       "@deepseek-ai/dsh-subagent/src/*": ["./packages/subagent/subagent/src/*"],
       "@deepseek-ai/dsh-workspace/interruptible-activity": ["./packages/workspace/workspace/src/interruptible-activity.ts"],

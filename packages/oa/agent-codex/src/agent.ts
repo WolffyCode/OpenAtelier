@@ -4,8 +4,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AccountLogin, AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
-import { inspectDirectory } from './directory-report.ts'
 import { appCommands } from './commands.ts'
+import { settingsLayers } from './project-settings.ts'
 import {
   answerInput, callIn, commandDirectoryIn, commandIn, detailIn, lastingIn, modesAfter, questionsIn, unshownIn, wideningIn,
 } from './requests.ts'
@@ -15,16 +15,17 @@ import { turnFailureCode } from './turn-failure.ts'
 export const codexId = brandString<AgentId>('codex')
 
 /** Codex 0.177.4 leaves out the `.codex` of every folder it does not find trusted, saying so only in a warning, and
- * records the whole git root of a directory it may write in as trusted in the user's own configuration. The user
- * trusted the folders shown when trusting the directory, which the Host checked again for this start, so exactly
- * those are said to Codex, with the directory itself, for this start only, by their real paths.
- * @param brought Where it starts, and the folders with a `.codex` the user trusts there.
+ * records the whole git root of a directory it may write in as trusted in the user's own configuration. So the folders
+ * it reads one in are said to be, with the directory itself, for this start only, by their real paths.
+ * @param cwd Where it starts.
+ * @param userConfig Codex's own configuration file, read for the user's root markers.
  * @returns The override, a TOML inline table: a dotted key cannot hold a path with dots.
  */
-function launchArguments({ cwd, layers }: { readonly cwd: string; readonly layers: readonly string[] }): readonly string[] {
-  // The directory itself has no `.codex` of its own when it is not among the layers, and is said all the same, or Codex
-  // would write the trust of its git root into the user's configuration.
-  const trusted = new Set([...layers, realpathSync(cwd)])
+function launchArguments(cwd: string, userConfig: string): readonly string[] {
+  const directory = realpathSync(cwd)
+  // The directory is said also when it has no `.codex` of its own, or Codex would write the trust of its git root into the
+  // user's configuration.
+  const trusted = new Set([...settingsLayers(directory, userConfig), directory])
   // A JSON string is a TOML basic string: both escape `"`, `\\` and control characters the same way.
   const entries = [...trusted].map(layer => `${JSON.stringify(layer)}={trust_level="trusted"}`)
   return ['-c', `projects={${entries.join(',')}}`]
@@ -66,12 +67,15 @@ function loginOf(): AccountLogin {
   return 'unknown'
 }
 
-/** @param userConfig Codex's own configuration file, read for where the user already trusted a project.
+/** @param userConfig Codex's own configuration file, read for the user's root markers.
  * @param suppliers Connections besides the user's own account.
- * @param defaultSupplier Explicit initial connection, absent when the user chooses.
+ * @param configDirectory Codex's home, when the runtime names one.
+ * @param defaultSupplier Initial connection for new Sessions, when configured.
  * @returns Codex for the private daemon.
  */
-export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = [], defaultSupplier?: string): PaseoAgent {
+export function codex(
+  userConfig: string, suppliers: readonly PaseoSupplier[] = [], configDirectory?: string, defaultSupplier?: string,
+): PaseoAgent {
   return {
     id: codexId,
     provider: 'codex',
@@ -95,9 +99,11 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     // Paseo 0.22.2 forks Codex 0.177.4 before the turn gone back to, as Codex has no rollback since 0.156.0: the
     // conversation goes back, the files stay.
     rewinds: ['conversation'],
+    // `codex login` (0.177.4), which writes the sign-in into this home. The other connections run on keys.
+    signIn: { command: 'codex', arguments: ['login'], places: { CODEX_HOME: configDirectory } },
     // Paseo 0.22.2 lists the threads of the Codex home the daemon gives Codex, the user's own account's.
     importsSessions: true,
-    launchArguments,
+    launchArguments: ({ cwd }) => launchArguments(cwd, userConfig),
     suppliers,
     ...defaultSupplier === undefined ? {} : { defaultSupplierId: brandString<SupplierId>(defaultSupplier) },
     // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.
@@ -117,6 +123,5 @@ export function codex(userConfig: string, suppliers: readonly PaseoSupplier[] = 
     answerInput,
     lastingIn,
     modesAfter,
-    inspectDirectory: directory => inspectDirectory(directory, userConfig),
   }
 }

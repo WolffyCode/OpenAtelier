@@ -257,7 +257,7 @@ export class ConversationController extends Service implements IConversation {
   /**
    * Submit ordered draft attachments with text through one host admission. A
    * local submission echo is registered first and enters the session snapshot
-   * once the Host accepts the prompt; serialization and the prompt round-trip
+   * once the Host accepts the prompt, or at once for a Session kept elsewhere; serialization and the prompt round-trip
    * start after the browser can paint the composer's sending state. The
    * outcome is success as soon as the Host accepts the prompt, which an Inbox
    * row carrying the request id can show before the receipt. The echo's
@@ -337,6 +337,8 @@ export class ConversationController extends Service implements IConversation {
         else ownership.retiredUnobserved = true
       },
     })
+    // One kept elsewhere is answered only once its agent runs, which may have to start for it.
+    if (this.ctx.get('sessionSources')?.isKeptElsewhere(session.sessionId) === true) submission.show()
     let content: Parameters<SessionFace['prompt']>[0]
     try {
       await nextPaint()

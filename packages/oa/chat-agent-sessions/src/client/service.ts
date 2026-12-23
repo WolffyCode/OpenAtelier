@@ -39,21 +39,6 @@ export type ShowSession = (session: SessionId) => Promise<void>
 /** Opens a blank conversation beside another one; undefined when there is no room for it. */
 export type OpenBlank = (near: SessionId) => Promise<SessionId | undefined>
 
-/** What an agent would do in a directory, for the user to decide whether to trust it. */
-export interface TrustPresentation {
-  readonly title: string
-  readonly directory: string
-  /** What would run there, one a line. Empty when it cannot be told. */
-  readonly runs: string
-  /** What must not be missed, one fact a line: keys it hands on, and who may act without asking. Empty when none. */
-  readonly caution: string
-  readonly consequences: string
-  readonly allowLabel: string
-}
-
-/** Has the user decide; resolves with whether the directory is trusted. */
-export type AskTrust = (question: TrustPresentation) => Promise<boolean>
-
 /** Carries out an action of the interface for a conversation; `input` is what followed the command. */
 export type RunAction = (session: SessionId, input: string) => Promise<void> | void
 
@@ -195,10 +180,9 @@ export interface AgentSessionsService {
   /**
    * Take one of them over.
    * @param found - one of {@link importable}.
-   * @param ask - has the user decide about its directory when it is not trusted.
-   * @returns its Session, or undefined when the directory was not trusted; rejects with the reason in the user's words.
+   * @returns its Session; rejects with the reason in the user's words.
    */
-  takeOver(found: ImportableSession, ask: AskTrust): Promise<SessionId | undefined>
+  takeOver(found: ImportableSession): Promise<SessionId>
   /**
    * Put one of these Sessions away, or bring it back.
    * @param session - one of {@link sessions}.

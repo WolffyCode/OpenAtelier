@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import type { PaseoAgents } from '@openatelier/agent-directory-paseo'
 import { codex } from './agent.ts'
-import { codexConfigFile } from './directory-report.ts'
+import { codexConfigFile } from './project-settings.ts'
 import { type KeyStore, type SupplierConfig, suppliersOf } from './suppliers.ts'
 
 export type { KeyStore, SupplierConfig, SupplierModel, SupplierStrength } from './suppliers.ts'
@@ -77,5 +77,6 @@ export function apply(ctx: Host, config: Config): void {
     throw /* plain-error: Invalid deployment config. */ new TypeError(`Unknown Codex default connection: ${defaultSupplier}`)
   }
   const suppliers = configs.length === 0 ? [] : suppliersOf(configs, homesOf(config), ctx.credentials)
-  ctx.effect(() => ctx.oaPaseoAgents.register(codex(codexConfigFile(config.configDirectory), suppliers, defaultSupplier)))
+  const agent = codex(codexConfigFile(config.configDirectory), suppliers, config.configDirectory, defaultSupplier)
+  ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }
