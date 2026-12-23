@@ -3255,6 +3255,11 @@
 | 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
 | 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
 | 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
+| 0329-K2 | `apps/desktop-host/package.json` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `apps/desktop/scripts/prepare-package-set.ts` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `scripts/verify-package-readme-model-experience.ts` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `tsconfig.base.json` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `tsconfig.client.json` | 接入对话卡片包 @openatelier/chat-cards |
 
 ## 删除
 
@@ -3719,6 +3724,11 @@
 | 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
 | 0328-M2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：几组合到一起后的接口 |
 | 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
+| 0329-K2 | `docs/config-catalog.md` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `docs/config-catalog.zh.md` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 接入对话卡片包 @openatelier/chat-cards |
+| 0329-K2 | `pnpm-lock.yaml` | 接入对话卡片包 @openatelier/chat-cards |
 
 ## 迁走
 

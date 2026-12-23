@@ -100,7 +100,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-entry-customization` | no | Customize plugin entries in the left sidebar, conversation views, and right sidebar, and quickly create new plugins. |
 | `@deepseek-ai/dsh-client-ui-file-actions` | no | Original-file saving and image clipboard actions for Web and Desktop |
 | `@deepseek-ai/dsh-client-ui-file-drag` | no | Application-owned file drag transfers and localized failure feedback |
-| `@deepseek-ai/dsh-client-ui-goal` | no | Session goal surface: GoalBar docked above the composer, read from the goal session projection |
+| `@deepseek-ai/dsh-client-ui-goal` | no | Session goal surface: the goal of a Session and its mutations for the interface that draws it, and the /goal command bubble |
 | `@deepseek-ai/dsh-client-ui-input-trigger` | no | Input trigger pipeline: '/' and '@' detection, candidate menu, pick routing to registered sources |
 | `@deepseek-ai/dsh-client-ui-jobs` | no | Session panel background-job list with on-demand streaming record panels |
 | `@deepseek-ai/dsh-client-ui-layout` | no | Shell plugin: three-column AppFrame with drag handles, ctx.layout viewing-state service (navigation + panels) |
@@ -418,6 +418,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/agent-directory-paseo` | yes | OpenAtelier Session provider for Paseo agents |
 | `@openatelier/canvas` | no | OpenAtelier infinite canvas, cards and the component contract |
 | `@openatelier/chat-agent-sessions` | no | Conversations of the OpenAtelier agent directory in the DSH conversation interface |
+| `@openatelier/chat-cards` | no | Cards for command output and agreed code fences in OpenAtelier conversations, with the ctx.chatCards service |
 | `@openatelier/chat-content-embedded` | no | Embedded DSH conversation content for the OpenAtelier conversation component |
 | `@openatelier/component-browser` | no | Web browser tabs for OpenAtelier canvas tabs, with the ctx.browser service |
 | `@openatelier/component-chat` | yes | OpenAtelier conversation component for canvas cards |
