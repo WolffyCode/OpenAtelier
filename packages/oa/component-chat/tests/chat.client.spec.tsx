@@ -42,7 +42,7 @@ async function bench(timeout = 3000, real?: ReturnType<typeof canvasHarness>, re
   ctx.provide('locale', locale)
   runtime.slots.installLocale(locale)
   const canvas = new FakeCanvas(runtime)
-  await canvas.declare(real?.model)
+  await canvas.declare(real === undefined ? undefined : Object.assign(real.model, { lightDrop: () => {} }))
   let owner!: WorkspaceNavigationOwner
   const connect = vi.fn(async () => sid('a'))
   const unarchive = vi.fn(async () => {})
@@ -155,7 +155,7 @@ describe('conversation card', () => {
       expect(count('a')).toBe(1)
       if (outcome === 'throw') throw error
       if (outcome === 'rejected') return { status: 'rejected', reason: 'invalid-target' }
-      if (outcome === 'choosing') return { status: 'choosing', candidates: [] }
+      if (outcome === 'choosing') return { status: 'choosing', candidates: [], picked: Promise.resolve(undefined) }
       return { status: 'cancelled' }
     })
     const opening = owner.create({ cause: 'fork', create: async () => sid('a') })

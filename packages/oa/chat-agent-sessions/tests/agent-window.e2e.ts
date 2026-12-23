@@ -140,7 +140,7 @@ it('starts the chosen agent with the first message, streams, asks before a comma
 })
 
 it('asks one after the other above the input, which takes a message for later meanwhile', async () => {
-  const { page, card, say, settled } = await agentDraft({}, true)
+  const { page, card, say, settled } = await agentDraft()
   await resizeCard(page, card, { width: 560, height: 620 })
   await say('several at once')
   const command = card.locator('[data-approval-command]')
@@ -185,7 +185,7 @@ it('takes the mouse on the next request after a double click on the one before',
 })
 
 it('takes a key without showing or keeping it', async () => {
-  const { page, card, say, settled } = await agentDraft({}, true)
+  const { page, card, say, settled } = await agentDraft()
   await resizeCard(page, card, { width: 560, height: 620 })
   await say('key please')
   const field = card.getByPlaceholder('Enter the key')

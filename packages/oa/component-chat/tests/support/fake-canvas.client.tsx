@@ -124,6 +124,8 @@ export class FakeCanvas implements CanvasService {
     return true
   }
 
+  lightDrop() {}
+
   registerEdgeMarks() {
     return () => {}
   }

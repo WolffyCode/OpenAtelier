@@ -39,7 +39,7 @@ const chosen: Snapshot['chosen'] = {
   model: { label: sample ? 'Opus 5.6' : 'GLM 5.4 (1M)', id: 'model' },
   mode: modes[sample ? 2 : 1] ?? null, level: sample ? 2 : 5, strengths, isModelLoading: scene === '12-model',
 }
-const picker: Snapshot['picker'] = {
+const picker: NonNullable<Snapshot['picker']> = {
   path: choice, column: scene === '08' ? 'supplier' : 'model', showsOfficial: true,
   applies: 'nextTurn',
   rows: {
