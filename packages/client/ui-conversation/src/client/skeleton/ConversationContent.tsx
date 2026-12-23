@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import clsx from 'clsx'
 import { RemoteImagesProvider } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
@@ -51,6 +51,11 @@ export function ConversationContent(props: ConversationContentProps) {
   const pendingInteraction = useSessionStatus(snapshot =>
     sessionId === undefined ? undefined : snapshot.get(sessionId)?.pendingInteraction)
   const isHandover = useRequestHandover(pendingInteraction?.key)
+  // A press on the inert request lands on the seat behind it. Its second press would select all the text of the request,
+  // and Chromium's renderer crashes when a button inside such a selection is clicked once the request is no longer inert.
+  const ignorePressOnRequest = useCallback((event: MouseEvent) => {
+    if (isHandover && event.target === event.currentTarget) event.preventDefault()
+  }, [isHandover])
   const inputState = useInput(s => s)
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
   const workspaces = useWorkspaces(s => s)
@@ -241,7 +246,7 @@ export function ConversationContent(props: ConversationContentProps) {
   // end off-screen when the user is not pinned to the floor.
   const composerSeat = (
     <div ref={seatResizeRef} className={css.composerSeat} data-composer-seat="" data-conversation-region="composer"
-      data-request-waiting={requestRoom}>
+      data-request-waiting={requestRoom} onMouseDown={ignorePressOnRequest}>
       <div className={css.composerRequest} data-composer-request="" inert={isHandover}>{request}</div>
       <div className={css.composerBase}>{composer}</div>
     </div>

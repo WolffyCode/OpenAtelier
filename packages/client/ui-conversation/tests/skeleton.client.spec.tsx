@@ -195,9 +195,8 @@ function mount(
   const useSession = bindSnapshotSelector(session)
   const conversation = createSnapshotStore<ConversationSnapshot>(EMPTY_CONVERSATION_SNAPSHOT)
   const useConversation = bindSnapshotSelector(conversation)
-  const useSessionStatus = bindSnapshotSelector(
-    createSnapshotStore<SessionStatusSnapshot>(new Map()),
-  )
+  const sessionStatus = createSnapshotStore<SessionStatusSnapshot>(new Map())
+  const useSessionStatus = bindSnapshotSelector(sessionStatus)
   const store = createConversationStore().create()
   store.actions.setDraft('ordinary draft')
   const { wiring, sink } = fakeWiring()
@@ -445,7 +444,7 @@ function mount(
   const view = render(<ConversationMainPanel {...props} />)
   return {
     view, store, wiring, sink, retargetWorkspace, moveDraft, registerSurface, unregisterSurface,
-    session, conversation, slotCalls, headerFactory, lineageOwners, seatOwners,
+    session, conversation, sessionStatus, slotCalls, headerFactory, lineageOwners, seatOwners,
     open,
     pickerOwner: () => pickerOwner,
     barOwner: () => barOwner,
@@ -666,6 +665,27 @@ describe('ConversationRoot resident composer', () => {
     if (input === null) throw new Error('no composer input')
     expect(request.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
     expect(b.view.container.querySelector('[data-composer-seat]')?.contains(request)).toBe(true)
+  })
+
+  it('takes no press on a request that has just replaced another, so none of its text is selected', () => {
+    const b = mount(sessionSnapshotOf(), undefined, undefined, { waitingRequest: true })
+    const seat = b.view.container.querySelector('[data-composer-seat]')
+    if (seat === null) throw new Error('no composer seat')
+    const ask = (key: string) => {
+      const pendingInteraction = { key, kind: 'approval', sessionId: SID }
+      const status = { running: true, pendingInteraction, completionUnread: false, completionFailed: false }
+      act(() => { b.sessionStatus.set(new Map([[SID, status]])) })
+    }
+    const isTaken = (element: Element) => fireEvent.mouseDown(element, { detail: 2 })
+    ask('approval:1')
+    expect(isTaken(seat)).toBe(true)
+    ask('approval:2')
+    expect(seat.querySelector('[data-composer-request]')?.hasAttribute('inert')).toBe(true)
+    expect(isTaken(seat)).toBe(false)
+    // The composer below goes on taking them.
+    const input = b.view.container.querySelector('[data-composer-input]')
+    if (input === null) throw new Error('no composer input')
+    expect(isTaken(input)).toBe(true)
   })
 
   it('hero phase: keeps sidebar controls accessible while hiding conversation chrome', () => {
