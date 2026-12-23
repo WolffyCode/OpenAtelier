@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G16 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 新对话上面的留白先缩，等用户处理的那块后缩 |
 | 0328-G14 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮到不留输入框的卡里，请求卡用满宽度，档位名写得下 |
 | 0328-G14 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡同上 |
 | 0328-G12 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求刚换张时按下不选中文字，免得随后点按钮时渲染进程崩掉 |

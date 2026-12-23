@@ -843,7 +843,8 @@
 
 .embeddedBody[data-composer-home] .scrollBody::before {
   content: '';
-  flex: 0 1 25%;
+  /* The room above goes before anything of a request waiting below it does. */
+  flex: 0 1000 25%;
   min-height: 36px;
 }
 
