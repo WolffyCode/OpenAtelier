@@ -21,7 +21,7 @@ afterEach(async () => {
 })
 
 /** Mount the real conversation feature and render one embedded, Session-less Conversation content through it. */
-async function mountContent(): Promise<{ runtime: SlotTestRuntime; container: HTMLElement }> {
+async function mountContent(ownsWorkspace = false): Promise<{ runtime: SlotTestRuntime; container: HTMLElement }> {
   const mounted = await SlotTestRuntime.create()
   mounted.ctx.provide('uiWorkspace', { openWorkspace: vi.fn(), openSession: vi.fn() } as never)
   mounted.ctx.provide('configForms', {
@@ -35,11 +35,18 @@ async function mountContent(): Promise<{ runtime: SlotTestRuntime; container: HT
   await mounted.mount({ inject: [...inject], apply }, syncedConfig({ busyEnter: 'queue', maxConcurrentFileUploads: 2 }))
   await mounted.root.declare({}, (props: { renderFactorySlot: RenderFactorySlot }) => props.renderFactorySlot(
     'conversation.content',
-    { variant: 'embedded', phase: 'hero', hero: true, onWorkspaceSelected: async () => {} },
+    { variant: 'embedded', composerOwnsWorkspace: ownsWorkspace, headline: 'Default greeting', phase: 'hero', hero: true, onWorkspaceSelected: async () => {} },
   ))
   const { container } = mounted.renderRoot()
   return { runtime: mounted, container }
 }
+
+it('leaves the greeting and workspace row to the embedded composer that owns the workspace', async () => {
+  const mounted = await mountContent(true)
+  runtime = mounted.runtime
+  expect(mounted.container.textContent).not.toContain('Default greeting')
+  expect(mounted.container.querySelector('[data-composer-card]')).not.toBeNull()
+})
 
 it('draws the composer with the default view, and with a registered replacement while it holds the cell', async () => {
   const mounted = await mountContent()

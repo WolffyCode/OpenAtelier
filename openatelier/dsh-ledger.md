@@ -2387,6 +2387,9 @@
 | 0323-D14 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 只有逗号时不亮 |
 | 0327-D31 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入对话的消息和输入区共用卡内宽度，滚动条两侧等宽 |
 | 0327-D31 | `packages/client/ui-conversation/tests/end-reserve-styles.client.spec.ts` | 核对嵌入宽度与断点 |
+| 0327-D32 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 工作区交给输入框时也由它提供问候语 |
+| 0327-D32 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 空对话上方预留可收缩的四分之一高度 |
+| 0327-D32 | `packages/client/ui-conversation/tests/composer-bar-view.client.spec.tsx` | 替换输入框不再出现第二份标题 |
 
 ## 删除
 
