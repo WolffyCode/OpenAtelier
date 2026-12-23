@@ -11,7 +11,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/canvas/client/canvases-contract'
 import { CANVAS_EXCERPT_MENU_TARGET, type CanvasComponentType } from '@openatelier/canvas/client/contract'
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
-import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { CHAT_SCENES, type AddressTarget } from '@openatelier/component-chat/contract'
+import type {} from '@openatelier/component-chat/client/service'
+import { settledPath } from './path.ts'
+import { isAbsoluteWorkspacePath, parseFileAddress, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import {
   EDITOR_IMPLEMENTATION, EDITOR_KIND, EDITOR_SERVICE, type EditorKind, type EditorTabState,
 } from '../contract.ts'
@@ -33,6 +36,12 @@ declare module '@openatelier/canvas/client/contract' {
   interface CanvasComponentStateMap {
     [EDITOR_KIND]: EditorTabState
   }
+}
+
+function fileOf({ address }: AddressTarget): EditorTabState | undefined {
+  const file = parseFileAddress(address)
+  if (!file || !isAbsoluteWorkspacePath(file.path)) return undefined
+  return { path: settledPath(file.path) }
 }
 
 /** Services required to show files and to offer them as `ctx.editor`. */
@@ -65,7 +74,11 @@ export function apply(ctx: Context): void {
     defaultSize: DEFAULT_SIZE, minSize: MIN_SIZE,
     // The file is on the computer the card is on; the tab records which one, for when cards can be on others.
     host: 'per-host', multiple: true, state: editorStateSchema,
-    // Only `ctx.editor.open` makes a file tab: the user is not offered an empty one.
+    accepts: {
+      [CHAT_SCENES.code]: fileOf,
+      [CHAT_SCENES.document]: fileOf,
+      [CHAT_SCENES.image]: fileOf,
+    },
     inGrid: false,
     // Two cards merged into one keep one tab per file.
     identity: state => state.path,

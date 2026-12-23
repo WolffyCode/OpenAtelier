@@ -1,4 +1,6 @@
 /** Route sidebar navigation to the canvas window that received it. */
+import type {} from '@openatelier/component-editor/client/contract'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -70,6 +72,7 @@ export function apply(ctx: Context): void {
       // itself when no component shows it yet. Asked for beside (⇧-click, middle click), it takes a new card whatever
       // the rule (S9 K10).
       const isAlwaysNew = request.options.preferNewPane === true
+      const line = request.options.params?.line
       ctx.canvas.open(
         { scene, target: { address: request.address } },
         {
@@ -77,7 +80,11 @@ export function apply(ctx: Context): void {
           userInitiated: request.trigger === 'user',
           ...isAlwaysNew ? { alwaysNew: true } : {},
         },
-      ).catch((error: unknown) => { console.error('Canvas open failed', error) })
+      ).then((result) => {
+        if (line !== undefined && (result.status === 'opened' || result.status === 'revealed')) {
+          ctx.get('editor')?.goTo(result.componentId, line)
+        }
+      }).catch(() => { ctx.contextMenus.notify(t('notYet'), false) })
     },
     // A link pointed at in a conversation draws the line to where its rule sends it (S9 三).
     point(request) {

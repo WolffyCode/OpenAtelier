@@ -20249,6 +20249,9 @@ importers:
       '@openatelier/canvas':
         specifier: workspace:~
         version: link:../canvas
+      '@openatelier/component-chat':
+        specifier: workspace:~
+        version: link:../component-chat
       '@openatelier/ui-brand':
         specifier: workspace:~
         version: link:../ui-brand
@@ -20475,6 +20478,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-context-menu':
         specifier: workspace:*
         version: link:../../client/ui-context-menu
+      '@deepseek-ai/dsh-client-ui-sidebar-documentpreview':
+        specifier: workspace:*
+        version: link:../../client/ui-sidebar-documentpreview
       '@deepseek-ai/dsh-client-ui-sidebar-right':
         specifier: workspace:*
         version: link:../../client/ui-sidebar-right
@@ -20496,6 +20502,9 @@ importers:
       '@openatelier/component-chat':
         specifier: workspace:~
         version: link:../component-chat
+      '@openatelier/component-editor':
+        specifier: workspace:~
+        version: link:../component-editor
       '@openatelier/hosts':
         specifier: workspace:~
         version: link:../hosts

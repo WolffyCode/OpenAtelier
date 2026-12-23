@@ -82,6 +82,8 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   const source = brandString<SessionId>('source')
   const open = vi.fn(() => Promise.resolve({ status: 'rejected', reason: 'no-acceptor' }))
   const pointLink = vi.fn()
+  const goTo = vi.fn()
+  ctx.provide('editor', { goTo } as never)
   const debug = vi.spyOn(console, 'debug').mockImplementation(() => {})
   onTestFinished(() => { debug.mockRestore() })
   ctx.provide('locale', new LocaleRuntime(ctx))
@@ -101,6 +103,12 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
     { scene: CHAT_SCENES.code, target: { address: file } },
     { from: 'source-chat', userInitiated: true, alwaysNew: true },
   )
+  for (const [status, line] of [['opened', 8], ['revealed', 19]] as const) {
+    open.mockResolvedValueOnce({ status, componentId: 'file-tab', cardId: 'files' } as never)
+    controller.openResource(file, { origin: source, params: { line } })
+    await Promise.resolve()
+    expect(goTo).toHaveBeenLastCalledWith('file-tab', line)
+  }
   controller.pointResource(file, { origin: source })
   controller.pointResource('dsh-resource://elsewhere/x', { origin: source })
   controller.pointResource(file)

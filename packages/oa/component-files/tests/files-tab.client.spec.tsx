@@ -149,7 +149,8 @@ function fakeEditor() {
     await Promise.resolve()
     return { status: 'opened', tabId: brandString<ComponentId>('file'), cardId: brandString<CardId>('card') }
   })
-  return { service: { open, current, getSnapshot: () => undefined, subscribe: () => () => {} } satisfies EditorService, open, current }
+  const service = { open, current, goTo: vi.fn(), getSnapshot: () => undefined, subscribe: () => () => {} } satisfies EditorService
+  return { service, open, current }
 }
 
 it('offers one kind in the grid, which begins empty, and takes everything back', async () => {
