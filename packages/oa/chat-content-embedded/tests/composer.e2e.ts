@@ -212,6 +212,8 @@ it('browses the narrow CLI list and the full model picker without committing una
     return rect.left + rect.width / 2
   }))
   expect.soft(new Set(centers).size, JSON.stringify(centers)).toBe(1)
+  const starts = await rows.locator('span').evaluateAll(labels => labels.map(label => label.getBoundingClientRect().left))
+  expect(new Set(starts).size, JSON.stringify(starts)).toBe(1)
   await refresh.first().click()
   await chat.keyboard.press('ArrowDown')
   expect(await chat.locator('[data-list=cli] [aria-current=true]').textContent()).toContain('DeepSeek')

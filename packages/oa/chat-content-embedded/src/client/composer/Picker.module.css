@@ -59,7 +59,6 @@
 @container (width < 560px) {
   .segments .panel { --cols: 88fr 102fr 86fr 90fr; width: min(412px, 100cqw - 18px); }
   .row { padding: 0 5px; gap: 5px; font-size: 12px; }
-  .row[data-retry=true] { gap: 3px; }
   .title { padding-inline: 5px; }
 }
 @container (width < 430px) {
