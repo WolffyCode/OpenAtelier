@@ -233,4 +233,12 @@ export type { Activity, ActivityRegistry, ActivitySource, ShutdownReason, StopRe
 export type Health =
   | { state: 'idle' | 'starting' | 'stopping' }
   | { state: 'online'; generation: number }
-  | { state: 'offline' | 'pending-cleanup'; reason: string }
+  | { state: 'offline'; reason: OfflineReason }
+  | { state: 'pending-cleanup'; reason: string }
+
+/**
+ * Why a runtime cannot be reached. `disconnect`: the connection dropped and is being made again. `connection`: it did
+ * not start or did not answer. `leaving`: an earlier one of the same directory has not ended yet. `identity`: what runs
+ * or lies in its directory is not this installation's, so it was left alone.
+ */
+export type OfflineReason = 'disconnect' | 'connection' | 'leaving' | 'identity'

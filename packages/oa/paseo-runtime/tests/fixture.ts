@@ -25,6 +25,8 @@ interface RuntimeFixture {
     existing: boolean
     /** Agents in the middle of a turn. */
     working: object[]
+    /** When the process with the daemon's PID started, if that can be told. */
+    processStartedAt: number | undefined
   }
   env: ReturnType<typeof isolation>['env']
   listeners: Parameters<Connection['subscribeConnectionStatus']>[0][]
@@ -72,6 +74,7 @@ export function fixture(context: TestContext): RuntimeFixture {
   const state = {
     lock: null as DaemonInstance | null, serverId: 'fixture',
     fail: 0, release: true, connected: Promise.resolve(), existing: false, working: [],
+    processStartedAt: undefined as number | undefined,
   }
   const lockFile = join(env.PASEO_HOME, 'paseo.pid')
   const socket = join(env.PASEO_HOME, 'daemon.sock')
@@ -114,6 +117,7 @@ export function fixture(context: TestContext): RuntimeFixture {
     providers: { claude: {} }, stopLater,
     root: env.OA_DATA_ROOT, channel, installationId, environment: env, command: process.execPath,
     executable: 'node', server: { version, supervisor: join(root, 'fixture.mjs') },
+    processStartedAt: async () => state.processStartedAt,
     report, retries: 1, retryDelayMs: 1, timeoutMs: 5000,
     control: {
       async readDaemonInstance() { return state.lock },
@@ -133,12 +137,15 @@ export function fixture(context: TestContext): RuntimeFixture {
         await abandonedSocket(ownerChannel)
         input.onReady?.(ready)
         state.lock = ready
+        state.processStartedAt = undefined
         return { spawned: !state.existing, instance: ready }
       },
       async stopDaemonInstance(home, options) {
         assert.equal(home, env.PASEO_HOME)
         assert.equal(options?.force, false)
         assert.equal(options?.keepTerminals, false)
+        // Paseo reads the file again, and without one it has no PID to signal.
+        if (!existsSync(lockFile)) state.lock = null
         if (!state.lock) {
           assert.equal(options?.instance?.pid, lock.pid)
           assert.equal(options?.instance?.startedAt, lock.startedAt)
