@@ -2,6 +2,7 @@
 import { useCallback, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import type { CodeToolbarLabels } from './CodeFrame.tsx'
+import { FoundText, useFoundInFolded } from './folded-find.tsx'
 import css from './CodeFrame.module.css'
 
 /** Lines a long block shows before its middle is opened: half from its head, half from its tail. */
@@ -21,7 +22,11 @@ export interface CodeFold {
   readonly headLines: number
   /** Lines shown after the hidden ones. */
   readonly tailLines: number
+  /** Whether a find looks for something in the block, which has its middle on the page. */
+  readonly isFound: boolean
   readonly toggle: () => void
+  /** Open the middle where it is. */
+  readonly open: () => void
 }
 
 /** The nearest ancestor that scrolls vertically; undefined when nothing around the element scrolls. */
@@ -57,23 +62,25 @@ export function keepInPlace(element: Element | null, edge: 'top' | 'bottom', cha
  * Track whether a block's middle is open. Opening keeps the block's top in place; closing keeps its end. A block that
  * was read while it was being written stays open when it is finished, so nothing jumps; one met finished starts closed.
  * @param root - the block.
+ * @param text - its text.
  * @param total - lines in the block.
  * @param isLive - whether it is still being written; its lines are then all shown.
  * @param maxLines - lines shown while the middle is hidden.
  * @returns the fold and its toggle.
  */
 export function useCodeFold(
-  root: RefObject<Element | null>, total: number, isLive: boolean, maxLines: number = CODE_MAX_LINES,
+  root: RefObject<Element | null>, text: string, total: number, isLive: boolean, maxLines: number = CODE_MAX_LINES,
 ): CodeFold {
   const [expanded, setExpanded] = useState(isLive)
   const toggle = useCallback(() => {
     keepInPlace(root.current, expanded ? 'bottom' : 'top', () => { setExpanded(!expanded) })
   }, [expanded, root])
+  const open = useCallback(() => { setExpanded(true) }, [])
   const hidden = total - maxLines
   const headLines = Math.ceil(maxLines / 2)
-  return {
-    canFold: !isLive && hidden >= MIN_HIDDEN_LINES, expanded, hidden, headLines, tailLines: maxLines - headLines, toggle,
-  }
+  const canFold = !isLive && hidden >= MIN_HIDDEN_LINES
+  const isFound = useFoundInFolded(root, text, canFold && !expanded)
+  return { canFold, expanded, hidden, headLines, tailLines: maxLines - headLines, isFound, toggle, open }
 }
 
 /**
@@ -96,6 +103,15 @@ export function foldedLines(
       {fold.expanded ? labels.collapseRestLabel : labels.expandRestLabel(fold.hidden)}
     </button>
   )
-  if (fold.expanded) return <>{renderLines(0, total)}{control}</>
-  return <>{renderLines(0, fold.headLines)}{control}{renderLines(total - fold.tailLines, total)}</>
+  if (fold.expanded && !fold.isFound) return <>{renderLines(0, total)}{control}</>
+  const tailStart = total - fold.tailLines
+  return (
+    <>
+      {renderLines(0, fold.headLines)}
+      {!fold.expanded && control}
+      {fold.isFound && <FoundText isHidden={!fold.expanded} onFound={fold.open}>{renderLines(fold.headLines, tailStart)}</FoundText>}
+      {renderLines(tailStart, total)}
+      {fold.expanded && control}
+    </>
+  )
 }

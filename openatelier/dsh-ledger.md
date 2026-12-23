@@ -3258,6 +3258,15 @@
 | 0329-H1 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
 | 0329-H1 | `packages/client/ui-conversation/src/client/queue/queue-moves.ts` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
 | 0329-H1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/folded-find.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/index.ts` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H2 | `packages/client/ui-primitives/tests/folded-find.client.spec.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
 
 ## 删除
 

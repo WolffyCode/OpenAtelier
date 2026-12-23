@@ -251,7 +251,7 @@ export function TerminalBlock({
   const renderLine = (line: AnsiLine) => renderLinkedLine(line, directory)
   const rootRef = useRef<HTMLDivElement>(null)
   // What is still being printed stays whole, unless its host keeps it to a height of its own.
-  const fold = useCodeFold(rootRef, lines.length, running && maxLines === undefined, maxLines)
+  const fold = useCodeFold(rootRef, text, lines.length, running && maxLines === undefined, maxLines)
   const [wrapped, setWrapped] = useState(true)
   const onWrap = useCallback(() => { setWrapped(value => !value) }, [])
 

@@ -104,7 +104,7 @@ export function CodeBlock({
   const toggleWrapped = useCallback((): void => { setWrapped(value => !value) }, [])
   const canFold = toolbarLabels !== undefined && foldable
   const isStreaming = streaming === true
-  const fold = useCodeFold(rootRef, total, isStreaming || !canFold)
+  const fold = useCodeFold(rootRef, trimmed, total, isStreaming || !canFold)
   const { body: codeBody, modes, hasLines } = useCodeBody({
     rootRef, text: trimmed, lang, streaming: isStreaming, canFold, labels: toolbarLabels,
   })
