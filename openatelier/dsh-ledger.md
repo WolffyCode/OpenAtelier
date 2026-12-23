@@ -2948,6 +2948,8 @@
 | 0328-F10 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 按带类型的检查规则改两处写法 |
 | 0328-F10 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 按带类型的检查规则改两处写法 |
 | 0328-F11 | `packages/client/ui-sidebar-documentpreview/tests/document-preview-license-bundle.client.spec.ts` | 成品包测试的替身补上取代码颜色的函数 |
+| 0328-F12 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 在对话里搜到盖住的 Markdown 下半截时先展开 |
+| 0328-F12 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 在对话里搜到盖住的 Markdown 下半截时先展开 |
 
 ## 删除
 
