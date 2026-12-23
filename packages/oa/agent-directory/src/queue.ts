@@ -272,7 +272,9 @@ export class Queues {
     try {
       const prompt = await this.restored(id, item)
       const target = this.ports.select(ref)
-      const { actions } = target.binding
+      const { actions, status: now } = target.binding
+      // An agent takes a message put into its turn as the answer to what it asks, and the request as refused.
+      if (reason === 'user' && now === 'needs-input') throw failure('busy')
       const whenBusy = actions.includes('steer') ? 'steer' : 'interrupt'
       const input = { operationId, prompt, ...reason === 'user' ? { whenBusy } as const : {} }
       const { status } = await this.operations.send(ref, input, () => target, { messageId, digest, reason })
@@ -286,7 +288,7 @@ export class Queues {
   /** A message without all that belongs to it is not sent. */
   private async restored(id: OaSessionId, { blocks }: Waiting): Promise<PromptBlock[]> {
     try {
-      return await Promise.all(blocks.map(block => block.type === 'image' ? this.store.readImage(block) : block as PromptBlock))
+      return await Promise.all(blocks.map(async block => block.type === 'image' ? this.store.readImage(block) : block as PromptBlock))
     } catch (error) {
       await this.store.update((state) => { hold(state, id, 'storage') })
       throw failure('storage', error)

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionChannel } from '@openatelier/agent-contracts/host'
 import type {
-  Cursor, ItemId, MessageId, OperationId, PromptBlock, SendReceipt, SessionRef, SessionState, TurnId,
+  ConversationFrame, Cursor, ItemId, MessageId, OperationId, PromptBlock, SendReceipt, SessionRef, SessionState, TurnId,
 } from '@openatelier/agent-contracts/public'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isolation } from '../../../../openatelier/tests/0311/isolation.ts'
@@ -78,7 +78,7 @@ async function turnEnds(count: number): Promise<void> {
 /** What a reader of the conversation is shown. */
 async function shown(): Promise<SessionState> {
   const leaving = new AbortController()
-  const frames = host.follow(ref, undefined, leaving.signal)[Symbol.asyncIterator]()
+  const frames: AsyncIterator<ConversationFrame, undefined> = host.follow(ref, undefined, leaving.signal)[Symbol.asyncIterator]()
   const first = frames.next()
   await vi.waitFor(() => { expect(fake.conversation.size).toBeGreaterThan(waiting().length > 0 ? 1 : 0) })
   fake.conversation.push({ cursor, kind: 'baseline', page: { rows: [], pending: [], hasEarlier: false, state: {} } })
@@ -288,9 +288,9 @@ it('says that a message does not wait when it cannot be stored, and leaves nothi
   const [{ actions }] = store.state.bindings as [{ actions: readonly string[] }]
   expect(actions).toContain('send')
   await queue('first')
-  const { stage } = store
+  const stage = store.stage.bind(store)
   vi.spyOn(store, 'stage').mockImplementationOnce(async (prompt) => {
-    await stage.call(store, prompt)
+    await stage(prompt)
     throw failure('storage')
   })
   await expect(queue('one', [picture])).rejects.toMatchObject({ code: 'oa/storage' })
@@ -310,6 +310,15 @@ it('tries again after a turn it never saw, and when the agent was busy or could 
   ends()
   await vi.waitFor(() => { expect(waiting()).toEqual([]) }, { timeout: 5_000 })
   expect([given(), isPaused()]).toEqual([['one', 'one', 'two'], false])
+})
+
+it('puts no message into a turn that waits for the user, whose request would count as refused', async () => {
+  const one = await queue('one')
+  fake.created[0] = { ...fake.created[0]!, status: 'needs-input', actions: [...fake.created[0]!.actions, 'steer'] }
+  await restart()
+  await host.listSessions({ hostId }, live)
+  await expect(host.changeQueue(ref, { kind: 'steer', messageId: one.messageId }, live)).rejects.toMatchObject({ code: 'oa/busy' })
+  expect([given(), waiting()]).toEqual([[], ['one']])
 })
 
 it('hands the agent at once what it takes during a turn, such as a command about the turn', async () => {
