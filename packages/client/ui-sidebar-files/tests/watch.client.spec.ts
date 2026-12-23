@@ -32,12 +32,12 @@ describe('createWatch', () => {
     const watch = await h.remote.waitForChanges(0)
     expect(watch).toMatchObject({ sessionId: SESSION, path: ROOT })
     expect(h.supervise.mock.calls[0]?.[0].name).toBe(`directory ${ROOT}`)
-    watch.source.push({ kind: 'ready' })
-    await expect(first).resolves.toEqual({ done: false, value: 'ready' })
+    watch.source.push({ kind: 'ready', version: 'v1' })
+    await expect(first).resolves.toEqual({ done: false, value: { kind: 'ready', version: 'v1' } })
     expect(h.remote.calls).toEqual(['changes', 'accept'])
     const next = h.iterator.next()
     watch.source.push({ kind: 'change', change: { absolutePath: ROOT, version: 'changed' } })
-    await expect(next).resolves.toEqual({ done: false, value: 'change' })
+    await expect(next).resolves.toMatchObject({ done: false, value: { kind: 'change' } })
     expect(h.remote.calls).toEqual(['changes', 'accept'])
     await h.iterator.return?.()
     expect(watch.source.aborted).toBe(true)
@@ -60,7 +60,7 @@ describe('createWatch', () => {
     let pending = first
     if (ready) {
       watch.source.push({ kind: 'ready' })
-      await expect(first).resolves.toEqual({ done: false, value: 'ready' })
+      await expect(first).resolves.toEqual({ done: false, value: { kind: 'ready' } })
       pending = h.iterator.next()
     }
     const rejected = expect(pending).rejects.toThrow(`Directory watch ended: ${ROOT}`)

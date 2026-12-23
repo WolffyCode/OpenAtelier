@@ -362,7 +362,7 @@ export class TreeRowBuilder {
     const isAsBefore = version !== undefined && known?.version === version && known.setting === setting && known.depth === depth
     if (isAsBefore) return known
     const state = stateOf(path, input)
-    const own = state?.loading === true ? NO_ROWS : this.ownRows(path, depth, input, known)
+    const own = state?.loading !== undefined ? NO_ROWS : this.ownRows(path, depth, input, known)
     const children = own.rows.filter(row => row.isExpanded).map(row => this.blockOf(row.key, depth + 1, input))
     const isSame = known !== undefined && known.own.rows === own.rows && known.state === state && known.depth === depth
       && known.children.length === children.length && known.children.every((child, at) => child === children[at])
@@ -499,7 +499,8 @@ function joined(
   path: string, depth: number, own: readonly EntryRow[], children: readonly Block[], state: TreeDirectoryState | undefined,
 ): readonly TreeRow[] {
   const note = (kind: NoteRow['note'], text?: string): NoteRow => ({ type: 'note', key: `${path}\0${kind}`, depth, note: kind, text })
-  if (state?.loading === true) return [note('loading')]
+  if (state?.loading === 'soon') return []
+  if (state?.loading === 'slow') return [note('loading')]
   const parts: (readonly TreeRow[])[] = []
   if (state?.failure !== undefined) parts.push([note('failed', state.failure)])
   const empty = emptyNote(own, state)

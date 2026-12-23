@@ -26,7 +26,7 @@ import {
 import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
 import type { WorkspaceDirectoryEntry, WorkspaceDirectoryOrder, WorkspaceDirectoryPage, WorkspaceFileWatchFrame } from '@deepseek-ai/dsh-api-workspace-files/types'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
-import { DirectoryNode } from './directory-node.ts'
+import { DirectoryNode, type DirectoryEvent, type ListedDirectory } from './directory-node.ts'
 import { isShownEntry, parentOf, treeRootOf, type ShownEntries } from './workspace-tree.ts'
 import { FILL_BELOW, FULLSCREEN_QUERY } from './navigator-layout.ts'
 import { NO_SELECTION, type TreeSelection } from './tree-selection.ts'
@@ -56,7 +56,7 @@ function layoutParent(element: HTMLElement): HTMLElement | null {
  * @param signal - node lifetime.
  * @returns readiness and invalidation notifications.
  */
-export type WatchWorkspaceDirectory = (sessionId: SessionId, path: string, signal: AbortSignal) => AsyncIterable<'ready' | 'change'>
+export type WatchWorkspaceDirectory = (sessionId: SessionId, path: string, signal: AbortSignal) => AsyncIterable<DirectoryEvent>
 
 /**
  * Bind directory observation to the Remote stream supervisor.
@@ -78,7 +78,7 @@ export function createWatch(remote: ClientRemote): WatchWorkspaceDirectory {
       for await (const item of stream) {
         if (aborted()) return
         if (item.value.kind === 'ready') item.accept()
-        yield item.value.kind
+        yield item.value
       }
     } finally {
       signal.removeEventListener('abort', abort)
@@ -99,7 +99,7 @@ export type ListWorkspaceDirectory = (
   path: string,
   order: WorkspaceDirectoryOrder,
   signal: AbortSignal,
-) => AsyncIterable<Pick<WorkspaceDirectoryPage, 'entries' | 'isLast'>>
+) => AsyncIterable<Pick<WorkspaceDirectoryPage, 'entries' | 'isLast' | 'version'>>
 
 /**
  * The slice of the Client Remote face this package calls: the `workspaceFiles`
@@ -522,6 +522,9 @@ function openBelow(root: DirectoryNode, parentPath: string, paths: readonly stri
   }
 }
 
+/** A listing is said to be loading only after this long: one that comes sooner takes the place of nothing. */
+const SLOW_LISTING_MS = 300
+
 /** Opening everything in a directory stops after this many rows. */
 const EXPANDED_ROWS_AT_MOST = 1000
 /** So many directories open at once then, each with a listing and a watch of its own. */
@@ -661,17 +664,20 @@ export function filesFace(
       home.pane.tabs.delete(tabId)
       settle(home.paneId, home.pane)
     }
-    const load = async (paneId: PaneId, root: string, path: string, signal: AbortSignal): Promise<DirLevel | undefined> => {
+    const load = async (paneId: PaneId, root: string, path: string, signal: AbortSignal): Promise<ListedDirectory | undefined> => {
       const aborted = (): boolean => signal.aborted
       // A closed node has nothing left to write, and its pane's tree may be gone.
       if (aborted()) return undefined
       actions.loading(paneId, path)
       const entries: WorkspaceDirectoryEntry[] = []
       const order = panes.get(paneId)?.order ?? DEFAULT_DIRECTORY_ORDER
+      const slow = setTimeout(() => { if (!aborted()) actions.slow(paneId, path) }, SLOW_LISTING_MS)
+      let version: string | undefined
       try {
         for await (const page of list(owner.keyOf(root), path, order, signal)) {
           if (aborted()) return undefined
           entries.push(...page.entries)
+          version = page.version
           // The first page is drawn at once and the rest together, as every step in between would order them all again.
           // A listing already drawn stays until the new one is whole.
           const isDrawn = store.getSnapshot().byPane[paneId]?.tree?.levels[path]?.kind === 'ready'
@@ -681,11 +687,13 @@ export function filesFace(
         if (aborted()) return undefined
         actions.failed(paneId, path, failureOf(error))
         return undefined
+      } finally {
+        clearTimeout(slow)
       }
       if (aborted()) return undefined
       const level: DirLevel = { entries, order }
       actions.loaded(paneId, path, level)
-      return level
+      return { level, version }
     }
     // Store writes after which a reveal takes one step, rather than one per write.
     let batching = false
@@ -697,8 +705,7 @@ export function filesFace(
         batching = false
       }
     }
-    // A kept level is listed again only once its directory's watch is ready;
-    // until that listing settles, a reveal must not take its entries as current.
+    // Until a kept level's new listing settles, a reveal must not take its entries as current.
     const relisting = (paneId: PaneId, paths: readonly string[]): void => {
       for (const path of paths) {
         if (store.getSnapshot().byPane[paneId]?.tree?.levels[path]?.kind === 'ready') actions.loading(paneId, path)

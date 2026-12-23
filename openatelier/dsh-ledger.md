@@ -1445,6 +1445,38 @@
 | 0323-D45 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 核对锁着时字能打、回车和按钮都不发 |
 | 0323-D45 | `packages/client/ui-plan/src/client/index.ts` | 关掉计划的按钮改从 `ctx.sessionSources` 执行，算进还没回来的命令 |
 | 0323-D45 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 替身和声明的服务跟着改 |
+| 0327-D21 | `packages/api/workspace-files/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D21 | `packages/api/workspace-files/README.md` | 说明列目录和监听都带目录版本 |
+| 0327-D21 | `packages/api/workspace-files/README.zh.md` | 说明列目录和监听都带目录版本 |
+| 0327-D21 | `packages/api/workspace-files/src/changes.ts` | 监听就位时告诉目录此刻的版本 |
+| 0327-D21 | `packages/api/workspace-files/src/index.ts` | 列目录的每一页带读取前的目录版本 |
+| 0327-D21 | `packages/api/workspace-files/src/types.ts` | 列目录的一页和监听就位的一帧加版本 |
+| 0327-D21 | `packages/api/workspace-files/tests/changes.spec.ts` | 核对两个版本相同就没漏变化、不同就是变过 |
+| 0327-D21 | `packages/client/ui-sidebar-files/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D21 | `packages/client/ui-sidebar-files/README.md` | 说明列目录不等监听、超过 300 毫秒才显示正在加载 |
+| 0327-D21 | `packages/client/ui-sidebar-files/README.zh.md` | 说明列目录不等监听、超过 300 毫秒才显示正在加载 |
+| 0327-D21 | `packages/client/ui-sidebar-files/src/client/FileTree.tsx` | 正在列的目录分「马上就来」和「慢」两种 |
+| 0327-D21 | `packages/client/ui-sidebar-files/src/client/directory-node.ts` | 点开就列目录，不等监听就位；中间变过才再列一次 |
+| 0327-D21 | `packages/client/ui-sidebar-files/src/client/face.ts` | 列目录超过 300 毫秒才说慢，版本一起交给目录节点 |
+| 0327-D21 | `packages/client/ui-sidebar-files/src/client/store.ts` | 记下哪一层列得慢 |
+| 0327-D21 | `packages/client/ui-sidebar-files/src/client/tree-rows.ts` | 马上就来的不画「加载中」 |
+| 0327-D21 | `packages/client/ui-sidebar-files/src/client/workspace-tree.ts` | 马上就来的不画「加载中」 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 核对点开就列、监听就位后不重列、中间变过才重列 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 核对 300 毫秒以后才算慢 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/file-tree.client.spec.tsx` | 用例跟着改 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/files-body.client.spec.tsx` | 核对马上就来的不画「加载中」 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/scripted-list.client.ts` | 替身带目录版本 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/scripted-watch.client.ts` | 替身带目录版本 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/tree-rows.client.spec.ts` | 用例跟着改 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/watch.client.spec.ts` | 用例跟着改 |
+| 0327-D21 | `packages/client/ui-sidebar-files/tests/workspace-tree.client.spec.ts` | 用例跟着改 |
+| 0327-D21 | `packages/fs/fs-local/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D21 | `packages/fs/fs-local/README.md` | 说明 Mac 上监听过一会儿才结束，一次一个 |
+| 0327-D21 | `packages/fs/fs-local/README.zh.md` | 说明 Mac 上监听过一会儿才结束，一次一个 |
+| 0327-D21 | `packages/fs/fs-local/src/directory-watch.ts` | Mac 上结束一个监听会堵住整个后台，改成过一秒再结束、一次一个 |
+| 0327-D21 | `packages/fs/fs-local/tests/directory-watch.spec.ts` | 核对晚结束、一次一个，期间别的目录照样有通知 |
+| 0327-D21 | `docs/subsystems/workspace.md` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
+| 0327-D21 | `docs/subsystems/workspace.zh.md` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
 
 ## 定制
 
@@ -2783,6 +2815,8 @@
 | 0323-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：锁输入框的类型、对话卡登记的行号变了 |
 | 0326-P1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0326-D1 | `pnpm-lock.yaml` | tsdown 0.22.2 带补丁的解析 |
+| 0327-D21 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：列目录和监听带目录版本 |
+| 0327-D21 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 生成：目录树正在列的状态改了 |
 
 ## 迁走
 

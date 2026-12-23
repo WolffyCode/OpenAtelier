@@ -126,7 +126,7 @@ describe('FileTree', () => {
   })
 
   it('draws each directory\'s state: loading in place of its entries, then failure, empty, and truncation notes', () => {
-    const { view, rerender } = draw({ entries: CHANGES, expanded: ['pr/src', 'pr/Assets'], directories: { 'pr/src': { loading: true } } })
+    const { view, rerender } = draw({ entries: CHANGES, expanded: ['pr/src', 'pr/Assets'], directories: { 'pr/src': { loading: 'slow' } } })
     const notes = (): (string | null)[][] => [...view.container.querySelectorAll('[data-files-row]')]
       .map(note => [note.getAttribute('data-files-row'), note.textContent])
     expect(notes()).toEqual([['empty', labels.empty], ['loading', labels.loading]])

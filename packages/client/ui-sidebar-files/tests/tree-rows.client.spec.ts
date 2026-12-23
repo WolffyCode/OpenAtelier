@@ -101,7 +101,7 @@ describe('TreeRowBuilder', () => {
   })
 
   it('says that a directory is being read, has failed, or is still coming', () => {
-    const directories = { '/r/src': { loading: true }, '/r/docs': { failure: 'No' }, '/r': { isPartial: true } } as const
+    const directories = { '/r/src': { loading: 'slow' }, '/r/docs': { failure: 'No' }, '/r': { isPartial: true } } as const
     const rows = new TreeRowBuilder().rows(input({ levels: tree, expanded: new Set(['/r/src', '/r/docs']), directories }))
     expect(drawn(rows)).toEqual(['docs', '  (failed)', 'src', '  (loading)', 'a.ts', 'b.ts', '(rest)'])
   })
@@ -194,7 +194,7 @@ describe('the root\'s own row', () => {
     const say = (directories: TreeRowsInput['directories']) =>
       drawn(new TreeRowBuilder().rows(input({ levels: levels({ '/r': [] }), expanded: new Set(['/r']), directories, rootName: 'work' })))
     expect(say({ '/r': { failure: 'gone' } })).toEqual(['work', '  (failed)'])
-    expect(say({ '/r': { loading: true } })).toEqual(['work', '  (loading)'])
+    expect(say({ '/r': { loading: 'slow' } })).toEqual(['work', '  (loading)'])
     expect(say(undefined)).toEqual(['work', '  (empty)'])
   })
 

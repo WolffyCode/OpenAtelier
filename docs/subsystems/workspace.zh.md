@@ -775,7 +775,7 @@ scopeOf(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceFileScope 
  * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
  * @param path - target path; the Host determines its type and applies the workspace check to a directory.
  * @param signal - generation cancellation.
- * @returns `ready` once the target watch is active, then current metadata for queued and live invalidations.
+ * @returns `ready` with the target's version once the target watch is active, then current metadata for queued and live invalidations.
  * @throws RemoteError when watching is unavailable, or a directory neither resolves inside the
  *   workspace root nor has a path that descends from it.
  */

@@ -3,13 +3,20 @@
  * events, which the system library makes anew whenever a watch begins or ends, and what happens meanwhile is never told.
  * So after each beginning and end every directory watched meanwhile is looked at once, and one that changed unseen is told
  * of. A whole tree is too much to look at, so its observer is told that anything may have changed.
+ * Ending a watch there also holds up everything else the process does until the new stream is made.
  */
-import { statSync, watch } from 'node:fs'
+import { statSync, watch, type FSWatcher } from 'node:fs'
 import { sep } from 'node:path'
 import { FsError, type FsTreeObserver } from '@deepseek-ai/dsh-fs'
 
 /** By then the new stream of events is in place. */
 const LOOK_AFTER_MS = 100
+/** While watches go on beginning and ending, those in place are looked at this often all the same. */
+const LOOK_AT_LEAST_EVERY_MS = 500
+/** Whoever lets a directory go often asks for another right away, which is answered first. */
+const END_AFTER_MS = 1000
+/** Between two watches that end, others have their turn. */
+const NEXT_END_AFTER_MS = 50
 
 /** One watched directory, or tree. */
 interface Watched {
@@ -20,24 +27,54 @@ interface Watched {
 const watched = new Set<Watched>()
 /** Those that may have missed something since they were looked at. */
 const unsure = new Set<Watched>()
-let looking: ReturnType<typeof setTimeout> | undefined
+/** The look that is due, and by when it is at the latest. */
+let looking: { readonly timer: ReturnType<typeof setTimeout>; readonly latest: number } | undefined
+
+function look(): void {
+  looking = undefined
+  const due = [...unsure]
+  unsure.clear()
+  for (const each of due) each.look()
+}
 
 /** A watch of this process began or ended: have every directory watched now looked at. */
 export function lookSoon(): void {
   for (const each of watched) unsure.add(each)
-  clearTimeout(looking)
-  looking = setTimeout(() => {
-    const due = [...unsure]
-    unsure.clear()
-    for (const each of due) each.look()
-  }, LOOK_AFTER_MS)
-  looking.unref()
+  const now = performance.now()
+  const latest = looking?.latest ?? now + LOOK_AT_LEAST_EVERY_MS
+  clearTimeout(looking?.timer)
+  const isPutOffLongEnough = now >= latest
+  // The stream made just now may not be in place yet, so what is looked at here is looked at again.
+  if (isPutOffLongEnough) {
+    look()
+    for (const each of watched) unsure.add(each)
+  }
+  looking = { timer: setTimeout(look, LOOK_AFTER_MS).unref(), latest: isPutOffLongEnough ? now + LOOK_AT_LEAST_EVERY_MS : latest }
 }
 
-function letGo(own: Watched): void {
+/** Watches nobody listens to any more, which the system still has. */
+const ending: FSWatcher[] = []
+let endingNext: ReturnType<typeof setTimeout> | undefined
+
+function endNext(): void {
+  ending.shift()?.close()
+  lookSoon()
+  endingNext = ending.length === 0 ? undefined : setTimeout(endNext, NEXT_END_AFTER_MS).unref()
+}
+
+/** Only a Mac makes others wait for the end of a watch; Windows keeps a watched directory from being removed. */
+const ENDS_LATER = process.platform === 'darwin'
+
+/** Hear nothing more from a watch, and end it. */
+function letGo(own: Watched, watcher: FSWatcher): void {
   watched.delete(own)
   unsure.delete(own)
-  lookSoon()
+  watcher.removeAllListeners()
+  // Until it ends, the directory may go; nobody is left to be told.
+  watcher.on('error', () => {})
+  ending.push(watcher)
+  if (ENDS_LATER) endingNext ??= setTimeout(endNext, END_AFTER_MS).unref()
+  else endNext()
 }
 
 /** When a directory's children last changed; undefined once it is gone, or out of this user's reach. */
@@ -77,8 +114,7 @@ export function watchDirectory(directory: string, changed: (error?: Error) => vo
   watched.add(own)
   lookSoon()
   return () => {
-    watcher.close()
-    letGo(own)
+    letGo(own, watcher)
   }
 }
 
@@ -104,7 +140,6 @@ export function watchDirectoryTree(directory: string, observer: FsTreeObserver):
   lookSoon()
   watched.add(own)
   return () => {
-    watcher.close()
-    letGo(own)
+    letGo(own, watcher)
   }
 }

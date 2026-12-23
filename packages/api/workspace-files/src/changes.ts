@@ -1,6 +1,6 @@
 /**
  * Target-scoped filesystem watches and `fs/observed` invalidations for `changes`.
- * Each generation sends `ready` after watcher initialization, then reads current
+ * Each generation sends `ready` with the target's version after watcher initialization, then reads current
  * target metadata for matching queued and live invalidations.
  */
 
@@ -91,7 +91,9 @@ export class WorkspaceChangeFeed {
       }
       follower.initialized.resolve(unwatch)
       if (aborted()) return
-      yield { kind: 'ready' }
+      const watched = await stat()
+      if (aborted()) return
+      yield { kind: 'ready', ...watched === undefined ? {} : { version: watched.version } }
       for await (const [observed] of follower.read()) {
         if (observed.targetKey !== target.targetKey) continue
         const info = await stat()

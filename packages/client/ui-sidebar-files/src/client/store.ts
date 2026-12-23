@@ -76,7 +76,8 @@ export interface DirLevel {
 }
 
 /**
- * What one directory level is doing right now. A `ready` level marked
+ * What one directory level is doing right now. A `loading` level marked `isSlow`
+ * is worth a line that says so. A `ready` level marked
  * `refreshing` keeps its last listing until the next one settles: the listing
  * in flight, or, once its directory opens again, the first listing there. An
  * entry missing from it is not yet known to be absent. A directory whose
@@ -84,7 +85,7 @@ export interface DirLevel {
  * not list.
  */
 export type LevelState =
-  | { readonly kind: 'loading' }
+  | { readonly kind: 'loading'; readonly isSlow?: true }
   | { readonly kind: 'ready'; readonly level: DirLevel; readonly failure?: RemoteFailure; readonly refreshing?: true }
   | { readonly kind: 'failed'; readonly failure: RemoteFailure }
 
@@ -335,6 +336,7 @@ type FilesActions = {
   autoRefresh: (draft: FilesState, paneId: PaneId, enabled: boolean) => void
   start: (draft: FilesState, paneId: PaneId, root: string, place?: StartingPlace) => void
   loading: (draft: FilesState, paneId: PaneId, path: string) => void
+  slow: (draft: FilesState, paneId: PaneId, path: string) => void
   loaded: (draft: FilesState, paneId: PaneId, path: string, level: DirLevel) => void
   failed: (draft: FilesState, paneId: PaneId, path: string, failure: RemoteFailure) => void
   toggled: (draft: FilesState, paneId: PaneId, paths: readonly string[], isExpanding: boolean) => void
@@ -388,6 +390,16 @@ export function createFilesStore(): EngineStoreHandle<FilesState, FilesActions> 
         const level = state.levels[path]
         if (level?.kind !== 'ready') state.levels[path] = { kind: 'loading' }
         else if (level.refreshing !== true) state.levels[path] = { ...level, refreshing: true }
+      },
+      /**
+       * Mark one directory's first listing as taking long.
+       * @param d - draft state.
+       * @param paneId - the pane being drawn.
+       * @param path - absolute directory path.
+       */
+      slow: (d, paneId: PaneId, path: string) => {
+        const state = tree(d, paneId)
+        if (state.levels[path]?.kind === 'loading') state.levels[path] = { kind: 'loading', isSlow: true }
       },
       /**
        * Record one directory's contents.
