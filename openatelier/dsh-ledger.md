@@ -2833,6 +2833,7 @@
 | 0327-DL7 | `docs/subsystems/workspace.md` | 重新生成：createInDirectory 的说明 |
 | 0327-DL7 | `docs/subsystems/workspace.zh.md` | 重新生成：createInDirectory 的说明 |
 | 0327-DL7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：prefill 与 atPrompt |
+| 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
 
 ## 迁走
 
