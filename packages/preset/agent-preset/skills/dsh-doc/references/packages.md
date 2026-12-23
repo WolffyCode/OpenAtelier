@@ -417,6 +417,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/agent-directory-builtin` | no | OpenAtelier built-in DeepSeek Session provider |
 | `@openatelier/agent-directory-paseo` | yes | OpenAtelier Session provider for Paseo agents |
 | `@openatelier/canvas` | no | OpenAtelier infinite canvas, cards and the component contract |
+| `@openatelier/change-requests` | no | OpenAtelier pull requests and merge requests in conversations |
 | `@openatelier/chat-agent-sessions` | no | Conversations of the OpenAtelier agent directory in the DSH conversation interface |
 | `@openatelier/chat-cards` | no | Cards for command output and agreed code fences in OpenAtelier conversations, with the ctx.chatCards service |
 | `@openatelier/chat-content-embedded` | no | Embedded DSH conversation content for the OpenAtelier conversation component |

@@ -49,6 +49,8 @@
       "@openatelier/agent-contracts/public": ["./packages/oa/agent-contracts/src/public.ts"],
       "@openatelier/agent-contracts/extensions": ["./packages/oa/agent-contracts/src/extensions.ts"],
       "@openatelier/agent-contracts/host": ["./packages/oa/agent-contracts/src/host.ts"],
+      "@openatelier/change-requests": ["./packages/oa/change-requests/src/index.ts"],
+      "@openatelier/change-requests/types": ["./packages/oa/change-requests/src/types.ts"],
       "@openatelier/agent-directory": ["./packages/oa/agent-directory/src/index.ts"],
       "@openatelier/agent-directory/parsing": ["./packages/oa/agent-directory/src/parsing.ts"],
       "@openatelier/agent-directory/plugin-package": ["./packages/oa/agent-directory/src/plugin-package.ts"],

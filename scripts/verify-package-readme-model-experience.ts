@@ -194,6 +194,7 @@ const SENTENCE_MODEL_EXPERIENCE: Readonly<Record<string, SentenceContract>> = {
   'packages/oa/agent-codex': { kind: 'none', reason: 'The module describes Codex to the Paseo adapter without adding model instructions.' },
   'packages/oa/agent-directory-paseo': { kind: 'none', reason: 'The provider transports user input without adding model instructions.' },
   'packages/oa/paseo-runtime': { kind: 'none', reason: 'Process and connection management add no model input.' },
+  'packages/oa/change-requests': { kind: 'none', reason: 'Code host status and actions for the user. No model input or Session events.' },
   'packages/oa/ui-brand': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/canvas': { kind: 'none', reason: 'Desktop browser presentation only. No model input or Session events.' },
   'packages/oa/chat-composer-model': { kind: 'indirect', reason: 'The composer selects a Session model and effort through the model directory.' },
