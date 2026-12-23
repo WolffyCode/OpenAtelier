@@ -30,7 +30,7 @@ export interface CodeFold {
 }
 
 /** The nearest ancestor that scrolls vertically; undefined when nothing around the element scrolls. */
-function scrollportOf(element: Element): Element | undefined {
+function scrollportOf(element: Element): HTMLElement | undefined {
   for (let parent = element.parentElement; parent !== null; parent = parent.parentElement) {
     const { overflowY } = getComputedStyle(parent)
     const canScroll = overflowY === 'auto' || overflowY === 'scroll'
@@ -55,7 +55,10 @@ export function keepInPlace(element: Element | null, edge: 'top' | 'bottom', cha
   const moved = element.getBoundingClientRect()[edge] - before
   if (moved === 0) return
   const scrollport = scrollportOf(element)
-  if (scrollport !== undefined) scrollport.scrollTop += moved
+  if (scrollport === undefined) return
+  // A canvas draws its cards at a zoom, which places on screen count and scrolling does not.
+  const zoom = scrollport.offsetHeight === 0 ? 1 : scrollport.getBoundingClientRect().height / scrollport.offsetHeight
+  scrollport.scrollTop += moved / zoom
 }
 
 /**

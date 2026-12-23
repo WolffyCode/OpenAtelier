@@ -3267,6 +3267,9 @@
 | 0329-H2 | `packages/client/ui-primitives/src/client/index.ts` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
 | 0329-H2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
 | 0329-H2 | `packages/client/ui-primitives/tests/folded-find.client.spec.tsx` | 查找时，收起的代码、终端、差异里有这几个字的，把藏着的部分放上页面，走到时展开 |
+| 0329-H4 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
+| 0329-H4 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
+| 0329-H4 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
 
 ## 删除
 
