@@ -8,6 +8,12 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G4 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮的地方也留标题 |
+| 0328-G4 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 停下等用户那一行跟正在跑的那一行同一个位置 |
+| 0328-G4 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户那一行跟正在跑的那一行同一个位置 |
+| 0328-G4 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 有没有请求等着写在座位上 |
+| 0328-G4 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 没有请求时输入框不被藏起来 |
+| 0328-G4 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 矮的地方收间距 |
 | 0328-G3 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 分叉行的样式挪到公用的分隔行 |
 | 0328-G3 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 分叉那行用公用的分隔行，能带打开原来的 |
 | 0328-G3 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 你停下的那一轮末尾写一行 |

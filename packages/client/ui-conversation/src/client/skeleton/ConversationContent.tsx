@@ -235,7 +235,8 @@ export function ConversationContent(props: ConversationContentProps) {
   // on the fallback alone would leave a business-owned takeover at the content
   // end off-screen when the user is not pinned to the floor.
   const composerSeat = (
-    <div ref={seatResizeRef} className={css.composerSeat} data-composer-seat="" data-conversation-region="composer">
+    <div ref={seatResizeRef} className={css.composerSeat} data-composer-seat="" data-conversation-region="composer"
+      data-request-waiting={pendingInteraction === undefined ? undefined : ''}>
       <div className={css.composerRequest} data-composer-request="">{request}</div>
       <div className={css.composerBase}>{composer}</div>
     </div>

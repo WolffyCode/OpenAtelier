@@ -13,9 +13,11 @@ export const WaitingStatus = memo(function WaitingStatus({ kind, t }: {
   readonly t: ChatViewSlotProps['t']
 }) {
   return (
-    <div className={css.waiting} data-chat-waiting role="status">
-      <span className={css.waitingDot} aria-hidden="true" />
-      {t(kind === 'question' ? 'chat.waitingAnswer' : 'chat.waitingDecision')}
+    <div className={css.running} data-chat-running data-chat-waiting role="status">
+      <span className={css.runningContent}>
+        <span className={css.waitingDot} aria-hidden="true" />
+        <span className={css.waitingText}>{t(kind === 'question' ? 'chat.waitingAnswer' : 'chat.waitingDecision')}</span>
+      </span>
     </div>
   )
 })

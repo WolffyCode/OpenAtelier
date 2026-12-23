@@ -646,6 +646,15 @@
   }
 }
 
+/* A host short enough to need all its room for the card and the composer: the spacing goes first. */
+@container (max-height: 440px) {
+  .frame { padding: 4px calc(var(--dsh-composer-side-clearance) + 6px) 6px; }
+  .header { padding: 8px 12px 0 16px; }
+  .questionTitle { margin: 0 16px; }
+  .footer { margin-top: 4px; }
+  .card { padding-bottom: 6px; }
+}
+
 .secret { padding: 4px 12px; }
 
 .secretInput {

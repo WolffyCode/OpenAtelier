@@ -440,7 +440,7 @@
 }
 
 /* The request waiting for the user stands above the composer, and gives way when both are taller than the host. */
-.composerSeat:has(> .composerRequest:not(:empty)) {
+.composerSeat[data-request-waiting] {
   max-height: 100cqh;
 }
 
@@ -455,13 +455,11 @@
   min-height: 0;
 }
 
-.composerRequest:empty { display: none; }
-
 .composerBase { flex: none; }
 
 /* Too short for both: what the decision depends on stays in sight, and the draft is kept until the answer. */
 @container (max-height: 280px) {
-  .composerRequest:not(:empty) + .composerBase { display: none; }
+  .composerSeat[data-request-waiting] > .composerBase { display: none; }
 }
 
 /* Active phase: header is ordinary column chrome above the scrollport (not

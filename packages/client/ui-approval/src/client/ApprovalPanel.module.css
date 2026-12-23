@@ -454,8 +454,7 @@
 .withSubject .actions,
 .withRemember .actions { flex-wrap: wrap; }
 
-/* A host short enough to need all its room for the card and the composer: the spacing and a title that only introduces
-   the command go first, so everything the decision depends on stays in sight without scrolling. */
+/* A host short enough to need all its room for the card and the composer: the spacing goes first. */
 @container (max-height: 440px) {
   .root { padding: 4px calc(var(--dsh-composer-side-clearance) + 6px) 6px; }
   .strip { padding: 4px 12px; }
@@ -466,16 +465,17 @@
     padding: 4px 12px 0;
   }
 
-  .heading[data-introduces-subject]:not([data-opens-document]),
-  .heading[data-opens-document] .headline { display: none; }
-
   .actionRow { padding: 4px 12px; }
 }
 
-/* A host hardly taller than the card's own frame, which stands there without the composer. */
+/* A host hardly taller than the card's own frame, which stands there without the composer: everything the decision
+   depends on stays in sight without scrolling, so a title that only introduces the command goes as well. */
 @container (max-height: 280px) {
   .root { padding: 4px 6px 6px; }
   .strip { display: none; }
+
+  .heading[data-introduces-subject]:not([data-opens-document]),
+  .heading[data-opens-document] .headline { display: none; }
 
   .openDocument { height: 20px; }
   .document { min-height: 36px; }
