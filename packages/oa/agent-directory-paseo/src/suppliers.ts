@@ -219,9 +219,9 @@ export function connectionOf(
  * @param directory Where the Session works.
  */
 export async function supply(guard: Guard<Client>, supplier: PaseoSupplier, directory: string): Promise<void> {
-  const reason = await supplier.refusalIn?.(directory)
-  if (reason !== undefined) {
-    throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', { reason })
+  const refusal = await supplier.refusalIn?.(directory)
+  if (refusal !== undefined) {
+    throw new ProviderFailure('unsupported', 'The connection cannot be used in this directory', refusal)
   }
   const environment = await supplier.environment()
   if (!environment) {

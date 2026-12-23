@@ -26,7 +26,6 @@ import { ConversationMarks, type Mark } from './directory/marks.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
-import { SessionTrust } from './directory/trust.ts'
 import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
@@ -113,8 +112,6 @@ export class AgentSessions implements SessionSource {
   private readonly requests = new Map<MessageId, SessionRequestId>()
   /** Sends whose receipt has not come yet; rows wait for it, so a message never shows without its request. */
   private readonly sending = new Map<SessionId, Promise<unknown>>()
-  /** Asks about directories that bring more than the user agreed to. */
-  readonly trust: SessionTrust
   /** Messages whose arrival is not certain. */
   readonly deliveries: AgentDeliveries
   /** What holds now for each followed conversation. */
@@ -143,17 +140,16 @@ export class AgentSessions implements SessionSource {
     private readonly translate: Translate, private readonly agentOf: (agent: AgentId) => AgentEntry | undefined,
   ) {
     const refOf = (id: SessionId): SessionRef => this.refOf(id)
-    this.trust = new SessionTrust(ctx, id => this.entries.getSnapshot().get(id), agent => agentOf(agent)?.label ?? agent, translate)
-    this.deliveries = new AgentDeliveries(ctx, refOf, translate, this.trust)
-    this.states = new AgentStates(ctx, refOf, translate, this.trust)
+    this.deliveries = new AgentDeliveries(ctx, refOf, translate)
+    this.states = new AgentStates(ctx, refOf, translate)
     this.reading = new AgentReading(ctx, refOf)
-    this.history = new AgentHistory(ctx, refOf, translate, this.trust, this.marks)
+    this.history = new AgentHistory(ctx, refOf, translate, this.marks)
     this.tasks = new AgentTasks(ctx, refOf, translate)
     this.commands = new AgentCommands(ctx, {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
       say: (id, line) => this.say(id, line),
     }, translate)
-    this.queue = new AgentQueue(ctx, refOf, id => this.states.current.getSnapshot().get(id), translate, this.trust)
+    this.queue = new AgentQueue(ctx, refOf, id => this.states.current.getSnapshot().get(id), translate)
   }
 
   /** What an agent takes beyond text, undefined for one the catalog does not list. */

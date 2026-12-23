@@ -34,6 +34,8 @@ export interface DraftAttachmentSerializationResult {
 export interface SubmitOutcome {
   readonly kind: 'success' | 'error'
   readonly text?: string
+  /** What ends the notice of a refused message; absent, the time to read it, or a change of its attachments. */
+  readonly until?: NoticeEnd
 }
 
 /** Command-mode credential supplied by one input-trigger source. */

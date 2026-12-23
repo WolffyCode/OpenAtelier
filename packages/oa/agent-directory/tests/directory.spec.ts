@@ -236,6 +236,18 @@ it('rejects concurrent writers and preserves corrupted snapshots', async () => {
   }
 })
 
+it('opens an index an earlier Host kept more in, and leaves that out', async () => {
+  const ref = await chat.create(fake.input, live)
+  await host.close()
+  const kept = JSON.parse(readFileSync(path, 'utf8')) as object
+  writeFileSync(path, JSON.stringify({ ...kept, trusted: ['/work'], trustedLayers: [{ directory: '/work', agentId: 'remote', layers: [] }] }), { mode: 0o600 })
+  const opened = await IndexStore.open(root, hostId)
+  try {
+    expect(opened.state.bindings.map(({ id }) => id)).toEqual([ref.id])
+    expect(opened.state).not.toHaveProperty('trusted')
+  } finally { await opened.close() }
+})
+
 it('merges a pre-receipt snapshot, rejects stale updates and shares the last reader', async () => {
   const opening = Promise.withResolvers<NativeSession>()
   fake.adapter.create.mockReturnValue(opening.promise)

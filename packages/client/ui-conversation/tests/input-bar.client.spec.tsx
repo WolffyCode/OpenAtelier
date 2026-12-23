@@ -838,6 +838,27 @@ describe('image draft rail', () => {
     expect(view.getByRole('button', { name: '发送消息' }).getAttribute('aria-busy')).toBe('false')
   })
 
+  it('takes the draft and its image out of sight while the conversation shows them, and has them back when refused', async () => {
+    const file = new File([Uint8Array.of(1)], 'pixel.png', { type: 'image/png' })
+    const attachments = [{ kind: 'image' as const, id: 'draft-1' as DraftAttachmentId, file, previewUrl: 'blob:draft-1' }]
+    const result = bench({ attachments, draft: 'look' })
+    const { view, textarea, sink, session } = result
+    const isAway = () => view.container.querySelector('[data-draft-away]') !== null
+    let settle!: (outcome: SubmitOutcome) => void
+    sink.mockImplementationOnce(() => new Promise<SubmitOutcome>((resolve) => { settle = resolve }))
+    fireEvent.keyDown(textarea, { key: 'Enter' })
+    expect(isAway()).toBe(false)
+    const echo = { requestId: 'r1' as never, placement: 'transcript' as const, time: 0, text: 'look', attachments: [], isShownAhead: true as const }
+    act(() => { session.set(snapshotOf({ pendingSubmissions: [echo] })) })
+    expect([isAway(), attachmentOwner(result.slotCalls).attachments]).toEqual([true, []])
+    await act(async () => {
+      session.set(snapshotOf())
+      settle({ kind: 'error', text: 'gone' })
+    })
+    expect([isAway(), attachmentOwner(result.slotCalls).attachments]).toEqual([false, attachments])
+    expect(textarea.textContent).toBe('look')
+  })
+
   it('keeps an image-only draft in the rail when its admission fails', async () => {
     const file = new File([Uint8Array.of(1)], 'pixel.png', { type: 'image/png' })
     const attachments = [

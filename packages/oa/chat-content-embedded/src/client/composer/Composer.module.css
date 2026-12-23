@@ -22,7 +22,7 @@
 /* The conversation scrolls on below it, so it is never see-through. */
 .notice { display: flex; align-items: flex-start; gap: 8px; padding: 4px 10px; border-radius: 9px; background: var(--v-popover); overflow-wrap: anywhere; color: var(--v-fg-muted); font-size: var(--v-text-sm); }
 .notice[role='alert'] { color: var(--v-warning); }
-.noticeText { flex: 1; min-width: 0; }
+.noticeText { flex: 1; min-width: 0; white-space: pre-line; }
 .closeNotice { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--v-fg-muted); cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   .closeNotice:hover { background: var(--v-hover); color: var(--v-fg); }
@@ -114,6 +114,9 @@
 .input[data-composer-composing] p:last-child::after { content: none; }
 .input[data-composer-chip-selected] { caret-color: transparent; }
 .input[data-composer-composing] + .placeholder { visibility: hidden; }
+/* Shown as sent in the conversation already: one empty line stands here, which keeps the keyboard. */
+.scroll[data-draft-away] { min-height: 37px; }
+.scroll[data-draft-away] .input { min-height: 0; height: 0; padding: 0; overflow: hidden; opacity: 0; }
 .inputDisabled { color: var(--v-fg-xmuted); cursor: not-allowed; }
 .placeholder { position: absolute; inset: 11px 16px auto; color: var(--v-fg-xmuted); pointer-events: none; user-select: none; }
 .toolbar, .controls { display: flex; align-items: center; gap: 2px; min-width: 0; }

@@ -15,7 +15,6 @@ import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { relativeTime } from '@openatelier/shell/client/relative-time'
-import type { AskTrust } from '@openatelier/chat-agent-sessions/client/service'
 import type { ImportableSession } from '@openatelier/agent-contracts/public'
 import type { CanvasSessions } from './sessions.ts'
 import { TakeOver } from './take-over.tsx'
@@ -122,7 +121,7 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
       ctx.agentSessions.agents.getSnapshot().some(agent => agent.capabilities.includes('import'))),
     agents: ctx.agentSessions.agents,
     importable: () => ctx.agentSessions.importable(),
-    takeOver: (found: ImportableSession, ask: AskTrust) => ctx.agentSessions.takeOver(found, ask),
+    takeOver: (found: ImportableSession) => ctx.agentSessions.takeOver(found),
   }
 }
 

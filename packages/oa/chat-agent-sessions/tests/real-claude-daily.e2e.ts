@@ -29,7 +29,7 @@ function shooter(page: Page) {
   }
 }
 
-/** A conversation with the real command, its directory trusted and its first turn over. */
+/** A conversation with the real command, its first turn over. */
 async function startedChat(prepare?: (page: Page) => Promise<void>) {
   if (entry === undefined) throw new Error('The relay is not set up')
   const { page } = await openCanvas('script', 'dark', [], (sandbox) => {
@@ -61,7 +61,6 @@ async function startedChat(prepare?: (page: Page) => Promise<void>) {
     await card.locator('[data-phase=running],[data-phase=awaiting]').waitFor({ timeout: TURN_MS })
   }
   await write('Without any tool, answer with the single word ready.')
-  await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   await card.getByText(/^ready\.?$/iu).waitFor({ timeout: TURN_MS })
   await settled()
   return { page, card, write, say, settled, shoot }
@@ -263,7 +262,6 @@ it.skipIf(!entry)('goes back with the files, goes on in a new conversation and w
   const further = realpathSync(mkdtempSync(join(tmpdir(), 'further-')))
   writeFileSync(join(further, 'word.txt'), 'pelican')
   await write(`/add-dir ${further}`)
-  await last.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: HOST_MS })
   await last.getByText(`${further} was added`).waitFor({ timeout: TURN_MS })
   await say(`Read ${further}/word.txt with the Read tool and reply with exactly the word in it.`)
   await last.getByText(/^pelican\.?$/iu).waitFor({ timeout: TURN_MS })
@@ -311,7 +309,6 @@ it.skipIf(!entry)('takes over a conversation started in the terminal and goes on
   await started.waitFor({ timeout: HOST_MS })
   await shoot('21-terminal')
   await started.click()
-  await recent.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: HOST_MS })
   const card = page.locator(cards).filter({ hasText: 'lucky number' })
   await card.getByText(/^noted\.?$/iu).waitFor({ timeout: HOST_MS })
   // The history of a terminal names no turns; its one question and answer are still one.

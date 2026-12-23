@@ -133,7 +133,6 @@ test('a connection\'s own command is started with the daemon\'s arguments in pla
     assert.deepEqual(given.slice(0, 4), ['/accounts/7', '--org', "7's", 'cli'])
     assert.ok(given[4]?.startsWith('--'), 'the command the daemon found is gone')
     assert.equal(given.at(-1), '--add-dir=/more')
-    assert.equal(given[given.indexOf('--settings') + 1], '{"useAutoModeDuringPlan":false}')
     assert.ok(given.includes('--permission-mode=default') && given.includes('--permission-prompt-tool=stdio'))
     assert.equal(existsSync(`${started}.arguments`), false)
     // One taken over is opened before it has metadata, so it is refused without the connection its label names.

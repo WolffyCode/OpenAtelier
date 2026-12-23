@@ -3,7 +3,7 @@
  * @module @openatelier/agent-contracts/extensions
  */
 import type { Branded } from '@deepseek-ai/dsh-brand'
-import type { AgentId, DirectoryTrust, HostId } from './public.ts'
+import type { AgentId, HostId } from './public.ts'
 
 /** Identifies an agent plugin added on one Host. It does not change when the package's contents do. */
 export type PluginId = Branded<'openatelier.pluginId'>
@@ -59,11 +59,26 @@ export interface PluginContents {
 export interface PluginReach { readonly agentId: AgentId; readonly parts: readonly PartSupport[] }
 
 /**
- * What agents run from a package, as `DirectoryTrust.runs` lists it: on its own, as soon as a command or skill of it is
- * used, or instead of the program of the same name. Whatever it runs sees the environment of the agent, the key of the
- * Session's connection included.
+ * What agents run from a package: on its own, as soon as a command or skill of it is used, or instead of the program of
+ * the same name. Whatever it runs sees the environment of the agent, the key of the Session's connection included.
  */
-export type PluginRun = Omit<DirectoryTrust['runs'][number], 'plugin'>
+export interface PluginRun {
+  /** `command`: a command the package has run on its own, named by its setting. */
+  readonly kind: 'hook' | 'mcp-server' | 'command'
+  readonly name: string
+  readonly command: string
+  /**
+   * Values given to it by name: the environment of a command, the headers of a request. What may be a key is masked,
+   * the name of a variable a value refers to is not.
+   */
+  readonly variables?: readonly { readonly name: string; readonly value: string }[]
+  /**
+   * Variables of the agent's own environment whose values are put into `command` or `variables`. That environment
+   * holds the key of the Session's connection. With `isSecret` the name is one of a password or key, which is then
+   * handed to whatever `command` runs or reaches.
+   */
+  readonly takes?: readonly { readonly name: string; readonly isSecret: boolean }[]
+}
 
 /** A command or skill that lets the agent use tools without asking while it is carried out. */
 export interface PluginAllowance { readonly name: string; readonly tools: string }

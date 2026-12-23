@@ -156,11 +156,28 @@ export function wideningIn(request: PermissionRequest): Widening {
   return request.name === commandRequest && !isWithoutCommand(request) ? { outsideSandbox: true } : {}
 }
 
-/** The daemon answers Codex with a single accept or decline: it offers no approval for the rest of the Session.
- * @returns None.
+/** The daemon's answers that keep an approval of an MCP call, which it offers as far as Codex does (paseo 0.22.2
+ * CODEX_MCP_PERSIST_ACTIONS), and how far each reaches. Codex 0.177.4 saves the second beside the server in the settings that
+ * configure it, and forgets it with the Session for any other server (persist_non_app_mcp_tool_approval).
  */
-export function lastingIn(): LastingApproval[] {
-  return []
+const persistActions = [
+  { action: 'mcp_persist_session', scope: 'session' }, { action: 'mcp_persist_always', scope: 'user', needsOwnServer: true },
+] as const
+
+/** Codex has a lasting approval only for an MCP tool: of a command or a change the daemon takes a single accept or decline.
+ * @param request Daemon request.
+ * @returns Those offered for the call. Each lets the tool through with any arguments. None for a form of the server.
+ */
+export function lastingIn(request: PermissionRequest): LastingApproval[] {
+  const asked = mcpRequestIn(request)
+  if (asked?.tool === undefined) {
+    return []
+  }
+  const tool = `${asked.server} · ${asked.tool}`
+  const offered = new Set(request.actions?.map(({ id }) => id))
+  return persistActions.filter(({ action }) => offered.has(action)).map(({ action, ...reach }) => ({
+    ...reach, rule: tool, wholeTools: [tool], holdsForAnyInput: true, answer: { selectedActionId: action },
+  }))
 }
 
 /** Codex offers no mode with a request.

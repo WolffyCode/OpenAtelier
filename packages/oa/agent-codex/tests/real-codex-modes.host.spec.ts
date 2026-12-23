@@ -11,7 +11,6 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'vitest'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import type { PaseoClient } from '../../agent-directory-paseo/src/client.ts'
 import { valueOf, withLease } from '../../agent-directory-paseo/src/leases.ts'
 import { fakeResponses } from './support/fake-responses.ts'
@@ -45,7 +44,6 @@ async function open(context: TestContext) {
   const daemon = <T>(call: (client: PaseoClient) => Promise<T>) => (
     withLease(current.runtime, signal, async guard => (await guard.run(call)).take(), ({ outcome }) => valueOf(outcome))
   )
-  await trustAsShown(current.host, { hostId, agentId, cwd: paths.work }, signal)
   const workspaceId = (await daemon(client => client.openProject(paths.work))).workspace!.id
   const made = (modeId: string, metadata: Record<string, string> = {}) => daemon(client => client.createAgent({
     provider: 'codex', cwd: paths.work, workspaceId, model: model.modelId, modeId, idempotencyKey: randomUUID(), metadata,
