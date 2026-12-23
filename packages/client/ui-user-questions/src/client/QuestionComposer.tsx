@@ -3,7 +3,7 @@ import {
   type ChangeEvent, type FocusEvent, type KeyboardEvent, type RefObject,
 } from 'react'
 import clsx from 'clsx'
-import {
+import { codeToolbarLabels,
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
   IconEditOutlineRegular, MarkdownText, Tooltip,
@@ -343,7 +343,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
   // over the recorded answers, with nothing left to submit.
   const review = pending.review
   const markdownLabels = useMemo(() => ({
-    code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') } },
+    code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: codeToolbarLabels(t) },
     footnotes: t('markdown.footnotes'),
   }), [t])
   const initialDrafts = useMemo<QuestionDraftAnswer[]>(() => {

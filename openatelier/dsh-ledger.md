@@ -2735,6 +2735,95 @@
 | 0328-F1 | `packages/client/ui-theme/README.zh.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
 | 0328-F1 | `packages/client/ui-theme/src/client/styles.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
 | 0328-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F2 | `packages/client/locale/src/locales/de.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/en.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/es.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/fr.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/ja.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/pt.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/ru.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/zh.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-agent-preset/src/client/PresetGuideDialog.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-approval/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/fence-layers.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/fence-slot.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/reasoning-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-conversation/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/JobActivityViews.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/JobActivityViews.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/BundleDetailSection.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/PluginManagerPage.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/tests/components.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-market/src/client/PluginDetailSection.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/README.md` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/README.zh.md` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DetailDocument.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DiffBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/ReadBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/ReadBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/SearchBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/index.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-fence.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-lines.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-lines.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/detail-document.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/diff-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/diff-fence.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/labels.client.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/read-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/terminal-block-styles.client.spec.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/terminal-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/SummaryPreview.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeBody.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/tests/markdown-body.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/QuestionToolRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolDetails.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolIo.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolIo.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolRow.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/diff-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/primitive-labels.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/read-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/terminal-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/ask-question-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/diff-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/read-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/search-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/tool-row-styles.client.spec.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/tool-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-cot-translation/src/client/TranslationBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-cot-translation/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/ReviewThreads.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewDetail.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-stats/src/client/StatsTable.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-stats/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/timeline/src/client/Markdown.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/timeline/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/extensions/ui-cordis/src/client/CordisDefineRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 
 ## 删除
 
@@ -2772,6 +2861,11 @@
 | 0327-D1 | `apps/web/tests/message-feedback.e2e.ts` | 赞踩和 /feedback 的用例、快照 |
 | 0327-D1 | `snapshots/web/seeded-history/feedback-row.expected.md` | 赞踩和 /feedback 的用例、快照 |
 | 0328-F1 | `packages/client/ui-theme/src/styles/shiki.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeCard.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeToolbar.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/command-text.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 
 ## 生成物
 

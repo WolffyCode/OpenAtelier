@@ -13,7 +13,7 @@ import {
   type ChangeEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode,
 } from 'react'
 import type { PluginInstallFailureKind, Registry } from '@deepseek-ai/dsh-api-remotes/client'
-import {
+import { codeToolbarLabels,
   Button, IconCheckCircleFillRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineMedium,
   IconChevronRightOutlineRegular, IconCloseOutlineMedium,
   IconDownloadOutlineRegular, IconInfoOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconTrashOutlineRegular,
@@ -928,7 +928,7 @@ const INSTALL_TERMINAL_LINES = 12
 /** The install terminal's display copy, from the tab's dictionary. */
 function terminalLabels(t: Translate): TerminalBlockLabels {
   return {
-    commandLine: line => t('terminalCommandLine', { n: String(line) }),
+    ...codeToolbarLabels(t),
     /* v8 ignore next -- the Host reports a killed pnpm as a null exit code, never a signal name; the label interface needs one */
     signal: signal => t('terminalSignal', { signal }),
     exitCode: code => t('terminalExitCode', { code: String(code) }),
@@ -939,10 +939,6 @@ function terminalLabels(t: Translate): TerminalBlockLabels {
     copy: t('terminalCopy'),
     copied: t('terminalCopied'),
     noOutput: t('terminalNoOutput'),
-    collapseAria: t('terminalCollapseAria'),
-    collapse: t('terminalCollapse'),
-    expandAria: hidden => t('terminalExpandAria', { n: String(hidden) }),
-    expand: hidden => t('terminalExpand', { n: String(hidden) }),
   }
 }
 

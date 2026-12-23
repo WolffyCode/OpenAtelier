@@ -1,15 +1,14 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { structuredPatch } from 'diff'
-import { FoldToggle } from './FoldToggle.tsx'
-import { writeClipboard } from './clipboard.ts'
-import { CodeToolbar, type CodeToolbarLabels } from './CodeToolbar.tsx'
+import { CODE_MAX_LINES, foldedLines, useCodeFold } from './code-fold.tsx'
+import { CodeFrame, CodeLanguage, type CodeToolbarLabels } from './CodeFrame.tsx'
 import { languageForPath } from './code-highlighting.ts'
-import cardCss from './CodeCard.module.css'
+import { diffFenceTokens, type DiffFence, type DiffRow } from './markdown/diff-fence.ts'
+import { DiffLines } from './markdown/diff-lines.tsx'
+import { grammarLoadCount, subscribeGrammarLoaded } from './markdown/highlight.ts'
+import { useViewportHighlighting } from './markdown/useViewportHighlighting.ts'
 import css from './DiffBlock.module.css'
-
-/** Output lines shown before the height cap collapses the middle. */
-export const DEFAULT_DIFF_MAX_LINES = 16
 
 /**
  * One file change in the form {@link DiffBlock} renders. It is declared here
@@ -29,7 +28,7 @@ export interface DiffBlockProps {
   diffs: DiffHunk[]
   /** Localized chrome supplied by the owning render site. */
   labels: DiffBlockLabels
-  /** Height cap in body lines before the middle collapses (default {@link DEFAULT_DIFF_MAX_LINES}). */
+  /** Height cap in body lines before the middle collapses (default {@link CODE_MAX_LINES}). */
   maxLines?: number | undefined
   /** The changed lines alone, wrapped, for a narrow place that names the file itself; several files keep their headers. */
   compact?: boolean | undefined
@@ -41,32 +40,10 @@ export interface DiffBlockProps {
 export interface DiffBlockLabels extends CodeToolbarLabels {
   copy: string
   copied: string
-  collapseAria: string
-  expandAria: (hidden: number) => string
-  collapse: string
-  expand: (hidden: number) => string
 }
 
-/** A single rendered body line and its role, so the height cap slices a flat list. */
-interface DiffRow {
-  kind: 'path' | 'del' | 'add' | 'context' | 'gap'
-  text: string
-}
-
-/** Local exhaustiveness helper — this package does not depend on `dsh-llm`. */
-/* v8 ignore next 3 -- closed-union backstop; only reached if a row kind is forged */
-function assertNever(value: never): never {
-  throw new Error(`unreachable diff row kind: ${String(value)}`)
-}
-
-/** The dim class per row kind (path/gap chrome vs the diff's own +/- colors). */
-const ROW_CLASS: Record<DiffRow['kind'], string | undefined> = {
-  path: css.path,
-  del: css.del,
-  add: css.add,
-  context: css.context,
-  gap: css.gap,
-}
+/** Stands between two parts of a file that are not next to each other. */
+const GAP = '⋯'
 
 /** Bound synchronous edit-graph search; one replacement consumes two edits. */
 const MAX_DIFF_EDIT_LENGTH = 256
@@ -103,28 +80,45 @@ export function diffTotals(diffs: DiffHunk[]): { added: number; removed: number 
 }
 
 /**
- * Flatten local patches into rows.
- * A path header opens each new file. A `⋯` gap separates consecutive same-file
+ * Flatten local patches into the rows and languages a unified diff has.
+ * A path row opens each new file. A {@link GAP} separates consecutive same-file
  * fragments and distant patches within a fragment.
  * @param diffs - the hunks to render.
- * @returns the body rows.
+ * @param hasPaths - whether to name the files.
+ * @returns the rows, with every row's text as it is copied.
  */
-function buildRows(diffs: DiffHunk[]): DiffRow[] {
+function diffRows(diffs: DiffHunk[], hasPaths: boolean): DiffFence {
   const rows: DiffRow[] = []
-  let prevPath: string | undefined
+  const languages = new Map<number, string>()
+  const pushGap = (file: number): void => { rows.push({ kind: 'meta', marker: '', body: '', raw: GAP, file }) }
+  let file = -1
+  let previousPath: string | undefined
   for (const diff of diffs) {
-    if (diff.path !== prevPath) rows.push({ kind: 'path', text: diff.path })
-    else rows.push({ kind: 'gap', text: '⋯' })
-    prevPath = diff.path
+    if (diff.path === previousPath) {
+      pushGap(file)
+    } else {
+      file += 1
+      const language = languageForPath(diff.path)
+      if (language !== undefined) languages.set(file, language)
+      if (hasPaths) rows.push({ kind: 'path', marker: '', body: '', raw: diff.path, file })
+    }
+    previousPath = diff.path
     for (const [index, hunk] of localHunks(diff).entries()) {
-      if (index > 0) rows.push({ kind: 'gap', text: '⋯' })
-      for (const line of hunk.lines) {
-        const kind = line.startsWith('-') ? 'del' : line.startsWith('+') ? 'add' : 'context'
-        rows.push({ kind, text: line.slice(1) })
-      }
+      if (index > 0) pushGap(file)
+      for (const line of hunk.lines) rows.push(contentRow(line, file))
     }
   }
-  return rows
+  return { rows, languages }
+}
+
+/** One added, removed or shared line of a patch. */
+function contentRow(line: string, file: number): DiffRow {
+  const marker = line.slice(0, 1)
+  const body = line.slice(1)
+  const raw = `${marker} ${body}`
+  if (marker === '-') return { kind: 'del', marker, body, raw, file }
+  if (marker === '+') return { kind: 'add', marker, body, raw, file }
+  return { kind: 'context', marker, body, raw, file }
 }
 
 /**
@@ -143,87 +137,41 @@ function contentLines(text: string): string[] {
 }
 
 /**
- * Copy the full local diff, including folded rows: removed/added lines have
- * `- `/`+ ` prefixes, context has two spaces, and paths and gaps stay verbatim.
- * @param rows - the flattened body rows.
- * @returns the diff as plain text.
- */
-function copyText(rows: DiffRow[]): string {
-  return rows.map((row) => {
-    switch (row.kind) {
-      case 'del': return `- ${row.text}`
-      case 'add': return `+ ${row.text}`
-      case 'context': return `  ${row.text}`
-      case 'path': return row.text
-      case 'gap': return row.text
-      /* v8 ignore next -- closed-union backstop; only reached if a row kind is forged */
-      default: return assertNever(row.kind)
-    }
-  }).join('\n')
-}
-
-/**
  * Render a file mutation as an inline diff surface.
  * @param props - see {@link DiffBlockProps}.
  * @returns the diff block element.
  */
-export function DiffBlock({ diffs, labels, maxLines = DEFAULT_DIFF_MAX_LINES, compact = false, className }: DiffBlockProps) {
-  const rows = useMemo(() => {
-    const all = buildRows(diffs)
-    const isOneFile = diffs.every(diff => diff.path === diffs[0]?.path)
-    return compact && isOneFile ? all.filter(row => row.kind !== 'path') : all
+export function DiffBlock({ diffs, labels, maxLines = CODE_MAX_LINES, compact = false, className }: DiffBlockProps) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const diff = useMemo(() => {
+    const isOneFile = diffs.every(entry => entry.path === diffs[0]?.path)
+    return diffRows(diffs, !compact || !isOneFile)
   }, [diffs, compact])
-  const [expanded, setExpanded] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const { rows } = diff
+  const highlighting = useViewportHighlighting(rootRef, 'diff')
+  const loaded = useSyncExternalStore(subscribeGrammarLoaded, grammarLoadCount, grammarLoadCount)
+  const tokens = useMemo(() => highlighting ? diffFenceTokens(diff) : undefined, [diff, highlighting, loaded])
   const [wrapped, setWrapped] = useState(false)
-  const firstLanguage = diffs[0] === undefined ? undefined : languageForPath(diffs[0].path)
-  const language = diffs.every(diff => languageForPath(diff.path) === firstLanguage) ? firstLanguage : undefined
-
-  const onCopy = useCallback(() => {
-    if (copied) return
-    void writeClipboard(copyText(rows)).then((ok) => {
-      if (!ok) return
-      setCopied(true)
-      window.setTimeout(() => { setCopied(false) }, 1000)
-    })
-  }, [copied, rows])
-
-  const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
-
   const onWrap = useCallback(() => { setWrapped(value => !value) }, [])
+  const fold = useCodeFold(rootRef, rows.length, false, maxLines)
+  const [firstLanguage] = diff.languages.values()
+  const isOneLanguage = diffs.every(entry => languageForPath(entry.path) === firstLanguage)
 
   if (rows.length === 0) return null
 
-  const hidden = rows.length - maxLines
-  const capped = hidden > 0 && !expanded
-  // Same split arithmetic as TerminalBlock and the TUI transcript's collapsed
-  // card, so a body's head and tail slices agree across the front ends.
-  const headLines = Math.ceil(maxLines / 2)
-  const tailLines = maxLines - headLines
-  const head = capped ? rows.slice(0, headLines) : rows
-  const tail = capped ? rows.slice(rows.length - tailLines) : []
-
+  const lines = foldedLines(fold, rows.length, labels,
+    (start, end) => <DiffLines rows={rows.slice(start, end)} first={start} tokens={tokens} />)
+  if (compact) {
+    return <div ref={rootRef} className={clsx(css.compact, className)} data-diff="" data-code-wrap>{lines}</div>
+  }
   return (
-    <div className={clsx(cardCss.card, css.block, compact && css.compact, className)} data-diff="" data-code-wrap={compact || wrapped}>
-      {!compact && <CodeToolbar lang={language} labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied}
-        copied={copied} wrapped={wrapped} onCopy={onCopy} onWrap={onWrap} />}
-      <div className={css.body}>
-        {head.map((row, index) => (
-          <div key={index} className={clsx(css.line, ROW_CLASS[row.kind])}>{row.text}</div>
-        ))}
-        {hidden > 0 && (
-          <FoldToggle
-            className={css.expand}
-            expanded={expanded}
-            hidden={hidden}
-            labels={labels}
-            onToggle={onToggle}
-          />
-        )}
-        {tail.map((row, index) => (
-          <div key={index} className={clsx(css.line, ROW_CLASS[row.kind])}>{row.text}</div>
-        ))}
-      </div>
-    </div>
+    <CodeFrame
+      rootRef={rootRef} className={className} hooks={{ 'data-diff': '' }}
+      heading={<CodeLanguage lang={isOneLanguage ? firstLanguage : undefined} codeLabel={labels.codeLabel} />}
+      labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied} copyText={rows.map(row => row.raw).join('\n')}
+      wrapped={wrapped} onWrap={onWrap} lineCount={rows.length}
+    >
+      {lines}
+    </CodeFrame>
   )
 }

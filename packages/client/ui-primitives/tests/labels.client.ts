@@ -1,4 +1,5 @@
 import type {
+  CodeToolbarLabels,
   DiffBlockLabels,
   JsonTreeLabels,
   MarkdownLabels,
@@ -8,24 +9,20 @@ import type {
   WebBlockLabels,
 } from '../src/client/index.ts'
 
+export const codeToolbarLabels: CodeToolbarLabels = {
+  codeLabel: '代码块', wrapLabel: '自动换行', unwrapLabel: '取消自动换行', closeLabel: '收起', openLabel: '展开',
+  linesLabel: count => `${count} 行`, expandRestLabel: hidden => `展开其余 ${hidden} 行`, collapseRestLabel: '收起',
+}
+
 export const markdownLabels: MarkdownLabels = {
   code: { copyLabel: '复制', copiedLabel: '复制成功' },
   footnotes: 'Footnotes',
 }
 
-export const diffBlockLabels: DiffBlockLabels = {
-  codeLabel: '代码块', wrapLabel: '自动换行', unwrapLabel: '取消自动换行',
-  copy: '复制', copied: '复制成功', collapseAria: '收起差异',
-  expandAria: hidden => `展开其余 ${hidden} 行差异`,
-  collapse: '收起', expand: hidden => `… 其余 ${hidden} 行`,
-}
+export const diffBlockLabels: DiffBlockLabels = { ...codeToolbarLabels, copy: '复制', copied: '复制成功' }
 
 export const readBlockLabels: ReadBlockLabels = {
-  codeLabel: '代码块', wrapLabel: '自动换行', unwrapLabel: '取消自动换行',
-  window: (shown, total) => `显示 ${shown} / ${total} 行`,
-  copy: '复制', copied: '复制成功', collapseAria: '收起内容',
-  expandAria: hidden => `展开其余 ${hidden} 行`,
-  collapse: '收起', expand: hidden => `… 其余 ${hidden} 行`,
+  ...codeToolbarLabels, window: (shown, total) => `显示 ${shown} / ${total} 行`, copy: '复制', copied: '复制成功',
 }
 
 export const searchBlockLabels: SearchBlockLabels = {
@@ -42,15 +39,12 @@ export const searchBlockLabels: SearchBlockLabels = {
 }
 
 export const terminalBlockLabels: TerminalBlockLabels = {
-  commandLine: line => `命令第 ${line} 行`,
+  ...codeToolbarLabels,
   signal: signal => `信号 ${signal}`,
   exitCode: code => `退出码 ${code}`,
   noExitCode: '未正常退出',
   running: '运行中', failed: '失败', done: '已完成',
   copy: '复制', copied: '复制成功', noOutput: '无输出',
-  collapseAria: '收起输出', collapse: '收起',
-  expandAria: hidden => `展开其余 ${hidden} 行输出`,
-  expand: hidden => `… 其余 ${hidden} 行`,
 }
 
 export const jsonTreeLabels: JsonTreeLabels = {

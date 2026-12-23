@@ -11,6 +11,8 @@ export const fr = {
   'codeBlock.title': 'Bloc de code',
   'codeBlock.wrap': 'Activer le retour à la ligne',
   'codeBlock.unwrap': 'Désactiver le retour à la ligne',
+  'codeBlock.lines': '{count} lignes',
+  'codeBlock.expandRest': 'Afficher {count} lignes de plus',
   'copy.failed': 'Échec de la copie',
   'copy.value': 'Copier la valeur',
   'copy.json': 'Copier le JSON',

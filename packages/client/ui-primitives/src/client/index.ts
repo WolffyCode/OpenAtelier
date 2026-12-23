@@ -2,7 +2,8 @@
  * Cordis-free React primitives styled only through `--dsw-*` tokens.
  */
 
-export type { CodeToolbarLabels } from './CodeToolbar.tsx'
+export { codeToolbarLabels } from './CodeFrame.tsx'
+export type { CodeToolbarLabels } from './CodeFrame.tsx'
 export { UserMessageBubble } from './UserMessageBubble.tsx'
 export type { UserMessageBubbleProps } from './UserMessageBubble.tsx'
 export { StateDot } from './StateDot.tsx'
@@ -107,13 +108,11 @@ export { isDarwinDesktop } from './darwin-desktop.ts'
 export type { RelativeTime, RelativeTimeUnit } from './relative-time.ts'
 export { JsonTree } from './JsonTree.tsx'
 export type { JsonTreeProps, JsonTreeLabels } from './JsonTree.tsx'
-export { TerminalBlock, DEFAULT_TERMINAL_MAX_LINES } from './TerminalBlock.tsx'
-export { CommandText } from './CommandText.tsx'
-export type { CommandTextProps } from './CommandText.tsx'
+export { TerminalBlock } from './TerminalBlock.tsx'
 export type { TerminalBlockProps, TerminalBlockLabels } from './TerminalBlock.tsx'
-export { ReadBlock, DEFAULT_READ_MAX_LINES } from './ReadBlock.tsx'
+export { ReadBlock } from './ReadBlock.tsx'
 export type { ReadBlockProps, ReadBlockLine, ReadBlockLabels } from './ReadBlock.tsx'
-export { DiffBlock, DEFAULT_DIFF_MAX_LINES, diffTotals } from './DiffBlock.tsx'
+export { DiffBlock, diffTotals } from './DiffBlock.tsx'
 export type { DiffBlockProps, DiffHunk, DiffBlockLabels } from './DiffBlock.tsx'
 export { SearchBlock, DEFAULT_SEARCH_MAX_LINES } from './SearchBlock.tsx'
 export type {

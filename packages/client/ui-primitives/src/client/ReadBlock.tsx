@@ -1,9 +1,8 @@
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import clsx from 'clsx'
-import { FoldToggle } from './FoldToggle.tsx'
-import { writeClipboard } from './clipboard.ts'
-import { CodeToolbar, type CodeToolbarLabels } from './CodeToolbar.tsx'
-import cardCss from './CodeCard.module.css'
+import { foldedLines, useCodeFold } from './code-fold.tsx'
+import { CodeFrame, CodeLanguage, type CodeToolbarLabels } from './CodeFrame.tsx'
+import frameCss from './CodeFrame.module.css'
 import {
   grammarLoadCount,
   highlightLines,
@@ -12,13 +11,6 @@ import {
 } from './markdown/highlight.ts'
 import { useViewportHighlighting } from './markdown/useViewportHighlighting.ts'
 import css from './ReadBlock.module.css'
-
-/**
- * Content lines shown before the height cap collapses the middle. Matches
- * TerminalBlock's default so a long read and a long command output cut at the
- * same place in the same flow.
- */
-export const DEFAULT_READ_MAX_LINES = 16
 
 /** One line of the read window: its file line number and its text (no trailing newline). */
 export interface ReadBlockLine {
@@ -39,8 +31,6 @@ export interface ReadBlockProps {
   totalLines: number
   /** Grammar hint (a file-extension-derived language id); unknown or absent = plain monospace. */
   lang?: string | undefined
-  /** Height cap in content lines before the middle collapses (default {@link DEFAULT_READ_MAX_LINES}). */
-  maxLines?: number | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
   className?: string | undefined
 }
@@ -50,10 +40,6 @@ export interface ReadBlockLabels extends CodeToolbarLabels {
   window: (shown: number, total: number) => string
   copy: string
   copied: string
-  collapseAria: string
-  expandAria: (hidden: number) => string
-  collapse: string
-  expand: (hidden: number) => string
 }
 
 function renderSpans(spans: readonly HighlightSpan[]) {
@@ -72,7 +58,6 @@ export function ReadBlock({
   lines,
   totalLines,
   lang,
-  maxLines = DEFAULT_READ_MAX_LINES,
   className,
 }: ReadBlockProps) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -88,66 +73,39 @@ export function ReadBlock({
     () => highlighting ? highlightLines(raw, lang) : undefined,
     [highlighting, raw, lang, loaded],
   )
-  const [expanded, setExpanded] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [wrapped, setWrapped] = useState(false)
-
-  const onCopy = useCallback(() => {
-    if (copied) return
-    void writeClipboard(raw).then((ok) => {
-      if (!ok) return
-      setCopied(true)
-      window.setTimeout(() => { setCopied(false) }, 1000)
-    })
-  }, [copied, raw])
-
-  const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
-
   const onWrap = useCallback(() => { setWrapped(value => !value) }, [])
-
-  const hidden = lines.length - maxLines
-  const capped = hidden > 0 && !expanded
-  const headLines = Math.ceil(maxLines / 2)
-  const tailLines = maxLines - headLines
+  const fold = useCodeFold(rootRef, lines.length, false)
   // A read is a window when its returned lines are fewer than the file's total;
   // the note states that so a reader is not misled that the file ends here.
   const windowed = lines.length < totalLines
 
-  const rows = (slice: readonly (readonly [ReadBlockLine, readonly HighlightSpan[] | undefined])[]) =>
-    slice.map(([line, spans]) => (
+  const renderLines = (start: number, end: number) => lines.slice(start, end).map((line, index) => {
+    const spans = highlighted?.[start + index]
+    return (
       <div key={line.number} className={css.line}>
         <span className={css.gutter} aria-hidden>{line.number}</span>
         <span className={css.content}>{spans === undefined ? line.text : renderSpans(spans)}</span>
       </div>
-    ))
+    )
+  })
 
   const gutterDigits = lines.reduce((digits, line) => Math.max(digits, String(line.number).length), 3)
-  const gutterStyle = { '--dsl-read-gutter': `${gutterDigits}ch` } as CSSProperties
-
-  const paired = lines.map((line, index): readonly [ReadBlockLine, readonly HighlightSpan[] | undefined] =>
-    [line, highlighted?.[index]])
-
   return (
-    <div ref={rootRef} className={clsx(cardCss.card, css.block, className)} data-read="" data-code-wrap={wrapped} style={gutterStyle}>
-      <CodeToolbar
-        lang={lang} title={label} status={windowed ? labels.window(lines.length, totalLines) : undefined}
-        labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied} copied={copied} wrapped={wrapped}
-        // Empty files must not replace the clipboard with empty text.
-        onCopy={lines.length > 0 ? onCopy : undefined} onWrap={onWrap}
-      />
-      <div className={cardCss.body}>
-        {rows(capped ? paired.slice(0, headLines) : paired)}
-        {hidden > 0 && (
-          <FoldToggle
-            className={css.expand}
-            expanded={expanded}
-            hidden={hidden}
-            labels={labels}
-            onToggle={onToggle}
-          />
-        )}
-        {capped && rows(paired.slice(paired.length - tailLines))}
-      </div>
-    </div>
+    <CodeFrame
+      rootRef={rootRef} className={clsx(css.block, className)} style={{ '--dsl-read-gutter': `${gutterDigits}ch` } as CSSProperties}
+      hooks={{ 'data-read': '' }}
+      heading={<>
+        <CodeLanguage lang={lang} codeLabel={labels.codeLabel} />
+        {label !== undefined && <span className={frameCss.title} title={label}>{label}</span>}
+      </>}
+      status={windowed ? <span className={frameCss.status}>{labels.window(lines.length, totalLines)}</span> : undefined}
+      labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied}
+      // Empty files must not replace the clipboard with empty text.
+      copyText={lines.length > 0 ? raw : undefined}
+      wrapped={wrapped} onWrap={onWrap} lineCount={lines.length}
+    >
+      {lines.length > 0 ? foldedLines(fold, lines.length, labels, renderLines) : undefined}
+    </CodeFrame>
   )
 }

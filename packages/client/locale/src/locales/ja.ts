@@ -11,6 +11,8 @@ export const ja = {
   'codeBlock.title': 'コードブロック',
   'codeBlock.wrap': '行を折り返す',
   'codeBlock.unwrap': '行を折り返さない',
+  'codeBlock.lines': '{count}行',
+  'codeBlock.expandRest': '残り{count}行を表示',
   'copy.failed': 'コピーに失敗しました',
   'copy.value': '値をコピー',
   'copy.json': 'JSONをコピー',

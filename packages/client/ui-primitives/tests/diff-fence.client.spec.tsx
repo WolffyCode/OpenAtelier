@@ -34,16 +34,16 @@ describe('diff fences', () => {
     const { container } = render(<CodeBlock code={TS_DIFF} lang="diff" showHeader={false} />)
     const lines = rows(container)
     expect(lines).toHaveLength(9)
-    expect(lines[0]!.className).toContain('_diffMeta_')
-    expect(lines[1]!.className).toContain('_diffMeta_')
-    expect(lines[2]!.className).toContain('_diffMeta_')
-    expect(lines[3]!.className).toContain('_diffMeta_')
-    expect(lines[4]!.className).toContain('_diffHunk_')
-    expect(lines[5]!.className).not.toContain('_diffAdd_')
-    expect(lines[5]!.className).not.toContain('_diffDel_')
-    expect(lines[6]!.className).toContain('_diffDel_')
-    expect(lines[7]!.className).toContain('_diffAdd_')
-    expect(lines[8]!.className).not.toContain('_diffAdd_')
+    expect(lines[0]!.className).toContain('_meta_')
+    expect(lines[1]!.className).toContain('_meta_')
+    expect(lines[2]!.className).toContain('_meta_')
+    expect(lines[3]!.className).toContain('_meta_')
+    expect(lines[4]!.className).toContain('_hunk_')
+    expect(lines[5]!.className).not.toContain('_add_')
+    expect(lines[5]!.className).not.toContain('_del_')
+    expect(lines[6]!.className).toContain('_del_')
+    expect(lines[7]!.className).toContain('_add_')
+    expect(lines[8]!.className).not.toContain('_add_')
     expect(lines[8]!.textContent).toBe('no marker here')
   })
 
@@ -60,17 +60,17 @@ describe('diff fences', () => {
   it('falls back to plain body text when the diff names no known language', () => {
     const code = ['+++ b/notes.unknownext', '@@ -1 +1 @@', '+plain text'].join('\n')
     const { container } = render(<CodeBlock code={code} lang="diff" showHeader={false} />)
-    expect(rows(container)[2]!.className).toContain('_diffAdd_')
+    expect(rows(container)[2]!.className).toContain('_add_')
     expect(container.querySelectorAll('pre code span[style*="--dsw-code-"]').length).toBe(0)
   })
 
   it('treats header-shaped lines after a hunk as changed content', () => {
     const code = ['--- a/x.ts', '+++ b/x.ts', '@@ -1 +1,2 @@', '--- removed header-like line', '+++ added header-like line'].join('\n')
     const lines = rows(render(<CodeBlock code={code} lang="diff" showHeader={false} />).container)
-    expect(lines[0]!.className).toContain('_diffMeta_')
-    expect(lines[1]!.className).toContain('_diffMeta_')
-    expect(lines[3]!.className).toContain('_diffDel_')
-    expect(lines[4]!.className).toContain('_diffAdd_')
+    expect(lines[0]!.className).toContain('_meta_')
+    expect(lines[1]!.className).toContain('_meta_')
+    expect(lines[3]!.className).toContain('_del_')
+    expect(lines[4]!.className).toContain('_add_')
   })
 
   it('resolves the language from the old path when the new side is /dev/null', () => {
@@ -88,8 +88,8 @@ describe('diff fences', () => {
   it('renders patch fences the same way', () => {
     const { container } = render(<CodeBlock code={'@@ -1 +1 @@\n-old\n+new'} lang="patch" showHeader={false} />)
     const lines = rows(container)
-    expect(lines[1]!.className).toContain('_diffDel_')
-    expect(lines[2]!.className).toContain('_diffAdd_')
+    expect(lines[1]!.className).toContain('_del_')
+    expect(lines[2]!.className).toContain('_add_')
   })
 
   it('renders file-level chrome rows as meta', () => {
@@ -102,7 +102,7 @@ describe('diff fences', () => {
     ].join('\n')
     const lines = rows(render(<CodeBlock code={code} lang="diff" showHeader={false} />).container)
     expect(lines).toHaveLength(5)
-    for (const line of lines) expect(line.className).toContain('_diffMeta_')
+    for (const line of lines) expect(line.className).toContain('_meta_')
   })
 
 
@@ -124,9 +124,9 @@ describe('diff fences', () => {
     ].join('\n')
     const lines = rows(render(<CodeBlock code={code} lang="diff" showHeader={false} />).container)
     expect(lines).toHaveLength(13)
-    for (const index of [7, 8, 9]) expect(lines[index]!.className).toContain('_diffMeta_')
-    expect(lines[11]!.className).toContain('_diffDel_')
-    expect(lines[12]!.className).toContain('_diffAdd_')
+    for (const index of [7, 8, 9]) expect(lines[index]!.className).toContain('_meta_')
+    expect(lines[11]!.className).toContain('_del_')
+    expect(lines[12]!.className).toContain('_add_')
   })
 
   it('ends a hunk by its line budget so concatenated diff -u headers stay chrome', () => {
@@ -143,14 +143,14 @@ describe('diff fences', () => {
       '+y',
     ].join('\n')
     const lines = rows(render(<CodeBlock code={code} lang="diff" showHeader={false} />).container)
-    expect(lines[5]!.className).toContain('_diffMeta_')
-    expect(lines[6]!.className).toContain('_diffMeta_')
+    expect(lines[5]!.className).toContain('_meta_')
+    expect(lines[6]!.className).toContain('_meta_')
   })
 
   it('accepts uppercase diff and patch info strings', () => {
     const lines = rows(render(<CodeBlock code={'@@ -1 +1 @@\n-old\n+new'} lang="Diff" showHeader={false} />).container)
-    expect(lines[1]!.className).toContain('_diffDel_')
-    expect(lines[2]!.className).toContain('_diffAdd_')
+    expect(lines[1]!.className).toContain('_del_')
+    expect(lines[2]!.className).toContain('_add_')
   })
 
   it('resolves quoted header paths', () => {
@@ -163,7 +163,7 @@ describe('diff fences', () => {
     const code = ['old mode 100644', 'new mode 100755', 'copy from a/x.ts', 'copy to b/x.ts', 'dissimilarity index 20%'].join('\n')
     const lines = rows(render(<CodeBlock code={code} lang="diff" showHeader={false} />).container)
     expect(lines).toHaveLength(5)
-    for (const line of lines) expect(line.className).toContain('_diffMeta_')
+    for (const line of lines) expect(line.className).toContain('_meta_')
   })
 
   it('tokenizes the removed and added sides independently', () => {
@@ -178,7 +178,7 @@ describe('diff fences', () => {
   })
 
   it('keeps rows when the owner turns wrapping off', () => {
-    const { container } = render(<CodeBlock code={'@@ -1 +1 @@\n-old\n+new'} lang="diff" showHeader={false} toolbarLabels={diffBlockLabels} wrap={false} />)
+    const { container } = render(<CodeBlock code={'@@ -1 +1 @@\n-old\n+new'} lang="diff" toolbarLabels={diffBlockLabels} wrap={false} />)
     expect(container.querySelector('[data-code-wrap="false"]')).toBeTruthy()
     expect(rows(container)).toHaveLength(3)
   })
@@ -194,10 +194,10 @@ describe('diff fences', () => {
   it('renders content under a malformed hunk header', () => {
     const code = ['@@ not a hunk header @@', '+add', '-del', ' ctx'].join('\n')
     const lines = rows(render(<CodeBlock code={code} lang="diff" showHeader={false} />).container)
-    expect(lines[0]!.className).toContain('_diffHunk_')
-    expect(lines[1]!.className).toContain('_diffAdd_')
-    expect(lines[2]!.className).toContain('_diffDel_')
-    expect(lines[3]!.className).toContain('_diffContext_')
+    expect(lines[0]!.className).toContain('_hunk_')
+    expect(lines[1]!.className).toContain('_add_')
+    expect(lines[2]!.className).toContain('_del_')
+    expect(lines[3]!.className).not.toMatch(/_(?:add|del|meta|hunk)_/u)
   })
 
   it('keeps a group whose last removed line is empty', () => {
@@ -216,7 +216,7 @@ describe('diff fences', () => {
 
   it('diff={false} renders a diff-language block without diff rows', () => {
     const { container } = render(<CodeBlock code={'@@ -1 +1 @@\n-old\n+new'} lang="diff" diff={false} showHeader={false} />)
-    expect(container.querySelectorAll('[class*="_diffAdd_"], [class*="_diffDel_"]').length).toBe(0)
+    expect(container.querySelectorAll('[class*="_add_"], [class*="_del_"]').length).toBe(0)
     expect(container.querySelector('pre')!.textContent).toBe('@@ -1 +1 @@\n-old\n+new')
   })
 
@@ -224,7 +224,7 @@ describe('diff fences', () => {
     const { container } = render(<CodeBlock code={'@@ -1 +1 @@\n-old\n+new'} lang="text" diff showHeader={false} />)
     const lines = rows(container)
     expect(lines).toHaveLength(3)
-    expect(lines[1]!.className).toContain('_diffDel_')
-    expect(lines[2]!.className).toContain('_diffAdd_')
+    expect(lines[1]!.className).toContain('_del_')
+    expect(lines[2]!.className).toContain('_add_')
   })
 })

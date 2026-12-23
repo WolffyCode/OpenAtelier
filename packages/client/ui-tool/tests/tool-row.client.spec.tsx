@@ -19,6 +19,11 @@ import { en, zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/local
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
+/** The input and the output an expanded call shows, in that order. */
+function ioTexts(container: HTMLElement): (string | null)[] {
+  return [...container.querySelectorAll('[data-tool-io] pre')].map(block => block.textContent)
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -403,9 +408,9 @@ describe('ToolRow', () => {
     expect(view.queryByTestId('tool-icon')).toBeNull()
     expect(view.container.querySelector('svg')).not.toBeNull()
     expect(view.getByText('List files')).toBeTruthy()
-    expect(view.getByText(/"a": 1/)).toBeTruthy()
-    expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
-    fireEvent.click(view.getByRole('button'))
+    expect(ioTexts(view.container)[0]).toContain('"a": 1')
+    expect(view.container.querySelector('[data-tool-io]')).not.toBeNull()
+    fireEvent.click(view.container.querySelector('[data-expandable]')!)
     expect(view.queryByTestId('tool-icon')).not.toBeNull()
     expect(view.getByText('List files')).toBeTruthy()
   })
@@ -445,11 +450,11 @@ describe('ToolRow', () => {
 
     fireEvent.click(view.getByRole('button'))
     expect(bodyFormatCalls()).toBe(1)
-    expect(view.getByText(/"a": 1/)).toBeTruthy()
+    expect(ioTexts(view.container)[0]).toContain('"a": 1')
 
-    fireEvent.click(view.getByRole('button'))
+    fireEvent.click(view.container.querySelector('[data-expandable]')!)
     expect(bodyFormatCalls()).toBe(1)
-    expect(view.queryByText(/"a": 1/)).toBeNull()
+    expect(ioTexts(view.container)).toEqual([])
   })
 
   it('keeps the business icon across running and error states', () => {
@@ -497,7 +502,7 @@ describe('ToolRow', () => {
     // Row click (outside the link) expands the args body.
     fireEvent.click(row)
     expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(view.getByText(/"a": 1/)).toBeTruthy()
+    expect(ioTexts(view.container)[0]).toContain('"a": 1')
   })
 
   it('a file path without onOpenFile renders a plain summary on an expandable row', () => {
@@ -508,7 +513,7 @@ describe('ToolRow', () => {
     const row = view.getByRole('button')
     fireEvent.click(row)
     expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(view.getByText(/"a": 1/)).toBeTruthy()
+    expect(ioTexts(view.container)[0]).toContain('"a": 1')
   })
 
   it('non-file rows do not open anything when the summary is clicked', () => {
@@ -526,7 +531,7 @@ describe('ToolRow', () => {
     expect(view.queryByText('List files')).toBeNull()
     fireEvent.click(view.getByRole('button'))
     expect(view.getByText(/detail/)).toBeTruthy()
-    expect(view.container.querySelector('[data-error]')).not.toBeNull()
+    expect(view.container.querySelector('[data-tool-io] [class*="_error_"]')).not.toBeNull()
   })
 
   it('an error row without an error summary keeps the args summary', () => {

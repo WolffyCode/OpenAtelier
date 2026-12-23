@@ -10,9 +10,6 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const en = {
   markdownCopy: 'Copy',
   markdownCopied: 'Copied',
-  markdownCode: 'Code',
-  markdownWrap: 'Wrap lines',
-  markdownUnwrap: 'Unwrap lines',
   markdownFootnotes: 'Footnotes',
   taskUpdate: 'Update task progress',
   taskUpdatePending: 'Saving task progress…',
@@ -239,9 +236,6 @@ export type TimelineKey = keyof typeof en
 export const zh: Record<TimelineKey, string> = {
   markdownCopy: '复制',
   markdownCopied: '已复制',
-  markdownCode: '代码',
-  markdownWrap: '自动换行',
-  markdownUnwrap: '取消换行',
   markdownFootnotes: '脚注',
   taskUpdate: '更新任务进展',
   taskUpdatePending: '正在保存任务进展…',
@@ -455,9 +449,6 @@ export const zh: Record<TimelineKey, string> = {
 export const ja: Record<TimelineKey, string> = {
   markdownCopy: 'コピー',
   markdownCopied: 'コピーしました',
-  markdownCode: 'コード',
-  markdownWrap: '行を折り返す',
-  markdownUnwrap: '折り返しを解除',
   markdownFootnotes: '脚注',
   taskUpdate: 'タスクの進捗を更新',
   taskUpdatePending: 'タスクの進捗を保存中…',
@@ -679,9 +670,6 @@ export const ja: Record<TimelineKey, string> = {
 export const es: Record<TimelineKey, string> = {
   markdownCopy: 'Copiar',
   markdownCopied: 'Copiado',
-  markdownCode: 'Código',
-  markdownWrap: 'Ajustar líneas',
-  markdownUnwrap: 'Desactivar ajuste de líneas',
   markdownFootnotes: 'Notas al pie',
   taskUpdate: 'Actualizar progreso de tareas',
   taskUpdatePending: 'Guardando progreso de tareas…',
@@ -910,9 +898,6 @@ export const es: Record<TimelineKey, string> = {
 export const fr: Record<TimelineKey, string> = {
   markdownCopy: 'Copier',
   markdownCopied: 'Copié',
-  markdownCode: 'Code',
-  markdownWrap: 'Activer le retour à la ligne',
-  markdownUnwrap: 'Désactiver le retour à la ligne',
   markdownFootnotes: 'Notes de bas de page',
   taskUpdate: 'Mettre à jour la progression',
   taskUpdatePending: 'Enregistrement de la progression…',
@@ -1142,9 +1127,6 @@ export const fr: Record<TimelineKey, string> = {
 export const de: Record<TimelineKey, string> = {
   markdownCopy: 'Kopieren',
   markdownCopied: 'Kopiert',
-  markdownCode: 'Code',
-  markdownWrap: 'Zeilen umbrechen',
-  markdownUnwrap: 'Zeilenumbruch aufheben',
   markdownFootnotes: 'Fußnoten',
   taskUpdate: 'Aufgabenfortschritt aktualisieren',
   taskUpdatePending: 'Aufgabenfortschritt wird gespeichert…',
@@ -1377,9 +1359,6 @@ export const de: Record<TimelineKey, string> = {
 export const ru: Record<TimelineKey, string> = {
   markdownCopy: 'Копировать',
   markdownCopied: 'Скопировано',
-  markdownCode: 'Код',
-  markdownWrap: 'Переносить строки',
-  markdownUnwrap: 'Отключить перенос строк',
   markdownFootnotes: 'Сноски',
   taskUpdate: 'Обновить ход задач',
   taskUpdatePending: 'Сохранение хода задач…',
@@ -1604,9 +1583,6 @@ export const ru: Record<TimelineKey, string> = {
 export const pt: Record<TimelineKey, string> = {
   markdownCopy: 'Copiar',
   markdownCopied: 'Copiado',
-  markdownCode: 'Código',
-  markdownWrap: 'Quebrar linhas',
-  markdownUnwrap: 'Desativar quebra de linhas',
   markdownFootnotes: 'Notas de rodapé',
   taskUpdate: 'Atualizar progresso das tarefas',
   taskUpdatePending: 'Salvando progresso das tarefas…',

@@ -15,9 +15,6 @@ export const zh = {
   allowOnce: '允许一次',
   rememberChoice: '记住我的选择',
   rememberChoiceForApp: '记住对此应用的选择',
-  'diff.collapseAria': '收起差异',
-  'diff.expandAria': '展开其余 {count} 行差异',
-  'diff.expandRest': '… 其余 {count} 行',
 } satisfies Record<string, string>
 
 /** Approval dictionary key union. */
@@ -38,9 +35,6 @@ export const en = {
   allowOnce: 'Allow once',
   rememberChoice: 'Remember my choice',
   rememberChoiceForApp: 'Remember my choice for this app',
-  'diff.collapseAria': 'Collapse diff',
-  'diff.expandAria': 'Expand {count} more diff lines',
-  'diff.expandRest': '… {count} more lines',
 } satisfies Record<ApprovalKey, string>
 
 /** Japanese copy, checked against the English keys. */
@@ -58,9 +52,6 @@ export const ja = {
   'allowOnce': '1 回だけ許可',
   'rememberChoice': '選択を記憶する',
   'rememberChoiceForApp': 'このアプリの選択を記憶する',
-  'diff.collapseAria': '差分を折りたたむ',
-  'diff.expandAria': '差分の残り{count}行を表示',
-  'diff.expandRest': '… 残り{count}行',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -78,9 +69,6 @@ export const es = {
   allowOnce: 'permitir una vez',
   rememberChoice: 'Recordar mi elección',
   rememberChoiceForApp: 'Recordar mi elección para esta aplicación',
-  'diff.collapseAria': 'Contraer diferencia',
-  'diff.expandAria': 'Expanda {count} más líneas diferenciales',
-  'diff.expandRest': '… {count} más líneas',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -98,9 +86,6 @@ export const fr = {
   allowOnce: 'Autoriser une fois',
   rememberChoice: 'Mémoriser mon choix',
   rememberChoiceForApp: 'Mémoriser mon choix pour cette application',
-  'diff.collapseAria': 'Réduire la différence',
-  'diff.expandAria': 'Développez {count} plus de lignes de différence',
-  'diff.expandRest': '… {count} plus de lignes',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -118,9 +103,6 @@ export const de = {
   allowOnce: 'Einmal zulassen',
   rememberChoice: 'Meine Auswahl merken',
   rememberChoiceForApp: 'Meine Auswahl für diese App merken',
-  'diff.collapseAria': 'Differenz ausblenden',
-  'diff.expandAria': 'Erweitern Sie {count} um weitere Diff-Linien',
-  'diff.expandRest': '… {count} weitere Zeilen',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -138,9 +120,6 @@ export const ru = {
   allowOnce: 'Разрешить один раз',
   rememberChoice: 'Запомнить мой выбор',
   rememberChoiceForApp: 'Запомнить мой выбор для этого приложения',
-  'diff.collapseAria': 'Свернуть разницу',
-  'diff.expandAria': 'Разверните {count} больше строк различий',
-  'diff.expandRest': '… {count} еще строки',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -158,7 +137,4 @@ export const pt = {
   allowOnce: 'Permitir uma vez',
   rememberChoice: 'Lembrar minha escolha',
   rememberChoiceForApp: 'Lembrar minha escolha para este aplicativo',
-  'diff.collapseAria': 'Recolher diferença',
-  'diff.expandAria': 'Expanda mais {count} linhas de diferenças',
-  'diff.expandRest': '… mais {count} linhas',
 } satisfies Record<keyof typeof en, string>

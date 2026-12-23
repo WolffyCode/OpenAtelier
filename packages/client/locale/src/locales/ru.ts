@@ -11,6 +11,8 @@ export const ru = {
   'codeBlock.title': 'Блок кода',
   'codeBlock.wrap': 'Переносить строки',
   'codeBlock.unwrap': 'Не переносить строки',
+  'codeBlock.lines': 'Строк: {count}',
+  'codeBlock.expandRest': 'Показать ещё строк: {count}',
   'copy.failed': 'Не удалось скопировать',
   'copy.value': 'Копировать значение',
   'copy.json': 'Копировать JSON',

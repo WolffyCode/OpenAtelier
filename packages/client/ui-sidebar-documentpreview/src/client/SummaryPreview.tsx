@@ -1,5 +1,5 @@
 /** Transient Markdown read from a compaction event by its Chat row. */
-import { FileTypeIcon, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, FileTypeIcon, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './TextPreview.module.css'
 import markdown from './markdown/MarkdownBody.module.css'
@@ -16,9 +16,7 @@ export function SummaryPreview(
     {text === undefined ? <p className={css.statusLine} role="status">{t('summary.expired')}</p>
       : <div className={markdown.document} data-document-markdown>
         <MarkdownText text={text} labels={{
-          code: { copyLabel: t('code.copy'), copiedLabel: t('code.copied'), toolbarLabels: {
-            codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap'),
-          } }, footnotes: t('footnotes'),
+          code: { copyLabel: t('code.copy'), copiedLabel: t('code.copied'), toolbarLabels: codeToolbarLabels(t) }, footnotes: t('footnotes'),
         }} />
       </div>}
   </section>

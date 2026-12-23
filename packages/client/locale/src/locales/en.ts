@@ -10,6 +10,8 @@ export const en = {
   'codeBlock.title': 'Code block',
   'codeBlock.wrap': 'Wrap lines',
   'codeBlock.unwrap': 'Do not wrap lines',
+  'codeBlock.lines': '{count} lines',
+  'codeBlock.expandRest': 'Show {count} more lines',
   'copy.failed': 'Copy failed',
   'copy.value': 'Copy value',
   'copy.json': 'Copy JSON',

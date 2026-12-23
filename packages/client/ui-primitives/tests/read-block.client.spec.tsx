@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import { DEFAULT_READ_MAX_LINES, ReadBlock as LocalizedReadBlock, type ReadBlockLine } from '../src/client/index.ts'
+import { ReadBlock as LocalizedReadBlock, type ReadBlockLine } from '../src/client/index.ts'
 import { grammarLoadCount, highlightLines, subscribeGrammarLoaded } from '../src/client/markdown/highlight.ts'
 import { readBlockLabels } from './labels.client.ts'
 
@@ -141,42 +141,20 @@ describe('ReadBlock banner', () => {
 })
 
 describe('ReadBlock height cap', () => {
-  it('renders every line and no expand control under the cap', () => {
-    const view = render(<ReadBlock label="a" lines={lines(4)} totalLines={4} maxLines={4} />)
-    expect(rowTexts(view.container)).toHaveLength(4)
+  it('renders every line when fewer than five would be hidden', () => {
+    const view = render(<ReadBlock label="a" lines={lines(20)} totalLines={20} />)
+    expect(rowTexts(view.container)).toHaveLength(20)
     expect(view.container.querySelector('[aria-expanded]')).toBeNull()
   })
 
-  it('slices head and tail over the cap and expands on click', () => {
-    const view = render(<ReadBlock label="a" lines={lines(10)} totalLines={10} maxLines={4} />)
-    // maxLines 4: head = ceil(4/2) = 2, tail = 4 - 2 = 2, 6 hidden.
-    expect(gutters(view.container)).toEqual(['1', '2', '9', '10'])
-    const toggle = view.getByRole('button', { name: '展开其余 6 行' })
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent).toBe('… 其余 6 行')
-
-    fireEvent.click(toggle)
-    expect(rowTexts(view.container)).toHaveLength(10)
-    const collapse = view.getByRole('button', { name: '收起内容' })
-    expect(collapse.getAttribute('aria-expanded')).toBe('true')
-    expect(collapse.textContent).toBe('收起')
-
-    fireEvent.click(collapse)
-    expect(gutters(view.container)).toEqual(['1', '2', '9', '10'])
-  })
-
-  it('renders the head slice alone when the cap leaves no tail', () => {
-    const view = render(<ReadBlock label="a" lines={lines(5)} totalLines={5} maxLines={1} />)
-    expect(gutters(view.container)).toEqual(['1'])
-    expect(view.getByRole('button', { name: '展开其余 4 行' })).toBeTruthy()
-  })
-
-  it('caps at the documented default when maxLines is absent', () => {
-    const view = render(
-      <ReadBlock label="a" lines={lines(DEFAULT_READ_MAX_LINES + 1)} totalLines={DEFAULT_READ_MAX_LINES + 1} />,
-    )
-    expect(rowTexts(view.container)).toHaveLength(DEFAULT_READ_MAX_LINES)
-    expect(view.getByRole('button', { name: '展开其余 1 行' })).toBeTruthy()
+  it('shows eight lines of each end and opens the middle on click', () => {
+    const view = render(<ReadBlock label="a" lines={lines(30)} totalLines={30} />)
+    const ends = [1, 2, 3, 4, 5, 6, 7, 8, 23, 24, 25, 26, 27, 28, 29, 30].map(String)
+    expect(gutters(view.container)).toEqual(ends)
+    fireEvent.click(view.getByRole('button', { name: '展开其余 14 行' }))
+    expect(rowTexts(view.container)).toHaveLength(30)
+    fireEvent.click(view.container.querySelector('[aria-expanded="true"]')!)
+    expect(gutters(view.container)).toEqual(ends)
   })
 })
 
@@ -202,9 +180,9 @@ describe('ReadBlock copy', () => {
   it('copies the whole window while the height cap hides its middle', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-    render(<ReadBlock label="a" lines={lines(10)} totalLines={10} maxLines={4} />)
+    render(<ReadBlock label="a" lines={lines(30)} totalLines={30} />)
     fireEvent.click(screen.getByRole('button', { name: '复制' }))
-    expect(writeText).toHaveBeenCalledWith(lines(10).map(line => line.text).join('\n'))
+    expect(writeText).toHaveBeenCalledWith(lines(30).map(line => line.text).join('\n'))
     expect(await screen.findByRole('button', { name: '复制成功' })).toBeTruthy()
   })
 

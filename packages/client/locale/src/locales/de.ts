@@ -11,6 +11,8 @@ export const de = {
   'codeBlock.title': 'Codeblock',
   'codeBlock.wrap': 'Zeilen umbrechen',
   'codeBlock.unwrap': 'Zeilen nicht umbrechen',
+  'codeBlock.lines': '{count} Zeilen',
+  'codeBlock.expandRest': 'Weitere {count} Zeilen anzeigen',
   'copy.failed': 'Das Kopieren ist fehlgeschlagen',
   'copy.value': 'Wert kopieren',
   'copy.json': 'JSON kopieren',

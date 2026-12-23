@@ -2,7 +2,7 @@ import { memo, useMemo } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import clsx from 'clsx'
 import {
-  CommandText, DisclosureRow, IconApiOutlineRegular, InspectButton, TerminalBlock, TextShimmer,
+  DisclosureRow, IconApiOutlineRegular, InspectButton, TerminalBlock, TextShimmer,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
@@ -19,6 +19,7 @@ import {
 import { formatToolBody, toolRowModel, type ToolRowState } from '../models/tool-call-model.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { ExitCodeBadge } from '../components/ExitCodeBadge.tsx'
+import { ToolIo } from '../components/ToolIo.tsx'
 import css from './bash-sample.module.css'
 
 type BashRowProps = ToolCallViewProps & PropsLocale<'conversation'>
@@ -104,40 +105,19 @@ export const BashRow = memo(function BashRow({
           ? (
             <TerminalBlock
               {...terminal.card}
-              maxLines={Infinity}
               labels={labels}
               className={css.terminal}
             />
           )
           : (
-            <div className={css.ioCard}>
-              {body !== null && (
-                <div className={css.ioSection}>
-                  <span className={css.ioLabel}>{t('row.input')}</span>
-                  {background
-                    ? <CommandText className={css.commandInput} text={body} label={t('row.commandArguments')} />
-                    : <span className={css.ioText}>{body}</span>}
-                </div>
-              )}
-              {body !== null && model.output !== null && (
-                <span className={css.ioDivider} aria-hidden />
-              )}
-              {model.output !== null && (
-                <div className={css.ioSection}>
-                  <span className={css.ioLabel}>{t('row.output')}</span>
-                  <span className={css.ioText} data-error={state === 'error' || undefined}>
-                    {model.output}
-                  </span>
-                </div>
-              )}
-            </div>
+            <ToolIo input={body} output={model.output} isError={state === 'error'} t={t} />
           )}
         {inspect !== undefined && (
           <InspectButton label={t('row.inspect')} onClick={inspect} />
         )}
       </div>
     )
-  }, [background, body, inspect, labels, model.output, open, state, t, terminal])
+  }, [body, inspect, labels, model.output, open, state, t, terminal])
   return (
     <div {...menu} className={css.card} data-inspect-scope data-sample="bash" data-variant="bash" data-state={state}>
       {status !== null && <span className={css.visuallyHidden}>{status}</span>}

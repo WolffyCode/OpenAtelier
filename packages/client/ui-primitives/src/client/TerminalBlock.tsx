@@ -1,26 +1,20 @@
-import { Fragment, useCallback, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { isAbsoluteWorkspacePath, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import { parseAnsiLines, type AnsiLine } from './ansi.ts'
-import { headTailCap } from './head-tail-cap.ts'
-import { useClipboardCopy } from './use-clipboard-copy.ts'
+import { foldedLines, useCodeFold } from './code-fold.tsx'
+import { CodeFrame, type CodeToolbarLabels } from './CodeFrame.tsx'
 import { Pill } from './Pill.tsx'
 import { StateDot, type StateDotState } from './StateDot.tsx'
 import css from './TerminalBlock.module.css'
 import { literalLinks, type LiteralLink } from './markdown/literal-links.ts'
 import { renderLiteralLink } from './markdown/render.tsx'
-import { CommandText } from './CommandText.tsx'
-
-/** Output lines shown before the height cap collapses the middle. */
-export const DEFAULT_TERMINAL_MAX_LINES = 16
 
 /**
  * Display copy for the terminal surface; the owner passes localized labels
  * (this package is cordis-free, so copy arrives via props).
  */
-export interface TerminalBlockLabels {
-  /** Accessible name for an overflowing authored command line, numbered from one. */
-  commandLine: (line: number) => string
+export interface TerminalBlockLabels extends CodeToolbarLabels {
   /** Status pill text for a signal-terminated command. */
   signal: (signal: string) => string
   /** Status pill text for a non-zero exit code. */
@@ -39,18 +33,10 @@ export interface TerminalBlockLabels {
   copied: string
   /** Placeholder when a settled command produced no visible output. */
   noOutput: string
-  /** Collapse-toggle aria label while expanded. */
-  collapseAria: string
-  /** Collapse-toggle text while expanded. */
-  collapse: string
-  /** Expand-toggle aria label while capped, given the hidden line count. */
-  expandAria: (hidden: number) => string
-  /** Expand-toggle text while capped, given the hidden line count. */
-  expand: (hidden: number) => string
 }
 
 export interface TerminalBlockProps {
-  /** The command, rendered verbatim after the prompt label; long lines scroll horizontally unless the host enables wrapping. */
+  /** The command, rendered verbatim after the prompt label, wrapped. */
   command: string
   /** Working directory for the prompt label; absent renders a plain `$`. */
   cwd?: string | undefined
@@ -73,7 +59,7 @@ export interface TerminalBlockProps {
    * or output. An explicit `copyText` override remains available.
    */
   background?: boolean | undefined
-  /** Height cap in output lines before the middle collapses (default {@link DEFAULT_TERMINAL_MAX_LINES}); Infinity disables the cap. */
+  /** Lines shown while the middle is hidden, also during the run; absent, the frame's own number once it has ended. Infinity shows all. */
   maxLines?: number | undefined
   /**
    * Copy-control payload override; the control copies the raw output when
@@ -82,9 +68,9 @@ export interface TerminalBlockProps {
    */
   copyText?: string | undefined
   /**
-   * Draw the run-state dot and its assistive label in the card gutter
+   * Draw the run-state dot and its assistive label before the command
    * (default true). Hosts whose surrounding row already carries the same
-   * state omit both and reclaim the gutter via `--dsl-terminal-gutter`.
+   * state omit both.
    */
   runStateDot?: boolean | undefined
   /** Extra class merged onto the wrapper (callers position; this component draws). */
@@ -225,7 +211,7 @@ export function TerminalBlock({
   signal,
   running = false,
   background = false,
-  maxLines = DEFAULT_TERMINAL_MAX_LINES,
+  maxLines,
   copyText,
   runStateDot = true,
   className,
@@ -249,94 +235,53 @@ export function TerminalBlock({
   }, [text])
   const directory = outputDirectory(command, cwd)
   const renderLine = (line: AnsiLine) => renderLinkedLine(line, directory)
-  const [expanded, setExpanded] = useState(false)
-  // The raw output (or the caller's override), never the rendered tree: the
-  // prompt line and the status pill are chrome the user did not run.
-  const { copied, onCopy } = useClipboardCopy(copyText ?? text)
-
-  const onToggle = useCallback(() => { setExpanded(value => !value) }, [])
+  const rootRef = useRef<HTMLDivElement>(null)
+  // What is still being printed stays whole, unless its host keeps it to a height of its own.
+  const fold = useCodeFold(rootRef, lines.length, running && maxLines === undefined, maxLines)
+  const [wrapped, setWrapped] = useState(true)
+  const onWrap = useCallback(() => { setWrapped(value => !value) }, [])
 
   const status = background ? undefined : statusText(exitCode, signal, copy)
   const state = runState(running, exitCode, signal, copy)
   const showState = runStateDot && (!background || running)
-  // A multi-line command gets one prompt row per line, so a two-command shell
-  // snippet reads as the two commands it is instead of collapsing into one
-  // ellipsized row. A trailing newline is a terminator, not an empty command.
-  const commandLines = useMemo(() => {
-    const body = command.endsWith('\n') ? command.slice(0, -1) : command
-    return body.split('\n')
-  }, [command])
   // Read from the parsed lines the card actually renders, not from the raw text:
   // output that is only escapes or control bytes (a lone reset, an OSC title, an
   // erase) survives `text.trim()` yet parses to nothing visible. Judging it on
   // the raw text would draw an output box of blank rows plus a copy control
   // for invisible bytes, and hide the placeholder that belongs there.
   const empty = lines.every(line => line.every(span => span.text.trim() === ''))
-  const { hidden, capped, headLines, tailLines } = headTailCap(lines.length, maxLines, expanded)
   // A running command with nothing printed yet is banner-only; once it has
   // printed, the output streams in under the banner as it would in a terminal.
-  const body = !background && (!running || !empty)
+  const hasBody = !background && (!running || !empty)
+  const hasOutput = !background && !running && !empty
+
+  const renderLines = (start: number, end: number) => lines.slice(start, end).map((line, index) => (
+    <div key={start + index} className={css.line}>{renderLine(line)}</div>
+  ))
+  const body = empty
+    ? <div className={clsx(css.line, css.empty)}>{copy.noOutput}</div>
+    : <div data-terminal-output="">{foldedLines(fold, lines.length, copy, renderLines)}</div>
 
   return (
-    <div
-      className={clsx(css.block, className)}
-      data-terminal=""
-      data-running={running ? '' : undefined}
-      data-body={body ? '' : undefined}
-    >
-      <div className={css.header} data-terminal-banner="">
-        <div className={css.prompt}>
+    <CodeFrame
+      rootRef={rootRef} className={clsx(css.block, className)}
+      hooks={{ 'data-terminal': '', 'data-running': running ? '' : undefined, 'data-body': hasBody ? '' : undefined }}
+      heading={(
+        <div className={css.prompt} data-terminal-banner="">
           {showState && <span className={css.runStateLabel} data-terminal-state-label="">{state.label}</span>}
-          {commandLines.map((line, index) => (
-            <div key={index} className={css.promptLine}>
-              {/* One dot for the card, on the first row: the exit status the
-                  view carries is the whole call's, and bash reports no
-                  per-command status, so a dot per row would assert a
-                  per-line outcome nothing here knows. */}
-              {index === 0 && showState && <StateDot state={state.state} className={css.runState} />}
-              {/* The cwd labels the CALL, so only its first row carries it. The
-                  view knows one working directory — where the call started —
-                  and a later line may well run somewhere else (a `cd` in the
-                  command is enough), so repeating the label down the rows would
-                  assert a directory per line that nothing here knows. Later
-                  rows keep a bare `$` to stay aligned as prompts. */}
-              <span className={css.cwd} data-terminal-prompt="">
-                {index > 0 || cwd === undefined ? '$' : promptLabel(cwd, home)}
-              </span>
-              <CommandText className={css.command} text={line} label={copy.commandLine(index + 1)} />
-            </div>
-          ))}
+          {showState && <StateDot state={state.state} className={css.runState} />}
+          <span className={css.cwd} data-terminal-prompt="">{cwd === undefined ? '$' : promptLabel(cwd, home)}</span>
+          <span className={css.command} data-command-text="">{command.replace(/\n$/u, '')}</span>
         </div>
-        {status !== undefined && <Pill className={css.status}>{status}</Pill>}
-        {(copyText !== undefined || (!background && !running && !empty)) && (
-          <button type="button" className={css.copyButton} onClick={onCopy}>
-            {copied ? copy.copied : copy.copy}
-          </button>
-        )}
-      </div>
-      {body && (empty
-        ? <div className={css.empty}>{copy.noOutput}</div>
-        : (
-          <div className={css.output} data-terminal-output="">
-            {(capped ? lines.slice(0, headLines) : lines).map((line, index) => (
-              <div key={index} className={css.line}>{renderLine(line)}</div>
-            ))}
-            {hidden > 0 && (
-              <button
-                type="button"
-                className={css.expand}
-                aria-expanded={expanded}
-                aria-label={expanded ? copy.collapseAria : copy.expandAria(hidden)}
-                onClick={onToggle}
-              >
-                {expanded ? copy.collapse : copy.expand(hidden)}
-              </button>
-            )}
-            {capped && lines.slice(lines.length - tailLines).map((line, index) => (
-              <div key={index} className={css.line}>{renderLine(line)}</div>
-            ))}
-          </div>
-        ))}
-    </div>
+      )}
+      badge={status === undefined ? undefined : <Pill className={css.status}>{status}</Pill>}
+      labels={copy} copyLabel={copy.copy} copiedLabel={copy.copied}
+      // The raw output (or the caller's override), never the rendered tree: the
+      // prompt and the status pill are chrome the user did not run.
+      copyText={copyText ?? (hasOutput ? text : undefined)}
+      wrapped={wrapped} onWrap={empty ? undefined : onWrap} lineCount={empty ? 0 : lines.length}
+    >
+      {hasBody ? body : undefined}
+    </CodeFrame>
   )
 }

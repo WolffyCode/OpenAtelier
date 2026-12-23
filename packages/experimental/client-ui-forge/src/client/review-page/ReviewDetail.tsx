@@ -16,7 +16,7 @@ import {
   useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject, type UIEvent,
 } from 'react'
 import clsx from 'clsx'
-import {
+import { codeToolbarLabels,
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronUpOutlineRegular,
   IconCopyOutlineRegular, IconEllipsisOutlineRegular, MarkdownText, Menu, MenuItemButton, Tooltip, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -539,7 +539,7 @@ function Summary({ frame, snapshot, description, readActivity, addComment, onOpe
     code: {
       copyLabel: t('reviewPage.markdown.copy'),
       copiedLabel: t('reviewPage.markdown.copied'),
-      toolbarLabels: { codeLabel: t('reviewPage.markdown.code'), wrapLabel: t('reviewPage.markdown.wrap'), unwrapLabel: t('reviewPage.markdown.unwrap') },
+      toolbarLabels: codeToolbarLabels(t),
     },
     footnotes: t('reviewPage.markdown.footnotes'),
   }), [t])

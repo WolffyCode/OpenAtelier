@@ -11,6 +11,8 @@ export const pt = {
   'codeBlock.title': 'Bloco de código',
   'codeBlock.wrap': 'Quebrar linhas',
   'codeBlock.unwrap': 'Não quebrar linhas',
+  'codeBlock.lines': '{count} linhas',
+  'codeBlock.expandRest': 'Mostrar mais {count} linhas',
   'copy.failed': 'Falha na cópia',
   'copy.value': 'Copiar valor',
   'copy.json': 'Copiar JSON',

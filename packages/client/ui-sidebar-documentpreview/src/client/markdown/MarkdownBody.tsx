@@ -1,7 +1,7 @@
 /** One retained Markdown renderer over the document owner's accumulated text. */
 import { lazy, Suspense, useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, MarkdownText, type MarkdownLabels, type MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DocumentPreviewProps } from '../document/contract.ts'
 import { splitFrontmatter } from './frontmatter.ts'
@@ -36,15 +36,9 @@ export function MarkdownBody({ content, resourceAddress, useResource, t }: Markd
   const pathImages = useMemo<MarkdownPathImages>(() => ({
     resolve: value => markdownImageUrl(document.baseURI, absolutePath, value),
   }), [absolutePath])
-  const copyLabel = t('code.copy')
-  const copiedLabel = t('code.copied')
-  const footnotes = t('footnotes')
-  const codeLabel = t('codeBlock.title')
-  const wrapLabel = t('codeBlock.wrap')
-  const unwrapLabel = t('codeBlock.unwrap')
   const labels = useMemo<MarkdownLabels>(() => ({
-    code: { copyLabel, copiedLabel, toolbarLabels: { codeLabel, wrapLabel, unwrapLabel } }, footnotes,
-  }), [copyLabel, copiedLabel, footnotes, codeLabel, wrapLabel, unwrapLabel])
+    code: { copyLabel: t('code.copy'), copiedLabel: t('code.copied'), toolbarLabels: codeToolbarLabels(t) }, footnotes: t('footnotes'),
+  }), [t])
   const text = content.kind === 'text' ? content.text : ''
   const split = useMemo(() => splitFrontmatter(text), [text])
   if (content.kind !== 'text') return null

@@ -1,6 +1,6 @@
 /** Translation controls for one expanded reasoning body. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, IconLoadingOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, Button, IconLoadingOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { LocaleSnapshot } from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -44,7 +44,7 @@ export function TranslationBody(props: TranslationBodyProps) {
   useEffect(() => { translation.current?.update(text, running) },
     [text, running, preferences.provider, targetLanguage, maxTextChars, translate])
   const labels = useMemo(() => ({ code: { copyLabel: t('copy'), copiedLabel: t('copied'),
-    toolbarLabels: { codeLabel: t('codeTitle'), wrapLabel: t('wrap'), unwrapLabel: t('unwrap') } }, footnotes: t('footnotes') }), [t])
+    toolbarLabels: codeToolbarLabels(t) }, footnotes: t('footnotes') }), [t])
   const showOriginal = original || state.failed
   const actionLabel = t(showOriginal ? 'translation' : 'original')
   const onToggleView = useCallback((): void => { setOriginal(!showOriginal) }, [showOriginal])

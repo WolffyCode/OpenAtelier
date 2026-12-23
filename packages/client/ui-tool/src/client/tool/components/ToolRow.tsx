@@ -1,7 +1,7 @@
 import { Fragment, memo, useCallback, useMemo, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  CodeBlock, DiffBlock, DisclosureRow, InspectButton, ReadBlock, SearchBlock,
+  CodeBlock, codeToolbarLabels, DiffBlock, DisclosureRow, InspectButton, ReadBlock, SearchBlock,
   TerminalBlock, TextShimmer, WebBlock,
   diffTotals,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -9,15 +9,15 @@ import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context
 import type { PropsRenderSlots, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OpenFileOptions, UseDisclosure } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { MessageImageLoader } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { CHAT_DIFF_MAX_LINES, type DiffCardModel } from '../models/diff-card-model.ts'
-import { CHAT_READ_MAX_LINES, type ReadCardModel } from '../models/read-card-model.ts'
+import type { DiffCardModel } from '../models/diff-card-model.ts'
+import type { ReadCardModel } from '../models/read-card-model.ts'
 import type { ImageCardModel } from '../models/image-card-model.ts'
 import { CHAT_SEARCH_MAX_LINES, type SearchCardModel } from '../models/search-card-model.ts'
 import {
   localizeTerminalCardModel, terminalBlockLabels, terminalExitLabel, type TerminalCardModel,
 } from '../models/terminal-card-model.ts'
 import {
-  codeToolbarLabels, diffBlockLabels, readBlockLabels, searchBlockLabels, webBlockLabels,
+  diffBlockLabels, readBlockLabels, searchBlockLabels, webBlockLabels,
 } from '../models/primitive-labels.ts'
 import type { AskQuestionCardModel } from '../models/ask-question-card-model.ts'
 import {
@@ -26,6 +26,7 @@ import {
 import type { WebCardModelProps } from '../models/web-card-model.ts'
 import { AskQuestionCard } from './AskQuestionCard.tsx'
 import { ToolDetails, type ToolDetailsModel } from './ToolDetails.tsx'
+import { ToolIo } from './ToolIo.tsx'
 import { ExitCodeBadge } from './ExitCodeBadge.tsx'
 import css from './ToolRow.module.css'
 
@@ -258,7 +259,7 @@ export const ToolRow = memo(function ToolRow({
     if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
   }, [])
   // The code variant's program renders through CodeBlock (shiki), so only its
-  // output joins the IN/OUT card; every other variant's input does too.
+  // output joins the input and output card; every other variant's input does too.
   const cardBody = variant === 'code' ? null : bodyText
   const collapsedContent = useMemo(() => summaryText !== '' && (
     /* An empty summary drops the separator with it (a row that is only
@@ -342,7 +343,6 @@ export const ToolRow = memo(function ToolRow({
           ? (
             <TerminalBlock
               {...terminalBody.card}
-              maxLines={Infinity}
               labels={terminalLabels}
               className={css.terminalBody}
             />
@@ -350,19 +350,12 @@ export const ToolRow = memo(function ToolRow({
           : diffBody !== null
             ? (
               <>
-                <DiffBlock {...diffBody.card} labels={diffLabels} maxLines={CHAT_DIFF_MAX_LINES} className={css.diffBody} />
-                {state === 'error' && outputText !== null && (
-                  <div className={css.ioCard}>
-                    <div className={css.ioSection}>
-                      <span className={css.ioLabel}>{t('row.output')}</span>
-                      <span className={css.ioText} data-error>{outputText}</span>
-                    </div>
-                  </div>
-                )}
+                <DiffBlock {...diffBody.card} labels={diffLabels} className={css.diffBody} />
+                {state === 'error' && outputText !== null && <ToolIo input={null} output={outputText} isError t={t} />}
               </>
             )
             : readBody !== null
-              ? <ReadBlock {...readBody} labels={readLabels} maxLines={CHAT_READ_MAX_LINES} className={css.readBody} />
+              ? <ReadBlock {...readBody} labels={readLabels} className={css.readBody} />
               : imageBody !== null
                 ? (
                   /* Gallery, then the full path and each attached image's size.
@@ -417,32 +410,11 @@ export const ToolRow = memo(function ToolRow({
                       : (
                         <>
                           {variant === 'code' && bodyText !== null && (
-                            <div className={css.bodyScroll}>
-                              <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
-                                toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
-                            </div>
+                            <CodeBlock code={bodyText} lang="typescript" copyLabel={t('copy')} copiedLabel={t('copied')}
+                              toolbarLabels={codeToolbarLabels(t)} className={css.codeBody} />
                           )}
-                          {(cardBody !== null || outputText !== null) && (
-                            <div className={css.ioCard}>
-                              {cardBody !== null && (
-                                <div className={css.ioSection}>
-                                  <span className={css.ioLabel}>{t('row.input')}</span>
-                                  <span className={css.ioText}>{cardBody}</span>
-                                </div>
-                              )}
-                              {cardBody !== null && outputText !== null && (
-                                <span className={css.ioDivider} aria-hidden />
-                              )}
-                              {outputText !== null && (
-                                <div className={css.ioSection}>
-                                  <span className={css.ioLabel}>{t('row.output')}</span>
-                                  <span className={css.ioText} data-error={state === 'error' || undefined}>
-                                    {outputText}
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-                          )}
+                          {(cardBody !== null || outputText !== null)
+                            && <ToolIo input={cardBody} output={outputText} isError={state === 'error'} t={t} />}
                         </>
                       )}
       {inspect !== undefined && (

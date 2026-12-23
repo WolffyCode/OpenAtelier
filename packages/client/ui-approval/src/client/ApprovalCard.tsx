@@ -1,6 +1,6 @@
 /** Shared approval presentation; each caller retains its decision policy and answer channel. */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Checkbox, DiffBlock, MarkdownText, Modal, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, Button, Checkbox, DiffBlock, MarkdownText, Modal, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApprovalLocation } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
@@ -9,7 +9,7 @@ import { ApprovalWarning } from './ApprovalWarning.tsx'
 type Translate = FactoryComponentPropsOf<'conversation.approval.card'>['t']
 
 function markdownLabelsOf(t: Translate): MarkdownLabels {
-  const toolbarLabels = { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') }
+  const toolbarLabels = codeToolbarLabels(t)
   return { code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels }, footnotes: t('markdown.footnotes') }
 }
 
@@ -18,9 +18,7 @@ const CHANGES_MAX_LINES = 200
 
 function diffLabelsOf(t: Translate): DiffBlockLabels {
   return {
-    codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap'), copy: t('copy'), copied: t('copied'),
-    collapse: t('collapse'), collapseAria: t('diff.collapseAria'), expandAria: count => t('diff.expandAria', { count }),
-    expand: count => t('diff.expandRest', { count }),
+    ...codeToolbarLabels(t), copy: t('copy'), copied: t('copied'),
   }
 }
 

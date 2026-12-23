@@ -1,0 +1,61 @@
+.lines {
+  width: max-content;
+  min-width: 100%;
+}
+
+/* The line breaks between the rows are there for selection; each row is a block of its own. */
+.lines code {
+  display: block;
+  white-space: normal;
+}
+
+.line {
+  display: block;
+  white-space: pre;
+  box-sizing: border-box;
+  min-height: 1lh;
+  padding: 0 22px;
+}
+
+[data-code-wrap='true'] .lines {
+  width: auto;
+}
+
+[data-code-wrap='true'] .line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.marker {
+  display: inline-block;
+  min-width: 1ch;
+  margin-inline-end: 1ch;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.add {
+  background: var(--dsw-alias-code-diff-added);
+  box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-added-marker);
+}
+
+.add .marker {
+  color: var(--dsw-alias-file-diff-added-marker);
+}
+
+.del {
+  background: var(--dsw-alias-code-diff-deleted);
+  box-shadow: inset 3px 0 0 var(--dsw-alias-file-diff-deleted-marker);
+}
+
+.del .marker {
+  color: var(--dsw-alias-file-diff-deleted-marker);
+}
+
+.path {
+  color: var(--dsw-alias-label-primary);
+}
+
+.hunk,
+.meta {
+  color: var(--dsw-alias-label-tertiary);
+}
