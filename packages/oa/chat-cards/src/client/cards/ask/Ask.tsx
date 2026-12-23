@@ -7,16 +7,6 @@ import { lineOf } from '../../model/fields.ts'
 import { readAsk, answered, type Questionnaire } from './model.ts'
 import css from './ask.module.css'
 
-const zh = {
-  pending: '还差 {n} 个要你定', defaults: '另 {n} 个先替你选好了，不对再改', readyTitle: '都选好了', edit: '改', ready: '选好了', missing: '还差 {n} 个', send: '发出去', sent: '已发送', own: '都不合适，自己写一句', recommend: '推荐', reply: '就按这 {n} 条做。' }
-const en = {
-  pending: '{n} questions left', defaults: '{n} preselected', readyTitle: 'Ready', edit: 'Edit', ready: 'Done', missing: '{n} remaining', send: 'Send', sent: 'Sent', own: 'Write an answer', recommend: 'Recommended', reply: 'Use these {n} answers.' }
-declare module '@deepseek-ai/dsh-client-ui-slots/client' {
-  interface LocaleNamespaceMap { oaQuestions: keyof typeof zh }
-}
-
-/** Form words. */
-export const askWords = { zh, en, es: en, fr: en, de: en, pt: en, ru: en, ja: en }
 const id = '@openatelier/chat-cards/ask'
 
 function Ask({ data, actions, laterMessages, isWriting, t }: ChatCardProps<Questionnaire, 'oaQuestions'>) {
@@ -45,7 +35,7 @@ function Ask({ data, actions, laterMessages, isWriting, t }: ChatCardProps<Quest
     void actions.send(text).then((ok) => { if (!ok) setSent(undefined) }, () => { setSent(undefined) })
   }
   return <CardFrame cardId={id}>
-    {questions.length > 1 && <CardHead state={submitted ? 'passed' : 'running'} title={data.title ?? title}
+    {questions.length > 1 && <CardHead state={submitted ? 'passed' : 'running'} sign={submitted ? undefined : false} title={data.title ?? title}
       facts={missing && defaults && !submitted ? [{ text: t('defaults', { n: defaults }) }] : []}
       actions={<span className={css.lights}>{values.map((v, i) => <i key={i} data-done={!!submitted || !!v.length} />)}</span>} />}
     {questions.map((q, i) => {

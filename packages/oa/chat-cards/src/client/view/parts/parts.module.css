@@ -519,6 +519,7 @@ button.rowHead { cursor: pointer; }
   width: 22px;
   height: 22px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--dsw-alias-border-l3);
   color: var(--dsw-alias-label-primary);
   font-size: 11px;
