@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
 import {
-  addSecondCard, cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton,
+  addSecondCard, cards, editor, newChat, openAnotherWindow, openCanvas, placeBarButtons, sessionsButton,
 } from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
@@ -25,6 +25,36 @@ async function shoot(page: Page, name: string): Promise<void> {
   if (shots === undefined) return
   mkdirSync(shots, { recursive: true })
   await page.screenshot({ path: join(shots, `${name}.png`) })
+}
+
+/** The parts of an answer and the search in it as the product's first language shows them, in a wide and a narrow card. */
+async function shootInChinese(first: Page, id: string): Promise<void> {
+  const page = await openAnotherWindow(first, { width: 1680, height: 1000 }, { locale: 'zh-CN', deviceScaleFactor: 2 })
+  const card = page.locator(`[data-oa-card="${id}"]`)
+  for (const [name, size] of [['宽', { width: 760, height: 640 }], ['窄', { width: 340, height: 480 }]] as const) {
+    await card.getByRole('heading', { name: '做了什么' }).waitFor()
+    await resizeCard(page, card, size)
+    const shootCard = async (what: string) => {
+      await page.waitForTimeout(400)
+      await card.screenshot({ path: join(shots ?? '', `${what}-${name}.png`) })
+    }
+    await card.getByRole('button', { name: '展开全文' }).scrollIntoViewIfNeeded()
+    await shootCard('80-长消息收起和回到底部')
+    await card.getByRole('heading', { name: '做了什么' }).scrollIntoViewIfNeeded()
+    await shootCard('81-正文')
+    await card.locator(editor).click()
+    await page.keyboard.press('Meta+f')
+    await shootCard('82-搜-刚打开')
+    await page.keyboard.insertText('过滤')
+    await page.keyboard.press('Enter')
+    await shootCard('83-搜-搜到了')
+    await page.keyboard.press('Meta+a')
+    await page.keyboard.insertText('拼音')
+    await shootCard('84-搜-没搜到')
+    await page.keyboard.press('Escape')
+    // The search opened the message; the next size starts from it cut short.
+    await page.reload()
+  }
 }
 
 /** Whether nothing cuts an element off: no scrolled or clipping ancestor, no other element over it. */
@@ -757,47 +787,45 @@ it('lists the files a turn changed below its answer, and shows what changed in e
   expect(await changed.locator('li').allInnerTexts()).toEqual(['README.md\n+3\n-0', 'src/filter.ts\n+3\n-2', 'src/index.ts\n+6\n-1', 'src/keys.ts\n+3\n-1'])
   await changed.scrollIntoViewIfNeeded()
   await shoot(page, '70-changed-files')
-  await changed.getByRole('button', { name: /src\/filter\.ts/u }).click()
-  const review = page.locator('[data-changes-review]')
-  await review.getByText('const isShown = matches(name)').first().waitFor()
-  expect(await review.locator('[data-review-tool="open-file"]').count()).toBe(1)
-  await shoot(page, '71-changed-file-review')
+  await changed.getByRole('button', { name: 'View changes to src/filter.ts' }).click()
+  const below = changed.locator('[data-changes-below]')
+  await below.getByText('const isShown = matches(name)').waitFor()
+  await below.scrollIntoViewIfNeeded()
+  await shoot(page, '71-changed-file-below')
+  await changed.getByRole('button', { name: 'View changes to src/filter.ts' }).click()
+  await below.waitFor({ state: 'hidden' })
   await page.reload()
   await changed.getByText('Edited 6 files').waitFor()
 })
 
 it('cuts a long message short, and finds words in the whole conversation with ⌘F', async () => {
   const { page, card, say, settled } = await agentDraft()
-  await say(`explain the search\n${Array.from({ length: 14 }, (_, index) => `${String(index + 1)}. a wish`).join('\n')}\nand keep the filter last`)
-  await card.getByRole('heading', { name: 'What was done' }).waitFor()
+  const wishes = Array.from({ length: 14 }, (_, index) => `${String(index + 1)}. 第 ${String(index + 1)} 个要求`)
+  await say(['explain 给目录树加个搜索', ...wishes, '最后做过滤'].join('\n'))
+  await card.getByRole('heading', { name: '做了什么' }).waitFor()
   await settled()
-  const whole = card.getByRole('button', { name: 'Show all' })
-  await whole.waitFor()
-  await whole.scrollIntoViewIfNeeded()
-  await shoot(page, '80-long-message')
-  await card.getByRole('heading', { name: 'What was done' }).scrollIntoViewIfNeeded()
-  await shoot(page, '81-answer-text')
+  await card.getByRole('button', { name: 'Show all' }).waitFor()
   await card.locator(editor).click()
   await page.keyboard.press('Meta+f')
   const bar = card.locator('[data-oa-chat-find]')
+  const count = () => bar.locator('output').innerText()
   await bar.getByRole('textbox').waitFor()
-  await shoot(page, '82-find-open')
-  await page.keyboard.insertText('FILTER')
-  await expect.poll(() => bar.locator('output').innerText()).toBe('1 / 3')
+  await page.keyboard.insertText('过滤')
+  await expect.poll(count).toBe('1 / 4')
   // The first stands below the cut of the long message, which opens for it.
   await card.getByRole('button', { name: 'Show less' }).waitFor()
-  await shoot(page, '83-find-first')
   await page.keyboard.press('Shift+Enter')
-  await expect.poll(() => bar.locator('output').innerText()).toBe('3 / 3')
-  await shoot(page, '84-find-last')
+  await expect.poll(count).toBe('4 / 4')
   await page.keyboard.press('Meta+a')
-  await page.keyboard.insertText('nowhere')
-  await expect.poll(() => bar.locator('output').innerText()).toBe('None')
-  await shoot(page, '85-find-none')
+  await page.keyboard.insertText('拼音')
+  await expect.poll(count).toBe('None')
   await page.keyboard.press('Escape')
   await bar.waitFor({ state: 'hidden' })
   await page.keyboard.insertText('typed again')
-  await expect.poll(() => card.locator(editor).innerText()).toBe('typed again')
+  await expect.poll(async () => (await card.locator(editor).innerText()).trim()).toBe('typed again')
+  await page.keyboard.press('Meta+a')
+  await page.keyboard.press('Backspace')
+  if (shots !== undefined) await shootInChinese(page, await card.getAttribute('data-oa-card') ?? '')
 })
 
 it('offers the commands of the agent before and after the start, and carries out the ones that are ours', async () => {
