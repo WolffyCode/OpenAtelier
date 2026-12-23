@@ -82,10 +82,14 @@ describe('a Markdown table', () => {
     expect(words()).toContain('b.ts')
   })
 
-  it('writes small numbers in full, and no digits that adding up made', () => {
+  it('writes small and large numbers in full, and no digits that adding up made', () => {
     const { words } = chartOf('| 步骤 | 用时 |', ['| a | 0.0005 秒 |', '| b | 0.001 秒 |'])
     press('Bar chart')
     expect(words()).toEqual(expect.arrayContaining(['0', '0.0005', '0.001']))
+    cleanup()
+    const bytes = chartOf('| 库 | 大小 |', ['| a | 1,234,567,890,123 B |', '| b | 2 B |'])
+    press('Bar chart')
+    expect(bytes.words()).toContain('1,234,567,890,123')
     cleanup()
     const pie = chartOf('| 步骤 | 用时 |', ['| a | 0.9 秒 |', '| b | 0.8 秒 |', '| c | 0.7 秒 |', '| d | 0.1 秒 |', '| e | 0.2 秒 |'])
     press('Pie chart')

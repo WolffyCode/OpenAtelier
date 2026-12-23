@@ -31,7 +31,7 @@ const TOOLTIP_OFFSET = 12
 const SERIES_CLASS = [css.first, css.second, css.third]
 
 /** Digits a sum of typed numbers is exact to; the ones after them come from adding in binary. */
-const EXACT_DIGITS = 12
+const EXACT_DIGITS = 15
 /** The most `toLocaleString` takes: a small number keeps all of its digits. */
 const MAX_FRACTION_DIGITS = 20
 

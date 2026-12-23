@@ -99,7 +99,10 @@
 .over .scroll thead {
   position: relative;
   z-index: 3;
-  animation: head-stays linear both;
+  /* Longhands: the bundled lightningcss folds the timeline into an `animation` shorthand, a form browsers reject. */
+  animation-name: head-stays;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
   animation-timeline: --md-table;
   animation-range: exit-crossing 0% exit-crossing calc(0% + var(--dsl-table-head-travel));
 }

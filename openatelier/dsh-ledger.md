@@ -3276,6 +3276,10 @@
 | 0329-F4 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
 | 0329-F4 | `packages/client/ui-chat/tests/config.host.spec.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
 | 0329-F4 | `packages/client/ui-chat/tests/quote-viewers.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F6 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/tests/markdown-table-styles.client.spec.ts` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F6 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 打包后宽表格的表头也停得住；很大的数写全 |
 
 ## 删除
 
