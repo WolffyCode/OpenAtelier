@@ -39,6 +39,7 @@ export function roster(facts: Browse, path: Choice | null) {
   return facts.clis.map(cli => ({
     ...row(cli, path?.cliId),
     isDisabled: !usable(cli) || (!facts.draft && !facts.canSwitch && cli.id !== facts.current?.cliId),
+    ...cli.availability === 'not-connected' ? { notConnected: true as const } : {},
     isWarning: cli.login === 'unknown', ...cli.detail ? { problem: cli.detail } : {},
   }))
 }

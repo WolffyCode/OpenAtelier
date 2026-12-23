@@ -34,6 +34,7 @@ export type Row = Item & {
   readonly isSelected: boolean
   readonly isDisabled: boolean
   readonly isWarning: boolean
+  readonly notConnected?: true
   readonly problem?: string
   readonly official?: boolean
 }
@@ -284,7 +285,7 @@ export type SessionEntry = Choice & SessionRef
 
 /** Agent capabilities and reported options for the model picker. */
 export type AgentEntry = Item & {
-  readonly availability: 'ready' | 'unavailable'
+  readonly availability: 'ready' | 'unavailable' | 'not-connected'
   readonly login: 'authenticated' | 'not-applicable' | 'unknown'
   readonly capabilities: readonly ('configure' | 'carry')[]
   readonly suppliers?: readonly SupplierEntry[]

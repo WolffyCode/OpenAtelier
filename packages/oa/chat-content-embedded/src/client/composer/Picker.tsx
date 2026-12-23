@@ -84,7 +84,9 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
               const { name, detail } = namesOf(row, t)
               const unavailable = row.isDisabled ? t('disabled') : undefined
               const problem = row.problem ?? unavailable
-              return <div key={row.id}>
+              const refresh = row.notConnected ? t('checkConnection') : problem
+              const retry = column === 'cli' && row.isDisabled && snapshot.canRefresh && !!row.problem
+              return <div key={row.id} className={css.item}>
                 <button type="button" role="menuitemradio" tabIndex={-1}
                   className={css.row} aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
                   title={detail ?? name} onMouseDown={(event) => { event.preventDefault() }}
@@ -93,7 +95,11 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
                   <span className={css.name}>{name}</span>
                   {column === 'strength' && <Bars level={index} count={picker.rows.strength.length} />}
                 </button>
-                {problem && <div className={css.problem}>{problem}
+                {retry && <button className={css.retry} type="button" disabled={snapshot.isRefreshing}
+                  title={refresh} aria-label={t('refresh') + ' ' + name} onClick={() => { void model.refresh() }}>
+                  <Icon name="lucide/rotate-ccw" size={12} />
+                </button>}
+                {column !== 'cli' && problem && <div className={css.problem}>{problem}
                   {snapshot.canRefresh && <button type="button" disabled={snapshot.isRefreshing}
                     onClick={() => { void model.refresh() }}>{t('refresh')}</button>}
                 </div>}
