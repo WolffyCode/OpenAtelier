@@ -6,9 +6,11 @@ import {
   IconChecklistOutlineRegular, IconClockOutlineRegular, IconCordisPluginOutlineRegular, IconCursorOutlineRegular,
   IconDeliverDocRegular, IconEditOutlineRegular, IconGlobeOutlineRegular, IconHubOutlineRegular,
   IconQuestionOutlineRegular, IconSearchOutlineRegular, IconSkillOutlineRegular, IconSparkleRegular, TextShimmer,
+  type FoldedContent,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallBlock } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { localizeAutoReviewDenial } from '../models/auto-review-denial.ts'
+import { callWords } from '../models/folded-words.ts'
 import { sharedSubCallActivity, type SubCallActivity } from '../models/sub-call-activity.ts'
 import { toolRowModel } from '../models/tool-call-model.ts'
 import { stateStatus, type ToolRowProps } from './ToolRow.tsx'
@@ -55,7 +57,9 @@ type ProgramCallRowProps = Pick<ToolRowProps, 't'> & {
   readonly collapsible: boolean
   /** Opens or closes this row. */
   readonly onToggle: () => void
-  /** The program source row and the sub-call rows, mounted only while this row is open. */
+  /** Opens this row, for a find that goes to words in it. */
+  readonly onOpen: () => void
+  /** The program source row and the sub-call rows, mounted only while this row is open or a find has words in them. */
   readonly children: ReactNode
 }
 
@@ -70,7 +74,7 @@ type ProgramCallRowProps = Pick<ToolRowProps, 't'> & {
  * @param props - Program call stage, open state, and the nested rows.
  * @returns The header row with its nested rows while open.
  */
-export function ProgramCallRow({ t, toolName, block, expanded, collapsible, onToggle, children }: ProgramCallRowProps) {
+export function ProgramCallRow({ t, toolName, block, expanded, collapsible, onToggle, onOpen, children }: ProgramCallRowProps) {
   const model = useMemo(() => toolRowModel(toolName, block), [toolName, block])
   const { state } = model
   const denial = model.autoReviewDenial === null ? null : localizeAutoReviewDenial(model.autoReviewDenial, t)
@@ -95,6 +99,9 @@ export function ProgramCallRow({ t, toolName, block, expanded, collapsible, onTo
   // The settled states are visible text; the others are animation only.
   const status = stateDetail === null ? stateStatus(state, t) : null
   const disclosed = state !== 'preparing'
+  const foldedContent = useMemo(
+    (): FoldedContent => ({ draw: () => children, readText: () => callWords(block), open: onOpen }), [block, children, onOpen],
+  )
   return (
     <div className={css.root} data-program-call={toolName} data-state={state}>
       {status !== null && <span className={rowCss.visuallyHidden}>{status}</span>}
@@ -129,9 +136,8 @@ export function ProgramCallRow({ t, toolName, block, expanded, collapsible, onTo
             )}
           </>
         )}
-      >
-        {children}
-      </DisclosureRow>
+        foldedContent={foldedContent}
+      />
     </div>
   )
 }

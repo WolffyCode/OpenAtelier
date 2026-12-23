@@ -1,6 +1,10 @@
 /** Question-owned summary action and transcript disclosure. */
-import { DisclosureRow, IconQuestionOutlineRegular, InspectButton, TextShimmer } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useMemo } from 'react'
+import {
+  DisclosureRow, IconQuestionOutlineRegular, InspectButton, TextShimmer, type FoldedContent,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolRowProps } from './ToolRow.tsx'
+import { wordsIn } from '../models/folded-words.ts'
 import { formatToolBody } from '../models/tool-call-model.ts'
 import { AskQuestionCard } from './AskQuestionCard.tsx'
 import { ToolIo } from './ToolIo.tsx'
@@ -21,10 +25,24 @@ type QuestionToolRowProps = Pick<ToolRowProps,
 export function QuestionToolRow({
   useDisclosure, t, summary, bodyRaw, output, askQuestion, state, inspect, openPanel, panelLabel,
 }: QuestionToolRowProps) {
-  const { expanded, toggle } = useDisclosure()
+  const { expanded, setExpanded, toggle } = useDisclosure()
   const expandable = bodyRaw != null || output != null || askQuestion != null
   const open = expanded && expandable
-  const input = bodyRaw == null ? null : formatToolBody('others', bodyRaw)
+  const foldedContent = useMemo((): FoldedContent => {
+    const input = bodyRaw == null ? null : formatToolBody('others', bodyRaw)
+    return {
+      draw: () => (
+        <div className={css.bodyWrap}>
+          {askQuestion != null ? <AskQuestionCard card={askQuestion} /> : (
+            <ToolIo input={input} output={output ?? null} isError={state === 'error'} t={t} />
+          )}
+          {inspect !== undefined && <InspectButton label={t('row.inspect')} onClick={inspect} />}
+        </div>
+      ),
+      readText: () => wordsIn(askQuestion ?? [input, output]),
+      open: () => { setExpanded(true) },
+    }
+  }, [askQuestion, bodyRaw, inspect, output, setExpanded, state, t])
   return (
     <div className={css.root} data-inspect-scope data-variant="others" data-tool="ask_user_question" data-state={state}>
       {state === 'running' && <span className={css.visuallyHidden}>{t('row.running')}</span>}
@@ -44,14 +62,8 @@ export function QuestionToolRow({
             <IconQuestionOutlineRegular />{panelLabel}
           </button>
         </>}
-      >
-        {open && <div className={css.bodyWrap}>
-          {askQuestion != null ? <AskQuestionCard card={askQuestion} /> : (
-            <ToolIo input={input} output={output ?? null} isError={state === 'error'} t={t} />
-          )}
-          {inspect !== undefined && <InspectButton label={t('row.inspect')} onClick={inspect} />}
-        </div>}
-      </DisclosureRow>
+        foldedContent={foldedContent}
+      />
     </div>
   )
 }

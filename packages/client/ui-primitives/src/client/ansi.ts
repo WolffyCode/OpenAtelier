@@ -445,3 +445,21 @@ export function parseAnsiLines(text: string): AnsiLine[] {
   }
   return lines
 }
+
+/**
+ * Read the text of parsed lines.
+ * @param lines - output lines.
+ * @returns the lines as they read, without styles.
+ */
+export function ansiLinesText(lines: readonly AnsiLine[]): string {
+  return lines.map(line => line.map(span => span.text).join('')).join('\n')
+}
+
+/**
+ * Read command output as a terminal block shows it, without its escapes.
+ * @param text - raw output text.
+ * @returns the text.
+ */
+export function plainAnsiText(text: string): string {
+  return ansiLinesText(parseAnsiLines(text))
+}

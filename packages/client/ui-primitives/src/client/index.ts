@@ -4,7 +4,9 @@
 
 export { codeToolbarLabels } from './CodeFrame.tsx'
 export { keepInPlace } from './code-fold.tsx'
+export { plainAnsiText } from './ansi.ts'
 export { findInFolded } from './folded-find.tsx'
+export type { FoldedContent } from './folded-find.tsx'
 export { CodeFragmentProvider } from './code-fragment.tsx'
 export type { CodeFragmentInput, CodeFragmentViews, DrawCodeFragment, SelectCodeFragment } from './code-fragment.tsx'
 export type { CodeToolbarLabels } from './CodeFrame.tsx'

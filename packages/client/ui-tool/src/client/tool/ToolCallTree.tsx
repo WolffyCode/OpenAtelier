@@ -118,7 +118,7 @@ type ProgramCallBranchProps = Pick<ToolTreeProps, 'useDisclosure' | 't'> & {
   block: ToolCallBlock
   /** Whether the work-details mode shows the row open without a toggle. */
   programCallsOpen: boolean
-  /** The program's own toolview and its sub-call rows, mounted only while this row is open. */
+  /** The program's own toolview and its sub-call rows, mounted only while this row is open or a find has words in them. */
   children: ReactNode
 }
 
@@ -131,10 +131,12 @@ const ProgramCallBranch = memo(function ProgramCallBranch({
   toolName, block, useDisclosure, t, programCallsOpen, children,
 }: ProgramCallBranchProps) {
   // The reader's own choice persists underneath, so leaving Verbose restores rows the reader opened.
-  const { expanded: opened, toggle } = useDisclosure()
+  const { expanded: opened, setExpanded, toggle } = useDisclosure()
+  const open = useCallback(() => { setExpanded(true) }, [setExpanded])
   const expanded = programCallsOpen || opened
   return (
-    <ProgramCallRow toolName={toolName} block={block} expanded={expanded} collapsible={!programCallsOpen} onToggle={toggle} t={t}>
+    <ProgramCallRow toolName={toolName} block={block} expanded={expanded} collapsible={!programCallsOpen} onToggle={toggle}
+      onOpen={open} t={t}>
       {children}
     </ProgramCallRow>
   )
