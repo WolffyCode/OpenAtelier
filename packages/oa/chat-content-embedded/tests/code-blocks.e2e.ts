@@ -18,21 +18,31 @@ it('opens the calls, folds a long block, closes one in place, draws a table as c
   const shots = process.env.OA_FILES_SHOTS
   const shoot = async (name: string): Promise<void> => { if (shots) await page.screenshot({ path: join(shots, `整窗-${name}.png`) }) }
 
-  // The calls a finished answer needed are behind one row.
+  // The calls a finished answer needed are behind one row, and there behind one for each stretch of work.
   await card.locator('[data-turn-process]').click()
   const openCall = async (index: number) => {
-    const call = card.locator(`[data-chat-call-id="fixture-blocks-${index}"]`)
+    const call = page.locator(`[data-chat-call-id="fixture-blocks-${index}"]`)
+    const stretch = card.locator('[data-chat-group-key]').filter({ has: call }).locator('[data-process-activity]')
+    await stretch.waitFor()
+    if (await stretch.getAttribute('aria-expanded') !== 'true') await stretch.click()
     await call.locator('[data-expandable]').click()
     return call
   }
+  // The card has its first size here, narrow enough that the command goes under the directory.
+  const passed = await openCall(3)
+  const narrow = await passed.locator('[data-terminal]').boundingBox()
+  expect((await passed.locator('[data-command-text]').boundingBox())?.width).toBeGreaterThan((narrow?.width ?? 0) * 0.8)
+  await passed.scrollIntoViewIfNeeded()
+  await shoot('窄卡命令')
+  await card.locator('[data-oa-card-head]').getByRole('button', { name: 'Maximize', exact: true }).click()
   const edit = await openCall(1)
   await edit.getByText('const nodes = flatten(root)').waitFor()
   await edit.scrollIntoViewIfNeeded()
   await shoot('编辑差异')
   const read = await openCall(2)
   await read.getByText('return nodes.filter').waitFor()
+  await read.scrollIntoViewIfNeeded()
   await shoot('读文件')
-  const passed = await openCall(3)
   expect(await passed.locator('[data-terminal-output]').innerText()).toBe('✓ tree.spec.ts\n✓ rows.spec.ts')
   await passed.locator('[data-terminal]').hover()
   await passed.getByRole('button', { name: 'Run again', exact: true }).waitFor()
@@ -76,7 +86,8 @@ it('opens the calls, folds a long block, closes one in place, draws a table as c
   expect(await table.locator('table').count()).toBe(1)
   expect(await table.getAttribute('data-table-look')).toBe('rows')
   await shoot('表格-只有横线')
-  const shares = card.locator('.md-table').filter({ hasText: '步骤' })
+  const shares = card.locator('.md-table').nth(1)
+  await shares.scrollIntoViewIfNeeded()
   await shares.hover()
   await shares.getByRole('button', { name: 'Pie chart', exact: true }).click()
   await shares.locator('[data-table-chart="pie"]').waitFor()

@@ -3251,6 +3251,7 @@
 | 0328-F13 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 搜到盖住的内容时按平常的更新展开，去掉同步刷新 |
 | 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
 | 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
+| 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
 
 ## 删除
 
