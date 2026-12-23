@@ -11,6 +11,7 @@ import { turnProcessAlwaysOpen } from '../contract/turn-process.ts'
 import { turnProcessOpen } from '../stores.ts'
 import { hiddenOrCollapsing } from './flow-motion.ts'
 import { stepRunsGrouped } from './step-process.ts'
+import { jsonBlockLabels } from '../markdown-labels.ts'
 import css from './ChatView.module.css'
 
 interface ChatNodeSeatProps extends ChatNodeOwnerProps {
@@ -119,7 +120,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
   const revealProcess = useCallback(() => {
     if (processMember) setOpen(true)
   }, [processMember, setOpen])
-  const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
+  const jsonLabels = useMemo(() => jsonBlockLabels(t), [t])
   const wrapperRef = useGroupAction(processHidden, revealProcess)
   const [disclosureReset] = useState(() => createSnapshotStore(0))
   const turnData = turnDataOf(routedNode)
@@ -180,7 +181,7 @@ export const ChatNodeSeat = memo(function ChatNodeSeat({
           <JsonBlock
             label={t('message.unknownSurface', { type: routedNode.kind })}
             payload={routedNode.data}
-            truncatedLabel={truncatedLabel}
+            labels={jsonLabels}
           />
         ),
       })}

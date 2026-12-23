@@ -107,7 +107,7 @@ describe('CodeBody', () => {
     expect(view.container.querySelector('[data-line-numbers]')).not.toBeNull()
     const continuation = pre.querySelectorAll('.line').item(2)
     expect(continuation.textContent).toBe('still a comment')
-    expect(element(continuation as HTMLElement, 'span').style.color).toBe('var(--shiki-token-comment)')
+    expect(element(continuation as HTMLElement, 'span').style.color).toBe('var(--dsw-code-comment)')
     expect(pre.textContent).toBe(`${first}\n${next}`)
     view.rerender(<CodeBody {...props(contents([first, next], true))} />)
     expect(element(view.container, '.shiki')).toBe(pre)

@@ -1,46 +1,50 @@
 <div class="_markdown_a633fb">
-  <div class="_tableScroll_a633fb md-table-wide" tabindex="0">
-    <table>
-      <thead>
-        <tr>
-          <th>
-            #text "C1"
-          <th>
-            #text "C2"
-          <th>
-            #text "C3"
-          <th>
-            #text "C4"
-      <tbody>
-        <tr>
-          <td>
-            #text "a"
-          <td>
-            #text "b"
-          <td>
-            #text "c"
-          <td>
-            #text "d"
+  <div class="md-table _table_cf572a _atEnd_cf572a" data-table-look="grid" data-table-view="table">
+    <div class="_frame_cf572a">
+      <div class="_scroll_cf572a">
+        <table>
+          <thead>
+            <tr>
+              <th>
+                #text "C1"
+              <th>
+                #text "C2"
+              <th>
+                #text "C3"
+              <th>
+                #text "C4"
+          <tbody>
+            <tr>
+              <td class="md-cell-short">
+                #text "a"
+              <td class="md-cell-short">
+                #text "b"
+              <td class="md-cell-short">
+                #text "c"
+              <td class="md-cell-short">
+                #text "d"
   <blockquote>
-    <div class="_tableScroll_a633fb _tableFill_a633fb">
-      <table>
-        <thead>
-          <tr>
-            <th>
-              #text "Q1"
-            <th>
-              #text "Q2"
-            <th>
-              #text "Q3"
-            <th>
-              #text "Q4"
-        <tbody>
-          <tr>
-            <td>
-              #text "a"
-            <td>
-              #text "b"
-            <td>
-              #text "c"
-            <td>
-              #text "d"
+    <div class="md-table _table_cf572a _atEnd_cf572a" data-table-look="grid" data-table-view="table">
+      <div class="_frame_cf572a">
+        <div class="_scroll_cf572a">
+          <table>
+            <thead>
+              <tr>
+                <th>
+                  #text "Q1"
+                <th>
+                  #text "Q2"
+                <th>
+                  #text "Q3"
+                <th>
+                  #text "Q4"
+            <tbody>
+              <tr>
+                <td class="md-cell-short">
+                  #text "a"
+                <td class="md-cell-short">
+                  #text "b"
+                <td class="md-cell-short">
+                  #text "c"
+                <td class="md-cell-short">
+                  #text "d"

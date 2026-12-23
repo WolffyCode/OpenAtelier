@@ -56,7 +56,7 @@ it.skipIf(webSnapshotMode() === 'record')('searches, pages, selects, and restore
       const more = preview.locator('[data-textpreview-more]')
       const find = code.getByRole('textbox', { name: 'Find', exact: true })
       const selectedLine = code.locator('.cm-searchMatch-selected').locator('..')
-      await code.locator('.tok-keyword').first().waitFor()
+      await code.locator('.cm-line span').first().waitFor()
       expect(await source.getAttribute('aria-readonly')).toBe('true')
       expect(await source.getAttribute('contenteditable')).toBe('false')
       const editorOutline = () => code.locator('.cm-editor').evaluate(node => getComputedStyle(node).outlineStyle)

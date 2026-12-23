@@ -5,7 +5,7 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import type { JobsSnapshot, JobView } from '@deepseek-ai/dsh-api-job-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { TerminalBlock, type TerminalBlockLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, TerminalBlock, type TerminalBlockLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionPanelActivityItem, SessionPanelActivityItemStatus } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type { InjectFace, PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { NS } from './locales.ts'
@@ -84,7 +84,7 @@ function statusLabel(status: JobView['status'], t: TranslateNS<typeof NS>): stri
 /** Localized display copy for the embedded terminal panel. */
 function terminalLabels(t: TranslateNS<typeof NS>): TerminalBlockLabels {
   return {
-    commandLine: line => t('terminal.commandLine', { n: line }),
+    ...codeToolbarLabels(t),
     // The labels contract requires exit-fact formatters, but this panel never
     // passes exit facts, so TerminalBlock never invokes them.
     /* v8 ignore next */
@@ -98,14 +98,6 @@ function terminalLabels(t: TranslateNS<typeof NS>): TerminalBlockLabels {
     copy: t('terminal.copy'),
     copied: t('terminal.copied'),
     noOutput: t('terminal.noOutput'),
-    collapseAria: t('terminal.collapseAria'),
-    collapse: t('terminal.collapse'),
-    // The panel never caps lines (it scrolls), so the fold controls that
-    // would invoke these stay unrendered.
-    /* v8 ignore next */
-    expandAria: hidden => t('terminal.expandAria', { n: hidden }),
-    /* v8 ignore next */
-    expand: hidden => t('terminal.expand', { n: hidden }),
   }
 }
 

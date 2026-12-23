@@ -142,7 +142,7 @@ describe('Chat Markdown fence Slot', () => {
   it('draws diff rows through the diff layer', async () => {
     const view = await renderChat(settledReply('```diff\n@@ -1 +1 @@\n-old\n+new\n```'))
     const seat = view.container.querySelector('[data-slot="conversation.chat.markdown.fence"]')
-    expect(seat?.querySelectorAll('[class*="_diffAdd_"]')).toHaveLength(1)
+    expect(seat?.querySelectorAll('[class*="_add_"]')).toHaveLength(1)
     expect(seat?.querySelector('pre')?.textContent).toBe('@@ -1 +1 @@\n-old\n+new')
   })
 
@@ -150,6 +150,6 @@ describe('Chat Markdown fence Slot', () => {
     const view = await renderChat(settledReply('```ts\n+const a = 1\n```'))
     const seat = view.container.querySelector('[data-slot="conversation.chat.markdown.fence"]')
     expect(seat?.querySelector('.md-code-block pre')?.textContent).toBe('+const a = 1')
-    expect(seat?.querySelector('[class*="_diffAdd_"]')).toBeNull()
+    expect(seat?.querySelector('[class*="_add_"]')).toBeNull()
   })
 })

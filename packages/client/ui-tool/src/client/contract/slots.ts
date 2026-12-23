@@ -14,6 +14,7 @@ import type { ToolFileInjected } from '../tool/file-menu.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
   interface ContextMenuTargetMap {
+    /** A command that ran. Its actions `again` and `open` are also buttons in the heading of the command's output. */
     'shell-command': {
       readonly sessionId: ToolCallViewProps['sessionId']
       readonly cwd: string

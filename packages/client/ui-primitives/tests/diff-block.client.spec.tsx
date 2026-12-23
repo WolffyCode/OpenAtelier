@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import { DEFAULT_DIFF_MAX_LINES, DiffBlock as LocalizedDiffBlock, type DiffHunk } from '../src/client/index.ts'
+import { DiffBlock as LocalizedDiffBlock, type DiffHunk } from '../src/client/index.ts'
 import { diffBlockLabels } from './labels.client.ts'
 import { diffTotals } from '../src/client/DiffBlock.tsx'
 
@@ -21,6 +21,7 @@ function bodyRows(container: HTMLElement): string[] {
   return [...container.querySelectorAll('[class*="_line_"]')].map(row => row.textContent ?? '')
 }
 
+/** Changed lines, each with its marker. */
 function changeRows(container: HTMLElement): string[] {
   return [...container.querySelectorAll('[class*="_del_"], [class*="_add_"]')].map(row => row.textContent ?? '')
 }
@@ -35,7 +36,7 @@ describe('DiffBlock structure', () => {
     const { container } = render(<DiffBlock diffs={diffs} />)
     expect(screen.getByText('notes/new.txt')).toBeTruthy()
     // No removed rows: both change lines are added.
-    expect(changeRows(container)).toEqual(['hello', 'world'])
+    expect(changeRows(container)).toEqual(['+hello', '+world'])
     expect(container.querySelectorAll('[class*="_del_"]').length).toBe(0)
     expect(container.querySelectorAll('[class*="_add_"]').length).toBe(2)
   })
@@ -45,7 +46,7 @@ describe('DiffBlock structure', () => {
     const { container } = render(<DiffBlock diffs={diffs} />)
     expect(container.querySelectorAll('[class*="_del_"]').length).toBe(1)
     expect(container.querySelectorAll('[class*="_add_"]').length).toBe(1)
-    expect(changeRows(container)).toEqual(['old', 'new'])
+    expect(changeRows(container)).toEqual(['-old', '+new'])
   })
 
   it('opens a same-file second hunk with a gap instead of repeating the path', () => {
@@ -56,7 +57,7 @@ describe('DiffBlock structure', () => {
     const { container } = render(<DiffBlock diffs={diffs} />)
     // One path header, one gap row.
     expect(container.querySelectorAll('[class*="_path_"]').length).toBe(1)
-    expect(container.querySelectorAll('[class*="_gap_"]').length).toBe(1)
+    expect(bodyRows(container).filter(row => row === '⋯')).toHaveLength(1)
   })
 
   it('opens a new file with its own path header', () => {
@@ -66,7 +67,7 @@ describe('DiffBlock structure', () => {
     ]
     const { container } = render(<DiffBlock diffs={diffs} />)
     expect(container.querySelectorAll('[class*="_path_"]').length).toBe(2)
-    expect(container.querySelectorAll('[class*="_gap_"]').length).toBe(0)
+    expect(bodyRows(container).filter(row => row === '⋯')).toHaveLength(0)
   })
 
   it('renders nothing for empty diffs', () => {
@@ -76,14 +77,14 @@ describe('DiffBlock structure', () => {
 
   it('treats a trailing newline as a terminator, not an extra blank line', () => {
     const { container } = render(<DiffBlock diffs={[{ path: 'n.txt', oldText: null, newText: 'hello\n' }]} />)
-    expect(changeRows(container)).toEqual(['hello'])
+    expect(changeRows(container)).toEqual(['+hello'])
   })
 
   it('renders a full deletion as removed-only with no phantom added line', () => {
     // newText '' is zero added lines: an empty string must contribute nothing.
     const { container } = render(<DiffBlock diffs={[{ path: 'gone.ts', oldText: 'a\nb', newText: '' }]} />)
     expect(container.querySelectorAll('[class*="_add_"]').length).toBe(0)
-    expect(changeRows(container)).toEqual(['a', 'b'])
+    expect(changeRows(container)).toEqual(['-a', '-b'])
   })
 
   it('keeps a genuine interior blank line', () => {
@@ -116,8 +117,8 @@ describe('DiffBlock local changes', () => {
     const { container } = render(<DiffBlock diffs={diffs} />)
     expect(diffTotals(diffs)).toEqual({ added: 1, removed: 1 })
     expect(bodyRows(container)).toEqual([
-      'sparse.txt', 'line 4997', 'line 4998', 'line 4999', 'line 5000', 'changed',
-      'line 5001', 'line 5002', 'line 5003',
+      'sparse.txt', ' line 4997', ' line 4998', ' line 4999', '-line 5000', '+changed',
+      ' line 5001', ' line 5002', ' line 5003',
     ])
   })
 
@@ -140,11 +141,11 @@ describe('DiffBlock local changes', () => {
       path: 'items.txt', oldText: before.join('\n'), newText: after.join('\n'),
     }]} maxLines={100} />)
     expect(bodyRows(container)).toEqual([
-      'items.txt', 'item 7', 'item 8', 'item 9', 'item 10', 'changed 10',
-      'item 11', 'item 12', 'item 13', '⋯', 'item 37', 'item 38', 'item 39',
-      'item 40', 'changed 40', 'item 41', 'item 42', 'item 43',
+      'items.txt', ' item 7', ' item 8', ' item 9', '-item 10', '+changed 10',
+      ' item 11', ' item 12', ' item 13', '⋯', ' item 37', ' item 38', ' item 39',
+      '-item 40', '+changed 40', ' item 41', ' item 42', ' item 43',
     ])
-    expect(changeRows(container)).toEqual(['item 10', 'changed 10', 'item 40', 'changed 40'])
+    expect(changeRows(container)).toEqual(['-item 10', '+changed 10', '-item 40', '+changed 40'])
   })
 
   it.each([
@@ -165,27 +166,28 @@ describe('DiffBlock local changes', () => {
 })
 
 describe('DiffBlock height cap', () => {
-  it('shows head and tail with an expand control past the cap, then all lines expanded', () => {
-    // One added line over the default cap forces the collapse.
-    const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: null, newText: added(DEFAULT_DIFF_MAX_LINES) }]
-    // The path header counts as a row, so a body of maxLines added lines plus
-    // the header is one over the cap.
-    const { container } = render(<DiffBlock diffs={diffs} />)
-    const toggle = screen.getByRole('button', { name: /展开其余/ })
+  it('shows eight rows of each end with a control between them, then every row', () => {
+    // The path counts as a row.
+    const { container } = render(<DiffBlock diffs={[{ path: 'a.ts', oldText: null, newText: added(29) }]} />)
+    expect(bodyRows(container)).toHaveLength(16)
+    const toggle = screen.getByRole('button', { name: '展开其余 14 行' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    // Collapsed shows fewer rows than the full body.
-    const collapsedCount = bodyRows(container).length
-    expect(collapsedCount).toBeLessThan(DEFAULT_DIFF_MAX_LINES + 1)
     fireEvent.click(toggle)
-    expect(screen.getByRole('button', { name: '收起差异' }).getAttribute('aria-expanded')).toBe('true')
-    expect(bodyRows(container).length).toBeGreaterThan(collapsedCount)
+    expect(bodyRows(container)).toHaveLength(30)
+    expect(container.querySelector('[aria-expanded="true"]')?.textContent).toBe('收起')
   })
 
-  it('shows no expand control at or under the cap', () => {
-    const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: null, newText: added(4) }]
-    render(<DiffBlock diffs={diffs} maxLines={16} />)
-    expect(screen.queryByRole('button', { name: /展开其余|收起差异/ })).toBeNull()
+  it('shows no control when fewer than five rows would be hidden', () => {
+    const diffs: DiffHunk[] = [{ path: 'a.ts', oldText: null, newText: added(19) }]
+    render(<DiffBlock diffs={diffs} />)
+    expect(screen.queryByRole('button', { name: /展开其余/ })).toBeNull()
   })
+})
+
+it('colors the code by its file\'s language, on both sides', () => {
+  const { container } = render(<DiffBlock diffs={[{ path: 'a.ts', oldText: 'const a = 1', newText: 'const a = "b"' }]} />)
+  const colors = [...container.querySelectorAll<HTMLElement>('span[style]')].map(run => `${run.textContent}:${run.style.color}`)
+  expect(colors.filter(run => run.startsWith('const'))).toEqual(['const:var(--dsw-code-purple)', 'const:var(--dsw-code-purple)'])
 })
 
 describe('DiffBlock copy', () => {
@@ -232,10 +234,10 @@ describe('DiffBlock copy', () => {
   it('draws the changed lines alone when compact, and names the files only when there are several', () => {
     const change = { path: 'a.ts', oldText: 'old', newText: 'new' }
     const { container, rerender } = render(<DiffBlock diffs={[change]} compact />)
-    expect(container.textContent).toBe('oldnew')
+    expect(bodyRows(container)).toEqual(['-old', '+new'])
     expect(container.querySelector('[data-diff]')?.getAttribute('data-code-wrap')).toBe('true')
     expect(screen.queryByRole('button')).toBeNull()
     rerender(<DiffBlock diffs={[change, { ...change, path: 'b.ts' }]} compact />)
-    expect(container.textContent).toBe('a.tsoldnewb.tsoldnew')
+    expect(bodyRows(container)).toEqual(['a.ts', '-old', '+new', 'b.ts', '-old', '+new'])
   })
 })

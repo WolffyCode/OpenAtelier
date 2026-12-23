@@ -381,7 +381,7 @@ describe('AskQuestionRow', () => {
     fireEvent.click(screen.getByRole('button', { expanded: false }))
     expect(screen.getByText('等待中的问题仍可在输入框中回答')).toBeTruthy()
     expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
-    expect(view.container.querySelector('[class*="ioCard"]')).toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).toBeNull()
     expect(screen.queryByText(/"pending"/)).toBeNull()
   })
 
@@ -476,7 +476,7 @@ describe('AskQuestionRow', () => {
     )} />)
     expect(screen.queryByRole('button', { name: PILL.review })).toBeNull()
     fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).not.toBeNull()
     expect(reviewPanel).not.toHaveBeenCalled()
   })
 
@@ -505,7 +505,7 @@ describe('AskQuestionRow', () => {
 
     expect(screen.getByText(READABLE_ARGS)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).not.toBeNull()
     expect(view.container.textContent).toContain('"type": "reasoning"')
     expect(view.container.textContent).toContain('"text": "unexpected diagnostic"')
   })
@@ -540,7 +540,7 @@ describe('AskQuestionRow', () => {
   ])('falls back to generic JSON for a result with $label', ({ value }) => {
     const view = render(<AskQuestionRow {...rowProps(resultNode(READABLE_ARGS, answers([value])))} />)
     fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).not.toBeNull()
   })
 
   it.each([
@@ -558,7 +558,7 @@ describe('AskQuestionRow', () => {
     ])))} />)
     expect(screen.getByText('1/1 已回答')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).not.toBeNull()
   })
 
   it.each([
@@ -570,7 +570,7 @@ describe('AskQuestionRow', () => {
     })) })
     const view = render(<AskQuestionRow {...rowProps(resultNode(args, answers(values)))} />)
     fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).not.toBeNull()
   })
 
   it('user cancellation shows the original questions without raw JSON or an error body', () => {
@@ -584,7 +584,7 @@ describe('AskQuestionRow', () => {
     expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
     expect(screen.getByText('Which project should this apply to?')).toBeTruthy()
     expect(screen.getByText('Anything else?')).toBeTruthy()
-    expect(view.container.querySelector('[class*="ioCard"]')).toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).toBeNull()
     expect(screen.queryByText(/"questions"/)).toBeNull()
     expect(screen.queryByText(/the user cancelled ask_user_question/)).toBeNull()
   })
@@ -598,7 +598,7 @@ describe('AskQuestionRow', () => {
     fireEvent.click(screen.getByRole('button', { expanded: false }))
     expect(screen.getByText('本轮已中断，未提交回答')).toBeTruthy()
     expect(screen.getByText('What do you want to accomplish?')).toBeTruthy()
-    expect(view.container.querySelector('[class*="ioCard"]')).toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).toBeNull()
   })
 
   it.each([
@@ -610,7 +610,7 @@ describe('AskQuestionRow', () => {
       { isError: true, error: { name: 'UserQuestionError', code: 'ASK_CANCELLED' } }))} />)
     expect(screen.getByText('已取消')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { expanded: false }))
-    expect(view.container.querySelector('[class*="ioCard"]')).not.toBeNull()
+    expect(view.container.querySelector('[data-tool-io]')).not.toBeNull()
   })
 
   it('an interrupted turn reads as stopped, not cancelled', () => {

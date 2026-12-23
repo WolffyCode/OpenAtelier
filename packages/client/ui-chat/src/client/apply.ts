@@ -26,7 +26,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import type {
-  ChatFlowDataInjected, ChatFlowInjected, ChatNodeInjected, ChatScrollPosition, ChatViewInjected,
+  ChatFlowDataInjected, ChatFlowInjected, ChatNodeInjected, ChatScrollPosition, ChatViewInjected, DocumentViewers,
   QuotaNoticeInjected, QuotaNoticeState,
 } from './contract/slots.ts'
 import type { ChatSnapshot } from './contract/snapshot.ts'
@@ -53,6 +53,9 @@ import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
+
+/** While the file editor is off. */
+const NO_VIEWERS: DocumentViewers = { candidates: () => [] }
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -249,6 +252,20 @@ export function apply(ctx: Context): void {
     },
   }, ChatFlow))
 
+  // The file editor may be off, or come and go: without it the conversation's code is plain text.
+  const documentViewers = createSnapshotStore<DocumentViewers>(NO_VIEWERS, { flush: 'sync' })
+  ctx.inject(['documentPreviews'], (scope) => {
+    scope.effect(() => {
+      const read = (): void => { documentViewers.set({ candidates: name => scope.documentPreviews.candidates(name) }) }
+      const stop = scope.documentPreviews.subscribe(read)
+      read()
+      return () => {
+        stop()
+        documentViewers.set(NO_VIEWERS)
+      }
+    }, 'ui-chat: the file editor\'s viewers')
+  })
+
   ctx.slots.inject('conversation.view', () => {
     const disposeView = ctx.slots.register({
       name: 'conversation.view',
@@ -261,6 +278,7 @@ export function apply(ctx: Context): void {
         'conversation.chat.text-interaction': { kind: 'keyed', scope: 'session' },
         'conversation.chat.markdown.fence': { kind: 'hoc', scope: 'session' },
         'conversation.chat.aside': { kind: 'single', scope: 'session' },
+        'document.fragment': { kind: 'hoc', scope: 'session' },
       },
       store: chatStore,
       inject: (sessionId: SessionId): ChatViewInjected => {
@@ -271,7 +289,7 @@ export function apply(ctx: Context): void {
         return {
           ...nodeSources(binding),
           fileDrag: ctx.fileDrag.actions,
-          hooks: { presentation, interactionIds: ctx.uiConversation.interactions },
+          hooks: { presentation, interactionIds: ctx.uiConversation.interactions, documentViewers },
           dispatchInteraction: gesture => ctx.uiConversation.interactions.dispatch(sessionId, gesture),
           // Files open in the right Sidebar, not in a desktop application: the
           // content stays in the product, beside the conversation that produced

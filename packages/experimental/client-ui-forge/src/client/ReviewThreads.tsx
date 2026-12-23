@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
-import {
+import { codeToolbarLabels,
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconEllipsisOutlineRegular, MarkdownText,
   Menu, Tag, Tooltip, type MarkdownLabels,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -117,7 +117,7 @@ export function OutdatedTag({ lost, t }: PropsLocale<typeof NS> & { readonly los
 export function useMarkdownLabels(t: Translate): MarkdownLabels {
   return useMemo(() => ({
     code: { copyLabel: t('thread.copy'), copiedLabel: t('thread.copied'),
-      toolbarLabels: { codeLabel: t('thread.codeBlock'), wrapLabel: t('thread.wrap'), unwrapLabel: t('thread.unwrap') } },
+      toolbarLabels: codeToolbarLabels(t) },
     footnotes: t('thread.footnotes'),
   }), [t])
 }

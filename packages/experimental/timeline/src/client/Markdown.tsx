@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** Render saved detail text with Harness's shared, compact Markdown component. */
@@ -10,11 +10,7 @@ export function Markdown({ text, t }: { text: string } & PropsLocale<'timeline'>
       code: {
         copyLabel: t('markdownCopy'),
         copiedLabel: t('markdownCopied'),
-        toolbarLabels: {
-          codeLabel: t('markdownCode'),
-          wrapLabel: t('markdownWrap'),
-          unwrapLabel: t('markdownUnwrap'),
-        },
+        toolbarLabels: codeToolbarLabels(t),
       },
       footnotes: t('markdownFootnotes'),
     }),

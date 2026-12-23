@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import { DEFAULT_TERMINAL_MAX_LINES, TerminalBlock as LocalizedTerminalBlock } from '../src/client/index.ts'
+import { TerminalBlock as LocalizedTerminalBlock } from '../src/client/index.ts'
 import { writeClipboard } from '../src/client/clipboard.ts'
 import { terminalBlockLabels } from './labels.client.ts'
 
@@ -31,8 +31,9 @@ function runStateOf(container: HTMLElement): { state: string | null; label: stri
   }
 }
 
-function promptRows(container: HTMLElement): string[] {
-  return [...container.querySelectorAll('[class^="_promptLine_"]')].map(row => (row.textContent ?? '').trim())
+/** The prompt label and the command after it. */
+function promptOf(container: HTMLElement): (string | null | undefined)[] {
+  return ['[data-terminal-prompt]', '[data-command-text]'].map(part => container.querySelector(part)?.textContent)
 }
 
 function body(count: number): string {
@@ -96,7 +97,7 @@ describe('TerminalBlock states', () => {
     { output: '', running: false, exitCode: 0 },
   ])('background suppresses execution presentation for %j', (execution) => {
     const view = render(<TerminalBlock command={'worker --watch\nprintf ready\n'} cwd="/workspace/app" background {...execution} />)
-    expect(promptRows(view.container)).toEqual(['appworker --watch', '$printf ready'])
+    expect(promptOf(view.container)).toEqual(['app', 'worker --watch\nprintf ready'])
     expect(runStateOf(view.container)).toEqual({ state: null, label: undefined })
     expect(outputLines(view.container)).toEqual([])
     expect(view.queryByText('launch acknowledgement')).toBeNull()
@@ -300,48 +301,16 @@ describe('TerminalBlock run-state dot', () => {
   // state OF this command rather than of the card's chrome.
   it('places the dot ahead of the prompt label and the command', () => {
     const view = render(<TerminalBlock command="ls" cwd="/srv/app" output="a" />)
-    const row = view.container.querySelector('[class^="_promptLine_"]')
-    expect([...row!.children].map(node => node.textContent)).toEqual(['', 'app', 'ls'])
+    const banner = view.container.querySelector('[data-terminal-banner]')
+    expect([...banner!.children].map(node => node.textContent)).toEqual(['已完成', '', 'app', 'ls'])
   })
 
-  // The cwd labels the call, not each line: a `cd` in the command moves later
-  // lines elsewhere, so repeating the label would state a directory per line
-  // that the view does not know.
-  it('labels only the first row with the cwd, leaving later rows a bare $', () => {
-    const view = render(<TerminalBlock command={'cd ~\nls'} cwd="/srv/app" output="a" exitCode={0} />)
-    expect(promptRows(view.container)).toEqual(['appcd ~', '$ls'])
-  })
-
-  it('gives a multi-line command one row per line', () => {
-    const view = render(<TerminalBlock command={'echo one\necho two'} output="a" exitCode={0} />)
-    expect(promptRows(view.container)).toEqual(['$echo one', '$echo two'])
-  })
-
-  // A heredoc or an editor-authored command commonly ends in a newline; that
-  // terminator is not a further, empty command to draw a row for.
-  it('drops a trailing newline instead of drawing an empty final row', () => {
-    const view = render(<TerminalBlock command={'echo one\necho two\n'} output="a" exitCode={0} />)
-    expect(promptRows(view.container)).toEqual(['$echo one', '$echo two'])
-  })
-
-  it('keeps a genuinely blank command line when the command ends with two newlines', () => {
-    const view = render(<TerminalBlock command={'echo one\n\n'} output="a" exitCode={0} />)
-    expect(promptRows(view.container)).toEqual(['$echo one', '$'])
-  })
-
-  // The exit status the view carries is the whole call's — bash reports no
-  // per-command status — so exactly one dot and one label are correct however
-  // many lines the command spans. A dot per row would assert, of a line that
-  // succeeded inside a failing call, that the line itself failed.
-  it('marks the call once, on the first row, never per line', () => {
-    const view = render(<TerminalBlock command={'true\nfalse\ntrue'} output="x" exitCode={1} />)
+  // A heredoc or an editor-authored command commonly ends in a newline, which is no further command.
+  it('labels a command of several lines once, and drops its final newline', () => {
+    const view = render(<TerminalBlock command={'cd ~\nls\n'} cwd="/srv/app" output="a" exitCode={1} />)
+    expect(promptOf(view.container)).toEqual(['app', 'cd ~\nls'])
     expect(view.container.querySelectorAll('[class*="_runState_"][data-state]')).toHaveLength(1)
-    expect(view.container.querySelectorAll('[class^="_runStateLabel_"]')).toHaveLength(1)
     expect(runStateOf(view.container)).toEqual({ state: 'error', label: '失败' })
-    const rows = view.container.querySelectorAll('[class^="_promptLine_"]')
-    expect(rows[0]!.querySelector('[data-state]')).not.toBeNull()
-    expect(rows[1]!.querySelector('[data-state]')).toBeNull()
-    expect(rows[2]!.querySelector('[data-state]')).toBeNull()
   })
 
   it('keeps the running dot even while a settled-looking status pill is supplied', () => {
@@ -367,30 +336,30 @@ describe('TerminalBlock height cap', () => {
     const view = render(<TerminalBlock command="ls" output={body(10)} maxLines={4} />)
     // maxLines 4: head = ceil(4/2) = 2, tail = 4 - 2 = 2, 6 hidden.
     expect(outputLines(view.container)).toEqual(['line 1', 'line 2', 'line 9', 'line 10'])
-    const toggle = view.getByRole('button', { name: '展开其余 6 行输出' })
+    const toggle = view.getByRole('button', { name: '展开其余 6 行' })
     expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(toggle.textContent).toBe('… 其余 6 行')
+    expect(toggle.textContent).toBe('展开其余 6 行')
 
     fireEvent.click(toggle)
     expect(outputLines(view.container)).toHaveLength(10)
-    const collapse = view.getByRole('button', { name: '收起输出' })
-    expect(collapse.getAttribute('aria-expanded')).toBe('true')
+    const collapse = view.container.querySelector('[aria-expanded="true"]')!
     expect(collapse.textContent).toBe('收起')
 
     fireEvent.click(collapse)
     expect(outputLines(view.container)).toEqual(['line 1', 'line 2', 'line 9', 'line 10'])
   })
 
-  it('renders the head slice alone when the cap leaves no tail', () => {
-    const view = render(<TerminalBlock command="ls" output={body(5)} maxLines={1} />)
-    expect(outputLines(view.container)).toEqual(['line 1'])
-    expect(view.getByRole('button', { name: '展开其余 4 行输出' })).toBeTruthy()
+  it('shows eight lines of each end, and hides nothing when fewer than five would be hidden', () => {
+    const view = render(<TerminalBlock command="ls" output={body(20)} />)
+    expect(outputLines(view.container)).toHaveLength(20)
+    view.rerender(<TerminalBlock command="ls" output={body(21)} />)
+    expect(outputLines(view.container)).toHaveLength(16)
+    expect(view.getByRole('button', { name: '展开其余 5 行' })).toBeTruthy()
   })
 
-  it('caps at the documented default when maxLines is absent', () => {
-    const view = render(<TerminalBlock command="ls" output={body(DEFAULT_TERMINAL_MAX_LINES + 1)} />)
-    expect(outputLines(view.container)).toHaveLength(DEFAULT_TERMINAL_MAX_LINES)
-    expect(view.getByRole('button', { name: '展开其余 1 行输出' })).toBeTruthy()
+  it('shows everything while the command still prints', () => {
+    const view = render(<TerminalBlock command="ls" output={body(40)} running />)
+    expect(outputLines(view.container)).toHaveLength(40)
   })
 })
 

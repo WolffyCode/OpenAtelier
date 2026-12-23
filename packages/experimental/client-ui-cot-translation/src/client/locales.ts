@@ -19,7 +19,7 @@ export const en = {
   overridden: 'Overridden', reset: 'Reset to default',
   unavailable: 'Translation preferences are unavailable.', readOnly: 'This deployment stores settings read-only.',
   saveFailed: 'The deployment did not accept these values; they were left for you to correct.', save: 'Save', saving: 'Saving…',
-  copy: 'Copy', copied: 'Copied', codeTitle: 'Code block', wrap: 'Wrap lines', unwrap: 'Unwrap lines', footnotes: 'Footnotes',
+  copy: 'Copy', copied: 'Copied', footnotes: 'Footnotes',
 }
 
 /** Locale dictionary key union. */
@@ -40,7 +40,7 @@ export const zh: Record<CotTranslationKey, string> = {
   overridden: '已覆盖', reset: '恢复默认',
   unavailable: '翻译设置暂不可用', readOnly: '本部署的设置为只读',
   saveFailed: '本部署没有接受这些值，已保留供你修改', save: '保存', saving: '保存中…',
-  copy: '复制', copied: '已复制', codeTitle: '代码块', wrap: '自动换行', unwrap: '不换行', footnotes: '脚注',
+  copy: '复制', copied: '已复制', footnotes: '脚注',
 }
 
 /**
@@ -82,9 +82,6 @@ export const ja = {
   'saving': '保存中…',
   'copy': 'コピー',
   'copied': 'コピーしました',
-  'codeTitle': 'コードブロック',
-  'wrap': '折り返し',
-  'unwrap': '折り返しを解除',
   'footnotes': '脚注',
 } satisfies Record<keyof typeof en, string>
 
@@ -103,7 +100,7 @@ export const es = {
   overridden: 'Anulado', reset: 'Restablecer los valores predeterminados',
   unavailable: 'Las preferencias de traducción no están disponibles.', readOnly: 'Esta implementación almacena configuraciones de solo lectura.',
   saveFailed: 'El despliegue no aceptó estos valores; quedaron para que usted los corrigiera.', save: 'Guardar', saving: 'Guardando…',
-  copy: 'Copiar', copied: 'Copiado', codeTitle: 'Bloque de código', wrap: 'Ajustar líneas', unwrap: 'Desenvolver líneas', footnotes: 'Notas a pie de página',
+  copy: 'Copiar', copied: 'Copiado', footnotes: 'Notas a pie de página',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -121,7 +118,7 @@ export const fr = {
   overridden: 'Remplacé', reset: 'Réinitialiser aux valeurs par défaut',
   unavailable: 'Les préférences de traduction ne sont pas disponibles.', readOnly: 'Ce déploiement stocke les paramètres en lecture seule.',
   saveFailed: "Le déploiement n'a pas accepté ces valeurs ; ils vous ont été laissés à corriger.", save: 'Enregistrer', saving: 'Sauvegarde…',
-  copy: 'Copier', copied: 'Copié', codeTitle: 'Bloc de code', wrap: 'Activer le retour à la ligne', unwrap: 'Dérouler les lignes', footnotes: 'Notes de bas de page',
+  copy: 'Copier', copied: 'Copié', footnotes: 'Notes de bas de page',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -139,7 +136,7 @@ export const de = {
   overridden: 'Überschrieben', reset: 'Auf Standard zurücksetzen',
   unavailable: 'Übersetzungseinstellungen sind nicht verfügbar.', readOnly: 'Diese Bereitstellung speichert Einstellungen schreibgeschützt.',
   saveFailed: 'Die Bereitstellung hat diese Werte nicht akzeptiert. Sie mussten sie korrigieren.', save: 'Speichern', saving: 'Speichern…',
-  copy: 'Kopieren', copied: 'Kopiert', codeTitle: 'Codeblock', wrap: 'Zeilen umbrechen', unwrap: 'Zeilen abwickeln', footnotes: 'Fußnoten',
+  copy: 'Kopieren', copied: 'Kopiert', footnotes: 'Fußnoten',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -157,7 +154,7 @@ export const ru = {
   overridden: 'Переопределено', reset: 'Сбросить настройки по умолчанию',
   unavailable: 'Настройки перевода недоступны.', readOnly: 'В этом развертывании параметры сохраняются только для чтения.',
   saveFailed: 'Развертывание не приняло эти значения; их оставили вам на исправление.', save: 'Сохранить', saving: 'Сохранение…',
-  copy: 'Копировать', copied: 'Скопировано', codeTitle: 'Блок кода', wrap: 'Переносить строки', unwrap: 'Развернуть линии', footnotes: 'Сноски',
+  copy: 'Копировать', copied: 'Скопировано', footnotes: 'Сноски',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -175,5 +172,5 @@ export const pt = {
   overridden: 'Substituído', reset: 'Redefinir para o padrão',
   unavailable: 'As preferências de tradução não estão disponíveis.', readOnly: 'Esta implantação armazena configurações somente leitura.',
   saveFailed: 'A implantação não aceitou esses valores; eles foram deixados para você corrigir.', save: 'Salvar', saving: 'Salvando…',
-  copy: 'Copiar', copied: 'Copiado', codeTitle: 'Bloco de código', wrap: 'Quebrar linhas', unwrap: 'Desembrulhar linhas', footnotes: 'Notas de rodapé',
+  copy: 'Copiar', copied: 'Copiado', footnotes: 'Notas de rodapé',
 } satisfies Record<keyof typeof en, string>

@@ -194,9 +194,9 @@ describe('SourceBody', () => {
   it('retains multiline grammar state as pages arrive and never executes source markup', async () => {
     const initial = props('/* open comment', { scrollportRef: vi.fn() })
     const view = await renderSource(initial)
-    await waitFor(() => { expect(view.container.querySelector('.tok-comment')).not.toBeNull() })
+    await waitFor(() => { expect(view.container.querySelector('.cm-line span')).not.toBeNull() })
     view.rerender(<SourceBody {...props('/* open comment\ncontinued */\nconst text = "<h1>source</h1>"', { scrollportRef: initial.scrollportRef })} />)
-    await waitFor(() => { expect([...view.container.querySelectorAll('.tok-comment')].map(node => node.textContent)).toContain('continued */') })
+    await waitFor(() => { expect([...view.container.querySelectorAll('.cm-line span')].map(node => node.textContent)).toContain('continued */') })
     expect(view.container.querySelector('h1')).toBeNull()
   })
 

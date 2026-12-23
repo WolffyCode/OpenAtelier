@@ -15,6 +15,7 @@ import { CommandStatusRow } from './CommandStatusRow.tsx'
 import { CompactionItem, type CompactionRowInjected } from './CompactionItem.tsx'
 import { ContextInjectionRow } from './ContextInjectionRow.tsx'
 import { MessageIconActions } from './MessageIconActions.tsx'
+import { jsonBlockLabels } from '../markdown-labels.ts'
 import a11yCss from './accessibility.module.css'
 import css from './MessageItem.module.css'
 
@@ -508,13 +509,13 @@ export const TurnMaxTokensNodeView = memo(function TurnMaxTokensNodeView({
 /** Explicit unknown-surface keyed Chat renderer. */
 export const UnknownNodeView = memo(function UnknownNodeView({ node, t }: ChatNodeViewProps<'unknown'>) {
   const data = node.data
-  const truncatedLabel = useCallback((total: number) => t('json.truncated', { total }), [t])
+  const jsonLabels = useMemo(() => jsonBlockLabels(t), [t])
   return (
     <div className={css.contextRow}>
       <JsonBlock
         label={t('message.unknownSurface', { type: data.type })}
         payload={data.data}
-        truncatedLabel={truncatedLabel}
+        labels={jsonLabels}
       />
     </div>
   )

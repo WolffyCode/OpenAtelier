@@ -19,17 +19,12 @@ export const zh = {
   'terminal.signal': '信号 {signal}',
   'terminal.exitCode': '退出码 {code}',
   'terminal.noExitCode': '未正常退出',
-  'terminal.commandLine': '命令第 {n} 行',
   'terminal.running': '运行中',
   'terminal.failed': '已失败',
   'terminal.done': '已完成',
   'terminal.copy': '复制',
   'terminal.copied': '已复制',
   'terminal.noOutput': '（无输出）',
-  'terminal.collapse': '收起',
-  'terminal.collapseAria': '收起输出',
-  'terminal.expand': '展开其余 {n} 行',
-  'terminal.expandAria': '展开被折叠的 {n} 行输出',
 } as const
 
 /** English dictionary, key-identical to the Chinese source of truth. */
@@ -48,17 +43,12 @@ export const en: Record<JobKey, string> = {
   'terminal.signal': 'signal {signal}',
   'terminal.exitCode': 'exit {code}',
   'terminal.noExitCode': 'no exit code',
-  'terminal.commandLine': 'Command line {n}',
   'terminal.running': 'running',
   'terminal.failed': 'failed',
   'terminal.done': 'done',
   'terminal.copy': 'Copy',
   'terminal.copied': 'Copied',
   'terminal.noOutput': '(no output)',
-  'terminal.collapse': 'Collapse',
-  'terminal.collapseAria': 'Collapse output',
-  'terminal.expand': 'Show {n} more lines',
-  'terminal.expandAria': 'Expand {n} collapsed output lines',
 }
 
 /** Key domain of the `job` namespace (zh is the source of truth). */
@@ -80,17 +70,12 @@ export const ja = {
   'terminal.signal': 'シグナル {signal}',
   'terminal.exitCode': '終了コード {code}',
   'terminal.noExitCode': '終了コードなし',
-  'terminal.commandLine': 'コマンドライン {n}',
   'terminal.running': '実行中',
   'terminal.failed': '失敗',
   'terminal.done': '完了',
   'terminal.copy': 'コピー',
   'terminal.copied': 'コピーしました',
   'terminal.noOutput': '（出力なし）',
-  'terminal.collapse': '折りたたむ',
-  'terminal.collapseAria': '出力を折りたたむ',
-  'terminal.expand': '残り {n} 行を表示',
-  'terminal.expandAria': '折りたたまれた出力 {n} 行を展開',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -109,17 +94,12 @@ export const es = {
   'terminal.signal': 'señal {signal}',
   'terminal.exitCode': 'salir {code}',
   'terminal.noExitCode': 'sin código de salida',
-  'terminal.commandLine': 'Línea de comando {n}',
   'terminal.running': 'corriendo',
   'terminal.failed': 'falló',
   'terminal.done': 'hecho',
   'terminal.copy': 'Copiar',
   'terminal.copied': 'Copiado',
   'terminal.noOutput': '(sin salida)',
-  'terminal.collapse': 'Contraer',
-  'terminal.collapseAria': 'Contraer salida',
-  'terminal.expand': 'Mostrar {n} más líneas',
-  'terminal.expandAria': 'Expandir líneas de salida colapsadas {n}',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -138,17 +118,12 @@ export const fr = {
   'terminal.signal': 'signal {signal}',
   'terminal.exitCode': 'quitter {code}',
   'terminal.noExitCode': 'pas de code de sortie',
-  'terminal.commandLine': 'Ligne de commande {n}',
   'terminal.running': 'courir',
   'terminal.failed': 'échoué',
   'terminal.done': 'fait',
   'terminal.copy': 'Copier',
   'terminal.copied': 'Copié',
   'terminal.noOutput': '(pas de sortie)',
-  'terminal.collapse': 'Réduire',
-  'terminal.collapseAria': 'Réduire la sortie',
-  'terminal.expand': 'Afficher {n} plus de lignes',
-  'terminal.expandAria': 'Développer les lignes de sortie réduites {n}',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -167,17 +142,12 @@ export const de = {
   'terminal.signal': 'Signal {signal}',
   'terminal.exitCode': 'Beenden Sie {code}',
   'terminal.noExitCode': 'kein Exit-Code',
-  'terminal.commandLine': 'Befehlszeile {n}',
   'terminal.running': 'laufen',
   'terminal.failed': 'gescheitert',
   'terminal.done': 'erledigt',
   'terminal.copy': 'Kopieren',
   'terminal.copied': 'Kopiert',
   'terminal.noOutput': '(keine Ausgabe)',
-  'terminal.collapse': 'Einklappen',
-  'terminal.collapseAria': 'Ausgabe reduzieren',
-  'terminal.expand': 'Zeige {n} weitere Zeilen',
-  'terminal.expandAria': 'Erweitern Sie die minimierten Ausgabezeilen {n}',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -196,17 +166,12 @@ export const ru = {
   'terminal.signal': 'сигнал {signal}',
   'terminal.exitCode': 'выход {code}',
   'terminal.noExitCode': 'нет кода выхода',
-  'terminal.commandLine': 'Командная строка {n}',
   'terminal.running': 'бег',
   'terminal.failed': 'не удалось',
   'terminal.done': 'сделано',
   'terminal.copy': 'Копировать',
   'terminal.copied': 'Скопировано',
   'terminal.noOutput': '(нет вывода)',
-  'terminal.collapse': 'Свернуть',
-  'terminal.collapseAria': 'Свернуть вывод',
-  'terminal.expand': 'Показать {n} больше строк',
-  'terminal.expandAria': 'Развернуть свернутые выходные строки {n}',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -225,15 +190,10 @@ export const pt = {
   'terminal.signal': 'sinal {signal}',
   'terminal.exitCode': 'sair {code}',
   'terminal.noExitCode': 'sem código de saída',
-  'terminal.commandLine': 'Linha de comando {n}',
   'terminal.running': 'correndo',
   'terminal.failed': 'falhou',
   'terminal.done': 'feito',
   'terminal.copy': 'Copiar',
   'terminal.copied': 'Copiado',
   'terminal.noOutput': '(sem saída)',
-  'terminal.collapse': 'Recolher',
-  'terminal.collapseAria': 'Recolher saída',
-  'terminal.expand': 'Mostrar mais {n} linhas',
-  'terminal.expandAria': 'Expanda {n} linhas de saída recolhidas',
 } satisfies Record<keyof typeof en, string>

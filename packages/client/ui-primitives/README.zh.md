@@ -83,7 +83,6 @@ kind: "package-reference"
 | `useValueSource` | 把渲染时拿到的值发布成一个身份不变的可观察来源，给按订阅读取、不靠重渲染的接口用；值的变化在那次渲染提交后通知订阅者。 |
 | `UserMessageBubble` | 用户消息的背景、圆角、内容内边距、字体与纯文本换行规则。接收原生 div props；行对齐、宽度、内容和操作由调用方拥有。 |
 | `UserTextRun`、`ReferenceChip` | 不做解析的行内文本，以及业务已解析的引用标签或激活按钮。 |
-| `CommandText` | 可选中的命令或参数文本；仅横向溢出时添加具名的键盘聚焦目标。 |
 | `TerminalBlock`、`ReadBlock`、`DiffBlock`、`SearchBlock`、`WebBlock` | 与各类工具结果意图对应的 agent 输出卡片。 |
 | `icons/*`、`FishLogo`、`BrandWordmark`、`ReferenceIconRegular`/`ReferenceIconMedium`、`LinkIconRegular`/`LinkIconMedium` | 字形与品牌标识。`IconDragHandleOutlineRegular`/`Medium` 以三条横线表示可拖动的排序手柄；`IconDragDotsFillRegular`/`Medium` 在 8×14 的框内绘制六个圆点，用作整行可拖动的行旁的拖动标记。`IconFilesDiffOutlineRegular`/`Medium` 画两页叠放的文件，前页带上加下减，表示一组文件的变更。思考图标的轨道在 16px 视口内保留内边距。“更多”入口使用的 `IconAppsAddOutlineRegular`/`Medium` 接受 `compact`，在卡片尺寸下让方块更靠近。`IconCursorOutlineRegular`/`Medium`、`IconKeyboardOutlineRegular`/`Medium`、`IconScreenshotOutlineRegular`/`Medium` 和 `IconWindowOutlineRegular`/`Medium` 分别表示指针操作、键盘输入、屏幕截图和应用窗口，`IconTerminalOutlineRegular`/`Medium` 绘制带外框的终端提示符，`IconAgentsOutlineRegular`/`Medium` 绘制前景机器人与后方副机器人轮廓，用于 subagent 与团队界面。`IconQuoteOutlineRegular`/`Medium` 绘制左侧前引号加右侧两短行、下方两整行的引用文本图标，用作把文本引用到草稿的图标按钮。`LinkIconMedium` 用于 14px 的可点击链接分类及已知站点标记。 |
 | `PermissionIconReadOnlyRegular`/`Medium`、`PermissionIconWorkspaceWriteRegular`/`Medium`、`PermissionIconFullAccessRegular`/`Medium`、`PermissionIconAutoReviewRegular`/`Medium` | 只读、工作区写入、完全访问与自动审查选项使用的权限模式图形。 |
@@ -208,7 +207,7 @@ Markdown 链接图标保留完整图标框及内部留白。与前文的外间�
 
 ### 几何与溢出
 
-输出卡片共享同一套几何模型：`white-space: pre` 并横向滚动，让按列对齐的内容保持对齐；超过 `maxLines`（默认 16）时折叠为头部切片加尾部切片，由展开按钮控制，长正文不会撑高卡片。`TerminalBlock` 通过 `CommandText` 让每条原始命令行可选中并横向滚动；提示符和状态保持固定。状态点始终对齐命令的第一个视觉行，包括命令自动折行时。只有横向溢出的文本以具名 group 进入 Tab 顺序，名称使用 owner 的本地化 `commandLine(line)` 标签。能完整显示的文本（包括 Jobs 中已换行的命令）不会添加 Tab 停靠点。尺寸、文本与字体变化会更新可聚焦状态，不改变滚动位置。`TerminalBlock` 把 ANSI 解析为 React span，并带逐行列缓冲处理光标移动，遵循行内擦除、制表位与字符宽度。宿主可按表层选择退出共享几何：把 `--dsl-terminal-command-whitespace` / `--dsl-terminal-line-whitespace` 重绑为 `pre-wrap` 让命令与输出完整换行且不横向滚动；`maxLines: Infinity` 为改用 `--dsl-terminal-output-max-height` 限高滚动的宿主禁用折叠；`copyText` 覆盖复制载荷（并让控件在任何输出出现之前就保持渲染）；`runStateDot: false` 在外围行已携带同一状态时省去状态点，并经 `--dsl-terminal-gutter` 收回其落区。`background` 默认为 false，透传调用的后台标志。后台调用的 `running` 表示启动调用进度：Start 显示该指示，回执使 `running` 变为 false，命令保持静态且不显示状态点或辅助标签。后台调用不显示输出、空输出提示、退出状态 pill 或默认输出 Copy 控件，显式 `copyText` 覆盖仍可使用。横幅分割线跟随渲染出的正文：正在流式输出的 running 卡片像已结束卡片一样把命令与文本分隔开。
+代码、读文件、差异和终端卡片共用一个外壳 `CodeFrame`：标题行停在滚动区顶上，带自动换行、复制、收起三个操作，下面是正文。收起后只留标题行，并写明有多少行；用户收起或展开过的，在卡片卸载前不会自己变，正在看的那条边在屏幕上不动。正文超过 16 行时先显示头尾各 8 行，中间由按钮展开；要藏的不到 5 行，或内容还在往外写时，全部显示。代码默认保留列对齐并横向滚动，打开换行后折行；Markdown 代码块和命令默认换行。`codeToolbarLabels(t)` 从共用词典生成外壳的文字。`TerminalBlock` 的标题行是状态点、目录和完整命令，并把 ANSI 解析为 React span，带逐行列缓冲处理光标移动，遵循行内擦除、制表位与字符宽度。`maxLines` 另设显示行数，运行中也生效；`Infinity` 全部显示，供自己限高的宿主使用。`copyText` 覆盖复制内容，并让复制按钮在有输出之前就出现；`runStateDot: false` 在外围行已带同一状态时省去状态点。`background` 默认为 false，透传调用的后台标志。后台调用的 `running` 表示启动调用进度：Start 显示该指示，回执使 `running` 变为 false，命令保持静态且不显示状态点或辅助标签。后台调用不显示输出、空输出提示、退出状态 pill 或默认输出 Copy 控件，显式 `copyText` 覆盖仍可使用。
 
 </details>
 

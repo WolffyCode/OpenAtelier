@@ -5,6 +5,7 @@ import { useDisclosure } from '@deepseek-ai/dsh-client-ui-chat/src/client/chat/u
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { ContextMenuTarget, MenuActionView, MenuResolution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -21,6 +22,11 @@ import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SpillLocator } from '@deepseek-ai/dsh-spill'
 import { formatSpillNotice } from '@deepseek-ai/dsh-spill-policy/notice'
+
+/** The input and the output an expanded call shows, in that order. */
+function ioTexts(container: HTMLElement): (string | null)[] {
+  return [...container.querySelectorAll('[data-tool-io] pre')].map(block => block.textContent)
+}
 
 type BashRowProps = Parameters<typeof BashRow>[0]
 
@@ -440,25 +446,24 @@ describe('chat row terminal body', () => {
     expect(view.queryByText(/"command"/)).toBeNull()
   })
 
-  it('a long output renders in full — the scroll container replaces the middle collapse', () => {
-    const lines = Array.from({ length: 20 }, (_, i) => `line-${i}`)
+  it('a long output shows its ends and opens in full', () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `line-${i}`)
     const view = render(<GenericToolCard {...ownerProps(settled({
       content: [{ type: 'text', text: `${lines.join('\n')}\n` }],
     }))} />)
     toggleRow(view)
-    expect(view.getByText('line-5')).toBeTruthy()
-    expect(view.getByText('line-19')).toBeTruthy()
-    expect(view.queryByText(/其余/)).toBeNull()
+    expect(view.getByText('line-29')).toBeTruthy()
+    expect(view.queryByText('line-12')).toBeNull()
+    fireEvent.click(view.getByRole('button', { name: '展开其余 14 行' }))
+    expect(view.getByText('line-12')).toBeTruthy()
   })
 
-  it('renders a multi-line command as one prompt row per line', () => {
+  it('shows a multi-line command whole, with one state for the call', () => {
     const view = render(<GenericToolCard {...ownerProps(settled({
       call: { name: 'bash', argsRaw: shellArgs({ command: 'ls -la\necho done' }) },
     }))} />)
     toggleRow(view)
-    const rows = view.container.querySelectorAll('[class^="_promptLine_"]')
-    expect([...rows].map(row => row.textContent)).toEqual(['$ls -la', '$echo done'])
-    // Still one dot for the call, on the first row.
+    expect(view.container.querySelector('[data-command-text]')?.textContent).toBe('ls -la\necho done')
     expect(view.container.querySelectorAll('[data-terminal] [data-state]')).toHaveLength(1)
   })
 
@@ -509,7 +514,7 @@ describe('chat row terminal body', () => {
       call: { name: 'terminal_send', argsRaw: JSON.stringify({ sessionId: 'pty-3', text: 'make', run_in_background: true }) },
     }))} toolName="terminal_send" />)
     toggleRow(view)
-    expect(view.getByText(/"sessionId"/)).toBeTruthy()
+    expect(ioTexts(view.container)[0]).toContain('"sessionId"')
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
   })
 
@@ -518,7 +523,7 @@ describe('chat row terminal body', () => {
       call: { name: 'bash', argsRaw: '' },
     }))} />)
     toggleRow(view)
-    expect(view.container.querySelector('[class*="_ioText_"]')?.textContent).toBe('a.ts  b.ts\nc.ts  d.ts\n')
+    expect(ioTexts(view.container)[0]).toBe('a.ts  b.ts\nc.ts  d.ts')
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
   })
 
@@ -544,7 +549,7 @@ describe('BashRow terminal card', () => {
   const rowProps = (block: StartedToolCall | ToolResultNode): BashRowProps => ({
     useDisclosure, callId: 'c1', toolName: 'bash', ...('kind' in block ? { phase: 'result' as const, block: block } : { phase: block.phase, block: block }), openFile: vi.fn(),
     sessionId: SID, useContextMenu: () => ({ getTriggerProps: () => ({}) }), useSessions: bindSnapshotSelector(list()),
-    t,
+    resolveCommandMenu: () => undefined, t,
   } as BashRowProps)
 
   it('collapses to the summary row; the whole row toggles the command output', () => {
@@ -553,11 +558,36 @@ describe('BashRow terminal card', () => {
     expect(view.queryByText(/a\.ts/)).toBeNull()
     fireEvent.click(view.container.querySelector('[data-expandable]')!)
     expect(view.getByText('a.ts  b.ts', RAW)).toBeTruthy()
-    expect(view.getByText('复制')).toBeTruthy()
+    expect(view.getByRole('button', { name: '复制' })).toBeTruthy()
     // Collapse back in place: the summary row returns, the card unmounts.
     fireEvent.click(view.container.querySelector('[data-expandable]')!)
     expect(view.queryByText(/a\.ts/)).toBeNull()
     expect(view.getByText('List files')).toBeTruthy()
+  })
+
+  it('draws what the command menu offers as buttons, only while its output is open', () => {
+    const picked: string[] = []
+    const release = vi.fn()
+    const open = { id: 'openatelier.command/open', label: '在终端里打开' }
+    const again = { id: 'openatelier.command/again', label: '再跑一次' }
+    let offered: readonly MenuActionView[] = [open, again, { id: 'someone/else', label: '别的' }]
+    const resolveCommandMenu = vi.fn((_target: ContextMenuTarget): MenuResolution => ({
+      source: createSnapshotStore(offered), minWidth: undefined, ready: Promise.resolve(),
+      select: (id) => { picked.push(id) }, dispose: release,
+    }))
+    const props = { ...rowProps(settled()), useSessions: () => '/w', resolveCommandMenu } as BashRowProps
+    const view = render(<BashRow {...props} />)
+    expect(resolveCommandMenu).not.toHaveBeenCalled()
+    fireEvent.click(view.container.querySelector('[data-expandable]')!)
+    expect(view.queryByRole('button', { name: '别的' })).toBeNull()
+    offered = [open, { ...again, disabled: true, disabledReason: '多行命令填不进终端' }]
+    // One menu runs one action, so the buttons read a new one after each press.
+    fireEvent.click(view.getByRole('button', { name: '再跑一次' }))
+    fireEvent.click(view.getByRole('button', { name: '再跑一次' }))
+    fireEvent.click(view.getByRole('button', { name: '在终端里打开' }))
+    expect(picked).toEqual([again.id, open.id])
+    view.unmount()
+    expect(release).toHaveBeenCalledTimes(resolveCommandMenu.mock.calls.length)
   })
 
   it('expands a completed command that carries Host-accepted blank escalation fields', () => {
@@ -617,10 +647,10 @@ describe('BashRow terminal card', () => {
     expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(view.getByText('输入')).toBeTruthy()
     expect(view.getByText('输出')).toBeTruthy()
-    expect(view.getByText(/"command": "ls -la"/)).toBeTruthy()
-    expect(view.container.querySelector('[class*="_ioText_"][data-error]')).toBeNull()
-    expect(view.container.querySelectorAll('[class*="_ioText_"]')[1]?.textContent)
-      .toBe('a.ts  b.ts\nc.ts  d.ts\n')
+    expect(ioTexts(view.container)[0]).toContain('"command": "ls -la"')
+    expect(view.container.querySelector('[data-tool-io] [class*="_error_"]')).toBeNull()
+    expect(ioTexts(view.container)[1])
+      .toBe('a.ts  b.ts\nc.ts  d.ts')
   })
 
   it('expands a spilled child result without a successful terminal indicator', () => {
@@ -632,7 +662,7 @@ describe('BashRow terminal card', () => {
     expect(row.getAttribute('role')).toBe('button')
     fireEvent.click(row)
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
-    expect(view.container.querySelectorAll('[class*="_ioText_"]')[1]?.textContent).toBe(output)
+    expect(ioTexts(view.container)[1]).toBe(output)
   })
 
   it.each([
@@ -658,7 +688,7 @@ describe('BashRow terminal card', () => {
     expect(terminal).not.toBeNull()
     expect(runStateOf(view.container)).toBe('ongoing')
     expect([...view.container.querySelectorAll('[data-command-text]')].map(line => line.textContent))
-      .toEqual(command.slice(0, -1).split('\n'))
+      .toEqual([command.slice(0, -1)])
     expect(view.getByText('app')).toBeTruthy()
     expect(view.queryByText('无输出')).toBeNull()
     expect(view.queryByRole('button', { name: '复制' })).toBeNull()
@@ -687,7 +717,7 @@ describe('BashRow terminal card', () => {
     if (name === 'bash') fireEvent.keyDown(row, { key: ' ' })
     else fireEvent.click(row)
     expect(row.getAttribute('aria-expanded')).toBe('true')
-    expect(view.container.querySelector('[data-command-text]')?.textContent).toBe(command.split('\n')[0])
+    expect(view.container.querySelector('[data-command-text]')?.textContent).toBe(command.slice(0, -1))
     expect(view.queryByText(acknowledgement)).toBeNull()
   })
 
@@ -708,7 +738,7 @@ describe('BashRow terminal card', () => {
       content: [{ type: 'text', text: 'Launch did not finish' }] })))
     expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(view.container.querySelector('[data-terminal]')).toBeNull()
-    expect(view.getByText(/"run_in_background": true/)).toBeTruthy()
+    expect(ioTexts(view.container)[0]).toContain('"run_in_background": true')
     expect(view.getAllByText('Launch did not finish').length).toBeGreaterThan(0)
     expect(view.container.querySelector(`[data-state="${interrupted ? 'stopped' : 'error'}"]`)).not.toBeNull()
   })
@@ -729,7 +759,7 @@ describe('BashRow terminal card', () => {
       const view = render(renderer === 'BashRow' ? <BashRow {...props} /> : <GenericToolCard {...props}
         getFileTriggerProps={() => ({})} />)
       fireEvent.click(view.container.querySelector('[data-expandable]')!)
-      expect([...view.container.querySelectorAll('[data-command-text]')].map(line => line.textContent)).toEqual(lines)
+      expect([...view.container.querySelectorAll('[data-command-text]')].map(line => line.textContent)).toEqual([lines.join('\n')])
       expect(view.getByText('  first\tcolumn', RAW)).toBeTruthy()
       expect(view.getByText('last ', RAW)).toBeTruthy()
       await act(async () => { fireEvent.click(view.getByRole('button', { name: '复制' })) })
@@ -770,7 +800,7 @@ describe('BashRow terminal card', () => {
     expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(view.getByText('输入')).toBeTruthy()
     expect(view.getByText('输出')).toBeTruthy()
-    expect(view.getByText(/"command": "ls -la"/)).toBeTruthy()
-    expect(view.container.querySelector('[data-error]')?.textContent).toBe('Error: command aborted')
+    expect(ioTexts(view.container)[0]).toContain('"command": "ls -la"')
+    expect(ioTexts(view.container)[1]).toBe('Error: command aborted')
   })
 })

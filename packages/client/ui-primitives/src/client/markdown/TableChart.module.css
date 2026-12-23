@@ -1,0 +1,148 @@
+.chart {
+  color: var(--dsw-alias-label-tertiary);
+  font: 12px/18px var(--dsw-font-family);
+}
+
+.chart svg {
+  display: block;
+}
+
+.chart text {
+  fill: var(--dsw-alias-label-tertiary);
+  font-size: 11.5px;
+}
+
+.chart text.value {
+  fill: var(--dsw-alias-label-primary);
+}
+
+.first { --series: var(--dsw-chart-first); }
+.second { --series: var(--dsw-chart-second); }
+.third { --series: var(--dsw-chart-third); }
+.other { --series: var(--dsw-alias-label-caption); }
+
+.chart i {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--series);
+}
+
+.fill {
+  fill: var(--series);
+}
+
+.stroke {
+  fill: none;
+  stroke: var(--series);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.point {
+  fill: var(--series);
+  stroke: var(--dsw-alias-bg-layer-1);
+  stroke-width: 2;
+}
+
+.grid { stroke: var(--dsw-alias-border-l2); }
+.axis { stroke: var(--dsw-alias-border-l3); }
+
+.hit {
+  fill: transparent;
+}
+
+@media (hover: hover) {
+  .hit:hover {
+    fill: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding-inline-start: 44px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.legend span,
+.tooltip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plot {
+  position: relative;
+}
+
+.tooltip {
+  position: absolute;
+  top: 28px;
+  z-index: 3;
+  min-width: 120px;
+  padding: 7px 10px;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-menu-surface-fill);
+  box-shadow: var(--dsw-alias-menu-shadow);
+  color: var(--dsw-alias-label-secondary);
+  pointer-events: none;
+}
+
+.tooltip b {
+  display: block;
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.tooltip em {
+  margin-inline-start: auto;
+  padding-inline-start: 14px;
+  color: var(--dsw-alias-label-primary);
+  font-style: normal;
+}
+
+.pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 32px;
+  padding: 12px 0;
+}
+
+.pie path,
+.pie circle {
+  fill: var(--series);
+  stroke: var(--dsw-alias-bg-layer-1);
+  stroke-width: 2;
+}
+
+.pie dl {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  gap: 10px 18px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.pie dl > div {
+  display: contents;
+}
+
+.pie dt {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.pie dt i {
+  margin-inline-end: 8px;
+}
+
+.pie dd {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  text-align: end;
+}

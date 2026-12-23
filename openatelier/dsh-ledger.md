@@ -2973,6 +2973,243 @@
 | 0328-H17 | `packages/client/ui-deliverables/src/client/locales.ts` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
 | 0328-H17 | `packages/client/ui-deliverables/tests/changed-files-hover.client.spec.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
 | 0328-H17 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-F1 | `apps/web/tests/code-preview.e2e.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/snapshots/streaming-fence-highlight/mid-stream.expected.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/source-preview.perf.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/streaming-fence-highlight.e2e.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/index.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/code-theme.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/highlight.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/code-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/code-theme.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/diff-fence.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.settled.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.streaming.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.settled.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.streaming.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/go-highlighting.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/go-highlighting.worker.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/perl-highlighting.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/read-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/streaming-code-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/src/client/source/SourceBody.module.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/src/client/source/editor.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/code-body.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/source-body.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/README.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/README.zh.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/src/client/styles.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F2 | `packages/client/locale/src/locales/de.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/en.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/es.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/fr.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/ja.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/pt.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/ru.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/locale/src/locales/zh.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-agent-preset/src/client/PresetGuideDialog.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-approval/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/fence-layers.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/fence-slot.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-chat/tests/reasoning-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-conversation/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/JobActivityViews.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/JobActivityViews.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-jobs/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/BundleDetailSection.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/PluginManagerPage.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/PluginManagerPage.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-manager/tests/components.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-plugin-market/src/client/PluginDetailSection.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/README.md` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/README.zh.md` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DetailDocument.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DiffBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/ReadBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/ReadBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/SearchBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/index.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-fence.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-lines.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/diff-lines.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/detail-document.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/diff-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/diff-fence.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/labels.client.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/read-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/terminal-block-styles.client.spec.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/terminal-block.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/SummaryPreview.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeBody.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-sidebar-documentpreview/tests/markdown-body.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/QuestionToolRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolDetails.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolIo.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolIo.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolRow.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/components/ToolRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/diff-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/primitive-labels.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/read-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/models/terminal-card-model.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/ask-question-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/diff-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/read-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/search-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/tool-row-styles.client.spec.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-tool/tests/tool-row.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-cot-translation/src/client/TranslationBody.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-cot-translation/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/ReviewThreads.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-forge/src/client/review-page/ReviewDetail.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-stats/src/client/StatsTable.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/client-ui-stats/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/timeline/src/client/Markdown.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/experimental/timeline/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/extensions/ui-cordis/src/client/CordisDefineRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/diff-lines.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/highlight.ts` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-tool/src/client/tool/components/ToolIo.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F5 | `apps/web/tests/window-drag-coverage.e2e.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/de.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/en.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/es.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/fr.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/ja.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/pt.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/ru.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/zh.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/icons/artwork.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/icons/index.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/index.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/TableChart.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/plain-text.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/table-data.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-wide-and-blockquote.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-wide-and-blockquote.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-with-alignment.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-with-alignment.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-sidebar-documentpreview/src/client/SummaryPreview.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-theme/src/styles/code.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-tool/src/client/tool/models/primitive-labels.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F4 | `packages/client/locale/src/locales/de.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/en.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/es.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/fr.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/ja.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/pt.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/ru.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/locale/src/locales/zh.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-chat/src/client/apply.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-chat/src/client/contract/slots.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/ReadBlock.module.css` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/ReadBlock.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/index.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/CodeLines.module.css` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/CodeLines.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.settled.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.streaming.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.settled.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.streaming.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/lists-tight-loose-nested.settled.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/lists-tight-loose-nested.streaming.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.streaming.txt` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/highlight-viewport.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-primitives/tests/labels.client.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/code/CodeFragment.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/code/index.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/document/contract.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/document/registry.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/index.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/index.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/tests/apply.client.spec.ts` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-tool/src/client/tool/components/QuestionToolRow.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-tool/src/client/tool/components/ToolRow.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F4 | `packages/client/ui-tool/tests/chat-ptc-subcalls.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F7 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/ChatNodeSeat.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/ContextBody.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/chat/UserContent.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/CodeFrame.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/CodeFrame.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/index.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/tests/markdown-test-components.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/contract/slots.ts` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/tool/command-actions.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/coverage-tails.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/preparing-rows.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F8 | `packages/client/ui-tool/tests/toolview-slot.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
 
 ## 删除
 
@@ -3024,6 +3261,13 @@
 | 0327-D1 | `apps/web/tests/message-feedback-protocol.snapshot.ts` | 赞踩和 /feedback 的用例、快照 |
 | 0327-D1 | `apps/web/tests/message-feedback.e2e.ts` | 赞踩和 /feedback 的用例、快照 |
 | 0327-D1 | `snapshots/web/seeded-history/feedback-row.expected.md` | 赞踩和 /feedback 的用例、快照 |
+| 0328-F1 | `packages/client/ui-theme/src/styles/shiki.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeCard.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CodeToolbar.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.module.css` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/src/client/CommandText.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F2 | `packages/client/ui-primitives/tests/command-text.client.spec.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F8 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.module.css` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
 
 ## 生成物
 
@@ -3425,6 +3669,7 @@
 | 0328-H2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：各登记处的行号 |
 | 0328-H2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：takeBackQueued 与 restage |
 | 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
+| 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
 
 ## 迁走
 

@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import { HoverCard, ImageLightbox, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, HoverCard, ImageLightbox, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConvViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -1352,11 +1352,7 @@ function AnswerBody({ text, t }: { readonly text: string; readonly t: StatsTrans
     code: {
       copyLabel: t('detail.copy'),
       copiedLabel: t('detail.copied'),
-      toolbarLabels: {
-        codeLabel: t('detail.code.title'),
-        wrapLabel: t('detail.code.wrap'),
-        unwrapLabel: t('detail.code.unwrap'),
-      },
+      toolbarLabels: codeToolbarLabels(t),
     },
     footnotes: t('detail.footnotes'),
   }), [t])

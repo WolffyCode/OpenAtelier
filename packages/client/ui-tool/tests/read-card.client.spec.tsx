@@ -10,7 +10,7 @@ import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts
 import type { StartedToolCall, ToolResultNode } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { CHAT_READ_MAX_LINES, readCallLine, readCardModel } from '../src/client/tool/models/read-card-model.ts'
+import { readCallLine, readCardModel } from '../src/client/tool/models/read-card-model.ts'
 import { GenericToolCard, type GenericToolCardProps } from '../src/client/tool/toolviews/GenericToolCard.tsx'
 import { zh } from '@deepseek-ai/dsh-client-ui-conversation/src/client/locales.ts'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
@@ -183,8 +183,7 @@ describe('GenericToolCard read body', () => {
     fireEvent.click(view.container.querySelector('[data-expandable]')!)
   }
 
-  it('expands to the read card, capped tighter than the panel', () => {
-    expect(CHAT_READ_MAX_LINES).toBeLessThan(16)
+  it('expands to the read card', () => {
     const view = render(<GenericToolCard {...ownerProps(settled())} />)
     // Collapsed: no read card in the DOM yet.
     expect(view.container.querySelector('[data-read]')).toBeNull()

@@ -1,5 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 import { Button } from './Button.tsx'
+import { codeToolbarLabels, type CodeToolbarTranslate } from './CodeFrame.tsx'
 import { MarkdownText, type MarkdownLabels, type MarkdownPathImages } from './markdown/MarkdownText.tsx'
 import { StateDot } from './StateDot.tsx'
 import css from './DetailDocument.module.css'
@@ -36,10 +37,9 @@ export interface DetailDocumentCopy {
   readonly retry: string
   readonly copy: string
   readonly copied: string
-  readonly codeBlock: string
-  readonly wrap: string
-  readonly unwrap: string
   readonly footnotes: string
+  /** The owner's locale seat, for the words of code in the document; it keeps its identity until the language changes. */
+  readonly t: CodeToolbarTranslate
 }
 
 /**
@@ -48,10 +48,9 @@ export interface DetailDocumentCopy {
  * @returns labels that keep their identity while the strings stay equal.
  */
 export function useDetailDocumentLabels(copy: DetailDocumentCopy): DetailDocumentLabels {
-  const { title, loading, retry, footnotes } = copy
-  const { copy: copyLabel, copied: copiedLabel, codeBlock: codeLabel, wrap: wrapLabel, unwrap: unwrapLabel } = copy
-  const markdown = useMemo(() => ({ code: { copyLabel, copiedLabel, toolbarLabels: { codeLabel, wrapLabel, unwrapLabel } }, footnotes }),
-    [copyLabel, copiedLabel, codeLabel, wrapLabel, unwrapLabel, footnotes])
+  const { title, loading, retry, footnotes, copy: copyLabel, copied: copiedLabel, t } = copy
+  const markdown = useMemo(() => ({ code: { copyLabel, copiedLabel, toolbarLabels: codeToolbarLabels(t) }, footnotes }),
+    [copyLabel, copiedLabel, t, footnotes])
   return useMemo(() => ({ title, loading, retry, markdown }), [title, loading, retry, markdown])
 }
 

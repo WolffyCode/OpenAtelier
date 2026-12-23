@@ -7,9 +7,13 @@
           <button class="_copyButton_3f7d3d" type="button">
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
-      <pre class="_plain_3f7d3d">
-        <code>
-          #text "kept blank line follows\n"
+      <div>
+        <pre class="_plain_447737">
+          <code>
+            <span class="line">
+              #text "kept blank line follows"
+            #text "\n"
+            <span class="line">
   <div class="_block_3f7d3d md-code-block">
     <div class="_bannerWrap_3f7d3d">
       <div class="_banner_3f7d3d" data-code-block-banner="true">
@@ -20,16 +24,16 @@
             #text "复制"
     <div class="_content_3f7d3d" data-code-block-content="true">
       <div>
-        <pre class="shiki css-variables" style="background-color:var(--shiki-background);color:var(--shiki-foreground)" tabindex="0">
+        <pre class="shiki one-dark-pro-flat" style="background-color:var(--dsw-alias-markdown-code-block);color:var(--dsw-code-foreground)" tabindex="0">
           <code>
             <span class="line">
-              <span style="color:var(--shiki-token-keyword)">
+              <span style="color:var(--dsw-code-purple)">
                 #text "const"
-              <span style="color:var(--shiki-token-constant)">
+              <span style="color:var(--dsw-code-yellow)">
                 #text " doubled"
-              <span style="color:var(--shiki-token-keyword)">
+              <span style="color:var(--dsw-code-cyan)">
                 #text " ="
-              <span style="color:var(--shiki-token-constant)">
+              <span style="color:var(--dsw-code-orange)">
                 #text " true"
             #text "\n"
             <span class="line">

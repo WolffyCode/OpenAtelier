@@ -38,12 +38,12 @@ function readPre(root: HTMLElement) {
 }
 
 describe('StreamingHighlightSession', () => {
-  it('reconstructs the code verbatim and colors tokens through --shiki-* properties', () => {
+  it('reconstructs the code verbatim and colors tokens through --dsw-code-* properties', () => {
     const code = 'const a = 1\n// note\nconst b = "x"'
     const lines = new StreamingHighlightSession().update(code, 'ts')
     expect(lines?.map(line => line.map(span => span.text).join('')).join('\n')).toBe(code)
-    expect(lines?.[0]?.[0]).toEqual({ text: 'const', style: { color: 'var(--shiki-token-keyword)' } })
-    expect(lines?.[1]?.[0]?.style.color).toBe('var(--shiki-token-comment)')
+    expect(lines?.[0]?.[0]).toEqual({ text: 'const', style: { color: 'var(--dsw-code-purple)' } })
+    expect(lines?.[1]?.[0]?.style.color).toBe('var(--dsw-code-comment)')
   })
 
   it('incremental growth equals a fresh from-scratch tokenization at every prefix', () => {
@@ -162,7 +162,7 @@ describe('StreamingHighlightSession', () => {
     const lines = session.update(code, 'ts')
     expect(lines?.[1]).toEqual([])
     expect(lines?.[2]?.[0]?.text).toBe('b`')
-    expect(lines?.[2]?.[0]?.style.color).toBe('var(--shiki-token-string-expression)')
+    expect(lines?.[2]?.[0]?.style.color).toBe('var(--dsw-code-green)')
   })
 
   it('a CRLF boundary never leaks its \\r into the grammar (shiki line-split parity)', () => {
@@ -181,7 +181,7 @@ describe('StreamingHighlightSession', () => {
     expect(lines?.map(line => line.map(span => span.text).join('')).join('\n')).toBe('echo a \\\nb\nc')
   })
 
-  it('markdown markup styles (bold/italic/underline) reach the spans once the grammar loads', async () => {
+  it('markdown markup weights reach the spans once the grammar loads', async () => {
     const snippet = '# Heading\n**bold words** and *italic* and a [link with spaces](https://x.example) tail'
     await vi.waitFor(() => {
       expect(new StreamingHighlightSession().update('# x', 'md')).toBeDefined()
@@ -195,7 +195,6 @@ describe('StreamingHighlightSession', () => {
     expect(lines?.[0]?.[0]?.style.fontWeight).toBe('bold')
     const spans = lines?.[1] ?? []
     expect(spans.some(span => span.style.fontWeight === 'bold')).toBe(true)
-    expect(spans.some(span => span.style.fontStyle === 'italic')).toBe(true)
     expect(spans.some(span => span.style.textDecoration === 'underline')).toBe(true)
   })
 })
@@ -222,7 +221,6 @@ describe('CodeBlock streaming arm', () => {
     // pass by both arms dropping them.
     const flat = streamedTree.lines.flat().join(' ')
     expect(flat).toContain('|bold|')
-    expect(flat).toContain('|italic|')
     expect(flat).toContain('|underline')
     const crlf = 'echo a \\\r\nb\r\nc\n'
     const crlfStreamed = render(<CodeBlock code={crlf} lang="bash" streaming {...LABELS} />)

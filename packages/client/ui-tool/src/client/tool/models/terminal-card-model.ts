@@ -1,4 +1,5 @@
 /** Pure terminal-card derivation from raw Tool call and result fields. @module */
+import { codeToolbarLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TerminalBlockLabels, TerminalBlockProps } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { isAbsoluteWorkspacePath, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
@@ -17,7 +18,7 @@ import { recordedAbsolutePath } from './recorded-path.ts'
  */
 export function terminalBlockLabels(t: TranslateNS<'conversation'>): TerminalBlockLabels {
   return {
-    commandLine: line => t('terminal.commandLine', { n: line }),
+    ...codeToolbarLabels(t),
     signal: signal => t('terminal.signal', { signal }),
     exitCode: code => t('terminal.exitCode', { code }),
     noExitCode: t('terminal.noExitCode'),
@@ -27,10 +28,6 @@ export function terminalBlockLabels(t: TranslateNS<'conversation'>): TerminalBlo
     copy: t('copy'),
     copied: t('copied'),
     noOutput: t('terminal.noOutput'),
-    collapseAria: t('terminal.collapseAria'),
-    collapse: t('collapse'),
-    expandAria: hidden => t('terminal.expandAria', { n: hidden }),
-    expand: hidden => t('terminal.expandRest', { n: hidden }),
   }
 }
 

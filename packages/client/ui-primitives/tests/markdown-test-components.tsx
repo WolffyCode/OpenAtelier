@@ -3,10 +3,11 @@ import {
   JsonBlock as LocalizedJsonBlock,
   MarkdownText as LocalizedMarkdownText,
   RemoteImagesProvider,
+  type JsonBlockLabels,
   type MarkdownCodeLabels,
   type MarkdownLabels,
 } from '../src/client/index.ts'
-import { markdownLabels as defaultMarkdownLabels } from './labels.client.ts'
+import { codeToolbarLabels, markdownLabels as defaultMarkdownLabels } from './labels.client.ts'
 
 type MarkdownTextProps = Omit<ComponentProps<typeof LocalizedMarkdownText>, 'labels'> & {
   labels?: MarkdownLabels
@@ -28,15 +29,10 @@ export function MarkdownText({
   return <RemoteImagesProvider loads ask={byHost}><LocalizedMarkdownText {...props} labels={resolved} /></RemoteImagesProvider>
 }
 
-type JsonBlockProps = Omit<ComponentProps<typeof LocalizedJsonBlock>, 'truncatedLabel'> & {
-  truncatedLabel?: (total: number) => string
+const jsonBlockLabels: JsonBlockLabels = {
+  copyLabel: '复制', copiedLabel: '复制成功', toolbarLabels: codeToolbarLabels, truncatedLabel: total => `… 已截断，共 ${total} 字符`,
 }
 
-export function JsonBlock({ truncatedLabel, ...props }: JsonBlockProps) {
-  return (
-    <LocalizedJsonBlock
-      {...props}
-      truncatedLabel={truncatedLabel ?? (total => `… 已截断，共 ${total} 字符`)}
-    />
-  )
+export function JsonBlock(props: Omit<ComponentProps<typeof LocalizedJsonBlock>, 'labels'>) {
+  return <LocalizedJsonBlock {...props} labels={jsonBlockLabels} />
 }

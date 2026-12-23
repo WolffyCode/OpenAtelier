@@ -2,9 +2,10 @@ import { memo, useMemo } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import clsx from 'clsx'
 import {
-  CommandText, DisclosureRow, IconApiOutlineRegular, InspectButton, TerminalBlock, TextShimmer,
+  DisclosureRow, IconApiOutlineRegular, InspectButton, TerminalBlock, TextShimmer,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { useCommandActions, type CommandMenuInjected } from '../command-actions.tsx'
 import type { ToolCallViewProps } from '../../contract/slots.ts'
 import {
   isBackgroundShellCall,
@@ -19,9 +20,10 @@ import {
 import { formatToolBody, toolRowModel, type ToolRowState } from '../models/tool-call-model.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { ExitCodeBadge } from '../components/ExitCodeBadge.tsx'
+import { ToolIo } from '../components/ToolIo.tsx'
 import css from './bash-sample.module.css'
 
-type BashRowProps = ToolCallViewProps & PropsLocale<'conversation'>
+type BashRowProps = ToolCallViewProps & PropsLocale<'conversation'> & CommandMenuInjected
 
 const BASH_ICON = <IconApiOutlineRegular size={14} />
 
@@ -43,7 +45,7 @@ function stateStatus(state: ToolRowState, t: BashRowProps['t']): string | null {
  * @returns the Bash output row.
  */
 export const BashRow = memo(function BashRow({
-  toolName, block, sessionId, useContextMenu, useSessions, inspect, useDisclosure, t,
+  toolName, block, sessionId, useContextMenu, useSessions, inspect, useDisclosure, resolveCommandMenu, t,
 }: BashRowProps) {
   const model = useMemo(() => toolRowModel(toolName, block), [toolName, block])
   // An omitted shell workdir is the session workspace; relative values resolve
@@ -53,9 +55,12 @@ export const BashRow = memo(function BashRow({
   const terminal = useMemo(() => terminalModel === null ? null : localizeTerminalCardModel(terminalModel, t), [terminalModel, t])
   const { getTriggerProps } = useContextMenu()
   const directory = terminalModel?.card.cwd
-  const menu = terminalModel?.copy.kind === 'shell' && directory
-    ? getTriggerProps({ kind: 'shell-command', value: { sessionId, cwd: directory, command: terminalModel.copy.command } })
-    : undefined
+  const command = terminalModel?.copy.kind === 'shell' ? terminalModel.copy.command : undefined
+  const target = useMemo(
+    () => command !== undefined && directory ? { kind: 'shell-command', value: { sessionId, cwd: directory, command } } as const : undefined,
+    [command, directory, sessionId],
+  )
+  const menu = target === undefined ? undefined : getTriggerProps(target)
   const labels = useMemo(() => terminalBlockLabels(t), [t])
   // Exit failures are result data even when the tool call itself succeeds.
   const state = model.state === 'ok' && terminalModel !== null && terminalFailed(terminalModel)
@@ -83,6 +88,7 @@ export const BashRow = memo(function BashRow({
     ? model.errorSummary ?? normalSummary
     : state === 'stopped' ? t('bash.stopped') : null
   const running = state === 'running' || state === 'preparing'
+  const actions = useCommandActions(resolveCommandMenu, open ? target : undefined, running)
   const collapsedContent = useMemo(() => (
     <>
       <span className={css.sep} data-shimmer-decoration aria-hidden />
@@ -104,40 +110,20 @@ export const BashRow = memo(function BashRow({
           ? (
             <TerminalBlock
               {...terminal.card}
-              maxLines={Infinity}
               labels={labels}
+              actions={actions}
               className={css.terminal}
             />
           )
           : (
-            <div className={css.ioCard}>
-              {body !== null && (
-                <div className={css.ioSection}>
-                  <span className={css.ioLabel}>{t('row.input')}</span>
-                  {background
-                    ? <CommandText className={css.commandInput} text={body} label={t('row.commandArguments')} />
-                    : <span className={css.ioText}>{body}</span>}
-                </div>
-              )}
-              {body !== null && model.output !== null && (
-                <span className={css.ioDivider} aria-hidden />
-              )}
-              {model.output !== null && (
-                <div className={css.ioSection}>
-                  <span className={css.ioLabel}>{t('row.output')}</span>
-                  <span className={css.ioText} data-error={state === 'error' || undefined}>
-                    {model.output}
-                  </span>
-                </div>
-              )}
-            </div>
+            <ToolIo input={body} output={model.output} isError={state === 'error'} t={t} />
           )}
         {inspect !== undefined && (
           <InspectButton label={t('row.inspect')} onClick={inspect} />
         )}
       </div>
     )
-  }, [background, body, inspect, labels, model.output, open, state, t, terminal])
+  }, [actions, body, inspect, labels, model.output, open, state, t, terminal])
   return (
     <div {...menu} className={css.card} data-inspect-scope data-sample="bash" data-variant="bash" data-state={state}>
       {status !== null && <span className={css.visuallyHidden}>{status}</span>}
@@ -164,6 +150,9 @@ export const bashToolviewSample = {
   inject: ['slots'],
   apply(ctx: Context): void {
     ctx.slots.inject('tool.call.toolview', () =>
-      ctx.slots.register({ name: 'tool.call.toolview', key: 'bash', locale: NS }, BashRow))
+      ctx.slots.register({
+        name: 'tool.call.toolview', key: 'bash', locale: NS,
+        inject: (): CommandMenuInjected => ({ resolveCommandMenu: target => ctx.get('contextMenus')?.resolve(target) }),
+      }, BashRow))
   },
 }

@@ -646,7 +646,7 @@ describe('TextPreview — navigation and view', () => {
     fireEvent.scroll(codeScrollport, { target: { scrollTop: 300 } })
     expect(h.instance.getSnapshot().byTab[TAB_ID]?.scrollTop).toBe(300)
 
-    const block = view.container.querySelector('[data-code-preview] .md-code-block')!
+    const block = view.container.querySelector('[data-code-preview] [data-code-block-content] > div')!
     act(() => { PendingIntersectionObserver.instances[0]!.intersect(block) })
     await waitFor(() => { expect(view.container.querySelector('[data-code-preview] pre.shiki')).not.toBeNull() })
     expect(scrollport(view.container)).toBe(codeScrollport)
@@ -1103,7 +1103,7 @@ describe('TextPreview — a renderer-owned virtual scrollport', () => {
     expect(h.instance.getSnapshot().byTab[TAB_ID]?.scrollTop).toBe(0)
     fireEvent.scroll(inner, { target: { scrollTop: 300 } })
     expect(h.instance.getSnapshot().byTab[TAB_ID]?.scrollTop).toBe(300)
-    await waitFor(() => { expect(view.container.querySelector('.tok-heading')).not.toBeNull() })
+    await waitFor(() => { expect(view.container.querySelector('.cm-line span')).not.toBeNull() })
     expect(editorScrollport(view.container)).toBe(inner)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     onTestFinished(() => { vi.useRealTimers() })

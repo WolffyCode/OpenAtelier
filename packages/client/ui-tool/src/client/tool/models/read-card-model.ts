@@ -5,18 +5,6 @@ import type { ToolCallBlock } from './tool-call-model.ts'
 import { parsedToolCall, singleResultText } from './raw-tool-call.ts'
 
 /**
- * Content lines the chat row's resident read body shows before collapsing the
- * middle — half the primitive's own default, which the details panel keeps. A
- * chat row is a summary surface inside the message flow: the flow must stay
- * scannable across many calls, while the details panel is the single-call
- * reading surface. A design constant of this UI's row geometry, not a
- * deployment choice, so it is fixed here rather than a plugin Config field. The
- * same split [`CHAT_TERMINAL_MAX_LINES`](./terminal-card-model.ts) draws for
- * terminal output.
- */
-export const CHAT_READ_MAX_LINES = 8
-
-/**
  * The {@link ReadBlock} props this derivation owns. Picked off the primitive's
  * props so the two stay in step; `maxLines`/`className` belong to each render
  * site.

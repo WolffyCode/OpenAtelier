@@ -1,4 +1,5 @@
 /** Document renderer slot: the owner supplies shared file state, renderers own their presentation. */
+import type { CodeFragmentInput } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { UseSidebarRightTabInfo } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 
@@ -58,6 +59,11 @@ export interface DocumentScrollNavigation {
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
+    /**
+     * A fragment of a file, drawn by the implementation whose id is the key; the content is the same text without
+     * colors, which stays when the implementation is gone or throws.
+     */
+    'document.fragment': { kind: 'hoc'; scope: 'session'; owner: CodeFragmentInput }
     /** Document body selected by a registered implementation id. */
     'sidebar.right.tab.document': {
       kind: 'keyed'
@@ -116,3 +122,6 @@ export type DocumentPreviewProps = PropsRuntime<'sidebar.right.tab.document'>
  */
 export const documentTabInfoFactory: SlotHookFactory<'sidebar.right.tab.document', UseSidebarRightTabInfo> =
   (_standard, useTabInfo) => useTabInfo
+
+/** What a fragment's renderer receives; entry-local locale props can be intersected with it. */
+export type DocumentFragmentProps = PropsRuntime<'document.fragment'>

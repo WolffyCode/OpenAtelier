@@ -118,15 +118,13 @@ describe('MarkdownBody', () => {
     expect(view.container.querySelector('.katex')).not.toBeNull()
   })
 
-  it('updates labels when translations change without replacing the translation function', () => {
-    let dictionary = en
-    const t: MarkdownBodyProps['t'] = key => Object.hasOwn(dictionary, key) ? dictionary[key as keyof typeof dictionary] : key
+  it('updates labels when the language changes', () => {
+    const seat = (dictionary: Record<string, string>): MarkdownBodyProps['t'] => key => dictionary[key] ?? key
     const text = '```ts\nconst answer = 42\n```\n\nNote[^one].\n\n[^one]: Detail.'
     const value = content([text], true)
-    const view = render(<MarkdownBody {...props(value, t)} />)
+    const view = render(<MarkdownBody {...props(value, seat(en))} />)
     expect(view.getByRole('button', { name: 'Copy' })).toBeDefined()
-    dictionary = zh
-    view.rerender(<MarkdownBody {...props(value, t)} />)
+    view.rerender(<MarkdownBody {...props(value, seat(zh))} />)
     expect(view.getByRole('button', { name: '复制' })).toBeDefined()
     expect(view.getByRole('heading', { name: '脚注' })).toBeDefined()
   })

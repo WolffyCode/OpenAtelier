@@ -3,6 +3,7 @@ import { DisclosureRow, IconQuestionOutlineRegular, InspectButton, TextShimmer }
 import type { ToolRowProps } from './ToolRow.tsx'
 import { formatToolBody } from '../models/tool-call-model.ts'
 import { AskQuestionCard } from './AskQuestionCard.tsx'
+import { ToolIo } from './ToolIo.tsx'
 import css from './ToolRow.module.css'
 import questionCss from './QuestionToolRow.module.css'
 
@@ -23,6 +24,7 @@ export function QuestionToolRow({
   const { expanded, toggle } = useDisclosure()
   const expandable = bodyRaw != null || output != null || askQuestion != null
   const open = expanded && expandable
+  const input = bodyRaw == null ? null : formatToolBody('others', bodyRaw)
   return (
     <div className={css.root} data-inspect-scope data-variant="others" data-tool="ask_user_question" data-state={state}>
       {state === 'running' && <span className={css.visuallyHidden}>{t('row.running')}</span>}
@@ -44,16 +46,9 @@ export function QuestionToolRow({
         </>}
       >
         {open && <div className={css.bodyWrap}>
-          {askQuestion != null ? <AskQuestionCard card={askQuestion} /> : <div className={css.ioCard}>
-            {bodyRaw != null && <div className={css.ioSection}>
-              <span className={css.ioLabel}>{t('row.input')}</span>
-              <span className={css.ioText}>{formatToolBody('others', bodyRaw)}</span>
-            </div>}
-            {bodyRaw != null && output != null && <span className={css.ioDivider} aria-hidden />}
-            {output != null && <div className={css.ioSection}>
-              <span className={css.ioLabel}>{t('row.output')}</span><span className={css.ioText}>{output}</span>
-            </div>}
-          </div>}
+          {askQuestion != null ? <AskQuestionCard card={askQuestion} /> : (
+            <ToolIo input={input} output={output ?? null} isError={state === 'error'} t={t} />
+          )}
           {inspect !== undefined && <InspectButton label={t('row.inspect')} onClick={inspect} />}
         </div>}
       </DisclosureRow>
