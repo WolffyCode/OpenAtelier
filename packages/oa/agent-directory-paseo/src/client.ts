@@ -103,7 +103,7 @@ export type ObservedEvent = 'providers_snapshot_update' | 'agent.provider_subage
 /** A subagent as the daemon lists it. */
 export type Subagent = Pick<
   Result<'listProviderSubagents'>['subagents'][number],
-  'id' | 'parentSubagentId' | 'title' | 'description' | 'status' | 'createdAt' | 'updatedAt' | 'toolCallId'
+  'id' | 'parentSubagentId' | 'title' | 'subtitle' | 'description' | 'status' | 'createdAt' | 'updatedAt' | 'toolCallId'
 >
 
 /** A command an agent left running. */

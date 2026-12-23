@@ -72,6 +72,30 @@ it('knows the newest answered turn, until a sign-in is refused', () => {
   expect(reopened.answeredTurn).toBe(1)
 })
 
+it('tells what a turn used by the reply that closed it, also of the turns before the window', () => {
+  const usage = { input: '12.4K', output: '8.3K', cacheHit: '93%' }
+  const end = (turn: string) => row(`${turn}-end`, { kind: 'turn-end', reason: 'end_turn', usage }, turn)
+  const conversation = transcript()
+  conversation.open(page([user('go', 'one', 'a'), text('Looking', 'first', 'a'), command('completed'), text('Done', 'last', 'a'), end('a')]))
+  expect([...conversation.usages]).toEqual([['last', usage]])
+  // A turn without a reply has nowhere to say it.
+  conversation.upsert(user('more', 'two', 'b'))
+  conversation.upsert(end('b'))
+  expect(conversation.usages.size).toBe(1)
+  const { usages } = earlierTurns(context, [user('go', 'one', 'a'), text('Done', 'last', 'a'), end('a')], { seq: 100, turn: 9 }, true)
+  expect([...usages]).toEqual([['last', usage]])
+})
+
+it('tells each change of the to-do list as a call that writes it', () => {
+  const entries = [{ content: 'Read', priority: 'medium', status: 'completed' }, { content: 'Write', priority: 'medium', status: 'in_progress' }] as const
+  const { events } = transcript().open(page([user('go'), update('plan', { sessionUpdate: 'plan', entries }), text('ok')]))
+  const calls = events.flatMap(({ type, data }) => type === 'tool/call' ? [data] : [])
+  expect(calls).toMatchObject([{
+    name: 'todo_write', arguments: '{"todos":[{"content":"Read","status":"completed"},{"content":"Write","status":"in_progress"}]}',
+  }])
+  expect(events.filter(({ type }) => type === 'tool/result')).toHaveLength(1)
+})
+
 describe('a window', () => {
   it('closes a finished turn, gives every reply a step and keeps the tools of one run together', () => {
     const window = transcript().open(page([user('go'), thought('hm'), text('first'), command('completed'), command('completed', 'second'), text('last', 'end')]))

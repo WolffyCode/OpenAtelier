@@ -139,7 +139,7 @@ class Conversation {
     return {
       ...this.brought,
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
-      ...this.tasks.length === 0 ? {} : { tasks: this.tasks },
+      ...this.tasks.length === 0 ? {} : { tasks: this.tasks }, goal: this.goal ?? null,
       ...this.directories.length === 0 ? {} : { directories: this.directories },
       ...this.waitsNow(), turn: this.running(), commands, queue: this.queue, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
@@ -200,6 +200,17 @@ class Conversation {
     while (!signal.aborted && isRunning()) await delay(50)
     if (!signal.aborted) yield { cursor: '2', kind: 'state', state: { turn: null } }
     await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
+  }
+
+  /** Do what a `/goal` command says. */
+  takeGoal(input) {
+    const now = Date.now()
+    const { goal } = this
+    const used = (goal?.usedMs ?? 0) + now - (goal?.since ?? now)
+    if (input === 'clear') this.goal = undefined
+    else if (input === 'pause') this.goal = { command: 'goal', text: goal.text, phase: 'paused', usedMs: used, canPause: true }
+    else this.goal = { command: 'goal', text: input === 'resume' ? goal.text : input, phase: 'active', usedMs: used, since: now, canPause: true }
+    this.emit({ kind: 'state', state: { goal: this.goal ?? null } })
   }
 
   setQueue(queue) {
@@ -448,6 +459,33 @@ class Conversation {
       this.emit({ kind: 'state', state: { usage: this.state().usage } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The context is fuller.')
     },
+    '/goal': async (id, _attachments, text) => {
+      this.takeGoal(text.slice('/goal'.length).trim())
+      await this.write(`${id}-after`, 'agent_message_chunk', 'Understood.')
+    },
+    // Everything that runs beside a turn at once, while the turn goes on until it is stopped.
+    survey: async (id) => {
+      const step = (name, call) => { this.settle(`${id}-${name}`, { sessionUpdate: 'tool_call', toolCallId: `${id}-${name}`, ...call }, { status: 'completed', output: { text: 'done', truncated: false, links: [] } }) }
+      await this.write(`${id}-text`, 'agent_message_chunk', 'I will split it in four.')
+      step('serve', { name: 'Bash', kind: 'execute', detail: { kind: 'exec', command: 'pnpm dev --filter ui-tree' } })
+      const names = [['vsc', 'See how VS Code does it', 'completed'], ['box', 'Search field and shortcut', 'running'], ['filter', 'Filter and highlight', 'running'], ['test', 'Add the tests', 'failed']]
+      for (const [taskId, description, status] of names) {
+        const call = { sessionUpdate: 'tool_call', toolCallId: `${id}-${taskId}`, name: 'Task', kind: 'other', taskId, detail: { kind: 'task', agentName: 'Explore', description } }
+        const text = status === 'failed' ? 'fixtures/tree-big.json was not found' : 'Started'
+        this.settle(`${id}-${taskId}`, call, { status: status === 'failed' ? 'failed' : 'completed', output: { text, truncated: false, links: [] } })
+      }
+      this.setTasks([
+        ...names.map(([taskId, title, status], index) => ({
+          id: taskId, kind: 'subagent', title, detail: `Opus 5.6 · High · ${String(38 + index)}.2k tokens`, status, startedAt: Date.now(), actions: status === 'running' ? ['follow-task'] : ['follow-task', 'archive-task'],
+        })),
+        { id: 'server', kind: 'command', title: 'Dev server', detail: 'pnpm dev --filter ui-tree', status: 'running', startedAt: Date.now() - 113_000, actions: ['stop-task'] },
+      ])
+      const entries = ['Filter in the data layer', 'Search field', 'Arrow keys', 'Unit tests'].map((content, index) => ({ content, priority: 'medium', status: ['completed', 'completed', 'in_progress', 'pending'][index] }))
+      this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
+      this.takeGoal('every case of the tree search passes, and ten thousand nodes are filtered within 20 ms')
+      await new Promise((resolve) => { this.stop = resolve })
+      this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
+    },
     delegate: async (id) => {
       const call = {
         sessionUpdate: 'tool_call', toolCallId: `${id}-call`, name: 'Task', kind: 'other', taskId: 'finder',
@@ -455,8 +493,8 @@ class Conversation {
       }
       this.settle(`${id}-tool`, call, { status: 'completed', output: { text: 'Started', truncated: false, links: [] } })
       this.setTasks([
-        { id: 'finder', kind: 'subagent', title: 'Find the notes', agentName: 'Explore', status: 'running', actions: ['follow-task', 'stop-task'] },
-        { id: 'server', kind: 'command', title: 'npm run dev', agentName: '', status: 'running', actions: ['stop-task'] },
+        { id: 'finder', kind: 'subagent', title: 'Find the notes', detail: 'Explore · Haiku 5.5 · Medium · 66.5k tokens', status: 'running', actions: ['follow-task', 'stop-task'] },
+        { id: 'server', kind: 'command', title: 'Dev server', detail: 'npm run dev', status: 'running', actions: ['stop-task'] },
       ])
       await this.write(`${id}-after`, 'agent_message_chunk', 'Two things go on beside this.')
     },

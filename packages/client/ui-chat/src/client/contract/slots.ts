@@ -529,6 +529,11 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'conversation.chat.assistant-actions': { kind: 'list'; scope: 'session'; owner: AssistantActionOwnerProps }
     /**
+     * Usage of a completed Turn whose log does not account for all of its tokens, by the Turn's closing message. The
+     * entry draws what is known with `TurnUsageView`, or returns null. Not asked for while detailed usage is turned off.
+     */
+    'conversation.chat.turn-usage': { kind: 'single'; scope: 'session'; owner: AssistantActionOwnerProps }
+    /**
      * Ordered actions for one durable user message. Each entry receives the
      * message id; a fresh `id` adds an action and reusing one replaces that
      * entry. With no entries, the standard action row remains unchanged.

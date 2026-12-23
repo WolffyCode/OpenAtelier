@@ -39,10 +39,15 @@
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-user-questions",
         "@deepseek-ai/dsh-client-ui-workspace",
-        "@openatelier/hosts"
+        "@openatelier/hosts",
+        "@deepseek-ai/dsh-api-job-controller",
+        "@deepseek-ai/dsh-client-ui-goal",
+        "@deepseek-ai/dsh-client-ui-tool"
       ],
       "external": [
-        "@deepseek-ai/dsh-api-gateway/client"
+        "@deepseek-ai/dsh-api-gateway/client",
+        "@deepseek-ai/dsh-client-ui-tool/client",
+        "@deepseek-ai/dsh-client-ui-chat/client"
       ]
     }
   },
@@ -96,6 +101,11 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "8.2.2",
-    "vite-tsconfig-paths": "^6.1.1"
+    "vite-tsconfig-paths": "^6.1.1",
+    "@deepseek-ai/dsh-api-job-controller": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-goal": "workspace:*",
+    "@deepseek-ai/dsh-goal": "workspace:*",
+    "@deepseek-ai/dsh-subagent": "workspace:*",
+    "@deepseek-ai/dsh-token-meter": "workspace:*"
   }
 }

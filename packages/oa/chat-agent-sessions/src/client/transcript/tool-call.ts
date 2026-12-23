@@ -4,6 +4,9 @@ import type { Detail, FileChange, PublicUpdate, TaskId, ToolOutput } from '@open
 /** Name of the call that started a subagent; DSH counts tools whose name begins like this as subagents. */
 export const TASK_CALL = 'subagent_task'
 
+/** Name of the call that writes the to-do list. */
+export const TODO_CALL = 'todo_write'
+
 /** A tool row of a conversation. */
 export type ToolRow = Extract<PublicUpdate, { toolCallId: string }>
 

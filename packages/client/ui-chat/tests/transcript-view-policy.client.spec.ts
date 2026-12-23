@@ -134,23 +134,23 @@ describe('TranscriptViewPolicy', () => {
     policy.dispose()
   })
 
-  it.each(['standard', 'detailed'] as const)('uses %s for missing preferences without writing a default', (defaultMode) => {
+  it('uses Detailed for missing preferences without writing a default', () => {
     const host = stubConfigForm<ChatSettings>()
-    const policy = new TranscriptViewPolicy(host.scope, defaultMode)
-    expect(policy.mode.getSnapshot()).toBe(defaultMode)
+    const policy = new TranscriptViewPolicy(host.scope)
+    expect(policy.mode.getSnapshot()).toBe('detailed')
     host.publish({ value: { linkOpening: 'sidebar', performanceUsage: 'detailed' } })
-    expect(policy.mode.getSnapshot()).toBe(defaultMode)
+    expect(policy.mode.getSnapshot()).toBe('detailed')
     host.publish({ value: { linkOpening: 'sidebar', transcriptView: 'compact', performanceUsage: 'detailed' } })
     expect(policy.mode.getSnapshot()).toBe('compact')
     host.publish({ value: { linkOpening: 'sidebar', transcriptView: null, performanceUsage: 'detailed' } })
-    expect(policy.mode.getSnapshot()).toBe(defaultMode)
+    expect(policy.mode.getSnapshot()).toBe('detailed')
     expect(host.set).not.toHaveBeenCalled()
     policy.dispose()
   })
 
   it.each(['normal', 'expanded'] as const)('reads a later Host %s setting as Detailed without writing it back', (mode) => {
     const host = stubConfigForm<ChatSettings>()
-    const policy = new TranscriptViewPolicy(host.scope, 'standard')
+    const policy = new TranscriptViewPolicy(host.scope)
 
     host.publish({ status: 'ready', value: { linkOpening: 'sidebar', transcriptView: mode, performanceUsage: 'detailed' }, revision: 1, writable: true })
     expect(policy.mode.getSnapshot()).toBe('detailed')
@@ -170,7 +170,7 @@ describe('TranscriptViewPolicy', () => {
   it.each(['normal', 'expanded'] as const)('reads an initial Host %s setting as Detailed without writing it back', (mode) => {
     const host = stubConfigForm<ChatSettings>()
     host.publish({ status: 'ready', value: { linkOpening: 'sidebar', transcriptView: mode, performanceUsage: 'detailed' }, revision: 1, writable: true })
-    const policy = new TranscriptViewPolicy(host.scope, 'standard')
+    const policy = new TranscriptViewPolicy(host.scope)
     expect(policy.mode.getSnapshot()).toBe('detailed')
     expect(host.set).not.toHaveBeenCalled()
     policy.dispose()

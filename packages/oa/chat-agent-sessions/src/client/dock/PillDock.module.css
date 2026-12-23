@@ -1,0 +1,371 @@
+.row {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  box-sizing: border-box;
+  width: var(--dsh-chat-content-width);
+  margin: 0 auto calc(10px - var(--dsh-composer-stack-gap));
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 12px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 16px;
+  background: var(--oa-bg-elev);
+  color: var(--dsw-alias-label-tertiary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pill:hover,
+.pill[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+  color: var(--dsw-alias-label-primary);
+}
+
+.segment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mark {
+  flex: none;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.mark[data-state='failed'] { background: var(--dsw-alias-state-error-primary); }
+
+.mark[data-state='running'] {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--oa-tone-secondary);
+  border-top-color: transparent;
+  animation: pill-turn 1s linear infinite;
+}
+
+@keyframes pill-turn {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark[data-state='running'] { animation: none; }
+}
+
+/* A long goal gives way to the pills after it. */
+.goalPill {
+  gap: 12px;
+  min-width: 0;
+  max-width: 260px;
+}
+
+.goalText { min-width: 0; }
+.goalText > svg { flex: none; }
+
+.goalText > em {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-style: normal;
+  text-overflow: ellipsis;
+}
+
+.panel {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 0;
+  z-index: 30;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(280px, 100%);
+  max-width: min(620px, 100%);
+  max-height: min(440px, var(--oa-pill-room, 440px));
+  padding: 4px 0;
+  overflow: auto;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: var(--oa-bg-field);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  color: var(--dsw-alias-label-primary);
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-scrollbar-bg-l2) transparent;
+}
+
+.goalPanel { width: min(420px, 100%); }
+
+.panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel hr {
+  height: 0.5px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--dsw-alias-border-l1);
+}
+
+.wide,
+.taskMain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.wide {
+  box-sizing: border-box;
+  width: calc(100% - 8px);
+  min-height: 32px;
+  margin: 0 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.taskRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  margin: 0 4px;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+
+.wide:hover,
+.taskRow:hover,
+.taskRow:focus-within { background: var(--dsw-alias-interactive-bg-hover-solid); }
+
+.taskMain {
+  flex: 1;
+  padding: 0;
+}
+
+button.taskMain { cursor: pointer; }
+
+/* What can be done with a row shows while it is pointed at. */
+.taskRow .iconButton { opacity: 0; }
+.taskRow:hover .iconButton,
+.taskRow:focus-within .iconButton { opacity: 1; }
+
+.icon {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+
+.icon[data-state='running']::after,
+.icon[data-state='failed']::after {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--oa-bg-field);
+  border-radius: 50%;
+  background: var(--oa-tone-secondary);
+  content: '';
+}
+
+.icon[data-state='failed']::after { background: var(--dsw-alias-state-error-primary); }
+
+.lines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  color: var(--oa-composer-heading);
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.detail {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.detail em {
+  color: var(--dsw-alias-state-error-primary);
+  font-style: normal;
+}
+
+.detail code {
+  font-family: var(--dsw-font-family-code, monospace);
+  font-size: 11.5px;
+}
+
+.iconButton {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+
+.taskRow .iconButton {
+  width: 24px;
+  height: 24px;
+}
+
+.iconButton:hover:not([aria-disabled]) {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+.iconButton[aria-disabled] {
+  color: var(--dsw-alias-label-dimmed);
+  cursor: default;
+}
+
+.output {
+  margin: 0 12px 4px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.output pre {
+  max-height: 160px;
+  margin: 2px 0 0;
+  overflow: auto;
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--dsw-font-family-code, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.goal {
+  padding: 6px 8px 8px 12px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.goalHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+
+.goalHead b {
+  color: var(--oa-composer-heading);
+  font-weight: 500;
+}
+
+.goalHead > span:not(:has(button)) {
+  margin-inline-start: 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.goalHead > i { flex: 1; }
+
+.goal p {
+  margin: 2px 0 4px;
+  padding-inline-end: 4px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.goal dl {
+  margin: 8px 4px 4px 0;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.goal dt {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.goal dd {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary);
+  overflow-wrap: anywhere;
+}
+
+.panel .todos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.todos li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.todos li[data-status='in_progress'] { color: var(--oa-composer-heading); }
+.todos li[data-status='completed'] { color: var(--dsw-alias-label-tertiary); }
+.todos li[data-status='completed'] .todoText { text-decoration: line-through; }
+
+.todoText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.todoMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 20px;
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.circle {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 1.3px solid var(--dsw-alias-label-caption);
+  border-radius: 50%;
+}

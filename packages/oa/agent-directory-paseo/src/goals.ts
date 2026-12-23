@@ -6,13 +6,14 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { JsonValue } from '@getpaseo/protocol/agent-types'
+import type { Goal } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from './agent.ts'
 import type { AgentSnapshot, PaseoClient as Client, TimelineEntry } from './client.ts'
 import { ProviderFailure } from './failure.ts'
 
 /** Agent metadata: when the mode, or the switch to plan first, was last set. Only a turn started since has told it. */
 const modeSetKey = 'oa.modeSetAt'
-/** Agent metadata that marks a Session given a goal that nobody ended here since. */
+/** Agent metadata: the goal the Session was given and nobody ended here since (`KeptGoal`). */
 const goalKey = 'oa.goal'
 /** Agent metadata: when a goal was paused for a change of the mode, until the next message. */
 const pausedKey = 'oa.goalPausedAt'
@@ -28,6 +29,14 @@ const answerMs = 10_000
 const pollMs = 100
 
 type Metadata = Record<string, JsonValue>
+
+/** What a message does to a goal. `show` only asks about it. */
+export type GoalCommand = GoalChange | { readonly kind: 'show' }
+
+type GoalChange = { readonly kind: 'set'; readonly text: string } | { readonly kind: 'pause' | 'resume' | 'clear' }
+
+/** A goal as the metadata has it. The text is empty for one the agent set itself, which it does not tell. */
+type KeptGoal = Pick<Goal, 'text' | 'phase' | 'usedMs' | 'since'>
 
 /** @param agent The agent served.
  * @param text A message as it is sent.
@@ -46,21 +55,39 @@ function goalIn({ goals }: PaseoAgent, text: string): string | undefined {
 
 /** @param agent The agent served.
  * @param text A message as it is sent.
- * @returns What it does to a goal: `starts` one or goes on with it, or `ends` it. Undefined for any other message.
+ * @returns What it does to a goal, or undefined for any other message.
  */
-export function goalCommand(agent: PaseoAgent, text: string): 'starts' | 'ends' | undefined {
-  const words = goalIn(agent, text)
-  if (words === undefined) {
+export function goalCommand(agent: PaseoAgent, text: string): GoalCommand | undefined {
+  const input = goalIn(agent, text)
+  if (input === undefined) {
     return undefined
   }
-  return agent.goals?.quiet.includes(words.toLowerCase()) === true ? 'ends' : 'starts'
+  const word = input.toLowerCase()
+  if (word === '') {
+    return { kind: 'show' }
+  }
+  if (agent.goals?.clear.includes(word) === true) {
+    return { kind: 'clear' }
+  }
+  const canPause = agent.goals?.pauses !== undefined
+  if (canPause && (word === 'pause' || word === 'resume')) {
+    return { kind: word }
+  }
+  return { kind: 'set', text: input }
+}
+
+/** @param command What a message does to a goal.
+ * @returns Whether the agent works towards one from then on.
+ */
+export function startsGoal(command: GoalCommand | undefined): boolean {
+  return command?.kind === 'set' || command?.kind === 'resume'
 }
 
 /** @param agent The agent served.
  * @returns The metadata to write as its mode is set or its process starts anew, once before and once after.
  */
 export function modeSetNow({ goals }: PaseoAgent): Metadata {
-  return goals === undefined ? {} : { [modeSetKey]: Date.now() }
+  return goals?.pauses === undefined ? {} : { [modeSetKey]: Date.now() }
 }
 
 /** Starts an agent's process anew. The new one has been told no mode by a turn, whatever the one before had been told.
@@ -137,16 +164,66 @@ export class LostProcesses {
   }
 }
 
+/** @param metadata The agent's metadata.
+ * @returns The goal in it.
+ */
+function keptGoal(metadata: AgentSnapshot['metadata']): KeptGoal | undefined {
+  const kept = metadata?.[goalKey]
+  if (typeof kept !== 'object' || kept === null || Array.isArray(kept)) {
+    return undefined
+  }
+  const { text, usedMs, since } = kept
+  if (typeof text !== 'string' || typeof usedMs !== 'number') {
+    return undefined
+  }
+  return typeof since === 'number' ? { text, usedMs, phase: 'active', since } : { text, usedMs, phase: 'paused' }
+}
+
+/** @param goal A goal.
+ * @returns It at rest from now on.
+ */
+function rested({ text, usedMs, since }: KeptGoal): Metadata {
+  return { text, usedMs: usedMs + (since === undefined ? 0 : Date.now() - since) }
+}
+
+/** @param command What a message does to the goal.
+ * @param goal The goal before it.
+ * @returns What is kept of it after, null for none.
+ */
+function goalAfter(command: GoalChange, goal: KeptGoal | undefined): Metadata | null {
+  switch (command.kind) {
+    case 'set':
+      return { text: command.text, usedMs: 0, since: Date.now() }
+    case 'resume':
+      return { text: goal?.text ?? '', usedMs: goal?.usedMs ?? 0, since: goal?.since ?? Date.now() }
+    case 'pause':
+      return goal === undefined ? null : rested(goal)
+    case 'clear':
+      return null
+  }
+}
+
 /** @param command What a message does to a goal, or undefined for one that does nothing to it.
  * @param metadata The agent's metadata.
  * @returns The change of it for that message, or undefined when there is none.
  */
-export function goalNoted(command: ReturnType<typeof goalCommand>, metadata: AgentSnapshot['metadata']): Metadata | undefined {
-  const isPausedShown = metadata?.[pausedKey] !== undefined
-  if (command === undefined) {
-    return isPausedShown ? { [pausedKey]: null } : undefined
+export function goalNoted(command: GoalCommand | undefined, metadata: AgentSnapshot['metadata']): Metadata | undefined {
+  const seen: Metadata = metadata?.[pausedKey] === undefined ? {} : { [pausedKey]: null }
+  const isAsked = command === undefined || command.kind === 'show'
+  const noted = isAsked ? seen : { ...seen, [goalKey]: goalAfter(command, keptGoal(metadata)) }
+  return Object.keys(noted).length === 0 ? undefined : noted
+}
+
+/** @param agent The agent served.
+ * @param metadata Its metadata.
+ * @returns The goal as the reader sees it, or null without one whose text is known.
+ */
+export function goalShown({ goals }: PaseoAgent, metadata: AgentSnapshot['metadata']): Goal | null {
+  const goal = keptGoal(metadata)
+  if (goals === undefined || goal === undefined || goal.text === '') {
+    return null
   }
-  return { [goalKey]: command === 'starts' ? true : null, ...(isPausedShown ? { [pausedKey]: null } : {}) }
+  return { ...goal, command: goals.command, canPause: goals.pauses !== undefined }
 }
 
 /** @param metadata The agent's metadata.
@@ -196,25 +273,27 @@ export function isPauseSentHere(item: TimelineEntry['item']): boolean {
  * @throws When the agent does not say that it is paused. The mode is not to be changed then.
  */
 export async function pauseGoal(client: Client, { goals }: PaseoAgent, { id, metadata, status, activeTurn }: AgentSnapshot): Promise<void> {
-  if (goals === undefined) {
+  const pauses = goals?.pauses
+  if (goals === undefined || pauses === undefined) {
     return
   }
   const newest = async () => (await client.fetchAgentTimeline(id, { direction: 'tail', limit: 1, wholeTurns: true })).entries.at(-1)
   // Codex can set itself a goal, and a Session taken over can come with one. What a turn that runs has set shows only in the
   // turns after it, so the pause is sent all the same.
-  const isMarked = metadata?.[goalKey] === true
+  const goal = keptGoal(metadata)
+  const isMarked = goal?.phase === 'active'
   const isRunning = status === 'running' || (activeTurn !== undefined && activeTurn !== null)
   if (!isMarked && !isRunning && !isOwn((await newest())?.turnId)) {
     return
   }
   const messageId = `${pausePrefix}${randomUUID()}`
-  await client.sendAgentMessage(id, `/${goals.command} ${goals.pause}`, { messageId, activeTurnBehavior: 'steer' })
+  await client.sendAgentMessage(id, `/${goals.command} pause`, { messageId, activeTurnBehavior: 'steer' })
   const reply = await replyTo(client, id, messageId)
-  if (reply.startsWith(goals.paused)) {
-    await client.setAgentMetadata(id, { [goalKey]: null, [pausedKey]: Date.now() })
+  if (reply.startsWith(pauses.paused)) {
+    await client.setAgentMetadata(id, { [goalKey]: goal === undefined ? null : rested(goal), [pausedKey]: Date.now() })
     return
   }
-  if (!goals.none.test(reply)) {
+  if (!pauses.none.test(reply)) {
     throw new ProviderFailure('goal-running', 'The agent did not pause its goal')
   }
   await client.setAgentMetadata(id, { [goalKey]: null })

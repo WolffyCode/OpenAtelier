@@ -230,7 +230,7 @@ export class PaseoOptions {
     const inMode = isSame ? known.inMode : currentModeId
     this.outrun.delete(id)
     // Of a turn the agent runs by itself for its goal the daemon says nothing.
-    const isOutrun = isTold || isSame || this.agent.goals !== undefined
+    const isOutrun = isTold || isSame || this.agent.goals?.pauses !== undefined
     if (turnId !== undefined && isOutrun && inMode !== chosen) {
       this.outrun.set(id, { turnId, inMode, chosen })
     }

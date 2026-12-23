@@ -1,7 +1,8 @@
 /** The rows of a conversation: what one row of the daemon's history shows, and the folding of live events into rows. */
+import type { AgentMetric } from '@getpaseo/protocol/agent-types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type {
-  ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnFailureCode, TurnId,
+  ConversationItem, Cursor, ItemId, MessageId, PublicUpdate, Row, TaskId, ToolOutput, TurnFailureCode, TurnId, TurnUsage,
 } from '@openatelier/agent-contracts/public'
 import { proseWithoutKeys } from '@openatelier/agent-directory/parsing'
 import type { PaseoAgent } from './agent.ts'
@@ -347,6 +348,22 @@ function lengthen(row: HeldRow, item: Item, seq: number): boolean {
   return true
 }
 
+/** How the daemon writes the input and output of a turn (paseo 0.22.2 providers/metrics formatTokenPair). */
+const tokenPair = /^(\S+) ↑ · (\S+) ↓$/u
+
+/** @param metrics What the daemon tells of a turn.
+ * @returns What the turn used, or undefined when it does not tell its tokens, as for Codex.
+ */
+function usageIn(metrics: readonly AgentMetric[]): TurnUsage | undefined {
+  const valueOf = (name: string) => metrics.find(({ label }) => label === name)?.value
+  const [, input, output] = tokenPair.exec(valueOf('Tokens') ?? '') ?? []
+  if (input === undefined || output === undefined) {
+    return undefined
+  }
+  const [model, cacheHit] = [valueOf('Model'), valueOf('Cache')]
+  return { input, output, ...(model === undefined ? {} : { model }), ...(cacheHit === undefined ? {} : { cacheHit }) }
+}
+
 /**
  * The rows one reader holds, folded from source events the way the daemon folds its projected pages
  * (paseo 0.22.2 server/agent/timeline-projection), so a live chunk lands in
@@ -358,6 +375,8 @@ export class TimelineRows {
   private readonly stopped: Set<string>
   /** Turns that ran to their end. */
   private readonly completed = new Set<string>()
+  /** What turns used, by turn. */
+  private readonly usages = new Map<string, TurnUsage>()
   /** What is known of calls besides their rows. */
   readonly notes: Map<string, CallNote>
   /** The task each call started. */
@@ -391,7 +410,7 @@ export class TimelineRows {
       const turnId = recordedTurnId ?? this.turnAt(seqStart, item)
       // The daemon puts metrics on each turn that completed, with the model at least (paseo 0.22.2 agent-manager withTurnMetrics).
       if (turnMetrics) {
-        this.completed.add(turnId)
+        this.complete(turnId, turnMetrics)
       }
       if (this.compacted(seqEnd, item, recordedAt)) {
         continue
@@ -475,12 +494,21 @@ export class TimelineRows {
     return isOwnTurn ? `${this.epoch}:${String(seq)}` : last.turnId
   }
 
-  /** @param turnId A turn that ran to its end, or undefined when the daemon does not name it: then it is the newest one. */
-  complete(turnId: string | undefined): void {
+  /** @param turnId A turn that ran to its end, or undefined when the daemon does not name it: then it is the newest one.
+   * @param metrics What the daemon tells of it.
+   * @returns The turn's end, when it tells what the turn used.
+   */
+  complete(turnId: string | undefined, metrics: readonly AgentMetric[] = []): Row | undefined {
     const id = turnId ?? this.rows.at(-1)?.turnId
-    if (id !== undefined) {
-      this.completed.add(id)
+    if (id === undefined) {
+      return undefined
     }
+    this.completed.add(id)
+    const usage = usageIn(metrics)
+    if (usage) {
+      this.usages.set(id, usage)
+    }
+    return this.end(id)
   }
 
   /** @returns Rows in display order. */
@@ -505,14 +533,14 @@ export class TimelineRows {
     if (id !== undefined) {
       this.stopped.add(id)
     }
-    return this.stops().find(row => row.turn === id)
+    return this.end(id)
   }
 
   /** @param turnId A turn that got another row.
-   * @returns The turn's end where it stands now, when the turn was stopped.
+   * @returns The turn's end where it stands now, when there is one to tell.
    */
   end(turnId: string | undefined): Row | undefined {
-    return this.stops().find(row => row.turn === turnId)
+    return this.ends().find(row => row.turn === turnId)
   }
 
   /** @param callId Call something became known of.
@@ -539,13 +567,15 @@ export class TimelineRows {
     return found.filter(row => row !== undefined)
   }
 
-  /** @returns The end of every stopped turn held, right after the turn's last row. */
-  stops(): Row[] {
-    return [...this.stopped].flatMap((turnId) => {
+  /** @returns The end of every turn held that was stopped or tells what it used, right after the turn's last row. */
+  ends(): Row[] {
+    return [...new Set([...this.stopped, ...this.usages.keys()])].flatMap((turnId) => {
+      const usage = this.usages.get(turnId)
+      const reason = this.stopped.has(turnId) ? 'cancelled' : 'end_turn'
       const last = this.rows.findLast(row => row.turnId === turnId)
       return last ? [{
         id: brandString<ItemId>(`${this.epoch}:${turnId}:end`), turn: brandString<TurnId>(turnId), order: last.anchor + turnEndOffset,
-        item: { kind: 'turn-end' as const, reason: 'cancelled' as const },
+        item: { kind: 'turn-end', reason, ...(usage ? { usage } : {}) },
       }] : []
     })
   }
@@ -675,7 +705,7 @@ export function publicRow(agent: PaseoAgent, rows: TimelineRows, row: HeldRow): 
  */
 export function publicRows(agent: PaseoAgent, rows: TimelineRows): Row[] {
   const shown = rows.held().map(row => publicRow(agent, rows, row)).filter(row => row !== undefined)
-  return [...shown, ...rows.stops()].sort((a, b) => a.order - b.order)
+  return [...shown, ...rows.ends()].sort((a, b) => a.order - b.order)
 }
 
 /** @param generation Connection the reader follows.

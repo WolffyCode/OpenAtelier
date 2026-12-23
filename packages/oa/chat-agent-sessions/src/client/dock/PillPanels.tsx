@@ -1,0 +1,182 @@
+/** What opens above a pill: the goal, the subagents, the background commands, the to-do list. */
+import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import {
+  IconArchiveOutlineRegular, IconCheckOutlineRegular, IconEditOutlineRegular, IconPauseOutlineRegular, IconPlayOutlineRegular,
+  IconStopFillRegular, IconTerminalOutlineRegular, IconTrashOutlineRegular, Tooltip,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
+import { CliMark } from '@openatelier/ui-brand/client/icons'
+import { Failure, useAction } from '../extensions/action.tsx'
+import { durationWords } from './duration.ts'
+import type { OaPillsKey } from './locales.ts'
+import { goalTime, type GoalPhase, type PillGoal, type PillTask } from './pills.ts'
+import css from './PillDock.module.css'
+
+/** Copy of the pills. */
+export type PillWords = TranslateNS<'oaPills'>
+
+const ICON_PX = 14
+
+/** A small button that says what it does when it is pointed at. */
+function IconButton({ label, isDisabled = false, hint, onPress, children }: {
+  readonly label: string
+  readonly isDisabled?: boolean
+  /** Why it cannot be pressed. */
+  readonly hint?: string | undefined
+  readonly onPress: () => void
+  readonly children: ReactNode
+}) {
+  const press = useCallback((event: MouseEvent): void => {
+    event.stopPropagation()
+    if (!isDisabled) onPress()
+  }, [isDisabled, onPress])
+  return <Tooltip portal label={hint ?? label} side="top">
+    <button type="button" className={css.iconButton} aria-label={label} aria-disabled={isDisabled || undefined} onClick={press}>{children}</button>
+  </Tooltip>
+}
+
+const GOAL_TITLES: Readonly<Record<GoalPhase, OaPillsKey>> = {
+  active: 'goal.title.active', resting: 'goal.title.resting', paused: 'goal.title.paused', blocked: 'goal.title.blocked',
+}
+
+/**
+ * The goal in full, how it stands and what can be done with it.
+ * @param props - the goal, the time, and whether the composer holds a text that editing would replace.
+ * @returns the content of the panel.
+ */
+export function GoalPanel({ goal, now, hasDraft, edit, t }: {
+  readonly goal: PillGoal
+  readonly now: number
+  readonly hasDraft: boolean
+  readonly edit: (draft: string) => void
+  readonly t: PillWords
+}) {
+  const { run, isBusy, failure } = useAction()
+  const { text, phase, reason, draft, pause, resume, clear } = goal
+  const used = goalTime(goal, now)
+  const toggle = phase === 'active' ? pause : resume
+  const change = useCallback(() => { edit(draft) }, [edit, draft])
+  const end = useCallback(() => { run(clear) }, [run, clear])
+  const turn = useCallback(() => { if (toggle !== undefined) run(toggle) }, [run, toggle])
+  return <div className={css.goal}>
+    <div className={css.goalHead}>
+      <b>{t(GOAL_TITLES[phase])}</b>
+      {used !== undefined && <span>{t('goal.used', { time: durationWords(used, t) })}</span>}
+      <i />
+      <IconButton label={t('goal.edit')} isDisabled={hasDraft} hint={hasDraft ? t('goal.hasDraft') : undefined} onPress={change}>
+        <IconEditOutlineRegular size={ICON_PX} />
+      </IconButton>
+      <IconButton label={t('goal.clear')} isDisabled={isBusy} onPress={end}><IconTrashOutlineRegular size={ICON_PX} /></IconButton>
+      {toggle !== undefined && <IconButton label={t(phase === 'active' ? 'goal.pause' : 'goal.resume')} isDisabled={isBusy} onPress={turn}>
+        {phase === 'active' ? <IconPauseOutlineRegular size={ICON_PX} /> : <IconPlayOutlineRegular size={ICON_PX} />}
+      </IconButton>}
+    </div>
+    <p>{text}</p>
+    {reason !== undefined && <dl><dt>{t('goal.reason')}</dt><dd>{reason}</dd></dl>}
+    <Failure text={failure} />
+  </div>
+}
+
+/** One subagent or command: its icon with the state, two lines, and what can be done with it while it is pointed at. */
+function TaskRow({ task, icon, detail, onPress, t }: {
+  readonly task: PillTask
+  readonly icon: ReactNode
+  readonly detail: ReactNode
+  readonly onPress?: (() => void) | undefined
+  readonly t: PillWords
+}) {
+  const { run, isBusy, failure } = useAction()
+  const { title, status, stop, putAway } = task
+  const end = useCallback(() => { if (stop !== undefined) run(stop) }, [run, stop])
+  const clear = useCallback(() => { if (putAway !== undefined) run(putAway) }, [run, putAway])
+  const words = <>
+    <span className={css.icon} data-state={status}>{icon}</span>
+    <span className={css.lines}>
+      <span className={css.name}>{title}</span>
+      {detail !== '' && <span className={css.detail}>{detail}</span>}
+    </span>
+  </>
+  return <li data-oa-task={task.kind}>
+    <div className={css.taskRow}>
+      {onPress === undefined
+        ? <div className={css.taskMain} title={title}>{words}</div>
+        : <button type="button" className={css.taskMain} title={title} onClick={onPress}>{words}</button>}
+      {stop !== undefined && <IconButton label={t('stop')} isDisabled={isBusy} onPress={end}><IconStopFillRegular size={ICON_PX} /></IconButton>}
+      {putAway !== undefined && <IconButton label={t('putAway')} isDisabled={isBusy} onPress={clear}>
+        <IconArchiveOutlineRegular size={ICON_PX} />
+      </IconButton>}
+    </div>
+    <Failure text={failure} />
+  </li>
+}
+
+/**
+ * The subagents, each of which leads to its own conversation.
+ * @param props - the subagents, the CLI they run on, and how the panel is closed once one was opened.
+ * @returns the content of the panel.
+ */
+export function SubagentPanel({ tasks, cliId, close, t }: {
+  readonly tasks: readonly PillTask[]
+  readonly cliId: string | undefined
+  readonly close: () => void
+  readonly t: PillWords
+}) {
+  const { run, isBusy, failure } = useAction()
+  const ended = tasks.flatMap(({ putAway }) => putAway === undefined ? [] : [putAway])
+  const clear = useCallback(() => { run(async () => { for (const putAway of ended) await putAway() }) }, [run, ended])
+  const look = (view: () => Promise<void>) => () => {
+    run(async () => {
+      await view()
+      close()
+    })
+  }
+  return <>
+    {ended.length > 0 && <>
+      <button type="button" className={css.wide} disabled={isBusy} onClick={clear}><IconArchiveOutlineRegular size={ICON_PX} />{t('agents.clear')}</button>
+      <hr />
+    </>}
+    <ul>{tasks.map(task => <TaskRow key={task.id} task={task} icon={<CliMark cliId={cliId} size={ICON_PX} />}
+      detail={task.status === 'failed' ? <em>{[t('agents.failed'), task.detail].filter(part => part !== '').join(' · ')}</em> : task.detail}
+      onPress={task.view === undefined ? undefined : look(task.view)} t={t} />)}</ul>
+    <Failure text={failure} />
+  </>
+}
+
+function ScriptRow({ task, now, t }: { readonly task: PillTask; readonly now: number; readonly t: PillWords }) {
+  const { watchOutput, output, detail, startedAt, status } = task
+  const [isOpen, setOpen] = useState(false)
+  const [watch] = useState(() => watchOutput)
+  useEffect(() => isOpen ? watch?.() : undefined, [isOpen, watch])
+  const time = status === 'running' && startedAt !== undefined ? durationWords(now - startedAt, t) : ''
+  const toggle = useCallback(() => { setOpen(open => !open) }, [])
+  return <>
+    <TaskRow task={task} icon={<IconTerminalOutlineRegular size={ICON_PX} />} t={t} onPress={watchOutput === undefined ? undefined : toggle}
+      detail={<>{detail !== '' && <code>{detail}</code>}{detail !== '' && time !== '' && ' · '}{time}</>} />
+    {isOpen && output !== undefined && output !== '' && <li className={css.output}><span>{t('scripts.output')}</span><pre>{output}</pre></li>}
+  </>
+}
+
+/**
+ * The background commands, with the output of one whose agent shows it.
+ * @param props - the commands and the time.
+ * @returns the content of the panel.
+ */
+export function ScriptPanel({ tasks, now, t }: { readonly tasks: readonly PillTask[]; readonly now: number; readonly t: PillWords }) {
+  return <ul>{tasks.map(task => <ScriptRow key={task.id} task={task} now={now} t={t} />)}</ul>
+}
+
+/**
+ * The to-do list, with what is done crossed out.
+ * @param props - the list.
+ * @returns the content of the panel.
+ */
+export function TodoPanel({ todos, t }: { readonly todos: readonly TodoItem[]; readonly t: PillWords }) {
+  return <ul className={css.todos}>{todos.map(({ content, status }) => <li key={content} data-status={status}>
+    <span className={css.todoMark} role="img" aria-label={t(`todo.${status}`)}>
+      {status === 'completed' && <IconCheckOutlineRegular size={ICON_PX} />}
+      {status !== 'completed' && <i className={status === 'in_progress' ? css.mark : css.circle} data-state="running" />}
+    </span>
+    <span className={css.todoText}>{content}</span>
+  </li>)}</ul>
+}

@@ -13,7 +13,7 @@ import {
 export class TranscriptViewPolicy {
   private readonly unsubscribe: () => void
   /** Reactive current mode, including the client default before Host settings arrive. */
-  readonly mode: SnapshotStore<TranscriptViewMode>
+  readonly mode: SnapshotStore<TranscriptViewMode> = createSnapshotStore<TranscriptViewMode>(DEFAULT_TRANSCRIPT_VIEW_MODE)
   /** Reactive collapse timing, defaulting to completion until Host settings arrive. */
   readonly collapseTiming: SnapshotStore<CollapseTiming> = createSnapshotStore<CollapseTiming>(DEFAULT_COLLAPSE_TIMING)
   /** Reactive folded-reply choice, keeping every reply until Host settings arrive. */
@@ -21,13 +21,8 @@ export class TranscriptViewPolicy {
 
   /**
    * @param host - durable Chat settings scope.
-   * @param defaultMode - presentation used without an explicit saved mode.
    */
-  constructor(
-    private readonly host: ConfigForm<ChatSettings>,
-    private readonly defaultMode: TranscriptViewMode = DEFAULT_TRANSCRIPT_VIEW_MODE,
-  ) {
-    this.mode = createSnapshotStore(defaultMode)
+  constructor(private readonly host: ConfigForm<ChatSettings>) {
     this.unsubscribe = host.subscribe(() => { this.adopt() })
     this.adopt()
   }
@@ -71,7 +66,7 @@ export class TranscriptViewPolicy {
     if (section === undefined) return
     const saved = section.transcriptView
     const mode = saved === LEGACY_TRANSCRIPT_VIEW_MODE || saved === LEGACY_EXPANDED_TRANSCRIPT_VIEW_MODE
-      ? 'detailed' : saved ?? this.defaultMode
+      ? 'detailed' : saved ?? DEFAULT_TRANSCRIPT_VIEW_MODE
     if (this.mode.getSnapshot() !== mode) this.mode.set(mode)
     const timing = section.collapseTiming ?? DEFAULT_COLLAPSE_TIMING
     if (this.collapseTiming.getSnapshot() !== timing) this.collapseTiming.set(timing)

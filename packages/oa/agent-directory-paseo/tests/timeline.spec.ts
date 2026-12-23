@@ -156,6 +156,20 @@ test('an agent that stops after its turn completed fails no turn that went well'
   assert.deepEqual(told(live).at(-1), ['e:4', 'turn-failed'])
 })
 
+test('the end of a turn tells what it used, live and read later, where the daemon tells its tokens', () => {
+  const done = [entry(1, said('hi', 'm1')), entry(2, reply('Hello', 'a1'))]
+  const metrics = [
+    { label: 'Model', value: 'claude-opus-5-6' }, { label: 'Steps', value: '3' }, { label: 'Tokens', value: '12.4K ↑ · 8.3K ↓' }, { label: 'Cache', value: '93%' },
+  ]
+  const usage = { model: 'claude-opus-5-6', input: '12.4K', output: '8.3K', cacheHit: '93%' }
+  const live = new TimelineRows('e', done, 2, 'turn-1')
+  assert.deepEqual(live.complete('turn-1', metrics)?.item, { kind: 'turn-end', reason: 'end_turn', usage })
+  const read = new TimelineRows('e', [done[0]!, { ...done[1]!, turnMetrics: metrics }], 2)
+  for (const rows of [live, read]) assert.deepEqual(publicRows(scripted, rows).at(-1)?.item, { kind: 'turn-end', reason: 'end_turn', usage })
+  // Codex tells its model alone, which is not worth a line.
+  assert.equal(new TimelineRows('e', done, 2, 'turn-1').complete('turn-1', metrics.slice(0, 1)), undefined)
+})
+
 test('a key an endpoint repeats in its refusal is not shown', () => {
   const rows = new TimelineRows('e', [turnless(1, reply('[System Error] Incorrect API key provided: sk-abcdefghij0123456789. Bearer abcdef0123456789'))], 1)
   const [shown] = publicRows(scripted, rows)

@@ -91,6 +91,7 @@ Check this table before writing a control in a feature package. A plugin cannot 
 | `GuideArtworkBrowser`/`Files` | Fixed-palette 36×36 browser and folder artwork for sidebar guide entries. |
 | `FileTypeIcon`, `classifyFileType`, `fileExtension` | A category-colored 28px file or folder glyph and the shared case-insensitive filename mapping behind it. Code and configuration files use detailed full-color technology glyphs; use `LinkIconMedium` for link-leading glyphs and image previews for image content. `folder` with `isOpen` draws a directory by its name. |
 | `provideFileIcons` | Draws every `FileTypeIcon` from a source of images instead, until the returned release is called; the source is asked by name, by the name of the folder it is in, by whether it is a folder, and by whether that is open. Pass `path` rather than `kind`, so that the source sees the name, and the whole path, so that it sees the folder. |
+| `AgentMark`, `provideAgentMark` | The mark of the agent a conversation runs on, by Session id, for the running status and every line about its subagents. The application provides the drawing until the returned release is called; without one the agents icon is drawn. |
 | `languageForPath`, `CODE_HIGHLIGHT_EXTENSIONS`, `useCodeHighlighter` | The lazy line-token highlighter shared by code preview and diff review. The filename grammar selection is re-exported from `@deepseek-ai/dsh-util-code-language`, the single extension table also behind the read card's persisted short-id `lang` hint. |
 
 Four pairs are easy to confuse:

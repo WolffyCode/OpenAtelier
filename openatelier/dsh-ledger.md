@@ -8,6 +8,91 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.i18n.yaml` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.md` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.zh.md` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/transcript-view.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/tests/transcript-view-policy.client.spec.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E3 | `docs/subsystems/slots.md` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `docs/subsystems/slots.zh.md` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/TurnUsagePanel.tsx` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/contract/slots.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E3 | `packages/client/ui-chat/src/client/index.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E2 | `apps/web/tests/expected/todo-row/parallel-plan.expected.txt` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/queue-actions.e2e.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/todo-row.expected.client.e2e.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/bundle/web-app/cordis.patch.yml` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/src/client/apply.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/src/client/locales.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/tests/composer-seat-styles.client.spec.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/README.i18n.yaml` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/README.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/README.zh.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/package.json` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/activation-source.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/controls.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/index.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/locales.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/tests/browser-plugin.client.spec.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-theme/tests/elevation-styles.client.spec.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-theme/tests/scrollbar-styles.client.spec.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-tool/src/client/index.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-tool/tests/assembly-surfaces.client.spec.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/experimental/client-ui-sidechat/README.i18n.yaml` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/experimental/client-ui-sidechat/README.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/experimental/client-ui-sidechat/README.zh.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `snapshots/web/queue-actions/layout.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E1 | `apps/web/tests/expected/steer-all/mid-steer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/live-interactions.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/reasoning-preview.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/snapshots/streaming-fence-highlight/mid-stream.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/turn-tail-actions.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatGroupSeat.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/locale.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/turn-trigger.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/src/client/locales.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-matrix.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/src/client/AgentMark.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/src/client/index.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/tests/agent-mark.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-subagent/src/client/locales.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-subagent/tests/conversation-ui.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/src/client/tool/toolviews/details-row.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/tests/details-models.client.spec.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/tests/todo-row.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/live-interactions/loading.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/live-interactions/running-draft.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/collapsed.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/editing.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/layout.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/sending.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/ui.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queued-image/queued.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/steering/mid-steer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/subagent-interrupt/image-queue.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/subagent-interrupt/offline-composer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/turn-tail-actions/running.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
 | 0327-DL1 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 对话中的行列位置、行内文件与本地开发链接 |
 | 0327-DL1 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 命令输出的报错位置交给文件链接 |
 | 0327-DL1 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 检查链接携带的路径和行号 |
@@ -2115,7 +2200,6 @@
 | 0313-D57 | `packages/client/ui-dockkit/src/client/components/FloatLayer.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-dockkit/src/client/components/TabPanel.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-entry-customization/src/client/EntryMenuContent.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
-| 0313-D57 | `packages/client/ui-goal/src/client/GoalBar.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-open-in-app/src/client/OpenTargetButton.tsx` | 去掉 `Tooltip` 的 `delayMs`：悬停时延由 `Tooltip` 统一定成 0.5 秒（S6），调用处不再各传一份 |
 | 0313-D57 | `packages/client/ui-plugin-manager/README.i18n.yaml` | 同步刷新按钮说明的翻译记录 |
 | 0313-D57 | `packages/client/ui-plugin-manager/README.md` | 刷新按钮的提示：悬停 0.5 秒出，键盘聚焦马上出 |
@@ -2740,6 +2824,21 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E2 | `apps/web/tests/expected/goal-bar/active.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/expected/goal-bar/blocked.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/expected/goal-bar/inactive.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/goal-bar.e2e.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `apps/web/tests/goal-bar.overlay.yml` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/src/client/skeleton/TodoPanel.module.css` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/src/client/skeleton/TodoPanel.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-conversation/tests/todo-panel.client.spec.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/GoalBar.module.css` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/GoalBar.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/src/client/slots.ts` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E2 | `packages/client/ui-goal/tests/goalbar.client.spec.tsx` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-E1 | `packages/client/ui-chat/src/client/assets/running-whale@2x.png` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/RunningWhaleTail.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/running-whale-tail.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
 | 0307-C1 | `.github/` | 上游 GitHub 自动化与仓库配置 |
 | 0307-C1 | `.gitlab-ci.yml` | 上游 GitLab 流水线 |
 | 0307-C1 | `apps/desktop-publisher/tests/workflow.spec.ts` | 上游桌面发布工作流测试 |
@@ -2777,6 +2876,8 @@
 | 变更号 | 路径 | 来源 |
 |---|---|---|
 | 0328-E00 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：权限档和定时任务的新接口 |
+| 0328-E3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 一轮结尾的用量插口，弹层只列知道的行 |
+| 0328-E2 | `pnpm-lock.yaml` | 胶囊读后台任务、目标、子 agent 投影的依赖 |
 | 0307-P1 | `pnpm-lock.yaml` | 私有身份包 |
 | 0307-P1 | `docs/config-catalog.md` | 私有身份包的 ESM 源入口 |
 | 0307-P1 | `docs/config-catalog.zh.md` | 私有身份包的 ESM 源入口 |

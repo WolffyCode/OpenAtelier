@@ -15,7 +15,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef, Task } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId, AgentInputs, Capability, CommandsQuery, HostId, ItemId, MessageId, Pending, QueuedMessage, Row, SessionEntry, SessionRef, Task, TurnUsage } from '@openatelier/agent-contracts/public'
 import { toOaSessionId, toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentCommands, type Speaker } from './directory/commands.ts'
 import { AgentDeliveries } from './directory/deliveries.ts'
@@ -116,6 +116,8 @@ export class AgentSessions implements SessionSource {
   readonly states: AgentStates
   /** The newest answered turn of each followed conversation, unless its sign-in or key was refused since. */
   readonly answered = createSnapshotStore<ReadonlyMap<SessionId, AnsweredTurn>>(new Map())
+  /** What turns used, by the reply that closed each. */
+  readonly usages = createSnapshotStore<ReadonlyMap<string, TurnUsage>>(new Map())
   readonly reading: AgentReading
   /** The user's messages, and going back to one. */
   readonly history: AgentHistory
@@ -228,7 +230,7 @@ export class AgentSessions implements SessionSource {
    * @param task - the subagent.
    * @returns its id in `ctx.sessions`.
    */
-  openTask(owner: SessionId, task: Task): SessionId {
+  openTask(owner: SessionId, task: Pick<Task, 'id' | 'title'>): SessionId {
     const id = this.tasks.open(owner, task)
     this.publish()
     return id
@@ -457,7 +459,8 @@ export class AgentSessions implements SessionSource {
     if (!result.ok) return this.refused(result.error)
     const { rows, hasEarlier } = result.value
     this.history.take(sessionId, rows)
-    const { events, start } = earlierTurns(this.contextOf(sessionId), rows, window.start, !hasEarlier)
+    const { events, start, usages } = earlierTurns(this.contextOf(sessionId), rows, window.start, !hasEarlier)
+    this.takeUsages(usages)
     Object.assign(window, { start, hasEarlier, oldest: oldestOf(rows) ?? window.oldest })
     return { ok: true, value: { records: events.map(recordOf), hasMore: hasEarlier } }
   }
@@ -488,6 +491,7 @@ export class AgentSessions implements SessionSource {
             this.takeState(sessionId, () => { this.states.set(sessionId, frame.page.state) })
             this.takePlan(sessionId, rows)
             this.takeAnswered(sessionId, transcript.answeredTurn)
+            this.takeUsages(transcript.usages)
             this.history.take(sessionId, rows, true)
             yield {
               type: 'snapshot', cursor, assistantStream, hasMore: hasEarlier,
@@ -502,6 +506,7 @@ export class AgentSessions implements SessionSource {
             this.history.take(sessionId, [frame.row])
             if (transcript !== undefined) {
               const change = transcript.upsert(frame.row)
+              this.takeUsages(transcript.usages)
               this.takeAnswered(sessionId, transcript.answeredTurn)
               yield* this.tell(sessionId, change)
             }
@@ -536,6 +541,12 @@ export class AgentSessions implements SessionSource {
     if (turn === undefined) answered.delete(sessionId)
     else answered.set(sessionId, { turn, supplierId: this.entries.getSnapshot().get(sessionId)?.supplierId })
     this.answered.set(answered)
+  }
+
+  private takeUsages(usages: ReadonlyMap<string, TurnUsage>): void {
+    const known = this.usages.getSnapshot()
+    const isKnown = [...usages].every(([reply, usage]) => known.get(reply) === usage)
+    if (!isKnown) this.usages.set(new Map([...known, ...usages]))
   }
 
   /** Pass on what changed, or have the conversation opened again when it cannot be told as further events. */

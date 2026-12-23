@@ -1,47 +1,76 @@
 /** The line of the conversation where the agent started a subagent, which leads to what the subagent does. */
-import { useCallback, type ReactNode } from 'react'
-import { Button, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
+import { useCallback, useMemo, type ReactNode } from 'react'
+import { AgentMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { ToolRow, type ToolCallViewProps, type ToolRowState } from '@deepseek-ai/dsh-client-ui-tool/client'
+import type { PillFacts, PillTask } from '../dock/pills.ts'
 import { Failure, useAction } from '../extensions/action.tsx'
-import css from './TaskCall.module.css'
-import { DOTS, type TaskActions, type TaskDockInjected } from './TaskDock.tsx'
+import { TASK_CALL } from '../transcript/tool-call.ts'
+
+/** The calls that start a subagent: an agent of the directory's, and DSH's own two. */
+export const SUBAGENT_CALLS = [TASK_CALL, 'subagent', 'subagent_fork'] as const
 
 /** What the plugin gives the line. */
 export interface TaskCallInjected {
-  readonly hooks: Pick<TaskDockInjected['hooks'], 'states'>
-  readonly view: TaskActions['view']
+  readonly hooks: { readonly pills: HostObservable<PillFacts> }
+  /** Says that a subagent failed, and why. */
+  readonly failed: (title: string, reason: string) => string
 }
 
 /** Props of the line. */
-export type TaskCallProps = ToolCallViewProps & InjectFace<TaskCallInjected> & PropsLocale<'oaAgentSessions'>
+export type TaskCallProps = ToolCallViewProps & InjectFace<TaskCallInjected> & PropsLocale<'conversation'>
 
-function outcomeOf({ phase, block }: Pick<TaskCallProps, 'phase' | 'block'>): 'ongoing' | 'done' | 'error' {
-  if (phase !== 'result' || !('kind' in block)) return 'ongoing'
-  return block.isError ? 'error' : 'done'
+const MARK_PX = 14
+
+const TASK_STATES: Readonly<Record<PillTask['status'], ToolRowState>> = {
+  running: 'running', completed: 'ok', failed: 'error', stopped: 'stopped',
+}
+
+function callState({ phase, block }: Pick<TaskCallProps, 'phase' | 'block'>): ToolRowState {
+  if (phase === 'preparing') return 'preparing'
+  if (!('kind' in block)) return 'running'
+  if (block.error?.code === 'interrupted') return 'stopped'
+  return block.isError ? 'error' : 'ok'
+}
+
+function firstLine(text: string): string {
+  return text.trimStart().split(/\r?\n/u, 1)[0] ?? ''
+}
+
+/** The subagent a call started: named by the call of a directory's agent, and by the result of DSH's. */
+function taskIdOf(block: TaskCallProps['block']): string | undefined {
+  const named = block.args.text('taskId')
+  if (named !== undefined || !('kind' in block)) return named
+  const { meta } = block
+  const started: unknown = typeof meta === 'object' && meta !== null ? Reflect.get(meta, 'subagentId') : undefined
+  return typeof started === 'string' ? started : undefined
 }
 
 /**
- * Draw the call: who does what, what came back, and the way to the subagent while it can be looked at.
- * @param props - the call, the conversation's tasks and how one is shown.
+ * Draw the call as any other step. Pressing it opens the subagent beside, or what came back once it can no longer be opened.
+ * @param props - the call, the conversation's subagents, and copy.
  * @returns the line.
  */
-export function TaskCall({ sessionId, phase, block, useStates, view, t }: TaskCallProps): ReactNode {
-  const agent = block.args.text('name') ?? ''
-  const description = block.args.text('description') ?? ''
-  const taskId = block.args.text('taskId')
-  const task = useStates(states => states.get(sessionId)?.tasks?.find(({ id }) => id === taskId))
-  const { run, isBusy, failure } = useAction()
-  const look = useCallback(() => { if (task !== undefined) run(() => view(sessionId, task)) }, [run, view, sessionId, task])
+export function TaskCall({ sessionId, toolName, phase, block, usePills, failed, useDisclosure, inspect, t }: TaskCallProps): ReactNode {
+  const taskId = taskIdOf(block)
+  const task = usePills(facts => facts.tasks.find(({ id }) => id === taskId))
+  const view = task?.view
+  const { run, failure } = useAction()
+  const look = useCallback(() => { if (view !== undefined) run(view) }, [run, view])
+  // A line that leads elsewhere has nothing to unfold.
+  const useLink = useMemo(() => () => ({ expanded: false, setExpanded: () => {}, toggle: look }), [look])
+  const described = firstLine(block.args.text('description') ?? '')
+  const title = described === '' ? firstLine(block.args.text('prompt') ?? '') || (block.args.text('name') ?? '') : described
   const said = 'kind' in block ? block.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n') : ''
-  return <div className={css.call} data-oa-task-call="">
-    <div className={css.line}>
-      <StateDot state={task === undefined ? outcomeOf({ phase, block }) : DOTS[task.status]} />
-      <span className={css.title} title={description}>{t('task.subagent')}{agent !== '' && ` ${agent}`} · {description}</span>
-      {task?.actions.includes('follow-task') === true
-        && <Button size="sm" variant="outline" disabled={isBusy} onClick={look}>{t('task.view')}</Button>}
-    </div>
-    {said !== '' && <details className={css.said}><summary>{t('task.said')}</summary><div>{said}</div></details>}
+  const called = callState({ phase, block })
+  const state = task === undefined || called === 'error' || called === 'stopped' ? called : TASK_STATES[task.status]
+  const reason = called === 'error' ? firstLine(said) : ''
+  return <div data-oa-task-call="">
+    <ToolRow t={t} variant="others" toolName={toolName} state={state} icon={<AgentMark sessionId={sessionId} size={MARK_PX} />}
+      title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={title}
+      errorSummary={state === 'error' ? failed(title, reason) : null}
+      output={said === '' && view === undefined ? null : said} useDisclosure={view === undefined ? useDisclosure : useLink}
+      inspect={view === undefined ? inspect : undefined} />
     <Failure text={failure} />
   </div>
 }

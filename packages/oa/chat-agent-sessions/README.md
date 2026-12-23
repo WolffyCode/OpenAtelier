@@ -39,6 +39,8 @@ The directory refuses to start an agent where the user has not agreed to what th
 
 `RowTranscript` (`transcript/transcript.ts`) reads rows as DSH Session events. DSH appends to a log while a row can change in place, so a change that further events cannot tell opens the window again, numbered on from the one it replaces. A window with rows starts at a high number, which leaves room below it for the turns loaded later.
 
+One row of pills above the composer (`dock/PillDock.tsx`) shows the goal, the subagents, the background commands and the to-do list of any conversation, whoever runs it. For a conversation of the directory the facts come from its Session state (`dock/agent-pills.ts`), for one of DSH's own from its subagent catalog, its jobs and `uiGoal` (`dock/dsh-pills.ts`); the to-do list is DSH's `todos` projection for both. A goal is changed by the agent's own command, sent as the user's message, and edited in the composer. The step that starts a subagent (`tasks/TaskCall.tsx`) is DSH's `ToolRow`; it opens the subagent's conversation, where `tasks/TaskBar.tsx` takes the composer's place. `mark.tsx` provides the mark of the agent that DSH draws in the running status and on those steps.
+
 What a tool gave back is told in the form its DSH view draws: a command with its exit code, a file with the agent's line numbers, a web search with its pages. Output whose start was cut off says so, and a refused call and a stopped one say which of the two happened. A command that answers without the model is told as DSH tells its own, and a remark of the agent has a row of this package (`notice/`).
 
 Failures are said in the user's words (`errors.ts`); the Host's own messages are for logs. Copy exists in the eight languages of the interface.
@@ -56,7 +58,9 @@ Prompt content and cache keys stay unchanged.
 - Messages carry text only; attachments are refused.
 - A queued message that was changed waits behind the others.
 - The connection of a started conversation cannot be changed, and an agent's own switches are not shown.
-- Going back, forking, subagents and attached directories are not offered yet.
+- Whether an agent of the directory reached its goal is not known, so the goal stays until the user ends it. One the agent set itself is not shown.
+- What a background command of the directory's agents wrote is not shown while it runs.
+- What a turn used is told for Claude Code only, in its rounded figures and without the whole.
 
 ### Dev Note
 

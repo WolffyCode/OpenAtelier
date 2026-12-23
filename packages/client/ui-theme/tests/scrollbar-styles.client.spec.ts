@@ -560,7 +560,7 @@ describe('elevated surface rebinds', () => {
     // nobody remembered to rebind renders the l1 thumb, which differs from l2
     // only in the dark palette and only for that one surface — invisible both in
     // review and in a light-palette screenshot. Four sheets shipped that way
-    // (ui-primitives Menu, InputBar, QuestionComposer, TodoPanel) and review
+    // (ui-primitives Menu, InputBar, QuestionComposer) and review
     // caught them by hand, which is what this replaces.
     //
     // Surface-level, not element-level: the elevated card and the descendant
