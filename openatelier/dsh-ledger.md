@@ -47,6 +47,12 @@
 | 0328-E2 | `packages/experimental/client-ui-sidechat/README.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `packages/experimental/client-ui-sidechat/README.zh.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
 | 0328-E2 | `snapshots/web/queue-actions/layout.expected.md` | 待办和目标不再各占输入框上方一整条，改由应用的胶囊画；目标的状态和操作由 uiGoal 服务给出；工具行组件对外开放 |
+| 0328-G11 | `packages/client/ui-schedule/src/client/ScheduleTaskTab.tsx` | 任务详情抽成可以放进别处的一块，右侧栏页签和画布卡共用 |
+| 0328-G11 | `packages/client/ui-schedule/src/client/index.ts` | 登记任务详情的工厂插槽 schedule.task |
+| 0328-G10 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 批准卡比输入框两边各缩一点，离输入框近一点 |
+| 0328-G10 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css` | 计划卡同上 |
+| 0328-G10 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡同上 |
+| 0328-G9 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 新对话里等用户处理的那块按剩下的高度收缩，按钮不被切掉 |
 | 0328-G8 | `packages/client/ui-approval/src/client/contract/slots.ts` | 带警告的批准请求标明要占地方 |
 | 0328-G8 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 写明顶替上一张的请求先不收回答 |
 | 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求换张时先锁住，要占地方的告诉样式 |
@@ -3273,6 +3279,8 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0328-G11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：画布组件正文多了定时任务详情 |
+| 0328-G11 | `pnpm-lock.yaml` | 打开桥依赖定时任务的两个包 |
 | 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |
 | 0328-E00 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：权限档和定时任务的新接口 |
 | 0328-E3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 一轮结尾的用量插口，弹层只列知道的行 |

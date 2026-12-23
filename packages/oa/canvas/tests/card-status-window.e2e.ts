@@ -28,7 +28,7 @@ it('keeps a chat card read only while the Host is down: its input stays with the
   expect(await card.locator('[data-oa-status-chip]').getAttribute('title')).toBe('Offline')
   const line = card.locator('[data-oa-reconnect]')
   await line.getByText('Reconnecting').waitFor()
-  expect(await card.locator('[data-oa-status-strip]').count()).toBe(0)
+  expect(await card.locator('[data-oa-status-strip], [data-stale]').count()).toBe(0)
   // The input keeps what was typed, below the line; the old content still shows as well.
   expect(await card.locator(editor).textContent()).toContain('断开时打的字')
   expect(await card.locator('p').filter({ hasText: reply }).isVisible()).toBe(true)

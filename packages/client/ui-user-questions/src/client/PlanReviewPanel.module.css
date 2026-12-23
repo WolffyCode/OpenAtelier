@@ -4,9 +4,8 @@
   box-sizing: border-box;
   min-height: 0;
   justify-content: center;
-  /* Sides = clearance + 16px: the card lands on the shared content width
-     (input card - 32) at every viewport. */
-  padding: 6px calc(var(--dsh-composer-side-clearance) + 16px) 10px;
+  /* Sides = clearance + 16px: 32px narrower than the input card at every viewport. */
+  padding: 6px calc(var(--dsh-composer-side-clearance) + 16px) 4px;
 }
 
 .card {
@@ -14,7 +13,7 @@
   overflow: hidden;
   flex-direction: column;
   width: 100%;
-  max-width: var(--dsh-chat-content-width);
+  max-width: calc(var(--dsh-composer-card-max-width) - 32px);
   border: 1px solid var(--dsw-specific-request-stroke);
   border-radius: var(--dsw-radius-xl);
   background: var(--dsw-specific-input-major);

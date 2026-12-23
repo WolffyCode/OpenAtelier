@@ -672,6 +672,17 @@ describe('the card\'s state (K9, S16)', () => {
     expect(items.slice(0, 2).map(item => [item.note, item.noteStyle])).toEqual([[undefined, undefined], ['Needs approval', 'tag']])
   })
 
+  it('draws neither a strip nor a dimmed body over a kind that says itself that its host is offline', async () => {
+    const { canvas, stage, hostLink } = await mountWithNotes()
+    act(() => { canvas.registerType({ ...testNoteType({ priority: 'extension' }), saysOffline: true }) })
+    const note = await addNote(canvas, 'a', false)
+    const card = cardElement(stage.container, note.cardId)
+    act(() => { hostLink.set({ state: 'reconnecting', since: 1 }) })
+    expect(card.getAttribute('data-oa-status')).toBe('offline')
+    expect(card.querySelector('[data-oa-read-only="offline"]')).not.toBeNull()
+    expect(card.querySelector('[data-oa-status-strip], [data-stale]')).toBeNull()
+  })
+
   it('lights the frame by the tab\'s state, and while the host is offline greys it, keeps the body and takes its actions', async () => {
     const activity = new ValueSource<TabActivity | undefined>(undefined)
     const { canvas, stage, hostLink, reconnect } = await mountWithNotes()

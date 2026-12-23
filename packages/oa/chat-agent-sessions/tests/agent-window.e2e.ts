@@ -1078,12 +1078,15 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await say('plan the change again')
   await card.getByRole('combobox', { name: 'Ways to allow' }).waitFor()
   expect(await card.getByRole('combobox', { name: 'Ways to allow' }).inputValue()).toBe('ask')
+  // A request this soon after the last one takes no answer for a moment.
+  await card.locator('[data-composer-request]:not([inert])').waitFor()
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
   await card.getByText('The plan is carried out in ask.').waitFor()
   await settled()
   // A mode that never asks is confirmed first, and a second Enter does not do that.
   await say('plan the change once more')
+  await card.locator('[data-composer-request]:not([inert])').waitFor()
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('free')
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
@@ -1245,6 +1248,7 @@ it('asks before starting in a directory that runs things of its own', async () =
   const moreBelow = () => body.evaluate(element => getComputedStyle(element).getPropertyValue('--dsh-approval-more'))
   await expect.poll(moreBelow).toBe('28px')
   await expect.poll(() => shownWhole(card.locator('[data-approval-command]'))).toBe(true)
+  for (const name of ['Reject', 'Trust']) expect(await shownWhole(card.getByRole('button', { name, exact: true }))).toBe(true)
   await shoot(page, '12-trust')
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
   await expect.poll(moreBelow).toBe('0px')

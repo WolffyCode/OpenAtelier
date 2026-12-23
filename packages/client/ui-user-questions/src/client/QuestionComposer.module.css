@@ -8,7 +8,7 @@
   justify-content: center;
   box-sizing: border-box;
   min-height: 0;
-  padding: 6px calc(var(--dsh-composer-side-clearance) + 16px) 10px;
+  padding: 6px calc(var(--dsh-composer-side-clearance) + 16px) 4px;
 }
 
 /* Figma Input 973:36348 body over the 1019:36938 header: no banner strip —
@@ -17,7 +17,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: var(--dsh-chat-content-width);
+  max-width: calc(var(--dsh-composer-card-max-width) - 32px);
   /* Composer seat sits in a fixed-height conversation column (overflow
      hidden): cap the card against the viewport and scroll the option list
      so header and footer actions stay reachable on long batches. */
