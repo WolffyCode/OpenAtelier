@@ -3262,6 +3262,20 @@
 | 0329-F3 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 横着滚的宽表格，往下滚时表头停在顶上 |
 | 0329-F3 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 横着滚的宽表格，往下滚时表头停在顶上 |
 | 0329-F3 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F4 | `packages/client/ui-chat/README.md` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/README.zh.md` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/chat-settings.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/apply.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/contract/slots.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/locale.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/quote-viewers.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/client/settings/QuoteViewerRows.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/src/index.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/config.host.spec.ts` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
+| 0329-F4 | `packages/client/ui-chat/tests/quote-viewers.client.spec.tsx` | 设置里选对话里的代码、Markdown、JSON 用谁显示 |
 
 ## 删除
 

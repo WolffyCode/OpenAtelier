@@ -66,7 +66,7 @@ export function ChatView({
   useSession, useChat, useConversation, useSessions, renderSlot,
   sessionId, openFile, pointFile, openExternalLink, resolveFilePath, useContextMenu,
   loadOlder, consumeOlder, loadThrough, loadImage, inspectCall, inspectRequest, chatScroll, forkAt,
-  usePresentation, useProjection, useInteractionIds, useDocumentViewers, dispatchInteraction, t, fileDrag,
+  usePresentation, useProjection, useInteractionIds, useQuoteDrawing, dispatchInteraction, t, fileDrag,
 }: ChatViewSlotProps) {
   const { getTriggerProps } = useContextMenu()
   const getMarkdownTriggerProps = useCallback((target: MarkdownMenuTarget) => getTriggerProps(() => {
@@ -125,21 +125,16 @@ export function ChatView({
       <FenceCodeBlock lang={fence.lang} code={fence.code} streaming={fence.streaming} labels={codeLabels} diff={false} />
     ),
   }), [renderSlot, codeLabels])
-  // Code and Markdown look as they do in the file editor: the viewer it would open the file with draws them here too.
-  const documentViewers = useDocumentViewers(viewers => viewers)
+  // Code and Markdown look as they do in the file editor, unless the user chose another viewer.
+  const { select: selectDrawing } = useQuoteDrawing(value => value)
   const selectFragment = useCallback<SelectCodeFragment>((name) => {
-    const shown = documentViewers.candidates(name).filter(viewer => viewer.fragment !== undefined)
-    const [first] = shown
-    if (first === undefined) return undefined
-    const drawWith = (id: string): DrawCodeFragment => (input, plain) => (
-      renderSlot('document.fragment', input, { entryKey: id, children: plain })
-    )
-    const forLines = shown.find(viewer => viewer.fragment === 'lines')
-    return {
-      document: first.fragment === 'document' ? drawWith(first.id) : undefined,
-      lines: forLines === undefined ? undefined : drawWith(forLines.id),
-    }
-  }, [documentViewers, renderSlot])
+    const drawing = selectDrawing(name)
+    if (drawing === undefined) return undefined
+    const drawWith = (id: string | undefined): DrawCodeFragment | undefined => id === undefined
+      ? undefined
+      : (input, plain) => renderSlot('document.fragment', input, { entryKey: id, children: plain })
+    return { document: drawWith(drawing.document), lines: drawWith(drawing.lines) }
+  }, [renderSlot, selectDrawing])
   const running = useSession(s => s.running)
   // Fold transitions run while a Turn is live, while an input is pending, and briefly after settling.
   const [motionTail, setMotionTail] = useState(false)
