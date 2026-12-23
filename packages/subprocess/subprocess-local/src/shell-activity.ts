@@ -6,11 +6,19 @@ import type { SubprocessTerminalActivity, SubprocessTerminalSpawnSpec } from '@d
 
 function quote(value: string): string { return `'${value.replaceAll("'", "'\\''")}'` }
 
+/**
+ * Keys that may submit, end or interrupt the command line, or hand it to an editor: Enter, Ctrl+C, Ctrl+D, Ctrl+G, Ctrl+O,
+ * Ctrl+V (which quotes the next key), Ctrl+X (which begins a chord), Ctrl+Z and Ctrl+\\.
+ */
+const LEAVING_KEYS = /[\x03\x04\x07\n\r\x0f\x16\x18\x1a\x1c]/u
+
 /** Opt-in startup integration and revision tracking for one ordinary interactive shell. */
 export class ShellActivity {
   private revision = 0
   private observed = ''
   private invalidated: string | undefined
+  /** The transition that was the latest when the line may have been left; only a later one tells of a line again. */
+  private left: string | undefined
   private state: SubprocessTerminalActivity['state'] = 'unknown'
 
   /**
@@ -20,9 +28,13 @@ export class ShellActivity {
    */
   constructor(private readonly directory: string, readonly argv: readonly string[], readonly env: Record<string, string>) {}
 
-  /** Invalidate prompt evidence before delivering input or a foreground signal. */
-  invalidate(): void {
+  /**
+   * Invalidate prompt evidence before delivering input or a foreground signal.
+   * @param input - the input; undefined for a signal, which may interrupt the command line.
+   */
+  invalidate(input?: string): void {
     this.invalidated = this.read()
+    if (input === undefined || LEAVING_KEYS.test(input)) this.left = this.invalidated
     this.revision++
     this.state = 'unknown'
   }
@@ -37,12 +49,17 @@ export class ShellActivity {
     if (record !== this.observed) { this.observed = record; this.revision++ }
     // Both shells write `unknown` at an empty prompt they cannot call idle, because a trap or descriptor handler may run.
     const match = /^(\d+):(\d+):(idle|busy|unknown)\n?$/u.exec(record)
-    if (record === this.invalidated || match?.[1] !== String(pid)) {
+    if (match?.[1] !== String(pid)) {
       this.state = 'unknown'
       return { state: this.state, revision: this.revision }
     }
+    const editingCommand = match[3] !== 'busy' && record !== this.left
+    if (record === this.invalidated) {
+      this.state = 'unknown'
+      return { state: this.state, revision: this.revision, editingCommand }
+    }
     this.state = match[3] as SubprocessTerminalActivity['state']
-    return { state: this.state, revision: this.revision, atPrompt: this.state !== 'busy' }
+    return { state: this.state, revision: this.revision, atPrompt: this.state !== 'busy', editingCommand }
   }
 
   /** Remove private startup and status files after process quiescence. */

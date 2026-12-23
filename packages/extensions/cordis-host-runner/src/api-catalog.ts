@@ -13665,7 +13665,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubprocessTerminalActivity',
-    declaration: 'export interface SubprocessTerminalActivity {\n    state: \'idle\' | \'busy\' | \'unknown\';\n    revision: number;\n    atPrompt?: boolean;\n}',
+    declaration: 'export interface SubprocessTerminalActivity {\n    state: \'idle\' | \'busy\' | \'unknown\';\n    revision: number;\n    atPrompt?: boolean;\n    editingCommand?: boolean;\n}',
   },
   {
     name: 'SubprocessTerminalEnvironment',

@@ -271,14 +271,16 @@ export class BrowserTerminal {
   }
 
   /**
-   * Leave text at the prompt that shows now, without submitting it, in order with every other input.
+   * Leave text in the command line the shell reads now, after what was typed there, without submitting it and in order with
+   * every other input.
    * @param text - one line without {@link PREFILL_REFUSED_CHARACTERS}.
    * @returns `not-at-prompt` when nothing was written: a program runs, the process has ended, or the shell tells nothing
    *   of its prompts.
    */
   insertAtPrompt(text: string): Promise<PromptInsertion> {
     return this.enqueue(async () => {
-      if (!this.isRunning || !await this.isAtPrompt()) return 'not-at-prompt'
+      if (!this.isRunning || !this.isLineEditorReading) return 'not-at-prompt'
+      if ((await this.handle.inspectActivity()).editingCommand !== true) return 'not-at-prompt'
       await this.pasteAtPrompt(text)
       return 'inserted'
     })
@@ -286,15 +288,11 @@ export class BrowserTerminal {
 
   private async writeAtPrompt(text: string): Promise<'written' | 'too-early' | 'unwanted'> {
     if (!this.isPrefillWanted || !this.isRunning) return 'unwanted'
-    if (!await this.isAtPrompt()) return 'too-early'
+    if (!this.isLineEditorReading) return 'too-early'
+    if ((await this.handle.inspectActivity()).atPrompt !== true) return 'too-early'
     this.isPrefillWanted = false
     await this.pasteAtPrompt(text)
     return 'written'
-  }
-
-  private async isAtPrompt(): Promise<boolean> {
-    if (!this.isLineEditorReading) return false
-    return (await this.handle.inspectActivity()).atPrompt === true
   }
 
   private async pasteAtPrompt(text: string): Promise<void> {

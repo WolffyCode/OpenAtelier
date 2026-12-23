@@ -51,18 +51,25 @@ async function start(shell: string, startup: string, request: Partial<DirectoryT
     uplink: <In>() => input.source as AsyncIterable<In>,
   }
   let screen = ''
+  const accepted = new Map<number, () => void>()
   const frames = ctx.extend({ invocation }).terminalController.attachInDirectory(home, id, signal)
   void (async () => {
     for await (const frame of frames) {
       if (frame.type === 'snapshot') screen += frame.screen
       if (frame.type === 'output') screen += frame.data
+      if (frame.type === 'ack') accepted.get(frame.sequence)?.()
     }
   })()
   let sequence = 0
   const type = (data: string): void => { input.push({ type: 'write', sequence: ++sequence, data, typed: true }) }
+  /** Type, and wait until the shell's terminal has it. */
+  const typeThrough = (data: string): Promise<void> => new Promise((resolve) => {
+    accepted.set(sequence + 1, resolve)
+    type(data)
+  })
   const written = (name: string): Promise<string> => readFile(join(home, name), 'utf8').catch(() => '')
   return {
-    home, type, written, screen: () => screen, insert: (text: string) => controller.insertInDirectory(home, id, text),
+    home, type, typeThrough, written, screen: () => screen, insert: (text: string) => controller.insertInDirectory(home, id, text),
     info: () => controller.list(directoryPlace(home))[0],
   }
 }
@@ -108,19 +115,53 @@ describe.skipIf(process.platform === 'win32' || !existsSync(zsh))('a prefilled l
   }, GIVE_UP_TIMEOUT_MS * 2)
 })
 
-describe.each([['Zsh', zsh, 'PROMPT="READY> "\n'], ['Bash', bash ?? '', 'PS1="READY> "\n']])('text left at a later prompt of %s', (_name, shell, startup) => {
-  it.skipIf(process.platform === 'win32' || !existsSync(shell))('stands there as it is, unsubmitted, and goes nowhere while a program runs', async () => {
+describe.each([['Zsh', zsh, 'PROMPT="READY> "\n'], ['Bash', bash ?? '', 'PS1="READY> "\n']])('text left in the command line of %s', (_name, shell, startup) => {
+  const isHere = process.platform !== 'win32' && existsSync(shell)
+
+  it.skipIf(!isHere)('goes after what was typed, and after text left before it, unsubmitted', async () => {
     const h = await start(shell, startup, {})
+    await expect.poll(h.screen, { timeout: SHELL_TIMEOUT_MS }).toContain('READY> ')
+    h.type('printf "%s|" ')
+    await expect.poll(h.screen, { timeout: SHELL_TIMEOUT_MS }).toContain('printf "%s|" ')
     await expect.poll(() => h.insert('\'a b\' '), { timeout: SHELL_TIMEOUT_MS }).toBe('inserted')
-    await expect.poll(h.screen, { timeout: SHELL_TIMEOUT_MS }).toContain('\'a b\' ')
+    expect(await h.insert('/tmp/x ')).toBe('inserted')
     await expect(h.insert('one\ntwo')).rejects.toThrow('one line')
-    // Clear the line, then keep a program reading.
-    h.type('\x15cat > ~/heard\r')
+    h.type('> ~/ran')
+    await expect.poll(h.screen, { timeout: SHELL_TIMEOUT_MS }).toContain('~/ran')
+    expect(existsSync(join(h.home, 'ran'))).toBe(false)
+    h.type('\r')
+    await expect.poll(() => h.written('ran'), { timeout: SHELL_TIMEOUT_MS }).toBe('a b|/tmp/x|')
+  })
+
+  it.skipIf(!isHere)('is taken twice in a row at an empty prompt, and after a word of a command', async () => {
+    const h = await start(shell, startup, {})
+    await expect.poll(() => h.insert('/tmp/first '), { timeout: SHELL_TIMEOUT_MS }).toBe('inserted')
+    expect(await h.insert('/tmp/second ')).toBe('inserted')
+    await expect.poll(h.screen, { timeout: SHELL_TIMEOUT_MS }).toContain('/tmp/second')
+    await h.typeThrough('\x15ls ')
+    expect(await h.insert('/tmp/third ')).toBe('inserted')
+    await expect.poll(h.screen, { timeout: SHELL_TIMEOUT_MS }).toContain('/tmp/third')
+  })
+
+  it.skipIf(!isHere)('never reaches a program, not even one that was only just started', async () => {
+    const h = await start(shell, startup, {})
+    await expect.poll(() => h.insert('cat > ~/heard'), { timeout: SHELL_TIMEOUT_MS }).toBe('inserted')
+    await h.typeThrough('\r')
+    // Until the shell has told of the program, and while it runs.
+    for (const text of ['/tmp/at-once ', '/tmp/again ']) expect(await h.insert(text)).toBe('not-at-prompt')
     await expect.poll(() => existsSync(join(h.home, 'heard')), { timeout: SHELL_TIMEOUT_MS }).toBe(true)
     expect(await h.insert('/tmp/x ')).toBe('not-at-prompt')
-    h.type('end\r\x04')
-    await expect.poll(() => h.written('heard'), { timeout: SHELL_TIMEOUT_MS }).toBe('end\n')
+    await h.typeThrough('end\r')
+    await h.typeThrough('\x04')
     await expect.poll(() => h.insert('later'), { timeout: SHELL_TIMEOUT_MS }).toBe('inserted')
+    expect(await h.written('heard')).toBe('end\n')
+  })
+
+  it.skipIf(!isHere)('waits for a new prompt after the line was interrupted', async () => {
+    const h = await start(shell, startup, {})
+    await expect.poll(() => h.insert('echo '), { timeout: SHELL_TIMEOUT_MS }).toBe('inserted')
+    await h.typeThrough('\x03')
+    await expect.poll(() => h.insert('/tmp/x'), { timeout: SHELL_TIMEOUT_MS }).toBe('inserted')
   })
 })
 

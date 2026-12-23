@@ -1594,6 +1594,19 @@
 | 0328-T4 | `docs/subsystems/schedule.zh.md` | 重新生成：跟上底里已经合进来的改动 |
 | 0328-T4 | `docs/subsystems/workspace.md` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
 | 0328-T4 | `docs/subsystems/workspace.zh.md` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
+| 0328-T5 | `packages/subprocess/subprocess/src/types.ts` | 终端活动多一项 editingCommand：shell 还在读这一行，敲没敲过字都算 |
+| 0328-T5 | `packages/subprocess/subprocess/README.md` | 说明 editingCommand |
+| 0328-T5 | `packages/subprocess/subprocess/README.zh.md` | 说明 editingCommand |
+| 0328-T5 | `packages/subprocess/subprocess/README.i18n.yaml` | 中英配对记录 |
+| 0328-T5 | `packages/subprocess/subprocess-local/src/shell-activity.ts` | 可能提交或打断这一行的键之后，等新的提示符才算在读；空提示符的判断不变 |
+| 0328-T5 | `packages/subprocess/subprocess-local/src/terminal.ts` | 把输入交给判断；前台是 shell 自己才算 |
+| 0328-T5 | `packages/subprocess/subprocess-local/tests/shell-activity.spec.ts` | 敲过字还算在读 |
+| 0328-T5 | `packages/ssh/ssh/src/schemas.ts` | 远程回答带上 editingCommand |
+| 0328-T5 | `packages/api/terminal-controller/src/terminal.ts` | 往开着的终端写一行改看 editingCommand，prefill 仍等空提示符 |
+| 0328-T5 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 真 zsh、bash：敲了半行再写、连写两次、刚回车就写 |
+| 0328-T5 | `packages/api/terminal-controller/README.md` | 说明接在已经敲的字后面 |
+| 0328-T5 | `packages/api/terminal-controller/README.zh.md` | 说明接在已经敲的字后面 |
+| 0328-T5 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
 
 ## 定制
 
@@ -3165,6 +3178,7 @@
 | 0328-T3 | `pnpm-lock.yaml` | 目录树依赖对话选择器、引用的写法 |
 | 0328-T4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
 | 0328-T4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
+| 0328-T5 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：editingCommand |
 | 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
 
 ## 迁走
