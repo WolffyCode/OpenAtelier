@@ -151,7 +151,7 @@ export function ModelPicker({ snapshot, model }: Inputs) {
   const name = chosen.isModelLoading ? t('loading') : chosen.model?.label ?? t('model')
   const strength = strengths[level]?.label ?? ''
   const failed = cli.isDisabled || supplier.kind === 'warning' || supplier.kind === 'missing' || !!snapshot.error
-  return <div ref={root} className={css.segments} onKeyDown={navigate}>
+  return <div ref={root} className={css.segments} data-draft={snapshot.phase === 'draft'} onKeyDown={navigate}>
     <button type="button" className={css.segment} data-model-picker="" aria-expanded={!!picker || advanced}
       aria-haspopup="menu" aria-label={[t('model'), cli.label, supplierLabel, name, strength].join(' ')}
       title={canConfigure ? [cli.label, supplierLabel].join(' · ') : whyLocked} disabled={!canConfigure}

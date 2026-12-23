@@ -34,9 +34,14 @@
 .detail { color: var(--v-fg-muted); font-size: var(--v-text-sm); line-height: 1.5; white-space: pre-line; }
 .option[aria-current=true] { background: var(--v-wash-3); color: var(--v-fg); }
 .option svg { flex: none; }
-@container (max-width: 520px) {
+@container (max-width: 420px) {
   .mode span, .mode svg:last-child { display: none; }
 }
+@container (max-width: 520px) {
+  .mode[data-draft=false] span,
+  .mode[data-draft=false] svg:last-child { display: none; }
+}
+
 .dialog[open] {
   display: flex;
   flex-direction: column;

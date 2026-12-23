@@ -90,7 +90,7 @@ export function ModePicker({ snapshot, model }: { snapshot: Snapshot; model: Com
   if (!current) return null
   const whyLocked = t(snapshot.isChangingDirectory ? 'changingDirectory' : 'locked')
   return <div ref={root}>
-    <button type="button" className={css.mode} data-mode="" data-danger={current.dangerous} aria-label={t('mode') + ' ' + current.label}
+    <button type="button" className={css.mode} data-mode="" data-draft={snapshot.phase === 'draft'} data-danger={current.dangerous} aria-label={t('mode') + ' ' + current.label}
       disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open}
       title={snapshot.canConfigure ? current.label : whyLocked}
       onClick={() => { setOpen(!open) }}>

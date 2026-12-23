@@ -2,6 +2,7 @@
 .composer {
   --tool-size: 30px;
   --v-fg: var(--dsw-alias-label-primary);
+  --v-card-border: var(--oa-border);
   --tool-inset: 8px;
   display: flex;
   flex: none;
@@ -32,6 +33,7 @@
   flex-direction: column;
   border: 1px solid var(--v-card-border);
   border-radius: 18px;
+  corner-shape: round;
   background: var(--v-field);
   transition: border-color .2s, box-shadow .25s;
 }
@@ -158,7 +160,6 @@
   overflow: hidden;
   border: 1px solid var(--v-menu-border);
   border-radius: 12px;
-  --dsw-menu-surface-fill: var(--v-field);
   box-shadow: 0 16px 40px rgb(0 0 0 / 60%);
   color: var(--v-fg);
   font-size: var(--v-text-base);

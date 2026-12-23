@@ -299,7 +299,7 @@ it('renders the host language on the default English canvas', async () => {
 it('cancels the dangerous confirmation with Escape without interrupting a running reply', async () => {
   const { chat, sandbox } = await openChat()
   await say(chat, 'scenario-hold 0')
-  const reply = chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止')
+  const reply = chat.getByText('waiting on the card', { exact: false }).first()
   await reply.waitFor()
   await chat.locator('[data-mode]').click()
   await chat.locator('[role=menuitem][data-danger=true]').first().click()

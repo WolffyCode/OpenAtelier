@@ -109,7 +109,7 @@ it('starts the agent chosen before, set as it was, in the directory picked', asy
   expect(await planning.isDisabled()).toBe(true)
   release()
   await expect.poll(isReplaced).toBe(true)
-  await card.getByRole('button', { name: 'CLI Fixture' }).waitFor()
+  await card.getByRole('button', { name: /Model Fixture/u }).waitFor()
   expect(await planning.count()).toBe(1)
   expect(started).toEqual([])
   await send(page, card, 'edit the note')

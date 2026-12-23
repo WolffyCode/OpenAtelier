@@ -55,8 +55,8 @@
   .segments .panel { --cols: 84fr 92fr 74fr 82fr; width: min(378px, 100cqw - 18px); }
 }
 @container (max-width: 380px) {
-  .segments .strength { display: none; }
+  .segments[data-draft=false] .strength { display: none; }
 }
 @container (max-width: 340px) {
-  .bars { display: none; }
+  .bars, .segments .strength { display: none; }
 }
