@@ -2,20 +2,46 @@
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { DesktopBrowserBridge, DesktopBrowserLeaseId } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import type { ElectronWebviewPresentation, WebviewElement } from './ElectronWebviewPresentation.ts'
-import { emptyBrowserFrame, type BrowserFrame, type BrowserFrameState, type BrowserLoadError } from './BrowserFrame.ts'
+import {
+  emptyBrowserFrame, type BrowserCertificateControl, type BrowserFrame, type BrowserFrameState, type BrowserLoadError,
+} from './BrowserFrame.ts'
+import { BrowserNavigation } from './BrowserNavigation.ts'
 import type { BrowserPageOptions } from './BrowserPage.ts'
 import { browserAddressCheckpoint, currentBrowserTarget } from './BrowserPersistence.ts'
 import { parseBrowserAddress, type BrowserTarget } from './url.ts'
 
 interface NavigationEvent extends Event { readonly isMainFrame: boolean }
+interface StartEvent extends NavigationEvent { readonly isInPlace: boolean }
 interface LoadFailureEvent extends NavigationEvent {
   readonly errorCode: number
   readonly errorDescription: string
   readonly validatedURL: string
 }
+interface CommitEvent extends Event {
+  readonly url: string
+  readonly httpResponseCode: number
+}
+interface ProcessGoneEvent extends Event { readonly details: { readonly exitCode: number } }
+
+/** Chromium's number for a load given up for another one. */
+const ERR_ABORTED = -3
+/** Chromium's numbers for what can be wrong with a certificate. */
+const CERTIFICATE_ERRORS = { first: -299, last: -200 } as const
+const FIRST_HTTP_ERROR = 400
+/** Run in the page: whether the site sent nothing for it. A page that lies about it is only taken for an empty one. */
+const IS_NOTHING_SENT = 'performance.getEntriesByType("navigation")[0]?.decodedBodySize === 0'
+
+function isAboutCertificate(code: number): boolean {
+  return code >= CERTIFICATE_ERRORS.first && code <= CERTIFICATE_ERRORS.last
+}
 
 /** Owns native history and translates Electron observations into common frame state. */
 export class ElectronWebViewImpl implements BrowserFrame {
+  readonly certificates: BrowserCertificateControl = {
+    accept: (refusalId) => { this.acceptCertificate(refusalId) },
+    leave: () => { this.leave() },
+    revoke: () => { this.revokeCertificates() },
+  }
   private readonly store: SnapshotStore<BrowserFrameState>
   private readonly lifetime = new AbortController()
   private guestLifetime: AbortController | undefined
@@ -26,6 +52,10 @@ export class ElectronWebViewImpl implements BrowserFrame {
   private ready = false
   private pending: BrowserTarget | undefined
   private revision = 0
+  /** Counts the pages the guest went to, so that what is found out of one is not taken for the next. */
+  private navigation = 0
+  /** The page the guest is at, until its loading ends, when the site called it an error. */
+  private httpError: { readonly status: number; readonly url: string } | undefined
   private firstDocument = true
   private checkpoint: BrowserTarget | undefined
   private disposal: Promise<void> | undefined
@@ -109,21 +139,6 @@ export class ElectronWebViewImpl implements BrowserFrame {
     } else this.navigate('reload')
   }
 
-  /**
-   * Load the page in spite of its certificate, which the main process then accepts for that site.
-   * @param site - `host:port` the user was asked about.
-   */
-  acceptCertificate(site: string): void {
-    const { lease, revision } = this
-    if (lease === undefined || this.lifetime.signal.aborted) return
-    const isStillAsked = (): boolean => this.lease === lease && this.revision === revision && !this.lifetime.signal.aborted
-    this.bridge.acceptCertificate(lease, site).then(
-      // Refused, the site shows another certificate by now, which loading again tells.
-      () => { if (isStillAsked()) this.reload() },
-      (error: unknown) => { if (isStillAsked()) this.commandFailed(error) },
-    )
-  }
-
   /** @returns after pending initialization and the owned guest have been released. */
   dispose(): Promise<void> {
     if (this.disposal !== undefined) return this.disposal
@@ -133,6 +148,40 @@ export class ElectronWebViewImpl implements BrowserFrame {
       .then(() => Promise.all(this.releases)).then(() => {})
     this.presentation.dispose()
     return this.disposal
+  }
+
+  private acceptCertificate(refusalId: string): void {
+    const { lease, revision } = this
+    if (lease === undefined || this.lifetime.signal.aborted) return
+    const isStillAsked = (): boolean => this.lease === lease && this.revision === revision && !this.lifetime.signal.aborted
+    this.bridge.acceptCertificate(lease, refusalId).then(
+      // Refused, the site shows another certificate by now, which loading again tells.
+      () => { if (isStillAsked()) this.reload() },
+      (error: unknown) => { if (isStillAsked()) this.commandFailed(error) },
+    )
+  }
+
+  private leave(): void {
+    if (this.lifetime.signal.aborted) return
+    if (this.store.getSnapshot().canGoBack) {
+      this.goBack()
+      return
+    }
+    this.revision++
+    this.pending = undefined
+    void this.dropGuest()
+    this.store.set(emptyBrowserFrame())
+    this.checkpoint = undefined
+    this.options.persist(BrowserNavigation.empty())
+  }
+
+  private revokeCertificates(): void {
+    const { lease } = this
+    if (lease === undefined) return
+    // The main process loads the page again, whether or not it could save that.
+    this.bridge.revokeCertificates(lease).catch((error: unknown) => {
+      console.error('Desktop browser: what was accepted is taken back for this run only', error)
+    })
   }
 
   private navigate(command: 'goBack' | 'goForward' | 'reload'): void {
@@ -177,12 +226,17 @@ export class ElectronWebViewImpl implements BrowserFrame {
       this.observe(this.store.getSnapshot().address !== 'requested')
       this.loadPending()
     }, { signal })
-    element.addEventListener('did-navigate', () => { this.observe(true) }, { signal })
+    element.addEventListener('did-navigate', (event) => {
+      this.observe(true)
+      this.arrived(reservation.lease, event as CommitEvent)
+    }, { signal })
     element.addEventListener('did-navigate-in-page', (event) => {
       if ((event as NavigationEvent).isMainFrame) this.observe(true)
     }, { signal })
     element.addEventListener('did-start-navigation', (event) => {
-      if ((event as NavigationEvent).isMainFrame) {
+      const { isMainFrame, isInPlace } = event as StartEvent
+      if (isMainFrame) {
+        if (!isInPlace) this.navigation++
         this.store.set({ ...this.store.getSnapshot(), loading: true, error: undefined })
       }
     }, { signal })
@@ -191,15 +245,17 @@ export class ElectronWebViewImpl implements BrowserFrame {
         this.observe(name === 'page-title-updated' && this.store.getSnapshot().address === 'observed')
       }, { signal })
     }
+    element.addEventListener('did-stop-loading', () => { this.checkHttpError(element) }, { signal })
     element.addEventListener('did-fail-load', (event) => {
       const failure = event as LoadFailureEvent
-      if (failure.isMainFrame && failure.errorCode !== -3) {
-        this.failed({ code: failure.errorCode, description: failure.errorDescription, url: failure.validatedURL })
-      }
+      if (failure.isMainFrame && failure.errorCode !== ERR_ABORTED) this.loadFailed(reservation.lease, failure)
     }, { signal })
-    for (const name of ['render-process-gone', 'destroyed']) {
-      element.addEventListener(name, () => { void this.dropGuest(); this.failed() }, { signal })
-    }
+    element.addEventListener('render-process-gone', (event) => {
+      const { exitCode } = (event as ProcessGoneEvent).details
+      void this.dropGuest()
+      this.failed({ kind: 'crashed', exitCode })
+    }, { signal })
+    element.addEventListener('destroyed', () => { void this.dropGuest(); this.failed() }, { signal })
     this.presentation.present(element)
   }
 
@@ -214,6 +270,46 @@ export class ElectronWebViewImpl implements BrowserFrame {
       if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ERR_ABORTED') return
       if (this.store.getSnapshot().error === undefined) this.commandFailed(error)
     })
+  }
+
+  /** Tell why a page did not load; what is wrong with a certificate only the main process knows. */
+  private loadFailed(lease: DesktopBrowserLeaseId, { errorCode, errorDescription, validatedURL }: LoadFailureEvent): void {
+    const failure: BrowserLoadError = { kind: 'network', code: errorCode, name: errorDescription, url: validatedURL }
+    if (!isAboutCertificate(errorCode)) {
+      this.failed(failure)
+      return
+    }
+    const { navigation } = this
+    this.bridge.refusedCertificate(lease).then((refusal) => {
+      if (this.lease !== lease || this.navigation !== navigation) return
+      const isThisPage = refusal?.url === validatedURL
+      this.failed(isThisPage ? { kind: 'certificate', refusal, url: validatedURL } : failure)
+    }, (error: unknown) => {
+      console.error('Desktop browser: what is wrong with a certificate could not be asked', error)
+      if (this.lease === lease && this.navigation === navigation) this.failed(failure)
+    })
+  }
+
+  /** A page of the site is there: whether the site calls it an error, and whether its certificate was accepted by the user. */
+  private arrived(lease: DesktopBrowserLeaseId, { url, httpResponseCode }: CommitEvent): void {
+    this.httpError = httpResponseCode >= FIRST_HTTP_ERROR ? { status: httpResponseCode, url } : undefined
+    const { navigation } = this
+    this.bridge.isCertificateAccepted(lease).then((hasAcceptedCertificate) => {
+      if (this.lease !== lease || this.navigation !== navigation) return
+      const current = this.store.getSnapshot()
+      if (current.hasAcceptedCertificate !== hasAcceptedCertificate) this.store.set({ ...current, hasAcceptedCertificate })
+    }, (error: unknown) => { console.error('Desktop browser: the accepted certificates could not be asked for', error) })
+  }
+
+  /** An error of the site with a page of its own is shown as the site sent it; one without gets a page of ours. */
+  private checkHttpError(element: WebviewElement): void {
+    const { httpError, navigation } = this
+    if (httpError === undefined) return
+    this.httpError = undefined
+    element.executeJavaScript(IS_NOTHING_SENT).then((isNothingSent) => {
+      const isStillThere = this.element === element && this.navigation === navigation
+      if (isStillThere && isNothingSent === true) this.failed({ kind: 'http', ...httpError })
+    }, (error: unknown) => { console.error('Desktop browser: a page could not be asked whether it is empty', error) })
   }
 
   private observe(committed: boolean): void {
@@ -254,10 +350,12 @@ export class ElectronWebViewImpl implements BrowserFrame {
     this.options.persist(browserAddressCheckpoint(target, this.revision))
   }
 
-  private failed(error: BrowserLoadError = { code: undefined, description: undefined, url: undefined }): void {
+  private failed(error: BrowserLoadError = { kind: 'unknown' }): void {
     if (this.lifetime.signal.aborted) return
     const current = this.store.getSnapshot()
-    this.store.set({ ...current, loading: false, error,
+    // Only a site that answered was reached, by the certificate it showed.
+    const hasAcceptedCertificate = error.kind === 'http' && current.hasAcceptedCertificate
+    this.store.set({ ...current, loading: false, error, hasAcceptedCertificate,
       canGoBack: this.ready && current.canGoBack, canGoForward: this.ready && current.canGoForward })
   }
 

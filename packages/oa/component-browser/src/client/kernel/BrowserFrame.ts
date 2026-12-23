@@ -1,14 +1,20 @@
 /** Carrier-neutral page navigation and observable state. */
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { DesktopBrowserRefusedCertificate } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import type { BrowserTarget } from './url.ts'
 
-/** A loading failure, optionally carrying the underlying browser's diagnostic. */
-export interface BrowserLoadError {
-  readonly code: number | undefined
-  readonly description: string | undefined
-  /** The address that could not be loaded, which a redirect can make another than the one asked for. */
-  readonly url: string | undefined
-}
+/** Why there is no page. Each `url` is the one that did not load, which a redirect can make another than the one asked for. */
+export type BrowserLoadError =
+  /** The network's or the browser's own reason: Chromium's number and name for it, as -105 and `ERR_NAME_NOT_RESOLVED`. */
+  | { readonly kind: 'network'; readonly code: number; readonly name: string; readonly url: string }
+  /** The site's certificate keeps the page from loading. */
+  | { readonly kind: 'certificate'; readonly refusal: DesktopBrowserRefusedCertificate; readonly url: string }
+  /** The site answered with an error and nothing to show for it. */
+  | { readonly kind: 'http'; readonly status: number; readonly url: string }
+  /** The page's process ended. */
+  | { readonly kind: 'crashed'; readonly exitCode: number }
+  /** The carrier does not say. */
+  | { readonly kind: 'unknown' }
 
 /** State consumed by common browser chrome, without DOM or carrier identifiers. */
 export interface BrowserFrameState {
@@ -20,6 +26,8 @@ export interface BrowserFrameState {
   readonly error: BrowserLoadError | undefined
   /** Undefined when this provider does not expose a sandbox control. */
   readonly sandboxEnabled: boolean | undefined
+  /** The page's host is one whose certificate the user accepted although the system does not trust it. */
+  readonly hasAcceptedCertificate: boolean
 }
 
 /** Optional iframe policy control, not an Electron process-sandbox switch. */
@@ -28,14 +36,23 @@ export interface BrowserSandboxControl {
   setEnabled(enabled: boolean): void
 }
 
+/** What the user decides about certificates the system does not trust, for a provider that can pass over one. */
+export interface BrowserCertificateControl {
+  /**
+   * Accept the certificate that keeps the page from loading, and load it.
+   * @param refusalId - which refusal the user was asked about.
+   */
+  accept(refusalId: string): void
+  /** Leave the page that does not load: to the one before it, or, with none before, to no address at all. */
+  leave(): void
+  /** Take back what was accepted for the page's host, which is then kept from loading again. */
+  revoke(): void
+}
+
 /** Navigation owns page lifetime; mounting and hiding belong to BrowserPresentation. */
 export interface BrowserFrame extends HostObservable<BrowserFrameState> {
   readonly sandbox?: BrowserSandboxControl
-  /**
-   * Load the page in spite of its certificate, from now on; undefined for a provider that cannot.
-   * @param site - `host:port` the user was asked about.
-   */
-  acceptCertificate?(site: string): void
+  readonly certificates?: BrowserCertificateControl
   /** @param target - validated HTTP(S) address; loading failures are published in state. */
   loadUrl(target: BrowserTarget): void
   /** Move backward when the provider reports an available entry. */
@@ -54,5 +71,5 @@ export interface BrowserFrame extends HostObservable<BrowserFrameState> {
  */
 export function emptyBrowserFrame(): BrowserFrameState {
   return { target: undefined, address: 'empty', loading: false, canGoBack: false, canGoForward: false,
-    error: undefined, sandboxEnabled: undefined }
+    error: undefined, sandboxEnabled: undefined, hasAcceptedCertificate: false }
 }

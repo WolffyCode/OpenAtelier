@@ -28,6 +28,10 @@
       "types": "./lib/types/client/observable.d.ts",
       "default": "./lib/types/client/observable.js"
     },
+    "./client/plural": {
+      "types": "./lib/types/client/plural.d.ts",
+      "default": "./lib/types/client/plural.js"
+    },
     "./client/tab-sessions": {
       "types": "./lib/types/client/tab-sessions.d.ts",
       "default": "./lib/types/client/tab-sessions.js"

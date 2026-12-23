@@ -1,0 +1,52 @@
+/*
+ * The colors of Chrome's own error pages, and of its address bar and the panel under it, for a site that is not to be
+ * trusted. A tab shows them as Chrome does, light or dark with the application, so they are no colors of its theme.
+ */
+.colors {
+  --page-background: #fff;
+  --page-text: rgb(95, 99, 104);
+  --page-heading: rgb(32, 33, 36);
+  --page-error-code: rgb(95, 99, 104);
+  --page-link: rgb(88, 88, 88);
+  --page-suggestion-link: rgb(26, 115, 232);
+  --page-primary: rgb(26, 115, 232);
+  --page-primary-active: rgb(25, 103, 210);
+  --page-primary-text: #fff;
+  --page-secondary: #fff;
+  --page-secondary-hover: rgb(248, 249, 250);
+  --page-secondary-border: rgb(154, 160, 166);
+  --page-secondary-border-hover: rgb(128, 134, 139);
+  --page-secondary-text: rgb(95, 99, 104);
+  --page-secondary-border-active: #fff;
+  --page-fix: #777;
+  --warning-word: #fff;
+  --warning-fill: #b3261e;
+  --warning-scheme: #c22e25;
+  --warning-panel: #fff;
+  --warning-title: #1f1f1f;
+  --warning-text: #474747;
+  --warning-link: #0b57d0;
+}
+
+:global(body[data-ds-dark-theme]) .colors {
+  --page-background: rgb(32, 33, 36);
+  --page-text: rgb(154, 160, 166);
+  --page-heading: rgb(154, 160, 166);
+  --page-error-code: rgb(154, 160, 166);
+  --page-link: rgb(138, 180, 248);
+  --page-suggestion-link: rgb(138, 180, 248);
+  --page-primary: rgb(138, 180, 248);
+  --page-primary-active: rgb(129, 162, 208);
+  --page-primary-text: rgb(32, 33, 36);
+  --page-secondary: rgb(32, 33, 36);
+  --page-secondary-hover: rgb(48, 51, 57);
+  --page-secondary-border: rgb(95, 99, 104);
+  --page-secondary-text: rgb(138, 180, 248);
+  --warning-word: #601410;
+  --warning-fill: #f2b8b5;
+  --warning-scheme: #f5a49c;
+  --warning-panel: #1f1f1f;
+  --warning-title: #e3e3e3;
+  --warning-text: #c7c7c7;
+  --warning-link: #a8c7fa;
+}

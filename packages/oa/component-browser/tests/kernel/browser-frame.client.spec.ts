@@ -32,7 +32,7 @@ describe('IframeImpl', () => {
       expect(frame.getSnapshot().error).toBeUndefined()
       frame.handleLoadFailed(1)
       frame.handleLoadFailed(1)
-      const error = { code: undefined, description: undefined, url: undefined }
+      const error = { kind: 'unknown' }
       expect(frame.getSnapshot()).toMatchObject({ target, error, loading: false })
       frame.handleLoaded(1)
       expect(persist).toHaveBeenLastCalledWith(expect.objectContaining({ navigation: { status: 'known', revision: 1 } }))

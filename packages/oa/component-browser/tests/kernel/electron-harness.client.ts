@@ -1,6 +1,6 @@
 /** Native webview events controlled by each test; presentation and navigation stay real. */
 import { vi } from 'vitest'
-import type { DesktopBrowserBridge, DesktopBrowserLeaseId, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
+import type { DesktopBrowserBridge, DesktopBrowserLeaseId, DesktopBrowserRefusedCertificate, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import type { BrowserPageOptions } from '../../src/client/kernel/BrowserPage.ts'
 import type { BrowserTabState } from '../../src/client/kernel/BrowserPersistence.ts'
 import { createElectronPage } from '../../src/client/kernel/electron-page.ts'
@@ -20,7 +20,10 @@ export function electronFixture(initial?: BrowserTabState) {
       opens.add(listener)
       return () => { opens.delete(listener) }
     }),
-    acceptCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId, _site: string) => true),
+    refusedCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId): Promise<DesktopBrowserRefusedCertificate | undefined> => undefined),
+    acceptCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId, _refusalId: string) => true),
+    isCertificateAccepted: vi.fn(async (_lease: DesktopBrowserLeaseId) => false),
+    revokeCertificates: vi.fn(async (_lease: DesktopBrowserLeaseId) => {}),
   } satisfies DesktopBrowserBridge
   const workspace = vi.fn(async (_signal: AbortSignal) => 'cwd:/workspace')
   const persist = vi.fn<BrowserPageOptions['persist']>()
@@ -38,6 +41,7 @@ export function electronFixture(initial?: BrowserTabState) {
       canGoBack: () => state.back, canGoForward: () => state.forward, isLoading: () => state.loading,
       clearHistory: vi.fn<WebviewElement['clearHistory']>(), reload: vi.fn<WebviewElement['reload']>(),
       goBack: vi.fn<WebviewElement['goBack']>(), goForward: vi.fn<WebviewElement['goForward']>(),
+      executeJavaScript: vi.fn<WebviewElement['executeJavaScript']>(async () => false),
     }
     Object.assign(element, methods)
     const emit = (type: string, fields: object = {}): void => { element.dispatchEvent(Object.assign(new Event(type), fields)) }

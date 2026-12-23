@@ -164,6 +164,6 @@ export function apply(ctx: Context): void {
     name: 'canvas.component.body',
     key: BROWSER_IMPLEMENTATION,
     locale: LOCALE,
-    inject: () => ({ sessions }),
+    inject: () => ({ sessions, language: () => ctx.locale.getLocale().active }),
   }, BrowserTab)), 'component-browser: body')
 }
