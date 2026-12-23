@@ -16,7 +16,7 @@ const DRAWINGS: Readonly<Record<TreeIconRole, IconName>> = {
   back: 'lucide/chevron-left',
   clear: 'lucide/x',
   restore: 'lucide/archive-restore',
-  newConversation: 'lucide/pencil',
+  newConversation: 'lucide/square-pen',
   archived: 'lucide/archive',
   display: 'lucide/settings-2',
   search: 'lucide/search',
