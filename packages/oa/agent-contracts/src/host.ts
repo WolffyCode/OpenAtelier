@@ -28,7 +28,7 @@ export interface NativeRef {
 }
 
 /** A provider may claim an existing OpenAtelier id for a known Session. */
-export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origin' | 'problem'> & {
+export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'parent' | 'origin' | 'problem'> & {
   /** The one problem only the provider can see. */
   readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>
   readonly native: NativeRef
@@ -115,7 +115,7 @@ export interface Reservation {
 }
 
 /** A message as a provider is given it. */
-export interface Delivery extends Omit<OA.SendInput, 'whenBusy'> {
+export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from'> {
   readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>
 }
 
@@ -147,7 +147,10 @@ export interface SessionChannel {
 }
 
 /** Directory actions forwarded after resolving Session ownership. */
-export type Mutation =
+export type Mutation = ProviderMutation | { kind: 'detach' }
+
+/** Changes made by the provider itself. */
+export type ProviderMutation =
   | { kind: 'rename'; title: string }
   | { kind: 'archive' | 'unarchive' | 'mark-read' }
 
@@ -191,7 +194,7 @@ export interface AgentProvider {
   create(request: Reservation, signal: AbortSignal): Promise<NativeSession>
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
-  mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
+  mutate(native: NativeRef, command: ProviderMutation, signal: AbortSignal): Promise<void>
   /**
    * Present when the agent runs hooks or MCP servers a directory brings. The directory then asks the user before the
    * provider is asked to start anything there. The connection is the one a new Session starts on when undefined.

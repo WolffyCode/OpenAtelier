@@ -447,6 +447,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   private channel(ref: SessionRef, action: Capability) {
+    if (action === 'send') this.checkOpen(ref)
     const route = this.route(ref, action)
     if (!route.provider.channel || route.provider.presentation === 'embedded') throw failure('unsupported')
     return { ...route, channel: route.provider.channel }
@@ -463,7 +464,90 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     return provider.presentation === 'embedded' ? 'mine' as const : 'not-mine' as const
   }
 
+  private readonly changing = new Set<OaSessionId>()
+
+  private checkOpen(ref: SessionRef): void {
+    this.checkQuery(ref)
+    let row = this.store.state.bindings.find(entry => entry.id === ref.id)
+    while (row) {
+      if (row.removed) throw failure('not-found')
+      if (row.archived) throw failure('unsupported')
+      if (this.changing.has(row.id)) throw failure('busy')
+      const parent = row.parent
+      if (!parent) return
+      row = this.store.state.bindings.find(entry => entry.id === parent.id)
+    }
+    throw failure('not-found')
+  }
+
+  private descendants(id: OaSessionId): Binding[] {
+    const family = new Set([id])
+    const children: Binding[] = []
+    for (const parent of family) {
+      for (const row of this.store.state.bindings) {
+        if (row.parent?.id !== parent) continue
+        family.add(row.id)
+        if (!row.removed) children.push(row)
+      }
+    }
+    return children
+  }
+
+  private async changeTree(ref: SessionRef, kind: 'archive' | 'unarchive' | 'detach'): Promise<void> {
+    const { id, hostId } = ref
+    const scope = this.scope(this.lifetime.signal)
+    const release = this.sessions.retain(this.registrations.values(), scope)
+    try {
+      await this.sessions.changes.until(() => [...this.registrations.values()].every(source => this.loaded.has(source)), scope)
+      const root = this.store.state.bindings.find(row => row.id === id && !row.removed)
+      if (!root) throw failure('not-found')
+      if (kind === 'detach' && !root.parent) throw failure('invalid')
+      if (kind !== 'detach') this.route(ref, kind)
+      const affected = kind === 'detach' ? [root] : this.descendants(id).reverse()
+      const busy = (row: Binding) => row.status === 'running' || row.status === 'needs-input'
+      for (const row of affected) {
+        if (kind === 'unarchive' || !busy(row)) continue
+        await this.cancel({ hostId, id: row.id }, scope)
+        await this.sessions.changes.until(() => this.store.state.bindings.some(entry =>
+          entry.id === row.id && !busy(entry)), scope)
+      }
+      if (kind === 'detach') {
+        await this.store.update((state) => {
+          const child = state.bindings.find(row => row.id === id)
+          const creation = state.creates.find(row => row.proposedId === id)
+          if (!child?.parent || !creation || busy(child)) throw failure('stale')
+          delete child.parent
+          delete creation.parent
+        })
+        return
+      }
+      const route = this.route(ref, kind)
+      await callProvider(route.provider.key, kind, this.report, route.signal, () =>
+        route.provider.mutate(route.binding.native, { kind }, route.signal))
+      await this.sessions.changes.until(() => this.store.state.bindings.some(row => row.id === id && row.archived === (kind === 'archive')), scope)
+    } finally {
+      release()
+    }
+  }
+
+  private async editTree(ref: SessionRef, kind: 'archive' | 'unarchive' | 'detach'): Promise<void> {
+    const ids = [ref.id, ...this.descendants(ref.id).map(row => row.id)]
+    if (ids.some(id => this.changing.has(id))) throw failure('busy')
+    for (const id of ids) this.changing.add(id)
+    try {
+      await this.changeTree(ref, kind)
+    } finally {
+      for (const id of ids) this.changing.delete(id)
+      this.queues.refresh()
+    }
+  }
+
   async mutate(ref: SessionRef, command: Mutation, signal: AbortSignal): Promise<void> {
+    this.checkQuery(ref)
+    if (command.kind === 'detach' || ((command.kind === 'archive' || command.kind === 'unarchive') && this.descendants(ref.id).length > 0)) {
+      const { kind } = command
+      return this.operations.admit(signal, () => this.editTree(ref, kind))
+    }
     if (command.kind === 'rename' && !validText(command.title)) throw failure('invalid')
     await this.operations.admit(signal, async () => {
       const route = this.route(ref, command.kind)
@@ -484,6 +568,12 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (!agent || agent.availability !== 'ready') throw failure('offline')
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
+      if (input.parent) {
+        this.checkOpen(input.parent)
+        if (registration.provider.presentation === 'embedded' || this.route(input.parent).provider.presentation === 'embedded') {
+          throw failure('unsupported')
+        }
+      }
       const origin = this.originOf(input, agent)
       const { agentId, supplierId = agent.defaults.supplierId } = input
       const subject = { ...query, agentId, ...supplierId === undefined ? {} : { supplierId } }
@@ -562,6 +652,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {
     this.checkQuery(ref)
+    if (input.from) this.checkOpen(input.from)
     if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
     return this.operations.admit(signal, () => input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input))
   }
@@ -619,7 +710,10 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         for (const row of frame.kind === 'baseline' ? frame.page.rows : rows) await this.confirm(ref, row)
         if (frame.kind === 'baseline') {
           shown = this.queues.view(ref.id)
-          yield { ...frame, page: { ...frame.page, state: { ...frame.page.state, ...shown } } }
+          const annotated = frame.page.rows.map(row => this.withSender(ref, row))
+          yield { ...frame, page: { ...frame.page, rows: annotated, state: { ...frame.page.state, ...shown } } }
+        } else if (frame.kind === 'upsert') {
+          yield { ...frame, row: this.withSender(ref, frame.row) }
         } else yield frame
         next = reader.next()
       }
@@ -645,7 +739,16 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
     const page = await this.act(ref, 'earlier', signal, (channel, native, scope) => channel.earlier?.(native, before, scope))
     this.images.rows(ref.id, page.rows)
-    return page
+    return { ...page, rows: page.rows.map(row => this.withSender(ref, row)) }
+  }
+
+  private withSender(ref: SessionRef, row: Row): Row {
+    const { item } = row
+    if (item.kind !== 'update' || item.update.sessionUpdate !== 'user_message_chunk') return row
+    const { messageId } = item.update
+    const from = this.store.state.sends.find(send => send.id === ref.id && send.messageId === messageId)?.from
+    if (!from) return row
+    return { ...row, item: { ...item, update: { ...item.update, from } } }
   }
 
   /** A stream about one Session, ended by the reader or by the provider's registration.

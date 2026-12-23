@@ -291,8 +291,8 @@ export class Queues {
       // An agent takes a message put into its turn as the answer to what it asks, and the request as refused.
       if (reason === 'user' && now === 'needs-input') throw failure('busy')
       const whenBusy = actions.includes('steer') ? 'steer' : 'interrupt'
-      const input = { operationId, prompt, ...reason === 'user' ? { whenBusy } as const : {} }
-      const { status } = await this.operations.send(ref, input, () => target, { messageId, digest, reason })
+      const input = { operationId, prompt, ...item.from ? { from: item.from } : {}, ...reason === 'user' ? { whenBusy } as const : {} }
+      const { status } = await this.operations.send(ref, input, () => this.ports.select(ref), { messageId, digest, reason })
       if (status === 'unknown') throw failure('unknown-result')
     } finally {
       this.sending.delete(id)

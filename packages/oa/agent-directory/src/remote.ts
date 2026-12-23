@@ -12,6 +12,7 @@ import type {
 import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
 } from '@openatelier/agent-contracts/extensions'
+import { failure } from './failures.ts'
 import type { Resume } from './types.ts'
 import type { Extensions } from './extensions.ts'
 import type { DirectoryHost } from './directory.ts'
@@ -109,6 +110,11 @@ export class Index extends TypertRemoteService implements SessionIndex {
   }
 
   @Remote
+  async detach(ref: SessionRef, signal: AbortSignal): Promise<void> {
+    await this.host.mutate(ref, { kind: 'detach' }, signal)
+  }
+
+  @Remote
   async unarchive(ref: SessionRef, signal: AbortSignal): Promise<void> {
     await this.host.mutate(ref, { kind: 'unarchive' }, signal)
   }
@@ -137,6 +143,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async create(input: CreateInput, signal: AbortSignal): Promise<SessionRef> {
+    if ('parent' in input) throw failure('invalid')
     return this.host.create(input, signal)
   }
 
@@ -156,6 +163,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt> {
+    if ('from' in input) throw failure('invalid')
     return this.host.send(ref, input, signal)
   }
 
