@@ -47,5 +47,7 @@ it('says that a subagent failed, and shows what it was given to do', async () =>
   const given = child.locator('[data-chat-flow-kind=turn-trigger]')
   // Neither the line that names the sender nor the guidance for the model.
   await expect.poll(() => given.innerText()).toBe('Given by the main conversation\nRead fixtures/tree-big.json. (scenario-broken)')
+  // It has no title of its own: the tab says what the main conversation called it.
+  await child.getByRole('tab', { name: /Read the big fixture/u }).waitFor()
   await shoot(page, '71-dsh-task')
 })

@@ -43,7 +43,7 @@ async function startedChat(prepare?: (page: Page) => Promise<void>) {
   const card = page.locator(cards).last()
   await card.locator('[data-column=cli]').click()
   await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
-  await card.getByRole('menuitemradio', { name: 'GLM' }).click()
+  await card.getByRole('menuitemradio', { name: 'GLM', exact: true }).click()
   await card.getByRole('menuitemradio', { name: /flash/iu }).click()
   await card.getByRole('menuitemradio', { name: /low/iu }).click()
   await page.keyboard.press('Escape')
@@ -320,7 +320,7 @@ it.skipIf(!entry)('takes over a conversation started in the terminal and goes on
   // Taken over on the user's own account, which this machine does not have: it goes on through the relay.
   await card.locator('[data-column=cli]').click()
   await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
-  await card.getByRole('menuitemradio', { name: 'GLM' }).click()
+  await card.getByRole('menuitemradio', { name: 'GLM', exact: true }).click()
   await card.getByRole('menuitemradio', { name: /flash/iu }).click()
   const strengths = card.getByRole('menuitemradio', { name: /low/iu })
   if (await strengths.count() > 0) await strengths.click()

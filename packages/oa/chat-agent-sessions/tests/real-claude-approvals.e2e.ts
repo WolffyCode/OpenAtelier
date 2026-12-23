@@ -25,7 +25,7 @@ it.skipIf(!entry)('warns of what a call does beyond the usual, and carries it ou
   const card = page.locator(cards).last()
   await card.locator('[data-column=cli]').click()
   await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
-  await card.getByRole('menuitemradio', { name: 'GLM' }).click()
+  await card.getByRole('menuitemradio', { name: 'GLM', exact: true }).click()
   await card.getByRole('menuitemradio', { name: /flash/iu }).click()
   await card.getByRole('menuitemradio', { name: /low/iu }).click()
   await page.keyboard.press('Escape')
