@@ -15,6 +15,8 @@ import { additions, disabled, required } from '../../../shell/tests/composition/
 
 /** A scene supplied only by the test plugin. */
 export const NOTE_SCENE = 'fixture/note'
+/** A scene the probe's code viewer opens and no component shows. */
+export const ORPHAN_SCENE = 'fixture/orphan'
 
 /** One more plugin row the window's Host loads; one without a name changes the config of a row the product has. */
 interface PluginRow { readonly id: string; readonly name?: string; readonly config?: object }
@@ -84,13 +86,14 @@ function overlay(home: string, scripted: boolean, plugins: readonly PluginRow[] 
             window.__OA_OPENED__=window.__OA_OPENED__??[];ctx.search.register({id,tab:()=>id,placeholder:()=>'search '+id,candidates:()=>list,recent:()=>items,
             row:()=>({icon:'g-note'}),openTargets:()=>[],open:(item,how)=>{window.__OA_OPENED__.push([item.id,how.into])},describeOpen:()=>({icon:'g-note',text:'open '+id}),emptyHint:()=>undefined})},
           findInFocused:()=>{window.__OA_FOUND__=0;ctx.search.registerFind(ctx.canvas.focused.getSnapshot().componentId,()=>{window.__OA_FOUND__+=1})},
-          codeViewer:(withNotes=false)=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#code',kind:'fixture.code',label:()=>'Code',
+          codeViewer:(withNotes=false)=>{ctx.canvas.registerType({implementation:'@fixture/oa-probe#code',kind:'fixture.code',priority:'extension',label:()=>'Code',
             glyph:'g-code',color:'lime',defaultSize:{w:420,h:300},host:'client',multiple:true,identity:state=>state.note,
             mergeSame:present=>present,
             state:{safeParse:value=>typeof value?.note==='string'?{success:true,data:value}:{success:false,error:new Error('not a note')}},
             ...(withNotes?{opens:[
               {scene:'${NOTE_SCENE}',label:()=>'Note',icon:'oi/general/newFile',color:'apricot-light',rule:'pin'},
               {scene:'${CHAT_SCENES.web}',label:()=>'Web',icon:'oi/general/web',color:'orchid',rule:'new'},
+              {scene:'${ORPHAN_SCENE}',label:()=>'Orphan',icon:'oi/general/web',color:'orchid',rule:'pin'},
             ]}:{}),
             accepts:{'${CHAT_SCENES.code}':target=>({note:target.address}),
               ...(withNotes?{'${NOTE_SCENE}':target=>({note:target.note})}:{})}})},
@@ -197,6 +200,10 @@ interface OaProbe extends Record<ProbeCanvasCommand, (canvasId?: string) => unkn
   ask(request: unknown): void
   searchTab(id: string, titles: readonly string[]): void
   findInFocused(): void
+  /**
+   * Register a code viewer that takes code links before the product's own file component does; `withNotes` has it open
+   * notes, web addresses and a scene nothing shows.
+   */
   codeViewer(withNotes?: boolean): void
   /** Open another code card, with one tab per address even when the first is already open elsewhere. */
   codeCard(notes: readonly string[], near?: string): Promise<string>

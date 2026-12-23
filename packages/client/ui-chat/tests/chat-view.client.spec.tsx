@@ -844,10 +844,10 @@ describe('Chat node rendering', () => {
       },
     })
     const view = render(<h.ChatView {...h.props} />)
-    // Exactly one live mention: the closing message links, the mid-turn
-    // narration stays inert code, and the unknown file resolves to nothing.
-    const mentions = view.container.querySelectorAll('code button')
-    expect(mentions).toHaveLength(1)
+    // Two live names, both in the closing message: the written file through the vocabulary, and `notes.md`, which reads
+    // as a file, by its own name. The mid-turn narration stays inert code.
+    const names = [...view.container.querySelectorAll('code button')].map(button => button.textContent)
+    expect(names).toEqual(['report.html', 'notes.md'])
     const mention = view.getByRole('button', { name: '打开 site/report.html' })
     expect(mention.getAttribute('title')).toBe('site/report.html')
     fireEvent.contextMenu(mention, { clientX: 12, clientY: 34 })
