@@ -186,7 +186,7 @@ Send 和 Stop 按钮禁用时不显示提示气泡，轮次结束后由 Stop 切
 `conversation.composer` 是通用 chain，其完整 owner currency 为：
 
 ```ts type-equiv
-/** Owner values used to elect a composer takeover. */
+/** Owner values used to elect a composer takeover or the request shown above the composer. */
 interface ComposerChainProps {
   /** Current Session identity used by temporary business-owned entries. */
   sessionId: SessionId | undefined

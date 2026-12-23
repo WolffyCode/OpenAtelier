@@ -54,7 +54,8 @@ function tab(directory = work) {
   const searchChanged = vi.fn()
   const controls = {
     isSearchOpen: false, isShowingHidden: true, toggleSearch: vi.fn(), showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
-    endSearch: vi.fn(), commandEntries: () => [], entryAfter, searchChanged, select, openDirectory, expandAll: () => Promise.resolve('whole'),
+    endSearch: vi.fn(), commandEntries: () => [], entryAfter, searchChanged, select, openDirectory, showEntry: () => true,
+    expandAll: () => Promise.resolve('whole'),
     listedIn: (path: string) => existsSync(path) ? listed(path) : undefined,
   } satisfies FileBrowserControls
   const editing = new TreeEditing({

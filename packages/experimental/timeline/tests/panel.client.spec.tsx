@@ -23,8 +23,12 @@ import { treeId } from '../src/records.ts'
 
 // The window's seat carries the shared words beside the plugin's own.
 const words = { ...commonEn, ...en }
-const t = (key: keyof typeof words, values?: Record<string, string | number>): string =>
-  words[key].replace(/\{(\w+)\}/gu, (token, field: string) => String(values?.[field] ?? token))
+const t = (key: keyof typeof words, values: Record<string, unknown> = {}): string => (
+  words[key].replace(/\{(\w+)\}/gu, (token, field: string) => {
+    const value = values[field]
+    return typeof value === 'string' || typeof value === 'number' ? String(value) : token
+  })
+)
 
 vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async importOriginal => ({
   ...await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives/client')>(),

@@ -358,7 +358,7 @@ function HarnessChatNode({
     case 'turn-max-tokens':
       return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} renderSlot={() => null} />
     case 'inherited-history':
-      return <InheritedHistoryNodeView {...nodeProps} node={owner.node} />
+      return <InheritedHistoryNodeView {...nodeProps} node={owner.node} renderSlot={() => null} />
     case 'turn-process':
       return <TurnProcessNodeView {...nodeProps} node={owner.node} />
     case 'system-prompt':

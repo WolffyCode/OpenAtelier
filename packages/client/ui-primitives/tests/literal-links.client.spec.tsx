@@ -18,7 +18,7 @@ function linksIn(text: string): string[] {
 }
 
 /** Draw a command's output, open every link of it, and tell what was asked for. */
-function openAll(output: string, command = 'tsc', cwd: string | undefined = '/repo/packages/a') {
+function openAll(output: string, command = 'eslint', cwd: string | undefined = '/repo/packages/a') {
   const openFile = vi.fn()
   const openExternalLink = vi.fn()
   const { container } = render(<MarkdownDelegateProvider openFile={openFile} openExternalLink={openExternalLink}>
@@ -79,7 +79,7 @@ describe('links in command output', () => {
   })
 
   it.each([
-    ['tsc', undefined], ['tsc', 'packages/a'], ['cd packages/a && tsc', '/repo'], ['git pull; pushd x\ntsc', '/repo'],
+    ['eslint', undefined], ['eslint', 'packages/a'], ['cd packages/a && eslint', '/repo'], ['git pull; pushd x\neslint', '/repo'],
     ['pnpm --filter a build', '/repo'], ['make -C a', '/repo'],
   ])('makes no link of a relative path when %j run in %j may print it from elsewhere', (command, cwd) => {
     const { container } = render(<MarkdownDelegateProvider openFile={vi.fn()}>

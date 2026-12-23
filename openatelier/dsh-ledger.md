@@ -3255,6 +3255,31 @@
 | 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
 | 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
 | 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
+| 0329-M1 | `tsconfig.client.json` | 浏览器卡的三个主进程文件列进客户端项目 |
+| 0329-M1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 用例跟上：继承历史的节点要给插槽 |
+| 0329-M1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
+| 0329-M1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 等批准的替身写明类型 |
+| 0329-M1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 等批准的替身写明类型 |
+| 0329-M1 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 等批准的替身写明类型 |
+| 0329-M1 | `packages/client/ui-plan/tests/plan-preview.client.spec.tsx` | 资源替身给全字段 |
+| 0329-M1 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 来源对话可以没有（0328-T3） |
+| 0329-M1 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 失败的列目录用真的远程错误 |
+| 0329-M1 | `packages/experimental/client-ui-forge/tests/review-activity.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
+| 0329-M1 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 翻译替身的参数类型跟上 |
+| 0329-M1 | `packages/test-support/client-runtime/src/index.ts` | 文件上传替身补上重新暂存 |
+| 0329-M1 | `packages/test-support/client-runtime/tests/assembly-test-client.client.spec.ts` | 先拿掉默认字体集再验补上和撤掉（0313-D344 起就挂着） |
+| 0329-M3 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 排队的改动不再带文字块，只核消息编号的类型从哪来 |
+| 0329-M2 | `packages/client/file-upload/package.json` | 声明用到的 dsh-llm 类型 |
+| 0329-M2 | `packages/client/ui-chat/package.json` | 鲸鱼图删掉后不再有包内图片，去掉 assets 出口 |
+| 0329-M2 | `packages/client/ui-conversation/README.md` | 接口说明跟源码一致 |
+| 0329-M2 | `packages/client/ui-conversation/README.zh.md` | 接口说明跟源码一致 |
+| 0329-M2 | `packages/client/ui-deliverables/src/client/file-actions.ts` | 两个插槽共用的参数单独成类型，不再从插槽表里取 |
+| 0329-M2 | `packages/client/ui-primitives/README.i18n.yaml` | 核过两边内容一致，重记配对 |
+| 0329-M2 | `packages/client/ui-theme/README.i18n.yaml` | 核过两边内容一致，重记配对 |
+| 0329-M2 | `packages/client/ui-primitives/tests/literal-links.client.spec.tsx` | 示例命令换成 eslint，不再被当成启动编译器 |
+| 0329-M2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成：排队的动作、文件动作 |
+| 0329-M2 | `scripts/product-package-policy.ts` | 两个反馈包声明为可选：只给加了它们的 Python SDK 组合用 |
+| 0329-M2 | `tsconfig.base.json` | 画布的复数规则对到源码 |
 
 ## 删除
 
@@ -3719,6 +3744,9 @@
 | 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
 | 0328-M2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：几组合到一起后的接口 |
 | 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
+| 0329-M2 | `pnpm-lock.yaml` | 声明用到的 dsh-llm、ui-session 类型 |
+| 0329-M2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：文件动作的参数单独成类型 |
+| 0329-M2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：目标组件的说明 |
 
 ## 迁走
 

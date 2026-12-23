@@ -186,7 +186,7 @@ The task panel keeps its heading and task text on one column, using equal leadin
 `conversation.composer` is a generic chain. Its complete owner currency is:
 
 ```ts type-equiv
-/** Owner values used to elect a composer takeover. */
+/** Owner values used to elect a composer takeover or the request shown above the composer. */
 interface ComposerChainProps {
   /** Current Session identity used by temporary business-owned entries. */
   sessionId: SessionId | undefined
