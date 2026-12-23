@@ -3429,6 +3429,9 @@
 | 0329-M2 | `scripts/product-package-policy.ts` | 两个反馈包声明为可选：只给加了它们的 Python SDK 组合用 |
 | 0329-M2 | `tsconfig.base.json` | 画布的复数规则对到源码 |
 
+| 0329-K5 | `packages/client/ui-chat/src/client/index.ts` | 导出回复序号供围栏扩展识别所属消息 |
+| 0329-K5 | `packages/client/ui-chat/src/client/chat/AssistantNodeView.tsx` | 为回复中的扩展提供消息序号 |
+
 ## 删除
 
 | 变更号 | 路径 | 用途 |
