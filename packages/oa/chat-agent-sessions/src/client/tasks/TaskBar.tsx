@@ -5,7 +5,7 @@ import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { durationWords } from '../dock/duration.ts'
-import type { PillFacts, PillTask } from '../dock/pills.ts'
+import { CUT_SHORT, type PillFacts, type PillTask } from '../dock/pills.ts'
 import { Failure, useAction } from '../extensions/action.tsx'
 import { taskOfSession } from './tasks.ts'
 import css from './TaskBar.module.css'
@@ -39,8 +39,8 @@ export function selectTask({ sessionId, session }: ComposerChainProps): TaskOwne
   return { owner: address.parentSessionId, taskId: address.childSessionId }
 }
 
-const DOTS = { running: 'ongoing', completed: 'done', failed: 'error', stopped: 'idle' } as const
-const WORDS = { running: 'task.running', completed: 'task.done', failed: 'task.failed', stopped: 'task.stopped' } as const
+const DOTS = { running: 'ongoing', completed: 'done', failed: 'error', stopped: 'idle', 'output-limit': 'idle', 'blocked': 'idle' } as const
+const WORDS = { running: 'task.running', completed: 'task.done', failed: 'task.failed', stopped: 'task.stopped', ...CUT_SHORT } as const
 
 function timeOf({ startedAt, endedAt }: PillTask, now: number): number | undefined {
   return startedAt === undefined ? undefined : (endedAt ?? now) - startedAt

@@ -21,6 +21,10 @@ type Told = readonly [
 const JOB_STATUS: Readonly<Record<JobView['status'], PillTask['status']>> = {
   running: 'running', stopping: 'running', completed: 'completed', killed: 'stopped', failed: 'failed',
 }
+/** How a turn that did not complete left its subagent, by the kind of its reason; any other kind stopped it. */
+const ENDINGS: ReadonlyMap<string | undefined, PillTask['status']> = new Map([
+  ['error', 'failed'], ['max-tokens', 'output-limit'], ['blocked', 'blocked'],
+])
 const NO_JOBS: readonly JobView[] = []
 const TOKENS = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
@@ -46,10 +50,11 @@ function detailOf(entry: CatalogEntry, summary: SessionSummary | undefined): str
 function progressOf(entry: CatalogEntry, summary: SessionSummary | undefined, isRunning: boolean): Pick<PillTask, 'status' | 'startedAt' | 'endedAt'> {
   const timing = summary?.projectionValues?.subagentTiming
   if (isRunning) return { status: 'running', startedAt: timing?.active?.since ?? entry.createdAt }
-  const { lastTurnCompleted: isCompleted, lastTurnFailed: isFailed, lastTurnEndedAt: endedAt, settledMs = 0 } = timing ?? {}
+  // The Host went down in the middle of a turn, and nothing has taken the subagent up since.
+  if (timing?.active !== undefined) return { status: 'stopped', startedAt: timing.active.since, endedAt: timing.active.through }
+  const { lastTurnCompleted: isCompleted, lastTurnReason: reason, lastTurnEndedAt: endedAt, settledMs = 0 } = timing ?? {}
   const time = endedAt === undefined ? { startedAt: entry.createdAt } : { startedAt: endedAt - settledMs, endedAt }
-  if (isFailed === true) return { status: 'failed', ...time }
-  return { status: isCompleted === false ? 'stopped' : 'completed', ...time }
+  return { status: isCompleted === false ? ENDINGS.get(reason) ?? 'stopped' : 'completed', ...time }
 }
 
 function goalOf({ goal, activation, pause, resume, clear }: GoalControls): PillGoal | undefined {
@@ -76,7 +81,15 @@ export function dshPills(ctx: Context, session: SessionId): HostObservable<PillF
   const controls = ctx.uiGoal.controlsOf(session)
   let told: Told | undefined
   let facts: PillFacts | undefined
+  /** Subagents seen running on this connection whose turn has not been told to have ended. */
+  const unsettled = new Set<SessionId>()
 
+  /** That a subagent no longer runs and that its turn ended arrive apart, in either order: until both have, it still runs. */
+  const isUnsettled = (id: SessionId, summary: SessionSummary | undefined, isRunning: boolean): boolean => {
+    if (isRunning) unsettled.add(id)
+    else if (summary?.projectionValues?.subagentTiming?.active === undefined) unsettled.delete(id)
+    return unsettled.has(id)
+  }
   const read = (): Told => {
     const { rows, observed } = jobs.state.getSnapshot()
     const { projectionsBySession, byId } = sessions.list.getSnapshot()
@@ -91,7 +104,7 @@ export function dshPills(ctx: Context, session: SessionId): HostObservable<PillF
     const { mode } = entry
     const title = entry.label || summary?.title || ('name' in entry ? entry.name : undefined) || entry.id
     return {
-      id: entry.id, kind: 'subagent', title, detail: detailOf(entry, summary), ...progressOf(entry, summary, isRunning),
+      id: entry.id, kind: 'subagent', title, detail: detailOf(entry, summary), ...progressOf(entry, summary, isUnsettled(entry.id, summary, isRunning)),
       ...mode === 'external' ? {} : {
         view: () => {
           uiWorkspace.openSession({ parentSessionId: session, childSessionId: entry.id, mode })
@@ -129,6 +142,12 @@ export function dshPills(ctx: Context, session: SessionId): HostObservable<PillF
       const stops = [
         jobs.watchRows(session), jobs.state.subscribe(listener), sessions.list.subscribe(listener),
         uiSession.sessionStatus.subscribe(listener), controls.goal.subscribe(listener), controls.activation.subscribe(listener),
+        // The end of a turn is not told on a later connection when the Host went down with it.
+        ctx.on('connection/reset', () => {
+          unsettled.clear()
+          facts = undefined
+          listener()
+        }),
       ]
       return () => { for (const stop of stops) stop() }
     },

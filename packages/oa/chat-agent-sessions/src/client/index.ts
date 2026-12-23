@@ -48,9 +48,10 @@ import { PillDock, type PillDockInjected } from './dock/PillDock.tsx'
 import { pillDictionaries, PILLS_NS } from './dock/locales.ts'
 import type { PillKey } from './dock/pills.ts'
 import { PillSources } from './dock/pill-source.ts'
+import { CUT_SHORT } from './dock/pills.ts'
 import { SUBAGENT_CALLS, TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
 import { selectTaskBrief, TaskBrief } from './tasks/TaskBrief.tsx'
-import { TaskTrigger, type TaskTriggerInjected } from './tasks/TaskTrigger.tsx'
+import { mainConversationOf, TaskTrigger, type TaskTriggerInjected } from './tasks/TaskTrigger.tsx'
 import { selectTask, TaskBar, type TaskBarInjected } from './tasks/TaskBar.tsx'
 import { PlanCall } from './plan/PlanCall.tsx'
 import { PLAN_CALL } from './transcript/tool-call.ts'
@@ -193,6 +194,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
               const words = scope.locale.bind(PILLS_NS)
               return reason === '' ? `${title} ${words('task.failed')}` : words('task.failedFor', { title, reason })
             },
+            cutShort: status => scope.locale.bind(PILLS_NS)(CUT_SHORT[status]),
           }),
         }, TaskCall)
       }
@@ -206,7 +208,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         const { list } = scope.sessions
         return {
           hooks: {
-            parent: { getSnapshot: () => list.getSnapshot().byId[sessionId]?.parentId, subscribe: listener => list.subscribe(listener) },
+            parent: {
+              getSnapshot: () => mainConversationOf(list.getSnapshot().byId[sessionId]),
+              subscribe: listener => list.subscribe(listener),
+            },
           },
           brief: () => scope.locale.bind(PILLS_NS)('task.brief'),
         }

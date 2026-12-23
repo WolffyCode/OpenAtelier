@@ -31,7 +31,7 @@ function line(args: object, task: Partial<PillTask> | undefined, settled?: Settl
   }
   const props = {
     sessionId: brandString<SessionId>('one'), toolName: 'subagent_task', phase: settled === undefined ? 'call' : 'result', block, t,
-    usePills: (select: (facts: object) => unknown) => select({ tasks }), failed: (title: string, reason: string) => `${title} 失败：${reason}`,
+    usePills: (select: (facts: object) => unknown) => select({ tasks }), failed: (title: string, reason: string) => `${title} 失败：${reason}`, cutShort: (status: string) => status,
     useDisclosure,
   } as never as TaskCallProps
   return <TaskCall {...props} />
@@ -65,6 +65,11 @@ it('says why it failed, whether the call did or the subagent later', () => {
   expect(call(named, undefined, { text: 'The file is missing\nmore', isError: true })?.textContent).toContain('Look around 失败：The file is missing')
   cleanup()
   expect(call(named, { status: 'failed' }, { text: 'Started' })?.textContent).toContain('Look around 失败：')
+})
+
+it('says what cut the subagent short', () => {
+  const row = call(named, { status: 'output-limit' }, { text: 'Started' })
+  expect([row?.dataset.state, row?.textContent]).toEqual(['stopped', expect.stringContaining('Look around · output-limit')])
 })
 
 it('says what it is to do while that is still being written, by the first line of the prompt when nothing else tells', () => {

@@ -1,5 +1,8 @@
 /** What the pills above the composer show, the same for a conversation of any agent. */
 
+/** What says why a task ended before it was done though nobody stopped it, by its status. */
+export const CUT_SHORT = { 'output-limit': 'task.outputLimit', 'blocked': 'task.blocked' } as const
+
 /** A subagent or a background command. */
 export interface PillTask {
   readonly id: string
@@ -7,7 +10,7 @@ export interface PillTask {
   readonly title: string
   /** The kind of subagent, its model, strength and use, or the command itself; empty where nothing more is known. */
   readonly detail: string
-  readonly status: 'running' | 'completed' | 'failed' | 'stopped'
+  readonly status: 'running' | 'completed' | 'failed' | 'stopped' | keyof typeof CUT_SHORT
   readonly startedAt?: number
   readonly endedAt?: number
   /** The end of what it wrote, where that can be read while it is looked at. */

@@ -51,3 +51,30 @@ it('says that a subagent failed, and shows what it was given to do', async () =>
   await child.getByRole('tab', { name: /Read the big fixture/u }).waitFor()
   await shoot(page, '71-dsh-task')
 })
+
+it('says that a subagent reached its output limit, not that it was stopped', async () => {
+  const { page, card, pill } = await started('scenario-trimmed')
+  await card.getByText('Copy the big fixture · Reached the output limit').waitFor()
+  await pill.click()
+  await card.locator('[data-oa-task=subagent]').getByText('Reached the output limit').waitFor()
+  await shoot(page, '72-dsh-limit')
+})
+
+it('goes from running to done, never by way of stopped', async () => {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  await page.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(globalThis, { oaRowStates: seen })
+    new MutationObserver(() => {
+      const state = document.querySelector<HTMLElement>('[data-oa-task-call] [data-state]')?.dataset.state
+      if (state !== undefined && seen.at(-1) !== state) seen.push(state)
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-state'] })
+  })
+  await page.locator(cards).locator(editor).click()
+  await page.keyboard.insertText('scenario-delegate')
+  await page.keyboard.press('Enter')
+  const seen = () => page.evaluate(() => (globalThis as { oaRowStates?: string[] }).oaRowStates ?? [])
+  await expect.poll(async () => (await seen()).at(-1)).toBe('ok')
+  expect(await seen()).not.toContain('stopped')
+})

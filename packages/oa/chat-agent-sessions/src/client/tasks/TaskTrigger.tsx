@@ -2,6 +2,7 @@
 import { AgentMark, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { TurnTriggerNodeView, type ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { HostObservable, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { writtenContent } from '@deepseek-ai/dsh-subagent/agent-message-text'
 import css from './TaskBrief.module.css'
@@ -20,6 +21,15 @@ export interface TaskTriggerInjected {
 export type TaskTriggerProps = Pick<ChatNodeViewProps<'turn-trigger'>, 'sessionId' | 'node' | 't'> & InjectFace<TaskTriggerInjected>
 
 const MARK_PX = 14
+
+/**
+ * Tell what conversation a subagent's works for.
+ * @param summary - what is known of the conversation.
+ * @returns the conversation, or undefined for one that is no subagent's: a side conversation also has a parent.
+ */
+export function mainConversationOf(summary: Pick<SessionSummary, 'origin' | 'parentId'> | undefined): SessionId | undefined {
+  return summary?.origin === 'subagent' ? summary.parentId : undefined
+}
 
 function senderOf(source: unknown): unknown {
   return typeof source === 'object' && source !== null && 'senderSessionId' in source ? source.senderSessionId : undefined

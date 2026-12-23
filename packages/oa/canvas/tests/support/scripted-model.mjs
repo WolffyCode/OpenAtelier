@@ -9,6 +9,8 @@ const scripts = {
   delegate: ['subagent', { name: 'tree-child', description: 'Inspect tree child', prompt: 'Return the child receipt.' }],
   // A subagent the model gives up on.
   lost: ['subagent', { name: 'lost-child', description: 'Read the big fixture', prompt: 'Read fixtures/tree-big.json. (scenario-broken)' }],
+  // A subagent whose answer is cut off.
+  trimmed: ['subagent', { name: 'long-child', description: 'Copy the big fixture', prompt: 'Copy fixtures/tree-big.json. (scenario-limit)' }],
   question: ['ask_user_question', { questions: [{
     id: 'choice', question: 'Pick a color', options: [{ label: 'Blue' }, { label: 'Green' }],
   }] }],
@@ -115,7 +117,7 @@ class CanvasModelScript extends LlmAdapter {
       await delay(30000, undefined, { signal })
     }
     yield { type: 'block-end', index: 0, block: { type: 'text', text: answer } }
-    yield { type: 'finish', reason: { kind: 'stop' } }
+    yield { type: 'finish', reason: { kind: text.includes('scenario-limit') ? 'max-tokens' : 'stop' } }
   }
 }
 

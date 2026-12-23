@@ -3,7 +3,7 @@ import { useCallback, type ReactNode } from 'react'
 import { AgentMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ToolRow, type ToolCallViewProps, type ToolRowState } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { PillFacts, PillTask } from '../dock/pills.ts'
+import { CUT_SHORT, type PillFacts, type PillTask } from '../dock/pills.ts'
 import { Failure, useAction } from '../extensions/action.tsx'
 import { TASK_CALL } from '../transcript/tool-call.ts'
 
@@ -15,6 +15,8 @@ export interface TaskCallInjected {
   readonly hooks: { readonly pills: HostObservable<PillFacts> }
   /** Says that a subagent failed, and why. */
   readonly failed: (title: string, reason: string) => string
+  /** Says what cut a subagent short. */
+  readonly cutShort: (status: keyof typeof CUT_SHORT) => string
 }
 
 /** Props of the line. */
@@ -23,7 +25,7 @@ export type TaskCallProps = ToolCallViewProps & InjectFace<TaskCallInjected> & P
 const MARK_PX = 14
 
 const TASK_STATES: Readonly<Record<PillTask['status'], ToolRowState>> = {
-  running: 'running', completed: 'ok', failed: 'error', stopped: 'stopped',
+  running: 'running', completed: 'ok', failed: 'error', stopped: 'stopped', 'output-limit': 'stopped', 'blocked': 'stopped',
 }
 
 function callState({ phase, block }: Pick<TaskCallProps, 'phase' | 'block'>): ToolRowState {
@@ -51,7 +53,9 @@ function taskIdOf(block: TaskCallProps['block']): string | undefined {
  * @param props - the call, the conversation's subagents, and copy.
  * @returns the line.
  */
-export function TaskCall({ sessionId, toolName, phase, block, usePills, failed, useDisclosure, inspect, t }: TaskCallProps): ReactNode {
+export function TaskCall({
+  sessionId, toolName, phase, block, usePills, failed, cutShort, useDisclosure, inspect, t,
+}: TaskCallProps): ReactNode {
   const taskId = taskIdOf(block)
   const task = usePills(facts => facts.tasks.find(({ id }) => id === taskId))
   const view = task?.view
@@ -67,10 +71,11 @@ export function TaskCall({ sessionId, toolName, phase, block, usePills, failed, 
   const said = 'kind' in block ? block.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n') : ''
   const called = callState({ phase, block })
   const state = task === undefined || called === 'error' || called === 'stopped' ? called : TASK_STATES[task.status]
+  const limit = state === 'stopped' && (task?.status === 'output-limit' || task?.status === 'blocked') ? task.status : undefined
   const reason = called === 'error' ? firstLine(said) : ''
   return <div data-oa-task-call="">
     <ToolRow t={t} variant="others" toolName={toolName} state={state} icon={<AgentMark sessionId={sessionId} size={MARK_PX} />}
-      title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={title}
+      title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={limit === undefined ? title : `${title} · ${cutShort(limit)}`}
       errorSummary={state === 'error' ? failed(title, reason) : null}
       output={said === '' && view === undefined ? null : said} useDisclosure={useRow}
       inspect={view === undefined ? inspect : undefined} />
