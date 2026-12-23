@@ -1607,6 +1607,7 @@
 | 0328-T5 | `packages/api/terminal-controller/README.md` | 说明接在已经敲的字后面 |
 | 0328-T5 | `packages/api/terminal-controller/README.zh.md` | 说明接在已经敲的字后面 |
 | 0328-T5 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
+| 0328-T6 | `packages/subprocess/subprocess-local/tests/shell-activity-files.spec.ts` | 哪些键之后要等新的提示符，逐个核对 |
 
 ## 定制
 

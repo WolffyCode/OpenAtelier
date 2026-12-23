@@ -25,7 +25,7 @@ it('accepts only fresh complete records from the original shell and advances rev
   expect(idle.state).toBe('idle')
   expect(activity.inspect(123)).toEqual(idle)
   activity.invalidate()
-  expect(activity.inspect(123)).toEqual({ state: 'unknown', revision: idle.revision + 1 })
+  expect(activity.inspect(123)).toEqual({ state: 'unknown', revision: idle.revision + 1, editingCommand: false })
   writeFileSync(state, '123:2:busy')
   expect(activity.inspect(123).state).toBe('busy')
   writeFileSync(state, '999:2:idle\n')
@@ -34,6 +34,29 @@ it('accepts only fresh complete records from the original shell and advances rev
   expect(activity.inspect(123).state).toBe('unknown')
   activity.dispose()
   expect(activity.inspect(123).state).toBe('unknown')
+})
+
+it('tells of a command line while it is typed, and after a key that may have left it only from the next prompt on', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-activity-line-'))
+  cleanups.push(() => { rmSync(directory, { recursive: true, force: true }) })
+  const activity = new ShellActivity(directory, [], {})
+  const state = join(directory, 'state')
+  let sequence = 0
+  const prompt = (): void => { writeFileSync(state, `123:${++sequence}:${sequence % 2 === 0 ? 'unknown' : 'idle'}\n`) }
+  for (const key of ['\r', '\n', 'ls\r', '\x03', '\x04', '\x07', '\x0f', '\x16', '\x18', '\x1a', '\x1c', undefined]) {
+    prompt()
+    // Letters, erasing, arrows and a paste of one line stay in it.
+    for (const input of ['ls ', '\x7f', '\x15', '\t', '\x1b[D', '\x1b[200~/tmp/a b\x1b[201~']) {
+      activity.invalidate(input)
+      expect(activity.inspect(123)).toMatchObject({ state: 'unknown', editingCommand: true })
+    }
+    activity.invalidate(key)
+    expect(activity.inspect(123).editingCommand).toBe(false)
+    activity.invalidate('x')
+    expect(activity.inspect(123).editingCommand).toBe(false)
+    writeFileSync(state, `123:${++sequence}:busy`)
+    expect(activity.inspect(123).editingCommand).toBe(false)
+  }
 })
 
 it('leaves unsupported executables, platforms, and custom launch arguments untouched', () => {
