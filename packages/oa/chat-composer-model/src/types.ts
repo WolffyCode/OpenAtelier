@@ -1,6 +1,6 @@
 /** Snapshot and command vocabulary for the conversation composer. */
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { ConfigOption } from '@openatelier/agent-contracts/public'
+import type { ConfigOption, ModeLevel } from '@openatelier/agent-contracts/public'
 
 /** Per-model effort choices, in increasing order. */
 export type ModelChoice = Item & { readonly strengths?: readonly Item[]; readonly defaultStrengthId?: string }
@@ -42,6 +42,7 @@ export type Row = Item & {
 
 /** Danger and explicit acknowledgement are independent preset policies. */
 export type Mode = Item & {
+  readonly level?: ModeLevel
   readonly isSelected: boolean
   /** The detail tells it from the others of its name, so the menu shows it with the name. */
   readonly showsDetail?: true

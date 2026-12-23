@@ -2,7 +2,7 @@
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import { COMPOSER_KEYS, hintOf } from './behavior.ts'
 import { chosenOf, type Cli, type Recall, resolvePath, usable } from './catalog.ts'
-import { roster, type Browse } from './picker.ts'
+import { permittedRoute, roster, type Browse } from './picker.ts'
 import { contextOf, locationOf, STARTERS, type Meter, type Places } from './projections.ts'
 import type { AgentSwitch, Allowance, Choice, Conversation, ComposerError, Phase, Snapshot, SwitchChange } from './types.ts'
 
@@ -60,6 +60,7 @@ function choosable(clis: readonly Cli[], choice: Choice) {
 /** One selection transaction at a time. The original route stays authoritative until acknowledgement. */
 export class ComposerSession {
   private staged: Choice | null = null
+  private modeChosen = false
   private saving = false
   private isChangingDirectory = false
   private refreshing = false
@@ -91,7 +92,9 @@ export class ComposerSession {
     const { isChangingDirectory } = this
     const canConfigure = !isChangingDirectory && (draft || cli?.capabilities.includes('configure') === true)
     const canCarry = cli?.capabilities.includes('carry') === true
-    const browse: Browse = { current, clis, draft, recall: this.recall, host: places.hostId, canCarry, canSwitch: facts.canSwitch }
+    const browse: Browse = {
+      current, clis, draft, modeChosen: this.modeChosen, recall: this.recall, host: places.hostId, canCarry, canSwitch: facts.canSwitch,
+    }
     const chosen = chosenOf(clis, selected, facts.loading)
     const modes = (resolvePath(clis, selected).cli?.modes ?? []).map(mode => ({
       ...mode, isSelected: mode.id === selected?.modeId,
@@ -139,9 +142,12 @@ export class ComposerSession {
     }
   }
 
-  commit(choice: Choice) {
+  commit(selection: Choice, selectsMode = false) {
     const { base, browse } = this.read()
-    if (this.disposed || base.isSaving || !base.canConfigure || !choosable(browse.clis, choice)) return
+    if (this.disposed || base.isSaving || !base.canConfigure) return
+    const choice = selectsMode ? selection : permittedRoute(selection, browse)
+    if (!choice || !choosable(browse.clis, choice)) return
+    if (selectsMode) this.modeChosen = true
     if (!browse.draft && base.current?.cliId !== choice.cliId) {
       this.staged = choice
       this.error = null

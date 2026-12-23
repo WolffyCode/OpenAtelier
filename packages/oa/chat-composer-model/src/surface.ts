@@ -111,7 +111,7 @@ export class Surface implements ComposerModel {
     if (this.closed || !canConfigure || !choice || !mode) return
     if (mode.requiresConfirmation && !mode.isSelected && !confirmed) return
     const next: Choice = { ...choice, modeId: id }
-    this.session.commit(next)
+    this.session.commit(next, true)
   }
 
   cancelSwitch() {
