@@ -35,6 +35,7 @@ import {
   keepDraftFocus, revealDraftSelection,
 } from '../input/editor/view-binding.ts'
 import { resolveSubmitMode } from '../input/submission-policy.ts'
+import { useFocusReturn } from './use-request-focus.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
 import { IMAGE_MEDIA_TYPES, isImageMediaType } from '../service.ts'
 
@@ -246,6 +247,12 @@ export const InputBar = memo(function InputBar({
       focusDraftEditor(editor, revealSelection)
     }
   }, [machineBusy])
+
+  // A request may stand in the composer's place, or be answered with the keyboard elsewhere in the conversation.
+  useFocusReturn(awaitsUser, editor?.getRootElement() ?? null, () => {
+    if (locked || machineBusy || mobile || editor === null) return
+    focusDraftEditor(editor, revealSelection)
+  })
 
   // A persisted draft arrives AFTER the unlock effect: DefaultConversationViews
   // adopts it in its own mount effect, and a parent's mount effect runs after

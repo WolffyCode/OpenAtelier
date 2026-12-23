@@ -8,6 +8,11 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 请求走了把光标还给输入框，填空题能答了自动落光标 |
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求能答时把光标放进它的填空 |
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 请求走了接回光标 |
+| 0329-G1 | `packages/client/ui-conversation/tests/request-focus.client.spec.tsx` | 光标去哪、还给谁，不抢别处的 |
+| 0329-G1 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 标明要填的那一格，由对话决定要不要放光标 |
 | 0328-E11 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 用户消息那一行开三个样式变量（对齐、最宽、要不要操作行），子 agent 只读卡里“主对话交给它的事”才能整宽排 |
 | 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
 | 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
