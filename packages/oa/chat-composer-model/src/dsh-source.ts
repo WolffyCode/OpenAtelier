@@ -8,6 +8,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-permission-presets/client'
 import type {} from '@openatelier/chat-agent-sessions/client/service'
 import { agentChoiceOf, agentCli, pickedChoice } from './agent-catalog.ts'
+import { Recall, usable } from './catalog.ts'
 import { activeChoice, embeddedCli, type Routes } from './dsh-catalog.ts'
 import { DshSessionSettings } from './dsh-settings.ts'
 import type { Meter } from './projections.ts'
@@ -53,6 +54,26 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
   let refreshed: Routes | undefined
   let generation = 0
   let latestPresets = 0
+
+  // Bind the sender as well as the toolbar. A choice already made belongs to the user, even if it later stops working.
+  function chooseDefault() {
+    if (choices.getSnapshot().has(sessionId) || surroundings.read().phase !== 'draft') return
+    const state = directory.store.getSnapshot()
+    if (state.status === 'idle' || state.status === 'loading' || state.status === 'selecting') return
+    if (usable(embeddedCli(embedded(), refreshed ?? state))) return
+    for (const agent of agents.getSnapshot()) {
+      if (agent.embedded || agent.availability !== 'ready' || !agent.capabilities.includes('create')) continue
+      const cli = agentCli(agent, ctx.agentSessions)
+      const ready = cli.suppliers.filter(entry => entry.status === 'ready' && entry.models.length > 0
+        && (!entry.official || cli.login === 'authenticated' || cli.login === 'not-applicable'))
+      if (!usable(cli) || !ready.length) continue
+      const choice = new Recall().restore(agent.hostId, { ...cli, suppliers: ready })
+      if (choice) {
+        ctx.agentSessions.choose(sessionId, agentChoiceOf(choice))
+        return
+      }
+    }
+  }
 
   return {
     read() {
@@ -122,16 +143,22 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
       ctx.agentSessions.lookAgain(sessionId)
       const disposers = [
         surroundings.subscribe(changed), choices.subscribe(changed),
-        ...[agents, offers, permissions, settings.plan, pressure, breakdown, usage, stats].map(store => store.subscribe(listener)),
+        agents.subscribe(() => {
+          chooseDefault()
+          listener()
+        }),
+        ...[offers, permissions, settings.plan, pressure, breakdown, usage, stats].map(store => store.subscribe(listener)),
         directory.store.subscribe(() => {
           generation++
           refreshed = undefined
+          chooseDefault()
           listener()
         }),
         ctx.remote.$on('permission-presets/catalog-changed', () => { void reloadModes() }),
         ctx.permissionOptions.subscribe(listener),
         ctx.on('connection/reset', () => { void reloadModes() }),
       ]
+      chooseDefault()
       void reloadModes()
       return () => {
         generation++
