@@ -66,11 +66,11 @@ it('writes no line numbers nobody told', () => {
   expect(textsOf('[data-diff-line]').slice(0, 2)).toEqual(['-was', '+is'])
 })
 
-it.each([
+it.each<[ChangesDiffState, keyof typeof zh]>([
   ['loading', 'diff.loading'], ['missing', 'diff.missing'], [{ kind: 'binary', path: 'p', display: 'p' }, 'diff.binary'],
   [{ kind: 'oversized', path: 'p', display: 'p' }, 'diff.oversized'], [{ ...text, before: false }, 'diff.created'],
   [{ ...text, after: false }, 'diff.deleted'], [{ ...text, hunks: [] }, 'diff.unchanged'], [{ ...text, coarse: true }, 'diff.coarse'],
-] as const)('says what stands in for a comparison or goes with it: %j', (state, key) => {
+])('says what stands in for a comparison or goes with it: %j', (state, key) => {
   expect(show(state).view.getByText(zh[key])).toBeTruthy()
 })
 
