@@ -43,7 +43,7 @@
   overflow-wrap: anywhere;
 }
 
-.action > button {
+.action button {
   padding: 0;
   border: 0;
   background: transparent;
@@ -53,7 +53,7 @@
 }
 
 @media (hover: hover) {
-  .action > button:hover {
+  .action button:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }

@@ -8,6 +8,10 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G6 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 拒绝按钮跟跳过一样 |
+| 0328-G6 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 拒绝按钮指着也不变红，红只留给危险的事 |
+| 0328-G6 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行里的按钮照稿子的小按钮 |
+| 0328-G6 | `packages/client/ui-primitives/src/client/FlowDivider.module.css` | 分隔行里的按钮照稿子的小按钮 |
 | 0328-G4 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 矮的地方也留标题 |
 | 0328-G4 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 停下等用户那一行跟正在跑的那一行同一个位置 |
 | 0328-G4 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户那一行跟正在跑的那一行同一个位置 |

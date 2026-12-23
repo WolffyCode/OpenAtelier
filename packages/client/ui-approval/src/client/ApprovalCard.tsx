@@ -171,7 +171,7 @@ function ApprovalFlow(props: FactoryComponentPropsOf<'conversation.approval.card
             {choices.map(choice => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
           </select>}
           <div className={css.actions}>
-            <Button variant="outline" className={css.reject} disabled={answered} onClick={answerReject}>
+            <Button variant="outline" disabled={answered} onClick={answerReject}>
               {t('reject')}
             </Button>
             {!rejectOnly && <Button variant="primary" disabled={answered || !isAllowable}

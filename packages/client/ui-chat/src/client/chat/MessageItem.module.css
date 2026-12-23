@@ -237,7 +237,7 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.turnNoticeActions > button {
+.turnNoticeActions button {
   margin-left: 8px;
   padding: 0;
   border: 0;
@@ -248,10 +248,10 @@
   cursor: pointer;
 }
 
-.turnNoticeActions > button:disabled { opacity: 0.5; cursor: default; }
+.turnNoticeActions button:disabled { opacity: 0.5; cursor: default; }
 
 @media (hover: hover) {
-  .turnNoticeActions > button:hover {
+  .turnNoticeActions button:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }

@@ -406,14 +406,6 @@
   margin-left: auto;
 }
 
-@media (hover: hover) {
-  .reject:hover:not(:disabled) {
-    background: var(--dsw-alias-interactive-bg-hover-danger);
-    color: var(--dsw-alias-state-error-primary);
-    --dsh-button-outline-color: transparent;
-  }
-}
-
 .subject {
   display: flex;
   align-items: center;
