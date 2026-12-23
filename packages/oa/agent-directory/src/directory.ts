@@ -6,7 +6,7 @@ import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor,
   DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, SendInput,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, ShownTrust, TaskId,
-  TrustInput, TrustQuery,
+  TrustInput, TrustQuery, QueueChange,
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -18,6 +18,7 @@ import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import type { Extensions } from './extensions.ts'
 import { callProvider, failure, providerFailure, type Report } from './failures.ts'
 import { readImage, ShownImages } from './images.ts'
+import { Queues } from './queue.ts'
 import { Operations } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
@@ -134,6 +135,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private readonly lifetime = new AbortController()
   private readonly images = new ShownImages()
   private readonly trusts: Trust
+  private readonly queues: Queues
   /** The answers about directories the user may still decide on, by their id. */
   private readonly answers = new Map<string, { readonly directory: string; readonly shown: ShownTrust }>()
   readonly operations: Operations
@@ -170,6 +172,9 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     }, unavailable)
     this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report,
       row => this.refreshCreation(row), key => this.registrations.get(key), key => this.forgetEarlier(key))
+    this.queues = new Queues(store, this.operations,
+      (ref, signal) => this.read(ref, 'follow', signal, (channel, native, scope) => channel.follow(native, undefined, scope)),
+      ref => this.channel(ref, 'send'))
   }
 
   /** Conversations kept for a Session that was never made, or is gone before its first message, are the user's words left behind. */
@@ -210,6 +215,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const endService = this.extensions.serve(provider.agentIds, provider.pluginParts ?? [])
     for (const view of this.catalogs.values()) view.feed.attach(registration)
     this.sessions.attach(registration)
+    this.queues.refresh()
     this.sessions.changes.publish()
     return () => {
       if (this.registrations.get(provider.key) !== registration) return
@@ -552,19 +558,53 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
     return this.operations.admit(signal, async () => {
       const prompt = await this.images.resolve(ref.id, input.prompt, this.lifetime.signal)
+      if (input.whenBusy === 'queue') {
+        this.channel(ref, 'send')
+        return this.operations.enqueue(ref, input, prompt)
+      }
       return this.operations.send(ref, input, prompt, () => this.channel(ref, 'send'))
     })
   }
 
   async *follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
-    const frames = this.read(ref, 'follow', signal, (channel, native, scope) => channel.follow(native, from, scope))
-    for await (const frame of frames) {
-      const rows = frame.kind === 'baseline' ? frame.page.rows : []
-      if (frame.kind === 'upsert') await this.confirm(ref, frame.row)
-      for (const row of rows) await this.confirm(ref, row)
-      this.images.frame(ref.id, frame)
-      yield frame
+    const end = new AbortController()
+    const scope = AbortSignal.any([end.signal, signal])
+    const frames = this.read(ref, 'follow', scope, (channel, native, lifetime) => channel.follow(native, from, lifetime))
+    const reader = frames[Symbol.asyncIterator]()
+    let changed = Promise.withResolvers<void>()
+    let cursor: Cursor | undefined
+    const unsubscribe = this.store.subscribe(() => changed.resolve())
+    try {
+      let next = reader.next()
+      while (!scope.aborted) {
+        const event = cursor === undefined ? await next : await Promise.race([next, changed.promise])
+        if (event === undefined) {
+          changed = Promise.withResolvers<void>()
+          if (cursor !== undefined) yield { kind: 'state', cursor, state: await this.queues.view(ref.id) }
+          continue
+        }
+        if (event.done) return
+        const frame = event.value
+        cursor = frame.cursor
+        if (frame.kind === 'upsert') await this.confirm(ref, frame.row)
+        if (frame.kind === 'baseline') {
+          for (const row of frame.page.rows) await this.confirm(ref, row)
+          const state = { ...frame.page.state, ...await this.queues.view(ref.id) }
+          yield { ...frame, page: { ...frame.page, state } }
+        } else yield frame
+        this.images.frame(ref.id, frame)
+        next = reader.next()
+      }
+    } finally {
+      unsubscribe()
+      end.abort()
+      await reader.return?.()
     }
+  }
+
+  async changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal) {
+    this.channel(ref, 'send')
+    await this.operations.admit(signal, () => this.queues.change(ref, change))
   }
 
   async *followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
@@ -634,7 +674,12 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
-    await this.act(ref, 'cancel', signal, (channel, native, scope) => channel.cancel(native, scope))
+    this.channel(ref, 'cancel')
+    await this.operations.admit(signal, async () => {
+      await this.queues.pause(ref.id, ref.queueRevision)
+      const { channel, binding, signal: scope, provider } = this.channel(ref, 'cancel')
+      await callProvider(provider.key, 'cancel', this.report, scope, () => channel.cancel(binding.native, scope))
+    })
   }
 
   /** One action on an open Session. The Session must offer it, and the provider must have the method behind it.
@@ -667,6 +712,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
    */
   async image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock> {
     this.checkQuery(ref)
+    if (uri.startsWith('oa-queue:')) return this.queues.image(ref.id, uri)
     if (!this.images.has(ref.id, uri)) throw failure('not-found')
     return readImage(uri, AbortSignal.any([signal, this.lifetime.signal]))
   }
@@ -690,6 +736,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   async close(): Promise<void> {
+    this.queues.close()
     this.lifetime.abort()
     await this.operations.stop()
     for (const { lifetime } of this.registrations.values()) lifetime.abort()

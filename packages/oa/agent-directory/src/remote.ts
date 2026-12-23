@@ -5,7 +5,8 @@ import type {
   AccountLimit, AgentCatalog, AgentEntry, AgentQuery, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
   ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryTrust, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, MessageId, OperationId,
-  ListQuery, OptionsQuery, HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
+  ListQuery, OptionsQuery, QueueChange,
+  HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
   SessionEntry, SessionIndex, SessionRef, TaskId, TrustInput, TrustQuery, WhenBusy,
 } from '@openatelier/agent-contracts/public'
 import type {
@@ -171,6 +172,11 @@ export class Conversations extends TypertRemoteService implements Conversation {
   @Remote
   async configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]> {
     return this.host.act(ref, 'configure', signal, (channel, native, scope) => channel.configure?.(native, change, scope))
+  }
+
+  @Remote
+  async changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void> {
+    await this.host.changeQueue(ref, change, signal)
   }
 
   @Remote
