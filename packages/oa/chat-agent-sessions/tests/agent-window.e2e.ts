@@ -1043,7 +1043,11 @@ it('cuts a long message short, and finds words in the whole conversation with ‚å
   const lineBox = await card.locator('[data-code-block-content] .line', { hasText: 'line15' }).boundingBox()
   const barBox = await bar.boundingBox()
   const endBox = await card.getByRole('button', { name: 'Back to bottom' }).boundingBox()
-  assert.ok(lineBox && barBox && endBox)
+  const inputBox = await card.locator('[data-composer-seat] [data-composer-card]').boundingBox()
+  assert.ok(lineBox && barBox && endBox && inputBox)
+  // Close to the input: a small card has little room for text.
+  expect(inputBox.y - endBox.y).toBeLessThanOrEqual(36)
+  expect(inputBox.y - endBox.y - endBox.height).toBeGreaterThan(3)
   expect(lineBox.y).toBeGreaterThan(barBox.y + barBox.height)
   expect(lineBox.y + lineBox.height).toBeLessThan(endBox.y)
   // Opening colors the code anew; the mark is on the new text.
