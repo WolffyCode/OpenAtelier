@@ -124,7 +124,7 @@ export function CodeBlock({
         rootRef={rootRef} bodyRef={contentRef} style={style} hooks={{ 'data-line-numbers': lineNumbers || undefined }}
         className={clsx('md-code-block', css.framed, lineNumbers && css.numbered, className)}
         heading={<>{title}<CodeLanguage lang={lang} codeLabel={title === undefined ? toolbarLabels.codeLabel : ''} /></>}
-        labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel} copyText={copyText ?? trimmed}
+        labels={toolbarLabels} copyLabel={copyLabel} copiedLabel={copiedLabel} copyText={copyText ?? trimmed} shownText={trimmed}
         // An owner-supplied `wrap` hides the toggle, so the frame only offers it when this block owns the state.
         wrapped={wrapped} onWrap={wrap === undefined && hasLines ? toggleWrapped : undefined}
         status={diffRows === undefined ? modes : undefined}

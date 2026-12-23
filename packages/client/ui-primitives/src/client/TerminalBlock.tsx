@@ -247,11 +247,13 @@ export function TerminalBlock({
       && last.every(span => span.text === '')
     return terminated ? parsed.slice(0, -1) : parsed
   }, [text])
+  // Without the escapes, which would stand between the letters of a word printed in several colors.
+  const shownText = useMemo(() => lines.map(line => line.map(span => span.text).join('')).join('\n'), [lines])
   const directory = outputDirectory(command, cwd)
   const renderLine = (line: AnsiLine) => renderLinkedLine(line, directory)
   const rootRef = useRef<HTMLDivElement>(null)
   // What is still being printed stays whole, unless its host keeps it to a height of its own.
-  const fold = useCodeFold(rootRef, text, lines.length, running && maxLines === undefined, maxLines)
+  const fold = useCodeFold(rootRef, shownText, lines.length, running && maxLines === undefined, maxLines)
   const [wrapped, setWrapped] = useState(true)
   const onWrap = useCallback(() => { setWrapped(value => !value) }, [])
 
@@ -299,7 +301,7 @@ export function TerminalBlock({
       labels={copy} copyLabel={copy.copy} copiedLabel={copy.copied}
       // The raw output (or the caller's override), never the rendered tree: the
       // prompt and the status pill are chrome the user did not run.
-      copyText={copyText ?? (hasOutput ? text : undefined)}
+      copyText={copyText ?? (hasOutput ? text : undefined)} shownText={shownText}
       wrapped={wrapped} onWrap={empty ? undefined : onWrap} lineCount={empty ? 0 : lines.length}
     >
       {hasBody ? body : undefined}

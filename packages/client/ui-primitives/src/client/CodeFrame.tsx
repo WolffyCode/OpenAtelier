@@ -99,6 +99,8 @@ export interface CodeFrameProps {
   copiedLabel: string
   /** What the copy action writes; undefined leaves the action out. */
   copyText?: string | undefined
+  /** The body as it reads, for a find to look through while it is closed; absent, what is copied. */
+  shownText?: string | undefined
   wrapped: boolean
   /** Undefined when the owner decides on wrapping. */
   onWrap?: (() => void) | undefined
@@ -124,14 +126,14 @@ export interface CodeFrameProps {
  * @returns the framed block.
  */
 export function CodeFrame({
-  heading, status, badge, labels, copyLabel, copiedLabel, copyText, wrapped, onWrap, lineCount, canClose = true, startsClosed = false,
-  children, className, style, rootRef, bodyRef, hooks,
+  heading, status, badge, labels, copyLabel, copiedLabel, copyText, shownText = copyText, wrapped, onWrap, lineCount,
+  canClose = true, startsClosed = false, children, className, style, rootRef, bodyRef, hooks,
 }: CodeFrameProps): ReactNode {
   const [isClosed, setClosed] = useState(startsClosed)
   const { copied, onCopy } = useClipboardCopy(copyText ?? '')
   const hasBody = children !== undefined && children !== null
   const isShut = hasBody && isClosed
-  const isFound = useFoundInFolded(rootRef, copyText ?? '', isShut)
+  const isFound = useFoundInFolded(rootRef, shownText ?? '', isShut)
   const open = useCallback(() => { setClosed(false) }, [])
   const toggle = useCallback(() => {
     keepInPlace(rootRef.current?.firstElementChild ?? null, 'top', () => { setClosed(value => !value) })

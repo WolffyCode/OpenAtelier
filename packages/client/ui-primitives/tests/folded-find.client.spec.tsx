@@ -30,3 +30,16 @@ it.each([
   fireEvent.click(buttons.at(-1)!)
   expect(here.textContent).not.toContain('Needle')
 })
+
+it('finds a word a terminal prints in several colors, in the hidden middle and in a closed block', () => {
+  const colored = lines.map((line, index) => index === 20 ? '\u001B[31mNee\u001B[32mdle\u001B[0m' : line).join('\n')
+  const { container, getByRole } = render(
+    <TerminalBlock command="ls" cwd="/w" output={colored} copyText="ls" exitCode={0} labels={labels as never} />)
+  act(() => { findInFolded(container, 'needle') })
+  expect(container.querySelector('[hidden="until-found"]')?.textContent).toContain('Needle')
+  act(() => { findInFolded(container, '') })
+  fireEvent.click(getByRole('button', { name: labels.closeLabel }))
+  expect(container.textContent).not.toContain('row 1')
+  act(() => { findInFolded(container, 'needle') })
+  expect(container.querySelector('[hidden="until-found"]')?.textContent).toContain('Needle')
+})
