@@ -3176,6 +3176,7 @@
 | 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
 | 0328-H2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：各登记处的行号 |
 | 0328-H2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：takeBackQueued 与 restage |
+| 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
 
 ## 迁走
 

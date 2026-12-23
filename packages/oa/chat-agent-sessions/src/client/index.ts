@@ -111,6 +111,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
     }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
+    scope.inject(['changesSources'], (reviewed) => {
+      reviewed.effect(() => reviewed.changesSources.register(sessions.changes), 'agent-sessions: changed files')
+    })
     scope.effect(() => ownCommands(sessions, drafts, translate), 'agent-sessions: commands')
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-dock', order: 5, locale: NS,

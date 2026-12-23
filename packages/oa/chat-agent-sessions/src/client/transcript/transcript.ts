@@ -12,7 +12,7 @@ import type { LlmAttemptId, MessageId as DshMessageId, ToolCallId } from '@deeps
 import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType, type TurnEndReason } from '@deepseek-ai/dsh-session/types'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
-  ConversationItem, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, SupplierId, TurnFailureCode, TurnId,
+  ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, SupplierId, TurnFailureCode, TurnId,
 } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
@@ -54,6 +54,8 @@ export interface TranscriptContext {
   readonly failures: Readonly<Record<TurnFailureCode, string>>
   /** Said where a model request failed and was made again. */
   readonly retried: string
+  /** Hears what a finished turn changed in files, with the event that announces it. */
+  changed?(seq: number, turn: number, changes: readonly FileChange[]): void
   /** What the conversation goes on from, said below its first message. */
   readonly origin?: { readonly title: string; readonly session?: SessionId } | undefined
 }
@@ -87,6 +89,8 @@ interface OpenTurn {
   /** Steps left open because a tool in them still runs. */
   readonly toolSteps: Map<number, Set<string>>
   hasReply: boolean
+  /** What its tools changed in files, by their row. */
+  readonly changes: Map<ItemId, readonly FileChange[]>
 }
 
 /** Stands for a command whose answer has not come yet. */
@@ -360,6 +364,7 @@ export class RowTranscript {
     this.append('tool/call', { ...position, callId, name: call.name, arguments: JSON.stringify(call.args) })
     const { result } = call
     if (result === undefined) return true
+    if (!result.isError && update.detail.kind === 'files') turn.changes.set(row.id, update.detail.changes)
     this.time = row.endedAt ?? this.time
     this.append('tool/result', {
       ...position,
@@ -388,7 +393,9 @@ export class RowTranscript {
     if (turn === undefined && this.closedTurn === row.turn) return false
     if (turn !== undefined) this.endTurn(COMPLETED)
     this.turns += 1
-    this.turn = { id: row.turn, number: this.turns, steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false }
+    this.turn = {
+      id: row.turn, number: this.turns, steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false, changes: new Map(),
+    }
     this.append('turn/start', { turn: this.turns })
     return true
   }
@@ -399,10 +406,18 @@ export class RowTranscript {
     this.settleReply()
     if (turn.unusedStep !== undefined) this.append('step/end', { turn: turn.number, step: turn.unusedStep })
     for (const step of turn.toolSteps.keys()) this.append('step/end', { turn: turn.number, step })
+    this.tellChanges(turn)
     this.append('turn/end', { turn: turn.number, reason })
     if (reason === COMPLETED && turn.hasReply) this.answered = turn.number
     this.closedTurn = turn.id
     this.turn = undefined
+  }
+
+  private tellChanges({ number, changes }: OpenTurn): void {
+    const made = [...changes.values()].flat()
+    if (made.length === 0) return
+    const { seq } = this.push('workspace/changes', { turn: number })
+    this.context.changed?.(seq, number, made)
   }
 
   private openStep(): number {
@@ -521,7 +536,7 @@ export function earlierTurns(
 ): { readonly events: readonly SessionWireEvent[]; readonly start: TranscriptStart } {
   const page = { rows, state: { turn: null } }
   // A log is numbered forwards, so how far back these turns reach is known only once they were translated.
-  const measured = new RowTranscript(context, { seq: 0, turn: 0 }, isStart)
+  const measured = new RowTranscript({ ...context, changed: () => { /* The numbers are not theirs yet. */ } }, { seq: 0, turn: 0 }, isStart)
   const { length } = measured.open(page).events
   const start = { seq: window.seq - length, turn: window.turn - measured.nextTurn }
   return { events: new RowTranscript(context, start, isStart).open(page).events, start }

@@ -420,6 +420,23 @@ class Conversation {
       this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note now says card.')
     },
+    // Several files changed by several calls, one of them twice.
+    rework: async (id) => {
+      const lines = (count, sign) => Array.from({ length: count }, (_, index) => `${sign}line ${String(index + 1)}`).join('\n')
+      const changes = [
+        ...['filter.ts', 'keys.ts', 'model.ts', 'view.tsx', 'index.ts'].map((name, index) => (
+          { path: `${this.cwd}/src/${name}`, diff: `@@ -${String(index + 4)},1 +${String(index + 4)},${String(index + 2)} @@\n-old line\n${lines(index + 2, '+')}` }
+        )),
+        { path: `${this.cwd}/src/filter.ts`, before: 'const isShown = true', after: 'const isShown = matches(name)' },
+        { path: `${this.cwd}/README.md`, before: null, after: '# Search\n\nPress the key.\n' },
+      ]
+      for (const [index, change] of changes.entries()) {
+        this.settle(`${id}-tool-${String(index)}`, {
+          sessionUpdate: 'tool_call', toolCallId: `${id}-call-${String(index)}`, name: 'Edit', kind: 'edit', detail: { kind: 'files', changes: [change] },
+        }, { status: 'completed' })
+      }
+      await this.write(`${id}-after`, 'agent_message_chunk', 'The tree can be searched now.')
+    },
     // From now on the directory above brings files as well.
     outgrow: async (id) => {
       this.isOutgrown = true

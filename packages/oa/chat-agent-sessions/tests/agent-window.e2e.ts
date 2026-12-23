@@ -748,6 +748,25 @@ it('sends what waits in the order it was dragged into, and changes a waiting mes
   expect(said).toEqual(['third one', 'first one', 'second one, changed'])
 })
 
+it('lists the files a turn changed below its answer, and shows what changed in each', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('rework the tree')
+  await card.getByText('The tree can be searched now.').waitFor()
+  await settled()
+  const changed = card.locator('[data-changed-files]')
+  await changed.getByText('Edited 6 files').waitFor()
+  expect(await changed.locator('li').allInnerTexts()).toEqual(['README.md\n+3\n-0', 'src/filter.ts\n+3\n-2', 'src/index.ts\n+6\n-1', 'src/keys.ts\n+3\n-1'])
+  await changed.scrollIntoViewIfNeeded()
+  await shoot(page, '70-changed-files')
+  await changed.getByRole('button', { name: /src\/filter\.ts/u }).click()
+  const review = page.locator('[data-changes-review]')
+  await review.getByText('const isShown = matches(name)').first().waitFor()
+  expect(await review.locator('[data-review-tool="open-file"]').count()).toBe(1)
+  await shoot(page, '71-changed-file-review')
+  await page.reload()
+  await changed.getByText('Edited 6 files').waitFor()
+})
+
 it('offers the commands of the agent before and after the start, and carries out the ones that are ours', async () => {
   const { page, card, say, settled } = await agentDraft({ misconfigured: true, keyless: true })
   await card.getByText('A settings file is wrong, so its settings do not apply').waitFor()

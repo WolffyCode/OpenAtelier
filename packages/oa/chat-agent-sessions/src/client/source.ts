@@ -29,6 +29,7 @@ import { SessionTrust } from './directory/trust.ts'
 import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
+import { AgentChanges } from './transcript/turn-changes.ts'
 import {
   earlierTurns, FIRST_WINDOW, RowTranscript, type AnsweredTurn, type TranscriptChange, type TranscriptContext, type TranscriptStart,
 } from './transcript/transcript.ts'
@@ -120,6 +121,8 @@ export class AgentSessions implements SessionSource {
   readonly reading: AgentReading
   /** The user's messages, and going back to one. */
   readonly history: AgentHistory
+  /** What finished turns changed in files. */
+  readonly changes = new AgentChanges(id => this.owns(id))
   /** Subagents and background commands, and the subagents looked at. */
   readonly tasks: AgentTasks
 
@@ -415,6 +418,7 @@ export class AgentSessions implements SessionSource {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
       requestOf: message => this.requests.get(message),
       now: () => Date.now(),
+      changed: (seq, turn, changes) => { this.changes.record(sessionId, seq, { turn, cwd: entry?.cwd ?? '', changes }) },
       origin: this.originOf(entry),
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
@@ -521,6 +525,7 @@ export class AgentSessions implements SessionSource {
         }
       }
     } finally {
+      this.changes.forget(sessionId)
       this.publishPending(sessionId, ref, [])
       this.states.set(sessionId, undefined)
       this.takeAnswered(sessionId, undefined)
