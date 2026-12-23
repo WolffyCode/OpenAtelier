@@ -9,7 +9,7 @@ import type { Facts } from './session.ts'
 import type { Phase } from './types.ts'
 
 /** The facts every conversation has. */
-export type SharedFacts = Pick<Facts, 'phase' | 'places' | 'busy' | 'draft' | 'attachments' | 'blocked' | 'isCommandRunning'>
+export type SharedFacts = Pick<Facts, 'phase' | 'places' | 'busy' | 'draft' | 'attachments' | 'isTakenBack' | 'blocked' | 'isCommandRunning'>
 
 /** Reads and follows {@link SharedFacts} of one Session. */
 export interface Surroundings {
@@ -51,7 +51,7 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
       }))
       return {
         phase, busy: draft.phase !== 'plain' && draft.phase !== 'claimed',
-        draft: draft.draft, attachments: draft.attachmentIds.length > 0,
+        draft: draft.draft, attachments: draft.attachmentIds.length > 0, isTakenBack: draft.isTakenBack === true,
         isCommandRunning: commandsRunning.getSnapshot().has(sessionId),
         blocked: !!block.getSnapshot() || snapshot.removed || snapshot.openState === 'error',
         places: {

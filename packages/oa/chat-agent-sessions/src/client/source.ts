@@ -12,6 +12,7 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionSource, SessionSourceCalls } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
@@ -144,7 +145,7 @@ export class AgentSessions implements SessionSource {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
       say: (id, line) => this.say(id, line),
     }, translate)
-    this.queue = new AgentQueue(ctx, refOf, this.deliveries, translate, this.trust)
+    this.queue = new AgentQueue(ctx, refOf, id => this.states.current.getSnapshot().get(id), translate, this.trust)
   }
 
   /** What an agent takes beyond text, undefined for one the catalog does not list. */
@@ -363,10 +364,9 @@ export class AgentSessions implements SessionSource {
       return result.ok ? { ok: true, value: { title, seq: this.nextMark() } } : this.refused(result.error)
     },
     updateQueue: async ({ sessionId, itemId, action }) => {
-      const entry = this.entries.getSnapshot().get(sessionId)
-      if (entry === undefined) return unsupported()
+      if (!this.owns(sessionId)) return unsupported()
       try {
-        await this.queue.update(entry, sessionId, brandString<MessageId>(itemId), action)
+        await this.queue.update(sessionId, itemId, action)
       } catch (error) {
         const failure = remoteErrorOf(error)
         if (failure === undefined) throw error
@@ -385,9 +385,8 @@ export class AgentSessions implements SessionSource {
 
   /** Have the first waiting message go out now, after the turn it waited for was stopped. */
   async sendWaiting(sessionId: SessionId): Promise<void> {
-    const entry = this.entries.getSnapshot().get(sessionId)
     const [first] = this.states.current.getSnapshot().get(sessionId)?.queue ?? []
-    if (entry !== undefined && first !== undefined) await this.queue.update(entry, sessionId, first.messageId, { kind: 'steer' })
+    if (first !== undefined) await this.queue.update(sessionId, brandString<StripItemId>(first.messageId), { kind: 'steer' })
   }
 
   /** Put a Session away or bring it back; the index tells when it happened. */

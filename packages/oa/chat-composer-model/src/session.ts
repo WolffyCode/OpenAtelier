@@ -18,6 +18,8 @@ export interface Facts {
   meter: Meter
   draft: string
   attachments: boolean
+  /** The draft is a message taken back from the queue. */
+  isTakenBack: boolean
   busy: boolean
   blocked: boolean
   /** A command sent, by the composer or beside it, is not answered yet: it may still change a setting. */
@@ -113,7 +115,7 @@ export class ComposerSession {
     const clisForMenu = roster(browse, selected)
     const showStarters = draft && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
-      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none'),
+      phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none', facts.isTakenBack),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),
       canEdit, queueKey: COMPOSER_KEYS.running[1].key, readiness, clis: clisForMenu,
       current, staged: this.staged, chosen, modes, canConfigure, canCarry, isChangingDirectory,

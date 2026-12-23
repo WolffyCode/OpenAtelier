@@ -2,7 +2,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentId, Capability, ConversationFrame, TrustInput, HostId, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AgentId, Capability, ConversationFrame, TrustInput, HostId, QueueChange, SessionEntry, SessionRef } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { onTestFinished, vi } from 'vitest'
@@ -47,6 +47,8 @@ export function feed() {
   }
 }
 
+type QueueAnswer = { readonly ok: true; readonly value: undefined } | { readonly ok: false; readonly error: unknown }
+
 /** A Remote call the spec answers itself. */
 const remoteCall = () => vi.fn<(...args: unknown[]) => unknown>()
 
@@ -57,7 +59,7 @@ export function scopeWith(services: Readonly<Record<string, unknown>>) {
     earlier: remoteCall(), send: remoteCall(), create: remoteCall(), reconcile: remoteCall(), configure: remoteCall(), image: remoteCall(),
     followTask: vi.fn<(ref: unknown, task: unknown, from: unknown, signal: AbortSignal) => unknown>(),
     stopTask: remoteCall(), archiveTask: remoteCall(),
-    withdraw: vi.fn(() => succeeded(undefined)), promote: vi.fn(() => succeeded(undefined)),
+    changeQueue: vi.fn((_ref: SessionRef, _change: QueueChange): Promise<QueueAnswer> => succeeded(undefined)),
     respond: vi.fn(() => succeeded({})), cancel: vi.fn(() => succeeded(undefined)),
   }
   const done = () => vi.fn(() => succeeded(undefined))

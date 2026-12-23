@@ -7,6 +7,7 @@ import type { AgentEntry, SessionEntry, SessionState, SupplierEntry, SupplierId 
 import type { Delivery } from '../directory/deliveries.ts'
 import type { AnsweredTurn } from '../transcript/transcript.ts'
 import type { AgentChoice } from '../service.ts'
+import { keyOf } from '../errors.ts'
 import { canGoOnFrom, sessionOf, type DraftOrigins } from '../directory/origins.ts'
 import css from './AgentDock.module.css'
 
@@ -85,6 +86,7 @@ export function AgentDock({
     const state = states.get(sessionId)
     return state?.queueHeld === true && (state.queue?.length ?? 0) > 0
   })
+  const queueProblem = useStates(states => states.get(sessionId)?.queueProblem)
   // Told while a turn runs only: its end is known before the settings are read again.
   const isRunning = useStates(states => Boolean(states.get(sessionId)?.turn))
   const waitingTurn = useStates(states => states.get(sessionId)?.modeWaits?.turn)
@@ -160,7 +162,8 @@ export function AgentDock({
   if (goalPause !== '' && !seenProblems.has(goalPause)) {
     return <Strip text={t('goal.paused')} detail={t('goal.pausedDetail')} action={t('settings.seen')} isBusy={false} onAct={seeGoal} isRemark />
   }
-  if (isHeld) return <Strip text={t('queue.held')} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
+  const whyHeld = queueProblem === undefined ? undefined : t(keyOf(queueProblem))
+  if (isHeld) return <Strip text={t(whyHeld === undefined ? 'queue.held' : 'queue.refused')} {...whyHeld === undefined ? {} : { detail: whyHeld }} action={t('queue.sendNow')} isBusy={isBusy} onAct={goOn} />
   // A key may do as well, so the user can put it away.
   if (signedOut !== undefined && !isAnswered && !seenProblems.has(signedOutProblem)) {
     return <Strip text={t('error.login')} detail={t('account.maybeKey')} action={t('settings.seen')} onAct={seeSignedOut} isWhole />

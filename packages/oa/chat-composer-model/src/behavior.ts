@@ -15,6 +15,12 @@ export const COMPOSER_KEYS = {
     { key: { ...enter, ctrl: true }, action: 'queue' },
     { key: escape, action: 'stop' },
   ],
+  /** With a message taken back from the queue in the draft, which goes there again. */
+  requeue: [
+    { key: enter, action: 'requeue' },
+    { key: { ...enter, ctrl: true }, action: 'steer' },
+    { key: escape, action: 'stop' },
+  ],
   pending: [
     { key: enter, action: 'approve' },
     { key: escape, action: 'reject' },
@@ -25,14 +31,15 @@ export const COMPOSER_KEYS = {
  * Format the hints for the editor owned by DSH.
  * @param phase - Session state.
  * @param readiness - model availability.
+ * @param isTakenBack - whether the draft is a message taken back from the queue.
  * @returns ordered labels and chords.
  */
-export function hintOf(phase: Phase, readiness: Snapshot['readiness']): Hint {
+export function hintOf(phase: Phase, readiness: Snapshot['readiness'], isTakenBack = false): Hint {
   if (phase === 'awaiting') {
     return { placeholder: 'pending', parts: [...COMPOSER_KEYS.pending, { key: null, action: 'explain' }] }
   }
   if (phase === 'idle') return { placeholder: 'live', parts: [] }
-  if (phase === 'running') return { placeholder: 'live', parts: COMPOSER_KEYS.running }
+  if (phase === 'running') return { placeholder: 'live', parts: isTakenBack ? COMPOSER_KEYS.requeue : COMPOSER_KEYS.running }
   if (readiness === 'ready') return { placeholder: 'draft', parts: COMPOSER_KEYS.draft }
   const action = readiness === 'loading' ? 'cliLoading' : 'cliMissing'
   return { placeholder: 'draft', parts: [{ key: null, action }] }
