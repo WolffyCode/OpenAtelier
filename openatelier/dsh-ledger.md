@@ -3268,6 +3268,7 @@
 | 0329-M1 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 翻译替身的参数类型跟上 |
 | 0329-M1 | `packages/test-support/client-runtime/src/index.ts` | 文件上传替身补上重新暂存 |
 | 0329-M1 | `packages/test-support/client-runtime/tests/assembly-test-client.client.spec.ts` | 先拿掉默认字体集再验补上和撤掉（0313-D344 起就挂着） |
+| 0329-M3 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 排队的改动不再带文字块，只核消息编号的类型从哪来 |
 | 0329-M2 | `packages/client/file-upload/package.json` | 声明用到的 dsh-llm 类型 |
 | 0329-M2 | `packages/client/ui-chat/package.json` | 鲸鱼图删掉后不再有包内图片，去掉 assets 出口 |
 | 0329-M2 | `packages/client/ui-conversation/README.md` | 接口说明跟源码一致 |
