@@ -28,6 +28,7 @@ function fileNameOf(address: string): string {
  * @returns the scene; undefined for a harness resource the canvas does not open.
  */
 export function sceneOfAddress(address: string): AddressScene | undefined {
+  if (/^dsh-resource:\/\/plan(?:-review)?\/[^/?#]+\/[^?#]+$/u.test(address)) return CHAT_SCENES.document
   if (address.startsWith(SUBAGENT_ADDRESS_PREFIX)) return CHAT_SCENES.subagent
   const isHarnessFile = address.startsWith(FILE_ADDRESS_PREFIX)
   if (address.startsWith(HARNESS_ADDRESS_PREFIX) && !isHarnessFile) return undefined

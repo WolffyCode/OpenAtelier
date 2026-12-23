@@ -3,6 +3,8 @@
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
   "include": ["src"],
   "references": [
+    { "path": "../../client/ui-renderer" },
+    { "path": "../../client/ui-plan" },
     { "path": "../../client/ui-tool/tsconfig.client.json" },
     { "path": "../component-terminal" },
     { "path": "../../util/workspace-path" },

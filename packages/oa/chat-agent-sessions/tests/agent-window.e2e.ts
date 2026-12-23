@@ -37,13 +37,13 @@ function shownWhole(part: Locator): Promise<boolean> {
 }
 
 /** A window with a new conversation left to the scripted agent. */
-async function agentDraft(agent: object = {}) {
+async function agentDraft(agent: object = {}, keepFirst = false) {
   const window = await openCanvas('script', 'dark', [
     directory, { id: 'fixture-scripted-agent', name: join(support, 'scripted-agent.mjs'), config: agent },
   ])
   const { page } = window
   await newChat(page)
-  const card = page.locator(cards).last()
+  const card = keepFirst ? page.locator(cards).first() : page.locator(cards).last()
   await card.locator('[data-column=cli]').click()
   await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await card.getByRole('menuitemradio', { name: /Official/u }).click()
@@ -719,7 +719,7 @@ function crowdedIn(card: Parameters<typeof resizeCard>[1]): Promise<string[]> {
 }
 
 it('lets a command through from now on with the rule in sight, and carries out or refuses a plan', async () => {
-  const { page, card, say, settled } = await agentDraft()
+  const { page, card, say, settled } = await agentDraft({}, true)
   await say('lasting permission')
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('project')
   await expect.poll(() => shownWhole(card.getByText('Bash(npm test:*)'))).toBe(true)
@@ -741,12 +741,10 @@ it('lets a command through from now on with the rule in sight, and carries out o
     }
   }
   await card.getByRole('button', { name: 'Enlarge' }).click()
-  const whole = page.getByRole('dialog', { name: 'Go ahead with this plan?' })
-  await expect.poll(() => shownWhole(whole.getByText('Step 12 of the plan'))).toBe(true)
-  await whole.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
+  const whole = page.locator('[data-plan-preview]')
+  await whole.getByText('Step 12 of the plan', { exact: false }).first().waitFor()
+  expect(await page.locator('[data-oa-card]').count()).toBe(2)
   await shoot(page, '41-plan-whole')
-  await page.keyboard.press('Escape')
-  await whole.waitFor({ state: 'hidden' })
   await card.getByRole('button', { name: /say what to change/u }).click()
   await card.getByPlaceholder(/say what to change/u).fill('Smaller steps')
   await card.getByRole('button', { name: 'Reject' }).click()

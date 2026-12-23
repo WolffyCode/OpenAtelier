@@ -23,11 +23,13 @@ const question: Pending = {
 }
 
 function setup(modeId?: string) {
+  const openResource = vi.fn()
   const approve = vi.fn((_session: SessionId, _request: ApprovalPresentationRequest) => Promise.resolve<ApprovalAnswer>({ decision: 'allowed-once' }))
   const answer = vi.fn((_session: SessionId, _request: { signal: AbortSignal }) =>
     Promise.resolve<QuestionAnswer>({ answers: [{ id: 'color', selected: ['Blue'] }] }))
   const composer = { draft: '', notices: [] as string[], ends: new Set<string | undefined>() }
   const { ctx, conversation } = scopeWith({
+    sidebarRight: { openResource },
     approvalRequests: { ask: approve }, questionRequests: { ask: answer }, sessions: { binding: () => ({ ctx: {} }) },
     conversation: { input: {
       requestDraftInitialization: (_binding: unknown, { prompt = '' }: { prompt?: string }) => {
@@ -42,7 +44,7 @@ function setup(modeId?: string) {
     } },
   })
   const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', ...modeId === undefined ? {} : { modeId }, modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
-  return { approve, answer, conversation, composer, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
+  return { approve, openResource, answer, conversation, composer, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
 }
 
 it('shows where a command runs only when the agent says so', async () => {
@@ -188,11 +190,15 @@ it('says which files of a change are outside the project', () => {
 })
 
 it('shows a plan as a document and tells the agent what to change in a refused one', async () => {
-  const { approve, conversation, show } = setup()
+  const { approve, openResource, conversation, show } = setup()
   approve.mockResolvedValueOnce({ decision: 'rejected', note: 'Smaller steps' })
   show({ ...permission({ kind: 'plan', markdown: '# Plan' }), options: [{ optionId: 'go', name: 'Go', kind: 'allow_once', modeId: 'edits' }, no] } as Pending)
   expect(approve.mock.lastCall?.[1]).toMatchObject({
     document: '# Plan', allowLabel: 'Start', noteLabel: 'If you refuse it, say what to change (optional)', choices: [{ id: 'go', label: 'Accept edits', detail: 'Accept edits: Edits are not asked about' }],
+  })
+  approve.mock.lastCall?.[1].onOpenDocument?.()
+  expect(openResource).toHaveBeenCalledWith(expect.stringContaining('dsh-resource://plan-review/'), {
+    origin: sessionId, params: { planReview: { title: 'Go ahead with this plan?', markdown: '# Plan' } },
   })
   await vi.waitFor(() => {
     expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no', note: 'Smaller steps' })

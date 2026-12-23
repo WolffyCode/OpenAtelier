@@ -1,4 +1,6 @@
 /** The agent's open requests on the approval card and the question panel DSH shows for its own. */
+import type {} from '@deepseek-ai/dsh-client-ui-plan/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ApprovalChoice, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
@@ -336,8 +338,17 @@ export class AgentRequests {
         const caution = cautionOf(request, this.translate)
         const explained = [reason === undefined ? '' : this.translate('permission.reason', { reason }), description ?? '']
           .filter(line => line !== '').join('\n')
+        const review = subject.document
+        const address = `dsh-resource://plan-review/${encodeURIComponent(session)}/${encodeURIComponent(request.requestId)}`
         const { decision, choiceId, note } = await this.ctx.approvalRequests.ask(session, {
           toolName: request.detail.kind, reason: this.translate(`permission.${request.detail.kind}`), signal, ...subject,
+          ...review === undefined ? {} : {
+            onOpenDocument: () => {
+              this.ctx.sidebarRight.openResource(address, {
+                origin: session, params: { planReview: { title: this.translate('permission.plan'), markdown: review } },
+              })
+            },
+          },
           noteLabel: this.translate('permission.note'),
           ...command === undefined || command === '' ? {} : { command }, ...caution === '' ? {} : { caution },
           ...explained === '' ? {} : { description: explained }, ...choices.length > 0 ? { choices } : { rejectOnly: true },

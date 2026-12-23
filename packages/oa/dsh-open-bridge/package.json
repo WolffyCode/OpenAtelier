@@ -39,6 +39,9 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
+    "zod": "4.6.6",
+    "@deepseek-ai/dsh-client-ui-plan": "workspace:*",
     "@deepseek-ai/dsh-client-ui-tool": "workspace:*",
     "@openatelier/component-terminal": "workspace:~",
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",

@@ -11,22 +11,43 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { ComponentId } from '@openatelier/canvas/client/contract'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { z } from 'zod'
+import type {} from '@deepseek-ai/dsh-client-ui-plan/client'
+import type { PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { CanvasComponentType, ComponentId } from '@openatelier/canvas/client/contract'
 import { sceneOfAddress } from '@openatelier/component-chat/client/link-scenes'
 import type {} from '@openatelier/component-chat/client/service'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
 import { CHAT_KIND, CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
+const PLAN = 'openatelier.plan'
+const planState = z.strictObject({ address: z.string().regex(/^dsh-resource:\/\/plan(?:-review)?\/[^/?#]+\/[^?#]+$/u) })
+type Review = { readonly markdown: string; readonly title: string }
+
+declare module '@openatelier/canvas/client/contract' {
+  interface CanvasComponentStateMap {
+    [PLAN]: z.infer<typeof planState>
+  }
+}
+
+function PlanTab({ useComponentInfo, renderFactorySlot, read }: PropsRuntime<'canvas.component.body'> & PropsRenderFactories & {
+  read: (address: string) => Review | undefined
+}) {
+  const { address } = useComponentInfo<typeof PLAN>().component.state
+  return renderFactorySlot('plan.preview', { address, review: read(address) })
+}
+
 const locale = 'oaOpenBridge'
-const zh = { terminal: '在终端里打开', again: '再跑一次', notYet: '这类内容这一版还不能在画布上看' }
-const en = { terminal: 'Open in terminal', again: 'Run again', notYet: 'This version cannot display this content on the canvas yet.' } satisfies typeof zh
-const ja = { terminal: 'ターミナルで開く', again: '再実行', notYet: 'この種類の内容は、このバージョンではまだキャンバスに表示できません。' } satisfies typeof zh
-const es = { terminal: 'Abrir en terminal', again: 'Volver a ejecutar', notYet: 'Esta versión aún no puede mostrar este contenido en el lienzo.' } satisfies typeof zh
-const fr = { terminal: 'Ouvrir dans le terminal', again: 'Relancer', notYet: 'Cette version ne peut pas encore afficher ce contenu sur le canevas.' } satisfies typeof zh
-const de = { terminal: 'Im Terminal öffnen', again: 'Erneut ausführen', notYet: 'Diese Version kann diesen Inhalt noch nicht auf der Leinwand anzeigen.' } satisfies typeof zh
-const ru = { terminal: 'Открыть в терминале', again: 'Повторить', notYet: 'Эта версия пока не может показать такое содержимое на холсте.' } satisfies typeof zh
-const pt = { terminal: 'Abrir no terminal', again: 'Executar novamente', notYet: 'Esta versão ainda não pode mostrar este conteúdo na tela.' } satisfies typeof zh
+const zh = { plan: '计划', terminal: '在终端里打开', again: '再跑一次', notYet: '这类内容这一版还不能在画布上看' }
+const en = { plan: 'Plan', terminal: 'Open in terminal', again: 'Run again', notYet: 'This version cannot display this content on the canvas yet.' } satisfies typeof zh
+const ja = { plan: '計画', terminal: 'ターミナルで開く', again: '再実行', notYet: 'この種類の内容は、このバージョンではまだキャンバスに表示できません。' } satisfies typeof zh
+const es = { plan: 'Plan', terminal: 'Abrir en terminal', again: 'Volver a ejecutar', notYet: 'Esta versión aún no puede mostrar este contenido en el lienzo.' } satisfies typeof zh
+const fr = { plan: 'Plan', terminal: 'Ouvrir dans le terminal', again: 'Relancer', notYet: 'Cette version ne peut pas encore afficher ce contenu sur le canevas.' } satisfies typeof zh
+const de = { plan: 'Plan', terminal: 'Im Terminal öffnen', again: 'Erneut ausführen', notYet: 'Diese Version kann diesen Inhalt noch nicht auf der Leinwand anzeigen.' } satisfies typeof zh
+const ru = { plan: 'План', terminal: 'Открыть в терминале', again: 'Повторить', notYet: 'Эта версия пока не может показать такое содержимое на холсте.' } satisfies typeof zh
+const pt = { plan: 'Plano', terminal: 'Abrir no terminal', again: 'Executar novamente', notYet: 'Esta versão ainda não pode mostrar este conteúdo na tela.' } satisfies typeof zh
 const unavailable = { getSnapshot: () => false, subscribe: () => () => {} }
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
@@ -56,7 +77,9 @@ function originComponent(ctx: Context, origin: SessionId | undefined): Component
 async function destination(ctx: Context, address: string, origin: SessionId | undefined, signal: AbortSignal) {
   const scene = sceneOfAddress(address)
   if (scene === undefined) return undefined
-  if (scene === CHAT_SCENES.web || scene === CHAT_SCENES.subagent) return { scene, target: { address } } as const
+  if (scene === CHAT_SCENES.web || scene === CHAT_SCENES.subagent || planState.safeParse({ address }).success) {
+    return { scene, target: { address } } as const
+  }
   const file = parseFileAddress(address)
   if (!file || origin === undefined || (file.scope === 'session' && file.sessionId !== origin)) return undefined
   const files = ctx.remote.workspaceFiles
@@ -83,6 +106,27 @@ export function apply(ctx: Context): void {
   const closing = new AbortController()
   ctx.effect(() => () => { closing.abort() }, 'open bridge: target lookup')
   const t = ctx.locale.bind(locale)
+  const reviews = new Map<string, Review>()
+  ctx.inject(['slots'], (scope) => {
+    const type: CanvasComponentType<typeof PLAN> = {
+      kind: PLAN, implementation: '@openatelier/dsh-open-bridge#plan', label: () => t('plan'),
+      glyph: 'g-code', color: 'paper', defaultSize: { w: 560, h: 480 }, host: 'client', multiple: true, inGrid: false,
+      state: planState, identity: state => state.address,
+      accepts: { [CHAT_SCENES.document]: target => planState.safeParse(target).data },
+    }
+    scope.effect(() => scope.canvas.registerType(type), 'open bridge: plans')
+    scope.effect(() => scope.slots.inject('canvas.component.body', () => scope.slots.register({
+      name: 'canvas.component.body', key: type.implementation, locale,
+      inject: () => ({ read: (address: string) => reviews.get(address) }),
+    }, PlanTab)), 'open bridge: plan document')
+    scope.effect(() => scope.canvas.components.subscribe(() => {
+      const active = new Set(scope.canvas.components.getSnapshot().flatMap((tab) => {
+        const state = tab.kind === PLAN ? planState.safeParse(tab.state).data : undefined
+        return state === undefined ? [] : [state.address]
+      }))
+      for (const key of reviews.keys()) if (!active.has(key)) reviews.delete(key)
+    }), 'open bridge: temporary reviews')
+  })
   ctx.inject(['terminal'], (scope) => {
     scope.effect(() => scope.contextMenus.register({
       id: 'openatelier.command', target: 'shell-command', order: 10,
@@ -123,7 +167,8 @@ export function apply(ctx: Context): void {
       // itself when no component shows it yet. Asked for beside (⇧-click, middle click), it takes a new card whatever
       // the rule (S9 K10).
       const isAlwaysNew = request.entry === 'resource' && request.options.preferNewPane === true
-      const line = request.entry === 'resource' ? request.options.params?.line : undefined
+      const params = request.entry === 'resource' ? request.options.params : undefined
+      const line = params && 'line' in params ? params.line : undefined
       const open = async (): Promise<void> => {
         const target = await destination(ctx, address, request.origin, closing.signal)
         if (closing.signal.aborted || canvasId !== ctx.canvas.currentCanvas.getSnapshot()) return
@@ -131,6 +176,7 @@ export function apply(ctx: Context): void {
           ctx.contextMenus.notify(t('notYet'), false)
           return
         }
+        if (params && 'planReview' in params) reviews.set(address, params.planReview)
         const result = await ctx.canvas.open(target, {
           ...componentId === undefined ? {} : { from: componentId },
           userInitiated: request.trigger === 'user',

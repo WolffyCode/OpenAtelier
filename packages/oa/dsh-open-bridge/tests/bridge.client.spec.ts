@@ -142,6 +142,11 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   controller.openResource('dsh-resource://file/session/source//elsewhere', { origin: source })
   await vi.waitFor(() => { expect(list).toHaveBeenCalledTimes(2) })
   expect(open).toHaveBeenCalledTimes(5)
+  const plan = 'dsh-resource://plan/source/call1'
+  controller.openResource(plan, { origin: source })
+  await vi.waitFor(() => {
+    expect(open).toHaveBeenLastCalledWith({ scene: CHAT_SCENES.document, target: { address: plan } }, { from: 'source-chat', userInitiated: true })
+  })
   controller.pointResource(file, { origin: source })
   controller.pointResource('dsh-resource://elsewhere/x', { origin: source })
   controller.pointResource(file)
