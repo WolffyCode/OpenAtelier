@@ -262,7 +262,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     const box = element?.getBoundingClientRect()
     if (box !== undefined) openRowMenu(resolved.key, { x: box.left, y: box.bottom })
   }, [menu, catalog, snapshot, send, scroller, openRowMenu])
-  const pressSearchKey = useCallback((event: KeyboardEvent<HTMLInputElement>) => pressKey(event, 'search'), [pressKey])
+  const pressSearchKey = useCallback((event: KeyboardEvent<HTMLInputElement>) => { pressKey(event, 'search') }, [pressKey])
   const env: Omit<RowEnv, 'flashing'> = {
     selecting,
     t,

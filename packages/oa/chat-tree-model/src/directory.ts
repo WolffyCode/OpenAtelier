@@ -233,7 +233,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         node(item, nodeKey, underProject, depth + 1)
       } else if (child.type === 'limit') {
         append({ ...base(('limit:' + id) as TreeKey, nodeKey), type: 'limit', depth: depth + 1 }, underProject)
-      } else if (child.type === 'reference') {
+      } else {
         const target = required(sessions.get(child.target))
         if (!!archive !== (target.archived || owners.has(target.id))) continue
         const parent = forest.nodes.get(child.target)?.owner?.parent
