@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
-import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
+import { cards, editor, focus, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
@@ -408,7 +408,9 @@ it('starts every new conversation on the connection set as the default, also aft
   await say('edit the note')
   await page.locator(cards).last().getByText('The note now says card.').waitFor()
   await newChat(page)
-  const next = page.locator(cards).last()
+  // The canvas orders its cards by id, so the new one is known by having the keyboard.
+  const id = await page.locator(cards).filter({ has: page.locator(focus) }).getAttribute('data-oa-card')
+  const next = page.locator(`[data-oa-card="${String(id)}"]`)
   await next.locator('[data-column=cli]').click()
   await next.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await expect.poll(() => next.getByRole('menuitemradio', { name: /Relay/u }).getAttribute('aria-checked')).toBe('true')
