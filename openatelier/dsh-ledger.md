@@ -3245,6 +3245,8 @@
 | 0328-F11 | `packages/client/ui-sidebar-documentpreview/tests/document-preview-license-bundle.client.spec.ts` | 成品包测试的替身补上取代码颜色的函数 |
 | 0328-F12 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 在对话里搜到盖住的 Markdown 下半截时先展开 |
 | 0328-F12 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 在对话里搜到盖住的 Markdown 下半截时先展开 |
+| 0328-F13 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 搜到盖住的内容时按平常的更新展开，去掉同步刷新 |
+| 0328-F13 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 搜到盖住的内容时按平常的更新展开，去掉同步刷新 |
 
 ## 删除
 

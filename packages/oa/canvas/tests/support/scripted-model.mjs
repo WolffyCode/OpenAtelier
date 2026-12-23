@@ -25,7 +25,7 @@ const scripts = {
 }
 /**
  * Calls made one after another. `scenario-files`: three files of different kinds, then one of them handed over;
- * `scenario-blocks`: a file written, then changed, and a command that fails.
+ * `scenario-blocks`: a file written, changed and read, a command that succeeds and one that fails.
  */
 const chains = {
   files: [
@@ -37,6 +37,8 @@ const chains = {
   blocks: [
     ['write', { file_path: 'src/tree.ts', content: 'export function visibleNodes(root: TreeNode) {\n  return flatten(root)\n}\n' }],
     ['edit', { file_path: 'src/tree.ts', old_string: '  return flatten(root)', new_string: "  const nodes = flatten(root) // 先摊平\n  return nodes.filter(node => node.name !== '')" }],
+    ['read', { file_path: 'src/tree.ts' }],
+    ['bash', { command: 'printf "\\033[32m\\342\\234\\223\\033[0m tree.spec.ts\\n\\033[32m\\342\\234\\223\\033[0m rows.spec.ts\\n"', description: 'Run the tests' }],
     ['bash', { command: 'printf "\\033[32mok\\033[0m src/tree.ts\\n"; exit 1', description: 'Check the tree' }],
   ],
 }
@@ -55,6 +57,8 @@ const blocks = ['核心就这几行：', '```typescript', sampleCode, '```', '�
   '这条任务现在是这样：', '```json', JSON.stringify({ id: 'UI-128', done: false, estimate: 3, labels: ['tree'] }, null, 2), '```',
   '改这一处就行：', '```diff', '--- a/tree.ts\n+++ b/tree.ts\n@@ -1,3 +1,4 @@\n export function visibleNodes(root: TreeNode[]) {\n-  return flatten(root)\n+  const nodes = flatten(root)\n+  return nodes\n }', '```',
   '跟原来的写法比：', '', '| 节点数 | 藏 DOM | 数据层过滤 | 快了 |', '|---|---|---|---|', '| 1,000 | 8 毫秒 | 1 毫秒 | 8 倍 |', '| 5,000 | 41 毫秒 | 5 毫秒 | 8.2 倍 |', '| 10,000 | 86 毫秒 | 9 毫秒 | 9.6 倍 |', '',
+  '时间花在这几步：', '', '| 步骤 | 用时 |', '|---|---|', '| 摊平 | 12 毫秒 |', '| 过滤 | 5 毫秒 |', '| 画出来 | 24 毫秒 |', '',
+  '![目录树](./tree.png)', '',
   'blocks written'].join('\n')
 
 function* callTool(id, [name, input]) {
