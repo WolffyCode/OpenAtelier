@@ -1,13 +1,10 @@
 /**
- * The tree's menus as the popup menu lists them: which items, in which groups and whether they can run is the model's
- * (`TreeModel.menu`); the words, the letters and the keys shown are the view's (对话规格 3.5, v1's
- * tree-menus.ts).
+ * The model groups actions and determines availability. The view supplies localized labels.
  * @module
  */
 import type { ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { treeKeyLabel } from '@openatelier/chat-tree-model'
 import type { Id, Action, Command, CopyField, MenuGroup, MenuItem, TreeProject, ProjectId, TreeRow } from '@openatelier/chat-tree-model'
 import type { PopupMenuEntry, PopupMenuItem } from './PopupMenu.tsx'
 
@@ -20,8 +17,6 @@ export type MenuSubject = TreeRow | 'tab' | 'display'
 /** What the words need besides the items. */
 export interface MenuLook {
   readonly t: Translate
-  /** The effective keys of a command, written for display; undefined while it is not bound. */
-  readonly keysOf: (commandId: ShortcutCommandId) => string | undefined
   readonly projects: readonly TreeProject[]
   readonly legacy?: (id: Id) => ReactNode
 }
@@ -97,21 +92,6 @@ const COPY_LABELS: Readonly<Record<CopyField, LocaleKey>> = {
   ticket: 'menu.copyTicket',
 }
 
-/** v1's letters (tree-menus.ts): one per item, pressed while the menu is open. */
-const CONVERSATION_LETTERS: Readonly<Partial<Record<Action, string>>> = {
-  detach: 'I',
-  open: 'O', openNew: 'N', pin: 'P', unpin: 'P', read: 'U', unread: 'U', select: 'V', fork: 'D', copy: 'C',
-  reveal: 'F', rename: 'R', stop: 'S', archive: 'A', stopArchive: 'A', restore: 'U',
-}
-const PROJECT_LETTERS: Readonly<Partial<Record<Action, string>>> = {
-  new: 'N', reveal: 'F', copy: 'C', readProject: 'R', showArchive: 'V', archiveProject: 'A', rename: 'M',
-  removeProject: 'X', relocate: 'L',
-}
-const SECTION_LETTERS: Readonly<Partial<Record<Action, string>>> = {
-  addProject: 'A', expandAll: 'E', collapseAll: 'C', new: 'N', showArchive: 'V', unpinAll: 'U',
-}
-const CLIPBOARD_FIELD_LETTERS: Readonly<Partial<Record<CopyField, string>>> = { title: 'T', id: 'I', path: 'P' }
-
 /** 「显示和筛选」's words, by option (3.7). */
 const DISPLAY_LABELS: Readonly<Record<NonNullable<MenuItem['option']>, LocaleKey>> = {
   group: 'display.group',
@@ -146,13 +126,6 @@ function labelTableOf(family: Family): Readonly<Partial<Record<Action, LocaleKey
   return {}
 }
 
-function letterTableOf(family: Family): Readonly<Partial<Record<Action, string>>> {
-  if (family === 'project') return PROJECT_LETTERS
-  if (family === 'section') return SECTION_LETTERS
-  if (family === 'conversation') return CONVERSATION_LETTERS
-  return {}
-}
-
 /** The project a 「显示和筛选 › 项目」 item names, or 「对话」 for the conversations without one. */
 function projectName(project: ProjectId | null | undefined, look: MenuLook): string | undefined {
   if (project === null || project === undefined) return look.t('section.unassigned')
@@ -167,25 +140,11 @@ function labelOf(item: MenuItem, family: Family, look: MenuLook): string | undef
   return key === undefined ? undefined : look.t(key, { count: item.value ?? '' })
 }
 
-function letterOf(item: MenuItem, family: Family): string | undefined {
-  if (family === 'display') {
-    const letters: Partial<Record<NonNullable<MenuItem['option']>, string>> = { group: 'G', sort: 'S', show: 'D', filter: 'P' }
-    return item.option && letters[item.option]
-  }
-  if (family === 'conversation' && item.field !== undefined && item.items === undefined) return CLIPBOARD_FIELD_LETTERS[item.field]
-  return letterTableOf(family)[item.action]
-}
-
-/** Items whose value is a count in their name (「查看已归档（3）」), not a value on the right. */
-function isCountInLabel(item: MenuItem): boolean {
-  return item.action === 'showArchive' || item.action === 'archiveProject'
-}
-
 /**
  * Turn the model's groups into the popup menu's entries.
  * @param groups - the model's menu for the subject.
  * @param subject - what the menu is about.
- * @param look - the words and keys.
+ * @param look - labels, projects and plugin content.
  * @returns the entries and the command of each.
  */
 export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, look: MenuLook): TreeMenu {
@@ -203,26 +162,18 @@ export function treeMenuOf(groups: readonly MenuGroup[], subject: MenuSubject, l
       kind: 'item',
       id,
       label,
-      hint: isCountInLabel(item) || (family === 'project' && item.action === 'copy') ? undefined : item.value,
-      keys: treeKeyLabel(item.action) ?? (item.commandId === undefined ? undefined : look.keysOf(item.commandId)),
-      letter: letterOf(item, family),
       preference: item.option === 'group' || item.option === 'sort' ? item.option : undefined,
       isDisabled: item.disabled,
       isChecked: item.checked,
       submenu,
     }]
   }
-  const used = new Set(groups.flatMap(group =>
-    group.type === 'actions' ? group.items.map(item => letterOf(item, family)) : []))
   const groupEntries = groups.map((group, groupIndex): readonly PopupMenuEntry[] => {
     if (group.type === 'plugins') {
       const plugins = group.actions.map((action): PopupMenuEntry => {
         const id = `plugin.${action.id}`
         commands.set(id, action.command)
-        const initial = /[a-z]/iu.exec(action.label)?.[0]?.toUpperCase()
-        const letter = initial && !used.has(initial) ? initial : undefined
-        if (letter) used.add(letter)
-        return { kind: 'item', id, label: action.label, plugin: true, letter, isDisabled: action.disabled }
+        return { kind: 'item', id, label: action.label, plugin: true, isDisabled: action.disabled }
       })
       const content = look.legacy?.(group.session)
       if (content) plugins.push({ kind: 'legacy', id: 'legacy', content })
