@@ -8,6 +8,12 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0329-G4 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 回答后紧接的第二次回车不发送草稿 |
+| 0329-G4 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 输入框按光标交接状态决定能否用回车发送 |
+| 0329-G4 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 光标回来后短暂保护草稿，再输入即解除 |
+| 0329-G4 | `packages/client/ui-conversation/tests/request-focus.client.spec.tsx` | 验证交接期限和继续输入 |
+| 0329-G4 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 当前对话允许归档才接归档键 |
+| 0329-G4 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 没有归档权限时不接键 |
 | 0329-G2 | `packages/api/session-controller/src/client/sessions/sources.ts` | 别处的对话由它自己的来源归档 |
 | 0329-G2 | `packages/api/session-controller/src/client/sessions/service.ts` | 按归属找归档的地方 |
 | 0329-G2 | `packages/client/ui-workspace/src/client/navigation.ts` | 归档和取消归档按对话的归属走 |

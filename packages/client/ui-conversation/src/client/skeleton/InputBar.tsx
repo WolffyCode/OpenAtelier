@@ -249,7 +249,7 @@ export const InputBar = memo(function InputBar({
   }, [machineBusy])
 
   // A request may stand in the composer's place, or be answered with the keyboard elsewhere in the conversation.
-  useFocusReturn(awaitsUser, editor?.getRootElement() ?? null, () => {
+  const isJustBack = useFocusReturn(awaitsUser, editor?.getRootElement() ?? null, () => {
     if (locked || machineBusy || mobile || editor === null) return
     focusDraftEditor(editor, revealSelection)
   })
@@ -324,11 +324,11 @@ export const InputBar = memo(function InputBar({
   // The keymap handlers read live bar state through this ref so the editor
   // registration survives re-renders without re-arming per keystroke.
   const gate = useRef({
-    locked, editable, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter,
+    locked, editable, machineBusy, isJustBack, canSteerQueue, running, steeringAvailable, busyEnter,
     intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop,
   })
   gate.current = {
-    locked, editable, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter,
+    locked, editable, machineBusy, isJustBack, canSteerQueue, running, steeringAvailable, busyEnter,
     intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop,
   }
 

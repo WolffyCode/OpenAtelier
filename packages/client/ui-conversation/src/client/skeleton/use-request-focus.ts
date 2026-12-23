@@ -1,5 +1,6 @@
 /** Where the keyboard goes while a request waits above the composer, which it may take the place of. */
-import { useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef } from 'react'
+import { REQUEST_HANDOVER_MS } from './use-request-handover.ts'
 
 const REQUEST = '[data-composer-request]'
 const CONVERSATION = '[data-conversation-content]'
@@ -17,10 +18,18 @@ function isKeyboardFree(): boolean {
  * @param awaitsUser - whether a request waits.
  * @param root - the element of the draft, or null while there is none.
  * @param giveBack - puts the caret where it was.
+ * @returns whether the keyboard has only just come back and nothing was written since: the second of two quick presses is
+ *   meant for the request, not for the draft.
  */
-export function useFocusReturn(awaitsUser: boolean, root: HTMLElement | null, giveBack: () => void): void {
+export function useFocusReturn(awaitsUser: boolean, root: HTMLElement | null, giveBack: () => void): () => boolean {
   const isOwed = useRef(false)
-  const onOver = useEffectEvent(giveBack)
+  const backAt = useRef(-Infinity)
+  const onOver = useEffectEvent(() => {
+    giveBack()
+    backAt.current = performance.now()
+    // Whoever has written something since means the draft.
+    root?.addEventListener('beforeinput', () => { backAt.current = -Infinity }, { once: true })
+  })
   useLayoutEffect(() => {
     if (!awaitsUser) {
       if (isOwed.current && isKeyboardFree()) onOver()
@@ -49,6 +58,7 @@ export function useFocusReturn(awaitsUser: boolean, root: HTMLElement | null, gi
       document.removeEventListener('pointerdown', onPress, true)
     }
   }, [awaitsUser, root])
+  return useCallback(() => performance.now() - backAt.current < REQUEST_HANDOVER_MS, [])
 }
 
 /**

@@ -11,18 +11,21 @@ interface SceneProps {
   readonly hasDraft?: boolean
 }
 
+/** Told of each key in the composer, with whether the caret has only just come back. */
+const onKey = vi.fn<(isJustBack: boolean) => void>()
+
 /** A conversation with its input and, while one waits, a request to fill in; beside it another place to type in. */
 function Scene({ request, isHandover = false, hasDraft = false }: SceneProps) {
   const [body, setBody] = useState<HTMLElement | null>(null)
   const [root, setRoot] = useState<HTMLElement | null>(null)
-  useFocusReturn(request !== undefined, root, () => { root?.focus() })
+  const isJustBack = useFocusReturn(request !== undefined, root, () => { root?.focus() })
   useRequestField(body, request, isHandover, hasDraft)
   return <>
     <div ref={setBody} data-conversation-content="">
       <div data-composer-request="">
         {request !== undefined && <><input key={request} data-request-field="" aria-label="field" /><button>answer</button></>}
       </div>
-      <input ref={setRoot} data-composer-input="" aria-label="composer" />
+      <input ref={setRoot} data-composer-input="" aria-label="composer" onKeyDown={() => { onKey(isJustBack()) }} />
     </div>
     <input aria-label="elsewhere" />
     <div data-testid="canvas" />
@@ -90,4 +93,29 @@ it('goes back after an answer given with the pointer, and not once the user pres
   fireEvent.pointerDown(screen.getByTestId('canvas'))
   rerender(<Scene />)
   expect(focused()).toBeNull()
+})
+
+it('tells for half a second that the caret has come back, unless something is written', () => {
+  vi.useFakeTimers({ toFake: ['performance'] })
+  const press = () => {
+    onKey.mockClear()
+    fireEvent.keyDown(screen.getByLabelText('composer'), { key: 'Enter' })
+    return onKey.mock.lastCall?.[0]
+  }
+  const { rerender } = render(<Scene />)
+  focus('composer')
+  expect(press()).toBe(false)
+  rerender(<Scene request="one" />)
+  rerender(<Scene />)
+  expect(press()).toBe(true)
+  vi.advanceTimersByTime(499)
+  expect(press()).toBe(true)
+  vi.advanceTimersByTime(1)
+  expect(press()).toBe(false)
+  rerender(<Scene request="two" />)
+  rerender(<Scene />)
+  expect(press()).toBe(true)
+  fireEvent(screen.getByLabelText('composer'), new Event('beforeinput'))
+  expect(press()).toBe(false)
+  vi.useRealTimers()
 })
