@@ -2390,6 +2390,8 @@
 | 0327-D32 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 工作区交给输入框时也由它提供问候语 |
 | 0327-D32 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 空对话上方预留可收缩的四分之一高度 |
 | 0327-D32 | `packages/client/ui-conversation/tests/composer-bar-view.client.spec.tsx` | 替换输入框不再出现第二份标题 |
+| 0327-D33 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入时统一用内容列给出留白 |
+| 0327-D33 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 允许嵌入对话去掉消息列表的额外缩进 |
 
 ## 删除
 
