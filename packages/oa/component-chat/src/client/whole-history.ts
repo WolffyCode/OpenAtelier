@@ -1,16 +1,15 @@
 import type { Context } from '@deepseek-ai/cordis'
-import { SessionSeq } from '@deepseek-ai/dsh-session/types'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { ConversationTarget } from '../contract.ts'
 
-/** Rest before asking again while a page the reader scrolled for is still on its way. */
-const PAGE_WAIT_MS = 100
+/** Rest between two pages, in which the window draws, takes keys, and may close the search. */
+const PAGE_REST_MS = 30
 
 /**
- * Read a conversation's history back to its start.
+ * Read a conversation's history back to its start, a page at a time.
  * @param ctx - the plugin's context: the Sessions.
  * @param target - the conversation.
- * @param signal - stops reading.
+ * @param signal - stops reading after the page on its way.
  * @returns whether all of it is there now.
  */
 export async function readWholeHistory(ctx: Pick<Context, 'sessions'>, target: ConversationTarget, signal: AbortSignal): Promise<boolean> {
@@ -19,14 +18,13 @@ export async function readWholeHistory(ctx: Pick<Context, 'sessions'>, target: C
   const session = ctx.sessions.binding(toDshSessionId(target.session))?.session
   if (session === undefined) return false
   while (!signal.aborted) {
-    const { hasMore, loadingOlder } = session.getSnapshot()
+    if (!session.getSnapshot().hasMore) return true
+    // Joins a page the reader scrolled for; does nothing while a jump to a turn reads its own.
+    await session.loadOlder()
+    const { hasMore, historyLoadStatus, openState } = session.getSnapshot()
     if (!hasMore) return true
-    await session.loadThrough(SessionSeq(0))
-    const after = session.getSnapshot()
-    if (!after.hasMore) return true
-    // Someone else's page was in the way; anything else that leaves history behind is a failure.
-    if (!loadingOlder && !after.loadingOlder) return false
-    await new Promise((resolve) => { setTimeout(resolve, PAGE_WAIT_MS) })
+    if (historyLoadStatus === 'error' || openState !== 'open') return false
+    await new Promise((resolve) => { setTimeout(resolve, PAGE_REST_MS) })
   }
   return false
 }

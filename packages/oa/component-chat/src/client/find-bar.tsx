@@ -12,8 +12,10 @@ import type { ConversationTarget } from '../contract.ts'
 import { centerMatch, findMatches, markMatches, revealMatch } from './find-matches.ts'
 import css from './FindBar.module.css'
 
-/** Rest after the transcript changes before it is searched again; a running turn changes it all the time. */
+/** Least rest after the transcript changes before it is searched again; a running turn changes it all the time. */
 const CHANGE_REST_MS = 150
+/** The rest is at least this many times what the last search took, so that a long conversation stays usable. */
+const REST_PER_SEARCH = 4
 const TRANSCRIPT = '[data-chat-flow]'
 
 /** What the bar needs of the plugin. */
@@ -70,15 +72,23 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
   useEffect(() => {
     const transcript = barRef.current?.parentElement?.querySelector(TRANSCRIPT)
     if (transcript === null || transcript === undefined) return
-    setFound({ matches: findMatches(transcript, query), current: 0 })
+    let searchMs = 0
+    const search = (): Range[] => {
+      const start = performance.now()
+      const matches = findMatches(transcript, query)
+      searchMs = performance.now() - start
+      return matches
+    }
+    setFound({ matches: search(), current: 0 })
     setMoves(count => count + 1)
     if (query.trim() === '') return
     let timer: ReturnType<typeof setTimeout> | undefined
     const observer = new MutationObserver(() => {
       timer ??= setTimeout(() => {
         timer = undefined
-        setFound(before => searchedAgain(before, findMatches(transcript, query)))
-      }, CHANGE_REST_MS)
+        const matches = search()
+        setFound(before => searchedAgain(before, matches))
+      }, Math.max(CHANGE_REST_MS, searchMs * REST_PER_SEARCH))
     })
     observer.observe(transcript, { subtree: true, childList: true, characterData: true })
     return () => {
