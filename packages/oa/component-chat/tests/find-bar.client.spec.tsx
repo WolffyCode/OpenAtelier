@@ -13,7 +13,7 @@ import { zh } from '../src/client/locales.ts'
 
 const target = { type: 'session', session: brandString<OaSessionId>('a') } as const
 const t = ((key: keyof typeof zh) => zh[key]) as never
-const toolbarLabels = codeToolbarLabels(((key: string) => key) as never)
+const toolbarLabels = codeToolbarLabels((key: string) => key)
 
 /** jsdom has no marks to paint; the sets the browser would paint from are enough to read them. It lays out nothing either. */
 const highlights = new Map<string, Set<Range>>()
