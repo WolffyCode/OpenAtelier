@@ -760,6 +760,24 @@ function imageMediaType(value: string): ImageMediaType {
 /** Raster image MIME types accepted by draft image intake. */
 export const IMAGE_MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const
 
+/** The raster image types by file extension, for files that are known by their path. */
+const IMAGE_TYPES_BY_EXTENSION: Readonly<Record<string, typeof IMAGE_MEDIA_TYPES[number]>> = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jfif: 'image/jpeg', webp: 'image/webp', gif: 'image/gif',
+}
+
+/** Extensions of {@link IMAGE_MEDIA_TYPES}, without the dot. */
+export const IMAGE_EXTENSIONS = Object.keys(IMAGE_TYPES_BY_EXTENSION)
+
+/**
+ * The MIME type a file's name says it has.
+ * @param name - the file's name.
+ * @returns one of {@link IMAGE_MEDIA_TYPES}; empty for every other file, as a browser leaves a type it does not know.
+ */
+export function imageMediaTypeOf(name: string): string {
+  const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
+  return IMAGE_TYPES_BY_EXTENSION[extension] ?? ''
+}
+
 /**
  * Whether a browser-declared MIME selects the image draft path (all other files upload verbatim).
  * @param value - the browser's declared MIME type.

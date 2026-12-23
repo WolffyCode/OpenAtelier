@@ -41,7 +41,6 @@ async function openDraft(page: Page) {
 it('updates group separators when a preceding More menu registration becomes empty', async () => {
   const scaffold = await launchWebScaffold({
     extraInstallAnchors: [join(FIXTURE, 'package.json')],
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   onTestFinished(() => scaffold.close())
   await scaffold.ctx.loader.create({ name: '@fixture/live-client' })

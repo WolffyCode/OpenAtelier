@@ -14,7 +14,6 @@ import { connectFreshWorkspace, newEnglishPage } from './support.ts'
 const directory = fileURLToPath(new URL('../../../snapshots/web/session-inspector', import.meta.url))
 const fixture = fileURLToPath(new URL('../../../snapshots/web/fresh-round-trip/session.v4.jsonl', import.meta.url))
 const bundle = fileURLToPath(new URL('../../../packages/experimental/inspector-profile', import.meta.url))
-const picker = fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url))
 const withoutTraceSkill = fileURLToPath(new URL('./inspector-without-trace-skill.overlay.yml', import.meta.url))
 
 it.skipIf(webSnapshotMode() === 'record').each([
@@ -29,7 +28,7 @@ it.skipIf(webSnapshotMode() === 'record').each([
   expect(prompts).toHaveLength(1)
   const scaffold = await launchWebScaffold({
     profile: { packages: [{ dir: bundle, enabled: true }], hmr: false },
-    extraOverlayPath: [picker, withoutTraceSkill], replayFixture, compareReplaySession: 'read-only', paceMs: 5,
+    extraOverlayPath: withoutTraceSkill, replayFixture, compareReplaySession: 'read-only', paceMs: 5,
   })
   resources.scaffold = scaffold
   const browser = await engine.launch()
@@ -105,7 +104,7 @@ it.skipIf(webSnapshotMode() === 'record')('highlights nearby Chat content when t
     try { await resources.browser?.close() } finally { await resources.scaffold?.close() }
   })
   const scaffold = await launchWebScaffold({
-    profile: { packages: [{ dir: bundle, enabled: true }], hmr: false }, extraOverlayPath: picker,
+    profile: { packages: [{ dir: bundle, enabled: true }], hmr: false },
   })
   resources.scaffold = scaffold
   await seedSession(scaffold, await readFile(await selectedSessionFixture(fixture), 'utf8'), 'inspector-navigation')

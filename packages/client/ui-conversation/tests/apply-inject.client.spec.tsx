@@ -17,6 +17,7 @@ import {
   SlotTestRuntime, stubConfigForm, usePinnedBrowserLanguages,
 } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionBehaviorOverrides } from '@deepseek-ai/dsh-client-test-runtime'
+import type { PickOptions, PickResult } from '@openatelier/file-picker/client/contract'
 import {
   apply, inject, type ComposerBarInjected, type ConversationInjected, type ConversationShellInjected,
   type ConversationSessionHeaderInjected, type ConversationSessionInjected, type ViewTab,
@@ -631,6 +632,48 @@ describe('Conversation inject API', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('asks the file picker for attachments: images are read, other files go by their path', async () => {
+    const b = await bench()
+    onTestFinished(() => b.runtime.dispose())
+    const composer = b.composerApi(ROOT)
+    expect(composer.hooks.canPickFiles.getSnapshot()).toBe(false)
+    const read: string[] = []
+    const fileAt = (path: string, size: number) => ({
+      path, size: () => size < 0 ? Promise.reject(new Error('gone')) : Promise.resolve(size),
+      read: () => {
+        read.push(path)
+        return Promise.resolve(new Blob([Uint8Array.of(1, 2, 3)]))
+      },
+    })
+    const answers = [
+      [fileAt('/Users/me/my notes.md', 5_000_000_000), fileAt('/Users/me/Shot.PNG', 3)],
+      [fileAt('/Users/me/big.png', 99)], [fileAt('/Users/me/gone.png', -1)], undefined,
+    ]
+    const pick = vi.fn((_options: PickOptions): Promise<PickResult | undefined> => {
+      const files = answers.shift()
+      return Promise.resolve(files && { hostId: 'local' as PickResult['hostId'], paths: files.map(file => file.path), files })
+    })
+    b.runtime.ctx.provide('filePicker', { pick })
+    await vi.waitFor(() => { expect(composer.hooks.canPickFiles.getSnapshot()).toBe(true) })
+    const { state } = b.inputApi(ROOT)
+
+    expect(await composer.pickFiles?.('files', () => null)).toBeNull()
+    expect(state.getSnapshot().draft).toBe('@"/Users/me/my notes.md" ')
+    const drafts = composer.resolveDraftAttachments?.(state.getSnapshot().attachmentIds) ?? []
+    expect(drafts).toHaveLength(1)
+    expect(drafts[0]).toMatchObject({ kind: 'image', file: { name: 'Shot.PNG', type: 'image/png', size: 3 } })
+    expect(read).toEqual(['/Users/me/Shot.PNG'])
+
+    // Refused before it is read; one that is gone; and a cancelled question. None of them changes the draft.
+    expect(await composer.pickFiles?.('images', files => files.some(file => file.size > 10) ? 'too large' : null)).toBe('too large')
+    expect(await composer.pickFiles?.('images', () => null)).toBe('读不到选中的文件：它可能已经移走，或者没有权限读')
+    expect(await composer.pickFiles?.('files', () => null)).toBeNull()
+    expect(read).toEqual(['/Users/me/Shot.PNG'])
+    expect(state.getSnapshot().attachmentIds).toHaveLength(1)
+    expect(pick.mock.calls.map(([options]) => [options.mode, options.filters?.[0]?.extensions.includes('png')]))
+      .toEqual([['files', undefined], ['files', true], ['files', true], ['files', undefined]])
   })
 
   it('preserves selected text and file order and restores pasted directory chips from the draft', async () => {

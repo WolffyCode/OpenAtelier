@@ -45,7 +45,7 @@ function reachesOnlyThePage(event: KeyboardEvent, shortcuts: Pick<ShortcutRegist
  * only a press native input never sees, sharing each press with it so one press runs once.
  * @returns disposer releasing every listener, the modal observer, and cached nodes.
  */
-export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry, 'dispatch' | 'runtime' | 'platform'>,
+export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry, 'dispatch' | 'dispatchToModal' | 'runtime' | 'platform'>,
   fixed?: (input: ShortcutFixedInput) => void, native?: PressClaims): () => void {
   const document = window.document
   const composition = observeComposition(document)
@@ -101,7 +101,11 @@ export function installKeyboard(window: Window, shortcuts: Pick<ShortcutRegistry
       if (commandDeadKey) deadKey = false
     }
     fixed?.({ type: 'keydown', gesture, context, consume })
-    if (native !== undefined) return
+    if (native !== undefined) {
+      // Native input only hears of the presses commands are bound to; a dialog's own keys are none of them.
+      shortcuts.dispatchToModal(gesture, context, consume)
+      return
+    }
     shortcuts.dispatch({ ...gesture, composing: guarded || (isDead && !commandDeadKey),
       defaultPrevented: event.defaultPrevented }, context, consume)
   }

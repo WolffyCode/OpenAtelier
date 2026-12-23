@@ -62,11 +62,16 @@ describe('shared menu material', () => {
     expect(menuViolations('<MenuSurface><div role="listbox" /></MenuSurface>')).toEqual([])
   })
 
-  it('requires shared material outside the schedule-owned menu and clock picker', () => {
+  it('requires shared material outside the schedule-owned menu and clock picker, and the listings inside the file picker', () => {
     expect(sourceFiles().flatMap(file => menuViolations(readFileSync(file, 'utf8'))
       .map(role => `${relative(packages, file).replaceAll('\\', '/')}: ${role}`))).toEqual([
       'client/ui-schedule/src/client/ClockPicker.tsx: listbox',
       'client/ui-schedule/src/client/TaskMenu.tsx: menu',
+      // What a dialog shows, not surfaces over it.
+      'oa/file-picker/src/client/view/ColumnsView.tsx: listbox',
+      'oa/file-picker/src/client/view/IconsView.tsx: listbox',
+      'oa/file-picker/src/client/view/ListView.tsx: listbox',
+      ...Array.from({ length: 3 }, () => 'oa/file-picker/src/client/view/Results.tsx: listbox'),
     ])
   })
 

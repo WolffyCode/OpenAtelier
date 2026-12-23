@@ -142,8 +142,7 @@ const PEER_REQUIRED_HOST_EXPORTS = {
   // Stateless; a safe classification would turn the forge panel's forge and worktree peers into dependencies.
   '@deepseek-ai/dsh-experimental-forge': ['changeRequestKey'],
   '@deepseek-ai/dsh-experimental-worktree': ['generatedWorktreeName', 'CREATED_RECORD', 'createdWorktreeSchema'],
-  // Stateless; the injected WebServer remains a peer. The adaptive directory picker's boot resolution hands only a
-  // scalar address text to isLoopbackHost, a pure predicate; it shares no WebServer instance through it.
+  // Stateless; the injected WebServer remains a peer.
   '@deepseek-ai/dsh-host-webserver': ['isLoopbackHost', 'normalizeBindAddress'],
   // A server saved from the Connectors form must match the installed MCP manager's server row schema.
   '@deepseek-ai/dsh-mcp-manager/server': ['Config'],

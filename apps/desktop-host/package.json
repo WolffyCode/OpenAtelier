@@ -36,6 +36,7 @@
     "@openatelier/component-editor": "workspace:*",
     "@openatelier/component-files": "workspace:*",
     "@openatelier/component-terminal": "workspace:*",
+    "@openatelier/file-picker": "workspace:*",
     "@openatelier/dsh-open-bridge": "workspace:*",
     "@openatelier/hosts": "workspace:*",
     "@openatelier/identity": "workspace:*",

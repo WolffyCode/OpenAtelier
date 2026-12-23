@@ -72,7 +72,7 @@ if (steady && picker) {
   })
 }
 const bar: Partial<ComposerBarViewProps> = {
-  filePicker: { enabled: true, accept: undefined, onChange: () => {} }, primary: { kind: 'send', disabled: true, label: '发送', onPress: () => {} }, renderChild: () => null,
+  filePicker: { enabled: true, pick: () => {} }, primary: { kind: 'send', disabled: true, label: '发送', onPress: () => {} }, renderChild: () => null,
 }
 const usage = {
   used: 64000, max: 200000, percent: 32, level: 'normal' as const, turn: {},

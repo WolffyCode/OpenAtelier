@@ -16,6 +16,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ShortcutCommandId, ShortcutFixedCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
+import type { FilePickerService } from '@openatelier/file-picker/client/contract'
 import { UiConversation } from './conversation/assembly.ts'
 import { UserText, PlainUserText, SessionReference } from './user-text/UserText.tsx'
 import { sessionReferenceRule } from './user-text/session-reference-rule.ts'
@@ -31,7 +32,7 @@ import type { ReferenceInsert } from './contract/draft-editor.ts'
 import { createConversationStore, readConversationViewPreference } from './stores.ts'
 import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
-import { ConversationController, UnsupportedImageMediaTypeError, isImageMediaType } from './service.ts'
+import { ConversationController, IMAGE_EXTENSIONS, UnsupportedImageMediaTypeError, imageMediaTypeOf, isImageMediaType } from './service.ts'
 import type { IConversation } from './service.ts'
 import { ComposerBlockRegistry } from './input/blocks.ts'
 import type { ComposerBlock } from './contract/composer-blocks.ts'
@@ -71,6 +72,27 @@ export const inject = [
   'uiResponsive',
 ]
 
+
+/** A file or folder of the computer that goes into a draft by its path. */
+interface ReferredPath {
+  readonly path: string
+  /** Shown when the path has no last name of its own. */
+  readonly name: string
+  readonly isDirectory: boolean
+}
+
+/** @returns the draft's reference to a path; undefined when the path has characters a reference cannot carry. */
+function referenceTo({ path, name, isDirectory }: ReferredPath): ReferenceInsert | undefined {
+  // The path stays absolute, so the sent text names the same file after the Session's directory moves.
+  // A completed directory chip needs closed quotes; the directory grammar keeps them open for drill.
+  const mention = formatFileMention({ path: isDirectory ? `${path}/` : path, kind: 'file' }, false)
+  if (mention === undefined) return undefined
+  const label = workspaceTitleOf(path) || name
+  return {
+    source: 'reference', ref: mention, label: isDirectory ? `${label}/` : label,
+    appearance: isDirectory ? 'folder' : 'file', clipboardText: mention,
+  }
+}
 
 // Stable no-session sources keep the renderer's observable-hook cache and
 // hook order unchanged across current-Session transitions.
@@ -477,6 +499,19 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
   }, ConversationSessionHeader)
 
   const fileIntake = createComposerFileIntake()
+  // The one dialog for files is another plugin's, so it comes and goes on its own.
+  const filePicker = createSnapshotStore<FilePickerService | null>(null)
+  const canPickFiles = createSnapshotStore(false)
+  ctx.inject(['filePicker'], (scope) => {
+    scope.effect(() => {
+      filePicker.set(scope.filePicker)
+      canPickFiles.set(true)
+      return () => {
+        filePicker.set(null)
+        canPickFiles.set(false)
+      }
+    }, 'ui-conversation: file picker')
+  })
   const registerComposerBar = () => slots.register({
     name: 'conversation.composer.bar',
     locale: NS,
@@ -487,6 +522,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           registerFileIntake: fileIntake,
           keyboard: undefined,
           addFiles: undefined,
+          pickFiles: undefined,
           removeAttachment: undefined,
           resolveDraftAttachments: undefined,
           retryFileUpload: undefined,
@@ -496,6 +532,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
           hooks: {
             stopShortcut,
             busyEnter: submissionPolicy.busyEnter,
+            canPickFiles,
             fileUploads: ABSENT_FILE_UPLOADS,
             notices: ABSENT_NOTICES,
             lexicon: ABSENT_LEXICON,
@@ -507,17 +544,31 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       const shell = inputHub.shell(sessionId)
       const inputTriggers = inputHub.inputTriggers(sessionId)
       const bridge = hostPathBridge()
+      /** Add a batch whole: images and files to upload, and references to paths. Returns the rejection copy or null. */
+      const addToDraft = (uploads: readonly File[], paths: readonly ReferredPath[]): string | null => {
+        if (sessions.binding(sessionId) === undefined) return t('file.sessionUnavailable')
+        const { phase } = shell.snapshot
+        if (phase === 'adjudicating' || phase === 'submitting' || phase === 'sending') return t('attachment.dropBlocked')
+        const references = paths.map(referenceTo)
+        if (!references.every(reference => reference !== undefined)) return t('attachment.pathUnsupported')
+        try {
+          const drafts = conversation.createDrafts(sessionId, uploads, conversation.stagesImages(sessionId))
+          if (!shell.addFiles(references, drafts.map(draft => draft.id))) {
+            conversation.releaseDraftAttachments(drafts)
+            return t('attachment.dropBlocked')
+          }
+          return null
+        } catch (error: unknown) {
+          if (error instanceof UnsupportedImageMediaTypeError) return t('image.unsupportedType')
+          return error instanceof Error ? error.message : String(error)
+        }
+      }
       return {
         registerFileIntake: fileIntake,
         keyboard: shell,
         addFiles: (files, directories = new Set()) => {
-          if (sessions.binding(sessionId) === undefined) return t('file.sessionUnavailable')
-          const { phase } = shell.snapshot
-          if (phase === 'adjudicating' || phase === 'submitting' || phase === 'sending') {
-            return t('attachment.dropBlocked')
-          }
           const uploads: File[] = []
-          const references: ReferenceInsert[] = []
+          const paths: ReferredPath[] = []
           for (const file of files) {
             const directory = directories.has(file)
             if (bridge === undefined && directory) return t('attachment.directoryDesktopOnly')
@@ -527,27 +578,30 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
               uploads.push(file)
               continue
             }
-            // The dropped path stays absolute, so the sent text names the same file after the Session's directory moves.
-            // A completed directory chip needs closed quotes; the directory grammar keeps them open for drill.
-            const mention = formatFileMention({ path: directory ? `${path}/` : path, kind: 'file' }, false)
-            if (mention === undefined) return t('attachment.pathUnsupported')
-            const label = workspaceTitleOf(path) || file.name
-            references.push({
-              source: 'reference', ref: mention, label: directory ? `${label}/` : label,
-              appearance: directory ? 'folder' : 'file', clipboardText: mention,
-            })
+            paths.push({ path, name: file.name, isDirectory: directory })
           }
           if (uploads.some(file => !isImageMediaType(file.type)) && !conversation.takesFiles(sessionId)) return t('attachment.needsPath')
+          return addToDraft(uploads, paths)
+        },
+        pickFiles: async (kind, refusalOf) => {
+          const picked = await filePicker.getSnapshot()?.pick({
+            mode: 'files', title: t(`filePicker.${kind}`), confirmLabel: t('filePicker.confirm'), rememberKey: 'attachment',
+            ...(kind === 'images' ? { filters: [{ label: t('filePicker.imageFilter'), extensions: IMAGE_EXTENSIONS }] } : {}),
+          })
+          if (picked === undefined) return null
           try {
-            const drafts = conversation.createDrafts(sessionId, uploads, conversation.stagesImages(sessionId))
-            if (!shell.addFiles(references, drafts.map(draft => draft.id))) {
-              conversation.releaseDraftAttachments(drafts)
-              return t('attachment.dropBlocked')
-            }
-            return null
+            const facts = await Promise.all(picked.files.map(async file => (
+              { file, name: workspaceTitleOf(file.path), type: imageMediaTypeOf(file.path), size: await file.size() }
+            )))
+            const refusal = refusalOf(facts)
+            if (refusal !== null) return refusal
+            const images = facts.filter(({ type }) => isImageMediaType(type))
+            const others = facts.filter(({ type }) => !isImageMediaType(type))
+            const uploads = await Promise.all(images.map(async ({ file, name, type }) => new File([await file.read()], name, { type })))
+            return addToDraft(uploads, others.map(({ file, name }) => ({ path: file.path, name, isDirectory: false })))
           } catch (error: unknown) {
-            if (error instanceof UnsupportedImageMediaTypeError) return t('image.unsupportedType')
-            return error instanceof Error ? error.message : String(error)
+            console.warn('conversation: the picked files could not be read', error)
+            return t('file.unreadable')
           }
         },
         removeAttachment: (id) => {
@@ -575,6 +629,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
         hooks: {
           stopShortcut,
           busyEnter: submissionPolicy.busyEnter,
+          canPickFiles,
           fileUploads: conversation.fileUploads,
           notices: shell.notices,
           lexicon: shell.lexicon,

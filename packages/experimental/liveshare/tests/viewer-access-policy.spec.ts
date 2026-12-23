@@ -250,10 +250,10 @@ describe('share reader access policy', () => {
   it('refuses the files of a directory that belongs to no Session, and those of the Sessions it can see', async () => {
     const { decide, grants, offer, select } = await fixture()
     const fileActions = Object.keys(VIEWER_ENDPOINT_CLASSES).filter((action): action is RemoteAccessEndpoint =>
-      ['workspaceFiles/', 'directoryPicker/', 'officeKit/'].some(namespace => action.startsWith(namespace)))
+      ['workspaceFiles/', 'officeKit/'].some(namespace => action.startsWith(namespace)))
     expect(fileActions).toEqual(expect.arrayContaining([
       'workspaceFiles/changes', 'workspaceFiles/list', 'workspaceFiles/read', 'workspaceFiles/readBytes',
-      'workspaceFiles/search', 'workspaceFiles/searchListing', 'workspaceFiles/stat', 'directoryPicker/list', 'officeKit/render',
+      'workspaceFiles/search', 'workspaceFiles/searchListing', 'workspaceFiles/stat', 'officeKit/render',
     ]))
     const directories = [HOME_DIRECTORY, '/', '/users/me/project'].map(directory => session(directoryPlace(directory)))
     for (const action of fileActions) {

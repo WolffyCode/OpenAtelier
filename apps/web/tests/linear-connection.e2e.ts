@@ -31,7 +31,7 @@ describe('web e2e: Linear plugin connection', () => {
     const overlay = join(overlayDir, 'linear.overlay.yml')
     await writeFile(overlay, `- id: linear\n  config:\n    url: ${fixture.origin}/mcp\n`)
     scaffold = await launchWebScaffold({
-      extraOverlayPath: [fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)), overlay],
+      extraOverlayPath: overlay,
       profile: { packages: [{ dir: LINEAR_DIR, enabled: true }] },
     })
     browser = await chromium.launch()

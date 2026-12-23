@@ -1,5 +1,5 @@
 /** Target-neutral Conversation slot declarations and composed component props. */
-import type { ChangeEvent, MouseEvent, ReactNode, RefObject } from 'react'
+import type { MouseEvent, ReactNode, RefObject } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { SessionSnapshot, UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { FileUploadReceiptId } from '@deepseek-ai/dsh-client-file-upload/client'
@@ -666,8 +666,8 @@ export interface ComposerPrimaryAction {
 
 /**
  * Owner share of 'conversation.composer.bar.view'. The view mounts `cardRef` on the element holding every control of
- * the composer, `fileInputRef` on a hidden file input, and `draft` through `DraftEditor`, whose scrollport the bar's
- * wiring scrolls; the bar reads nothing else of the view's markup.
+ * the composer, and `draft` through `DraftEditor`, whose scrollport the bar's wiring scrolls; the bar reads nothing else
+ * of the view's markup.
  */
 export interface ComposerBarViewProps {
   readonly variant: ComposerBarOwnerProps['variant']
@@ -683,7 +683,6 @@ export interface ComposerBarViewProps {
   /** The application-document portal the context breakdown panel opens in. */
   readonly Portal: ReturnType<ComposerBarProps['useDocumentPortal']>
   readonly cardRef: RefObject<HTMLDivElement | null>
-  readonly fileInputRef: RefObject<HTMLInputElement | null>
   readonly draft: Omit<DraftEditorProps, 'classNames'>
   /** Draft references for a view that presents chips outside the text. Removal edits this composer's undo history. */
   readonly references?: {
@@ -713,10 +712,9 @@ export interface ComposerBarViewProps {
   readonly modelSeatLocked: boolean
   readonly commandMenu: { readonly open: boolean; readonly available: boolean; readonly toggle: () => void }
   readonly filePicker: {
-    /** The input's `accept` filter; absent accepts any file. */
-    readonly accept: string | undefined
     readonly enabled: boolean
-    readonly onChange: (event: ChangeEvent<HTMLInputElement>) => void
+    /** Ask for files of this computer and add them to the draft. */
+    readonly pick: (kind: PickedFileKind) => void
   }
   /** A toolbar activity holds the row; the ordinary controls hide meanwhile. */
   readonly activity: boolean
@@ -754,6 +752,12 @@ export interface ComposerFileIntakeTarget {
  */
 export type ComposerFileIntake = (target: ComposerFileIntakeTarget) => () => void
 
+/** What the file picker offers first: images, or every file. */
+export type PickedFileKind = 'images' | 'files'
+
+/** What the image limits are checked on; a `File` has both. */
+export type FileFacts = Pick<File, 'type' | 'size'>
+
 /** Package-private operations injected into the resident composer bar. */
 export interface ComposerBarInjected {
   /** Document paste routing across mounted composers. */
@@ -767,6 +771,12 @@ export interface ComposerBarInjected {
    * identified as directories.
    */
   addFiles: ((files: readonly File[], directories?: ReadonlySet<File>) => string | null) | undefined
+  /**
+   * Ask for files in the application's file picker and add them: images are read and uploaded, every other file goes by
+   * its path. `refusalOf` checks the batch before any of it is read. Resolves to the rejection copy, or null when the
+   * files were added or none was picked.
+   */
+  pickFiles: ((kind: PickedFileKind, refusalOf: (files: readonly FileFacts[]) => string | null) => Promise<string | null>) | undefined
   removeAttachment: ((id: DraftAttachmentId) => void) | undefined
   resolveDraftAttachments: ((ids: readonly DraftAttachmentId[]) => readonly ComposerAttachment[]) | undefined
   /** Restart one failed file upload; absent without a session. */
@@ -786,6 +796,8 @@ export interface ComposerBarInjected {
      * and the primary Send button use while the addressed agent is busy.
      */
     busyEnter: ObservableSnapshot<BusyEnterBehavior>
+    /** Whether the file picker is there. */
+    canPickFiles: ObservableSnapshot<boolean>
     /** Live per-draft upload states for drafts that upload when added. */
     fileUploads: ObservableSnapshot<DraftFileUploads>
     notices: ObservableSnapshot<InputNotice | null>

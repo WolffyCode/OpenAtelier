@@ -12,6 +12,7 @@ import type {
   HostObservable, PropsLocale, PropsRenderFactories, PropsRenderSlots, PropsRuntime, TranslateNS,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { PickOptions } from '@openatelier/file-picker/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { resolveTreeKey, type Command, type TreeKey, type ProjectId, type TreeRow, type TreeSnapshot, type TreeModel } from '@openatelier/chat-tree-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
@@ -32,17 +33,24 @@ export interface ChatTreeInjected {
   readonly registry: TreeRegistry
   readonly legacyItems: HostObservable<boolean>
   readonly shortcutCatalog: HostObservable<readonly ShortcutCatalogEntry[]>
+  /**
+   * Ask for a folder in the file picker.
+   * @param options - what the dialog says, and the folders it does not take.
+   * @returns the folder's absolute path; undefined when the user cancelled.
+   */
+  readonly pickFolder: (options: Pick<PickOptions, 'title' | 'confirmLabel' | 'disabled'>) => Promise<string | undefined>
 }
 
-type Slots = PropsRenderSlots<'sidebar.session.row.trailing' | 'sidebar.workspaces.directoryFlow'>
+type Slots = PropsRenderSlots<'sidebar.session.row.trailing'>
 
 type Props = PropsRuntime<'canvas.component.body'> & PropsRenderFactories & Slots & PropsLocale<'oaChatTree'> & ChatTreeInjected
 
-/** What the drawn tree needs: its model, the two slots, the dictionary and the key table. */
+/** What the drawn tree needs: its model, the slot, the dictionary, the key table and the file picker. */
 export type TreeViewProps = Slots & PropsLocale<'oaChatTree'> & {
   readonly legacyMenu?: PropsRenderFactories['renderFactorySlot'] | undefined
   readonly model: TreeModel
   readonly shortcutCatalog: ChatTreeInjected['shortcutCatalog']
+  readonly pickFolder: ChatTreeInjected['pickFolder']
 }
 
 /** The pointer rests this long on a row before its detail card shows (3.4). */
@@ -134,11 +142,11 @@ function bindingFor(event: KeyboardEvent, catalog: readonly ShortcutCatalogEntry
 
 /**
  * The tab's body: the tree of this tab, found by its component, drawn by TreeView.
- * @param props - the canvas's body props, the row-trailing and directory-flow slots, the dictionary and the registry.
+ * @param props - the canvas's body props, the row-trailing slot, the dictionary and what the registration injects.
  * @returns the tab's content.
  */
 export function ChatTreeTab({
-  useComponentInfo, renderSlot, renderFactorySlot, t, registry, shortcutCatalog, legacyItems,
+  useComponentInfo, renderSlot, renderFactorySlot, t, registry, shortcutCatalog, legacyItems, pickFolder,
 }: Props): ReactNode {
   const info = useComponentInfo<'openatelier.chat-tree'>()
   const model = registry.treeFor(info.component.id)
@@ -148,16 +156,16 @@ export function ChatTreeTab({
   const hasLegacy = useSyncExternalStore(subscribeLegacy, () => legacyItems.getSnapshot())
   return (
     <TreeView legacyMenu={hasLegacy ? renderFactorySlot : undefined} model={model}
-      renderSlot={renderSlot} t={t} shortcutCatalog={shortcutCatalog} />
+      renderSlot={renderSlot} t={t} shortcutCatalog={shortcutCatalog} pickFolder={pickFolder} />
   )
 }
 
 /**
  * The drawn tree, from its model alone, so the gallery draws it without a canvas.
- * @param props - the model, the two slots, the dictionary and the key table.
+ * @param props - the model, the slot, the dictionary, the key table and the file picker.
  * @returns the tree.
  */
-export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: TreeViewProps): ReactNode {
+export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu, pickFolder }: TreeViewProps): ReactNode {
   const snapshot = useTreeSnapshot(model)
   const isOffline = snapshot.connection.phase === 'offline'
   const isSkeleton = useDelayed(snapshot.connection.phase === 'loading', SKELETON_DELAY_MS)
@@ -185,12 +193,21 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     if (searching) searchInput.current?.focus()
   }, [searching])
   const [resting, rest] = useRest()
-  const [picking, setPicking] = useState<{ readonly replace?: ProjectId | undefined }>()
   const send = useCallback((command: Command) => { void model.dispatch(command) }, [model])
+  const pickProject = useCallback(async (replace?: ProjectId): Promise<void> => {
+    const { projects, state } = model.getSnapshot()
+    const reason = t('picker.added')
+    const path = await pickFolder({
+      title: t(replace === undefined ? 'section.addProject' : 'picker.relocate'),
+      confirmLabel: t(replace === undefined ? 'section.addProject' : 'picker.use'),
+      disabled: projects.filter(project => state.projects.includes(project.id)).map(project => ({ path: project.path, reason })),
+    })
+    if (path !== undefined) send(replace === undefined ? { type: 'directory', path } : { type: 'directory', path, replace })
+  }, [model, pickFolder, send, t])
   useEffect(() => model.onEvent((event) => {
-    if (event.type === 'pickDirectory') setPicking({ replace: event.replace })
+    if (event.type === 'pickDirectory') void pickProject(event.replace)
     if (event.type === 'focusSearch') searchInput.current?.focus()
-  }), [model])
+  }), [model, pickProject])
   const openRowMenu = useCallback((key: TreeKey, at: OpenMenu['at']): void => {
     const index = model.indexOf(key)
     const row = model.rows(index, index + 1)[0]
@@ -318,21 +335,6 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
       {menu === undefined || !shown?.entries.length
         ? null
         : <PopupMenu label={menu.label} entries={shown.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu} />}
-      {renderSlot('sidebar.workspaces.directoryFlow', {
-        open: picking !== undefined,
-        busy: false,
-        onPicked: (path) => {
-          const replace = picking?.replace
-          setPicking(undefined)
-          send(replace === undefined ? { type: 'directory', path } : { type: 'directory', path, replace })
-        },
-        onCancel: () => { setPicking(undefined) },
-        onError: (message) => {
-          setPicking(undefined)
-          const replace = picking?.replace
-          send({ type: 'directoryError', reason: message, ...(replace === undefined ? {} : { replace }) })
-        },
-      })}
     </div>
   )
 }

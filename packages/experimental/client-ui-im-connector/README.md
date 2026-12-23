@@ -118,7 +118,7 @@ The page adds no model input. Changing a bot's dispatcher changes the compositio
 <a id="known-limitations-and-deferred-work"></a>
 
 - A platform question during provisioning is refused and ends the run; neither the Feishu / Lark nor the QQ platform asks one.
-- The working directory is typed or taken from a known Workspace; the dialog does not open the Host's directory picker, which fills only the Workspace flows.
+- The working directory is typed or taken from a known Workspace; the dialog does not open a file picker.
 - Only the Feishu / Lark product is chosen on the page, at creation; other platform options keep their defaults.
 
 -----

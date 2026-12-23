@@ -118,7 +118,7 @@ Host 控制器 `ImConnectorController`（服务键 `imConnectorController`）注
 <a id="known-limitations-and-deferred-work"></a>
 
 - 创建流程中平台提出的问题会被拒绝并结束流程；飞书 / Lark 和 QQ 平台都不会提问。
-- 工作目录可手动输入或从已知工作区中选择；对话框不会打开 Host 的目录选择器，它只服务于工作区流程。
+- 工作目录可手动输入或从已知工作区中选择；对话框不会打开文件选择器。
 - 页面只在创建时选择飞书 / Lark 的产品；其他平台选项保持默认值。
 
 -----

@@ -32,7 +32,6 @@ export const DESKTOP_IPC = {
   browserAcceptCertificate: 'dsh-desktop:browser-accept-certificate',
   browserCertificateAccepted: 'dsh-desktop:browser-certificate-accepted',
   browserRevokeCertificates: 'dsh-desktop:browser-revoke-certificates',
-  directoryPick: 'dsh-desktop:directory-pick',
   fileDragPrepare: 'dsh-desktop:file-drag-prepare',
   fileDragCancel: 'dsh-desktop:file-drag-cancel',
   fileDragStart: 'dsh-desktop:file-drag-start',

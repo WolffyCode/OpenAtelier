@@ -712,7 +712,6 @@ export function createTreeModel(ports: Ports): TreeModel {
   async function execute(command: Command): Promise<Result> {
     if (disposed) return unavailable
     if (command.type === 'retry') return ports.run({ type: 'retry' })
-    if (command.type === 'directoryError') return { ok: false, code: 'actionFailed', reason: command.reason }
     if (command.type === 'dismiss') return ok
     if (catalog.connection.phase !== 'ready') return { ok: false, code: 'offline' }
     switch (command.type) {
@@ -818,7 +817,7 @@ export function createTreeModel(ports: Ports): TreeModel {
         if (!outcome.ok) {
           issue = action ? { ...outcome, action } : outcome
         }
-        if ((command.type === 'directory' || command.type === 'directoryError') && issue) {
+        if (command.type === 'directory' && issue) {
           issue = { ...issue, action: command.replace ? 'relocate' : 'addProject' }
         }
         publish(false)
@@ -865,7 +864,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     watchMenu(key, listener) {
       const row = rowOf(key)
       if (row?.type === 'node' && 'session' in row.node && ports.watchPlugins) {
-        return ports.watchPlugins(row.node.session.id, actions => listener(menu(key, actions)))
+        return ports.watchPlugins(row.node.session.id, (actions) => { listener(menu(key, actions)) })
       }
       let active = true
       void resolveMenu(key).then((groups) => { if (active) listener(groups) })

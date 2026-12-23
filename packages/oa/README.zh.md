@@ -43,6 +43,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | [`component-chat-tree`](component-chat-tree/README.zh.md) | 由 `adapter/` 对接画布页签和 `chat-tree-model`，由 `view/` 绘制对话树。 |
 | [`component-editor`](component-editor/README.zh.md) | 登记文件组件种类（宫格里没有），提供 `ctx.editor`。 |
 | [`component-files`](component-files/README.zh.md) | 登记目录树组件种类，提供 `ctx.files`。 |
+| [`file-picker`](file-picker/README.zh.md) | 用同一个弹窗向用户要文件或文件夹，提供 `ctx.filePicker`。 |
 | [`component-terminal`](component-terminal/README.zh.md) | 登记终端组件种类，提供 `ctx.terminal`。 |
 | [`chat-composer-model`](chat-composer-model/README.zh.md) | 为嵌入对话提供模型选择、工作区选择和按键提示。 |
 | [`chat-agent-sessions`](chat-agent-sessions/README.zh.md) | 用同一套对话界面显示 agent 目录里的对话，提供 `ctx.agentSessions`。 |

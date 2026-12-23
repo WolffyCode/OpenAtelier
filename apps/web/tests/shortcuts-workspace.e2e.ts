@@ -11,7 +11,7 @@ import {
   captureStableAria, compareOrRefreshGolden, launchWebScaffold, readPersistedEvents,
   seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { connectFreshWorkspace } from './support.ts'
+import { connectFreshWorkspace, openWorkspace } from './support.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const root = fileURLToPath(new URL('./expected/shortcuts-workspace', import.meta.url))
@@ -129,17 +129,7 @@ describe.skipIf(mode === 'record')('web e2e: workspace shortcuts', () => {
     expect(scaffold.ctx.workspaceRegistry.archivedSessionIds).not.toContain(sourceId)
     expect((await readPersistedEvents(scaffold, sourceId)).length).toBeGreaterThan(0)
 
-    await bind('Add workspace')
-    await page.keyboard.press('Meta+Shift+Comma')
-    const picker = page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true })
-    await picker.waitFor()
-    await page.keyboard.press('Meta+Shift+Comma')
-    expect(await page.getByRole('dialog', { name: 'Select Workspace Directory', exact: true }).count()).toBe(1)
-    await picker.getByRole('button', { name: 'Edit path', exact: true }).click()
-    await picker.getByRole('textbox', { name: 'Edit path', exact: true }).fill(join(scaffold.workspaceCwd, 'keyboard-project'))
-    await page.keyboard.press('Enter')
-    await picker.getByRole('button', { name: 'Open', exact: true }).click()
-    await picker.waitFor({ state: 'hidden' })
+    await openWorkspace(page, join(scaffold.workspaceCwd, 'keyboard-project'))
     await expect.poll(() => scaffold.ctx.workspaceRegistry.resolveByPath(join(scaffold.workspaceCwd, 'keyboard-project'))).toBeDefined()
     const workspace = (await scaffold.ctx.workspaceRegistry.resolveByPath(join(scaffold.workspaceCwd, 'keyboard-project')))!
 

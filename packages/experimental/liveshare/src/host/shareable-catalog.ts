@@ -27,7 +27,7 @@ import type { ShareableEndpointOffer, ShareablePluginCatalog } from './viewer-ca
 export const EXCLUDED_SHARE_NAMESPACES: ReadonlySet<string> = new Set([
   'session', 'workspace', 'workspaceFiles', 'terminal', 'settings', 'credentials', 'account',
   'job', 'goals', 'schedule', 'subagents', 'userQuestions', 'messageFeedback', 'llm',
-  'pluginManager', 'pluginMarket', 'pluginRegistryProbe', 'directoryPicker', 'fileUploads',
+  'pluginManager', 'pluginMarket', 'pluginRegistryProbe', 'fileUploads',
   'skills', 'toolResults', 'remoteAccess', 'sessionFeedback', 'sessionReferenceResolver',
   'agentPresets', 'liveshareShares',
 ])

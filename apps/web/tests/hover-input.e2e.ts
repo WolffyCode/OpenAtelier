@@ -1,10 +1,11 @@
 /** Pointer, keyboard, and resize behavior in the assembled client. */
+import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { chromium, type Locator } from 'playwright'
 import { expect, it, onTestFailed, onTestFinished } from 'vitest'
 import { launchWebScaffold, seedSession, watchConsole } from './scaffold.ts'
 import { createChatScrollFixture } from './chat-scroll-fixture.ts'
-import { connectFreshWorkspace, saveFailureShot } from './support.ts'
+import { connectFreshWorkspace, pasteFiles, saveFailureShot } from './support.ts'
 
 it.each([false, true])('shows the new-session shortcut on keyboard focus with touch=%s', async (hasTouch) => {
   const scaffold = await launchWebScaffold()
@@ -196,7 +197,7 @@ it.each([false, true])('keeps actions and focus usable with touch=%s across layo
   expect(await row.getAttribute('aria-selected')).toBe('true')
 
   const image = fileURLToPath(new URL('../../../snapshots/session/read-image/workspace/red.png', import.meta.url))
-  await page.locator('input[type="file"]').setInputFiles(image)
+  await pasteFiles(page, [{ name: 'red.png', type: 'image/png', bytes: await readFile(image) }])
   const remove = page.getByRole('button', { name: 'Remove image red.png', exact: true })
   await remove.waitFor({ state: 'visible' })
   if (hasTouch) {

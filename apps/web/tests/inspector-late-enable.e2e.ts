@@ -15,7 +15,6 @@ it('opens bottom DevTools after the Developer Tools bundle is enabled on an alre
   })
   const scaffold = await launchWebScaffold({
     profile: { packages: [{ dir: bundle, enabled: false }], hmr: true },
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   resources.scaffold = scaffold
   // Only a running HMR service applies the bundle switch to this page without a restart.

@@ -9,6 +9,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { chromium, type Locator, type Page } from 'playwright'
 import { expect, onTestFinished } from 'vitest'
+import { chooseByPath } from '../../../file-picker/tests/support/pick.ts'
 import { isolatedEnvironment, startCanvasWeb, startKeyedModel } from '../../../shell/tests/composition/isolation.ts'
 import { endSandbox } from '../../../shell/tests/composition/sandbox-end.ts'
 import { additions, disabled, required } from '../../../shell/tests/composition/roster.ts'
@@ -575,14 +576,11 @@ export function storedRecord(home: string, id: string): StoredRecord | undefined
   return documents.find(document => document?.record?.id === id)?.record
 }
 
-/** Give a blank conversation another directory, in the window's own directory browser. */
+/** Give a blank conversation another directory, in the window's own file picker. */
 export async function chooseFolder(page: Page, directory: string, card: Locator = page.locator(cards)) {
   await card.locator('[data-oa-composer] button[title="Directory"]').click()
   await page.getByRole('menuitem', { name: 'Choose another directory on this computer…' }).click()
-  await page.getByRole('button', { name: 'Edit path' }).click()
-  await page.getByRole('textbox', { name: 'Edit path' }).fill(directory)
-  await page.getByRole('textbox', { name: 'Edit path' }).press('Enter')
-  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await chooseByPath(page, directory)
 }
 
 /**

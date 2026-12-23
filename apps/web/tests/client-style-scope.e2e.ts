@@ -44,7 +44,7 @@ it('scopes actual Slot suppliers and gives rebuilt modules the current package d
   onTestFinished(() => rm(fixture, { recursive: true, force: true }))
   await cp(here('./fixtures/plugins/fixture-style-scope-addon'), fixture, { recursive: true })
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: [here('./pin-browse-picker.overlay.yml'), here('./client-style-scope.overlay.yml')],
+    extraOverlayPath: here('./client-style-scope.overlay.yml'),
     extraInstallAnchors: [here('./fixtures/plugins/fixture-style-scope-global/package.json'), join(fixture, 'package.json')],
   })
   onTestFinished(() => scaffold.close())
