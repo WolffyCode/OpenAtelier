@@ -3259,6 +3259,9 @@
 | 0329-F2 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
 | 0329-F2 | `packages/client/ui-primitives/src/client/markdown/table-data.ts` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
 | 0329-F2 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 图表：行多时名字隔着写、太多行不给柱状图，小数写全，同名行分开 |
+| 0329-F3 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F3 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 横着滚的宽表格，往下滚时表头停在顶上 |
+| 0329-F3 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 横着滚的宽表格，往下滚时表头停在顶上 |
 
 ## 删除
 

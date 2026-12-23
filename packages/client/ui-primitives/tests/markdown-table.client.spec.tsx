@@ -100,6 +100,14 @@ describe('a Markdown table', () => {
     expect(report).not.toHaveBeenCalled()
   })
 
+  it('lets the heading of a table wider than its place move down it, as far as its last row', () => {
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(900)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(37)
+    const { container } = render(<MarkdownText text={SPEED} labels={labels} />)
+    expect(container.querySelector<HTMLElement>('.md-table')?.style.getPropertyValue('--dsl-table-head-travel')).toBe('363px')
+  })
+
   it('has no actions while it is written, nor without words for them', () => {
     const view = render(<MarkdownText text={SPEED} labels={labels} streaming />)
     expect(screen.queryByRole('button')).toBeNull()
