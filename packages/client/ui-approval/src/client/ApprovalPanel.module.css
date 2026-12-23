@@ -6,7 +6,7 @@
   align-items: center;
   box-sizing: border-box;
   min-height: 0;
-  padding: 8px calc(var(--dsh-composer-side-clearance) + 16px) 10px;
+  padding: 8px calc(var(--dsh-composer-side-clearance) + 16px) 4px;
 }
 
 .card {
@@ -17,7 +17,7 @@
   min-height: 0;
   overflow: hidden;
   width: 100%;
-  max-width: var(--dsh-chat-content-width);
+  max-width: calc(var(--dsh-composer-card-max-width) - 32px);
   border: 1px solid var(--dsw-specific-request-stroke);
   border-radius: var(--dsw-radius-xl);
   background: var(--dsw-specific-input-major);

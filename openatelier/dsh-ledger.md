@@ -8,6 +8,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G10 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 批准卡比输入框两边各缩一点，离输入框近一点 |
+| 0328-G10 | `packages/client/ui-user-questions/src/client/PlanReviewPanel.module.css` | 计划卡同上 |
+| 0328-G10 | `packages/client/ui-user-questions/src/client/QuestionComposer.module.css` | 提问卡同上 |
 | 0328-G9 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 新对话里等用户处理的那块按剩下的高度收缩，按钮不被切掉 |
 | 0328-G8 | `packages/client/ui-approval/src/client/contract/slots.ts` | 带警告的批准请求标明要占地方 |
 | 0328-G8 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 写明顶替上一张的请求先不收回答 |
