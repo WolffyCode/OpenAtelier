@@ -5,7 +5,7 @@ import { type PillFacts, type PillGoal, type PillTask, NO_FACTS } from './pills.
 
 /** What the user can do with a task. */
 export interface TaskActions {
-  readonly view: (session: SessionId, task: Pick<Task, 'id' | 'title'>) => Promise<void>
+  readonly view: (session: SessionId, task: Pick<Task, 'id' | 'title' | 'startedAt'>) => Promise<void>
   readonly stop: (session: SessionId, id: Task['id']) => Promise<void>
   readonly putAway: (session: SessionId, id: Task['id']) => Promise<void>
 }

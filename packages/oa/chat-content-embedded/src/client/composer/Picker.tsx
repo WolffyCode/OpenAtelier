@@ -51,7 +51,9 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
       const room = bounds.height / scale - 2 * gap
       const before = (rect.top - bounds.top) / scale - gap
       const after = (bounds.bottom - rect.bottom) / scale - gap
-      const chrome = menu.offsetHeight - (menu.querySelector<HTMLElement>('[data-choices]')?.offsetHeight ?? 0)
+      const tallest = Math.max(...Array.from(menu.querySelectorAll<HTMLElement>('[data-choices]'), choices => choices.offsetHeight))
+      // What is around the rows has the same height however tall they are, or placing the menu would resize it again and again.
+      const chrome = menu.offsetHeight - menu.clientHeight + menu.scrollHeight - tallest
       const below = before < menu.offsetHeight && after > before
       const available = Math.max(shortestChoices, (below ? after : before) - chrome)
       menu.style.setProperty('--choices', String(Math.min(tallestChoices, available)) + 'px')

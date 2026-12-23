@@ -9,7 +9,7 @@ import type { AgentSnapshot } from './client.ts'
 
 type DaemonMode = AgentSnapshot['availableModes'][number]
 
-/** Levels at which the user is still asked, so a plan can go on in them. The user turns on the others in the modes. */
+/** Levels at which the user is still asked. */
 const attended: readonly ModeLevel[] = ['ask-always', 'ask-beyond-workspace']
 
 /** Agent metadata of a Session that is not in its own mode yet: the mode it is to be set to. Nothing offers it until then. */
@@ -64,13 +64,6 @@ export function isStricter(agent: PaseoAgent, modeId: string, otherId: string | 
     return place < 0 ? agent.modes.length : place
   }
   return placeOf(modeId) < placeOf(otherId)
-}
-
-/** @param agent The agent whose plan it is.
- * @returns The modes it can be carried out in, the most cautious first.
- */
-export function planModes(agent: PaseoAgent): string[] {
-  return agent.modes.filter(({ level }) => attended.includes(level)).map(({ id }) => id)
 }
 
 /** @param agent The agent asked for.

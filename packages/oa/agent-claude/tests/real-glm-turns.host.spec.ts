@@ -12,7 +12,6 @@ import { test, type TestContext } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { ConversationFrame, MessageId, Pending, PromptBlock } from '@openatelier/agent-contracts/public'
 import { memorySecrets } from '../../agent-directory/tests/support/extensions.ts'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { claudeEnvironment, relayEntry } from './support/glm-relay.ts'
 import {
   agentId, follow, hostId, isEnabled, missingModel, model, operation, otherSupplier, prompt, replyMs, scrubbed, start, until, workspace,
@@ -26,7 +25,7 @@ const countSlowly = 'Count from 1 to 300, one number per line, with no other tex
 /** Sets up the Host before the Session is created. */
 type Prepare = (host: Awaited<ReturnType<typeof start>>, run: ReturnType<typeof workspace>) => Promise<void>
 
-/** One Session in a trusted directory, and what the cases below do with it. */
+/** One Session, and what the cases below do with it. */
 async function open(context: TestContext, prepare?: Prepare) {
   const entry = relayEntry()
   assert.ok(entry, 'the relay entry exists')
@@ -41,7 +40,6 @@ async function open(context: TestContext, prepare?: Prepare) {
     rmSync(run.root, { recursive: true, force: true })
   }, caseMs)
   const { host } = current
-  await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
   await prepare?.(current, run)
   const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
   const conversation = follow(host, ref, run)
@@ -500,7 +498,6 @@ test.skipIf(!isEnabled)('a Session made in a terminal goes on here, and gets a f
   )
   await configure('supplier', model.supplierId)
   await configure('model', model.modelId)
-  await trustAsShown(host, { hostId, agentId, cwd: more }, signal)
   await host.addDirectory(ref, more, signal)
   await until(() => taken.state.session.directories?.length === 1, replyMs, 'the directory')
   const users = taken.users()
@@ -517,10 +514,8 @@ test.skipIf(!isEnabled)('a project\'s own server and hooks work, tasks show, and
   const { run, host, ref, signal, conversation, session, send, settled, asked, configure, optionOf } = setup
   const entry = async () => (await host.listSessions({ hostId }, signal)).find(({ ref: { id } }) => id === ref.id)!
   const query = { hostId, agentId, cwd: run.paths.work }
-  const { runs, trusted } = await host.trust(query, signal)
   const agent = (await host.listAgents(query, signal, agentId)).find(({ id }) => id === agentId)
-  run.record('directory', { trusted, runs, settingsProblems: agent?.settingsProblems })
-  assert.deepEqual(runs.map(({ kind, name }) => [kind, name]), [['hook', 'UserPromptSubmit'], ['mcp-server', 'project']])
+  run.record('directory', { settingsProblems: agent?.settingsProblems })
   assert.equal(agent?.settingsProblems?.length, 1, 'the settings file that cannot be read is named')
   let before = conversation.users()
   await send('Call the read_word tool of the project MCP server and reply with exactly the word it returns.')
@@ -689,24 +684,6 @@ test.skipIf(!isEnabled)('as a subagent of a Session that asks, only some modes o
     writeFileSync(join(place, `${name}.md`), [...head, 'Do exactly what you are asked.', ''].join('\n'))
   }
   return Promise.resolve()
-}))
-
-test.skipIf(!isEnabled)('a Session is not started again once a directory above brings more, until the user trusts that too', { timeout: caseMs }, real(async (setup) => {
-  const { run, host, ref, signal, conversation, send, settled } = setup
-  const trust = () => host.trust({ hostId, agentId, cwd: run.paths.work }, signal)
-  assert.equal((await trust()).trusted, true)
-  writeFileSync(join(run.root, '.mcp.json'), JSON.stringify({ mcpServers: { above: { command: process.execPath, args: ['--version'] } } }))
-  await assert.rejects(send('Reply with the single word: early'), { code: 'oa/untrusted' })
-  await assert.rejects(host.create({ operationId: operation('again'), hostId, agentId, cwd: run.paths.work, ...model }, signal), { code: 'oa/untrusted' })
-  const { trusted, runs } = await trust()
-  run.record('asked-again', { trusted, runs })
-  assert.deepEqual([trusted, runs.map(({ name }) => name)], [false, ['above']])
-  await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
-  const before = conversation.users()
-  await send('Do not use any tool. Reply with the single word: later')
-  await settled(before)
-  run.record('trusted-again', { reply: conversation.reply(), ref })
-  assert.match(conversation.reply(), /later/iu)
 }))
 
 test.skipIf(!isEnabled)('a conversation whose agent is not running goes back after the Host is started anew', { timeout: caseMs }, real(async (setup) => {

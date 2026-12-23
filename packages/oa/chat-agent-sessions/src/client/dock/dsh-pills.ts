@@ -21,12 +21,20 @@ type Told = readonly [
 const JOB_STATUS: Readonly<Record<JobView['status'], PillTask['status']>> = {
   running: 'running', stopping: 'running', completed: 'completed', killed: 'stopped', failed: 'failed',
 }
+/** How a turn that did not complete left its subagent, by the kind of its reason; any other kind stopped it. */
+const ENDINGS: ReadonlyMap<string | undefined, PillTask['status']> = new Map([
+  ['error', 'failed'], ['max-tokens', 'output-limit'], ['blocked', 'blocked'],
+])
 const NO_JOBS: readonly JobView[] = []
 const TOKENS = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 async function carriedOut(change: Promise<GoalActionResult>): Promise<void> {
   const result = await change
   if (!result.ok) throw /* plain-error: Shown to the user as it is. */ new Error(result.error.message)
+}
+
+function nameOf(entry: CatalogEntry): string | undefined {
+  return 'name' in entry ? entry.name : undefined
 }
 
 /** The model, strength and use of a subagent, as far as its Session tells. */
@@ -37,9 +45,20 @@ function detailOf(entry: CatalogEntry, summary: SessionSummary | undefined): str
     ? 0
     : tokenUsage.uncachedInputTokens + tokenUsage.outputTokens + tokenUsage.cacheReadTokens + tokenUsage.cacheWriteTokens
   // Without a label the name is the title already.
-  const name = entry.label && 'name' in entry ? entry.name : undefined
+  const name = entry.label ? nameOf(entry) : undefined
   return [name, selection?.model, selection?.reasoningEffort, tokens === 0 ? undefined : TOKENS.format(tokens)]
     .filter(part => part !== undefined).join(' · ')
+}
+
+/** How a subagent stands and since when, by its own turns: it may have been given more to do after the first. */
+function progressOf(entry: CatalogEntry, summary: SessionSummary | undefined, isRunning: boolean): Pick<PillTask, 'status' | 'startedAt' | 'endedAt'> {
+  const timing = summary?.projectionValues?.subagentTiming
+  if (isRunning) return { status: 'running', startedAt: timing?.active?.since ?? entry.createdAt }
+  // The Host went down in the middle of a turn, and nothing has taken the subagent up since.
+  if (timing?.active !== undefined) return { status: 'stopped', startedAt: timing.active.since, endedAt: timing.active.through }
+  const { lastTurnCompleted: isCompleted, lastTurnReason: reason, lastTurnEndedAt: endedAt, settledMs = 0 } = timing ?? {}
+  const time = endedAt === undefined ? { startedAt: entry.createdAt } : { startedAt: endedAt - settledMs, endedAt }
+  return { status: isCompleted === false ? ENDINGS.get(reason) ?? 'stopped' : 'completed', ...time }
 }
 
 function goalOf({ goal, activation, pause, resume, clear }: GoalControls): PillGoal | undefined {
@@ -66,7 +85,15 @@ export function dshPills(ctx: Context, session: SessionId): HostObservable<PillF
   const controls = ctx.uiGoal.controlsOf(session)
   let told: Told | undefined
   let facts: PillFacts | undefined
+  /** Subagents seen running on this connection whose turn has not been told to have ended. */
+  const unsettled = new Set<SessionId>()
 
+  /** That a subagent no longer runs and that its turn ended arrive apart, in either order: until both have, it still runs. */
+  const isUnsettled = (id: SessionId, summary: SessionSummary | undefined, isRunning: boolean): boolean => {
+    if (isRunning) unsettled.add(id)
+    else if (summary?.projectionValues?.subagentTiming?.active === undefined) unsettled.delete(id)
+    return unsettled.has(id)
+  }
   const read = (): Told => {
     const { rows, observed } = jobs.state.getSnapshot()
     const { projectionsBySession, byId } = sessions.list.getSnapshot()
@@ -79,9 +106,10 @@ export function dshPills(ctx: Context, session: SessionId): HostObservable<PillF
     const summary = sessions.list.getSnapshot().byId[entry.id]
     const isRunning = (uiSession.sessionStatus.getSnapshot().get(entry.id)?.running ?? summary?.running) === true
     const { mode } = entry
-    const title = entry.label || summary?.title || ('name' in entry ? entry.name : undefined) || entry.id
+    const name = nameOf(entry)
+    const title = entry.label || summary?.title || name || entry.id
     return {
-      id: entry.id, kind: 'subagent', title, detail: detailOf(entry, summary), status: isRunning ? 'running' : 'completed', startedAt: entry.createdAt,
+      id: entry.id, ...name === undefined ? {} : { name }, kind: 'subagent', title, detail: detailOf(entry, summary), ...progressOf(entry, summary, isUnsettled(entry.id, summary, isRunning)),
       ...mode === 'external' ? {} : {
         view: () => {
           uiWorkspace.openSession({ parentSessionId: session, childSessionId: entry.id, mode })
@@ -119,6 +147,12 @@ export function dshPills(ctx: Context, session: SessionId): HostObservable<PillF
       const stops = [
         jobs.watchRows(session), jobs.state.subscribe(listener), sessions.list.subscribe(listener),
         uiSession.sessionStatus.subscribe(listener), controls.goal.subscribe(listener), controls.activation.subscribe(listener),
+        // The end of a turn is not told on a later connection when the Host went down with it.
+        ctx.on('connection/reset', () => {
+          unsettled.clear()
+          facts = undefined
+          listener()
+        }),
       ]
       return () => { for (const stop of stops) stop() }
     },

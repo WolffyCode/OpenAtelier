@@ -28,6 +28,8 @@ export interface DraftEditorProps {
   readonly onWorkspaceKeyDown: KeyboardEventHandler<HTMLDivElement>
   readonly hint: string | null
   readonly showPlaceholder: boolean
+  /** The conversation shows the draft as sent already: it takes no room and is not seen. */
+  readonly isAway: boolean
 }
 
 /**
@@ -37,11 +39,11 @@ export interface DraftEditorProps {
  */
 export function DraftEditor({
   classNames: css, editor, scrollRef, editable, editorDisabled, phase, placeholderText, ariaLabel,
-  workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder, placeholderSessionId, renderSlotChain,
+  workspaceTrigger, workspacePickerOpen, onWorkspaceKeyDown, hint, showPlaceholder, isAway, placeholderSessionId, renderSlotChain,
 }: DraftEditorProps): ReactNode {
   const placeholderId = useId()
   return (
-    <div ref={scrollRef} className={css.scroll} data-input-scroll>
+    <div ref={scrollRef} className={css.scroll} data-input-scroll data-draft-away={isAway ? '' : undefined}>
       <HoverCardGroup className={css.grow}>
         <ComposerContentEditable
           editor={workspaceTrigger ? null : editor}

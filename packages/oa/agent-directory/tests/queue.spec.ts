@@ -358,8 +358,7 @@ it('sends no message without the image that belongs to it', async () => {
 })
 
 it('says that a message does not wait when it cannot be stored, and leaves nothing of it', async () => {
-  const [{ actions }] = store.state.bindings as [{ actions: readonly string[] }]
-  expect(actions).toContain('send')
+  expect(store.state.bindings[0]?.actions).toContain('send')
   await queue('first')
   const stage = store.stage.bind(store)
   vi.spyOn(store, 'stage').mockImplementationOnce(async (prompt) => {

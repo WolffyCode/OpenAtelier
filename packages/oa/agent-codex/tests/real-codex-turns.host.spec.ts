@@ -10,7 +10,6 @@ import { dirname, join } from 'node:path'
 import { spawn } from 'node-pty'
 import { test } from 'vitest'
 import type { SessionRef } from '@openatelier/agent-contracts/public'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import { offlineKeyName } from './support/offline-codex.ts'
 import {
@@ -28,7 +27,6 @@ test.skipIf(!isEnabled)('a Codex Session goes back, goes on in another, and one 
   try {
     first = await start(run, key, fake.port, `relay-${randomBytes(8).toString('hex')}`)
     const { host } = first
-    await trustAsShown(host, { hostId, agentId, cwd: paths.work }, signal)
     const idle = async (ref: SessionRef) => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status === 'idle'
     const answered = async (ref: SessionRef, conversation: ReturnType<typeof follow>, text: string) => {
       const before = conversation.users()

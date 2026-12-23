@@ -2,8 +2,7 @@
 import { join } from 'node:path'
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { type Fields, fieldsOf, readFields } from '@openatelier/agent-directory/parsing'
-import type { ClaudeFiles } from './directory-report.ts'
-import { mcpSettings, projectSettings } from './settings-files.ts'
+import { type ClaudeFiles, mcpSettings, projectSettings } from './settings-files.ts'
 
 type Problem = NonNullable<AgentEntry['settingsProblems']>[number]
 

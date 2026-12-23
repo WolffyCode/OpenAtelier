@@ -30,6 +30,8 @@ Only the row under the pointer, last pressed or reached with the keys is lit. A 
 
 Drag a conversation within its group to set a manual order. Drop it on empty canvas space to open another card, or on another conversation’s input to add a reference to the draft. Click a reference to open it beside that card.
 
+Tree menus show action names, submenu arrows and check marks. **Copy** lists field names. Choose a field to copy its value. Use ↑ and ↓ to move, → and ← to enter and leave submenus, Enter to choose and Escape to close one level. With a conversation focused, Enter opens it and Shift+Enter opens it in a new card.
+
 Choose **Select** from a conversation’s menu. Click to toggle another row or Shift-click to select a range. Choose **Archive** to archive the selection. The tree asks before stopping running conversations. Press Escape to leave selection mode.
 ## Understand the implementation
 

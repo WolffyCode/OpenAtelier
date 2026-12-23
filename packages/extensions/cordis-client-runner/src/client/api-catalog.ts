@@ -784,7 +784,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PendingSubmission',
-    declaration: 'export interface PendingSubmission {\n    readonly requestId: SessionRequestId;\n    readonly placement: PendingSubmissionPlacement;\n    readonly time: number;\n    readonly text: string;\n    readonly attachments: readonly PendingSubmissionAttachment[];\n}',
+    declaration: 'export interface PendingSubmission {\n    readonly requestId: SessionRequestId;\n    readonly isShownAhead?: true;\n    readonly placement: PendingSubmissionPlacement;\n    readonly time: number;\n    readonly text: string;\n    readonly attachments: readonly PendingSubmissionAttachment[];\n}',
   },
   {
     name: 'PendingSubmissionAttachment',
@@ -864,7 +864,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'QueueAction',
-    declaration: 'export type QueueAction = {\n    readonly kind: \'edit\';\n    readonly content: readonly TextBlock[];\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
+    declaration: 'export type QueueAction = {\n    readonly kind: \'move\';\n    readonly order: readonly MessageId[];\n    readonly to: number;\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
   },
   {
     name: 'RegisterFactory',
@@ -1184,11 +1184,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubmissionHandle',
-    declaration: 'export interface SubmissionHandle {\n    readonly requestId: SessionRequestId;\n    abandon(): void;\n}',
-  },
-  {
-    name: 'TextBlock',
-    declaration: 'export interface TextBlock {\n    type: \'text\';\n    text: string;\n}',
+    declaration: 'export interface SubmissionHandle {\n    readonly requestId: SessionRequestId;\n    show(): void;\n    abandon(): void;\n}',
   },
   {
     name: 'ThemeDefinition',
@@ -1247,9 +1243,9 @@ export const INHERITED_CTX_API: readonly InheritedApiEntry[] = [
 
 const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   'service/locale': { 'Translate': 'packages/client/ui-slots/src/client/index.ts' },
-  'service/sessions': { 'Session': 'packages/api/session-controller/src/client/sessions/session.ts', 'SessionReferenceSource': 'packages/api/session-controller/src/client/index.ts', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'Item': '', 'RemoteStream': 'packages/api/gateway/src/client/remote-stream.ts', 'SessionEventWindow': 'packages/api/session-controller/src/client/contract/events.ts', 'ConnectionHandle': 'packages/client/connection/src/client/index.ts', 'ConnectionInteractions': 'packages/client/connection/src/connect-protocol.ts' },
+  'service/sessions': { 'Session': 'packages/api/session-controller/src/client/sessions/session.ts', 'SessionReferenceSource': 'packages/api/session-controller/src/client/index.ts', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'Item': '', 'RemoteStream': 'packages/api/gateway/src/client/remote-stream.ts', 'SessionEventWindow': 'packages/api/session-controller/src/client/contract/events.ts', 'ConnectionHandle': 'packages/client/connection/src/client/index.ts', 'ConnectionInteractions': 'packages/client/connection/src/connect-protocol.ts' },
   'service/slots': { 'Translate': 'packages/client/ui-slots/src/client/index.ts', 'Snapshot': '' },
-  'service/uiWorkspace': { 'WorkspaceId': 'ambiguous:WorkspaceId', 'SessionSummary': 'ambiguous:SessionSummary', 'SessionReferenceSource': 'packages/api/session-controller/src/client/index.ts', 'Item': '', 'RemoteStream': 'packages/api/gateway/src/client/remote-stream.ts', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'SessionEventWindow': 'packages/api/session-controller/src/client/contract/events.ts', 'ConnectionHandle': 'packages/client/connection/src/client/index.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ConnectionInteractions': 'packages/client/connection/src/connect-protocol.ts' },
+  'service/uiWorkspace': { 'WorkspaceId': 'ambiguous:WorkspaceId', 'SessionSummary': 'ambiguous:SessionSummary', 'SessionReferenceSource': 'packages/api/session-controller/src/client/index.ts', 'Item': '', 'RemoteStream': 'packages/api/gateway/src/client/remote-stream.ts', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'SessionEventWindow': 'packages/api/session-controller/src/client/contract/events.ts', 'ConnectionHandle': 'packages/client/connection/src/client/index.ts', 'ConnectionInteractions': 'packages/client/connection/src/connect-protocol.ts' },
   'service/workspaces': { 'WorkspaceId': 'ambiguous:WorkspaceId' },
 }
 

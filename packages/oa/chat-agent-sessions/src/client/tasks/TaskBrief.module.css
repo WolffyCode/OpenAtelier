@@ -8,6 +8,12 @@
   line-height: 20px;
 }
 
+.given {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 [data-chat-flow-kind='user']:has(.brief) {
   --dsh-user-message-align: stretch;
   --dsh-user-message-max-width: 100%;

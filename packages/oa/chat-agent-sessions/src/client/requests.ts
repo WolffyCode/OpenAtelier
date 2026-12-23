@@ -33,6 +33,8 @@ export interface Asker {
   readonly modes: readonly (ModeWords & { readonly id: string; readonly unattended: boolean })[]
   /** The one chosen for the conversation, which it goes back to after planning. */
   readonly modeId?: string
+  /** Names of the MCP servers it was given by OpenAtelier, which its own settings do not have. */
+  readonly addedServers: readonly string[]
 }
 
 /** What the card shows of a request. */
@@ -170,13 +172,20 @@ function choicesOf(request: PermissionRequest, asker: Asker, translate: Translat
   const choices = options.flatMap((option): ApprovalChoice[] => {
     switch (option.kind) {
       case 'reject_once': return []
-      case 'allow_always': return [{ id: option.optionId, label: translate(`permission.always.${option.scope}`), ...reachOf(option, translate) }]
+      case 'allow_always': {
+        const isAdded = detail.kind === 'call' && detail.server !== undefined && asker.addedServers.includes(detail.server)
+        // It would not hold beyond the conversation, which another choice says as it is.
+        if (option.needsOwnServer === true && isAdded) return []
+        return [{ id: option.optionId, label: translate(`permission.always.${option.scope}`), ...reachOf(option, translate) }]
+      }
       case 'allow_once': {
         if (option.modeId === undefined) return [{ id: option.optionId, label: translate('permission.once') }]
         const mode = asker.modes.find(candidate => candidate.id === option.modeId)
         const name = mode?.label ?? option.modeId
         // Nothing is known of a mode the agent does not list, so it may be one that never asks.
         const isAttended = mode?.unattended === false
+        // The user works in it already.
+        const isOwn = option.modeId === asker.modeId
         const confirmation = {
           title: translate('permission.confirmMode', { mode: name }),
           detail: [mode?.detail ?? '', translate('permission.unattended')].filter(line => line !== '').join('\n'),
@@ -187,7 +196,7 @@ function choicesOf(request: PermissionRequest, asker: Asker, translate: Translat
         const label = isPlan ? name : translate('permission.continueIn', { mode: name })
         const practice = isPlan && mode !== undefined ? translate('permission.planMode', { mode: name, practice: mode.detail }) : mode?.detail
         return [{
-          id: option.optionId, label, ...practice === undefined ? {} : { detail: practice }, ...isAttended ? {} : { confirmation },
+          id: option.optionId, label, ...practice === undefined ? {} : { detail: practice }, ...isAttended || isOwn ? {} : { confirmation },
         }]
       }
     }
@@ -199,12 +208,11 @@ function choicesOf(request: PermissionRequest, asker: Asker, translate: Translat
 
 /**
  * The way to allow a request that is chosen as its card opens. Never a lasting approval, wherever the agent lists it.
- * A plan goes on as the user worked before it, unless that mode may act without asking.
+ * A plan goes on as the user worked before it.
  */
-function preselectedIn({ options, detail }: PermissionRequest, { modes, modeId }: Asker): string | undefined {
+function preselectedIn({ options, detail }: PermissionRequest, { modeId }: Asker): string | undefined {
   const once = options.filter(option => option.kind === 'allow_once')
-  const isAttended = modes.some(mode => mode.id === modeId && !mode.unattended)
-  const earlier = detail.kind === 'plan' && isAttended ? once.find(option => option.modeId === modeId) : undefined
+  const earlier = detail.kind === 'plan' ? once.find(option => option.modeId === modeId) : undefined
   return (earlier ?? once[0])?.optionId
 }
 
@@ -368,7 +376,7 @@ export class AgentRequests {
           ...command === undefined || command === '' ? {} : { command }, ...caution === '' ? {} : { caution },
           ...explained === '' ? {} : { description: explained }, ...choices.length > 0 ? { choices } : { rejectOnly: true },
         })
-        if (decision === 'allowed-once') return { kind: 'permission', optionId: choiceId ?? optionOf(request, 'allow_once') }
+        if (decision === 'allowed-once') return { kind: 'permission', optionId: choiceId ?? preselectedIn(request, asker) ?? optionOf(request, 'allow_once') }
         return { kind: 'permission', optionId: optionOf(request, 'reject_once'), ...note === undefined ? {} : { note } }
       }
       case 'question':

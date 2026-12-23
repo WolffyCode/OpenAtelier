@@ -17,6 +17,10 @@ const translate: ComposerWords = (key, values) => Object.entries(values ?? {}).r
 const scene = document.body.dataset.scene ?? ''
 const long = scene === '20'
 const sample = scene.startsWith('claude')
+/** `steady <rows of the CLI, supplier, model and strength columns> <card width> <height> <room above the composer>`. */
+const steady = scene.startsWith('steady') ? scene.split(' ').slice(1).map(Number) : undefined
+const [cliRows = 0, supplierRows = 0, modelRows = 0, strengthRows = 0, steadyWidth = 0, steadyHeight = 0, steadyAbove = 0] = steady ?? []
+const rowsOf = (count: number): Row[] => items(Array.from({ length: count }, (_, index) => 'Row ' + String(index + 1)))
 const unavailable = scene === '11'
 const items = (names: string[], selected = 0): Row[] => names.map((label, index) => ({
   id: label, label, isDisabled: false, isWarning: false, isSelected: selected === index,
@@ -32,14 +36,14 @@ const warning = scene === '11'
 const kind = warning ? 'warning' : 'custom'
 const loading = scene === '12'
 const empty = scene === '12-empty'
-const pickerOpen = ['07', '08', '10', '11', '19', '20'].includes(scene)
+const pickerOpen = steady !== undefined || ['07', '08', '10', '11', '19', '20'].includes(scene)
 const chosen: Snapshot['chosen'] = {
   cli: { label: long ? '工作室自定义的命令行工具' : 'Claude', id: 'Claude', icon: 'claude', isDisabled: false },
   supplier: { label: long ? '团队内部模型提供方的超长配置名称' : 'GLM (OpenCodeBay)', id: 'GLM', kind: scene === '11-missing' ? 'missing' : kind, isOfficial: false },
   model: { label: sample ? 'Opus 5.6' : 'GLM 5.4 (1M)', id: 'model' },
   mode: modes[sample ? 2 : 1] ?? null, level: sample ? 2 : 5, strengths, isModelLoading: scene === '12-model',
 }
-const picker: Snapshot['picker'] = {
+const picker: NonNullable<Snapshot['picker']> = {
   path: choice, column: scene === '08' ? 'supplier' : 'model', showsOfficial: true,
   applies: 'nextTurn',
   rows: {
@@ -62,6 +66,11 @@ const snapshot: Snapshot = {
   chosen: loading || empty ? null : chosen,
   picker: pickerOpen ? picker : null,
 }
+if (steady && picker) {
+  Object.assign(picker.rows, {
+    cli: rowsOf(cliRows), supplier: rowsOf(supplierRows), model: rowsOf(modelRows), strength: rowsOf(strengthRows),
+  })
+}
 const bar: Partial<ComposerBarViewProps> = {
   filePicker: { enabled: true, accept: undefined, onChange: () => {} }, primary: { kind: 'send', disabled: true, label: '发送', onPress: () => {} }, renderChild: () => null,
 }
@@ -83,6 +92,7 @@ function Sample({ width }: { width: number }) {
   return <div data-gallery-card="" data-conversation-scroll="" style={{
     width, fontFamily: 'system-ui', marginInline: 'auto', containerType: 'inline-size', background: 'var(--dsw-alias-bg-layer-1)',
     ...sample ? { height: 720, paddingTop: 308, boxSizing: 'border-box' } : {},
+    ...steady ? { height: steadyHeight, paddingTop: steadyAbove, boxSizing: 'border-box', overflow: 'auto' } : {},
   }}>
     <div className={[V1_TOKENS_CLASS, css.composer].join(' ')} style={{ width: Math.min(768, width - 32) }} data-oa-composer="">
       <div className={css.surface} data-composer-card="">
@@ -96,9 +106,10 @@ function Sample({ width }: { width: number }) {
 for (const [token, modesOfToken] of Object.entries(OPENATELIER_THEME_TOKENS)) document.body.style.setProperty(token, modesOfToken.dark)
 writeCanvasTone(document.body, 'purple')
 const regular = scene === '17' ? [660, 600, 545, 460, 405, 350, 320, 300, 260] : [660]
-const widths = sample ? [Number(scene.slice('claude'.length))] : regular
+const ownWidth = steady ? steadyWidth : Number(scene.slice('claude'.length))
+const widths = sample || steady ? [ownWidth] : regular
 const offset = scene === '17' ? 50 : 500
 const root = document.getElementById('root')
-if (root) createRoot(root).render(<ComposerLanguage.Provider value={translate}><div style={{ paddingTop: sample ? 0 : offset }}>
+if (root) createRoot(root).render(<ComposerLanguage.Provider value={translate}><div style={{ paddingTop: sample || steady ? 0 : offset }}>
   {widths.map(width => <Sample key={width} width={width} />)}
 </div></ComposerLanguage.Provider>)

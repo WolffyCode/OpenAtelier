@@ -18,8 +18,19 @@ it('warns of a mode nothing is known of, under its own name', () => {
   expect(modeWords(mode({ unattended: true }), translate)).toEqual({ label: 'Raw', detail: `Its own words\n${translate('unknown')}` })
 })
 
-it.each(Object.entries(modeDictionaries))('says what a sandbox is wherever it first names one, in %s', (_locale, words) => {
-  const naming = Object.values(words).filter(text => /沙箱|サンドボックス|sandbox|bac à sable|песочниц/iu.test(text))
-  const explained = /隔离环境|隔離環境|closed-off environment|environnement isolé|abgeschottete Umgebung|изолированная среда|ambiente isolado/u
-  for (const text of naming) expect(text).toMatch(explained)
+it.each(Object.entries(modeDictionaries))('says what a sandbox may do wherever it names one, in %s', (_locale, words) => {
+  const naming = Object.values(words).filter(text => /沙箱|サンドボックス|sandbox|entorno (?:aislado|donde)|bac à sable|песочниц/iu.test(text))
+  const lookOnly = /只能看|見るだけ|only look|solo pueden mirar|lecture seule|nur lesen|только для чтения|só podem olhar/u
+  const projectOnly = new RegExp([
+    '只能改这个项目和临时目录',
+    'このプロジェクトと一時ディレクトリだけ',
+    'only change this project and temporary',
+    'solo puede cambiar este proyecto',
+    'ne peut modifier que ce projet',
+    'kann nur dieses Projekt',
+    'только этот проект',
+    'só pode mudar este projeto',
+  ].join('|'), 'iu')
+  expect(naming).toHaveLength(3)
+  for (const text of naming) expect(lookOnly.test(text) || projectOnly.test(text), text).toBe(true)
 })

@@ -61,7 +61,6 @@ it.skipIf(!isEnabled)('goes on in the same conversation once a key is there that
   await card.getByRole('menuitemradio', { name: /Sonnet/u }).first().click()
   await page.keyboard.press('Escape')
   await write('Say hello')
-  await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   await failures.waitFor({ timeout: TURN_MS })
   await failures.getByText('that restarts the agent and stops its background commands').waitFor()
   const notice = card.locator('[data-agent-dock]', { hasText: 'This CLI is not signed in' })
@@ -100,7 +99,6 @@ it.skipIf(!isEnabled)('goes on in the same conversation once a wrong key is repl
   await card.getByRole('menuitemradio', { name: 'Fake model' }).click()
   await page.keyboard.press('Escape')
   await write('LATE')
-  await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   await card.locator('[data-phase=running]').waitFor({ timeout: TURN_MS })
   // The daemon sends what waits by itself once the turn failed, and it fails for the same key.
   await write('This one waited', 'Control+Enter')

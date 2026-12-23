@@ -29,13 +29,13 @@ export const inject = [
 ]
 
 const TAB_ICONS: Partial<Record<Action, NonNullable<CanvasTabMenuItem['icon']>>> = {
-  new: 'general/edit', search: 'general/search', addProject: 'general/add',
+  new: 'lucide/square-pen', search: 'general/search', addProject: 'general/add',
   expandAll: 'general/expandAll', collapseAll: 'general/collapseAll', showArchive: 'oi/general/archive',
 }
 
 /**
  * The tab's own items at the top of 「页签特有」 (对话规格 3.9): the tree's menu for the tab, in its words.
- * @param ctx - browser plugin scope, for the dictionary and the keys.
+ * @param ctx - browser plugin scope for the menu labels.
  * @param registry - the trees of the tabs.
  * @returns the kind's `tabMenu`.
  */
@@ -44,7 +44,7 @@ function tabMenuOf(ctx: Context, registry: TreeRegistry): (ref: ComponentRef<typ
   return (ref) => {
     const model = registry.treeFor(ref.id)
     // The canvas writes the keys beside each item itself, from its commandId.
-    const look = { t, keysOf: () => undefined, projects: model.getSnapshot().projects }
+    const look = { t, projects: model.getSnapshot().projects }
     const { entries, commands, commandIds } = treeMenuOf(model.menu('tab'), 'tab', look)
     return entries.flatMap((entry, index): readonly CanvasTabMenuItem[] => {
       if (entry.kind !== 'item') return []

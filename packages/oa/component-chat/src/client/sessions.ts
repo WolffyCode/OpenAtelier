@@ -2,7 +2,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { WorkspaceSwitch } from './service.ts'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
-import type { SessionReference, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { SessionReference, SessionSummary, SessionTarget } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { WorkspaceCreateRequest, WorkspaceNavigationOwner } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -422,4 +422,16 @@ export class CanvasSessions implements WorkspaceNavigationOwner {
     if (!id) throw new HarnessError(this.ctx.locale.bind('oaChat')('noWorkspace'), OA_CHAT_WORKSPACE_UNAVAILABLE)
     return id
   }
+}
+
+/**
+ * Tell the name a conversation goes by.
+ * @param summary - what is listed of it.
+ * @returns its own title, or for a subagent's what its main conversation called it; undefined when it has neither.
+ */
+export function titleOf(summary: SessionSummary | undefined): string | undefined {
+  const own = summary?.title?.trim()
+  if (own || summary?.origin !== 'subagent') return own || undefined
+  // DSH shows the id of one that was given no name.
+  return summary.displayTitle === summary.id ? undefined : summary.displayTitle.trim() || undefined
 }

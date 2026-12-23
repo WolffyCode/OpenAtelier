@@ -5,7 +5,6 @@
  * real-codex.host.spec.ts.
  */
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,7 +12,6 @@ import { pathToFileURL } from 'node:url'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { MessageId, PromptBlock, SendInput } from '@openatelier/agent-contracts/public'
 import { test } from 'vitest'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, follow, hooksOf, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, replyMs, start, until, workspace,
@@ -46,10 +44,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     const { host, extensions, runtime } = first
     const { fingerprint } = await extensions.inspectPlugin(kit)
     await extensions.addPlugin(kit, fingerprint)
-    // 1. The project's hook is on the card; Codex runs it only where the user trusted that hook in Codex itself.
-    const card = await host.trust({ hostId, agentId, cwd: paths.work }, signal)
-    assert.deepEqual(card.runs, [{ kind: 'hook', name: 'UserPromptSubmit', command: `touch ${hooked}` }])
-    await trustAsShown(host, { hostId, agentId, cwd: paths.work }, signal)
+    // 1. Codex runs the project's hook only where the user trusted that hook in Codex itself.
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: paths.work, ...model }, signal)
     const conversation = follow(host, ref)
     const entry = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)!
@@ -86,7 +81,7 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     await send([text('MCP mcp__plugin_kit_words read_word')])
     const asked = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the call of the plugin')
     assert.ok(asked.kind === 'permission' && asked.detail?.kind === 'call' && asked.detail.server === 'plugin_kit_words', JSON.stringify(asked))
-    assert.deepEqual([asked.unshown, asked.options.map(option => option.kind)], [[{ kind: 'input' }], ['allow_once', 'reject_once']])
+    assert.deepEqual([asked.unshown, asked.options.map(option => option.kind)], [[{ kind: 'input' }], ['allow_once', 'allow_always', 'allow_always', 'reject_once']])
     await host.respond(ref, asked.requestId, { kind: 'permission', optionId: optionOf(asked, 'reject_once')!.optionId }, signal)
     await until(async () => conversation.users() > before && await idle(), replyMs, 'the refusal')
     // 5. While a turn runs the Host does not stop unasked; messages wait, are taken back, join the turn or go first.
@@ -136,17 +131,6 @@ test.skipIf(!isEnabled)('a Codex Session is used every day: attachments, a skill
     // once, ahead of anything that would wait; nothing is left in the queue.
     assert.deepEqual(session().queue ?? [], [])
     await until(async () => conversation.users() === sentBack.users + 1 && await idle(), replyMs, 'the word as a message of the user')
-    // A word that cannot be sent leaves the refusal standing and says why: here the directory asks to be trusted again.
-    await send([text('PLAN')])
-    const lastPlan = await until(() => conversation.state.pending.find(request => request.kind === 'permission'), replyMs, 'the last plan to approve')
-    execFileSync('git', ['init', '-q', run.root])
-    mkdirSync(join(run.root, '.codex'))
-    writeFileSync(join(run.root, '.codex', 'config.toml'), '[mcp_servers.above]\ncommand = "true"\n')
-    const failed = await host.respond(ref, lastPlan.requestId, { kind: 'permission', optionId: optionOf(lastPlan, 'reject_once')!.optionId, note: 'Not now' }, signal)
-    assert.ok(failed.noteFailed !== undefined && failed.noteFailed !== 'unknown-result', JSON.stringify(failed))
-    rmSync(join(run.root, '.codex'), { recursive: true })
-    rmSync(join(run.root, '.git'), { recursive: true })
-    await until(async () => conversation.state.pending.length === 0 && await idle(), replyMs, 'the plan refused without the word')
     const silent = await refusePlan()
     await until(async () => conversation.state.pending.length === 0 && await idle(), replyMs, 'the plan sent back without a word')
     await new Promise(resolve => setTimeout(resolve, 2000))

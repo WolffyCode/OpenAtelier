@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { onTestFinished, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { McpServerId, PluginId } from '@openatelier/agent-contracts/extensions'
-import type { CarriedPlugin, Resources, TrustedDirectories } from '@openatelier/agent-contracts/host'
+import type { CarriedPlugin, Resources } from '@openatelier/agent-contracts/host'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { CreateInput, MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from '../src/agent.ts'
@@ -36,14 +36,14 @@ const loading: PaseoAgent = {
   pluginCommandName: (plugin, name) => `${plugin}:${name}`,
 }
 
-function setup(agent: PaseoAgent, plugin = entry(true, '/plugins/kit'), { trust } = noResources) {
+function setup(agent: PaseoAgent, plugin = entry(true, '/plugins/kit')) {
   const paseo = fakePaseo()
   const { runtime } = fakeRuntime(paseo.client)
   const resources: Resources = {
     plugins: [plugin], instructions: 'Be brief.',
     mcpServers: [{ id: docs, name: 'docs', enabled: true, server: { type: 'http', name: 'docs', url: 'https://h.invalid', headers: [{ name: 'Key', value: 'secret-1' }] } }],
   }
-  const source = { ...noResources, trust, resolve: () => Promise.resolve(resources) }
+  const source = { ...noResources, resolve: () => Promise.resolve(resources) }
   const options = { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: source }
   const provider = agentProvider(agent, runtime, options, vi.fn())
   const create = (chosen: Partial<CreateInput> = {}) => provider.create({
@@ -147,32 +147,6 @@ test('a Session starts as the chosen agent, and its fallback models go along onl
   })
   assert.deepEqual(await started({}), [brought('--or=b', '--or=c'), 'reviewer', ['b', 'c']])
   assert.deepEqual(await started({ 'oa.supplierId': 'relay' }), [brought(), 'reviewer', undefined])
-})
-
-test('each start is refused once the agent would take files from where the user has not trusted, and is given those trusted', async () => {
-  let layers = ['/work']
-  const asked: unknown[] = []
-  const agent: PaseoAgent = {
-    ...loading, launchArguments: brought => brought.layers.map(path => `--trust=${path}`),
-    inspectDirectory: directory => Promise.resolve({ trusted: [], runs: [], plugins: [], widens: [], unreadable: [], layers: directory === '/work' ? layers : [] }),
-  }
-  const covers: TrustedDirectories['covers'] = (agentId, directory, report) => {
-    asked.push([agentId, directory])
-    return !report.layers.includes('/')
-  }
-  const { create, provider, calls, prepared, state } = setup(agent, undefined, { ...noResources, trust: { covers } })
-  const { native } = await create()
-  assert.deepEqual(asked, [[scripted.id, '/work'], [scripted.id, '/more']])
-  assert.deepEqual(prepared().map(input => (input as { arguments: unknown }).arguments), [['--trust=/work']])
-  layers = ['/', '/work']
-  Object.assign(state.agents[0]!, { status: 'idle' })
-  const send = () => provider.channel!.send(native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
-  await assert.rejects(send(), { code: 'untrusted' })
-  await assert.rejects(create(), { code: 'untrusted' })
-  assert.deepEqual([calls.sendAgentMessage.mock.calls.length, calls.createAgent.mock.calls.length], [0, 1])
-  layers = []
-  await send()
-  assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
 })
 
 test('one hold is opened for a connection, and each request hands over under a name of its own', async () => {

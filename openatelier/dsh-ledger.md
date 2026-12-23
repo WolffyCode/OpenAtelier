@@ -8,6 +8,47 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0329-E5 | `packages/subagent/subagent/src/projection-types.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |
+| 0329-E5 | `packages/subagent/subagent/src/projection.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |
+| 0329-E5 | `packages/subagent/subagent/tests/timing-projection.spec.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |
+| 0329-E2 | `packages/client/tsdown.client.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/client/ui-chat/src/client/index.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/package.json` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/agent-message-text.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/continuation-messages.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/projection-types.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/projection.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/tests/agent-message-text.spec.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/tests/timing-projection.spec.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `tsconfig.base.json` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-G8 | `packages/experimental/liveshare/tests/viewer-session-plugin.client.spec.ts` | 共享查看器的只读输入框保持可见，补齐 0332 新增的状态 |
+| 0329-G7 | `packages/api/terminal-controller/src/terminal.ts` | 等窗口报过尺寸再往提示符填命令，避免换行残影 |
+| 0329-G7 | `packages/api/terminal-controller/src/client/model.ts` | 预填时初次量到默认尺寸也要通知终端 |
+| 0329-G7 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 测试窗口报告预填时的终端尺寸 |
+| 0329-G6 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 输入历史的按键测试明确没有刚答完请求 |
+| 0329-G5 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 下张请求或换输入框时清掉上次交接的输入监听和计时 |
+| 0329-G4 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 回答后紧接的第二次回车不发送草稿 |
+| 0329-G4 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 输入框按光标交接状态决定能否用回车发送 |
+| 0329-G4 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 光标回来后短暂保护草稿，再输入即解除 |
+| 0329-G4 | `packages/client/ui-conversation/tests/request-focus.client.spec.tsx` | 验证交接期限和继续输入 |
+| 0329-G4 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 当前对话允许归档才接归档键 |
+| 0329-G4 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 没有归档权限时不接键 |
+| 0329-G2 | `packages/api/session-controller/src/client/sessions/sources.ts` | 别处的对话由它自己的来源归档 |
+| 0329-G2 | `packages/api/session-controller/src/client/sessions/service.ts` | 按归属找归档的地方 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/navigation.ts` | 归档和取消归档按对话的归属走 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/index.ts` | 别处正在跑的先问再归档，归档失败要说 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 归档失败的提示 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/toast/register.ts` | 归档失败的提示 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/locales.ts` | 归档失败的提示，八种语言 |
+| 0329-G2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 别处的对话归到别处，正在跑的先问，失败要说 |
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 请求走了把光标还给输入框，填空题能答了自动落光标 |
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求能答时把光标放进它的填空 |
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 请求走了接回光标 |
+| 0329-G1 | `packages/client/ui-conversation/tests/request-focus.client.spec.tsx` | 光标去哪、还给谁，不抢别处的 |
+| 0329-G1 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 标明要填的那一格，由对话决定要不要放光标 |
+| 0332-D1 | `packages/api/session-controller/src/client/contract/session.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/api/session-controller/src/client/contract/snapshot.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/contract/input.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
 | 0328-E11 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 用户消息那一行开三个样式变量（对齐、最宽、要不要操作行），子 agent 只读卡里“主对话交给它的事”才能整宽排 |
 | 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
 | 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
@@ -1789,6 +1830,27 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0332-D1 | `packages/api/session-controller/README.md` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/api/session-controller/README.zh.md` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/api/session-controller/src/client/sessions/session.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/api/session-controller/tests/session-pending-submissions.client.spec.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/client/ui-chat/README.md` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-chat/README.zh.md` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-chat/src/client/chat/ChatView.tsx` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-conversation/README.md` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/README.zh.md` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/input/editor/DraftEditor.tsx` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/input/machine.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/service.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.module.css` | 收起已显示在对话中的草稿，保留一行输入位置 |
+| 0332-D1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 提前回显期间一并收起草稿、附件和引用，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/tests/conversation-registry.client.spec.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/tests/service-orchestration.client.spec.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/client/ui-conversation/tests/submit-machine.client.spec.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/test-support/client-runtime/src/sessions.ts` | 测试会话提供提前回显方法 |
 | 0328-E00 | `docs/subsystems/permission-presets.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
 | 0328-E00 | `docs/subsystems/permission-presets.zh.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
 | 0328-E00 | `docs/subsystems/schedule.md` | 由 gen-cordis-catalog 更新：权限档和定时任务的新接口 |
@@ -3298,6 +3360,31 @@
 | 0329-H6 | `scripts/no-nested-ternary.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H6 | `scripts/typed-errors.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H9 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 窄卡里回到底部贴近输入框，淡出连按钮不超过 40 像素 |
+| 0329-M1 | `tsconfig.client.json` | 浏览器卡的三个主进程文件列进客户端项目 |
+| 0329-M1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 用例跟上：继承历史的节点要给插槽 |
+| 0329-M1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
+| 0329-M1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 等批准的替身写明类型 |
+| 0329-M1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 等批准的替身写明类型 |
+| 0329-M1 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 等批准的替身写明类型 |
+| 0329-M1 | `packages/client/ui-plan/tests/plan-preview.client.spec.tsx` | 资源替身给全字段 |
+| 0329-M1 | `packages/client/ui-reference/tests/context-menu.client.spec.ts` | 来源对话可以没有（0328-T3） |
+| 0329-M1 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 失败的列目录用真的远程错误 |
+| 0329-M1 | `packages/experimental/client-ui-forge/tests/review-activity.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
+| 0329-M1 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 翻译替身的参数类型跟上 |
+| 0329-M1 | `packages/test-support/client-runtime/src/index.ts` | 文件上传替身补上重新暂存 |
+| 0329-M1 | `packages/test-support/client-runtime/tests/assembly-test-client.client.spec.ts` | 先拿掉默认字体集再验补上和撤掉（0313-D344 起就挂着） |
+| 0329-M3 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 排队的改动不再带文字块，只核消息编号的类型从哪来 |
+| 0329-M2 | `packages/client/file-upload/package.json` | 声明用到的 dsh-llm 类型 |
+| 0329-M2 | `packages/client/ui-chat/package.json` | 鲸鱼图删掉后不再有包内图片，去掉 assets 出口 |
+| 0329-M2 | `packages/client/ui-conversation/README.md` | 接口说明跟源码一致 |
+| 0329-M2 | `packages/client/ui-conversation/README.zh.md` | 接口说明跟源码一致 |
+| 0329-M2 | `packages/client/ui-deliverables/src/client/file-actions.ts` | 两个插槽共用的参数单独成类型，不再从插槽表里取 |
+| 0329-M2 | `packages/client/ui-primitives/README.i18n.yaml` | 核过两边内容一致，重记配对 |
+| 0329-M2 | `packages/client/ui-theme/README.i18n.yaml` | 核过两边内容一致，重记配对 |
+| 0329-M2 | `packages/client/ui-primitives/tests/literal-links.client.spec.tsx` | 示例命令换成 eslint，不再被当成启动编译器 |
+| 0329-M2 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成：排队的动作、文件动作 |
+| 0329-M2 | `scripts/product-package-policy.ts` | 两个反馈包声明为可选：只给加了它们的 Python SDK 组合用 |
+| 0329-M2 | `tsconfig.base.json` | 画布的复数规则对到源码 |
 
 ## 删除
 
@@ -3367,6 +3454,12 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0329-G3 | `pnpm-lock.yaml` | 打开桥的登录按钮用到 react 和对话的插槽类型 |
+| 0329-G3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 目录表多出登录按钮这一项 |
+| 0332-D1 | `packages/api/session-controller/README.i18n.yaml` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
+| 0332-D1 | `packages/client/ui-chat/README.i18n.yaml` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
+| 0332-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
+| 0332-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成提前显示消息的会话接口 |
 | 0328-G11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：画布组件正文多了定时任务详情 |
 | 0328-G11 | `pnpm-lock.yaml` | 打开桥依赖定时任务的两个包 |
 | 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |
@@ -3770,6 +3863,9 @@
 | 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
 | 0329-H6 | `pnpm-lock.yaml` | 改动文件包去掉不再用的两个依赖 |
 | 0329-H6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：去掉审阅页的登记和插槽 |
+| 0329-M2 | `pnpm-lock.yaml` | 声明用到的 dsh-llm、ui-session 类型 |
+| 0329-M2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：文件动作的参数单独成类型 |
+| 0329-M2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：目标组件的说明 |
 
 ## 迁走
 

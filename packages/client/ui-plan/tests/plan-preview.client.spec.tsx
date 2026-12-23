@@ -307,7 +307,7 @@ describe('plan entry points and document', () => {
     } as unknown as Parameters<typeof PlanPreview>[0]} />)
     expect(screen.getByRole('status').textContent).toBe(en['preview.expired'])
     // A surface that cannot reopen it from a card says in its own words what became of it.
-    const useResource = (() => ({ status: 'none' })) as Parameters<typeof PlanDocumentView>[0]['useResource']
+    const useResource = (() => ({ status: 'none', value: undefined, failure: undefined })) as Parameters<typeof PlanDocumentView>[0]['useResource']
     view.rerender(<PlanDocumentView address={address} review={undefined} gone="Handled" useResource={useResource} t={t} />)
     expect(screen.getByRole('status').textContent).toBe('Handled')
   })

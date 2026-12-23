@@ -80,7 +80,6 @@ export function agentProvider(
     ...(agent.importsSessions ? { importable: (query, signal) => history.importable(query, signal) } : {}),
     ...(agent.reportsLimits ? { limits: (query, signal) => history.limits(query, signal) } : {}),
     sessions: signal => sessions.follow(signal),
-    ...(agent.inspectDirectory ? { inspectDirectory: agent.inspectDirectory.bind(agent) } : {}),
     recheck: () => { catalog.recheck() },
     create: (request, signal) => sessions.create(request, signal),
     mutate: (native, change, signal) => interactions.mutate(native, change, signal),

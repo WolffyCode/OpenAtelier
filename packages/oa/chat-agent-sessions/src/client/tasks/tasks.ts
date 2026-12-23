@@ -16,6 +16,8 @@ export interface OpenedTask {
   readonly owner: SessionId
   readonly taskId: TaskId
   readonly title: string
+  /** Since when it works, which the last rows of a long conversation do not tell. */
+  readonly startedAt?: number | undefined
 }
 
 type Opened = ReadonlyMap<SessionId, OpenedTask>
@@ -60,9 +62,9 @@ export class AgentTasks {
    * @param task - the subagent.
    * @returns the id of its conversation.
    */
-  open(owner: SessionId, { id: taskId, title }: Pick<Task, 'id' | 'title'>): SessionId {
+  open(owner: SessionId, { id: taskId, title, startedAt }: Pick<Task, 'id' | 'title' | 'startedAt'>): SessionId {
     const session = brandString<SessionId>(`${owner}${SEPARATOR}${taskId}`)
-    this.keep(new Map(this.opened.getSnapshot()).set(session, { owner, taskId, title }))
+    this.keep(new Map(this.opened.getSnapshot()).set(session, { owner, taskId, title, startedAt }))
     return session
   }
 

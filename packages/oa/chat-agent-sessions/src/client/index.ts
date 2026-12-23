@@ -37,7 +37,6 @@ import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { scopesOf } from './directory/history.ts'
 import { canGoOnFrom, Continuations } from './directory/origins.ts'
-import { UNTRUSTED } from './directory/trust.ts'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
 import { TurnUsage, type TurnUsageInjected } from './history/TurnUsage.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
@@ -48,8 +47,10 @@ import { PillDock, type PillDockInjected } from './dock/PillDock.tsx'
 import { pillDictionaries, PILLS_NS } from './dock/locales.ts'
 import type { PillKey } from './dock/pills.ts'
 import { PillSources } from './dock/pill-source.ts'
+import { CUT_SHORT } from './dock/pills.ts'
 import { SUBAGENT_CALLS, TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
 import { selectTaskBrief, TaskBrief } from './tasks/TaskBrief.tsx'
+import { mainConversationOf, TaskTrigger, type TaskTriggerInjected } from './tasks/TaskTrigger.tsx'
 import { selectTask, TaskBar, type TaskBarInjected } from './tasks/TaskBar.tsx'
 import { PlanCall } from './plan/PlanCall.tsx'
 import { PLAN_CALL } from './transcript/tool-call.ts'
@@ -67,6 +68,8 @@ export const inject = [
 const TASK_BAR_PRIORITY = -11
 /** Before DSH's own line of a call that starts a subagent. */
 const TASK_CALL_PRIORITY = -1
+/** Before DSH's own row of what began a turn. */
+const TASK_TRIGGER_PRIORITY = -1
 
 /** Id of the settings page. */
 const EXTENSIONS_SECTION = 'agent-extensions'
@@ -108,10 +111,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       const modes = (agentOf(entry?.agentId)?.modes ?? []).map(mode => ({
         ...modeWords(mode, translateMode), id: mode.id, unattended: mode.unattended,
       }))
-      const inUse = sessions.states.current.getSnapshot().get(id)?.config?.find(option => option.category === 'mode')
+      const state = sessions.states.current.getSnapshot().get(id)
+      const inUse = state?.config?.find(option => option.category === 'mode')
       const modeId = inUse?.type === 'select' ? inUse.currentValue : entry?.modeId
       return {
-        directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes, ...modeId === undefined ? {} : { modeId },
+        directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes,
+        addedServers: state?.mcpServers?.map(({ name }) => name) ?? [], ...modeId === undefined ? {} : { modeId },
       }
     }
     // The Host opens its own dialog, which a page elsewhere may not ask for.
@@ -121,7 +126,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const drafts = new AgentDrafts(
       scope, hostId, sessions, translate, agentOf, option => switchWords(option, translateSwitch)?.label ?? option.name,
     )
-    const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, nameOf })
+    const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate })
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
     const update = (): void => {
       const embedded = new Set(agents.getSnapshot().filter(agent => agent.embedded === true).map(agent => agent.id))
@@ -190,6 +195,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
               const words = scope.locale.bind(PILLS_NS)
               return reason === '' ? `${title} ${words('task.failed')}` : words('task.failedFor', { title, reason })
             },
+            cutShort: status => scope.locale.bind(PILLS_NS)(CUT_SHORT[status]),
           }),
         }, TaskCall)
       }
@@ -197,6 +203,21 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.slots.inject('conversation.chat.user.before', () => scope.slots.register({
       name: 'conversation.chat.user.before', locale: PILLS_NS, select: selectTaskBrief,
     }, TaskBrief))
+    scope.slots.inject('conversation.chat.node', () => scope.slots.register({
+      name: 'conversation.chat.node', key: 'turn-trigger', priority: TASK_TRIGGER_PRIORITY, locale: 'chat',
+      inject: (sessionId: SessionId): TaskTriggerInjected => {
+        const { list } = scope.sessions
+        return {
+          hooks: {
+            parent: {
+              getSnapshot: () => mainConversationOf(list.getSnapshot().byId[sessionId]),
+              subscribe: listener => list.subscribe(listener),
+            },
+          },
+          brief: () => scope.locale.bind(PILLS_NS)('task.brief'),
+        }
+      },
+    }, TaskTrigger))
     scope.slots.inject('conversation.composer', () => scope.slots.register({
       name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: PILLS_NS,
       select: selectTask,
@@ -257,10 +278,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       const picked = named === '' && canPick.getSnapshot() ? await scope.uiWorkspace.pickDirectory() : named
       if (picked === null) return
       if (picked === '') throw said('directory.needsPath')
-      const adding = () => scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
-      const result = await sessions.trust.retry(session, adding, picked)
-      const failure: string | undefined = result.ok ? undefined : result.error.code
-      if (failure === UNTRUSTED) throw said('directory.refused')
+      const result = await scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
       if (!result.ok) throw explained(result.error, translate)
       const binding = scope.sessions.binding(session)
       if (binding !== undefined) scope.conversation.input.for(binding.ctx).notify('info', translate('directory.added', { path: picked }))
@@ -338,12 +356,16 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         continuations.openBlank = open
         return () => { if (continuations.openBlank === open) continuations.openBlank = undefined }
       },
-      importable: () => continuations.importable(), takeOver: (found, ask) => continuations.takeOver(found, ask),
+      importable: () => continuations.importable(), takeOver: found => continuations.takeOver(found),
       onCommand: (action, run) => sessions.commands.register(action, run),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {
         const result = await scope.remote.oaAgentCatalog.refresh({ hostId })
-        if (!result.ok) throw result.error
+        if (result.ok) return
+        // Why an agent stays away says more than that the request failed.
+        const away = agents.getSnapshot().find(({ unreachable }) => unreachable !== undefined)
+        if (away === undefined) throw explained(result.error, translate)
+        throw /* plain-error: Shown to the user as it is. */ new Error(problemOf(away, translate), { cause: result.error })
       },
       recheck: () => {
         const troubled = agents.getSnapshot().filter(({ suppliers }) => suppliers.some(({ problem }) => problem !== undefined))
