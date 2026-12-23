@@ -102,7 +102,7 @@ it('does not follow a file of another conversation, while it is searched, or onc
   expect(showEntry).not.toHaveBeenCalled()
   front('/work/c.ts', chat)
   expect(showEntry).toHaveBeenCalledOnce()
-  trees.menuTree(tabId).setView({ isFollowing: false })
+  trees.menuTree(tabId)?.setView({ isFollowing: false })
   await vi.waitFor(() => { expect(canvas.setState).toHaveBeenCalled() })
   await Promise.resolve()
   front('/work/d.ts', chat)

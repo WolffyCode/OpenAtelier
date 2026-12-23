@@ -64,10 +64,23 @@ it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card
   expect(opened).not.toHaveBeenCalled()
 })
 
+const away: Snapshot['clis'][number] = { id: 'claude-code', label: 'Claude', isSelected: false, isDisabled: true, isWarning: false, problem: '连不上' }
+
+it('forgets a failed check once every CLI can be used', () => {
+  const { problem: _, ...back } = away
+  const host: ComposerHost = {
+    composers: registry({ error: { kind: 'refresh', message: '上一次的还没退完' }, clis: [{ ...back, isDisabled: false }] }).composers,
+    binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1', directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
+  }
+  render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
+  expect(screen.queryByText('上一次的还没退完')).toBeNull()
+})
+
 it.each([
   [{ isChangingDirectory: true }, '正在换文件夹'],
   [{ readiness: 'none' as const }, '先装好并登录一个 CLI，才能发'],
   [{ error: { kind: 'mode' as const, message: '计划模式未切换，请重试' } }, '计划模式未切换，请重试'],
+  [{ error: { kind: 'refresh' as const, message: '上一次的还没退完' }, clis: [away] }, '上一次的还没退完'],
 ] as const)('explains a blocked or failed draft action', (state, reason) => {
   const host: ComposerHost = {
     composers: registry(state).composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',

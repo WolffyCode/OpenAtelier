@@ -66,7 +66,7 @@ async function daemon(context: TestContext, installationId: string, record: (bin
   const runtime = new PaseoRuntime({
     root: env.OA_DATA_ROOT, channel: 'alpha', installationId, providers: { claude: {} },
     control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node', stopLater: () => {},
+    command: process.execPath, executable: 'node', stopLater: () => {}, processStartedAt: async () => undefined,
     environment: { HOME: env.HOME, PATH: env.PATH, TMPDIR: env.TMPDIR, LANG: 'en_US.UTF-8' },
     timeoutMs: startMs, retries: 0, retryDelayMs: 0, report: () => {},
   })

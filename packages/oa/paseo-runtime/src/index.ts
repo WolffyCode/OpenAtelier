@@ -6,6 +6,7 @@ import type { ActivityRegistry, StopResult } from '@deepseek-ai/dsh-workspace'
 import type { HostSource } from '@openatelier/agent-contracts/host'
 import { supervisorEnvironment } from './environment.ts'
 import type { Connection, Deployment } from './instance.ts'
+import { processStartedAt } from './process-start.ts'
 import { ownDeployment, serverResources } from './resources.ts'
 import { PaseoRuntime, type Runtime, stopBudgetMs } from './runtime.ts'
 import type { PaseoInstallation } from './storage.ts'
@@ -60,7 +61,7 @@ export async function apply(ctx: Host, config: Config): Promise<void> {
   const executable = process.versions.electron ? 'electron' : 'node'
   const runtime = new PaseoRuntime({
     root, channel, installationId: ctx.oaHostSource.local().id, ...config, control, client: createHostClient, server,
-    command: process.execPath, executable, stopLater: stopLater(executable),
+    command: process.execPath, executable, stopLater: stopLater(executable), processStartedAt,
     environment: process.env, timeoutMs: config.timeoutMs ?? defaultTimeoutMs,
     retries: config.retries ?? defaultRetries, retryDelayMs: config.retryDelayMs ?? defaultDelayMs,
     // Background cleanup has no caller to reject. The journal preserves work for the next launch.

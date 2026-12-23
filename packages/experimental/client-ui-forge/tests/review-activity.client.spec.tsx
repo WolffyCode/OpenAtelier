@@ -6,6 +6,7 @@
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { codeToolbarLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChangeRequestActivity, ChangeRequestActivityItem, ForgeCommentAuthor } from '@deepseek-ai/dsh-experimental-forge/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -20,7 +21,7 @@ afterEach(() => { cleanup() })
 const t = makeTranslate(en)
 const NOW = Date.parse('2026-10-09T02:00:00Z')
 const URL7 = prUrl(7)
-const MARKDOWN = { code: { copyLabel: 'Copy', copiedLabel: 'Copied', toolbarLabels: { codeLabel: 'Code', wrapLabel: 'Wrap', unwrapLabel: 'Unwrap' } }, footnotes: 'Footnotes' }
+const MARKDOWN = { code: { copyLabel: 'Copy', copiedLabel: 'Copied', toolbarLabels: codeToolbarLabels(key => key) }, footnotes: 'Footnotes' }
 
 const mona: ForgeCommentAuthor = { login: 'mona', avatarUrl: null, bot: false }
 const robot: ForgeCommentAuthor = { login: 'ci-bot', avatarUrl: null, bot: true }

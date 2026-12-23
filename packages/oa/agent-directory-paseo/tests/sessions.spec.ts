@@ -4,8 +4,8 @@ import { expectTypeOf, test, vi } from 'vitest'
 import type { createHostClient } from '@getpaseo/client/node'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
-import type { InstanceId, NativeFrame, NativeId, NativeRef, ProviderKey, Reservation } from '@openatelier/agent-contracts/host'
-import type { CreateInput, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
+import type { Delivery, InstanceId, NativeFrame, NativeId, NativeRef, ProviderKey, Reservation } from '@openatelier/agent-contracts/host'
+import type { CreateInput, MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { PaseoClient } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoOptions } from '../src/options.ts'
@@ -28,7 +28,7 @@ function ref(id: string, owner: InstanceId = instance): NativeRef {
   return { provider: scriptedKey, instance: owner, id: brandString<NativeId>(id) }
 }
 
-function prompt(...texts: string[]): SendInput {
+function prompt(...texts: string[]): Delivery {
   return { operationId, prompt: texts.map(text => ({ type: 'text', text })) }
 }
 

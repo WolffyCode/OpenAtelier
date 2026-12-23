@@ -145,7 +145,7 @@ it('says of what a subagent is asked that the conversation it works for did', ()
   const sourceIn = (told: TranscriptContext) => {
     const { events } = new RowTranscript(told, { seq: 0, turn: 1 }).open(page([user('go')]))
     const asked = events.find(event => event.type === 'user/message')?.data
-    return asked !== undefined && 'source' in asked ? asked.source : undefined
+    return typeof asked === 'object' && asked !== null && 'source' in asked ? asked.source : undefined
   }
   expect(isTaskSource(sourceIn({ ...context, isTask: true }))).toBe(true)
   expect(isTaskSource(sourceIn(context))).toBe(false)

@@ -126,7 +126,7 @@ it('has the goal paused, resumed and ended by command, and changed in the compos
 })
 
 it('sends nothing about the goal while the user is asked something, nor into a turn of an agent that may take it for words', async () => {
-  const goal = { command: 'goal', text: 'all pass', phase: 'active', since: 0 } as const
+  const goal = { command: 'goal', text: 'all pass', phase: 'active', usedMs: 0, since: 0 } as const
   const turn = { id: brandString<TurnId>('turn') }
   const asked = dock({ goal: { ...goal, canPause: true } }, { isAsked: true })
   asked.press('goal')

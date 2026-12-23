@@ -32,7 +32,7 @@ const offline: Cli = { ...other, id: 'offline', availability: 'unavailable' }
 function setup() {
   const facts: Facts = {
     current: initial, phase: 'idle', loading: false, saving: false, busy: false, blocked: false, isCommandRunning: false, isStarting: false, canSwitch: true, error: null,
-    clis: [local, offline, other], draft: 'test', attachments: false,
+    clis: [local, offline, other], draft: 'test', attachments: false, isTakenBack: false,
     meter: { pressure: undefined, breakdown: undefined, stats: undefined, usage: undefined },
     places: { sessionId: 'test' as never, hostId: 'host', hosts: [{ id: 'host', name: 'Device', isLocal: true, online: true }], workspaces: [] },
   }
@@ -191,8 +191,8 @@ it('goes to another CLI whose new conversations start in a mode that asks for no
   facts.clis = [local, { ...other, modes: local.modes, defaultModeId: 'full' }]
   update()
   view.toggle('cli')
-  view.pick('cli', 'other', true)
-  view.pick('model', 'a', false)
+  view.pick('cli', 'other')
+  view.pick('model', 'a')
   expect(configure).toHaveBeenCalledWith(expect.objectContaining({ cliId: 'other', modelId: 'a', modeId: 'full' }))
 })
 
@@ -209,8 +209,8 @@ it.each(['draft', 'idle'] as const)('keeps the current mode across suppliers in 
   view.selectMode('ask')
   await Promise.resolve()
   view.toggle('supplier')
-  view.pick('supplier', 'two', true)
-  view.pick('model', 'a', false)
+  view.pick('supplier', 'two')
+  view.pick('model', 'a')
   expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'ask' }))
 })
 
@@ -226,8 +226,8 @@ it('carries a user choice by level across CLIs even when the same mode id means 
   view.selectMode('ask')
   await Promise.resolve()
   view.toggle('cli')
-  view.pick('cli', 'other', true)
-  view.pick('model', 'a', false)
+  view.pick('cli', 'other')
+  view.pick('model', 'a')
   expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ cliId: 'other', modeId: 'readonly' }))
 })
 
@@ -238,12 +238,12 @@ it('falls back only to a stricter level and blocks a switch with no safe choice'
   facts.clis = [{ ...local, modes: [edits, full] }, { ...other, modes: [full], defaultModeId: 'full' }]
   update()
   view.toggle('cli')
-  view.pick('cli', 'other', true)
+  view.pick('cli', 'other')
   expect(view.getSnapshot().picker?.path.cliId).toBe('local')
   facts.clis = [facts.clis[0]!, { ...other, modes: [full, cautious], defaultModeId: 'full' }]
   update()
-  view.pick('cli', 'other', true)
-  view.pick('model', 'a', false)
+  view.pick('cli', 'other')
+  view.pick('model', 'a')
   expect(view.getSnapshot().staged?.modeId).toBe('ask')
 })
 
