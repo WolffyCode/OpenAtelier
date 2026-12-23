@@ -1517,6 +1517,7 @@
 | 0327-D24 | `packages/client/ui-sidebar-browser/tests/apply.client.spec.ts` | 替身跟着改 |
 | 0327-D24 | `packages/client/ui-sidebar-browser/tests/electron-frame.client.spec.ts` | 替身跟着改 |
 | 0327-D24 | `packages/client/ui-sidebar-browser/tests/electron-harness.client.ts` | 替身跟着改 |
+| 0327-D25 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 颜色字面量检查放行一个文件：浏览器卡照 Chrome 画的说明页的颜色 |
 
 ## 定制
 

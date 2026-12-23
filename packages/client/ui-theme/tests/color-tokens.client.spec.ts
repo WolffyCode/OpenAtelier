@@ -11,6 +11,7 @@ const EXEMPT_FILES: Record<string, string> = {
   'packages/client/ui-primitives/src/client/FileTypeIcon.module.css': 'file-type artwork palette',
   'packages/client/ui-primitives/src/client/FileTypeIcon.tsx': 'file-type artwork palette',
   'packages/client/ui-primitives/src/client/ansi.ts': 'ANSI SGR palette mapping',
+  'packages/oa/component-browser/src/client/view/chrome-colors.module.css': 'Chrome\'s own error pages, shown as they are',
   'packages/client/web/src/base.css': 'shell fallbacks before ui-theme loads',
 }
 
