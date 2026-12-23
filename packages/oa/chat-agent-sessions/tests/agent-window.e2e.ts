@@ -655,7 +655,8 @@ it('sends no waiting message along while an approval is open, which would refuse
   await card.getByRole('button', { name: 'Send now' }).click()
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
-  await expect.poll(() => card.locator('[data-queue-dock]').isVisible()).toBe(false)
+  // The other one still waits, and nothing can put it into the turn before the request is answered.
+  await expect.poll(() => card.locator('[data-queue-dock]').getByRole('button', { name: 'Steer queued message' }).isDisabled()).toBe(true)
   await allow.click()
   await card.getByText('The note now says card.').waitFor()
 })
