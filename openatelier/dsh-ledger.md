@@ -3360,6 +3360,8 @@
 | 0329-H6 | `scripts/no-nested-ternary.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H6 | `scripts/typed-errors.baseline.json` | 改动文件的审阅页没有入口能打开，连同只为它存在的左右对比、原生打开接口和插槽一起删掉 |
 | 0329-H9 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 窄卡里回到底部贴近输入框，淡出连按钮不超过 40 像素 |
+| 0329-H10 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 换不动的那一行不留记号，之后打字时光标不会被抢走 |
+| 0329-H10 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 换不动的那一行不留记号，之后打字时光标不会被抢走 |
 | 0329-M1 | `tsconfig.client.json` | 浏览器卡的三个主进程文件列进客户端项目 |
 | 0329-M1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 用例跟上：继承历史的节点要给插槽 |
 | 0329-M1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 用例跟上代码外壳的全部文字 |

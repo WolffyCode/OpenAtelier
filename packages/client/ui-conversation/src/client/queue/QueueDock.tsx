@@ -169,9 +169,12 @@ export function QueueDock({
     }
   }, [notify])
 
-  const move = useCallback((itemId: MessageId, to: number): void => {
+  /** Put a row in another place, and tell whether there is one and the queue can change now. */
+  const move = useCallback((itemId: MessageId, to: number): boolean => {
     const target = queue[to]
-    if (busy === null && target !== undefined) place(itemId, target.id)
+    if (busy !== null || target === undefined) return false
+    place(itemId, target.id)
+    return true
   }, [busy, place, queue])
 
   /** The row an arrow moved: putting it further down takes it out of the page for a moment, and the keyboard with it. */
@@ -246,9 +249,8 @@ export function QueueDock({
                   if (step === undefined || event.target !== event.currentTarget) return
                   event.preventDefault()
                   event.stopPropagation()
-                  if (index + step < lockedCount) return
-                  stepped.current = row.id
-                  move(row.id, index + step)
+                  // A row that stays put leaves nothing behind that would take the keyboard at the queue's next change.
+                  if (index + step >= lockedCount && move(row.id, index + step)) stepped.current = row.id
                 } : undefined}
               >
                 {/* Single-item strip has no count header, so the row itself carries the queue glyph. */}

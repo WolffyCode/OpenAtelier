@@ -5,7 +5,7 @@ import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-c
  * collapse state, removal, QueueDock Steer, failure notices, and live retirement.
  */
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import type {
@@ -546,6 +546,18 @@ describe('QueueDock', () => {
     expect(order()).toBe('bca')
     stored('b', 'c', 'a')
     expect(order()).toBe('bca')
+  })
+
+  it('leaves the keyboard where the user took it after an arrow that had no place to move the row to', () => {
+    const { view, updateQueue, rowOf, source } = openStrip()
+    const composer = view.container.ownerDocument.body.appendChild(document.createElement('textarea'))
+    onTestFinished(() => { composer.remove() })
+    rowOf('c').focus()
+    fireEvent.keyDown(rowOf('c'), { key: 'ArrowDown', altKey: true })
+    expect(updateQueue).not.toHaveBeenCalled()
+    composer.focus()
+    act(() => { source.push(snapshotWith([row('b', 'message b'), row('c', 'message c')])) })
+    expect(document.activeElement).toBe(composer)
   })
 
   it('shows the order of the Host again when the queue changed meanwhile, and sends no more', () => {
