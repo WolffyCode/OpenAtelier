@@ -817,11 +817,14 @@ it('leaves the goal alone while an approval is open, which a command would refus
   await goal.click()
   for (const button of [pause, end]) {
     expect(await button.getAttribute('aria-disabled')).toBe('true')
+    // A press puts the hint away, so it is read first.
+    await button.hover()
+    const hint = page.getByText('Answer the request above first')
+    await hint.waitFor()
+    if (button === end) await shoot(page, '61-goal-held')
     // Playwright takes the button for disabled, and the user can press it all the same.
     await button.click({ force: true })
   }
-  await page.getByText('Answer the request above first').waitFor()
-  await shoot(page, '61-goal-held')
   await page.keyboard.press('Escape')
   await panel.waitFor({ state: 'hidden' })
   // Nothing was sent: the approval still waits, and carries the command out once it is given.
