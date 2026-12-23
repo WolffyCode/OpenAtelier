@@ -1,8 +1,8 @@
-import { memo, useMemo } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import clsx from 'clsx'
 import {
-  DisclosureRow, IconApiOutlineRegular, InspectButton, TerminalBlock, TextShimmer,
+  DisclosureRow, IconApiOutlineRegular, InspectButton, TerminalBlock, TextShimmer, type FoldedContent,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { useCommandActions, type CommandMenuInjected } from '../command-actions.tsx'
@@ -17,6 +17,7 @@ import {
   terminalFailed,
   terminalExitLabel,
 } from '../models/terminal-card-model.ts'
+import { wordsIn } from '../models/folded-words.ts'
 import { formatToolBody, toolRowModel, type ToolRowState } from '../models/tool-call-model.ts'
 import { CONVERSATION_NS as NS } from '../../locale.ts'
 import { ExitCodeBadge } from '../components/ExitCodeBadge.tsx'
@@ -67,7 +68,7 @@ export const BashRow = memo(function BashRow({
     ? 'error'
     : model.state
   const status = stateStatus(state, t)
-  const { expanded, toggle: toggleExpand } = useDisclosure()
+  const { expanded, setExpanded, toggle: toggleExpand } = useDisclosure()
   const background = isBackgroundShellCall(block)
   // Failed or interrupted background launches retain raw input/output, as do
   // other execution failures, persistent results, and spill previews.
@@ -76,12 +77,6 @@ export const BashRow = memo(function BashRow({
     && (model.bodyRaw !== null || model.output !== null)
   const expandable = terminal !== null || genericBody
   const open = expanded && expandable
-  const body = useMemo(
-    () => open && genericBody && model.bodyRaw !== null
-      ? formatToolBody(model.variant, model.bodyRaw)
-      : null,
-    [genericBody, model.bodyRaw, model.variant, open],
-  )
   const normalSummary = terminal?.description ?? model.summary
   const exitLabel = terminalExitLabel(terminalModel, t)
   const settlementLine = exitLabel !== null ? null : state === 'error'
@@ -102,9 +97,9 @@ export const BashRow = memo(function BashRow({
       {exitLabel !== null && <ExitCodeBadge label={exitLabel} />}
     </>
   ), [exitLabel, normalSummary, settlementLine, state])
-  const expandedContent = useMemo(() => {
-    if (!open) return undefined
-    return (
+  const foldedContent = useMemo((): FoldedContent => {
+    const readBody = (): string | null => genericBody && model.bodyRaw !== null ? formatToolBody(model.variant, model.bodyRaw) : null
+    const draw = (): ReactNode => (
       <div className={css.bodyWrap}>
         {terminal !== null
           ? (
@@ -116,14 +111,16 @@ export const BashRow = memo(function BashRow({
             />
           )
           : (
-            <ToolIo input={body} output={model.output} isError={state === 'error'} t={t} />
+            <ToolIo input={readBody()} output={model.output} isError={state === 'error'} t={t} />
           )}
         {inspect !== undefined && (
           <InspectButton label={t('row.inspect')} onClick={inspect} />
         )}
       </div>
     )
-  }, [actions, body, inspect, labels, model.output, open, state, t, terminal])
+    const readText = (): string => terminal === null ? wordsIn(readBody(), model.output) : wordsIn(terminal.card)
+    return { draw, readText, open: () => { setExpanded(true) } }
+  }, [actions, genericBody, inspect, labels, model.bodyRaw, model.output, model.variant, setExpanded, state, t, terminal])
   return (
     <div {...menu} className={css.card} data-inspect-scope data-sample="bash" data-variant="bash" data-state={state}>
       {status !== null && <span className={css.visuallyHidden}>{status}</span>}
@@ -137,9 +134,8 @@ export const BashRow = memo(function BashRow({
         keepContentWhenOpen
         onToggle={toggleExpand}
         collapsedContent={collapsedContent}
-      >
-        {expandedContent}
-      </DisclosureRow>
+        foldedContent={foldedContent}
+      />
     </div>
   )
 })

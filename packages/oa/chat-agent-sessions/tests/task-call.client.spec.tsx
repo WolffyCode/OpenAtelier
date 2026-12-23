@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { findInFolded } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { PartialArguments } from '@deepseek-ai/dsh-util-values'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { zh } from '../../../client/ui-conversation/src/client/locales.ts'
@@ -47,6 +48,17 @@ it('goes on as long as the subagent does, and opens it', async () => {
   expect(row?.textContent).toContain('创建子 agentLook around')
   await act(async () => { fireEvent.click(screen.getByText('Look around')) })
   expect(view).toHaveBeenCalledOnce()
+})
+
+it('has what came back found only where the line itself shows it, not where it leads elsewhere', () => {
+  const { container, rerender } = render(line(named, undefined, { text: 'Started the scout' }))
+  act(() => { findInFolded(container, 'the scout') })
+  expect(container.textContent).toContain('Started the scout')
+  act(() => { findInFolded(container, '') })
+  rerender(line(named, { view: () => Promise.resolve() }, { text: 'Started the scout' }))
+  act(() => { findInFolded(container, 'the scout') })
+  expect(container.textContent).not.toContain('Started the scout')
+  act(() => { findInFolded(container, '') })
 })
 
 it('stays when the subagent is listed only after the call was drawn', () => {

@@ -8,6 +8,27 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog-en.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog-no-browser.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `apps/web/tests/preview-boot.e2e.ts` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `apps/web/tests/settings-chrome.e2e.ts` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `packages/experimental/webworker-runtime/src/client/source-chooser.ts` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D1 | `packages/client/ui-primitives/README.i18n.yaml` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-primitives/README.md` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-primitives/README.zh.md` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-primitives/src/client/DisclosureRow.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-primitives/src/client/ansi.ts` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-primitives/src/client/folded-find.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-primitives/src/client/index.ts` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-tool/src/client/tool/ToolCallTree.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-tool/src/client/tool/components/ProgramCallRow.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-tool/src/client/tool/components/QuestionToolRow.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-tool/src/client/tool/components/ToolRow.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-tool/src/client/tool/models/folded-words.ts` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
+| 1223-small-D1 | `packages/client/ui-tool/tests/folded-find.client.spec.tsx` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
 | 0329-E5 | `packages/subagent/subagent/src/projection-types.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |
 | 0329-E5 | `packages/subagent/subagent/src/projection.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |
 | 0329-E5 | `packages/subagent/subagent/tests/timing-projection.spec.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |

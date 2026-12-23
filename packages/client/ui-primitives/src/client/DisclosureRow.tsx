@@ -1,6 +1,7 @@
-import { memo, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { memo, useMemo, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { IconChevronDownOutlineRegular, IconChevronUpOutlineRegular } from './icons/index.tsx'
+import { FoundText, useFoundInFolded, type FoldedContent } from './folded-find.tsx'
 import { TextShimmer } from './TextShimmer.tsx'
 import css from './DisclosureRow.module.css'
 
@@ -22,7 +23,10 @@ export interface DisclosureRowProps {
   collapsedContent?: ReactNode
   /** Independent action beside the title, outside the disclosure target and shimmer. */
   headerAccessory?: ReactNode
+  /** What the open row shows. A find does not reach it while the row is closed; `foldedContent` is for what it should. */
   children?: ReactNode
+  /** What the open row shows, instead of `children`; a find also looks through it while the row is closed. */
+  foldedContent?: FoldedContent | undefined
   className?: string | undefined
   rowClassName?: string | undefined
   /** Sizing class for the header text area, beside the leading icon. */
@@ -54,6 +58,7 @@ export const DisclosureRow = memo(function DisclosureRow({
   collapsedContent,
   headerAccessory,
   children,
+  foldedContent,
   className,
   rowClassName,
   contentClassName,
@@ -62,6 +67,11 @@ export const DisclosureRow = memo(function DisclosureRow({
   chevronClassName,
   titleClassName,
 }: DisclosureRowProps) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const isFound = useFoundInFolded(rootRef, foldedContent?.readText ?? '', foldedContent !== undefined && expandable && !open)
+  const isDrawn = open || isFound
+  const draw = foldedContent?.draw
+  const content = useMemo(() => isDrawn ? draw?.() : undefined, [draw, isDrawn])
   const rowExpands = expandable && expandOnRowClick
   const toggleFromLeading = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation()
@@ -85,7 +95,7 @@ export const DisclosureRow = memo(function DisclosureRow({
     : collapsedLeading
 
   return (
-    <div className={clsx(css.root, className)} data-open={open || undefined}>
+    <div ref={rootRef} className={clsx(css.root, className)} data-open={open || undefined}>
       <div className={css.header} data-disclosure-header data-has-accessory={!!headerAccessory || undefined}>
         <div
           className={clsx(css.row, rowClassName)}
@@ -120,6 +130,9 @@ export const DisclosureRow = memo(function DisclosureRow({
         {headerAccessory}
       </div>
       {open && children}
+      {foldedContent !== undefined && isFound
+        ? <FoundText isHidden={!open} onFound={foldedContent.open}>{content}</FoundText>
+        : content}
     </div>
   )
 })
