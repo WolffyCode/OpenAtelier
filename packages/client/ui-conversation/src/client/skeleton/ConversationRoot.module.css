@@ -834,6 +834,13 @@
   justify-content: flex-start;
 }
 
+/* The home keeps some height above the seat, so a request there gives way to it, or its buttons end below the host. */
+.root[data-phase='hero'] :where(:scope, *) .composerSeat[data-request-waiting],
+.embeddedBody[data-content-phase='hero'] :where(:scope, *) .composerSeat[data-request-waiting] {
+  flex-shrink: 1;
+  min-height: 0;
+}
+
 .embeddedBody[data-composer-home] .scrollBody::before {
   content: '';
   flex: 0 1 25%;

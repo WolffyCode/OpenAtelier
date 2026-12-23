@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G9 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 新对话里等用户处理的那块按剩下的高度收缩，按钮不被切掉 |
 | 0328-G8 | `packages/client/ui-approval/src/client/contract/slots.ts` | 带警告的批准请求标明要占地方 |
 | 0328-G8 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 写明顶替上一张的请求先不收回答 |
 | 0328-G8 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求换张时先锁住，要占地方的告诉样式 |
