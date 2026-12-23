@@ -63,3 +63,20 @@ it('knows nothing of turns it was not told, nor of a conversation that closed', 
   known.forget(session)
   expect(known.summary(session, 7)).toBeUndefined()
 })
+
+it('says what no longer holds: the turn told anew, and all of a conversation that closed', () => {
+  const { known } = told([{ path: 'a.ts', before: 'a', after: 'b' }])
+  const heard: unknown[][] = []
+  const leave = known.subscribe((...of) => { heard.push(of) })
+  known.record(session, 7, { turn: 2, cwd, changes: [{ path: 'older.ts', before: 'a', after: 'b' }] })
+  expect(known.summary(session, 7)?.files.map(file => file.path)).toEqual(['older.ts'])
+  known.forget(session)
+  leave()
+  known.forget(session)
+  expect(heard).toEqual([[session, 7], [session, undefined]])
+})
+
+it('keeps an empty line both sides have, also from an agent that leaves the space off', () => {
+  const { diffs } = told([{ path: 'a.ts', diff: patch('@@ -1,3 +1,3 @@\n same\n\n-old\n+new\n') }])
+  expect(diffs?.[0]).toMatchObject({ hunks: [{ oldLines: 3, newLines: 3, lines: [' same', ' ', '-old', '+new'] }] })
+})

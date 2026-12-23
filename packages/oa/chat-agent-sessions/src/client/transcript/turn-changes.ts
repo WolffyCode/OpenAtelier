@@ -1,5 +1,5 @@
 /** What an agent's turns changed in files, for the card and the review DSH shows of its own turns. */
-import type { ChangesDiff, ChangesHunk, ChangesSource, ChangesSummary } from '@deepseek-ai/dsh-client-ui-deliverables/client'
+import type { ChangesDiff, ChangesHunk, ChangesListener, ChangesSource, ChangesSummary } from '@deepseek-ai/dsh-client-ui-deliverables/client'
 import { fragmentHunks } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { FileChange } from '@openatelier/agent-contracts/public'
@@ -25,7 +25,9 @@ const NOTHING = '/dev/null'
 /** The hunks of a unified diff. A head without numbers does not say where in the file its lines are. */
 function patchHunks(diff: string): ChangesHunk[] {
   const hunks: ChangesHunk[] = []
-  for (const line of diff.split('\n')) {
+  // Some agents leave the space off an empty line both sides have.
+  const lines = diff.replace(/\n$/u, '').split('\n').map(line => line === '' ? ' ' : line)
+  for (const line of lines) {
     if (line.startsWith('@@')) {
       const [, oldStart, , newStart] = HUNK_HEAD.exec(line) ?? []
       const start = { oldLines: 0, newLines: 0, lines: [] }
@@ -88,7 +90,8 @@ function count(hunks: readonly ChangesHunk[], sign: '+' | '-'): number {
 
 /** Keeps what the turns of the open conversations changed. */
 export class AgentChanges implements ChangesSource {
-  private readonly turns = new Map<SessionId, Map<number, TurnChanges>>()
+  private readonly turns = new Map<SessionId, Map<number, { readonly turn: TurnChanges; readonly files: readonly ChangedFile[] }>>()
+  private readonly listeners = new Set<ChangesListener>()
 
   /** @param owns - whether a Session is an agent's. */
   constructor(readonly owns: (sessionId: SessionId) => boolean) {}
@@ -100,27 +103,38 @@ export class AgentChanges implements ChangesSource {
    * @param turn - the changes.
    */
   record(sessionId: SessionId, seq: number, turn: TurnChanges): void {
-    const known = this.turns.get(sessionId) ?? new Map<number, TurnChanges>()
-    known.set(seq, turn)
+    const known: NonNullable<ReturnType<typeof this.turns.get>> = this.turns.get(sessionId) ?? new Map()
+    known.set(seq, { turn, files: changedFiles(turn) })
     this.turns.set(sessionId, known)
+    this.tell(sessionId, seq)
   }
 
-  /** Let go of a conversation that closed. Its next window announces its turns anew. */
+  /** Let go of a conversation that closed. Its next window announces its turns anew, under sequences used before. */
   forget(sessionId: SessionId): void {
     this.turns.delete(sessionId)
+    this.tell(sessionId)
+  }
+
+  subscribe(listener: ChangesListener): () => void {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  private tell(sessionId: SessionId, seq?: number): void {
+    for (const listener of this.listeners) listener(sessionId, seq)
   }
 
   summary(sessionId: SessionId, seq: number): ChangesSummary | undefined {
-    const turn = this.turns.get(sessionId)?.get(seq)
-    if (turn === undefined) return undefined
-    const files = changedFiles(turn).map(({ path, hunks }) => ({ path, display: path, added: count(hunks, '+'), deleted: count(hunks, '-') }))
+    const known = this.turns.get(sessionId)?.get(seq)
+    if (known === undefined) return undefined
+    const { turn } = known
+    const files = known.files.map(({ path, hunks }) => ({ path, display: path, added: count(hunks, '+'), deleted: count(hunks, '-') }))
     const sum = (side: 'added' | 'deleted'): number => files.reduce((total, file) => total + file[side], 0)
     return { turn: turn.turn, cwd: turn.cwd, files, total: files.length, added: sum('added'), deleted: sum('deleted') }
   }
 
   diff(sessionId: SessionId, seq: number, index: number): ChangesDiff | undefined {
-    const turn = this.turns.get(sessionId)?.get(seq)
-    const file = turn === undefined ? undefined : changedFiles(turn)[index]
+    const file = this.turns.get(sessionId)?.get(seq)?.files[index]
     if (file === undefined) return undefined
     const { path, isNew, isGone, hunks } = file
     return { kind: 'text', path, display: path, before: !isNew, after: !isGone, coarse: false, hunks }
