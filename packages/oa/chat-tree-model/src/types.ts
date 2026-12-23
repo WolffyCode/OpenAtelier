@@ -220,7 +220,6 @@ export type MenuItem = {
   readonly field?: CopyField
   readonly disabled: boolean
   readonly checked?: boolean
-  readonly commandId?: ShortcutCommandId
   readonly option?: 'group' | 'sort' | 'show' | 'filter' | 'location' | 'status' | 'prompt' | 'created' | 'manual' | 'showTime' | 'showProject' | 'project'
   readonly project?: ProjectId | null
   readonly value?: string
@@ -471,7 +470,6 @@ export interface Ports {
   runningWork?(session: TreeSession, runningAgents: number): readonly string[]
   watchPlugins?(session: Id, listener: (actions: readonly PluginAction[]) => void): Stop
   resolvePlugins?(session: Id): Promise<readonly PluginAction[]>
-  shortcut(command: Invoke): ShortcutCommandId | undefined
   readonly state: Source<TreeState>
   save(next: TreeState): Promise<Result>
   run(effect: Effect): Promise<Receipt>

@@ -156,8 +156,7 @@ export interface CardStatus {
 }
 
 /**
- * One item a kind puts at the top of its own tabs' 「页签特有」 (卡片实现规格 3.1, 3.3). Its keys show beside it when
- * `commandId` names a registered shortcut command; the key itself is registered with the shortcuts.
+ * One item a kind puts at the top of its own tabs' 「页签特有」 (卡片实现规格 3.1, 3.3).
  */
 export interface CanvasTabMenuItem {
   /** Unique among the kind's items for one tab. */
@@ -166,8 +165,6 @@ export interface CanvasTabMenuItem {
   readonly label: string
   /** By its name in the icon table; without one the row keeps the icon's room, so the words still line up. */
   readonly icon?: IconName
-  /** The shortcut command whose keys the row shows; display only, picking the row runs `run`. */
-  readonly commandId?: ShortcutCommandId
   /** Plain words on its right, such as a key that is no command's. */
   readonly note?: string
   /** True while it can run; a localized reason greys it and is written on its right (卡片实现规格 9.1). */

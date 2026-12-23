@@ -77,7 +77,6 @@ function tabMenuItems(rows: readonly MenuAction[]): readonly CanvasTabMenuItem[]
     ...row.icon?.value === undefined ? {} : { icon: row.icon.value as IconName },
     ...row.separatorBefore === true ? { separatorBefore: true } : {},
     ...row.disabled === true ? { enabled: () => row.disabledReason ?? '' } : {},
-    ...row.commandId === undefined ? {} : { commandId: row.commandId },
     ...row.note === undefined ? {} : { note: row.note },
     ...row.checked === undefined ? {} : { checked: row.checked },
     ...row.children === undefined ? {} : { children: tabMenuItems(row.children) },

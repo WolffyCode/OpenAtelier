@@ -58,7 +58,7 @@ function greyedFor(reason: string | undefined) {
 }
 
 /**
- * The kind's own items, first in 「页签特有」 (卡片实现规格 3.3): its icon, its keys, greyed with its reason.
+ * The kind's own items, first in 「页签特有」 (卡片实现规格 3.3): its icon, greyed with its reason.
  * @param items - what the kind gives.
  * @returns the rows.
  */
@@ -69,7 +69,6 @@ function kindRows(items: readonly CanvasTabMenuItem[]): MenuAction[] {
       id: `kind:${item.id}`,
       label: item.label,
       ...item.icon === undefined ? {} : { icon: namedMenuIcon(item.icon) },
-      ...item.commandId === undefined ? {} : { commandId: item.commandId },
       ...item.note === undefined ? {} : { note: item.note },
       ...item.separatorBefore === true ? { separatorBefore: true } : {},
       ...item.checked === undefined ? {} : { checked: item.checked },
@@ -154,9 +153,10 @@ function revealReasonOf(stage: StageController, cardId: CardId, t: Translate<Can
  * @param stage - the canvas view.
  * @param cardId - the card.
  * @param t - the canvas's copy.
+ * @param source - only a right-click on the header itself shows key bindings.
  * @returns the rows, the first carrying the heading after a line.
  */
-function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): MenuAction[] {
+function cardCommon(source: 'tab' | 'header', stage: StageController, cardId: CardId, t: Translate<CanvasLocaleKey>): MenuAction[] {
   const isMaximized = stage.isMaximized()
   const isPinned = stage.isPinned(cardId)
   const linked = stage.model.links.linkedCardCount(cardId).getSnapshot()
@@ -179,11 +179,13 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
     { id: 'add-tab', label: t('card.add'), icon: namedMenuIcon('general/add'), run: afterMenuGivesBackKeyboard(() => { stage.addTab(cardId) }) },
     {
       id: 'maximize', label: isMaximized ? t('card.restore') : t('card.maximize'),
-      icon: namedMenuIcon(isMaximized ? 'restore-arrows' : MAXIMIZE_ICON), commandId: MAXIMIZE_COMMAND,
+      icon: namedMenuIcon(isMaximized ? 'restore-arrows' : MAXIMIZE_ICON),
+      ...source === 'header' ? { commandId: MAXIMIZE_COMMAND } : {},
       run: () => { stage.toggleMaximize(cardId) },
     },
     {
-      id: 'reveal', label: t('menu.reveal'), icon: namedMenuIcon('general/locate'), commandId: CAMERA_COMMANDS.revealFocused,
+      id: 'reveal', label: t('menu.reveal'), icon: namedMenuIcon('general/locate'),
+      ...source === 'header' ? { commandId: CAMERA_COMMANDS.revealFocused } : {},
       ...greyedFor(revealReasonOf(stage, cardId, t)), run: () => { stage.aimAtCard(cardId) },
     },
   ]
@@ -199,7 +201,8 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
   }
   if (!isMaximized) {
     rows.push({
-      id: 'close-card', label: t('card.close'), icon: namedMenuIcon(CLOSE_CARD_ICON), commandId: CLOSE_CARD_COMMAND,
+      id: 'close-card', label: t('card.close'), icon: namedMenuIcon(CLOSE_CARD_ICON),
+      ...source === 'header' ? { commandId: CLOSE_CARD_COMMAND } : {},
       separatorBefore: true, run: () => { stage.closeCard(cardId) },
     })
   }
@@ -283,13 +286,13 @@ export function registerCanvasMenus(
       id: 'openatelier.canvas.tab-card',
       target: CANVAS_TAB_MENU_TARGET,
       order: CARD_COMMON_ORDER,
-      resolve: ({ cardId }) => cardCommon(stage, cardId, t),
+      resolve: ({ cardId }) => cardCommon('tab', stage, cardId, t),
     }),
     menus.register({
       id: 'openatelier.canvas.card',
       target: CANVAS_CARD_MENU_TARGET,
       order: CARD_COMMON_ORDER,
-      resolve: ({ cardId }) => cardCommon(stage, cardId, t),
+      resolve: ({ cardId }) => cardCommon('header', stage, cardId, t),
     }),
     menus.register({
       id: 'openatelier.canvas.card-tabs',

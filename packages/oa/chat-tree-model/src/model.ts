@@ -392,7 +392,7 @@ export function createTreeModel(ports: Ports): TreeModel {
     const row = rowOf(key)
     const session = row?.type === 'node' && 'session' in row.node ? row.node.session : undefined
     const actions = plugins ?? (session ? ports.pluginActions(session.id) : [])
-    return menuFor(key, row, { view, canPick: catalog.canPick, shortcut: command => ports.shortcut(command), plugins: actions })
+    return menuFor(key, row, { view, canPick: catalog.canPick, plugins: actions })
   }
 
   async function resolveMenu(key: MenuTarget): Promise<readonly MenuGroup[]> {

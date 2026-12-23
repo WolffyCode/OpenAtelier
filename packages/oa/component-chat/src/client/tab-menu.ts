@@ -46,7 +46,6 @@ export function chatTabMenu(ctx: Context): (ref: ComponentRef<typeof CHAT_KIND>)
   const toTabItem = (session: ShownSession) => (view: MenuActionView): CanvasTabMenuItem => ({
     id: view.id,
     label: view.label,
-    ...view.commandId === undefined ? {} : { commandId: view.commandId },
     ...view.separatorBefore === true ? { separatorBefore: true } : {},
     // DSH greys an action it cannot run now without always saying why; the row is greyed with what it says.
     ...view.disabled === true ? { enabled: () => view.disabledReason ?? '' } : {},

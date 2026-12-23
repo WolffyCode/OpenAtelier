@@ -38,7 +38,7 @@ function tree(catalog: ReturnType<typeof source>, projects: ProjectId[] = [], ru
   const effects: Effect[] = []
   const saved = observable<TreeState>({ ...initialTreeState(), projects })
   const ports: Ports = {
-    catalog, state: saved, pluginActions: () => [], shortcut: () => undefined, onFirstSend: () => () => {},
+    catalog, state: saved, pluginActions: () => [], onFirstSend: () => () => {},
     save: async (next) => {
       saved.set(next)
       return { ok: true }

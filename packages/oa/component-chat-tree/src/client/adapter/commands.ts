@@ -5,9 +5,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { WorkspaceArchiveError, type WorkspaceId, type SessionActivity } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
-import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { Effect, Id, Invoke, PluginAction, Ports, Receipt, TreeKey, ProjectId } from '@openatelier/chat-tree-model'
+import type { Effect, Id, PluginAction, Ports, Receipt, TreeKey, ProjectId } from '@openatelier/chat-tree-model'
 import { toDshSessionId, toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
 const unavailable = { ok: false, code: 'unavailable' } as const
@@ -55,15 +54,6 @@ function pluginEntries(
   return entries
 }
 
-function commandId(command: Invoke): ShortcutCommandId | undefined {
-  const ids: Partial<Record<Invoke['action'], string>> = {
-    search: 'search.findInTab', new: 'session.new', rename: 'session.rename', read: 'session.toggleRead', unread: 'session.toggleRead',
-    archive: 'session.archive', stopArchive: 'session.archive', fork: 'session.fork',
-  }
-  const id = ids[command.action]
-  return id === undefined ? undefined : brandString<ShortcutCommandId>(id)
-}
-
 function workLabels(ctx: Context, activities: readonly SessionActivity[]): string[] {
   const t = ctx.locale.bind('workspace')
   return activities.map((entry) => {
@@ -86,12 +76,11 @@ function workLabels(ctx: Context, activities: readonly SessionActivity[]): strin
  * @param ctx Client scope.
  * @returns Action metadata for the model.
  */
-export function menuPorts(ctx: Context): Pick<Ports, 'pluginActions' | 'watchPlugins' | 'resolvePlugins' | 'shortcut' | 'runningWork'> {
+export function menuPorts(ctx: Context): Pick<Ports, 'pluginActions' | 'watchPlugins' | 'resolvePlugins' | 'runningWork'> {
   return {
     pluginActions: id => pluginEntries(ctx, id, false),
     watchPlugins: (id, listener) => pluginEntries(ctx, id, listener),
     resolvePlugins: id => pluginEntries(ctx, id, true),
-    shortcut: commandId,
     runningWork(session, count) {
       const t = ctx.locale.bind('workspace')
       const work = session.status.running ? [t('archive.confirm.turn')] : []

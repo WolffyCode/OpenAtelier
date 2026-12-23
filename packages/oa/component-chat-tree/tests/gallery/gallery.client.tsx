@@ -68,7 +68,6 @@ function portsOf(catalog: ReturnType<typeof changingCatalog>, state: TreeState, 
     catalog,
     state: constant(state),
     pluginActions: () => [],
-    shortcut: () => undefined,
     save: () => Promise.resolve({ ok: true }),
     runningWork: () => ['这一轮回复', '子 agent 1 个'],
     run: async (effect) => {
