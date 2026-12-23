@@ -1,8 +1,9 @@
 /** What the Host tells beside listings, over a home folder made for the test. */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
+import { fileTargetOf } from '../src/host/file-target.ts'
 import { sidebarIn } from '../src/host/finder-sidebar.ts'
 import { placesOf } from '../src/host/places.ts'
 import { FolderFinder } from '../src/host/suggest.ts'
@@ -59,4 +60,16 @@ it('lists what has a tag, without what is gone since, and says when there is mor
   expect(tagged).toMatchObject({ isCut: false, items: [{ name: 'a 10' }, { name: 'b' }, { name: 'a 2', isFolder: false }] })
   const many = Array.from({ length: TAGGED_LISTED + 1 }, () => join(home, 'b'))
   expect((await taggedItems('x', () => Promise.resolve(many))).isCut).toBe(true)
+})
+
+it('follows a link to the file it leads to, and has none for a folder, what is gone and what is closed', async () => {
+  const home = homeWith('folder')
+  const file = join(home, 'photo.png')
+  writeFileSync(file, 'four')
+  symlinkSync(file, join(home, 'link.png'))
+  expect(await fileTargetOf(join(home, 'link.png'))).toEqual({ path: file, size: 4 })
+  expect(await fileTargetOf(join(home, 'folder'))).toBeUndefined()
+  await expect(fileTargetOf(join(home, 'gone'))).rejects.toMatchObject({ code: 'ENOENT' })
+  chmodSync(file, 0o000)
+  await expect(fileTargetOf(file)).rejects.toMatchObject({ code: 'EACCES' })
 })

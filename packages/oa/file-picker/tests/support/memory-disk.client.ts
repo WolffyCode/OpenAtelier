@@ -77,9 +77,20 @@ export class MemoryDisk {
       tags: [], known: { home: HOME, desktop: `${HOME}/Desktop` },
     }
     return {
-      workspaceFiles: { list: (_place: unknown, folder: string) => this.list(folder) },
+      workspaceFiles: {
+        list: (_place: unknown, folder: string) => this.list(folder),
+        // Every file holds the first five letters of its name, given two at a time.
+        readBytes: (_place: unknown, path: string, { range }: { range: { offset: number } }) => {
+          const content = new TextEncoder().encode(nameOf(path).slice(0, 5))
+          const data = content.slice(range.offset, range.offset + 2)
+          return answer({ data, eof: range.offset + data.length >= content.length })
+        },
+      },
       filePlaces: {
         places: () => answer(places), tagged: () => answer(this.tagged), suggest: () => answer(this.suggestions),
+        fileTarget: (path: string) => this.items.get(path) === 'file'
+          ? answer({ path, size: nameOf(path).slice(0, 5).length })
+          : Promise.reject(new RemoteError('file-places/no-file', 'gone', { path })),
         unreadable: (paths: readonly string[]) => answer(paths.filter(path => this.closed.has(path))),
       },
       fileChanges: {

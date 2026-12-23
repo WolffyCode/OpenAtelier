@@ -16,7 +16,7 @@ it('begins where the caller says, answers the folder shown, and begins there the
   await first.listed()
   first.picker.press(first.rowOf('src'), 'only')
   first.picker.confirm()
-  expect(first.finish).toHaveBeenCalledExactlyOnceWith({ hostId: HOST, paths: [`${HOME}/work/shop/src`] })
+  expect(first.finish).toHaveBeenCalledExactlyOnceWith({ hostId: HOST, paths: [`${HOME}/work/shop/src`], files: [] })
 
   const again = await openPicker(project(), { startPath: `${HOME}/work`, rememberKey: 'project' }, memory)
   expect(again.state()).toMatchObject({ folder: `${HOME}/work/shop`, recent: [`${HOME}/work/shop/src`] })
@@ -48,7 +48,8 @@ it('picks folders only, and says why of anything else', async () => {
 
 it('picks several files of the types asked for', async () => {
   const text = { label: 'Text', extensions: ['.txt'] }
-  const { picker, state, rowOf, finish, selected } = await openPicker(project(), { mode: 'files', startPath: `${HOME}/work`, filters: [text] })
+  const disk = project()
+  const { picker, state, rowOf, finish, selected } = await openPicker(disk, { mode: 'files', startPath: `${HOME}/work`, filters: [text] })
   expect(state().target.blocker).toEqual({ type: 'nothing' })
   expect(rowOf('Player.app').refusal).toBe('other-type')
   picker.press(rowOf('file 2.txt'), 'only')
@@ -57,7 +58,15 @@ it('picks several files of the types asked for', async () => {
   expect(selected()).toHaveLength(3)
   // A folder among them is not answered.
   picker.confirm()
-  expect(finish).toHaveBeenCalledExactlyOnceWith({ hostId: HOST, paths: [`${HOME}/work/file 2.txt`, `${HOME}/work/file 10.txt`] })
+  const paths = [`${HOME}/work/file 2.txt`, `${HOME}/work/file 10.txt`]
+  expect(finish).toHaveBeenCalledOnce()
+  expect(finish.mock.calls[0]?.[0]).toMatchObject({ hostId: HOST, paths, files: paths.map(path => ({ path })) })
+  // A picked file is read when it is asked for, in as many parts as the Host gives it in.
+  const file = finish.mock.calls[0]?.[0]?.files[0]
+  expect(await file?.size()).toBe(5)
+  expect(await (await file?.read())?.text()).toBe('file ')
+  disk.items.delete(`${HOME}/work/file 2.txt`)
+  await expect(file?.read()).rejects.toThrow('gone')
   picker.setFilter(undefined)
   expect(rowOf('Player.app').refusal).toBeUndefined()
 })

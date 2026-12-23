@@ -556,10 +556,11 @@ export class Picker {
     const { folder } = this.core
     const [first] = target.paths
     if (target.blocker !== undefined || folder === undefined || first === undefined) return
-    const { memory, hostId, finish } = this.ports
+    const { memory, hostId, finish, files } = this.ports
+    const isFolder = this.options.mode === 'directory'
     if (this.options.rememberKey !== undefined) memory.keepLastFolder(hostId, this.options.rememberKey, folder)
-    memory.keepRecent(hostId, this.options.mode === 'directory' ? first : folder)
-    finish({ hostId, paths: target.paths })
+    memory.keepRecent(hostId, isFolder ? first : folder)
+    finish({ hostId, paths: target.paths, files: isFolder ? [] : target.paths.map(path => files.picked(path)) })
   }
 
   /** Answer with nothing. */

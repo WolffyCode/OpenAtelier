@@ -57,7 +57,7 @@ function folderQuestion() {
       return waiting.promise
     }),
     isOpen: () => waiting !== undefined,
-    choose: (path: string) => answer({ hostId: brandString<HostId>('local'), paths: [path] }),
+    choose: (path: string) => answer({ hostId: brandString<HostId>('local'), paths: [path], files: [] }),
     cancel: () => answer(undefined),
   }
 }

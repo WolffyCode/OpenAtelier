@@ -23,11 +23,10 @@ function Attach({ bar, snapshot, model }: {
   const t = useWords()
   const [open, setOpen] = useState(false)
   const anchor = useRef<HTMLDivElement>(null)
-  const images = useRef<HTMLInputElement>(null)
   usePopup(anchor, open, () => { setOpen(false) })
-  function pick(input: HTMLInputElement | null) {
+  function pick(kind: 'images' | 'files') {
     setOpen(false)
-    input?.click()
+    picker.pick(kind)
   }
   const picker = bar.filePicker
   const plan = snapshot?.switches.find(item => item.category === 'planning' && item.type === 'boolean')
@@ -36,12 +35,10 @@ function Attach({ bar, snapshot, model }: {
       title={t('attach')} aria-haspopup="menu" aria-expanded={open} onClick={() => { setOpen(!open) }}>
       <Icon name="lucide/plus" size={TOOL_SIZE} />
     </button>
-    <input hidden multiple type="file" ref={bar.fileInputRef} accept={picker.accept} disabled={!picker.enabled} onChange={picker.onChange} />
-    <input hidden multiple type="file" ref={images} accept={picker.accept ?? 'image/*'} disabled={!picker.enabled} onChange={picker.onChange} />
     {open && <MenuSurface role="menu" className={[css.popover, css.attachMenu].join(' ')}>
-      <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick(images.current) }}>
+      <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick('images') }}>
         <Icon name="lucide/image" size={15} />{t('images')}</button>
-      <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}><Icon name="lucide/file-text" size={15} />{t('files')}</button>
+      <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick('files') }}><Icon name="lucide/file-text" size={15} />{t('files')}</button>
       {plan && model && <button type="button" className={css.attachItem} role="menuitemcheckbox" aria-checked={plan.currentValue === true}
         disabled={!snapshot?.canSetSwitches} onClick={() => {
           model.setSwitch(plan.id, plan.currentValue !== true)

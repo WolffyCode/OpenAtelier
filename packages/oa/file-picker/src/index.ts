@@ -12,11 +12,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, RemoteError, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { runMacScript } from '@openatelier/component-files/host/mac-script'
 import { z } from 'zod'
+import { fileTargetOf } from './host/file-target.ts'
 import { readFinderSidebar } from './host/finder-sidebar.ts'
 import { placesOf } from './host/places.ts'
 import { FolderFinder } from './host/suggest.ts'
 import { askSpotlight, taggedItems } from './host/tagged.ts'
-import type { Places, Suggestion, TaggedItems } from './types.ts'
+import type { FileTarget, Places, Suggestion, TaggedItems } from './types.ts'
 
 export type * from './types.ts'
 
@@ -30,7 +31,8 @@ declare module '@deepseek-ai/cordis' {
 /** How many paths one question may name: more than any window shows. */
 const PATHS_AT_ONCE = 1000
 const words = z.string().max(1000)
-const paths = z.array(z.string().refine(path => isAbsolute(path) && !path.includes('\0'))).max(PATHS_AT_ONCE)
+const absolutePath = z.string().refine(path => isAbsolute(path) && !path.includes('\0'))
+const paths = z.array(absolutePath).max(PATHS_AT_ONCE)
 
 function requestIn<Request>(form: z.ZodType<Request>, request: unknown): Request {
   const read = form.safeParse(request)
@@ -94,6 +96,22 @@ export default class FilePlacesService extends TypertRemoteService {
     const asked = requestIn(paths, items)
     const isClosed = await Promise.all(asked.map(path => access(path, constants.R_OK).then(() => false, refusesReading)))
     return asked.filter((_path, index) => isClosed[index])
+  }
+
+  /**
+   * The file a picked path leads to, for reading it.
+   * @param picked - an absolute path.
+   * @returns the file's own path and its size.
+   * @throws RemoteError `file-places/no-file`: there is no file, or the application may not read it.
+   */
+  @Remote
+  async fileTarget(picked: string): Promise<FileTarget> {
+    const path = requestIn(absolutePath, picked)
+    const target = await fileTargetOf(path).catch((cause: unknown) => {
+      throw new RemoteError('file-places/no-file', `"${path}" cannot be read`, { path }, { cause })
+    })
+    if (target === undefined) throw new RemoteError('file-places/no-file', `"${path}" is no file`, { path })
+    return target
   }
 }
 

@@ -36,7 +36,7 @@ export function apply(ctx: Context): void {
 }
 ```
 
-`mode` 是 `directory`（一个文件夹）、`file` 或 `files`。`title`、`subtitle` 和 `confirmLabel` 是调用方的话，由调用方翻译好。弹窗从上次用同一个 `rememberKey` 确认的地方开始，没有就从 `startPath`，再没有就从主目录。`filters` 给出文件类型，“所有文件”总在。`disabled` 列出不能选的条目，每个名字后面带一句短的原因。用户取消、可选的 signal 中止、另一次调用顶替了弹窗时，回答都是 undefined。类型在 `./client/contract`。
+`mode` 是 `directory`（一个文件夹）、`file` 或 `files`。`title`、`subtitle` 和 `confirmLabel` 是调用方的话，由调用方翻译好。弹窗从上次用同一个 `rememberKey` 确认的地方开始，没有就从 `startPath`，再没有就从主目录。`filters` 给出文件类型，“所有文件”总在。`disabled` 列出不能选的条目，每个名字后面带一句短的原因。回答里有路径；选的是文件时还有 `files`，每一个用 `size()` 说有多大、用 `read()` 给出内容（跟着链接走到真正的文件），所以调用方可以先查限制再读。用户取消、可选的 signal 中止、另一次调用顶替了弹窗时，回答都是 undefined。类型在 `./client/contract`。
 
 `component-files` 不能在自己的 `inject` 里等这个服务：选择器要用 `component-files` 挂载的 Host 那一半。
 
@@ -45,7 +45,7 @@ export function apply(ctx: Context): void {
 
 `Picker`（`src/client/model/picker.ts`）是一个打开的弹窗，不含画法：`state` 是要画的全部内容，每个命令是一个方法。`PickerDialog` 画出这个状态，只画看得见的行和格子（`model/drawn-range.ts`），所以文件夹多大都没关系。`FilePicking` 同一时间只开一个。
 
-列表一页一页来自 `workspaceFiles.list`，改动（新建文件夹、改名、复制、移动、移到废纸篓）来自 `fileChanges`。本包的 Host 那一半 `ctx.filePlaces` 给出其余的：Mac 上访达的个人收藏、磁盘和标签，其他系统上的常用文件夹；带某个标签的条目；主目录里按名字找到的文件夹；应用读不了哪些条目。它的端点只属于主人：共享会话的读者会被拒绝。
+列表一页一页来自 `workspaceFiles.list`，改动（新建文件夹、改名、复制、移动、移到废纸篓）来自 `fileChanges`。本包的 Host 那一半 `ctx.filePlaces` 给出其余的：Mac 上访达的个人收藏、磁盘和标签，其他系统上的常用文件夹；带某个标签的条目；主目录里按名字找到的文件夹；应用读不了哪些条目；选中的路径通向哪个文件。它的端点只属于主人：共享会话的读者会被拒绝。
 
 弹窗用 `ctx.shortcuts.registerModalKeys` 登记自己的按键，所以打开时先于应用的命令。按键照访达，只有新建文件夹是 ⌥⌘N，因为 ⇧⌘N 归浏览器。Esc 一次退一步：正在写的名字、搜索、选中的多个条目，最后才是弹窗。
 

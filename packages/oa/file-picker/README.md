@@ -35,7 +35,7 @@ export function apply(ctx: Context): void {
 }
 ```
 
-`mode` is `directory` (one folder), `file` or `files`. `title`, `subtitle` and `confirmLabel` are the caller's words, already localized. The dialog begins where the last pick with the same `rememberKey` was confirmed, else in `startPath`, else in the home folder. `filters` offers types of files; "All files" is always there. `disabled` lists items that cannot be picked, each with a short reason behind its name. The answer is undefined when the user cancels, when the optional signal aborts, and when another call replaces the dialog. The types are in `./client/contract`.
+`mode` is `directory` (one folder), `file` or `files`. `title`, `subtitle` and `confirmLabel` are the caller's words, already localized. The dialog begins where the last pick with the same `rememberKey` was confirmed, else in `startPath`, else in the home folder. `filters` offers types of files; "All files" is always there. `disabled` lists items that cannot be picked, each with a short reason behind its name. The answer has the paths and, for files, `files`: each tells its `size()` and gives its content with `read()`, links followed, so a caller checks a limit before anything is read. The answer is undefined when the user cancels, when the optional signal aborts, and when another call replaces the dialog. The types are in `./client/contract`.
 
 `component-files` cannot wait for this service in its own `inject`: the picker needs the Host half that `component-files` mounts.
 
@@ -43,7 +43,7 @@ export function apply(ctx: Context): void {
 
 `Picker` (`src/client/model/picker.ts`) is one open dialog without its drawing: `state` holds everything that is drawn, and each command is a method. `PickerDialog` draws the state, and only the rows and tiles in sight (`model/drawn-range.ts`), so the size of a folder does not matter. `FilePicking` opens one picker at a time.
 
-Listings come from `workspaceFiles.list` a page at a time, and changes (new folder, rename, copy, move, trash) from `fileChanges`. The package's Host half, `ctx.filePlaces`, tells the rest: the Finder's favorites, disks and tags on a Mac and the usual folders elsewhere, the items with a tag, folders of the home folder by name, and which items the application may not read. Its endpoints belong to the owner: a reader of a shared Session is refused.
+Listings come from `workspaceFiles.list` a page at a time, and changes (new folder, rename, copy, move, trash) from `fileChanges`. The package's Host half, `ctx.filePlaces`, tells the rest: the Finder's favorites, disks and tags on a Mac and the usual folders elsewhere, the items with a tag, folders of the home folder by name, which items the application may not read, and the file a picked path leads to. Its endpoints belong to the owner: a reader of a shared Session is refused.
 
 The dialog registers its keys with `ctx.shortcuts.registerModalKeys`, so they go before the application's commands while it is open. They follow the Finder, except for a new folder, which is ⌥⌘N because a browser keeps ⇧⌘N. Escape goes back one step at a time: a name being written, the search, several selected items, then the dialog.
 

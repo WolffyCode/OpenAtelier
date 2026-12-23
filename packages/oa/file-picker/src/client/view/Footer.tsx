@@ -1,6 +1,6 @@
 /** The path of what is selected, and below it what confirming answers. */
-import type { ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { useCallback, useState, type ReactNode } from 'react'
+import { Button, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { nameOf, shownPath } from '../model/paths.ts'
 import type { Picker, PickerState } from '../model/picker.ts'
@@ -64,14 +64,25 @@ function Target({ picker, state, t }: { readonly picker: Picker; readonly state:
 }
 
 function TypeChoice({ picker, state, t }: PartProps): ReactNode {
+  const [isOpen, setOpen] = useState(false)
   const { filters = [], mode } = picker.options
+  const close = useCallback((): void => { setOpen(false) }, [])
+  const choose = useCallback((id: string): void => {
+    setOpen(false)
+    picker.setFilter(id === ALL_FILES ? undefined : filters[Number(id)])
+  }, [picker, filters])
   if (filters.length === 0 || mode === 'directory') return null
-  const chosen = state.filter === undefined ? ALL_FILES : String(filters.indexOf(state.filter))
+  const items: readonly MenuEntry[] = [
+    ...filters.map((filter, index): MenuEntry => ({ id: String(index), label: filter.label, checked: filter === state.filter })),
+    { id: ALL_FILES, label: t('filter.all'), checked: state.filter === undefined },
+  ]
   return (
-    <select className={css.types} aria-label={t('filter')} value={chosen} onChange={(event) => { picker.setFilter(filters[Number(event.currentTarget.value)]) }}>
-      {filters.map(({ label }, index) => <option key={label} value={String(index)}>{label}</option>)}
-      <option value={ALL_FILES}>{t('filter.all')}</option>
-    </select>
+    <Menu open={isOpen} onClose={close} items={items} portal autoFocus side="top" onSelect={choose} anchor={(
+      <button type="button" className={css.types} aria-label={t('filter')} aria-haspopup="menu" aria-expanded={isOpen} data-oa-picker-types
+        onClick={() => { setOpen(!isOpen) }}>
+        <span>{state.filter?.label ?? t('filter.all')}</span><Icon name="lucide/chevron-down" size={ICON_PX} />
+      </button>
+    )} />
   )
 }
 

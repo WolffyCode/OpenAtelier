@@ -7,6 +7,7 @@
   },
   "files": [
     "src/types.ts",
+    "src/host/file-target.ts",
     "src/host/finder-sidebar.ts",
     "src/host/places.ts",
     "src/host/suggest.ts",

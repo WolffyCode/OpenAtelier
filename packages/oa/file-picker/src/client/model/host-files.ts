@@ -11,7 +11,8 @@ import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@openatelier/component-files/remote'
 import type { FileChangeErrorCode, OnTaken, TreePlace } from '@openatelier/component-files/types'
 import type {} from '@openatelier/file-picker/remote'
-import type { Places, Suggestion, TaggedItems } from '../../types.ts'
+import type { PickedFile } from '../../contract.ts'
+import type { FileTarget, Places, Suggestion, TaggedItems } from '../../types.ts'
 import { entryIn, type PickerEntry } from './entries.ts'
 import { folderOf, nameOf } from './paths.ts'
 
@@ -119,6 +120,27 @@ export class HostFiles {
   /** @param paths - items. @returns those the application may not read. */
   async unreadable(paths: readonly string[]): Promise<readonly string[]> {
     return valueOf(await this.remotes.filePlaces.unreadable(paths))
+  }
+
+  /** @param path - a file that was picked. @returns it, to be read by whoever asked for it. */
+  picked(path: string): PickedFile {
+    return { path, size: async () => (await this.targetOf(path)).size, read: () => this.read(path) }
+  }
+
+  private async targetOf(path: string): Promise<FileTarget> {
+    return valueOf(await this.remotes.filePlaces.fileTarget(path))
+  }
+
+  private async read(picked: string): Promise<Blob> {
+    const { path } = await this.targetOf(picked)
+    const parts: Uint8Array<ArrayBuffer>[] = []
+    let offset = 0
+    for (;;) {
+      const part = valueOf(await this.remotes.workspaceFiles.readBytes(directoryPlace(folderOf(path) ?? path), path, { range: { offset } }))
+      parts.push(new Uint8Array(part.data))
+      if (part.eof) return new Blob(parts)
+      offset += part.data.length
+    }
   }
 
   /**

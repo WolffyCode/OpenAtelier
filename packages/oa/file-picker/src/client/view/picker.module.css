@@ -825,7 +825,10 @@
 }
 
 .types {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 6px;
   max-width: 160px;
   height: 28px;
   padding: 0 8px;
@@ -834,6 +837,12 @@
   background: var(--v-field);
   color: var(--v-fg);
   font: inherit;
+}
+
+.types span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Its edges. */

@@ -33,7 +33,7 @@ it('refuses a share reader every question of the file picker', async () => {
     // The share does serve its reader, so a refusal below is about the endpoint.
     expect([decide('session/list', { kind: 'global' }), decide('session/page', shared)]).toEqual(['allow', 'allow'])
     const endpoints = Object.keys(remote.methods)
-    expect(endpoints.toSorted()).toEqual(['places', 'suggest', 'tagged', 'unreadable'].map(name => `filePlaces/${name}`))
+    expect(endpoints.toSorted()).toEqual(['fileTarget', 'places', 'suggest', 'tagged', 'unreadable'].map(name => `filePlaces/${name}`))
     for (const endpoint of endpoints) {
       expect([endpoint, decide(endpoint, { kind: 'global' }), decide(endpoint, shared)]).toEqual([endpoint, 'deny', 'deny'])
     }

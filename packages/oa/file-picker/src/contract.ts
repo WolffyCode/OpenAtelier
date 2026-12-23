@@ -46,11 +46,23 @@ export interface PickOptions {
   readonly disabled?: readonly PickDisabled[]
 }
 
+/** A file that was picked, not read yet. Both calls reject when it is gone or may not be read. */
+export interface PickedFile {
+  /** Its absolute path, as in {@link PickResult.paths}. */
+  readonly path: string
+  /** @returns how many bytes it has now. */
+  size(): Promise<number>
+  /** @returns its content, without a media type. */
+  read(): Promise<Blob>
+}
+
 /** What was picked: at least one path. */
 export interface PickResult {
   readonly hostId: HostId
   /** Absolute paths. */
   readonly paths: readonly string[]
+  /** The items of {@link paths} to read, in the same order; empty when a folder was asked for. */
+  readonly files: readonly PickedFile[]
 }
 
 /** `ctx.filePicker`: the one dialog for choosing files and folders. */

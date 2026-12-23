@@ -65,11 +65,19 @@ export interface Suggestion {
   readonly hits: readonly number[]
 }
 
-/** Why the Host did not tell. */
-export type FilePlacesErrorCode =
-  /** This computer has no tags, or its index did not answer. */
-  'file-places/tags-unavailable'
+/** The file a picked path leads to. */
+export interface FileTarget {
+  /** Its own absolute path, with every link followed. */
+  readonly path: string
+  /** Its size in bytes. */
+  readonly size: number
+}
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface RemoteErrorDetailsMap extends Record<FilePlacesErrorCode, { readonly tag: string }> {}
+  interface RemoteErrorDetailsMap {
+    /** This computer has no tags, or its index did not answer. */
+    'file-places/tags-unavailable': { readonly tag: string }
+    /** A path leads to no file, or to one the application may not read. */
+    'file-places/no-file': { readonly path: string }
+  }
 }
