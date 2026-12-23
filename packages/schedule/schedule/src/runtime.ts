@@ -33,6 +33,7 @@ import type { DeliveryRetentionBounds, ScheduleDeliveryReceipt, ScheduleId, Sche
 const permissionOrder = ['read-only', 'workspace-write', 'auto', 'danger-full-access']
 
 /**
+ * Bound new-session delivery by both the author and the recipient.
  * @param saved - permission at creation, omitted on old tasks.
  * @param current - permission at edit or delivery.
  * @returns the more restrictive of the two, read-only if either is unknown.
@@ -45,7 +46,7 @@ export function permissionCeiling(saved: string | undefined, current: string): s
 /** A retry may find a reserved session whose user already lowered its permissions. */
 function restrictCreatedSession(agent: Agent, create: ScheduleSessionCreateSpec): void {
   const permissions = agent.ctx.get('permissionPresets')
-  if (!permissions) throw new Error('schedule: cannot establish session permissions')
+  if (!permissions) throw new SourceError('Cannot establish session permissions.', 'SOURCE_TASK_UNAVAILABLE')
   const current = permissions.current(agent.session)
   const allowed = permissionCeiling(create.permissionPreset, current)
   if (allowed !== current) permissions.set(agent.session, allowed)
