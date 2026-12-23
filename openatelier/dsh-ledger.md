@@ -3371,6 +3371,7 @@
 | 0329-H13 | `packages/client/ui-deliverables/tests/file-diff.client.spec.tsx` | 差异各种状态的用例写明类型 |
 | 0329-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码不连字：对话的代码外壳和文件编辑器共用一条规则 |
 | 1223-odds-D1 | `packages/client/ui-theme/src/styles/code.css` | 对话正文的行内代码也关闭连字 |
+| 1223-odds-D3 | `packages/subprocess/subprocess-local/src/shell-activity.ts` | Bash vi 命令模式识别括号粘贴，Esc 后拖入路径仍按文本输入 |
 | 1223-odds-D2 | `packages/api/terminal-controller/src/client/index.ts` | 输入流还有按键未确认时不让路径抢先写入 |
 | 1223-odds-D2 | `packages/api/terminal-controller/src/client/model.ts` | 输入流还有按键未确认时不让路径抢先写入 |
 | 1223-odds-D2 | `packages/api/terminal-controller/tests/start.client.spec.ts` | 输入流还有按键未确认时不让路径抢先写入 |
