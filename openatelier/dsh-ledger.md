@@ -2829,6 +2829,44 @@
 | 0328-F3 | `packages/client/ui-primitives/src/client/markdown/diff-lines.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
 | 0328-F3 | `packages/client/ui-primitives/src/client/markdown/highlight.ts` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
 | 0328-F3 | `packages/client/ui-tool/src/client/tool/components/ToolIo.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F5 | `apps/web/tests/window-drag-coverage.e2e.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/de.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/en.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/es.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/fr.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/ja.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/pt.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/ru.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/locale/src/locales/zh.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-chat/src/client/chat/AssistantMarkdown.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-chat/src/client/markdown-labels.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/icons/artwork.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/icons/index.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/index.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/TableChart.module.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/plain-text.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/src/client/markdown/table-data.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/math-edge-cases.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-header-only.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-wide-and-blockquote.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-wide-and-blockquote.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-with-alignment.settled.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/table-with-alignment.streaming.txt` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-sidebar-documentpreview/src/client/SummaryPreview.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-sidebar-documentpreview/src/client/markdown/MarkdownBody.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-theme/src/styles/code.css` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-tool/src/client/tool/models/primitive-labels.ts` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
+| 0328-F5 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 表格默认全封闭，能换成只有横线，数字能画成柱、线、饼 |
 
 ## 删除
 

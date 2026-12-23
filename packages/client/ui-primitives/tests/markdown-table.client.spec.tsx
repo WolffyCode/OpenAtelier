@@ -1,0 +1,87 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MarkdownText } from '../src/client/markdown/MarkdownText.tsx'
+import { chartKinds, columnKind, tableChart } from '../src/client/markdown/table-data.ts'
+import { markdownLabels } from './labels.client.ts'
+
+const table = {
+  grid: 'All borders', rows: 'Row lines only', bar: 'Bar chart', line: 'Line chart', pie: 'Pie chart', other: 'Other', copy: 'Copy', copied: 'Copied',
+}
+const labels = { ...markdownLabels, table }
+const SPEED = '| 节点数 | 藏 DOM | 数据层 | 快了 |\n|---|---|---|---|\n| 1,000 | 8 毫秒 | 1 毫秒 | 8 倍 |\n| 5,000 | 41 毫秒 | 5 毫秒 | 8.2 倍 |'
+const SHARE = '| 哪一步 | 用时 |\n|---|---|\n| 算命中 | 4 毫秒 |\n| 找上级 | 3 毫秒 |\n| 重排 | 2 毫秒 |\n| 画高亮 | 1 毫秒 |'
+
+beforeEach(() => { vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(600) })
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+const looks = (container: HTMLElement) => [...container.querySelectorAll('[data-table-look]')].map(node => node.getAttribute('data-table-look'))
+const press = (name: string) => { fireEvent.click(screen.getAllByRole('button', { name })[0]!) }
+
+describe('a Markdown table', () => {
+  it('is ruled on every side until the user picks row lines, which every table then has', () => {
+    const { container, unmount } = render(<><MarkdownText text={SPEED} labels={labels} /><MarkdownText text={SHARE} labels={labels} /></>)
+    expect(looks(container)).toEqual(['grid', 'grid'])
+    press('Row lines only')
+    expect(looks(container)).toEqual(['rows', 'rows'])
+    unmount()
+    const later = render(<MarkdownText text={SHARE} labels={labels} />)
+    expect(looks(later.container)).toEqual(['rows'])
+    press('All borders')
+    expect(looks(later.container)).toEqual(['grid'])
+  })
+
+  it('puts numbers to the right and draws the columns that share a unit', () => {
+    const { container } = render(<MarkdownText text={SPEED} labels={labels} />)
+    expect([...container.querySelectorAll('td')].every(cell => cell.className === 'md-cell-number')).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Pie chart' })).toBeNull()
+    press('Bar chart')
+    expect(container.querySelector('table')).toBeNull()
+    expect(container.querySelectorAll('[data-table-chart="bar"] path')).toHaveLength(4)
+    press('Line chart')
+    expect(container.querySelectorAll('[data-table-chart="line"] circle')).toHaveLength(4)
+    press('All borders')
+    expect(container.querySelector('table')).not.toBeNull()
+  })
+
+  it('draws a single column as a pie, the small slices as one', () => {
+    const { container } = render(<MarkdownText text={SHARE} labels={labels} />)
+    press('Pie chart')
+    const chart = container.querySelector<HTMLElement>('[data-table-chart="pie"]')!
+    expect(chart.querySelectorAll('svg path')).toHaveLength(4)
+    expect(within(chart).getByText('40%')).toBeTruthy()
+  })
+
+  it('has no actions while it is written, nor without words for them', () => {
+    const view = render(<MarkdownText text={SPEED} labels={labels} streaming />)
+    expect(screen.queryByRole('button')).toBeNull()
+    view.rerender(<MarkdownText text={SPEED} labels={markdownLabels} />)
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('copies its text, a tab between cells', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    render(<MarkdownText text={'| a | `b` |\n|---|---|\n| 1 | **two** |'} labels={labels} />)
+    press('Copy')
+    expect(writeText).toHaveBeenCalledWith('a\tb\n1\ttwo')
+    await screen.findByRole('button', { name: 'Copied' })
+  })
+})
+
+describe('what a table holds', () => {
+  it.each([
+    [['1', '2.5', '—'], 'number'], [['9 毫秒', '-3%', '$1,200'], 'number'], [['✓', '✗', ''], 'mark'], [['1', 'two'], 'text'], [['', ''], 'text'],
+  ])('reads %j as %s', (cells, kind) => { expect(columnKind(cells)).toBe(kind) })
+
+  it('never puts two units in one chart, and draws nothing from words, one row or values under zero', () => {
+    expect(tableChart(['n', 'ms', '%'], [['a', '1 ms', '5%'], ['b', '2 ms', '6%']])?.series.map(series => series.name)).toEqual(['ms'])
+    expect(tableChart(['n', 'v'], [['a', 'x'], ['b', 'y']])).toBeUndefined()
+    expect(tableChart(['n', 'v'], [['a', '1']])).toBeUndefined()
+    expect(tableChart(['n', 'v'], [['a', '-1'], ['b', '2']])).toBeUndefined()
+    expect(chartKinds(undefined)).toEqual([])
+  })
+})

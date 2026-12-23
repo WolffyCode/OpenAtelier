@@ -3,7 +3,7 @@ import {
   type ChangeEvent, type FocusEvent, type KeyboardEvent, type RefObject,
 } from 'react'
 import clsx from 'clsx'
-import { codeToolbarLabels,
+import { codeToolbarLabels, markdownTableLabels,
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular,
   IconChevronRightOutlineRegular, IconChevronUpOutlineRegular, IconCloseOutlineRegular,
   IconEditOutlineRegular, MarkdownText, Tooltip,
@@ -344,7 +344,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
   const review = pending.review
   const markdownLabels = useMemo(() => ({
     code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: codeToolbarLabels(t) },
-    footnotes: t('markdown.footnotes'),
+    footnotes: t('markdown.footnotes'), table: markdownTableLabels(t),
   }), [t])
   const initialDrafts = useMemo<QuestionDraftAnswer[]>(() => {
     // Recorded answers echo the question ids rather than their order.

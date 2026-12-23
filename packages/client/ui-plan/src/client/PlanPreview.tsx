@@ -1,6 +1,6 @@
 /** Read-only Markdown viewer for logged plans and temporary review documents. */
 import { useMemo } from 'react'
-import { codeToolbarLabels, FileTypeIcon, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, markdownTableLabels, FileTypeIcon, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from './plan-resource.ts'
@@ -47,7 +47,7 @@ export function PlanDocumentView({ address, review, gone, useResource, t }: Pick
   const plan = temporary ? review : resource.value
   const labels = useMemo(() => ({
     code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: codeToolbarLabels(t) },
-    footnotes: t('markdown.footnotes'),
+    footnotes: t('markdown.footnotes'), table: markdownTableLabels(t),
   }), [t])
   const missing = (): string => {
     if (temporary) return gone ?? t('preview.expired')

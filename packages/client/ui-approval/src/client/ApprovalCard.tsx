@@ -1,6 +1,6 @@
 /** Shared approval presentation; each caller retains its decision policy and answer channel. */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { codeToolbarLabels, Button, Checkbox, DiffBlock, MarkdownText, Modal, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, Button, Checkbox, DiffBlock, markdownTableLabels, MarkdownText, Modal, StateDot, Tooltip, type DiffBlockLabels, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApprovalLocation } from './contract/slots.ts'
 import css from './ApprovalPanel.module.css'
@@ -10,7 +10,7 @@ type Translate = FactoryComponentPropsOf<'conversation.approval.card'>['t']
 
 function markdownLabelsOf(t: Translate): MarkdownLabels {
   const toolbarLabels = codeToolbarLabels(t)
-  return { code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels }, footnotes: t('markdown.footnotes') }
+  return { code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels }, footnotes: t('markdown.footnotes'), table: markdownTableLabels(t) }
 }
 
 /** Lines of a change drawn at once; the middle of a longer one opens when asked for, and says how much it holds. */

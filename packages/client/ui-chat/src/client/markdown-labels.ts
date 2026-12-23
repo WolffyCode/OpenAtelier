@@ -1,6 +1,6 @@
 /** Localized copy adapters for Cordis-free Markdown primitives. */
 
-import { codeToolbarLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, markdownTableLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ChatViewSlotProps } from './contract/slots.ts'
 
@@ -13,5 +13,6 @@ export function markdownLabels(t: ChatViewSlotProps['t']): MarkdownLabels {
   return {
     code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: codeToolbarLabels(t) },
     footnotes: t('markdown.footnotes'),
+    table: markdownTableLabels(t),
   }
 }

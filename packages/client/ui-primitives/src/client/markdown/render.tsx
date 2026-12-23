@@ -28,6 +28,9 @@ import { isExplicitFilePath, parseFileLink } from './file-link.ts'
 import { isFileName, literalLinks, type LiteralLink } from './literal-links.ts'
 import { renderTexToReact } from './katex.tsx'
 import type {} from './math.ts'
+import { MarkdownTable, type MarkdownTableLabels } from './MarkdownTable.tsx'
+import { inlineText } from './plain-text.ts'
+import { columnKind, isShortCell, tableChart, type ColumnKind } from './table-data.ts'
 import { LinkIconMedium, classifyLinkPath } from '../LinkIcon.tsx'
 import { useMarkdownDelegate, type MarkdownOpenFileOptions } from './MarkdownDelegate.tsx'
 import { useRemoteImages } from './RemoteImages.tsx'
@@ -52,6 +55,8 @@ export interface MarkdownCodeLabels {
 export interface MarkdownLabels {
   code: MarkdownCodeLabels
   footnotes: string
+  /** A table's actions; without them a table is only read. */
+  table?: MarkdownTableLabels | undefined
 }
 
 function sanitizeUrl(url: string): string {
@@ -229,8 +234,6 @@ export interface MarkdownRenderContext {
   readonly streaming: boolean
   /** Localized fence copy-button labels. */
   readonly labels: MarkdownLabels
-  /** Inside a blockquote's children: tables there always fill the quote's width. */
-  readonly inBlockquote?: boolean
   /** Inline-code file mentions; absent wherever no opener vocabulary exists. */
   readonly fileMentions: MarkdownFileMentions | undefined
   /** Local-path image vocabulary; absent wherever no rewriting owner exists. */
@@ -326,7 +329,7 @@ function renderNode(node: Md.RootContent, key: Key, context: MarkdownRenderConte
       return (
         <blockquote key={key}>
           {wrapBlockChildren(
-            renderChildren(node.children, { ...context, inBlockquote: true }).filter(child => child !== null),
+            renderChildren(node.children, context).filter(child => child !== null),
             true,
           )}
         </blockquote>
@@ -527,39 +530,49 @@ function renderListItem(
   )
 }
 
+/** Layout classes of cells, shared with the table's stylesheet. */
+const COLUMN_CLASS: Readonly<Record<ColumnKind, string | undefined>> = {
+  number: 'md-cell-number', mark: 'md-cell-mark', text: undefined,
+}
+
 function renderTable(node: Md.Table, key: Key, context: MarkdownRenderContext): ReactNode {
   const align = node.align ?? null
   const [headRow, ...bodyRows] = node.children
-  const columns = align === null ? headRow?.children.length ?? 0 : align.length
-  // The stable `md-table-wide` hook lets hosts style comparison tables.
-  // Narrower tables and tables inside blockquotes use the fill layout.
-  const wide = columns >= 4 && context.inBlockquote !== true
+  const texts = node.children.map(row => row.children.map(cell => inlineText(cell).trim()))
+  const [headTexts = [], ...bodyTexts] = texts
+  // The row still being written does not count, or its column would move with every character.
+  const settledRows = context.streaming ? bodyTexts.slice(0, -1) : bodyTexts
+  const kinds = headTexts.map((_, column) => columnKind(settledRows.map(row => row[column] ?? '')))
   return (
-    // On hover-capable inputs, wide tables rest with overflow-x hidden (the
-    // hover-revealed bar in MarkdownText.module.css), dropping Chromium's implicit scroller
-    // focusability — the explicit tabindex keeps them keyboard-reachable,
-    // and :focus-visible restores scrolling.
-    <div
-      key={key}
-      className={clsx(css.tableScroll, wide ? 'md-table-wide' : css.tableFill)}
-      tabIndex={wide ? 0 : undefined}
+    <MarkdownTable
+      key={key} streaming={context.streaming} labels={context.labels.table}
+      chart={context.streaming ? undefined : tableChart(headTexts, bodyTexts)}
+      copyText={texts.map(row => row.join('\t')).join('\n')}
     >
       <table>
-        {headRow !== undefined && <thead>{renderTableRow(headRow, 'th', align, 0, context)}</thead>}
+        {headRow !== undefined && <thead>{renderTableRow(headRow, 'th', align, kinds, 0, context)}</thead>}
         {bodyRows.length > 0 && (
           <tbody>
-            {bodyRows.map((row, index) => renderTableRow(row, 'td', align, index + 1, context))}
+            {bodyRows.map((row, index) => renderTableRow(row, 'td', align, kinds, index + 1, context))}
           </tbody>
         )}
       </table>
-    </div>
+    </MarkdownTable>
   )
+}
+
+function cellClass(cell: Md.TableCell | undefined, tag: 'th' | 'td', kind: ColumnKind | undefined): string | undefined {
+  if (kind !== undefined && kind !== 'text') return COLUMN_CLASS[kind]
+  if (tag === 'th') return undefined
+  const isShort = cell === undefined || isShortCell(inlineText(cell).trim())
+  return isShort ? 'md-cell-short' : 'md-cell-long'
 }
 
 function renderTableRow(
   row: Md.TableRow,
   cellTag: 'th' | 'td',
   align: readonly Md.AlignType[] | null,
+  kinds: readonly ColumnKind[],
   key: Key,
   context: MarkdownRenderContext,
 ): ReactNode {
@@ -569,12 +582,14 @@ function renderTableRow(
   const cells: ReactNode[] = []
   for (let index = 0; index < length; index++) {
     const cell = row.children[index]
+    // What the author asked for wins over what the column holds.
     const alignValue = align?.[index]
     cells.push(createElement(
       cellTag,
-      // hast-util-to-jsx-runtime's default tableCellAlignToStyle turned the
-      // deprecated align attribute into an inline style; keep that DOM.
-      { key: index, style: alignValue == null ? undefined : { textAlign: alignValue } },
+      {
+        key: index, className: cellClass(cell, cellTag, kinds[index]),
+        style: alignValue == null ? undefined : { textAlign: alignValue },
+      },
       ...(cell === undefined ? [] : renderChildren(cell.children, context)),
     ))
   }

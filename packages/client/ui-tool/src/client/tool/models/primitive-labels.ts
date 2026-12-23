@@ -1,6 +1,6 @@
 /** Localized copy adapters for Cordis-free UI primitives used by Tool cards. */
 
-import { codeToolbarLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, markdownTableLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   DiffBlockLabels,
   MarkdownLabels,
@@ -21,6 +21,7 @@ export function markdownLabels(t: T): MarkdownLabels {
   return {
     code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: codeToolbarLabels(t) },
     footnotes: t('markdown.footnotes'),
+    table: markdownTableLabels(t),
   }
 }
 

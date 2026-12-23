@@ -20,11 +20,16 @@ export interface MarkdownPlainTextOptions {
 interface MarkdownNode {
   type: string
   value?: string
-  alt?: string
-  children?: MarkdownNode[]
+  alt?: string | null | undefined
+  children?: readonly MarkdownNode[]
 }
 
-function inlineText(node: MarkdownNode): string {
+/**
+ * The text an inline node or a table cell shows, without its markup.
+ * @param node - the parsed node.
+ * @returns the text.
+ */
+export function inlineText(node: MarkdownNode): string {
   switch (node.type) {
     case 'text':
     case 'inlineCode':

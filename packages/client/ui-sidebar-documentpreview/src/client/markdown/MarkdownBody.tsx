@@ -1,7 +1,7 @@
 /** One retained Markdown renderer over the document owner's accumulated text. */
 import { lazy, Suspense, useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { codeToolbarLabels, MarkdownText, type MarkdownLabels, type MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeToolbarLabels, markdownTableLabels, MarkdownText, type MarkdownLabels, type MarkdownPathImages } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DocumentPreviewProps } from '../document/contract.ts'
 import { splitFrontmatter } from './frontmatter.ts'
@@ -38,6 +38,7 @@ export function MarkdownBody({ content, resourceAddress, useResource, t }: Markd
   }), [absolutePath])
   const labels = useMemo<MarkdownLabels>(() => ({
     code: { copyLabel: t('code.copy'), copiedLabel: t('code.copied'), toolbarLabels: codeToolbarLabels(t) }, footnotes: t('footnotes'),
+    table: markdownTableLabels(t),
   }), [t])
   const text = content.kind === 'text' ? content.text : ''
   const split = useMemo(() => splitFrontmatter(text), [text])

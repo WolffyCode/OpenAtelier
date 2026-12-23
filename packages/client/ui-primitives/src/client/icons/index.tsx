@@ -734,3 +734,33 @@ export const IconRemoteConnectionOutlineRegular = productIcon('remote-connection
 
 /** Medium remote connection phone artwork; both weights preserve its filled contours. */
 export const IconRemoteConnectionOutlineMedium = productIcon('remote-connection-outline', 'medium')
+
+/** Rounded table with every rule, using the regular product stroke. */
+export const IconTableGridOutlineRegular = productIcon('table-grid-outline', 'regular')
+
+/** Rounded table with every rule, using the medium product stroke. */
+export const IconTableGridOutlineMedium = productIcon('table-grid-outline', 'medium')
+
+/** Three rules, one per row, using the regular product stroke. */
+export const IconTableRowsOutlineRegular = productIcon('table-rows-outline', 'regular')
+
+/** Three rules, one per row, using the medium product stroke. */
+export const IconTableRowsOutlineMedium = productIcon('table-rows-outline', 'medium')
+
+/** Three upright bars, using the regular product stroke. */
+export const IconChartBarOutlineRegular = productIcon('chart-bar-outline', 'regular')
+
+/** Three upright bars, using the medium product stroke. */
+export const IconChartBarOutlineMedium = productIcon('chart-bar-outline', 'medium')
+
+/** Rising line, using the regular product stroke. */
+export const IconChartLineOutlineRegular = productIcon('chart-line-outline', 'regular')
+
+/** Rising line, using the medium product stroke. */
+export const IconChartLineOutlineMedium = productIcon('chart-line-outline', 'medium')
+
+/** Pie with a quarter open, using the regular product stroke. */
+export const IconChartPieOutlineRegular = productIcon('chart-pie-outline', 'regular')
+
+/** Pie with a quarter open, using the medium product stroke. */
+export const IconChartPieOutlineMedium = productIcon('chart-pie-outline', 'medium')

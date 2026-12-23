@@ -16,6 +16,11 @@
   --dsw-code-dim: #868e96;
   --dsw-code-error: #c92a2a;
   --dsw-code-embedded: #a61e4d;
+
+  /* The series of a table's chart, in order; they stay apart for color-blind readers on both surfaces. */
+  --dsw-chart-first: #4f86ea;
+  --dsw-chart-second: #c98a35;
+  --dsw-chart-third: #2fa08c;
 }
 
 body[data-ds-dark-theme] {
