@@ -4,9 +4,11 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const { LlmAdapter } = await import(pathToFileURL(join(process.cwd(), 'packages/llm/llm/lib/index.js')).href)
+const { LlmAdapter, LlmError } = await import(pathToFileURL(join(process.cwd(), 'packages/llm/llm/lib/index.js')).href)
 const scripts = {
   delegate: ['subagent', { name: 'tree-child', description: 'Inspect tree child', prompt: 'Return the child receipt.' }],
+  // A subagent the model gives up on.
+  lost: ['subagent', { name: 'lost-child', description: 'Read the big fixture', prompt: 'Read fixtures/tree-big.json. (scenario-broken)' }],
   question: ['ask_user_question', { questions: [{
     id: 'choice', question: 'Pick a color', options: [{ label: 'Blue' }, { label: 'Green' }],
   }] }],
@@ -92,6 +94,7 @@ class CanvasModelScript extends LlmAdapter {
         return
       }
     }
+    if (text.includes('scenario-broken')) throw new LlmError('No quota is left', 'QUOTA')
     const hold = text.includes('scenario-hold')
     let answer = 'script completed'
     if (text.includes('scenario-check-parent')) {

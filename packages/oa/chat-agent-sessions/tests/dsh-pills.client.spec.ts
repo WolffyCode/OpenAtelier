@@ -54,6 +54,25 @@ it('lists the subagents with their model and use, and opens the one that is aske
   expect(pills.getSnapshot()).toBe(pills.getSnapshot())
 })
 
+it('tells how a subagent ended and how long its turns took, and since when it runs again', () => {
+  const { pills, list, status } = setup()
+  const stands = (subagentTiming: object | undefined, running = false) => {
+    list.set({
+      projectionsBySession: { parent: { values: { subagentCatalog: [{ id: 'child', createdAt: 5, mode: 'continuable', label: 'Look', name: 'scout' }] } } },
+      byId: { child: { projectionValues: { subagentTiming } } },
+    })
+    status.set(new Map([['child', { running }]]))
+    const [task] = pills.getSnapshot().tasks
+    return [task?.status, task?.startedAt, task?.endedAt]
+  }
+  expect(stands({ settledMs: 40, lastTurnCompleted: false, lastTurnFailed: true, lastTurnEndedAt: 100 })).toEqual(['failed', 60, 100])
+  expect(stands({ settledMs: 40, lastTurnCompleted: false, lastTurnEndedAt: 100 })).toEqual(['stopped', 60, 100])
+  expect(stands({ settledMs: 40, lastTurnCompleted: true, lastTurnEndedAt: 100 })).toEqual(['completed', 60, 100])
+  expect(stands({ settledMs: 40, active: { since: 200, through: 210 } }, true)).toEqual(['running', 200, undefined])
+  // Nothing is known of its turns yet.
+  expect([stands(undefined, true), stands(undefined)]).toEqual([['running', 5, undefined], ['completed', 5, undefined]])
+})
+
 it('lists the background jobs, stops one and hands out what it wrote', async () => {
   const { pills, jobs, calls, unwatch } = setup()
   const release = pills.subscribe(() => {})

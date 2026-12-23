@@ -1,0 +1,51 @@
+/** Subagents of a conversation DSH runs itself, in the window: how one ended, and what it was given to do. */
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, it } from 'vitest'
+import { cards, editor, newChat, openCanvas } from '../../canvas/tests/support/composition-window.ts'
+
+const shots = process.env.OA_AGENT_SHOTS
+
+type Page = Awaited<ReturnType<typeof openCanvas>>['page']
+
+async function shoot(page: Page, name: string): Promise<void> {
+  if (shots === undefined) return
+  mkdirSync(shots, { recursive: true })
+  await page.screenshot({ path: join(shots, `${name}.png`) })
+}
+
+/** A conversation of DSH's own whose first message has the model start a subagent. */
+async function started(message: string) {
+  const { page } = await openCanvas('script')
+  await newChat(page)
+  const card = page.locator(`[data-oa-card="${await page.locator(cards).getAttribute('data-oa-card') ?? ''}"]`)
+  await card.locator(editor).click()
+  await page.keyboard.insertText(message)
+  await page.keyboard.press('Enter')
+  const pill = card.locator('[data-oa-pill=agents]')
+  await pill.waitFor()
+  /** Opens the subagent beside, and gives its card. */
+  const look = async () => {
+    await pill.click()
+    await card.locator('[data-oa-task=subagent] button').first().click()
+    await expect.poll(() => page.locator(cards).count()).toBe(2)
+    return page.locator(cards).filter({ has: page.locator('[data-oa-task-brief]') })
+  }
+  return { page, card, pill, look }
+}
+
+it('says that a subagent failed, and shows what it was given to do', async () => {
+  const { page, card, pill, look } = await started('scenario-lost')
+  await expect.poll(() => pill.innerText()).toMatch(/1 failed/u)
+  await pill.click()
+  const row = card.locator('[data-oa-task=subagent]')
+  await row.getByText('Read the big fixture').waitFor()
+  await row.getByText('Failed').waitFor()
+  await shoot(page, '70-dsh-failed')
+  await pill.click()
+  const child = await look()
+  const given = child.locator('[data-chat-flow-kind=turn-trigger]')
+  // Neither the line that names the sender nor the guidance for the model.
+  await expect.poll(() => given.innerText()).toBe('Given by the main conversation\nRead fixtures/tree-big.json. (scenario-broken)')
+  await shoot(page, '71-dsh-task')
+})

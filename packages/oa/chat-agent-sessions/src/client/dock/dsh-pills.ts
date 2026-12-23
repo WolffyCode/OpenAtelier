@@ -42,6 +42,16 @@ function detailOf(entry: CatalogEntry, summary: SessionSummary | undefined): str
     .filter(part => part !== undefined).join(' · ')
 }
 
+/** How a subagent stands and since when, by its own turns: it may have been given more to do after the first. */
+function progressOf(entry: CatalogEntry, summary: SessionSummary | undefined, isRunning: boolean): Pick<PillTask, 'status' | 'startedAt' | 'endedAt'> {
+  const timing = summary?.projectionValues?.subagentTiming
+  if (isRunning) return { status: 'running', startedAt: timing?.active?.since ?? entry.createdAt }
+  const { lastTurnCompleted: isCompleted, lastTurnFailed: isFailed, lastTurnEndedAt: endedAt, settledMs = 0 } = timing ?? {}
+  const time = endedAt === undefined ? { startedAt: entry.createdAt } : { startedAt: endedAt - settledMs, endedAt }
+  if (isFailed === true) return { status: 'failed', ...time }
+  return { status: isCompleted === false ? 'stopped' : 'completed', ...time }
+}
+
 function goalOf({ goal, activation, pause, resume, clear }: GoalControls): PillGoal | undefined {
   const current = goal.getSnapshot()
   if (current === undefined || current === null || current.goal.phase === 'complete') return undefined
@@ -81,7 +91,7 @@ export function dshPills(ctx: Context, session: SessionId): HostObservable<PillF
     const { mode } = entry
     const title = entry.label || summary?.title || ('name' in entry ? entry.name : undefined) || entry.id
     return {
-      id: entry.id, kind: 'subagent', title, detail: detailOf(entry, summary), status: isRunning ? 'running' : 'completed', startedAt: entry.createdAt,
+      id: entry.id, kind: 'subagent', title, detail: detailOf(entry, summary), ...progressOf(entry, summary, isRunning),
       ...mode === 'external' ? {} : {
         view: () => {
           uiWorkspace.openSession({ parentSessionId: session, childSessionId: entry.id, mode })
