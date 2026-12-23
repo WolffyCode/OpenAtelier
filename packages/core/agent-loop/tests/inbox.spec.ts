@@ -210,6 +210,20 @@ describe('ReactLoopInbox', () => {
     })
   })
 
+  it('preserves the identities and lifetime of reordered messages', async () => {
+    const { ctx, inbox } = await inboxAgent('reorder')
+    const a = createUserMessage({ content: [{ type: 'text', text: 'a' }], source: { kind: 'user' } })
+    const b = createUserMessage({ content: [{ type: 'text', text: 'b' }], source: { kind: 'user' } })
+    inbox.append('next-turn', a)
+    inbox.append('next-turn', b)
+    const retired: UserMessage[] = []
+    ctx.on('agent/inbox/discarded', ({ message }) => void retired.push(message))
+    inbox.splice('next-turn', 0, 2, [b, a])
+    expect(retired).toEqual([])
+    expect(inbox.claim('next-turn', 1)).toEqual([b])
+    expect(inbox.claim('next-turn', 2)).toEqual([a])
+  })
+
   it('replaces a pending message by identity across both lists', async () => {
     const { ctx, agent } = await inboxAgent('replace-inbox')
     const inserted: UserMessage[] = []

@@ -6,7 +6,6 @@ import type {
 } from '@deepseek-ai/dsh-attachment'
 import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { LlmAttemptId, MessageId } from '@deepseek-ai/dsh-llm/types'
-import type { TextBlock } from '@deepseek-ai/dsh-llm'
 import type { SessionId, SessionOrigin, SessionSeq, SessionSeqCursor } from '@deepseek-ai/dsh-session/types'
 import type { SessionProjectionMap, SessionProjectionSummaryExcluded, SessionProjectionSummaryValues } from '@deepseek-ai/dsh-session-projection/types'
 import type { Principal } from '@deepseek-ai/dsh-typert-protocol'
@@ -87,13 +86,9 @@ export interface ModelSelection {
 
 /** One client-requested mutation of a still-pending queue item. */
 export type QueueAction =
-  | {
-    readonly kind: 'edit'
-    /** Non-empty text-only replacement content. */
-    readonly content: readonly TextBlock[]
-  }
-  | { readonly kind: 'remove' }
-  | { readonly kind: 'steer' }
+  | { readonly kind: 'move'; readonly order: readonly MessageId[]; readonly to: number }
+  | { readonly kind: 'remove'; readonly order?: readonly MessageId[] }
+  | { readonly kind: 'steer'; readonly order?: readonly MessageId[] }
 
 /** One Session list entry. */
 export interface SessionSummary {

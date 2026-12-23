@@ -15,7 +15,7 @@ import type {
 import type { FileUploadReceiptId, StagedAttachment } from '@deepseek-ai/dsh-client-file-upload/types'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
 import {
-  type ReasoningEffortId, createUserMessage, freezeMessage,
+  type ReasoningEffortId, createUserMessage,
 } from '@deepseek-ai/dsh-llm'
 import type { MessageId, MessageSource } from '@deepseek-ai/dsh-llm'
 import { SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
@@ -54,13 +54,11 @@ import type {
   SessionRequestId,
 } from './types.ts'
 
-type PromptContentCandidate =
-  | SessionPromptRequest['content'][number]
-  | Extract<SessionUpdateQueueRequest['action'], { readonly kind: 'edit' }>['content'][number]
+type PromptContentCandidate = SessionPromptRequest['content'][number]
 
 /**
  * Whether prompt content carries non-whitespace text or an attachment.
- * @param content - submitted or edited prompt parts.
+ * @param content - submitted prompt parts.
  * @returns whether any part supplies ordinary prompt content.
  */
 export function hasPromptContent(content: readonly PromptContentCandidate[]): boolean {
@@ -472,23 +470,6 @@ export class SessionCommandController {
    * @returns acknowledgement that the queue mutation was applied.
    */
   async updateQueue(request: SessionUpdateQueueRequest): Promise<SessionUpdateQueueValue> {
-    if (request.action.kind === 'edit') {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- Remote callers can submit untyped JSON.
-      if (request.action.content.some(block => block.type !== 'text')) {
-        throw new RemoteError(
-          'session/attachment-invalid',
-          'queue edits accept text content only',
-          { reason: 'QUEUE_EDIT_NON_TEXT' },
-        )
-      }
-      if (!hasPromptContent(request.action.content)) {
-        throw new RemoteError(
-          'gateway/bad-request',
-          'queue edit content must include non-whitespace text',
-          {},
-        )
-      }
-    }
     let agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       const found = await this.agents.resolveAgent(request.sessionId)
@@ -520,13 +501,26 @@ export class SessionCommandController {
     if (request.action.kind === 'steer' && (target !== 'next-turn' || agent.status !== 'running')) {
       throw new RemoteError('session/steer-unavailable', 'current turn no longer accepts steering', { itemId: request.itemId })
     }
+    const queue = agent.inbox.nextTurn
+    const { order } = request.action
+    if (order && (target !== 'next-turn' || order.length !== queue.length || order.some((id, i) => queue[i]?.id !== id))) {
+      throw new RemoteError('session/queue-item-not-found', 'queue changed', { itemId: request.itemId })
+    }
     switch (request.action.kind) {
-      case 'edit':
-        agent.inbox.replace(request.itemId, freezeMessage<UserMessage>({
-          ...message,
-          content: [...request.action.content],
-        }))
+      case 'move': {
+        const { to } = request.action
+        if (!order || !Number.isSafeInteger(to) || to < 0 || to >= queue.length) {
+          throw new RemoteError('gateway/bad-request', 'invalid queue position', {})
+        }
+        const from = queue.indexOf(message)
+        if (from === to) break
+        const start = Math.min(from, to)
+        const moved = queue.slice(start, Math.max(from, to) + 1)
+        moved.splice(from - start, 1)
+        moved.splice(to - start, 0, message)
+        agent.inbox.splice('next-turn', start, moved.length, moved)
         break
+      }
       case 'remove': {
         agent.inbox.remove(request.itemId)
         const source = message.source
