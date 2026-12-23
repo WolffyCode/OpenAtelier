@@ -18,6 +18,7 @@
   padding: 0 12px;
   border: 0.5px solid var(--dsw-alias-border-l1);
   border-radius: 16px;
+  corner-shape: round;
   background: var(--oa-bg-elev);
   color: var(--dsw-alias-label-tertiary);
   font: inherit;
@@ -28,7 +29,6 @@
   cursor: pointer;
 }
 
-.pill:hover,
 .pill[aria-expanded='true'] {
   background: var(--dsw-alias-interactive-bg-hover-solid);
   color: var(--dsw-alias-label-primary);
@@ -46,6 +46,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
+  corner-shape: round;
 }
 
 .mark[data-state='failed'] { background: var(--dsw-alias-state-error-primary); }
@@ -155,8 +156,6 @@
   border-radius: 6px;
 }
 
-.wide:hover,
-.taskRow:hover,
 .taskRow:focus-within { background: var(--dsw-alias-interactive-bg-hover-solid); }
 
 .taskMain {
@@ -165,11 +164,6 @@
 }
 
 button.taskMain { cursor: pointer; }
-
-/* What can be done with a row shows while it is pointed at. */
-.taskRow .iconButton { opacity: 0; }
-.taskRow:hover .iconButton,
-.taskRow:focus-within .iconButton { opacity: 1; }
 
 .icon {
   position: relative;
@@ -186,6 +180,7 @@ button.taskMain { cursor: pointer; }
   height: 6px;
   border: 1px solid var(--oa-bg-field);
   border-radius: 50%;
+  corner-shape: round;
   background: var(--oa-tone-secondary);
   content: '';
 }
@@ -247,11 +242,6 @@ button.taskMain { cursor: pointer; }
   height: 24px;
 }
 
-.iconButton:hover:not([aria-disabled]) {
-  background: var(--dsw-alias-interactive-bg-active);
-  color: var(--dsw-alias-label-primary);
-}
-
 .iconButton[aria-disabled] {
   color: var(--dsw-alias-label-dimmed);
   cursor: default;
@@ -283,24 +273,31 @@ button.taskMain { cursor: pointer; }
 
 .goalHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   min-height: 28px;
 }
 
 .goalHead b {
+  white-space: nowrap;
   color: var(--oa-composer-heading);
   font-weight: 500;
 }
 
-.goalHead > span:not(:has(button)) {
+.goalUsed {
   margin-inline-start: 6px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   white-space: nowrap;
 }
 
-.goalHead > i { flex: 1; }
+/* In a narrow card the buttons go below the words. */
+.goalActions {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
 
 .goal p {
   margin: 2px 0 4px;
@@ -368,4 +365,25 @@ button.taskMain { cursor: pointer; }
   height: 10px;
   border: 1.3px solid var(--dsw-alias-label-caption);
   border-radius: 50%;
+  corner-shape: round;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pill:hover {
+    background: var(--dsw-alias-interactive-bg-hover-solid);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  .wide:hover,
+  .taskRow:hover { background: var(--dsw-alias-interactive-bg-hover-solid); }
+
+  .iconButton:hover:not([aria-disabled]) {
+    background: var(--dsw-alias-interactive-bg-active);
+    color: var(--dsw-alias-label-primary);
+  }
+
+  /* What can be done with a row shows while it is pointed at. */
+  .taskRow .iconButton { opacity: 0; }
+  .taskRow:hover .iconButton,
+  .taskRow:focus-within .iconButton { opacity: 1; }
 }

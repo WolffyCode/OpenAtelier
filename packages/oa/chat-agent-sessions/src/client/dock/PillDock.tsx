@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { IconGoalOutlineRegular, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SessionStatus } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { GoalPanel, ScriptPanel, SubagentPanel, TodoPanel, type PillWords } from './PillPanels.tsx'
@@ -16,6 +17,7 @@ export interface PillDockInjected {
     readonly open: HostObservable<ReadonlyMap<SessionId, PillKey>>
     /** The CLI the conversation runs on. */
     readonly cli: HostObservable<string | undefined>
+    readonly status: HostObservable<ReadonlyMap<SessionId, SessionStatus>>
   }
   readonly sessionId: SessionId
   /** Open a pill of the conversation, or close the one that is. */
@@ -93,9 +95,10 @@ function usePlacement(isOpen: boolean) {
  * @param props - the conversation's facts and what can be done with them.
  * @returns the row, or nothing.
  */
-export function PillDock({ sessionId, input, usePills, useOpen, useCli, useProjection, setOpen, editGoal, t }: PillDockProps) {
+export function PillDock({ sessionId, input, usePills, useOpen, useCli, useStatus, useProjection, setOpen, editGoal, t }: PillDockProps) {
   const { tasks, goal } = usePills(facts => facts)
   const cliId = useCli(cli => cli)
+  const isAsked = useStatus(statuses => statuses.get(sessionId)?.pendingInteraction !== undefined)
   const todos = useProjection('todos') ?? NO_TODOS
   const agents = tasks.filter(task => task.kind === 'subagent')
   const scripts = tasks.filter(task => task.kind === 'command')
@@ -135,7 +138,7 @@ export function PillDock({ sessionId, input, usePills, useOpen, useCli, useProje
   return <div ref={row} className={css.row} data-oa-pills="" onKeyDown={leave}>
     {open !== undefined && <div className={`${css.panel} ${open === 'goal' ? css.goalPanel : ''}`} data-oa-pill-panel={open}>
       {open === 'goal' && goal !== undefined
-        && <GoalPanel goal={goal} now={now} hasDraft={input.phase !== 'plain' || input.draft.trim() !== ''} edit={edit} t={t} />}
+        && <GoalPanel goal={goal} now={now} isAsked={isAsked} hasDraft={input.phase !== 'plain' || input.draft.trim() !== ''} edit={edit} t={t} />}
       {open === 'agents' && <SubagentPanel cliId={cliId} tasks={agents} close={close} t={t} />}
       {open === 'scripts' && <ScriptPanel tasks={scripts} now={now} t={t} />}
       {open === 'todos' && <TodoPanel todos={todos} t={t} />}
