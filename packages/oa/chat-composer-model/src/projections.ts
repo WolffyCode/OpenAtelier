@@ -97,7 +97,7 @@ export function contextOf(meter: Meter, model?: string): ContextUsage | null {
     used, max, percent: Math.round(share * 100), level, turn: breakdown ?? {},
     session: {
       ...totals, ...model ? { model } : {}, ...cost ? { cost } : {},
-      ...stats ? { turns: stats.turns, steps: stats.steps, workDurationMs: stats.llmMs + stats.toolMs } : {},
+      ...stats ? { turns: stats.turns, steps: stats.steps } : {},
       ...stats && stats.decodeMs > 0 ? { tokensPerSecond: Math.round(stats.decodeTokens * 1000 / stats.decodeMs) } : {},
     },
   }

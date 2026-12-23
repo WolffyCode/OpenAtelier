@@ -172,7 +172,9 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
     setSwitch(id, value) {
       const chosen = choices.getSnapshot().get(sessionId)
       if (chosen === undefined && id === 'plan' && typeof value === 'boolean') {
-        return settings.setPlanning(value).then(() => {})
+        return settings.setPlanning(value).then((changed) => {
+          if (!changed) throw new HarnessError('计划模式未切换，请重试', 'OA_COMPOSER_PLAN_UNAVAILABLE')
+        })
       }
       if (chosen !== undefined) ctx.agentSessions.choose(sessionId, withSwitch(chosen, id, value))
       return Promise.resolve()

@@ -146,11 +146,6 @@ export class Surface implements ComposerModel {
     this.update()
   }
 
-  selectHost(id: string) {
-    const host = this.getSnapshot().location.hosts.find(entry => entry.id === id)
-    if (host?.online) this.request({ kind: 'host', id })
-  }
-
   selectProject(id: string | null) {
     const { unassigned, facts } = this.session.read()
     const workspace = id === null ? unassigned : facts.places.workspaces.find(item => item.workspaceId === id)

@@ -19,18 +19,18 @@ afterEach(() => {
 })
 
 /** A registry whose models report a fixed readiness and record their disposal. */
-function registry() {
+function registry(overrides: Partial<Snapshot> = {}) {
   const disposed = vi.fn()
   const snapshot: Partial<Snapshot> = {
     readiness: 'ready', switches: [], clis: [], phase: 'draft', picker: null,
-    location: { host: null, project: null, hosts: [], groups: [], canChange: false }, quickStarts: [] }
+    location: { host: null, project: null, hosts: [], groups: [], canChange: false }, quickStarts: [], ...overrides }
   const opened = vi.fn((_binding: SessionBinding, _instance: string): ComposerModel => ({
     onLocationRequest: () => () => {},
     getSnapshot: () => snapshot as Snapshot,
     subscribe: () => () => {},
-    dispose: disposed, toggle: vi.fn(), close: vi.fn(), back: vi.fn(), search: vi.fn(), pick: vi.fn(), pickerKey: () => false,
+    dispose: disposed, toggle: vi.fn(), close: vi.fn(), showOfficial: vi.fn(), pick: vi.fn(), pickerKey: () => false,
     setWorkspace: vi.fn(),
-    selectMode: vi.fn(), showModes: vi.fn(), selectHost: vi.fn(), selectProject: vi.fn(),
+    selectMode: vi.fn(), showModes: vi.fn(), selectProject: vi.fn(),
     chooseOtherDirectory: vi.fn(), applyQuickStart: vi.fn(),
     cancelSwitch: vi.fn(), refresh: () => Promise.resolve(), allowances: () => Promise.resolve([]), setSwitch: vi.fn(),
   }))
@@ -62,6 +62,19 @@ it('keeps DSH\'s view for an occurrence that is not embedded, even inside a card
   render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('main')} /></ComposerHostContext.Provider>)
   expect(document.querySelector('[data-oa-composer]')).toBeNull()
   expect(opened).not.toHaveBeenCalled()
+})
+
+it.each([
+  [{ isChangingDirectory: true }, '正在换文件夹'],
+  [{ readiness: 'none' as const }, '先装好并登录一个 CLI，才能发'],
+  [{ error: { kind: 'mode' as const, message: '计划模式未切换，请重试' } }, '计划模式未切换，请重试'],
+] as const)('explains a blocked or failed draft action', (state, reason) => {
+  const host: ComposerHost = {
+    composers: registry(state).composers, binding, openReference: vi.fn(), renderFactorySlot: vi.fn(), instance: 'tab-1',
+    directoryGiven: vi.fn(), directoryRegistered: vi.fn(),
+  }
+  render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
+  expect(screen.getByText(reason)).toBeTruthy()
 })
 
 it('puts a notice away once there was time to read it, and one that has to be seen only when the user closes it', () => {

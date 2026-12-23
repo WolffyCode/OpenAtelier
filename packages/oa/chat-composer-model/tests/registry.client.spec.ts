@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { DshSessionSettings } from '../src/dsh-settings.ts'
 import { createComposerRegistry } from '../src/index.ts'
 
 /** The directory's own words, short. */
@@ -51,7 +52,7 @@ function setup(blank = false) {
     choices.set(next)
   })
   const session = Object.assign(store({ blank, running: false }), {
-    projections: { faceOf: () => store(undefined) },
+    projections: { faceOf: (name: string) => store(name === 'plan' ? { active: false, pending: false } : undefined) },
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
   const ctx = {
@@ -81,6 +82,18 @@ function setup(blank = false) {
   const right = registry.open(binding as never, 'right')
   return { registry, left, right, agents, choose, select, directory, directoryFor, catalog, block, set, initial, commandsRunning }
 }
+
+it('reports an acknowledged plan command that never changed mode', async () => {
+  const plan = vi.spyOn(DshSessionSettings.prototype, 'setPlanning').mockResolvedValue(false)
+  const { left, registry } = setup(true)
+  try {
+    left.setSwitch('plan', true)
+    await vi.waitFor(() => expect(left.getSnapshot().error?.message).toContain('计划模式未切换'))
+  } finally {
+    registry.dispose()
+    plan.mockRestore()
+  }
+})
 
 it('shares the current selection and ignores obsolete detection replies', async () => {
   const { registry, left, right, select, directory, directoryFor, catalog, block, initial } = setup()

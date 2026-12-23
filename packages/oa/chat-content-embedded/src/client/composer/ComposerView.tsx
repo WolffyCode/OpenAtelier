@@ -85,10 +85,13 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
           <Tools bar={bar} model={model} snapshot={snapshot} />
         </div>
       </div>
-      {snapshot?.phase !== 'draft' && <div className={css.below}>
-        {snapshot && <FixedPlace location={snapshot.location} />}
-        {snapshot?.isChangingDirectory && <span className={css.hint} role="status">{t('changingDirectory')}</span>}
-        {hint && !snapshot.isChangingDirectory && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
+      {snapshot?.isChangingDirectory && <div role="status" className={css.below}><span>{t('changingDirectory')}</span></div>}
+      {snapshot?.phase === 'draft' && !snapshot.isChangingDirectory && snapshot.readiness === 'none' &&
+        <div role="status" className={css.below}>{t('cliMissing')}</div>}
+      {snapshot?.error?.kind === 'mode' && <div role="alert" className={css.notice}>{snapshot.error.message}</div>}
+      {snapshot && snapshot.phase !== 'draft' && <div className={css.below}>
+        <FixedPlace location={snapshot.location} />
+        {hint && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
       </div>}
       {model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
     </div>

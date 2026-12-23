@@ -99,13 +99,9 @@ export type Location = {
  * Intent handled by the surface that draws the composer, which holds the conversation's Workspace picker (the
  * composer bar's `workspace`, ui-conversation's ComposerWorkspacePicker): `project` calls its `pick(id)`, which shows
  * that Workspace's blank Session and takes the draft along; `other` opens the `workspace.picker` Factory with
- * `addOnly` and picks the Workspace it creates the same way; `host` changes nothing yet, as only this computer is
- * listed. Where the composer is actually placed is read back from DSH.
+ * `addOnly` and picks the Workspace it creates the same way.
  */
 export type LocationRequest = {
-  readonly kind: 'host'
-  readonly id: string
-} | {
   readonly kind: 'project'
   readonly id: WorkspaceId
 } | {
@@ -135,8 +131,6 @@ export type ContextUsage = {
   readonly turn: { readonly systemTokens?: number; readonly toolsTokens?: number; readonly messageTokens?: number }
   readonly session: {
     readonly model?: string
-    /** Working time only, the sum of model and tool durations. */
-    readonly workDurationMs?: number
     readonly turns?: number
     readonly tokensPerSecond?: number
     readonly steps?: number
@@ -242,7 +236,6 @@ export interface ComposerModel {
   selectMode(id: string, confirmed?: boolean): void
   /** Follow this card's pending or committed workspace selection. */
   setWorkspace(id: string | undefined): void
-  selectHost(id: string): void
   selectProject(id: string | null): void
   chooseOtherDirectory(): void
   onLocationRequest(listener: (request: LocationRequest) => void): () => void
