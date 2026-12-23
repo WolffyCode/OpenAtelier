@@ -91,6 +91,12 @@ it('lets a failure without a reason be tried again, under the address asked for'
   expect(button(zh['failure.reload'])).not.toBeNull()
 })
 
+it('advises on cookies in words alone: Chrome\'s link explains Chrome\'s own settings', () => {
+  const { text, view } = draw(network(-310))
+  expect(text()).toContain(zh['failure.try.cookies'])
+  expect(view.queryAllByRole('button')).toHaveLength(1)
+})
+
 it('unfolds what to do from the button and from the suggestion', () => {
   const { text, press } = draw(network(-105))
   expect(text()).not.toContain(zh['failure.fix.dns.how'])

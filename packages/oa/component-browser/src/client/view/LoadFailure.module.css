@@ -23,6 +23,8 @@
 .scroller {
   height: 100%;
   overflow: auto;
+  /* The scrollbar of a page, in place of the application's own: a color of its own turns that one off. */
+  scrollbar-color: var(--page-scrollbar-thumb) var(--page-scrollbar-track);
 }
 
 .body {
@@ -289,16 +291,18 @@
 @container ((min-width: 240px) and (max-width: 420px) and (min-height: 401px)) or ((min-width: 421px) and (min-height: 240px) and (max-height: 560px)) {
   .page .nav {
     position: absolute;
-    right: 0;
+    right: var(--page-scrollbar-width);
     bottom: 0;
     left: 0;
     z-index: 2;
-    width: 100%;
+    width: calc(100% - var(--page-scrollbar-width));
     max-width: 736px;
     margin: 0 auto;
     padding-inline: 24px;
     background: var(--page-background);
     box-shadow: 0 -12px 24px var(--page-background);
+    /* Upwards alone: beside it is the scrollbar. */
+    clip-path: inset(-36px 0 0);
   }
 
   .wrapper {
@@ -337,7 +341,6 @@
 
   .nav {
     box-sizing: border-box;
-    width: 100%;
     padding-bottom: 8px;
   }
 

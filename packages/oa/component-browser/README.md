@@ -77,7 +77,7 @@ Prompt content and cache keys stay unchanged.
 - A tab whose request no load answered when the application quit loads that address at the next start. Other tabs wait for **Restore page**.
 - In the desktop app, what sites remember of a canvas's browser tabs is kept for the run only. Nothing of it is written to disk.
 - What the tab says about a proxy names the settings of macOS, as Chrome for macOS does, on every system.
-- The word before the address goes by what the user accepted for the host. It stays when the site gets a trusted certificate, until the week is over or the warnings are turned on again.
+- **Not secure** goes when the site shows a trusted certificate. Chromium does not check a certificate again that it checked a short while ago, so a site that changes to a bad one and back to the same good one within that time keeps the word a little longer.
 - Two windows showing one canvas each show their own page of a tab. The second offers **Restore page** for a tab the first loaded.
 - DSH's `ui-sidebar-browser` package is still in the tree, disabled. Its kernel is a second copy of this package's until that package is removed.
 

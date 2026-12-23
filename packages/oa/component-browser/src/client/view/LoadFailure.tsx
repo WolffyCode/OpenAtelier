@@ -3,7 +3,7 @@
  * a certificate the system does not trust, the way on in spite of it. That way is here and nowhere else.
  * @module
  */
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BrowserLoadError } from '../../contract.ts'
 import type { BrowserLocaleKey } from '../locales.ts'
@@ -18,9 +18,8 @@ type Translate = TranslateNS<'oaBrowser'>
 type CertificateError = Extract<BrowserLoadError, { readonly kind: 'certificate' }>
 type OtherError = Exclude<BrowserLoadError, CertificateError>
 
-/** Where Chrome's own links on these pages lead. */
+/** Where Chrome's own link on its warning leads. */
 const ABOUT_THE_WARNING = 'https://support.google.com/chrome/answer/6098869'
-const ABOUT_COOKIES = 'https://support.google.com/chrome?p=rl_error'
 /** What Chrome puts before a status, and before the name of a fault; the same in every language, as are the names under it. */
 const HTTP_ERROR = 'HTTP ERROR'
 const NETWORK_ERROR = 'net::'
@@ -66,9 +65,23 @@ interface PageProps {
 
 function Page({ className, icon, title, message, primary, details }: PageProps): ReactNode {
   const isOpen = details?.isOpen === true
+  const page = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  // The buttons at the bottom do not scroll, and leave the scrollbar its room; no stylesheet knows how much that is.
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (element === null) return
+    const measure = (): void => {
+      page.current?.style.setProperty('--page-scrollbar-width', `${element.offsetWidth - element.clientWidth}px`)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    measure()
+    return () => { observer.disconnect() }
+  }, [])
   return (
-    <div className={isOpen ? `${className} ${css.isOpen}` : className}>
-      <div className={css.scroller}>
+    <div ref={page} className={isOpen ? `${className} ${css.isOpen}` : className}>
+      <div ref={scroller} className={css.scroller}>
         <div className={css.body}>
           <div className={css.wrapper}>
             <div className={css.main}>
@@ -96,7 +109,7 @@ function Page({ className, icon, title, message, primary, details }: PageProps):
   )
 }
 
-function NetworkFailure({ error, address, isOpen, toggle, onReload, onOpen, t }: Omit<LoadFailureProps, 'error'> & {
+function NetworkFailure({ error, address, isOpen, toggle, onReload, t }: Omit<LoadFailureProps, 'error'> & {
   readonly error: OtherError
   readonly isOpen: boolean
   readonly toggle: () => void
@@ -105,7 +118,6 @@ function NetworkFailure({ error, address, isOpen, toggle, onReload, onOpen, t }:
   const url = ('url' in error ? error.url : undefined) ?? address ?? ''
   const plain: RichTextValues = { host: hostOf(url) }
   const values: RichTextValues = { host: <strong>{hostOf(url)}</strong>, url: <strong>{url}</strong> }
-  const openAboutCookies = useCallback((): void => { onOpen(ABOUT_COOKIES) }, [onOpen])
   const isOneSuggestion = suggestions.length === 1
   const message = (
     <>
@@ -116,7 +128,7 @@ function NetworkFailure({ error, address, isOpen, toggle, onReload, onOpen, t }:
           <ul className={isOneSuggestion ? css.single : undefined}>
             {suggestions.map(each => (
               <li key={each}>
-                <RichText text={t(`failure.try.${each}`)} values={values} onLink={each === 'cookies' ? openAboutCookies : toggle} />
+                <RichText text={t(`failure.try.${each}`)} values={values} onLink={toggle} />
               </li>
             ))}
           </ul>

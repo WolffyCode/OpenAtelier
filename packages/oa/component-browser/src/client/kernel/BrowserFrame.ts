@@ -45,8 +45,11 @@ export interface BrowserCertificateControl {
   accept(refusalId: string): void
   /** Leave the page that does not load: to the one before it, or, with none before, to no address at all. */
   leave(): void
-  /** Take back what was accepted for the page's host, which is then kept from loading again. */
-  revoke(): void
+  /**
+   * Take back what was accepted for the page's host, which is then kept from loading again.
+   * @returns once that is saved; rejects when it holds for this run only.
+   */
+  revoke(): Promise<void>
 }
 
 /** Navigation owns page lifetime; mounting and hiding belong to BrowserPresentation. */

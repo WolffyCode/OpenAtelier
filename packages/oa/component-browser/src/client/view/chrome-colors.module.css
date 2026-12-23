@@ -19,6 +19,8 @@
   --page-secondary-text: rgb(95, 99, 104);
   --page-secondary-border-active: #fff;
   --page-fix: #777;
+  --page-scrollbar-thumb: #c1c1c1;
+  --page-scrollbar-track: #fafafa;
   --warning-word: #fff;
   --warning-fill: #b3261e;
   --warning-scheme: #c22e25;
@@ -42,6 +44,8 @@
   --page-secondary-hover: rgb(48, 51, 57);
   --page-secondary-border: rgb(95, 99, 104);
   --page-secondary-text: rgb(138, 180, 248);
+  --page-scrollbar-thumb: #6b6b6b;
+  --page-scrollbar-track: #2b2b2b;
   --warning-word: #601410;
   --warning-fill: #f2b8b5;
   --warning-scheme: #f5a49c;

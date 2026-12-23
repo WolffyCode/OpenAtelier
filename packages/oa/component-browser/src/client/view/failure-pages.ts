@@ -10,7 +10,10 @@ type KeysUnder<Prefix extends string> = BrowserLocaleKey extends infer Key
   ? Key extends `${Prefix}.${infer Rest}` ? Rest : never
   : never
 
-/** What to try, in a line each; the ones with a link open the details. */
+/**
+ * What to try, in a line each; the ones with a link open the details. Chrome has one on cookies too, which explains
+ * Chrome's own settings and is plain here.
+ */
 export type Suggestion = KeysUnder<'failure.try'>
 /** The parts of the details, each a title and how to go about it. */
 export type Fix = Exclude<KeysUnder<'failure.fix'>, `${string}.how`>

@@ -40,7 +40,7 @@ export class ElectronWebViewImpl implements BrowserFrame {
   readonly certificates: BrowserCertificateControl = {
     accept: (refusalId) => { this.acceptCertificate(refusalId) },
     leave: () => { this.leave() },
-    revoke: () => { this.revokeCertificates() },
+    revoke: () => this.lease === undefined ? Promise.resolve() : this.bridge.revokeCertificates(this.lease),
   }
   private readonly store: SnapshotStore<BrowserFrameState>
   private readonly lifetime = new AbortController()
@@ -173,15 +173,6 @@ export class ElectronWebViewImpl implements BrowserFrame {
     this.store.set(emptyBrowserFrame())
     this.checkpoint = undefined
     this.options.persist(BrowserNavigation.empty())
-  }
-
-  private revokeCertificates(): void {
-    const { lease } = this
-    if (lease === undefined) return
-    // The main process loads the page again, whether or not it could save that.
-    this.bridge.revokeCertificates(lease).catch((error: unknown) => {
-      console.error('Desktop browser: what was accepted is taken back for this run only', error)
-    })
   }
 
   private navigate(command: 'goBack' | 'goForward' | 'reload'): void {

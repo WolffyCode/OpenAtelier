@@ -145,7 +145,7 @@ it('knows the page of a host whose certificate was accepted, until that is taken
   // Moving on within the page is no other page.
   guestShown.emit('did-start-navigation', { isMainFrame: true, isInPlace: true })
   expect(frame.getSnapshot().hasAcceptedCertificate).toBe(true)
-  frame.certificates!.revoke()
+  await frame.certificates!.revoke()
   expect(bridge.revokeCertificates).toHaveBeenCalledExactlyOnceWith(reservation.lease)
   guestShown.emit('did-start-navigation', STARTED)
   guestShown.emit('did-fail-load', { ...FAILED, errorCode: -102 })
@@ -157,14 +157,11 @@ it('knows the page of a host whose certificate was accepted, until that is taken
   expect(frame.getSnapshot().hasAcceptedCertificate).toBe(false)
 })
 
-it('hears of it when what was taken back could not be saved', async () => {
-  const report = quiet()
+it('tells whoever asked when what was taken back could not be saved', async () => {
   const { frame, bridge, arrive } = await askedFor()
   await arrive(SITE)
   bridge.revokeCertificates.mockRejectedValue(new Error('disk full'))
-  frame.certificates!.revoke()
-  await answered()
-  expect(report).toHaveBeenCalledOnce()
+  await expect(frame.certificates!.revoke()).rejects.toThrow('disk full')
 })
 
 it.each([

@@ -226,6 +226,7 @@ export function BrowserTab({ useComponentInfo, t, sessions, language }: Props): 
       {snapshot.addressFailure !== undefined && (
         <div className={css.failure} role='alert'>{t(`error.${snapshot.addressFailure}`)}</div>
       )}
+      {snapshot.isRevocationUnsaved && <div className={css.failure} role='alert'>{t('insecure.unsaved')}</div>}
       <div className={css.content} aria-busy={snapshot.isLoading}>
         {/* The session puts the page's element here; focus reaching it means the user is working in the page. */}
         <div ref={viewport} id={viewportId} className={css.viewport} aria-label={t('kind')} onFocus={() => { actions.claimFocus() }} />

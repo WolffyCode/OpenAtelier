@@ -57,6 +57,11 @@ export interface BrowserTabSnapshot {
   readonly restoreTarget: BrowserTarget | undefined
   /** Why the address given last was refused; cleared by the next address or command. */
   readonly addressFailure: BrowserAddressFailure | undefined
+  /**
+   * The user asked to be warned of the page's host again, and that could not be saved: it holds until the application
+   * quits. Cleared by the next address or command.
+   */
+  readonly isRevocationUnsaved: boolean
   /** Grows each time the address changes or a command is sent; a view clears what was typed in the address bar then. */
   readonly addressRevision: number
 }
