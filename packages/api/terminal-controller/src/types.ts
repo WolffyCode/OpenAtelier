@@ -71,6 +71,8 @@ export interface WebTerminalInfo {
   readonly agentReleased?: boolean
   /** Sandbox mode an agent terminal started under; user terminals run with system-user permissions and omit it. */
   readonly sandboxMode?: TerminalSandboxMode
+  /** The `prefill` the shell never showed a prompt for: it was not written and will not be, so the person may copy it. */
+  readonly unwrittenPrefill?: string
 }
 
 /**
@@ -130,7 +132,16 @@ export interface TerminalCreateRequest {
 export interface DirectoryTerminalCreateRequest extends TerminalCreateRequest {
   /** Delivered to the shell as soon as it starts, as if the person had typed it and pressed Enter. */
   readonly command?: string
+  /**
+   * One line left at the shell's first prompt for the person to submit; excludes `command` and refuses
+   * {@link PREFILL_REFUSED_CHARACTERS}. A shell that shows no prompt in time gets none of it, and the terminal then
+   * publishes it as `unwrittenPrefill`.
+   */
+  readonly prefill?: string
 }
+
+/** Characters a prefill may not hold: they could submit it, edit it, or make it read as another command. */
+export const PREFILL_REFUSED_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 
 /**
  * Commands are numbered consecutively from one within each attachment; acknowledgements never authorize replay.

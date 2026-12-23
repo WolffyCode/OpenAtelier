@@ -54,7 +54,7 @@ Host 代码通过 `openForAgent(agent, request, signal)` 为 Session 的 Agent �
 
 #### 不属于会话、按目录归属的终端
 
-终端可以不属于任何 Session：OpenAtelier 的画布这样保管它的终端。`environmentInDirectory`、`shellsInDirectory`、`createInDirectory`、`attachInDirectory`、`renameInDirectory` 和 `closeInDirectory` 的第一个参数是目录，取代上面各操作里的 Session Agent。`list`、`watch`、`retain` 不变，原来传 Session 标识的地方传 `directoryPlace(directory)` 生成的键（`directory:` 加上给定的目录）。目录必须是绝对路径，或者用 `~` 表示用户主目录；其余一律以 `terminal/invalid-directory` 拒绝。shell 由 Host 自己的 subprocess 提供者在该目录启动，不设 `DSH_SESSION_ID`。创建请求可以带 `command`，它作为第一笔输入交给 shell，且只在这个身份此前没有开着时才交。同一个目录的终端共用它的 `maxTerminals` 配额，直到被关闭或控制器卸载才结束；`~` 和主目录的绝对路径是两个归属。浏览器里 `webTerminals.start(place, id, { shellPath, command })` 按调用方定好的身份启动这样一个终端，不等它的任何视图挂上；`webTerminals.close(...)` 在它要求的清理做完后回答 `ended` 或 `failed`。
+终端可以不属于任何 Session：OpenAtelier 的画布这样保管它的终端。`environmentInDirectory`、`shellsInDirectory`、`createInDirectory`、`attachInDirectory`、`renameInDirectory` 和 `closeInDirectory` 的第一个参数是目录，取代上面各操作里的 Session Agent。`list`、`watch`、`retain` 不变，原来传 Session 标识的地方传 `directoryPlace(directory)` 生成的键（`directory:` 加上给定的目录）。目录必须是绝对路径，或者用 `~` 表示用户主目录；其余一律以 `terminal/invalid-directory` 拒绝。shell 由 Host 自己的 subprocess 提供者在该目录启动，不设 `DSH_SESSION_ID`。创建请求可以带 `command`，它作为第一笔输入交给 shell，且只在这个身份此前没有开着时才交。也可以改带 `prefill`：一行文字，留在 shell 的第一个提示符后面，由人提交。Host 等到 shell 自己报告了空提示符、并且行编辑器已经在读键盘，才以粘贴的形式写入；10 秒内没有等到，或者人先在提示符后输入，就不写，改为在终端信息的 `unwrittenPrefill` 里给出原文。控制字符、格式字符和换行会被拒绝。同一个目录的终端共用它的 `maxTerminals` 配额，直到被关闭或控制器卸载才结束；`~` 和主目录的绝对路径是两个归属。浏览器里 `webTerminals.start(place, id, { shellPath, command, prefill })` 按调用方定好的身份启动这样一个终端，不等它的任何视图挂上；`webTerminals.close(...)` 在它要求的清理做完后回答 `ended` 或 `failed`。
 
 <a id="understand-the-implementation"></a>
 ## 了解实现

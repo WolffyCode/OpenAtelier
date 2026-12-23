@@ -1459,6 +1459,24 @@
 | 0323-D45 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 核对锁着时字能打、回车和按钮都不发 |
 | 0323-D45 | `packages/client/ui-plan/src/client/index.ts` | 关掉计划的按钮改从 `ctx.sessionSources` 执行，算进还没回来的命令 |
 | 0323-D45 | `packages/client/ui-plan/tests/browser-plugin.client.spec.ts` | 替身和声明的服务跟着改 |
+| 0327-DL7 | `packages/subprocess/subprocess/src/types.ts` | 说明 shell 是否正停在空提示符前 |
+| 0327-DL7 | `packages/subprocess/subprocess/README.md` | 说明 atPrompt |
+| 0327-DL7 | `packages/subprocess/subprocess/README.zh.md` | 说明 atPrompt |
+| 0327-DL7 | `packages/subprocess/subprocess/README.i18n.yaml` | 中英配对记录 |
+| 0327-DL7 | `packages/subprocess/subprocess-local/src/shell-activity.ts` | 从 shell 自己的记录认出空提示符 |
+| 0327-DL7 | `packages/subprocess/subprocess-local/src/terminal.ts` | 前台是 shell 自己时才算停在提示符前 |
+| 0327-DL7 | `packages/subprocess/subprocess-local/tests/shell-activity.spec.ts` | 有信号处理函数时仍认得出提示符，输入后失效 |
+| 0327-DL7 | `packages/ssh/ssh/src/schemas.ts` | 远程终端的观察结果带上提示符事实 |
+| 0327-DL7 | `packages/api/terminal-controller/src/types.ts` | 创建请求可带待确认的一行，终端信息给出没写进去的原文 |
+| 0327-DL7 | `packages/api/terminal-controller/src/terminal.ts` | 等提示符、以粘贴写入、10 秒后放弃 |
+| 0327-DL7 | `packages/api/terminal-controller/src/index.ts` | 校验并交给终端 |
+| 0327-DL7 | `packages/api/terminal-controller/src/client/index.ts` | 启动参数带上这一行，并回答哪些文字能填 |
+| 0327-DL7 | `packages/api/terminal-controller/src/client/model.ts` | 随创建请求发送这一行 |
+| 0327-DL7 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 真 zsh、bash：启动提问、长命令、没有提示符 |
+| 0327-DL7 | `packages/api/terminal-controller/tests/start.client.spec.ts` | 这一行随创建请求送到，拒绝的字符 |
+| 0327-DL7 | `packages/api/terminal-controller/README.md` | 说明 prefill |
+| 0327-DL7 | `packages/api/terminal-controller/README.zh.md` | 说明 prefill |
+| 0327-DL7 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
 
 ## 定制
 
@@ -2803,6 +2821,9 @@
 | 0327-L4 | `pnpm-lock.yaml` | 终端接收命令联动，使用命令行菜单契约 |
 | 0327-L5 | `pnpm-lock.yaml` | 会话计划交给画布中的计划阅读器 |
 | 0327-L31 | `pnpm-lock.yaml` | 目录代理会话按登记目录检查文件与目录 |
+| 0327-DL7 | `docs/subsystems/workspace.md` | 重新生成：createInDirectory 的说明 |
+| 0327-DL7 | `docs/subsystems/workspace.zh.md` | 重新生成：createInDirectory 的说明 |
+| 0327-DL7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：prefill 与 atPrompt |
 
 ## 迁走
 

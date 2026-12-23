@@ -111,6 +111,16 @@ it('starts the chosen identity in the directory at once, with its command, and n
   for (const form of sessionForms) expect(h.remote[form]).not.toHaveBeenCalled()
 })
 
+it('hands a line for the prompt to the Host with the creation, and tells which lines the Host takes', async () => {
+  storage()
+  const h = fixture()
+  const service = await h.service()
+  await service.start(home, terminalId, { prefill: 'echo ready' }).refresh()
+  expect(h.remote.createInDirectory.mock.lastCall?.[1]).toEqual({ id: terminalId, cols: 80, rows: 24, shellPath: shell.path, prefill: 'echo ready' })
+  expect(service.canPrefill('echo "已完成" && ls')).toBe(true)
+  for (const refused of ['a\nb', 'a\rb', 'a\tb', 'a\u001bb', 'a\u200bb', 'a\u202eb', 'a\u2028b']) expect(service.canPrefill(refused)).toBe(false)
+})
+
 it('answers the same identity with the model it already has, whether started or asked for as a view', async () => {
   storage()
   const h = fixture()

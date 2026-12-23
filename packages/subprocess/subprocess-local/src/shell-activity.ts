@@ -35,10 +35,14 @@ export class ShellActivity {
   inspect(pid: number): SubprocessTerminalActivity {
     const record = this.read()
     if (record !== this.observed) { this.observed = record; this.revision++ }
-    const match = /^(\d+):(\d+):(idle|busy)\n?$/u.exec(record)
-    this.state = record === this.invalidated || match?.[1] !== String(pid) ? 'unknown'
-      : match[3] as 'idle' | 'busy'
-    return { state: this.state, revision: this.revision }
+    // Both shells write `unknown` at an empty prompt they cannot call idle, because a trap or descriptor handler may run.
+    const match = /^(\d+):(\d+):(idle|busy|unknown)\n?$/u.exec(record)
+    if (record === this.invalidated || match?.[1] !== String(pid)) {
+      this.state = 'unknown'
+      return { state: this.state, revision: this.revision }
+    }
+    this.state = match[3] as SubprocessTerminalActivity['state']
+    return { state: this.state, revision: this.revision, atPrompt: this.state !== 'busy' }
   }
 
   /** Remove private startup and status files after process quiescence. */

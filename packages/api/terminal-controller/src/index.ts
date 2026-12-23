@@ -15,6 +15,7 @@ import { AgentTerminalHandle, type AgentTerminal, type AgentTerminalRequest } fr
 import { discoverShells, findShell, resolveShell } from './shells.ts'
 import { BrowserTerminal } from './terminal.ts'
 import { TerminalRetention } from './retention.ts'
+import { PREFILL_REFUSED_CHARACTERS } from './types.ts'
 import type {
   DirectoryTerminalCreateRequest, TerminalShell, TerminalInput, TerminalCreateRequest, TerminalEnvironment, TerminalFrame,
   TerminalHandBackOutcome, TerminalRetentionFrame, TerminalScreenPage, TerminalScreenRequest, WebTerminalId, WebTerminalInfo,
@@ -235,22 +236,29 @@ export class TerminalController extends TypertRemoteService {
    * Allocate a user shell once for a caller-generated identity in a directory that belongs to no Session, without
    * Agent sandbox or approval restrictions.
    * @param directory - an absolute directory the shell starts in, or `~` for the user's home directory.
-   * @param request - initial dimensions, idempotency identity, an optional shell and the command to run first.
+   * @param request - initial dimensions, idempotency identity, an optional shell and either the command to run first or
+   *   the line to leave at the first prompt.
    * @param signal - allocation cancellation; committed terminals survive disconnection.
-   * @returns the existing or newly committed terminal.
+   * @returns the existing or newly committed terminal; a prefill is written later, once the shell is at its prompt.
    * @throws RemoteError `terminal/invalid-directory` for a directory that is neither, and `terminal/limit-reached`
    *   when the directory keeps as many terminals as `maxTerminals`.
+   * @throws Error for a prefill that comes with a command, is longer than `maxInputBytes`, or holds a refused character.
    */
   @Remote
   async createInDirectory(directory: string, request: DirectoryTerminalCreateRequest, signal: AbortSignal): Promise<WebTerminalInfo> {
     this.requireCreatable(request)
+    this.requirePrefillable(request)
     const cwd = this.resolveDirectory(directory)
     const owner = this.directoryOwner(directory)
     const isOpenAlready = owner.terminals.has(request.id) || owner.pending.has(request.id)
     const subprocess = this.ctx.subprocess
     const terminal = await this.openTerminal(owner, () => subprocess,
       request, launchSignal => this.userTerminalLaunch(subprocess, request, cwd, {}, launchSignal), signal)
-    if (request.command !== undefined && !isOpenAlready) await terminal.initialInput(`${request.command}\r`)
+    if (isOpenAlready) return terminal.info
+    if (request.command !== undefined) await terminal.initialInput(`${request.command}\r`)
+    if (request.prefill !== undefined) {
+      void terminal.prefill(request.prefill).catch((error: unknown) => { this.ctx.logger.warn('Terminal prefill failed', error) })
+    }
     return terminal.info
   }
 
@@ -570,6 +578,13 @@ export class TerminalController extends TypertRemoteService {
     this.lifetime.signal.throwIfAborted()
     if (!TERMINAL_ID_PATTERN.test(request.id)) throw new Error('Invalid terminal identity')
     this.dimensions(request.cols, request.rows)
+  }
+
+  private requirePrefillable({ command, prefill }: DirectoryTerminalCreateRequest): void {
+    if (prefill === undefined) return
+    if (command !== undefined) throw /* plain-error: A caller's mistake, never a person's input. */ new Error('A terminal takes a command or a prefill, not both')
+    if (PREFILL_REFUSED_CHARACTERS.test(prefill)) throw /* plain-error: A caller's mistake, never a person's input. */ new Error('Terminal prefill must be one line of visible text')
+    if (Buffer.byteLength(prefill, 'utf8') > this.config.maxInputBytes) throw /* plain-error: A caller's mistake, never a person's input. */ new Error('Terminal prefill exceeds the configured limit')
   }
 
   /** The limits every terminal of this Host runs under. */

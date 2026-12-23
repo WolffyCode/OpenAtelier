@@ -5707,9 +5707,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote async createInDirectory(directory: string, request: DirectoryTerminalCreateRequest, signal: AbortSignal): Promise<WebTerminalInfo>',
         description: 'Allocate a user shell once for a caller-generated identity in a directory that belongs to no Session, without Agent sandbox or approval restrictions.',
-        parameters: [{ name: 'directory', description: 'an absolute directory the shell starts in, or `~` for the user\'s home directory.' }, { name: 'request', description: 'initial dimensions, idempotency identity, an optional shell and the command to run first.' }, { name: 'signal', description: 'allocation cancellation; committed terminals survive disconnection.' }],
-        returns: 'the existing or newly committed terminal.',
-        throws: ['RemoteError `terminal/invalid-directory` for a directory that is neither, and `terminal/limit-reached` when the directory keeps as many terminals as `maxTerminals`.'],
+        parameters: [{ name: 'directory', description: 'an absolute directory the shell starts in, or `~` for the user\'s home directory.' }, { name: 'request', description: 'initial dimensions, idempotency identity, an optional shell and either the command to run first or the line to leave at the first prompt.' }, { name: 'signal', description: 'allocation cancellation; committed terminals survive disconnection.' }],
+        returns: 'the existing or newly committed terminal; a prefill is written later, once the shell is at its prompt.',
+        throws: ['RemoteError `terminal/invalid-directory` for a directory that is neither, and `terminal/limit-reached` when the directory keeps as many terminals as `maxTerminals`.', 'Error for a prefill that comes with a command, is longer than `maxInputBytes`, or holds a refused character.'],
       },
       {
         signature: 'async openForAgent(agent: Agent, request: AgentTerminalRequest, signal: AbortSignal): Promise<AgentTerminal>',
@@ -9127,7 +9127,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DirectoryTerminalCreateRequest',
-    declaration: 'export interface DirectoryTerminalCreateRequest extends TerminalCreateRequest {\n    readonly command?: string;\n}',
+    declaration: 'export interface DirectoryTerminalCreateRequest extends TerminalCreateRequest {\n    readonly command?: string;\n    readonly prefill?: string;\n}',
   },
   {
     name: 'DocumentRenderer',
@@ -13649,7 +13649,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SubprocessTerminalActivity',
-    declaration: 'export interface SubprocessTerminalActivity {\n    state: \'idle\' | \'busy\' | \'unknown\';\n    revision: number;\n}',
+    declaration: 'export interface SubprocessTerminalActivity {\n    state: \'idle\' | \'busy\' | \'unknown\';\n    revision: number;\n    atPrompt?: boolean;\n}',
   },
   {
     name: 'SubprocessTerminalEnvironment',
@@ -14611,7 +14611,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebTerminalInfo',
-    declaration: 'export interface WebTerminalInfo {\n    readonly id: WebTerminalId;\n    readonly title: string;\n    readonly shell: TerminalShell;\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly state: \'running\' | \'exited\' | \'failed\';\n    readonly exitCode: number | null;\n    readonly error?: string;\n    readonly origin: TerminalParty;\n    readonly control: TerminalParty;\n    readonly agentReleased?: boolean;\n    readonly sandboxMode?: TerminalSandboxMode;\n}',
+    declaration: 'export interface WebTerminalInfo {\n    readonly id: WebTerminalId;\n    readonly title: string;\n    readonly shell: TerminalShell;\n    readonly cwd: string;\n    readonly cols: number;\n    readonly rows: number;\n    readonly state: \'running\' | \'exited\' | \'failed\';\n    readonly exitCode: number | null;\n    readonly error?: string;\n    readonly origin: TerminalParty;\n    readonly control: TerminalParty;\n    readonly agentReleased?: boolean;\n    readonly sandboxMode?: TerminalSandboxMode;\n    readonly unwrittenPrefill?: string;\n}',
   },
   {
     name: 'WebUpgradeRoute',
