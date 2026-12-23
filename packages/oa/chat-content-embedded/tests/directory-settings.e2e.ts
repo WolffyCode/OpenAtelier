@@ -57,7 +57,7 @@ async function agentDraft(agent: object = {}) {
   const { page } = window
   await newChat(page)
   const card = page.locator(cards).last()
-  await card.locator('[data-column=cli]').click()
+  await card.locator('[data-column=model]').click()
   await card.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await card.getByRole('menuitemradio', { name: /Official/u }).click()
   await card.getByRole('menuitemradio', { name: 'Small' }).click()

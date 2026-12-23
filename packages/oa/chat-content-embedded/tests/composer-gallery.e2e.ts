@@ -52,11 +52,7 @@ it('fits every configured path and preserves the selected rows in the composer g
     if (scene === '17') expect(metrics).toHaveLength(8)
     if (scene === '07') expect(await page.locator('[aria-current=true]').count()).toBe(4)
     if (scene === '13') {
-      await page.locator('[data-column=model]').focus()
-      await page.keyboard.press('Tab')
-      expect(await page.locator('[data-column=strength]:focus').count()).toBe(1)
-      await page.keyboard.press('Tab')
-      expect(await page.locator('[data-mode]:focus').count()).toBe(1)
+      expect(await page.locator('[data-model-picker]').count()).toBe(1)
     }
     if (shots) {
       mkdirSync(shots, { recursive: true })

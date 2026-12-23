@@ -12,7 +12,7 @@ import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversati
 const scene = document.body.dataset.scene ?? ''
 const long = scene === '20'
 const items = (names: string[], selected = 0): Row[] => names.map((label, index) => ({
-  id: label, label, isDisabled: false, isWarning: false, isDefault: false, isSelected: selected === index, isInUse: false,
+  id: label, label, isDisabled: false, isWarning: false, isSelected: selected === index,
 }))
 const strengths = items(['off', 'low', 'medium', 'high', 'xhigh', 'max'], 5)
 const cli = items(['DeepSeek', 'Claude', 'Codex', ...long ? ['Aider', 'OpenCode', 'Pi', '开发工作室的命令行工具', '其他'] : []], 1)
@@ -31,13 +31,13 @@ const chosen: Snapshot['chosen'] = {
   model: { label: 'GLM 5.4 (1M)', id: 'glm' }, mode: modes[1] ?? null, level: 5, strengths, isModelLoading: scene === '12-model',
 }
 const picker: Snapshot['picker'] = {
-  path: choice, column: scene === '08' ? 'supplier' : 'model', query: scene === '10' ? 'glm' : '', hasSearch: scene === '10',
-  applies: 'nextTurn', trail: [cli, suppliers].flatMap(rows => rows.filter(row => row.isSelected)),
+  path: choice, column: scene === '08' ? 'supplier' : 'model', showsOfficial: true, canHideOfficial: true,
+  applies: 'nextTurn',
   rows: {
     cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: i === 2 })),
     supplier: suppliers.map((row, index) => ({
       ...row, detail: index === 0 ? '用它自己的登录' : '配置的模型连接', isWarning: warning && index === 1,
-      isSelected: index === (scene === '08' ? 0 : 1), isInUse: scene === '08' && index === 1,
+      isSelected: index === (scene === '08' ? 0 : 1),
     })),
     model: scene === '10' ? models.filter(row => row.label.includes('GLM')) : models, strength: strengths,
   },

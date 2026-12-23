@@ -38,7 +38,7 @@ export function pickerCommands(agentSessions: AgentSessionsService, surfaceOf: (
     if (surface === undefined) return
     surface.open(column)
     const row = named(surface.getSnapshot().picker?.rows[column] ?? [], input)
-    if (row !== undefined) surface.pick(column, row.id, false)
+    if (row !== undefined) surface.pick(column, row.id)
     surface.close()
     if (row === undefined) openAfterCommand(surface, () => { surface.open(column) })
   }

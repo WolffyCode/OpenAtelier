@@ -4,6 +4,8 @@ import type { ComposerSession } from './session.ts'
 import { navigate, pickerOf, pickRow, type Cursor, type Movement } from './picker.ts'
 import { resolvePath } from './catalog.ts'
 
+const OFFICIAL = 'oa.composer.showOfficial'
+
 /** Per-surface subscriptions and picker. */
 export class Surface implements ComposerModel {
   private cursor: Cursor | null = null
@@ -53,7 +55,7 @@ export class Surface implements ComposerModel {
     const path = this.cursor?.path ?? snapshot.staged ?? snapshot.current
     if (!path) return
     if (!this.cursor) this.session.source.recheck?.()
-    this.cursor = { path, column, query: this.cursor?.query ?? '' }
+    this.cursor = { path, column, showsOfficial: this.cursor?.showsOfficial ?? globalThis.window?.localStorage.getItem(OFFICIAL) === '1' }
     this.update()
   }
 
@@ -73,13 +75,10 @@ export class Surface implements ComposerModel {
     this.update()
   }
 
-  back() {
-    this.pickerKey({ key: 'ArrowLeft' }, false)
-  }
-
-  search(query: string) {
-    if (!this.cursor || !this.getSnapshot().picker?.hasSearch) return
-    this.cursor = { ...this.cursor, query }
+  showOfficial(visible: boolean) {
+    if (!this.cursor || !this.getSnapshot().picker?.canHideOfficial) return
+    globalThis.window?.localStorage.setItem(OFFICIAL, visible ? '1' : '0')
+    this.cursor = { ...this.cursor, showsOfficial: visible }
     this.update()
   }
 
@@ -89,16 +88,16 @@ export class Surface implements ComposerModel {
     this.update()
   }
 
-  pick(column: Column, id: string, isSingle: boolean) {
+  pick(column: Column, id: string) {
     const { picker, isSaving } = this.getSnapshot()
     if (this.closed || !picker || isSaving) return
-    this.move(pickRow(picker, { column, id, single: isSingle }, this.session.read().browse))
+    this.move(pickRow(picker, { column, id }, this.session.read().browse))
   }
 
-  pickerKey(key: Key, inSearch: boolean) {
+  pickerKey(key: Key) {
     const { picker, isSaving } = this.getSnapshot()
     if (this.closed || !picker) return false
-    const movement = navigate(picker, { ...key, inSearch }, this.session.read().browse)
+    const movement = navigate(picker, key, this.session.read().browse)
     if (!movement) return false
     if (!movement.commit || !isSaving) this.move(movement)
     return true

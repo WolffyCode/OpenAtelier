@@ -29,11 +29,9 @@ export type Choice = {
 /** Display metadata owned by the contributing catalog. */
 export type Item = { readonly id: string; readonly label: string; readonly detail?: string; readonly icon?: string }
 
-/** Selected follows the cursor, in-use marks a different effective row. */
+/** Selection follows the cursor while browsing. */
 export type Row = Item & {
   readonly isSelected: boolean
-  readonly isInUse: boolean
-  readonly isDefault: boolean
   readonly isDisabled: boolean
   readonly isWarning: boolean
   readonly problem?: string
@@ -71,10 +69,8 @@ export type Picker = {
   readonly column: Column
   readonly path: Choice
   readonly rows: Readonly<Record<Column, readonly Row[]>>
-  readonly query: string
-  readonly hasSearch: boolean
-  /** The selected row of every column before this one. */
-  readonly trail: readonly Row[]
+  readonly showsOfficial: boolean
+  readonly canHideOfficial: boolean
   /** `otherSupplier`: the next turn, and the history goes to a connection that has not seen it. */
   readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'switch' | 'switchWithoutContext'
 }
@@ -241,10 +237,9 @@ export interface ComposerModel {
   toggle(column: Column): void
   close(): void
   showModes(isOpen: boolean): void
-  back(): void
-  search(query: string): void
-  pick(column: Column, id: string, isSingle: boolean): void
-  pickerKey(key: Key, inSearch: boolean): boolean
+  showOfficial(visible: boolean): void
+  pick(column: Column, id: string): void
+  pickerKey(key: Key): boolean
   selectMode(id: string, confirmed?: boolean): void
   /** Follow this card's pending or committed workspace selection. */
   setWorkspace(id: string | undefined): void
