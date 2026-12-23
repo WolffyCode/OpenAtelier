@@ -9,7 +9,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConversationTarget } from '../contract.ts'
-import { centerMatch, findMatches, markMatches, revealMatch } from './find-matches.ts'
+import { centerMatch, findMatches, hasFoldedCode, markMatches, revealMatch } from './find-matches.ts'
 import css from './FindBar.module.css'
 
 /** Least rest after the transcript changes before it is searched again; a running turn changes it all the time. */
@@ -50,6 +50,7 @@ type OpenProps = PropsLocale<'oaChat'> & Pick<FindSeams, 'readHistory'> & {
 function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
   const [query, setQuery] = useState('')
   const [found, setFound] = useState(NOTHING)
+  const [isCodeLeftOut, setCodeLeftOut] = useState(false)
   const [history, setHistory] = useState<'reading' | 'whole' | 'partial'>('reading')
   // Counts the reader's own moves: only those scroll, not what a running turn adds.
   const [moves, setMoves] = useState(0)
@@ -77,6 +78,7 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
       const start = performance.now()
       const matches = findMatches(transcript, query)
       searchMs = performance.now() - start
+      setCodeLeftOut(hasFoldedCode(transcript))
       return matches
     }
     setFound({ matches: search(), current: 0 })
@@ -150,6 +152,7 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
       <Tooltip label={t('find.close')}>
         <button type="button" className={css.step} aria-label={t('find.close')} onClick={close}><IconCloseOutlineRegular size={14} /></button>
       </Tooltip>
+      {isAsking && isCodeLeftOut && <p className={css.note}>{t('find.codeLeftOut')}</p>}
     </div>
   )
 }

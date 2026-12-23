@@ -956,6 +956,7 @@ it('cuts a long message short, and finds words in the whole conversation with �
   await bar.getByRole('textbox').waitFor()
   await page.keyboard.insertText('过滤')
   await expect.poll(count).toBe('1 / 4')
+  await bar.getByText('Folded code was not searched').waitFor()
   // The first stands below the cut of the long message, which opens for it.
   await card.getByRole('button', { name: 'Show less' }).waitFor()
   await page.keyboard.press('Shift+Enter')

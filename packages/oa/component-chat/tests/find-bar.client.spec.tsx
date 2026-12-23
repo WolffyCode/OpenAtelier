@@ -101,6 +101,25 @@ it('opens what folds a match away, and stays at it when earlier turns arrive', a
   expect(reveal).toHaveBeenCalledOnce()
 })
 
+it('says that folded code was not searched, only while there is some', async () => {
+  const block = (lines: string) => `<div data-code-block-content>${lines}</div>`
+  const folded = '<pre>过滤</pre><button aria-expanded="false">还有 30 行</button><pre>末尾</pre>'
+  const { press, type, flow } = page(block(folded))
+  const note = () => screen.queryByText('收起的代码没有搜')
+  press()
+  expect(note()).toBeNull()
+  type('过滤')
+  expect(note()).not.toBeNull()
+  // Opened, its button stands after all of it.
+  flow.innerHTML = block('<pre>过滤</pre><button aria-expanded="true">收起</button>')
+  await waitFor(() => { expect(note()).toBeNull() })
+  flow.innerHTML = '<div data-code-closed="true"></div>'
+  await waitFor(() => { expect(note()).not.toBeNull() })
+  // Only covered: the text is there and was searched.
+  flow.innerHTML = block('<pre>过滤</pre><button aria-expanded="false">展开全文</button>')
+  await waitFor(() => { expect(note()).toBeNull() })
+})
+
 it('says so when the earlier history cannot be read', async () => {
   const { press, type, count } = page('<p>过滤</p>', () => Promise.resolve(false))
   press()
