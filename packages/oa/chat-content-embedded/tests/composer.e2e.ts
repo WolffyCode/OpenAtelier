@@ -44,8 +44,11 @@ async function capture(page: Page, name: string) {
 it('uses the draft and live editor heights, opens only the two file choices and sends through the card', async () => {
   const { chat, sandbox } = await openChat()
   const input = chat.locator(editor)
-  await expect.poll(() => input.getAttribute('data-placeholder')).toBe('说说要做什么')
-  await chat.getByRole('button', { name: '本机', exact: true }).waitFor()
+  await expect.poll(() => input.getAttribute('data-placeholder')).toBe('说说要做什么，用 @ 加文件，用 / 选命令')
+  for (const label of ['看懂这个项目', '修一个报错', '补上测试', '整理改动']) {
+    await chat.getByRole('button', { name: label, exact: true }).waitFor()
+  }
+  await chat.getByRole('button', { name: '选择项目', exact: true }).waitFor()
   await capture(chat, '01')
   expect(await input.evaluate(node => node.getBoundingClientRect().height)).toBe(60)
   expect(await chat.locator(surface).evaluate(node => node.getBoundingClientRect().height)).toBe(101)
@@ -101,13 +104,13 @@ it('opens just the directory flow and moves the existing draft into the chosen p
   mkdirSync(directory)
   writeFileSync(join(directory, 'session.ts'), 'export {}')
   await chat.keyboard.insertText('看一下这个项目')
-  const picker = chat.locator('[data-oa-composer] button[title="目录"]')
+  const picker = chat.locator('[data-oa-composer] button[aria-label="选择项目"]')
   await picker.click()
-  await chat.getByPlaceholder('搜目录').waitFor()
-  const laptop = chat.locator('[data-list] svg').first()
+  await chat.getByRole('menuitem', { name: '选别的文件夹…' }).waitFor()
+  const laptop = chat.getByRole('menuitem').locator('svg').first()
   expect(await laptop.evaluate(node => node.getBoundingClientRect().width)).toBe(15)
   await capture(chat, '03')
-  await chat.getByRole('menuitem', { name: '从本机选别的目录…' }).click()
+  await chat.getByRole('menuitem', { name: '选别的文件夹…' }).click()
   await chat.getByRole('button', { name: '编辑路径' }).waitFor()
   await capture(chat, '03-addOnly')
   await chat.getByRole('button', { name: '编辑路径' }).click()
@@ -118,7 +121,7 @@ it('opens just the directory flow and moves the existing draft into the chosen p
   await expect.poll(() => picker.textContent()).toContain('acme-api')
   const input = chat.locator(editor)
   await expect.poll(() => input.textContent()).toContain('看一下这个项目')
-  await chat.getByText('~/acme-api', { exact: true }).waitFor()
+  expect(await picker.getAttribute('title')).toContain('acme-api')
   await capture(chat, '02')
   await input.click()
   await chat.keyboard.press('End')
@@ -129,13 +132,13 @@ it('opens just the directory flow and moves the existing draft into the chosen p
   await input.click()
   await chat.keyboard.press('Meta+a')
   await chat.keyboard.press('Backspace')
-  const starter = chat.getByRole('button', { name: '最近改了什么' })
+  const starter = chat.getByRole('button', { name: '整理改动' })
   await starter.hover()
   await capture(chat, '02-starters')
   await starter.click()
-  await expect.poll(() => input.textContent()).toContain('最近 7 天')
+  await expect.poll(() => input.textContent()).toContain('整理改动：')
   await picker.click()
-  await chat.getByPlaceholder('搜目录').waitFor()
+  await chat.getByRole('menuitem', { name: '选别的文件夹…' }).waitFor()
   await capture(chat, '03-project')
 })
 
@@ -199,7 +202,7 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
 
 it('renders the host language on the default English canvas', async () => {
   const { chat: page } = await openChat('en-US')
-  await page.getByRole('button', { name: 'No project' }).waitFor()
+  await page.getByRole('button', { name: 'Choose a project' }).waitFor()
   await page.getByText('↩ Send · ⇧↩ New line').waitFor()
   expect(await page.locator(editor).getAttribute('data-placeholder')).toBe('What would you like to do?')
   await page.getByRole('button', { name: 'Attachments', exact: true }).click()
@@ -208,7 +211,7 @@ it('renders the host language on the default English canvas', async () => {
   const heights = await page.getByRole('menuitem').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().height))
   expect(heights).toEqual([32, 32])
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'No project' }).click()
+  await page.getByRole('button', { name: 'Choose a project' }).click()
   await page.getByText('Choose another directory on this computer…').waitFor()
   await capture(page, '03-en')
   await page.keyboard.press('Escape')
@@ -263,14 +266,14 @@ it('tabs through the wide draft in visual order and keeps the location visible w
   const { chat } = await openChat()
   await chat.keyboard.press('Meta+Shift+Enter')
   await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBeGreaterThanOrEqual(610)
-  const host = chat.getByRole('button', { name: '本机', exact: true })
+  const host = chat.getByRole('button', { name: '选择项目', exact: true })
   await host.focus()
   await capture(chat, '01-wide')
   await chat.locator(editor).click()
   await chat.keyboard.insertText('示例')
   await host.focus()
   const order = [
-    'button[title="目录"]', '[data-composer-input]', 'button[aria-label="附件"]', '[data-model-picker]',
+    '[data-composer-input]', 'button[aria-label="附件"]', '[data-model-picker]',
     '[data-column=supplier]', '[data-model-picker]', '[data-mode]', '[data-action=send]',
   ]
   for (const [index, selector] of order.entries()) {
@@ -283,7 +286,7 @@ it('tabs through the wide draft in visual order and keeps the location visible w
   await expect.poll(() => chat.locator(surface).evaluate(node => node.clientWidth)).toBeLessThan(610)
   for (const target of [660, 600, 545, 460, 405, 350, 300, 260]) {
     await resizeComposer(chat, target)
-    expect(await host.locator('svg').first().evaluate(node => node.getBoundingClientRect().width)).toBe(15)
+    expect(await host.locator('svg').first().evaluate(node => node.getBoundingClientRect().width)).toBe(16)
     await capture(chat, '01-' + String(target))
   }
 })

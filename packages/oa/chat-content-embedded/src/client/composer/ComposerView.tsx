@@ -3,7 +3,7 @@ import { useCallback, useContext, useEffect, useEffectEvent, useState, useSyncEx
 import type { ReactNode } from 'react'
 import { DraftEditor, InputBarView, type ComposerBarViewProps, type InputNotice } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
-import { FixedPlace, LocationStrip, QuickStarts } from './Location.tsx'
+import { FixedPlace, Greeting, LocationStrip, QuickStarts } from './Location.tsx'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import { planningIn } from './PlanningMark.tsx'
 import { Tools } from './Tools.tsx'
@@ -80,6 +80,7 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
       data-phase={snapshot?.phase}
     >
       {bar.notice && <Notice key={bar.notice.seq} notice={bar.notice} dismiss={bar.dismissNotice} />}
+      {snapshot?.phase === 'draft' && <Greeting />}
       <div className={css.tray}>
         {snapshot?.phase === 'draft' && model && <LocationStrip model={model} host={host} location={snapshot.location} workspace={bar.workspace} />}
         <div ref={bar.cardRef} className={css.surface} tabIndex={-1} data-composer-card="" data-session-drop-instance={host.instance}
@@ -95,11 +96,11 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
           <Tools bar={bar} layout={layout} model={model} snapshot={snapshot} />
         </div>
       </div>
-      <div className={css.below}>
-        {snapshot && snapshot.phase !== 'draft' && <FixedPlace location={snapshot.location} />}
+      {snapshot?.phase !== 'draft' && <div className={css.below}>
+        {snapshot && <FixedPlace location={snapshot.location} />}
         {snapshot?.isChangingDirectory && <span className={css.hint} role="status">{t('changingDirectory')}</span>}
         {hint && !snapshot.isChangingDirectory && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
-      </div>
+      </div>}
       {bar.variant === 'composer' && bar.hasInput && bar.sessionId !== undefined && <div className={css.stats} data-composer-dock="">
         {bar.renderChild('conversation.composer.dock', {})}
       </div>}

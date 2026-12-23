@@ -93,6 +93,8 @@ it('opens the card\'s own model under its instance and releases it with the view
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
   const view = render(<ComposerHostContext.Provider value={host}><ComposerView {...bar('embedded')} /></ComposerHostContext.Provider>)
   const root = document.querySelector('[data-oa-composer]')
+  expect(screen.getByRole('button', { name: '选择项目' })).toBeTruthy()
+  expect(screen.getByRole('heading').textContent).toMatch(/早上好|中午好|下午好|晚上好|夜深了/u)
   expect(root?.getAttribute('data-oa-composer-instance')).toBe('tab-1')
   expect(root?.getAttribute('data-oa-composer-ready')).toBe('ready')
   expect(opened).toHaveBeenCalledWith(binding, 'tab-1')

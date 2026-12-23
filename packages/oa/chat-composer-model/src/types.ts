@@ -123,10 +123,7 @@ export type Hint = {
 
 /** Text to insert into an empty project draft without sending. */
 export type QuickStart = {
-  readonly id: 'structure' | 'changes' | 'fix'
-  readonly icon: string
-  readonly label: string
-  readonly prompt: string
+  readonly id: 'structure' | 'changes' | 'fix' | 'tests'
 }
 
 /** Context estimates and durable totals. Missing metrics stay absent. */
@@ -247,7 +244,7 @@ export interface ComposerModel {
   selectProject(id: string | null): void
   chooseOtherDirectory(): void
   onLocationRequest(listener: (request: LocationRequest) => void): () => void
-  applyQuickStart(id: string): void
+  applyQuickStart(id: string, prompt: string): void
   cancelSwitch(): void
   refresh(): Promise<void>
   /**

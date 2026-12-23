@@ -108,7 +108,7 @@ export class ComposerSession {
     // Enter sends nothing on a connection that cannot be used.
     const canSend = !draft || readiness !== 'ready' || available(clis, selected)
     const clisForMenu = roster(browse, selected)
-    const showStarters = draft && location.project && !facts.draft && !facts.attachments
+    const showStarters = draft && !facts.draft && !facts.attachments
     const base: Omit<Snapshot, 'picker' | 'isModeMenuOpen'> = {
       phase, location, quickStarts: showStarters ? STARTERS : [], hint: hintOf(phase, canSend ? readiness : 'none'),
       context: contextOf(facts.meter, resolvePath(clis, current).model?.label ?? current?.modelId),

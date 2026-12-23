@@ -1,63 +1,22 @@
-.strip { display: flex; align-items: center; gap: 8px; padding: 0 14px 0 7px; user-select: none; }
-.buttons { position: relative; display: flex; align-items: center; min-width: 0; margin: 6px 0; }
-.buttons > button {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  height: var(--v-row);
-  padding: 0 10px;
-  border: 0;
-  border-radius: 9px;
-  background: none;
-  color: var(--v-fg);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background .15s;
+.hello { position: relative; font-size: 30px; line-height: 1.2; font-weight: 500; color: var(--dsw-alias-label-primary); text-align: center; margin: 0 16px 36px; letter-spacing: .2px; }
+.hello svg { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); width: 290px; height: 210px; opacity: .055; mask-image: linear-gradient(black 30%, transparent 92%); pointer-events: none; }
+.hello span { position: relative; }
+@container (max-width: 560px) {
+  .hello { font-size: 23px; margin-bottom: 28px; }
 }
-.buttons > button:first-child { flex: none; }
-.buttons > button svg { flex: none; color: var(--v-fg-muted); }
-.buttons > button:disabled { opacity: .5; cursor: default; }
-.buttons > button[aria-expanded=true] { background: var(--v-wash-3); }
-@media (hover: hover) and (pointer: fine) {
-  .buttons > button:hover { background: var(--v-wash-3); }
+.strip { display: flex; align-items: center; height: 42px; padding: 0 9px; }
+.buttons { position: relative; min-width: 0; }
+.project, .row, .starters button {
+  display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 9px; border-radius: 9px;
+  border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--v-fg); cursor: pointer; max-width: 100%;
 }
-.buttons > button + button[aria-expanded] { margin-left: 11px; }
-.buttons > button + button[aria-expanded]::before { position: absolute; left: -8px; color: var(--v-fg-xmuted); content: '/'; }
-.name, .heading, .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.path { flex: 1 1 0; min-width: 0; color: var(--v-fg-xmuted); font: var(--v-text-xs) var(--v-font-code); }
-.fixed { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: var(--v-fg-muted); white-space: nowrap; }
-.slash { padding: 0 5px 0 3px; color: var(--v-fg-xmuted); }
-.starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 8px; transition: opacity .18s; }
-.starters button { display: flex; align-items: center; gap: 7px; padding: 7px 12px; border: 1px solid var(--v-menu-border); border-radius: 999px; corner-shape: round; background: color-mix(in srgb, var(--v-island) 60%, transparent); color: var(--v-fg-muted); font: inherit; font-size: var(--v-text-sm); cursor: pointer; transition: .18s var(--v-ease); }
-.starters svg { color: var(--v-accent-bright); }
-@media (hover: hover) and (pointer: fine) {
-  .starters button:hover { border-color: var(--v-outline); background: var(--v-hover); color: var(--v-fg); transform: translateY(-1px); }
-}
-.buttons .picker { --place-width: 472px; --list-height: 196px; width: min(472px, var(--place-width)); }
-.buttons .picker[data-below] { top: calc(100% + 8px); bottom: auto; }
-.columns { position: relative; display: grid; grid-template-columns: minmax(0, 158fr) minmax(0, 250fr); gap: 34px; padding: 12px 14px; }
-.title { padding: 0 10px 8px; color: var(--v-fg-xmuted); font-size: var(--v-text-xs); }
-.columns [data-active=true] .title { color: var(--v-fg-muted); }
-.list { height: var(--list-height); margin: 0 -4px; padding: 0 4px; overflow: auto; }
-.search { width: 100%; height: 28px; margin-bottom: 7px; padding: 0 10px; border: 1px solid var(--v-menu-border); border-radius: 8px; background: color-mix(in srgb, var(--oa-bg-field) 60%, transparent); color: var(--v-fg); font-size: var(--v-text-sm); }
-.search:focus { border-color: var(--v-outline); }
-.search + .list { height: calc(var(--list-height) - 35px); }
-.heading { padding: 9px 10px 4px; color: var(--v-fg-xmuted); font: var(--v-text-xs) var(--v-font-code); }
-.row svg { flex: none; }
-.row { display: flex; align-items: center; gap: 9px; width: 100%; height: calc(var(--v-row) + 4px); padding: 0 10px; border: 0; border-radius: 9px; background: none; color: var(--v-fg-muted); font: inherit; white-space: nowrap; cursor: pointer; }
-.row[aria-current=true] { background: var(--v-wash-2); color: var(--v-fg); }
-@media (hover: hover) and (pointer: fine) {
-  .row:hover { background: var(--v-wash-2); color: var(--v-fg); }
-}
-.columns [data-active=true] .row[aria-current=true] { background: var(--v-wash-3); }
-.dot { flex: none; margin-left: auto; width: 6px; height: 6px; border-radius: 50%; corner-shape: round; background: var(--v-fg-xmuted); }
-.dot[data-online=true] { background: var(--v-accent-bright); box-shadow: 0 0 0 3px color-mix(in srgb, var(--v-accent-bright) 16%, transparent); }
-.footer { display: flex; align-items: center; padding: 10px 24px; border-top: 1px solid var(--v-wash-2); font-size: var(--v-text-sm); }
-.footer button { display: flex; align-items: center; gap: 7px; margin: -3px -10px; padding: 3px 10px; border: 0; border-radius: 7px; background: none; color: var(--v-fg-muted); font: inherit; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) {
-  .footer button:hover { background: var(--v-wash-2); color: var(--v-fg); }
-}
-.starters[data-hidden=true] { min-height: 34px; visibility: hidden; opacity: 0; }
+.project svg:last-child { color: var(--v-fg-xmuted); }
+.buttons .picker { width: max-content; min-width: 178px; max-width: calc(100cqw - 44px); padding: 5px; max-height: var(--popup-room); overflow: auto; }
+.row { width: 100%; border-radius: 7px; height: 30px; font-size: 13px; gap: 9px; }
+.row svg { color: var(--v-fg-muted); }
+.name { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.fixed { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.fixed svg, .project svg, .row svg { flex: none; }
+.starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
+.starters button { height: 33px; padding: 0 13px; border: 1px solid var(--v-card-border); border-radius: 10px; color: var(--v-fg-muted); font-size: 13px; }
+.project:hover, .row:hover, .row[aria-current=true], .starters button:hover { background: var(--v-hover); color: var(--v-fg); }

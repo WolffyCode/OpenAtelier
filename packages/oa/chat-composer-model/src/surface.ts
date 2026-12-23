@@ -161,10 +161,10 @@ export class Surface implements ComposerModel {
     this.request({ kind: 'other' })
   }
 
-  applyQuickStart(id: string) {
+  applyQuickStart(id: string, prompt: string) {
     const { quickStarts, canEdit } = this.getSnapshot()
     const entry = quickStarts.find(item => item.id === id)
-    if (!this.closed && canEdit && entry) this.session.source.setDraft(entry.prompt, this.instance)
+    if (!this.closed && canEdit && entry) this.session.source.setDraft(prompt, this.instance)
   }
 
   dispose() {

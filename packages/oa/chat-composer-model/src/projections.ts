@@ -8,9 +8,7 @@ import { isUnassignedWorkspace } from './unassigned-workspace.ts'
 
 /** Suggested editable prompts for a new project chat. */
 export const STARTERS: readonly QuickStart[] = [
-  { id: 'structure', icon: 'folder', label: '讲讲这个项目的结构', prompt: '看看这个项目的结构，给我讲一遍' },
-  { id: 'changes', icon: 'search', label: '最近改了什么', prompt: '最近 7 天改了什么，有没有风险' },
-  { id: 'fix', icon: 'zap', label: '找最该先修的问题', prompt: '看一遍这个项目，列出最该先修的三个问题，先别改' },
+  { id: 'structure' }, { id: 'fix' }, { id: 'tests' }, { id: 'changes' },
 ]
 
 /** Inputs scoped to the Session's host. */

@@ -236,9 +236,9 @@ it('groups host projects, requests workspace changes and inserts editable starte
   expect(onRequest.mock.calls).toEqual([
     [{ kind: 'project', id: 'default-workspace' }], [{ kind: 'project', id: 'two' }], [{ kind: 'other' }],
   ])
-  expect(view.getSnapshot().quickStarts).toHaveLength(3)
-  view.applyQuickStart('changes')
-  expect(setDraft).toHaveBeenCalledWith('最近 7 天改了什么，有没有风险', 'first')
+  expect(view.getSnapshot().quickStarts.map(item => item.id)).toEqual(['structure', 'fix', 'tests', 'changes'])
+  view.applyQuickStart('changes', '整理改动：')
+  expect(setDraft).toHaveBeenCalledWith('整理改动：', 'first')
   facts.draft = 'text'
   update()
   expect(view.getSnapshot().quickStarts).toHaveLength(0)
