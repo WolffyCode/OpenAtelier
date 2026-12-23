@@ -206,6 +206,21 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   await capture(chat, '14-danger')
 })
 
+it('offers copying and branching below a reply, and no rating of it or command for feedback', async () => {
+  const { chat } = await openChat()
+  await say(chat, '你好')
+  await chat.locator('p').filter({ hasText: 'script completed' }).waitFor()
+  const copy = chat.locator('[data-oa-card]').getByRole('button', { name: '复制', exact: true }).last()
+  await copy.waitFor()
+  const names = await copy.evaluate(button => [...button.parentElement?.querySelectorAll('button') ?? []].map(each => each.getAttribute('aria-label')))
+  expect(names).toEqual(['复制', '在新对话中分支'])
+  await capture(chat, '0327-回答底下')
+  await chat.locator(editor).click()
+  await chat.keyboard.insertText('/')
+  await chat.locator('[data-trigger-menu]').waitFor()
+  expect(await chat.locator('[data-trigger-menu]').innerText()).not.toMatch(/反馈|feedback/iu)
+})
+
 it('renders the host language on the default English canvas', async () => {
   const { chat: page } = await openChat('en-US')
   await page.getByRole('button', { name: 'No project' }).waitFor()

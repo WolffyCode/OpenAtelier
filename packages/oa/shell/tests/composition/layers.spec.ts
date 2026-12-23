@@ -27,6 +27,7 @@ it.each(['desktop', 'web'])('composes the %s canvas roster without activating pa
   // New conversations start with full access; the presets themselves stay as they are upstream.
   const permission = original.find(row => row.id === 'permission')?.config as object
   expect(byId.get('permission')?.config).toEqual({ ...permission, defaultPreset: 'danger-full-access' })
+  expect(rows.filter(row => row.name?.includes('feedback'))).toEqual([])
   expect(byId.get('ui-workspace')?.config).toMatchObject({ hostNavigation: true })
   expect(byId.get('ui-sidebar-right')?.config).toMatchObject({ hostPageCommands: true })
   const config: unknown = byId.get('modules')?.config
