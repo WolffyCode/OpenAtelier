@@ -8,6 +8,14 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E4 | `packages/client/ui-chat/src/chat-settings.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/apply.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.i18n.yaml` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.md` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/conversation-nodes/README.zh.md` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/src/client/transcript-view.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/tests/chat-apply.client.spec.tsx` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
+| 0328-E4 | `packages/client/ui-chat/tests/transcript-view-policy.client.spec.ts` | 桌面版没选过「工作步骤展示」时也用「详细」：正在跑的那一轮一步一行平铺，做完再收起；两端同一个默认 |
 | 0328-E3 | `docs/subsystems/slots.md` | 一轮结尾的用量插口，弹层只列知道的行 |
 | 0328-E3 | `docs/subsystems/slots.zh.md` | 一轮结尾的用量插口，弹层只列知道的行 |
 | 0328-E3 | `packages/client/ui-chat/src/client/chat/TurnTailNodeView.tsx` | 一轮结尾的用量插口，弹层只列知道的行 |
