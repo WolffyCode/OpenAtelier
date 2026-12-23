@@ -11,12 +11,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-tool/client'
+import type { PromptContentPart } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import remote from '@openatelier/agent-directory/remote'
 import type { AccountLimit, AgentEntry, AgentId, SessionEntry } from '@openatelier/agent-contracts/public'
 import type {} from '@openatelier/hosts/client/contract'
 import type {} from '@openatelier/settings/client'
 import { AgentDock, type AgentDockInjected } from './dock/AgentDock.tsx'
+import { EndingActions, GoOnWriting, type EndingAction, type EndingActionsInjected } from './endings/EndingActions.tsx'
 import { ownCommands } from './directory/actions.ts'
 import { AgentDrafts } from './directory/drafts.ts'
 import { follow } from './directory/follow.ts'
@@ -166,6 +168,23 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         goOn: (session, until) => continuations.goOnFrom(session, until),
       }),
     }, MessageActions))
+    const helpAfter = async (session: SessionId, action: EndingAction): Promise<void> => {
+      if (action === 'another') {
+        await continuations.goOnFrom(session)
+        return
+      }
+      const words: PromptContentPart[] = [{ type: 'text', text: translate('ending.continue') }]
+      const done = action === 'compact'
+        ? await sessions.commands.execute(session, '/compact') : await scope.sessions.binding(session)?.session.prompt(words, 'queue')
+      if (done?.ok === false) throw done.error
+    }
+    scope.slots.inject('conversation.chat.turn-max-tokens.actions', () => scope.slots.register({
+      name: 'conversation.chat.turn-max-tokens.actions', id: 'agent-ending', order: 0, locale: NS, inject: () => ({ act: helpAfter }),
+    }, GoOnWriting))
+    scope.slots.inject('conversation.chat.turn-error.actions', () => scope.slots.register({
+      name: 'conversation.chat.turn-error.actions', id: 'agent-ending', order: 0, locale: NS,
+      inject: (): EndingActionsInjected => ({ hooks: { entries: sessions.entries, agents }, act: helpAfter }),
+    }, EndingActions))
     scope.slots.inject('shell.overlay', () => scope.slots.register({
       name: 'shell.overlay', id: 'agent-rewind', locale: NS,
       inject: (): RewindDialogInjected => ({
