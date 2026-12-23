@@ -86,7 +86,8 @@ export function TaskCall({
     <ToolRow t={t} variant="others" toolName={toolName} state={state} icon={<AgentMark sessionId={sessionId} size={MARK_PX} />}
       title={t(toolName === 'subagent_fork' ? 'tool.title.subagentFork' : 'tool.title.subagent')} summary={cut === undefined ? title : `${title} · ${cutShort(cut)}`}
       errorSummary={state === 'error' ? failed(title, reason) : null}
-      output={said === '' && view === undefined ? null : said} useDisclosure={useRow}
+      // Without words of its own where it leads elsewhere, or a find would count what the line never shows.
+      output={view === undefined ? said || null : ''} useDisclosure={useRow}
       inspect={view === undefined ? inspect : undefined} />
     <Failure text={failure} />
   </div>

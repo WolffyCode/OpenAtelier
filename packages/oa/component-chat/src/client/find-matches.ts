@@ -6,6 +6,15 @@ const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, summary,
 /** What stands in a transcript without being part of the conversation: times, the loading of history, the running line. */
 const OUTSIDE = '[data-clock], [data-chat-history], [data-chat-running], [aria-hidden="true"], [hidden]:not([hidden="until-found"]), svg, style, script'
 
+/**
+ * A place the words stand in. It does not follow the document, and is found anew when the transcript changes: a browser
+ * moves every live range at each removal of a node, which takes seconds with tens of thousands of matches.
+ */
+export interface Match extends StaticRange {
+  readonly startContainer: Text
+  readonly endContainer: Text
+}
+
 /** One text node and where it starts in the text of its block. */
 interface Piece { readonly node: Text; readonly start: number }
 
@@ -16,7 +25,7 @@ function folded(text: string): string {
 }
 
 /** Add the places of a text in one block. */
-function collect(pieces: readonly Piece[], words: string, ranges: Range[]): void {
+function collect(pieces: readonly Piece[], words: string, matches: Match[]): void {
   const text = folded(pieces.map(piece => piece.node.data).join(''))
   // Matches come in order, so each is looked for from where the one before ended: a long code block has a node per token.
   let index = 0
@@ -29,10 +38,9 @@ function collect(pieces: readonly Piece[], words: string, ranges: Range[]): void
     const first = pieceAt(at)
     const last = pieceAt(end - 1)
     if (first === undefined || last === undefined) continue
-    const range = document.createRange()
-    range.setStart(first.node, at - first.start)
-    range.setEnd(last.node, end - last.start)
-    ranges.push(range)
+    matches.push(new StaticRange({
+      startContainer: first.node, startOffset: at - first.start, endContainer: last.node, endOffset: end - last.start,
+    }) as Match)
   }
 }
 
@@ -42,12 +50,12 @@ function collect(pieces: readonly Piece[], words: string, ranges: Range[]): void
  * @param query - what to find.
  * @returns every place it stands in, from the top.
  */
-export function findMatches(root: Element, query: string): Range[] {
+export function findMatches(root: Element, query: string): Match[] {
   const words = folded(query)
   if (words.trim() === '') return []
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node =>
     node instanceof Element && node.matches(OUTSIDE) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
-  const ranges: Range[] = []
+  const matches: Match[] = []
   let block: Element | null = null
   let pieces: Piece[] = []
   let length = 0
@@ -56,7 +64,7 @@ export function findMatches(root: Element, query: string): Range[] {
     if (!(node instanceof Text)) continue
     const owner = node.parentElement?.closest(BLOCKS) ?? null
     if (owner !== block) {
-      collect(pieces, words, ranges)
+      collect(pieces, words, matches)
       block = owner
       pieces = []
       length = 0
@@ -64,8 +72,8 @@ export function findMatches(root: Element, query: string): Range[] {
     pieces.push({ node, start: length })
     length += node.data.length
   }
-  collect(pieces, words, ranges)
-  return ranges
+  collect(pieces, words, matches)
+  return matches
 }
 
 /** Names of the marks in the stylesheet. The browser keeps one set of each for the whole page. */
@@ -86,7 +94,7 @@ function markOf(name: string, priority: number): Highlight {
  * @param current - the one the reader is at.
  * @returns takes these marks away again.
  */
-export function markMatches(matches: readonly Range[], current: Range | undefined): () => void {
+export function markMatches(matches: readonly Match[], current: Match | undefined): () => void {
   const every = markOf(MARKS.every, 0)
   const only = markOf(MARKS.current, 1)
   for (const match of matches) every.add(match)
@@ -101,7 +109,7 @@ export function markMatches(matches: readonly Range[], current: Range | undefine
  * Tell what folds the match away to open, as the browser's own find does. The transcript also stops following its end.
  * @param match - where the reader goes.
  */
-export function revealMatch(match: Range): void {
+export function revealMatch(match: Match): void {
   match.startContainer.parentElement?.dispatchEvent(new Event('beforematch', { bubbles: true }))
 }
 
@@ -113,13 +121,21 @@ function scrollerOf(part: Element | null, body: Element): HTMLElement | undefine
   return undefined
 }
 
+/** Where a match is on screen. Its text may have become shorter since it was found. */
+function placeOf({ startContainer, startOffset, endContainer, endOffset }: Match): DOMRect {
+  const range = document.createRange()
+  range.setStart(startContainer, Math.min(startOffset, startContainer.length))
+  range.setEnd(endContainer, Math.min(endOffset, endContainer.length))
+  return range.getBoundingClientRect()
+}
+
 /**
  * Tell whether a match has a place on screen. One that was folded away has none until its text is drawn.
  * @param match - the match.
  * @returns whether it can be scrolled to.
  */
-export function hasPlace(match: Range): boolean {
-  return match.getBoundingClientRect().height > 0
+export function hasPlace(match: Match): boolean {
+  return placeOf(match).height > 0
 }
 
 /** Room over the message input for the control that goes to the end, and for the fade a narrow card has there. */
@@ -132,7 +148,7 @@ const END_CONTROL_HEIGHT = 52
  * @param body - the card's content around the transcript.
  * @param bar - the search bar.
  */
-export function centerMatch(match: Range, body: Element, bar: Element): void {
+export function centerMatch(match: Match, body: Element, bar: Element): void {
   let scroller = scrollerOf(match.startContainer.parentElement, body)
   while (scroller !== undefined) {
     const around = scrollerOf(scroller.parentElement, body)
@@ -145,17 +161,23 @@ export function centerMatch(match: Range, body: Element, bar: Element): void {
       const input = body.querySelector('[data-composer-seat]')?.getBoundingClientRect().top ?? frame.bottom
       bottom = Math.max(top, input - END_CONTROL_HEIGHT * zoom)
     }
-    const place = match.getBoundingClientRect()
+    const place = placeOf(match)
     scroller.scrollTop += (place.top + place.height / 2 - (top + bottom) / 2) / zoom
     scroller = around
   }
 }
 
 /** Where a match ends on screen; one folded away is where its fold is. */
-function bottomOf(match: Range): number {
-  let place: Element | Range = match
-  for (let fold = match.startContainer.parentElement?.closest('[hidden]'); fold; fold = fold.parentElement?.closest('[hidden]')) place = fold
-  return place.getBoundingClientRect().bottom
+function bottomOf(match: Match): number {
+  let folded: Element | undefined
+  for (let fold = match.startContainer.parentElement?.closest('[hidden]'); fold; fold = fold.parentElement?.closest('[hidden]')) folded = fold
+  return (folded?.getBoundingClientRect() ?? placeOf(match)).bottom
+}
+
+/** Tell whether a match stands before another one in the document. */
+function startsBefore(match: Match, other: Match): boolean {
+  if (match.startContainer === other.startContainer) return match.startOffset < other.startOffset
+  return (match.startContainer.compareDocumentPosition(other.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 }
 
 /**
@@ -167,11 +189,9 @@ function bottomOf(match: Range): number {
  * @param body - the card's content around them.
  * @returns the index of the match.
  */
-export function startingMatch(matches: readonly Range[], from: Range | undefined, transcript: Element, body: Element): number {
+export function startingMatch(matches: readonly Match[], from: Match | undefined, transcript: Element, body: Element): number {
   const top = (scrollerOf(transcript, body) ?? body).getBoundingClientRect().top
-  const isBefore = (match: Range): boolean => from?.startContainer.isConnected
-    ? match.compareBoundaryPoints(Range.START_TO_START, from) < 0
-    : bottomOf(match) <= top
+  const isBefore = (match: Match): boolean => from?.startContainer.isConnected ? startsBefore(match, from) : bottomOf(match) <= top
   let [low, high] = [0, matches.length]
   while (low < high) {
     const middle = Math.floor((low + high) / 2)

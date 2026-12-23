@@ -9,7 +9,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConversationTarget } from '../contract.ts'
-import { centerMatch, findMatches, hasPlace, makeRoom, markMatches, revealMatch, startingMatch } from './find-matches.ts'
+import { centerMatch, findMatches, hasPlace, makeRoom, markMatches, revealMatch, startingMatch, type Match } from './find-matches.ts'
 import css from './FindBar.module.css'
 
 /** Least rest after the transcript changes before it is searched again; a running turn changes it all the time. */
@@ -30,15 +30,15 @@ export interface FindSeams {
   readonly readHistory: (target: ConversationTarget, signal: AbortSignal) => Promise<boolean>
 }
 
-interface Found { readonly matches: readonly Range[]; readonly current: number }
+interface Found { readonly matches: readonly Match[]; readonly current: number }
 const NOTHING: Found = { matches: [], current: 0 }
 
-function isSamePlace(left: Range, right: Range): boolean {
+function isSamePlace(left: Match, right: Match): boolean {
   return left.startContainer === right.startContainer && left.startOffset === right.startOffset
 }
 
 /** Search again and stay at the match the reader is at, whatever came before it meanwhile. */
-function searchedAgain(before: Found, matches: readonly Range[]): Found {
+function searchedAgain(before: Found, matches: readonly Match[]): Found {
   const at = before.matches[before.current]
   const same = at === undefined ? -1 : matches.findIndex(match => isSamePlace(match, at))
   return { matches, current: same === -1 ? Math.max(0, Math.min(before.current, matches.length - 1)) : same }
@@ -99,13 +99,13 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
     const transcript = body?.querySelector(TRANSCRIPT)
     if (body === null || body === undefined || transcript === null || transcript === undefined) return
     let searchMs = 0
-    const search = (): Range[] => {
+    const search = (): Match[] => {
       const start = performance.now()
       const matches = findMatches(transcript, query)
       searchMs = performance.now() - start
       return matches
     }
-    const begin = (matches: readonly Range[]): void => {
+    const begin = (matches: readonly Match[]): void => {
       const { matches: before, current: at } = latest.current
       setFound({ matches, current: startingMatch(matches, before[at], transcript, body) })
       setMoves(count => count + 1)

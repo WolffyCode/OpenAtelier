@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { isAbsoluteWorkspacePath, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
-import { parseAnsiLines, type AnsiLine } from './ansi.ts'
+import { ansiLinesText, parseAnsiLines, type AnsiLine } from './ansi.ts'
 import { foldedLines, useCodeFold } from './code-fold.tsx'
 import { CodeAction, CodeFrame, type CodeToolbarLabels } from './CodeFrame.tsx'
 import { Pill } from './Pill.tsx'
@@ -248,7 +248,7 @@ export function TerminalBlock({
     return terminated ? parsed.slice(0, -1) : parsed
   }, [text])
   // Without the escapes, which would stand between the letters of a word printed in several colors.
-  const shownText = useMemo(() => lines.map(line => line.map(span => span.text).join('')).join('\n'), [lines])
+  const shownText = useMemo(() => ansiLinesText(lines), [lines])
   const directory = outputDirectory(command, cwd)
   const renderLine = (line: AnsiLine) => renderLinkedLine(line, directory)
   const rootRef = useRef<HTMLDivElement>(null)

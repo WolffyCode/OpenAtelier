@@ -37,10 +37,16 @@
     - button "Detailed"
     - text: Enable new file preview
     - switch "Enable new file preview"
+    - text: Show code in chats with Code blocks and files that were read
+    - button "Same as the file editor"
+    - text: Show Markdown in chats with Markdown blocks and .md files that were read
+    - button "Same as the file editor"
+    - text: Show JSON in chats with JSON blocks, tool input and output
+    - button "Same as the file editor"
   - region "Interaction and shortcuts":
     - heading "Interaction and shortcuts" [level=3]
     - text: Send behavior while busy What Enter and the Send button do while the agent is running; Cmd/Ctrl+Enter uses the other behavior
-    - button "Queue"
+    - button "Steer"
     - text: Keyboard shortcuts
     - paragraph: View and edit available shortcuts and input actions
     - button "Edit shortcuts"
