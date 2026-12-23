@@ -1,13 +1,13 @@
 /** Draws a remark of the agent as one quiet line; long text it carries opens underneath. */
 import type { ChatNodeViewProps } from '@deepseek-ai/dsh-client-ui-chat/client'
-import { FlowDivider, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { AgentMark, FlowDivider, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
 import type { ShowSession } from '../service.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import css from './NoticeRow.module.css'
 
-const DIVIDER_ICONS = { origin: 'lucide/git-fork', rewind: 'lucide/rotate-ccw', model: 'lucide/bot' } as const
+const DIVIDER_ICONS = { origin: 'lucide/git-fork', rewind: 'lucide/rotate-ccw' } as const
 
 const STATES = { info: 'idle', warning: 'warning', error: 'error' } as const
 
@@ -42,10 +42,10 @@ export function OpenParent(
  * @param props - the conversation row and the copy of this package.
  * @returns the line.
  */
-export function NoticeRow({ node, show, t }: Pick<ChatNodeViewProps<'agent-notice'>, 'node'> & NoticeInjected & PropsLocale<'oaAgentSessions'>) {
+export function NoticeRow({ node, sessionId, show, t }: Pick<ChatNodeViewProps<'agent-notice'>, 'node' | 'sessionId'> & NoticeInjected & PropsLocale<'oaAgentSessions'>) {
   const { severity, title, description, detail, isOngoing, opens, divider } = node.data
   if (divider !== undefined) {
-    return <FlowDivider icon={<Icon name={DIVIDER_ICONS[divider]} size={14} />} label={title}
+    return <FlowDivider icon={divider === 'model' ? <AgentMark sessionId={sessionId} size={14} /> : <Icon name={DIVIDER_ICONS[divider]} size={14} />} label={title}
       action={opens === undefined ? undefined : <OpenOriginal session={opens} show={show} t={t} />} />
   }
   return (
