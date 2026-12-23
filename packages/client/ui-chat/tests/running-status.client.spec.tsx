@@ -25,9 +25,9 @@ function statusHarness(startTime?: number) {
 
 describe('RunningStatus', () => {
   it('says what a Turn that stands still waits for', () => {
-    const view = render(<WaitingStatus kind="approval" t={t} />)
+    const view = render(<WaitingStatus sessionId="s1" kind="approval" t={t} />)
     expect(view.getByRole('status').textContent).toBe('等你在下面处理')
-    view.rerender(<WaitingStatus kind="question" t={t} />)
+    view.rerender(<WaitingStatus sessionId="s1" kind="question" t={t} />)
     expect(view.getByRole('status').textContent).toBe('等你在下面回答')
   })
 

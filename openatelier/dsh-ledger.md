@@ -8,6 +8,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G7 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 把对话交给停下等用户那一行 |
+| 0328-G7 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 停下等用户那一行也画所用 CLI 的标 |
+| 0328-G7 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 等待行带对话 |
 | 0328-G6 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 拒绝按钮跟跳过一样 |
 | 0328-G6 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 拒绝按钮指着也不变红，红只留给危险的事 |
 | 0328-G6 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行里的按钮照稿子的小按钮 |

@@ -96,7 +96,7 @@ export const ChatFlow = memo(function ChatFlow({
   // the status slot (hidden) until its actions row takes the slot in the same commit.
   return [
     ...rows, ...leadingRows, ...openingRows,
-    ...isWaiting ? [<WaitingStatus key="waiting" kind={waitingFor} t={t} />] : [],
+    ...isWaiting ? [<WaitingStatus key="waiting" sessionId={sessionId} kind={waitingFor} t={t} />] : [],
     ...(running && !isWaiting) || holding ? [<RunningStatus key="running" sessionId={sessionId} startTime={runningStartTime} paused={disconnected}
       holding={holding} t={t} />] : [],
     ...pendingRows,
