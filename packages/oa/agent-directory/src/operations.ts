@@ -265,9 +265,10 @@ export class Operations implements ActivitySource {
   /** Have a message wait for the turn to end. It is accepted once it is stored.
    * @param ref Session it is for.
    * @param input The message as the user sent it, which another try repeats.
+   * @param paused Hold an offline notification until a user resumes sending.
    * @returns The receipt, the same for another try.
    */
-  async enqueue(ref: SessionRef, input: Outgoing): Promise<SendReceipt> {
+  async enqueue(ref: SessionRef, input: Outgoing, paused = false): Promise<SendReceipt> {
     const { id } = ref
     const { operationId } = input
     const hash = digest([input.prompt, input.whenBusy, input.from])
@@ -287,6 +288,7 @@ export class Operations implements ActivitySource {
           queue = { id, revision: 0, paused: false, items: [] }
           state.queues.push(queue)
         }
+        if (paused) queue.paused = true
         queue.items.push({ from: input.from, operationId, messageId, digest: hash, queuedAt: Date.now(), blocks })
         queue.revision++
       })

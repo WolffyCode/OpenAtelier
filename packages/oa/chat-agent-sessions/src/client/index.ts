@@ -186,6 +186,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
           name: 'tool.call.toolview', key, priority: TASK_CALL_PRIORITY, locale: 'conversation',
           inject: (sessionId: SessionId): TaskCallInjected => ({
             hooks: { pills: pills.of(sessionId) },
+            showChild: async (id) => {
+              const child = [...sessions.entries.getSnapshot()].find(([, entry]) => entry.ref.id === id)
+              if (child) await show(child[0])
+            },
             failed: (title, reason) => {
               const words = scope.locale.bind(PILLS_NS)
               return reason === '' ? `${title} ${words('task.failed')}` : words('task.failedFor', { title, reason })

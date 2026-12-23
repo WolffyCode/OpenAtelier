@@ -13,6 +13,8 @@ export const SUBAGENT_CALLS = [TASK_CALL, 'subagent', 'subagent_fork'] as const
 /** What the plugin gives the line. */
 export interface TaskCallInjected {
   readonly hooks: { readonly pills: HostObservable<PillFacts> }
+  /** A link to a Session still works after it leaves this task list. */
+  readonly showChild: (id: string) => Promise<void>
   /** Says that a subagent failed, and why. */
   readonly failed: (title: string, reason: string) => string
 }
@@ -51,10 +53,13 @@ function taskIdOf(block: TaskCallProps['block']): string | undefined {
  * @param props - the call, the conversation's subagents, and copy.
  * @returns the line.
  */
-export function TaskCall({ sessionId, toolName, phase, block, usePills, failed, useDisclosure, inspect, t }: TaskCallProps): ReactNode {
+export function TaskCall({
+  sessionId, toolName, phase, block, usePills, showChild, failed, useDisclosure, inspect, t,
+}: TaskCallProps): ReactNode {
   const taskId = taskIdOf(block)
   const task = usePills(facts => facts.tasks.find(({ id }) => id === taskId))
-  const view = task?.view
+  const child = block.args.text('childSessionId')
+  const view = task?.view ?? (child ? () => showChild(child) : undefined)
   const { run, failure } = useAction()
   // A line that leads elsewhere has nothing to unfold. The subagent may be listed only after the line is drawn, so the same
   // hooks run before and after.

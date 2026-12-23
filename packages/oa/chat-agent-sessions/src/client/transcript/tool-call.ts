@@ -209,7 +209,7 @@ export function translateTool(update: ToolRow, words: ToolWords): TranslatedCall
   if (isChild) {
     const id = output?.text.replaceAll('\\"', '"').match(/"agentId"\s*:\s*"([a-z0-9-]+)"/iu)?.[1]
     const title = head.args.title
-    const args = { ...head.args, description: title, taskId: id, independent: true }
+    const args = { ...head.args, description: title, taskId: id, childSessionId: id }
     if (!SETTLED.has(update.status)) return { name: TASK_CALL, args }
     return { name: TASK_CALL, args, result: { text: resultText(update, words), isError: update.status === 'failed', meta: {} } }
   }

@@ -554,6 +554,10 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
 
   async mutate(ref: SessionRef, command: Mutation, signal: AbortSignal): Promise<void> {
     this.checkQuery(ref)
+    if (command.kind === 'unarchive') {
+      const parent = this.store.state.bindings.find(row => row.id === ref.id)?.parent
+      if (parent) this.checkOpen(parent)
+    }
     if (command.kind === 'detach' || ((command.kind === 'archive' || command.kind === 'unarchive') && this.descendants(ref.id).length > 0)) {
       const { kind } = command
       return this.operations.admit(signal, () => this.editTree(ref, kind))
@@ -673,7 +677,17 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     this.checkQuery(ref)
     if (input.from) this.checkOpen(input.from)
     if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
-    return this.operations.admit(signal, () => input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input))
+    return this.operations.admit(signal, async () => {
+      const reply = input.from && this.descendants(ref.id).some(row => row.id === input.from?.id)
+      if (reply) {
+        this.checkOpen(ref)
+        const target = this.store.state.bindings.find(row => row.id === ref.id)
+        if (target && (!target.reachable || !this.registration(target) || target.problem === 'supplier-removed')) {
+          return this.operations.enqueue(ref, input, true)
+        }
+      }
+      return input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input)
+    })
   }
 
   private sendNow(ref: SessionRef, input: Outgoing): Promise<SendReceipt> {

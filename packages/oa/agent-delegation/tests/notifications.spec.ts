@@ -101,3 +101,22 @@ it('reports pending input once and resumes the same task across Host restarts', 
     expect(JSON.stringify(send.mock.calls[2])).toContain('finished')
   } finally { tasks.close() }
 })
+
+it('reports an interrupted child once when a Host restart leaves only a partial reply', async (context) => {
+  const root = isolation(context).env.OA_DATA_ROOT
+  const { history, make, send, rows } = setup(root)
+  const tasks = make()
+  const sent = await tasks.send(parent.ref, child.ref, 'work')
+  tasks.close()
+  rows[1] = { ...child, status: 'closed', recovery: 'requires-resume' }
+  const restored = make()
+  try {
+    await restored.start()
+    await vi.waitFor(() => { expect(history.size).toBe(1) })
+    history.push({ cursor, kind: 'baseline', page: { state: { turn: null }, pending: [], rows: [message(sent.messageId), answer], hasEarlier: false } })
+    await vi.waitFor(() => { expect(restored.waiting(child.ref.id)).toBe(false) })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(send.mock.calls[1])).toContain('errored')
+    expect(JSON.stringify(send.mock.calls[1])).toContain('answer')
+  } finally { restored.close() }
+})

@@ -95,8 +95,9 @@ export class Queues {
 
   /** Follow every Session a message waits for, and no other. */
   refresh(): void {
-    for (const { id, items } of this.store.state.queues) {
-      if (items.length === 0) this.unwatch(id)
+    for (const { id, items, paused } of this.store.state.queues) {
+      const unavailable = paused && !this.store.state.bindings.some(row => row.id === id && row.reachable && !row.removed)
+      if (items.length === 0 || unavailable) this.unwatch(id)
       else if (this.watches.has(id)) this.wake(id)
       else this.watch(id)
     }

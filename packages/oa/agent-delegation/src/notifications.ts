@@ -65,6 +65,11 @@ export class Answer {
     return this.pending ? 'needs-user' : undefined
   }
 
+  /** @returns Whether the provider recorded a terminal event for this specific turn. */
+  hasEnd() {
+    return [...this.rows.values()].some(row => row.turn === this.turn && row.item.kind === 'turn-end')
+  }
+
   /** @returns Last reply and failure from this turn only. */
   text() {
     const rows = [...this.rows.values()].filter(row => row.turn === this.turn).sort((a, b) => a.order - b.order)
@@ -185,16 +190,19 @@ export class Notifications {
     const run = async () => {
       const answer = new Answer(task.messageId)
       for await (const frame of this.directory.conversation.follow(task.child, undefined, signal)) {
-        const outcome = answer.apply(frame)
-        if (!outcome || (outcome === 'needs-user' && task.toldNeedsInput)) continue
-        if (outcome === 'stopped') return this.forget(task)
+        const observed = answer.apply(frame)
+        if (!observed || (observed === 'needs-user' && task.toldNeedsInput)) continue
+        if (observed === 'stopped') return this.forget(task)
         const rows = await this.directory.index.list({ hostId: this.hostId }, signal)
         const parent = rows.find(entry => entry.ref.id === task.parent.id)
         const child = rows.find(entry => entry.ref.id === task.child.id)
         if (!child || !parent || !connected(rows, task)) return this.forget(task)
+        const interrupted = frame.kind === 'baseline' && child.status === 'closed' && observed === 'finished' && !answer.hasEnd()
+        const outcome = interrupted ? 'errored' : observed
         const operationId = brandString<OperationId>(`agent:${child.ref.id}:${task.messageId}:${outcome}`)
         if (!this.directory.delegation.accepted(parent.ref, operationId)) {
-          const text = outcome === 'needs-user' ? 'Waiting for user input.' : answer.text()
+          const reason = interrupted ? 'The child process closed without a confirmed turn end.\n' : ''
+          const text = outcome === 'needs-user' ? 'Waiting for user input.' : reason + answer.text()
           const tag = `<openatelier-agent-update agent="${child.ref.id}" title="${escaped(child.title)}" status="${outcome}">`
           const receipt = await this.directory.delegation.send(parent.ref, {
             operationId, prompt: [{ type: 'text', text: `${tag}\n${escaped(text)}\n</openatelier-agent-update>` }],

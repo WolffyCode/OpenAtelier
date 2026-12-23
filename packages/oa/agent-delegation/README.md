@@ -19,6 +19,8 @@ Register the plugin between the directory and the CLI providers. The Host inject
 
 The openatelier tools let a CLI choose a connection, delegate a task, send follow-ups and inspect, stop or archive its descendants. A child receives its prompt through the selected connection in its own Session. Tool calls cannot choose an elevated permission mode.
 
+Before dispatch, the Host saves the parent, child, operation and message ids under `oa/delegations.json`. It follows the child even with no open view. It sends the requesting Session a notice for pending input and the result of the requested turn through the parent's connection. A stopped turn sends no update. The Host removes the wait after delivery or separation and reopens outstanding waits after a restart.
+
 ## Known Limitations and Deferred Work
 
 Only local Claude Code and Codex Sessions participate. If the saved port is occupied, running agents need to restart to receive the new address.

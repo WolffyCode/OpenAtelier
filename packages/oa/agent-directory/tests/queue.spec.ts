@@ -508,3 +508,24 @@ it('keeps the sender through queue delivery, confirmation and reading a message 
   end.abort()
   await frames.return?.()
 })
+
+it('holds a child update while the parent is offline, and releases it once after a user send', async () => {
+  const source = provider('other')
+  host.register(source.adapter)
+  const child = await host.create({ ...source.input, operationId: brandString<OperationId>('child'), parent: ref }, live)
+  fake.channel.send.mockReset().mockImplementation((_native, request, messageId) =>
+    Promise.resolve({ messageId, operationId: request.operationId, status: 'accepted' }))
+  await store.update((state) => { state.bindings[0]!.reachable = false })
+  const update = { ...inputOf('result'), whenBusy: 'queue' as const, from: child }
+  await host.send(ref, update, live)
+  expect(isPaused()).toBe(true)
+  expect(waiting()).toEqual(['result'])
+  expect(fake.channel.send).not.toHaveBeenCalled()
+  await store.update((state) => { state.bindings[0]!.reachable = true })
+  await host.send(ref, inputOf('continue'), live)
+  expect(isPaused()).toBe(false)
+  await vi.waitFor(() => { expect(fake.conversation.size).toBe(1) })
+  begins()
+  await turnEnds(1)
+  expect(waiting()).toEqual([])
+})

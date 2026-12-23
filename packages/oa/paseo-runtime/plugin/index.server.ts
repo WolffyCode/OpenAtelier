@@ -61,7 +61,8 @@ function launcherWith(command: readonly string[] | undefined, added: readonly st
     '    word=$1; shift; set -- "$@" "$word"; count=$((count-1))',
     '  fi',
     'done',
-    'unset PASEO_HOME PASEO_AGENT_ID PASEO_AGENT_CWD PASEO_WORKSPACE_ID',
+    'if [ -n "$PASEO_AGENT_CWD" ]; then cd "$PASEO_AGENT_CWD" || exit 1; fi',
+    'unset OLDPWD PASEO_HOME PASEO_AGENT_ID PASEO_AGENT_CWD PASEO_WORKSPACE_ID',
   ].join('\n')
   const start = command === undefined ? 'exec ' : `${dropCommand}exec ${quoted(command)}`
   return { wrap: ['/bin/sh', '-c', `${clean}\n${start}"$@" ${quoted(added)}`, 'sh'] }

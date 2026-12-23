@@ -113,7 +113,8 @@ function project(ctx: Context, allows: (source: Permission) => boolean): Catalog
         archived: isArchived, cwd, ...lastPrompt, lastActiveAt: agentSession.updatedAt,
         can: agentCapabilities(agentSession), ...cliOf(agents.find(agent => agent.id === agentSession.agentId)),
         status: {
-          running: flags?.running ?? summary.running, unread: false, failed: false, ...interaction(flags?.pendingInteraction?.kind),
+          running: summary.running, unread: false, failed: agentSession.status === 'error',
+          ...interaction(flags?.pendingInteraction?.kind ?? (agentSession.status === 'needs-input' ? 'approval' : undefined)),
         },
       })
       continue
