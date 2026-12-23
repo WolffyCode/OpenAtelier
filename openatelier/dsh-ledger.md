@@ -3347,6 +3347,7 @@
 | 0327-DL7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：prefill 与 atPrompt |
 | 0327-D22 | `pnpm-lock.yaml` | 桌面包加 selfsigned 开发依赖 |
 | 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
+| 0328-F6 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话里显示一小段文件的插槽 |
 
 ## 迁走
 
