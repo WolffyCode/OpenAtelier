@@ -284,9 +284,10 @@ async history(request: ScheduleDeliveryHistoryRequest): Promise<ScheduleDelivery
  * @param request - Task identity and one update or delete operation.
  * @param actorSessionId - Session of the acting Agent, or undefined for a human caller.
  * @param signal - Cancellation checked before the durable write begins, including after FIFO waits.
+ * @param actorPermission - maximum access for a new Session receiving an edited reminder.
  * @returns The updated task, the deletion outcome, or a non-mutating miss or conflict.
  */
-async edit( request: ScheduleEditRequest, actorSessionId?: SessionId, signal?: AbortSignal, ): Promise<ScheduleEditResult>
+async edit( request: ScheduleEditRequest, actorSessionId?: SessionId, signal?: AbortSignal, actorPermission?: string, ): Promise<ScheduleEditResult>
 ```
 
 Types: [SessionId](core.md)

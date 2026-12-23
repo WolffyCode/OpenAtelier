@@ -1798,6 +1798,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the staged receipt and durable file reference.',
       },
       {
+        signature: '@Remote(\'restage\') restage(agent: Agent, itemId: MessageId): Promise<readonly FileUploadValue[]>',
+        description: 'Stage the files of a queued message anew, so another message can carry them after the queued one is removed.',
+        parameters: [{ name: 'agent', description: 'receiving Agent resolved from the Remote Agent scope.' }, { name: 'itemId', description: 'the queued message.' }],
+        returns: 'a receipt of its own for each file, in the message\'s order.',
+      },
+      {
         signature: 'async uploadStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly signal?: AbortSignal readonly name?: string }): Promise<FileUploadValue>',
         description: 'Persist raw chunks for one Session without aggregating the upload.',
         parameters: [{ name: 'request', description: 'Session identity, ordered bytes, cancellation, and optional display name.' }],
@@ -3768,6 +3774,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the effective preset name, or `custom` when nothing matches.',
       },
       {
+        signature: 'releaseDelegation(session: Session): void',
+        description: 'Remove a delegated approval pin without changing a recognized preset or widening the sandbox.',
+        parameters: [{ name: 'session', description: 'a detached child becoming a regular session.' }],
+      },
+      {
         signature: 'resolve(name: string): PresetSpec',
         description: 'Resolve an available preset\'s knob bundle.',
         parameters: [{ name: 'name', description: 'the preset name to resolve.' }],
@@ -4392,9 +4403,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'The updated task, the deletion outcome, or a non-mutating miss or conflict.',
       },
       {
-        signature: 'async edit( request: ScheduleEditRequest, actorSessionId?: SessionId, signal?: AbortSignal, ): Promise<ScheduleEditResult>',
+        signature: 'async edit( request: ScheduleEditRequest, actorSessionId?: SessionId, signal?: AbortSignal, actorPermission?: string, ): Promise<ScheduleEditResult>',
         description: 'Update or delete one task and record the acting Agent\'s Session as involved; the Remote form omits that Session.\n\nAn update applies every patch field in one write and recomputes the next occurrence when the rule changes or the task resumes. A supplied `expectedUpdatedAt` that differs from the stored value returns `schedule_conflict`.',
-        parameters: [{ name: 'request', description: 'Task identity and one update or delete operation.' }, { name: 'actorSessionId', description: 'Session of the acting Agent, or undefined for a human caller.' }, { name: 'signal', description: 'Cancellation checked before the durable write begins, including after FIFO waits.' }],
+        parameters: [{ name: 'request', description: 'Task identity and one update or delete operation.' }, { name: 'actorSessionId', description: 'Session of the acting Agent, or undefined for a human caller.' }, { name: 'signal', description: 'Cancellation checked before the durable write begins, including after FIFO waits.' }, { name: 'actorPermission', description: 'maximum access for a new Session receiving an edited reminder.' }],
         returns: 'The updated task, the deletion outcome, or a non-mutating miss or conflict.',
       },
     ],
@@ -11815,7 +11826,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'QueueAction',
-    declaration: 'export type QueueAction = {\n    readonly kind: \'edit\';\n    readonly content: readonly TextBlock[];\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
+    declaration: 'export type QueueAction = {\n    readonly kind: \'move\';\n    readonly order: readonly MessageId[];\n    readonly to: number;\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
   },
   {
     name: 'ReadAloudStatus',
@@ -12255,7 +12266,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ScheduleSessionCreateSpec',
-    declaration: 'export interface ScheduleSessionCreateSpec {\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n}',
+    declaration: 'export interface ScheduleSessionCreateSpec {\n    readonly permissionPreset?: string;\n    readonly cwd?: string;\n    readonly agentPreset?: string;\n}',
   },
   {
     name: 'ScheduleTarget',
@@ -14933,6 +14944,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/deepseekChatImport': { 'DeepseekChatImportLimits': 'packages/account/deepseek-chat-import/src/types.ts' },
   'service/execHostOption': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/fileChanges': { 'CreateRequest': 'packages/oa/component-files/src/types.ts' },
+  'service/fileUploads': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/forgePanel': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/forgeSession': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/im': { 'Session': 'packages/core/session/src/session.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
@@ -14950,7 +14962,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/readAloud': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/sandboxPolicy': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/schedule': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
-  'service/sessionController': { 'SessionSearchRequest': 'packages/api/session-controller/src/types.ts', 'SessionState': 'packages/api/session-controller/src/types.ts', 'SessionSummary': 'packages/api/session-controller/src/types.ts', 'WorkspaceId': 'packages/workspace/workspace/src/types.ts', 'ModelSelection': 'ambiguous:ModelSelection', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionController': { 'SessionSearchRequest': 'packages/api/session-controller/src/types.ts', 'SessionState': 'packages/api/session-controller/src/types.ts', 'SessionSummary': 'packages/api/session-controller/src/types.ts', 'WorkspaceId': 'packages/workspace/workspace/src/types.ts', 'ModelSelection': 'ambiguous:ModelSelection', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/sessionData': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/sessionPersistence': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/sessionProjectionCache': { 'CheckpointRows': 'packages/session/session-projection-cache/src/index.ts', 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },

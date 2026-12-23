@@ -2711,6 +2711,30 @@
 | 0327-D61 | `packages/api/session-controller/tests/inbox-projection.client.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
 | 0327-D61 | `packages/core/agent-loop/src/inbox.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
 | 0327-D61 | `packages/core/agent-loop/tests/inbox.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0328-H2 | `docs/subsystems/attachment.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/attachment.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/permission-presets.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/permission-presets.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/schedule.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/schedule.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/src/commands.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/tests/commands-upload-file.host.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/client/contract.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/client/runtime.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/index.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/contract/input.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/input/facade.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/locales.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/QueueDock.module.css` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/queue-drag.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/service.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/core/agent/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
 
 ## 删除
 
@@ -3137,6 +3161,8 @@
 | 0327-DL7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：prefill 与 atPrompt |
 | 0327-D22 | `pnpm-lock.yaml` | 桌面包加 selfsigned 开发依赖 |
 | 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
+| 0328-H2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：各登记处的行号 |
+| 0328-H2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：takeBackQueued 与 restage |
 
 ## 迁走
 

@@ -86,9 +86,10 @@ export interface ModelSelection {
 
 /** One client-requested mutation of a still-pending queue item. */
 export type QueueAction =
+  /** `to` is the item's new place in `order`, which has to be the order the queue still has. */
   | { readonly kind: 'move'; readonly order: readonly MessageId[]; readonly to: number }
-  | { readonly kind: 'remove'; readonly order?: readonly MessageId[] }
-  | { readonly kind: 'steer'; readonly order?: readonly MessageId[] }
+  | { readonly kind: 'remove' }
+  | { readonly kind: 'steer' }
 
 /** One Session list entry. */
 export interface SessionSummary {

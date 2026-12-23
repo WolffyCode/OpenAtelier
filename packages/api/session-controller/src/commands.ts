@@ -510,15 +510,15 @@ export class SessionCommandController {
     if (request.action.kind === 'steer' && (target !== 'next-turn' || agent.status !== 'running')) {
       throw new RemoteError('session/steer-unavailable', 'current turn no longer accepts steering', { itemId: request.itemId })
     }
-    const queue = agent.inbox.nextTurn
-    const { order } = request.action
-    if (order && (target !== 'next-turn' || order.length !== queue.length || order.some((id, i) => queue[i]?.id !== id))) {
-      throw new RemoteError('session/queue-item-not-found', 'queue changed', { itemId: request.itemId })
-    }
     switch (request.action.kind) {
       case 'move': {
-        const { to } = request.action
-        if (!order || !Number.isSafeInteger(to) || to < 0 || to >= queue.length) {
+        const { order, to } = request.action
+        const queue = agent.inbox.nextTurn
+        const isSameOrder = order.length === queue.length && order.every((id, index) => queue[index]?.id === id)
+        if (target !== 'next-turn' || !isSameOrder) {
+          throw new RemoteError('session/queue-item-not-found', 'queue changed', { itemId: request.itemId })
+        }
+        if (!Number.isSafeInteger(to) || to < 0 || to >= queue.length) {
           throw new RemoteError('gateway/bad-request', 'invalid queue position', {})
         }
         const from = queue.indexOf(message)
