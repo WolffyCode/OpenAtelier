@@ -21,6 +21,31 @@
 | 0329-E2 | `packages/subagent/subagent/tests/agent-message-text.spec.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
 | 0329-E2 | `packages/subagent/subagent/tests/timing-projection.spec.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
 | 0329-E2 | `tsconfig.base.json` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-G8 | `packages/experimental/liveshare/tests/viewer-session-plugin.client.spec.ts` | 共享查看器的只读输入框保持可见，补齐 0332 新增的状态 |
+| 0329-G7 | `packages/api/terminal-controller/src/terminal.ts` | 等窗口报过尺寸再往提示符填命令，避免换行残影 |
+| 0329-G7 | `packages/api/terminal-controller/src/client/model.ts` | 预填时初次量到默认尺寸也要通知终端 |
+| 0329-G7 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 测试窗口报告预填时的终端尺寸 |
+| 0329-G6 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 输入历史的按键测试明确没有刚答完请求 |
+| 0329-G5 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 下张请求或换输入框时清掉上次交接的输入监听和计时 |
+| 0329-G4 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 回答后紧接的第二次回车不发送草稿 |
+| 0329-G4 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 输入框按光标交接状态决定能否用回车发送 |
+| 0329-G4 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 光标回来后短暂保护草稿，再输入即解除 |
+| 0329-G4 | `packages/client/ui-conversation/tests/request-focus.client.spec.tsx` | 验证交接期限和继续输入 |
+| 0329-G4 | `packages/client/ui-workspace/src/client/shortcuts.ts` | 当前对话允许归档才接归档键 |
+| 0329-G4 | `packages/client/ui-workspace/tests/shortcuts.client.spec.ts` | 没有归档权限时不接键 |
+| 0329-G2 | `packages/api/session-controller/src/client/sessions/sources.ts` | 别处的对话由它自己的来源归档 |
+| 0329-G2 | `packages/api/session-controller/src/client/sessions/service.ts` | 按归属找归档的地方 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/navigation.ts` | 归档和取消归档按对话的归属走 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/index.ts` | 别处正在跑的先问再归档，归档失败要说 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/contract/slots.ts` | 归档失败的提示 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/toast/register.ts` | 归档失败的提示 |
+| 0329-G2 | `packages/client/ui-workspace/src/client/locales.ts` | 归档失败的提示，八种语言 |
+| 0329-G2 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 别处的对话归到别处，正在跑的先问，失败要说 |
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/use-request-focus.ts` | 请求走了把光标还给输入框，填空题能答了自动落光标 |
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/ConversationContent.tsx` | 请求能答时把光标放进它的填空 |
+| 0329-G1 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 请求走了接回光标 |
+| 0329-G1 | `packages/client/ui-conversation/tests/request-focus.client.spec.tsx` | 光标去哪、还给谁，不抢别处的 |
+| 0329-G1 | `packages/client/ui-user-questions/src/client/QuestionComposer.tsx` | 标明要填的那一格，由对话决定要不要放光标 |
 | 0332-D1 | `packages/api/session-controller/src/client/contract/session.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
 | 0332-D1 | `packages/api/session-controller/src/client/contract/snapshot.ts` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
 | 0332-D1 | `packages/client/ui-conversation/src/client/contract/input.ts` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
@@ -3380,6 +3405,8 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0329-G3 | `pnpm-lock.yaml` | 打开桥的登录按钮用到 react 和对话的插槽类型 |
+| 0329-G3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 目录表多出登录按钮这一项 |
 | 0332-D1 | `packages/api/session-controller/README.i18n.yaml` | 会话可提前显示消息，发送失败撤回并恢复空白状态 |
 | 0332-D1 | `packages/client/ui-chat/README.i18n.yaml` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
 | 0332-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |

@@ -186,6 +186,12 @@ describe('workspace shortcut ownership', () => {
     expect(b.commands.get('session.archive')!.resolve(context)).toMatchObject({ status: 'blocked', reason: en['shortcut.noSession'] })
   })
 
+  it('leaves the archive key alone in a Session that may not be archived', async () => {
+    const b = await bench()
+    b.access.set(false)
+    expect(b.commands.get('session.archive')!.resolve(context)).toEqual({ status: 'pass' })
+  })
+
   it('captures rename and archive targets while the main Session changes', async () => {
     const b = await bench()
     for (const command of ['session.rename', 'session.archive']) {

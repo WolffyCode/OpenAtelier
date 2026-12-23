@@ -34,7 +34,7 @@ function drawn(code: string | undefined, { agents = [own, other], ending = null 
 afterEach(cleanup)
 
 it.each([
-  ['timeout', 'again'], ['turn-failed', 'again'], ['usage-limit', 'another'], ['context-full', 'compact'],
+  ['timeout', 'again'], ['login-required', 'again'], ['turn-failed', 'again'], ['usage-limit', 'another'], ['context-full', 'compact'],
 ])('offers what helps after %s', async (code, action) => {
   const act = drawn(code)
   fireEvent.click(screen.getByRole('button', { name: `ending.${action}` }))

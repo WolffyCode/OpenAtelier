@@ -166,10 +166,9 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
         const id = toDshSessionId(target.session)
         const ancestor = owner?.getSnapshot()
         if (ancestor) return { kind: 'archived', ownerTitle: ancestor.ownerTitle }
-        if (ctx.agentSessions.sessions.getSnapshot().get(id)?.archived === true) {
-          return { kind: 'archived', restore: () => ctx.agentSessions.setArchived(id, false) }
-        }
-        if (ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)) {
+        const isArchived = ctx.agentSessions.sessions.getSnapshot().get(id)?.archived === true
+          || ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)
+        if (isArchived) {
           return { kind: 'archived', restore: () => ctx.uiWorkspace.unarchiveSession(id) }
         }
         const list = ctx.sessions.list.getSnapshot()

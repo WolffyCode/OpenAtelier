@@ -74,6 +74,6 @@ export function apply(ctx: Host, config: Config): void {
       `The default connection of Claude Code is not one of its connections: ${defaultSupplier}`,
     )
   }
-  const agent = claudeCode(claudeFiles(configDirectory), { configs, suppliers, defaultSupplier })
+  const agent = claudeCode(claudeFiles(configDirectory), { configs, suppliers, defaultSupplier, configDirectory })
   ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

@@ -330,6 +330,11 @@ export class ClientSessions implements ISessions, SessionSourceRegistry {
   }
 
   /** @inheritdoc */
+  archiveOf(sessionId: SessionId): ReturnType<SessionSourceRegistry['archiveOf']> {
+    return this.sources.ownerOf(sessionId)?.archive
+  }
+
+  /** @inheritdoc */
   register(source: SessionSource): () => void {
     const withdraw = this.sources.add(source)
     let known = new Map<SessionId, HostSessionSummary>()

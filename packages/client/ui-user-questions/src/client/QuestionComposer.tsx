@@ -130,8 +130,10 @@ interface AnswerFieldProps {
   placeholder: string
   /** Whether a submission in flight has frozen the field. */
   disabled: boolean
-  /** Whether this field takes focus on mount. */
+  /** Whether this field takes focus on mount, which it does when the user came to it from within the request. */
   autoFocus?: boolean
+  /** Whether the conversation puts the caret here once the request takes an answer. */
+  isWanted?: boolean
   /** Called when the field takes focus. */
   onFocus?: () => void
   /** Called with each edit of the draft. */
@@ -180,6 +182,7 @@ function AnswerField(props: AnswerFieldProps) {
         disabled={props.disabled}
         rows={1}
         placeholder={props.placeholder}
+        data-request-field={props.isWanted === true ? '' : undefined}
         onFocus={props.onFocus}
         onChange={props.onChange}
         onKeyDown={props.onKeyDown}
@@ -189,9 +192,10 @@ function AnswerField(props: AnswerFieldProps) {
 }
 
 /** One line for a key, which the browser draws as dots and offers to nobody. */
-function SecretField({ value, disabled, placeholder, note, onChange, onEnter }: {
+function SecretField({ value, disabled, isWanted, placeholder, note, onChange, onEnter }: {
   readonly value: string
   readonly disabled: boolean
+  readonly isWanted: boolean
   readonly placeholder: string
   readonly note: string
   readonly onChange: (value: string) => void
@@ -206,7 +210,8 @@ function SecretField({ value, disabled, placeholder, note, onChange, onEnter }: 
   return (
     <div className={css.secret}>
       <input type="password" className={css.secretInput} value={value} disabled={disabled} placeholder={placeholder}
-        aria-label={placeholder} autoComplete="off" spellCheck={false} data-question-secret="" onChange={type} onKeyDown={press} />
+        aria-label={placeholder} autoComplete="off" spellCheck={false} data-question-secret=""
+        data-request-field={isWanted ? '' : undefined} onChange={type} onKeyDown={press} />
       <p className={css.secretNote}>{note}</p>
     </div>
   )
@@ -457,6 +462,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
   // the input, so focus is granted once per question index.
   const focusedQuestions = useRef(new Set<number>())
   const answerSurface = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   // Every navigation write stays in bounds and drafts mirrors questions 1:1.
   // oxlint-disable-next-line typescript/no-non-null-assertion
   const question = questions[index]!
@@ -467,6 +473,9 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
   // and they apply only while their question is the one shown.
   const [expandedCopy, setExpandedCopy] = useState<ExpandedCopy>({ index, copies: NOTHING_EXPANDED })
   const expanded = expandedCopy.index === index ? expandedCopy.copies : NOTHING_EXPANDED
+
+  // A field with nothing to choose beside it is there to be typed in; one a countdown runs on waits to be chosen.
+  const wantsFocus = canSubmit && card.countdown === undefined && !locked && !focusedQuestions.current.has(index)
 
   const questionToggleLabel = t(expanded.has('question') ? 'text.collapse' : 'text.expand')
 
@@ -669,7 +678,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
   }, [drafts, engage, index, questions.length, replaceProgress, submitDrafts])
 
   return (
-    <div className={css.frame} data-question-key={pending.key}>
+    <div ref={panel} className={css.frame} data-question-key={pending.key}>
       <section
         className={clsx(css.card, minimized && css.cardMinimized)}
         aria-labelledby={`question-${pending.key}-${String(index)}`}
@@ -840,7 +849,7 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
                 {/* A review card keeps the free-text field only when the
                     recorded answer used it; an empty disabled box with a
                     placeholder would read as somewhere to type. */}
-                {pending.secretIds.has(question.id) && <SecretField value={draft.custom} disabled={locked}
+                {pending.secretIds.has(question.id) && <SecretField value={draft.custom} disabled={locked} isWanted={wantsFocus}
                   placeholder={t('secret.placeholder')} note={t('secret.note')} onChange={writeCustom} onEnter={continueFlow} />}
                 {!pending.secretIds.has(question.id) && (review === undefined || draft.custom !== '') && (hasOptions
                   ? <InlineAnswerRow custom={draft.custom} selectedCount={draft.selected.length}
@@ -850,7 +859,8 @@ function QuestionFlow({ pending, t, useStore, useQuestionCard, actions, appendTo
                     <CustomAnswerField
                       // A missing countdown does not imply an indefinite request:
                       // a timed request can still be awaiting its claim's first frame.
-                      autoFocus={canSubmit && countdown === undefined && !locked && !focusedQuestions.current.has(index)}
+                      autoFocus={wantsFocus && panel.current?.contains(document.activeElement) === true}
+                      isWanted={wantsFocus}
                       index={index}
                       answered={focusedQuestions}
                       variant="block"
