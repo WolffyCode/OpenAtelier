@@ -44,7 +44,8 @@ function setup(modeId?: string) {
     } },
   })
   const requests = new AgentRequests(ctx, translate, () => ({ directory: '/started', agent: 'Fixture', ...modeId === undefined ? {} : { modeId }, modes: [{ id: 'edits', label: 'Accept edits', detail: 'Edits are not asked about', unattended: false }, { id: 'free', label: 'Free', detail: 'Nothing is asked', unattended: true }] }))
-  return { approve, openResource, answer, conversation, composer, show: (...open: Pending[]) => { requests.update(sessionId, ref, open) } }
+  const show = (...open: Pending[]): void => { requests.update(sessionId, ref, open) }
+  return { approve, openResource, answer, conversation, composer, planReviews: requests.planReviews, show }
 }
 
 it('shows where a command runs only when the agent says so', async () => {
@@ -198,11 +199,27 @@ it('shows a plan as a document and tells the agent what to change in a refused o
   })
   approve.mock.lastCall?.[1].onOpenDocument?.()
   expect(openResource).toHaveBeenCalledWith(expect.stringContaining('dsh-resource://plan-review/'), {
-    origin: sessionId, params: { planReview: { title: 'Go ahead with this plan?', markdown: '# Plan' } },
+    origin: sessionId,
   })
   await vi.waitFor(() => {
     expect(conversation.respond).toHaveBeenCalledWith(ref, requestId, { kind: 'permission', optionId: 'no', note: 'Smaller steps' })
   })
+})
+
+it('keeps the text of a waiting plan under the address its card opens, until it is answered', () => {
+  const { approve, openResource, planReviews, show } = setup()
+  const plan = (markdown: string) => permission({ kind: 'plan', markdown })
+  show(plan('# Plan'))
+  approve.mock.lastCall?.[1].onOpenDocument?.()
+  const address = openResource.mock.lastCall?.[0] as string
+  expect(planReviews.getSnapshot().get(address)).toEqual({ title: 'Go ahead with this plan?', markdown: '# Plan' })
+  // The same request read again, as after the canvas was switched or the window reloaded.
+  show()
+  expect(planReviews.getSnapshot().size).toBe(0)
+  show(plan('# Plan'))
+  expect(planReviews.getSnapshot().get(address)?.markdown).toBe('# Plan')
+  show(permission({ kind: 'exec', command: 'ls' }))
+  expect(planReviews.getSnapshot().size).toBe(0)
 })
 
 it('says when the note on a refused plan did not reach the agent, and gives it back unless it may have arrived', async () => {

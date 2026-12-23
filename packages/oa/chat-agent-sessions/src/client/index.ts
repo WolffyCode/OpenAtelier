@@ -251,6 +251,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       agents, problemOf: agent => problemOf(agent, translate), modeWords: mode => modeWords(mode, translateMode),
       switchWords: option => switchWords(option, translateSwitch),
       supplierProblemOf: supplier => supplierProblemOf(supplier, translate), sessions: sessions.entries, choices: drafts.choices,
+      planReviews: requests.planReviews,
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },

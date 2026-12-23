@@ -1,6 +1,7 @@
 /** The agent's open requests on the approval card and the question panel DSH shows for its own. */
 import type {} from '@deepseek-ai/dsh-client-ui-plan/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { Context } from '@deepseek-ai/cordis'
 import type { ApprovalChoice, ApprovalPresentationRequest } from '@deepseek-ai/dsh-client-ui-approval/client'
 import type {} from '@deepseek-ai/dsh-client-ui-user-questions/client'
@@ -12,6 +13,7 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import type { Translate } from './errors.ts'
 import type { ModeWords } from './modes/words.ts'
+import type { WaitingPlan } from './service.ts'
 import type { PendingSink } from './source.ts'
 import { diffsOf } from './transcript/tool-call.ts'
 
@@ -238,9 +240,16 @@ function questionItem({ id, header, text, choices, multiple }: QuestionBatch['qu
   }
 }
 
+/** Where the plan of a request opens, for as long as the request waits. */
+function planAddressOf(session: SessionId, request: RequestId): string {
+  return `dsh-resource://plan-review/${encodeURIComponent(session)}/${encodeURIComponent(request)}`
+}
+
 /** Shows and withdraws the open requests of followed conversations. */
 export class AgentRequests {
   private readonly shown = new Map<SessionId, Map<RequestId, { readonly card: AbortController; readonly content: string }>>()
+  /** The plans among them, by the address each opens under. */
+  readonly planReviews = createSnapshotStore<ReadonlyMap<string, WaitingPlan>>(new Map())
 
   /**
    * @param ctx - scope with the directory's Remote namespaces mounted.
@@ -254,6 +263,7 @@ export class AgentRequests {
   /** Take in the requests a conversation has open now; one that is gone was answered elsewhere or ended with its turn. */
   readonly update: PendingSink = (session, ref, requests) => {
     const current = this.shown.get(session) ?? new Map<RequestId, { readonly card: AbortController; readonly content: string }>()
+    this.takePlans(session, requests)
     // A request can change while it is open, such as a plan once its modes are known, and then gets a new card.
     const open = new Map(requests.map(request => [request.requestId, JSON.stringify(request)]))
     for (const [id, { card, content }] of current) {
@@ -274,6 +284,17 @@ export class AgentRequests {
     }
     if (current.size === 0) this.shown.delete(session)
     else this.shown.set(session, current)
+  }
+
+  private takePlans(session: SessionId, requests: readonly Pending[]): void {
+    const known = this.planReviews.getSnapshot()
+    const others = [...known].filter(([address]) => !address.startsWith(planAddressOf(session, '' as RequestId)))
+    const waiting = requests.flatMap((request): [string, WaitingPlan][] => {
+      if (request.kind !== 'permission' || request.detail.kind !== 'plan') return []
+      return [[planAddressOf(session, request.requestId), { title: this.translate('permission.plan'), markdown: request.detail.markdown }]]
+    })
+    if (waiting.length === 0 && others.length === known.size) return
+    this.planReviews.set(new Map([...others, ...waiting]))
   }
 
   private async present(session: SessionId, ref: SessionRef, request: Pending, signal: AbortSignal): Promise<void> {
@@ -338,16 +359,10 @@ export class AgentRequests {
         const caution = cautionOf(request, this.translate)
         const explained = [reason === undefined ? '' : this.translate('permission.reason', { reason }), description ?? '']
           .filter(line => line !== '').join('\n')
-        const review = subject.document
-        const address = `dsh-resource://plan-review/${encodeURIComponent(session)}/${encodeURIComponent(request.requestId)}`
         const { decision, choiceId, note } = await this.ctx.approvalRequests.ask(session, {
           toolName: request.detail.kind, reason: this.translate(`permission.${request.detail.kind}`), signal, ...subject,
-          ...review === undefined ? {} : {
-            onOpenDocument: () => {
-              this.ctx.sidebarRight.openResource(address, {
-                origin: session, params: { planReview: { title: this.translate('permission.plan'), markdown: review } },
-              })
-            },
+          ...subject.document === undefined ? {} : {
+            onOpenDocument: () => { this.ctx.sidebarRight.openResource(planAddressOf(session, request.requestId), { origin: session }) },
           },
           noteLabel: this.translate('permission.note'),
           ...command === undefined || command === '' ? {} : { command }, ...caution === '' ? {} : { caution },
