@@ -1,5 +1,5 @@
 .segments { min-width: 0; position: relative; display: flex; }
-.segment, .row, .more, .official, .problem button {
+.segment, .row, .more, .problem button {
   display: flex; align-items: center; border: 0; background: none; color: var(--v-fg-muted);
   padding: 0 8px; gap: 6px; white-space: nowrap; font: inherit; cursor: pointer; min-width: 0;
 }
@@ -26,16 +26,15 @@
 .segments .panel[data-below] { bottom: auto; top: calc(100% + 8px - var(--shift, 0px)); }
 .grid { position: relative; display: grid; grid-template-columns: var(--cols); gap: 10px; padding: 8px 7px 6px; }
 .grid > div { min-width: 0; }
-.title, .official { height: 24px; padding: 1px 9px; font-size: 12px; color: var(--v-fg-xmuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { height: 24px; padding: 1px 9px; font-size: 12px; color: var(--v-fg-xmuted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .choices { display: flex; flex-direction: column; max-height: var(--choices, 174px); }
-.official { flex: none; align-self: flex-start; }
 .list { min-height: 0; overflow: auto; }
 .row { height: 27px; width: 100%; margin-bottom: 2px; border-radius: 7px; gap: 7px; font-size: 12.5px; }
-.row[aria-current=true], .official[aria-pressed=true] { color: var(--dsw-alias-label-primary); }
+.row[aria-current=true] { color: var(--dsw-alias-label-primary); }
 @media (hover: hover) and (pointer: fine) {
-  .row:hover, .more:hover, .official:hover { color: var(--dsw-alias-label-primary); }
+  .row:hover, .more:hover { color: var(--dsw-alias-label-primary); }
 }
-.row:disabled, .more:disabled, .segment:disabled { opacity: .6; cursor: default; }
+.row:disabled, .segment:disabled { opacity: .6; cursor: default; }
 .problem { overflow-wrap: anywhere; padding: 0 5px 4px; font-size: 12px; }
 .problem button { padding: 0; color: var(--v-accent-bright); }
 .bars { display: flex; gap: 1.5px; align-items: end; height: 11px; }
@@ -49,7 +48,7 @@
 @container (width < 560px) {
   .segments .panel { --cols: 88fr 102fr 86fr 90fr; width: min(412px, 100cqw - 18px); }
   .row { padding: 0 5px; gap: 5px; font-size: 12px; }
-  .title, .official { padding-inline: 5px; }
+  .title { padding-inline: 5px; }
 }
 @container (width < 430px) {
   .segments .panel { --cols: 84fr 92fr 74fr 82fr; width: min(378px, 100cqw - 18px); }

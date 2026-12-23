@@ -95,13 +95,18 @@ function SwitchRow({ entry, model, isBusy }: { entry: AgentSwitch; model: Compos
  * @param props - agent switches and their owner.
  * @returns the settings panel.
  */
-export function Switches({ snapshot, model }: { snapshot: Snapshot; model: ComposerModel }) {
+export function Switches({ snapshot, model, showsOfficial }: { snapshot: Snapshot; model: ComposerModel; showsOfficial: boolean }) {
   const t = useWords()
   const root = useRef<HTMLDivElement>(null)
   useRoomInCard(root)
+  const toggleOfficial = useCallback((value: boolean) => { model.showOfficial(value) }, [model])
   const isBusy = snapshot.isSaving || snapshot.isChangingDirectory
   return <MenuSurface ref={root} role="dialog" aria-label={t('advanced')} className={[shared.popover, css.panel].join(' ')}>
     <div className={css.entries}>
+      <div className={css.row}>
+        <span className={css.words}>{t('showOfficial')}</span>
+        <Switch checked={showsOfficial} label={t('showOfficial')} onChange={toggleOfficial} />
+      </div>
       {snapshot.switches.filter(entry => entry.category !== 'planning').map(entry => <SwitchRow key={entry.id} entry={entry} model={model} isBusy={isBusy} />)}
       {snapshot.error !== null && <p role="alert" className={css.failure}>{snapshot.error.message}</p>}
     </div>

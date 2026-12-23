@@ -1,7 +1,7 @@
 /** The state that belongs to a single occurrence of a retained Session. */
 import type { Allowance, Choice, Column, ComposerModel, Key, LocationRequest, Snapshot, SwitchChange } from './types.ts'
 import type { ComposerSession } from './session.ts'
-import { changeVisibility, navigate, pickerOf, pickRow, type Cursor, type Movement } from './picker.ts'
+import { navigate, pickerOf, pickRow, type Cursor, type Movement } from './picker.ts'
 import { resolvePath } from './catalog.ts'
 
 const OFFICIAL = 'oa.composer.showOfficial'
@@ -76,9 +76,9 @@ export class Surface implements ComposerModel {
   }
 
   showOfficial(visible: boolean) {
-    if (!this.cursor || !this.getSnapshot().picker?.canHideOfficial) return
+    if (!this.cursor) return
     window.localStorage.setItem(OFFICIAL, visible ? '1' : '0')
-    this.cursor = changeVisibility(this.cursor, visible, this.session.read().browse)
+    this.cursor = { ...this.cursor, showsOfficial: visible }
     this.update()
   }
 

@@ -31,7 +31,7 @@ const chosen: Snapshot['chosen'] = {
   model: { label: 'GLM 5.4 (1M)', id: 'glm' }, mode: modes[1] ?? null, level: 5, strengths, isModelLoading: scene === '12-model',
 }
 const picker: Snapshot['picker'] = {
-  path: choice, column: scene === '08' ? 'supplier' : 'model', showsOfficial: true, canHideOfficial: true,
+  path: choice, column: scene === '08' ? 'supplier' : 'model', showsOfficial: true,
   applies: 'nextTurn',
   rows: {
     cli: cli.map((row, i) => ({ ...row, icon: ['bot', 'claude', 'codex'][i] ?? 'bot', isDisabled: i === 2 })),

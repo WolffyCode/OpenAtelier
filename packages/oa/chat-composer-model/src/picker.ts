@@ -43,27 +43,14 @@ export function roster(facts: Browse, path: Choice | null) {
   }))
 }
 
-function visibleSuppliers(suppliers: Cli['suppliers'], showsOfficial: boolean) {
-  const canHideOfficial = suppliers.some(entry => entry.official) && suppliers.some(entry => !entry.official)
-  return { canHideOfficial, visible: canHideOfficial && !showsOfficial ? suppliers.filter(entry => !entry.official) : suppliers }
+function visibleSuppliers(cli: Cli, showsOfficial: boolean, facts: Browse) {
+  const current = facts.current
+  return cli.suppliers.filter(entry => !entry.official || showsOfficial ||
+    (!facts.draft && current?.cliId === cli.id && current.supplierId === entry.id))
 }
 
-/** Resolve a newly browsed CLI without selecting a hidden connection. */
 function firstPath(cli: Cli, showsOfficial: boolean, facts: Browse) {
-  const { visible } = visibleSuppliers(cli.suppliers, showsOfficial)
-  return facts.recall.restore(facts.host, { ...cli, suppliers: visible })
-}
-
-/** Keep the active account in place even if its row is hidden. */
-export function changeVisibility(cursor: Cursor, showsOfficial: boolean, facts: Browse): Cursor {
-  const { cli, supplier } = resolvePath(facts.clis, cursor.path)
-  const active = facts.current
-  const inUse = active?.cliId === cursor.path.cliId && active.supplierId === cursor.path.supplierId
-  if (!showsOfficial && !inUse && cli && supplier?.official) {
-    const path = firstPath(cli, false, facts)
-    if (path) return { ...cursor, path, showsOfficial }
-  }
-  return { ...cursor, showsOfficial }
+  return facts.recall.restore(facts.host, { ...cli, suppliers: visibleSuppliers(cli, showsOfficial, facts) })
 }
 
 /**
@@ -73,12 +60,16 @@ export function changeVisibility(cursor: Cursor, showsOfficial: boolean, facts: 
  * @returns a snapshot of this picker.
  */
 export function pickerOf(cursor: Cursor, facts: Browse): Picker {
-  const { path, showsOfficial } = cursor
-  const { cli, supplier, model } = resolvePath(facts.clis, path)
+  const { showsOfficial } = cursor
+  const { cli } = resolvePath(facts.clis, cursor.path)
+  const visible = cli ? visibleSuppliers(cli, showsOfficial, facts) : []
+  const selected = visible.find(entry => entry.id === cursor.path.supplierId)
+  const path = cli && !selected ? firstPath(cli, showsOfficial, facts) ?? cursor.path : cursor.path
+  const supplier = visible.find(entry => entry.id === path.supplierId)
+  const model = supplier?.models.find(item => item.id === path.modelId)
   const active = facts.current
   const sameCli = active?.cliId === path.cliId
   const sameSupplier = sameCli && active.supplierId === path.supplierId
-  const { canHideOfficial, visible } = visibleSuppliers(cli?.suppliers ?? [], showsOfficial)
   const rows = {
     cli: roster(facts, path),
     supplier: visible.map(entry => ({
@@ -94,7 +85,7 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
     applies = facts.canCarry ? 'switch' : 'switchWithoutContext'
     if (sameCli) applies = sameSupplier ? 'nextTurn' : 'otherSupplier'
   }
-  return { ...cursor, rows, applies, canHideOfficial }
+  return { ...cursor, path, rows, applies }
 }
 
 function pathThrough(cursor: Cursor, column: Column, id: string, facts: Browse) {
@@ -103,7 +94,8 @@ function pathThrough(cursor: Cursor, column: Column, id: string, facts: Browse) 
     if (path.cliId === id) return path
     if (facts.current?.cliId === id) return facts.current
     const next = facts.clis.find(cli => cli.id === id)
-    return next ? firstPath(next, cursor.showsOfficial, facts) : null
+    if (!next) return null
+    return firstPath(next, cursor.showsOfficial, facts) ?? facts.recall.restore(facts.host, next)
   }
   const { cli, supplier } = resolvePath(facts.clis, path)
   if (!cli) return null

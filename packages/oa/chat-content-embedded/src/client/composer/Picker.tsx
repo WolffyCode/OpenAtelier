@@ -100,9 +100,6 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
               </div>
             })}
           </div>
-          {column === 'supplier' && picker.canHideOfficial &&
-            <button type="button" className={css.official} aria-pressed={picker.showsOfficial}
-              onClick={() => { model.showOfficial(!picker.showsOfficial) }}>{t('showOfficial')}</button>}
         </div>
       </div>)}
       <Links selection={picker} />
@@ -111,7 +108,7 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
       <Icon name={picker.applies === 'otherSupplier' ? 'lucide/shield-alert' : 'lucide/zap'} size={14} />
       <span>{t(picker.applies, { name: supplier === undefined ? '' : namesOf(supplier, t).name })}</span>
     </footer>}
-    <button type="button" className={css.more} disabled={!snapshot.switches.some(entry => entry.category !== 'planning')} data-agent-switches="" onClick={more}>
+    <button type="button" className={css.more} data-agent-switches="" onClick={more}>
       <Icon name="lucide/sliders-horizontal" size={14} />{t('advanced')}
     </button>
   </MenuSurface>
@@ -128,10 +125,10 @@ export function ModelPicker({ snapshot, model }: Inputs) {
   const whyLocked = t(snapshot.isChangingDirectory ? 'changingDirectory' : 'locked')
   const root = useRef<HTMLDivElement>(null)
   const [advanced, setAdvanced] = useState(false)
-  const more = useCallback(() => { model.close(); setAdvanced(true) }, [model])
+  const more = useCallback(() => { setAdvanced(true) }, [])
   usePopup(root, picker !== null || advanced, () => { model.close(); setAdvanced(false) })
   function navigate(event: KeyboardEvent) {
-    if (!picker || (event.target instanceof HTMLButtonElement && event.key === 'Enter')) return
+    if (!picker || advanced || (event.target instanceof HTMLButtonElement && event.key === 'Enter')) return
     const handled = model.pickerKey({
       key: event.key, ctrl: event.ctrlKey, meta: event.metaKey, shift: event.shiftKey, alt: event.altKey,
       composing: event.nativeEvent.isComposing, repeat: event.repeat,
@@ -157,8 +154,7 @@ export function ModelPicker({ snapshot, model }: Inputs) {
       aria-haspopup="menu" aria-label={[t('model'), cli.label, supplierLabel, name, strength].join(' ')}
       title={canConfigure ? [cli.label, supplierLabel].join(' · ') : whyLocked} disabled={!canConfigure}
       onClick={() => {
-        if (advanced) setAdvanced(false)
-        else if (picker) model.close()
+        if (picker) { setAdvanced(false); model.close() }
         else model.toggle('model')
       }}>
       <span data-column="cli"><Mark icon={cli.icon} /></span>
@@ -166,7 +162,7 @@ export function ModelPicker({ snapshot, model }: Inputs) {
       {strength && <span data-column="strength" className={css.strength}>{strength}</span>}
       <Icon name="lucide/chevron-down" size={12} />
     </button>
-    {picker && <Menu snapshot={snapshot} picker={picker} model={model} more={more} />}
-    {advanced && <Switches snapshot={snapshot} model={model} />}
+    {picker && !advanced && <Menu snapshot={snapshot} picker={picker} model={model} more={more} />}
+    {picker && advanced && <Switches snapshot={snapshot} model={model} showsOfficial={picker.showsOfficial} />}
   </div>
 }

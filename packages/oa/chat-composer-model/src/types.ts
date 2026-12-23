@@ -70,7 +70,6 @@ export type Picker = {
   readonly path: Choice
   readonly rows: Readonly<Record<Column, readonly Row[]>>
   readonly showsOfficial: boolean
-  readonly canHideOfficial: boolean
   /** `otherSupplier`: the next turn, and the history goes to a connection that has not seen it. */
   readonly applies: 'draft' | 'nextTurn' | 'otherSupplier' | 'switch' | 'switchWithoutContext'
 }

@@ -1,9 +1,7 @@
 .panel {
-  --panel-width: 260px;
   left: auto;
-  right: 0;
-  width: var(--panel-width);
-  max-width: 100%;
+  right: min(0px, 100cqw - 318px);
+  width: min(260px, 100cqw - 24px);
 }
 /* It scrolls inside the panel, whose background would scroll away with it. */
 .entries {

@@ -77,20 +77,27 @@ it('browses without changing the toolbar and uses the provider default before th
   expect(view.getSnapshot().picker?.column).toBe('model')
 })
 
-it('hides optional official routes without changing the active account and remembers the toggle', () => {
-  const { view, session, configure } = setup()
+it('keeps an active official connection visible only in the conversation that uses it', () => {
+  const { view, configure } = setup()
   view.open('model')
-  expect(view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['two'])
-  expect(view.getSnapshot().current).toEqual(initial)
-  view.showOfficial(true)
-  const sibling = new Surface(session, 'second')
+  expect(view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
+  expect(view.getSnapshot().picker?.showsOfficial).toBe(false)
+  const otherChat = setup()
+  otherChat.facts.phase = 'draft'
+  otherChat.view.open('model')
+  expect(otherChat.view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['two'])
+  otherChat.view.pick('cli', 'other')
+  expect(otherChat.view.getSnapshot().picker?.rows.supplier).toHaveLength(0)
+  otherChat.view.showOfficial(true)
+  expect(otherChat.view.getSnapshot().picker?.rows.supplier).toHaveLength(1)
+  const sibling = new Surface(otherChat.session, 'second')
   sibling.open('model')
   expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
   sibling.showOfficial(false)
-  sibling.pick('cli', 'other')
-  expect(sibling.getSnapshot().picker?.rows.supplier).toHaveLength(1)
-  expect(sibling.getSnapshot().picker?.canHideOfficial).toBe(false)
+  expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['two'])
+  expect(view.getSnapshot().current).toEqual(initial)
   expect(configure).not.toHaveBeenCalled()
+  expect(otherChat.configure).not.toHaveBeenCalled()
 })
 
 it('closes after choosing a strength with the pointer or keyboard', () => {
@@ -122,6 +129,7 @@ it('keeps all models in the keyboard list and ignores composition', () => {
 it('skips disabled runtimes and lets the user cancel a staged switch', () => {
   const { view, configure } = setup()
   view.toggle('cli')
+  view.showOfficial(true)
   view.pick('cli', 'offline')
   expect(view.getSnapshot().picker?.column).toBe('cli')
   view.pickerKey({ key: 'ArrowDown' })
@@ -135,6 +143,7 @@ it('skips disabled runtimes and lets the user cancel a staged switch', () => {
   view.toggle('cli')
   view.pick('cli', 'other')
   view.pick('model', 'b')
+  view.showOfficial(false)
   expect(view.getSnapshot().staged?.modelId).toBe('b')
   expect(configure).not.toHaveBeenCalled()
 })

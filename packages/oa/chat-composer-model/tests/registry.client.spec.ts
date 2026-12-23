@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import type { AgentEntry } from '@openatelier/agent-contracts/public'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createComposerRegistry } from '../src/index.ts'
@@ -154,6 +155,7 @@ it('offers the agents of the directory in a draft and leaves the draft to the on
   expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['dsh', false], ['one', false], ['three', true]])
   expect(left.getSnapshot().current).toMatchObject({ cliId: 'dsh', modelId: 'm' })
   left.toggle('cli')
+  left.showOfficial(true)
   left.pick('cli', 'one')
   left.pick('model', 'big')
   expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
@@ -172,6 +174,7 @@ it('lets an agent without a sign-in be picked, on its own account as well', () =
   agents.set([agent('one', { login: 'signed-out', suppliers: [own] })])
   expect(left.getSnapshot().clis.map(row => [row.id, row.isDisabled])).toEqual([['one', false]])
   left.toggle('cli')
+  left.showOfficial(true)
   left.pick('cli', 'one')
   left.pick('model', 'big')
   expect(choose).toHaveBeenLastCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
