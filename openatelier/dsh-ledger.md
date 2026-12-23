@@ -2392,6 +2392,8 @@
 | 0327-D32 | `packages/client/ui-conversation/tests/composer-bar-view.client.spec.tsx` | 替换输入框不再出现第二份标题 |
 | 0327-D33 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 嵌入时统一用内容列给出留白 |
 | 0327-D33 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 允许嵌入对话去掉消息列表的额外缩进 |
+| 0327-D34 | `packages/client/ui-conversation/src/client/skeleton/ConversationRoot.module.css` | 在卡内计算一次列宽，嵌套的消息容器继承像素值 |
+| 0327-D34 | `packages/client/ui-conversation/tests/end-reserve-styles.client.spec.ts` | 验证嵌入卡片使用已解析的列宽 |
 
 ## 删除
 

@@ -591,7 +591,7 @@
 .embeddedBody {
   overflow: hidden;
   --dsh-chat-inline-padding: 0px;
-  --dsh-chat-content-width: min(calc(100cqw - 32px), 640px);
+  --dsh-chat-content-width-resolved: min(calc(100cqw - 32px), 640px);
   --dsh-composer-card-max-width: var(--dsh-chat-content-width);
   --dsh-composer-side-clearance: 16px;
   --dsh-composer-dock-inset: 8px;
@@ -601,7 +601,7 @@
 
 @container (min-width: 856px) {
   .embeddedBody {
-    --dsh-chat-content-width: 768px;
+    --dsh-chat-content-width-resolved: 768px;
   }
 }
 
