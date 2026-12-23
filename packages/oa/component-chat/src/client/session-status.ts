@@ -23,7 +23,7 @@ export interface SessionActivityFacts {
  * A Session's activity by S7's order: an error first, then waiting on the user (a permission or a question with choices,
  * both 「等你批准」 this phase), then a reply not yet seen, then running.
  * @param status - its row of the table.
- * @param runningSince - when this window first saw it running.
+ * @param runningSince - when its turn started.
  * @returns the activity; undefined while it is idle.
  */
 export function activityOf(status: SessionActivityFacts | undefined, runningSince: number | undefined): TabActivity | undefined {
@@ -43,10 +43,7 @@ function sameActivity(left: TabActivity | undefined, right: TabActivity | undefi
 
 /** The activity of every Session this window knows. */
 export class SessionStatusModel {
-  /**
-   * When this window first saw each Session running, while it still is. DSH does not say when a turn began, so the
-   * 「执行中」 time counts from here; a window opened later counts from when it opened (负责人 12-18).
-   */
+  /** Keep the start while a running tab is unloaded or waiting for its timeline. */
   private readonly runningSince = new Map<SessionId, number>()
   private readonly sources = new Map<SessionId, HostObservable<TabActivity | undefined>>()
   private readonly listeners = new Set<() => void>()
@@ -54,9 +51,14 @@ export class SessionStatusModel {
 
   /**
    * @param table - DSH's Session status table.
-   * @param now - the clock the running time counts on.
+   * @param now - the clock to use until the turn reports its start.
+   * @param starts - start times from the active turns.
    */
-  constructor(private readonly table: HostObservable<SessionStatusSnapshot>, private readonly now: () => number) {}
+  constructor(
+    private readonly table: HostObservable<SessionStatusSnapshot>,
+    private readonly now: () => number,
+    private readonly starts: HostObservable<Pick<ReadonlyMap<SessionId, number>, 'get'>>,
+  ) {}
 
   /**
    * What a conversation is doing.
@@ -84,8 +86,10 @@ export class SessionStatusModel {
    */
   follow(): () => void {
     const release = this.table.subscribe(() => { this.update() })
+    const stopTimes = this.starts.subscribe(() => { this.update() })
     this.update()
     return () => {
+      stopTimes()
       release()
       this.runningSince.clear()
       this.activities = new Map()
@@ -94,12 +98,13 @@ export class SessionStatusModel {
 
   private update(): void {
     const table = this.table.getSnapshot()
+    const starts = this.starts.getSnapshot()
     for (const id of this.runningSince.keys()) {
       if (table.get(id)?.running !== true) this.runningSince.delete(id)
     }
     const next = new Map<SessionId, TabActivity>()
     for (const [id, status] of table) {
-      if (status.running === true && !this.runningSince.has(id)) this.runningSince.set(id, this.now())
+      if (status.running === true) this.runningSince.set(id, starts.get(id) ?? this.runningSince.get(id) ?? this.now())
       const activity = activityOf(status, this.runningSince.get(id))
       if (activity === undefined) continue
       const previous = this.activities.get(id)

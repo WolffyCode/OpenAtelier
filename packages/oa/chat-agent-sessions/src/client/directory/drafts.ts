@@ -188,6 +188,11 @@ export class AgentDrafts implements DraftSpeaker {
     const chosen = this.choices.getSnapshot().get(draft)
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
     if (chosen === undefined || cwd === undefined) return { kind: 'error', text: this.translate('start.noDirectory') }
+    const agent = this.agentOf(chosen.agentId)
+    const supplier = agent?.suppliers.find(entry => entry.id === (chosen.supplierId ?? agent.defaults.supplierId))
+    if (supplier?.problem === 'key-missing') {
+      return { kind: 'error', text: this.translate('start.keyMissing', { name: supplier.label }), until: 'seen' }
+    }
     if (message.attachments.some(attachment => attachment.kind === 'file')) return { kind: 'error', text: this.translate('start.filesByPath') }
     const dropped = this.dropped(draft, chosen)
     if (dropped !== undefined) return { kind: 'error', text: dropped }

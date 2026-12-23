@@ -32,6 +32,8 @@ test('a connection offers its models and gives Claude Code the address and the k
   assert.deepEqual(await supplier.environment(), { ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'one' })
   stored.set('RELAY_KEY', 'two')
   assert.equal((await supplier.environment())?.['ANTHROPIC_AUTH_TOKEN'], 'two')
+  stored.set('RELAY_KEY', '  ')
+  assert.equal(await supplier.environment(), undefined)
   stored.clear()
   assert.equal(await supplier.environment(), undefined)
 })

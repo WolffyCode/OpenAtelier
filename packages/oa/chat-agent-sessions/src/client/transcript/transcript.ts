@@ -237,7 +237,11 @@ export class RowTranscript {
   /** @returns whether the row could be told as further events. */
   private apply(row: Row): boolean {
     const { item } = row
-    this.time = row.startedAt ?? this.context.now()
+    // A following prompt may be the first indication that a turn without a usage row ended.
+    if (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk'
+      && !this.settled.has(row.id) && this.turn?.id !== row.turn) this.endTurn(COMPLETED)
+    // A merged reply carries only its end. A synthetic usage or stop row closes it at that same instant.
+    this.time = row.startedAt ?? row.endedAt ?? (item.kind === 'turn-end' ? this.time : this.context.now())
     switch (item.kind) {
       case 'update':
         return this.applyUpdate(row, item.update)
@@ -298,10 +302,7 @@ export class RowTranscript {
     if (known !== undefined) return known === material
     this.settled.set(row.id, material)
     const isSteer = this.turn?.id === row.turn
-    if (!isSteer) {
-      this.endTurn(COMPLETED)
-      this.tellChanges()
-    }
+    if (!isSteer) this.tellChanges()
     this.lastMessage = messageId
     this.enterTurn(row)
     this.settleReply()
