@@ -12,11 +12,11 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { parseSubagentChatAddress } from '@deepseek-ai/dsh-client-ui-subagent/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ReferenceChatChoice, ReferenceChatChooser } from '@deepseek-ai/dsh-client-ui-reference/client'
-import { CANVAS_EXCERPT_MENU_TARGET, CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type TabActivity } from '@openatelier/canvas/client/contract'
+import { CANVAS_EXCERPT_MENU_TARGET, CANVAS_FILES_MENU_TARGET, type Availability, type CanvasComponentType, type ComponentId, type TabActivity } from '@openatelier/canvas/client/contract'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { BAR_BUTTON_IDS, BAR_BUTTON_SLOT } from '@openatelier/shell/client/contract'
 import type { ShortcutCommandId } from '@deepseek-ai/dsh-client-shortcuts/client'
-import { CHAT_KIND, CHAT_SCENES, NEW_SESSION_COMMAND } from '../contract.ts'
+import { CHAT_KIND, CHAT_SCENES, NEW_SESSION_COMMAND, type ConversationTarget } from '../contract.ts'
 import type { ChatComponentService, ChatContentProvider } from './service.ts'
 import type { Config } from '../index.ts'
 import { ChatBody, contentHook } from './content.tsx'
@@ -36,6 +36,7 @@ import { CanvasSessions, conversationTargetOf } from './sessions.ts'
 import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-codes.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
+import { readWholeHistory } from './whole-history.ts'
 import { SessionStatusModel } from './session-status.ts'
 import { CHAT_NOTICE_PLUGIN, ChatNotices } from './notices.ts'
 import { dictionaries, type ChatLocaleKey } from './locales.ts'
@@ -209,7 +210,11 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: implementation, locale,
     children: { 'oa.chat.content': { kind: 'keyed', scope: 'root', inject: { hooks: { chatContentInfo: contentHook } } } },
-    inject: () => ({ providers, timeout, switching: sessions.switching }),
+    inject: () => ({
+      providers, timeout, switching: sessions.switching,
+      registerFind: (component: ComponentId, find: () => void) => ctx.search.registerFind(component, find),
+      readHistory: (target: ConversationTarget, signal: AbortSignal) => readWholeHistory(ctx, target, signal),
+    }),
   }, ChatBody)), 'component-chat: content')
   // A read-only tab's input gives way to the card's strip (S16 三): its composer is taken over until it can be used, and
   // a selection in it offers nothing to put there (过目单 157).

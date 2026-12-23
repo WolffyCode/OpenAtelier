@@ -437,6 +437,13 @@ class Conversation {
       }
       await this.write(`${id}-after`, 'agent_message_chunk', 'The tree can be searched now.')
     },
+    // An answer with a heading, code in its text and a list of tasks.
+    explain: async (id) => {
+      await this.write(`${id}-after`, 'agent_message_chunk', [
+        '# The tree can be searched', '## What was done', '- The **filter** is in `filterTree()`.', '- Only names light up.',
+        '### Still to do', '- [x] Unit tests', '- [ ] The whole window', '', 'The filter takes 9 ms.',
+      ].join('\n'))
+    },
     // From now on the directory above brings files as well.
     outgrow: async (id) => {
       this.isOutgrown = true

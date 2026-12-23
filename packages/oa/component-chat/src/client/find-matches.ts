@@ -1,0 +1,119 @@
+/** Where a text stands in a transcript, and the marks the browser paints over it without changing the document. */
+
+/** Elements whose text reads as one line, whatever is bold, linked or colored in it. */
+const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, summary, button, div'
+/** What stands in a transcript without being part of the conversation: times, the loading of history, the running line. */
+const OUTSIDE = '[data-clock], [data-chat-history], [data-chat-running], [aria-hidden="true"], [hidden]:not([hidden="until-found"]), svg, style, script'
+
+/** One text node and where it starts in the text of its block. */
+interface Piece { readonly node: Text; readonly start: number }
+
+/** Lower case, unless that changes the length and with it every place in the text. */
+function folded(text: string): string {
+  const lower = text.toLowerCase()
+  return lower.length === text.length ? lower : text
+}
+
+function rangesIn(pieces: readonly Piece[], words: string): Range[] {
+  const text = folded(pieces.map(piece => piece.node.data).join(''))
+  const ranges: Range[] = []
+  for (let at = text.indexOf(words); at !== -1; at = text.indexOf(words, at + words.length)) {
+    const end = at + words.length
+    const first = pieces.findLast(piece => piece.start <= at)
+    const last = pieces.findLast(piece => piece.start < end)
+    if (first === undefined || last === undefined) continue
+    const range = document.createRange()
+    range.setStart(first.node, at - first.start)
+    range.setEnd(last.node, end - last.start)
+    ranges.push(range)
+  }
+  return ranges
+}
+
+/**
+ * Find a text, without regard to case, also in what is folded away.
+ * @param root - the transcript.
+ * @param query - what to find.
+ * @returns every place it stands in, from the top.
+ */
+export function findMatches(root: Element, query: string): Range[] {
+  const words = folded(query)
+  if (words.trim() === '') return []
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, node =>
+    node instanceof Element && node.matches(OUTSIDE) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+  const ranges: Range[] = []
+  let block: Element | null = null
+  let pieces: Piece[] = []
+  let length = 0
+  while (walker.nextNode() !== null) {
+    const node = walker.currentNode
+    if (!(node instanceof Text)) continue
+    const owner = node.parentElement?.closest(BLOCKS) ?? null
+    if (owner !== block) {
+      ranges.push(...rangesIn(pieces, words))
+      block = owner
+      pieces = []
+      length = 0
+    }
+    pieces.push({ node, start: length })
+    length += node.data.length
+  }
+  return [...ranges, ...rangesIn(pieces, words)]
+}
+
+/** Names of the marks in the stylesheet. The browser keeps one set of each for the whole page. */
+const MARKS = { every: 'oa-chat-find', current: 'oa-chat-find-current' } as const
+
+function markOf(name: string, priority: number): Highlight {
+  const known = CSS.highlights.get(name)
+  if (known !== undefined) return known
+  const mark = new Highlight()
+  mark.priority = priority
+  CSS.highlights.set(name, mark)
+  return mark
+}
+
+/**
+ * Mark matches. Other cards may have marks of their own at the same time.
+ * @param matches - every place to mark.
+ * @param current - the one the reader is at.
+ * @returns takes these marks away again.
+ */
+export function markMatches(matches: readonly Range[], current: Range | undefined): () => void {
+  const every = markOf(MARKS.every, 0)
+  const only = markOf(MARKS.current, 1)
+  for (const match of matches) every.add(match)
+  if (current !== undefined) only.add(current)
+  return () => {
+    for (const match of matches) every.delete(match)
+    if (current !== undefined) only.delete(current)
+  }
+}
+
+/**
+ * Tell what folds the match away to open, as the browser's own find does. The transcript also stops following its end.
+ * @param match - where the reader goes.
+ */
+export function revealMatch(match: Range): void {
+  match.startContainer.parentElement?.dispatchEvent(new Event('beforematch', { bubbles: true }))
+}
+
+/**
+ * Bring a match to the middle of what scrolls it.
+ * @param match - where the reader goes.
+ * @param body - the card's content around the transcript.
+ */
+export function centerMatch(match: Range, body: Element): void {
+  let scroller = match.startContainer.parentElement
+  while (scroller !== null && scroller !== body) {
+    const isScrolling = scroller.scrollHeight > scroller.clientHeight && /auto|scroll/u.test(getComputedStyle(scroller).overflowY)
+    if (isScrolling) break
+    scroller = scroller.parentElement
+  }
+  if (scroller === null || scroller === body) return
+  const frame = scroller.getBoundingClientRect()
+  const place = match.getBoundingClientRect()
+  // The canvas draws the card at its zoom, and scrolling counts without it.
+  const zoom = frame.height / scroller.offsetHeight
+  scroller.scrollTop += (place.top + place.height / 2 - frame.top - frame.height / 2) / zoom
+}

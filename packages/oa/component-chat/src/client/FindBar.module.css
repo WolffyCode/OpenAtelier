@@ -1,0 +1,93 @@
+/* The conversation, and above its top right corner the bar that finds in it. */
+.body {
+  position: relative;
+  height: 100%;
+}
+
+.bar {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  z-index: 20;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: min(340px, 100% - 24px);
+  height: 36px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-specific-input-major);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+}
+
+.sign {
+  flex: none;
+  margin-right: 6px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.words::placeholder {
+  color: var(--dsw-alias-label-caption);
+}
+
+.count {
+  flex: none;
+  margin: 0 6px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.count[data-none] {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .step:hover:not(:disabled) {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+/* Painted over the transcript by find-matches.ts. */
+::highlight(oa-chat-find) {
+  background-color: color-mix(in srgb, var(--oa-attention) 28%, transparent);
+}
+
+::highlight(oa-chat-find-current) {
+  background-color: var(--oa-attention);
+  color: var(--dsw-alias-bg-base);
+}
