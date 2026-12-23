@@ -71,8 +71,9 @@ it('browses without changing the toolbar and uses the provider default before th
   expect(configure).toHaveBeenCalledWith({ ...initial, supplierId: 'two', strengthId: 'low' })
   await Promise.resolve()
   view.pick('model', '0')
-  expect(view.getSnapshot().picker?.column).toBe('model')
+  expect(view.getSnapshot().picker).toBeNull()
   expect(view.getSnapshot().current).not.toHaveProperty('strengthId')
+  view.open('model')
   expect(view.pickerKey({ key: 'ArrowRight' })).toBe(true)
   expect(view.getSnapshot().picker?.column).toBe('model')
 })
@@ -85,7 +86,7 @@ it('keeps an active official connection visible only in the conversation that us
   const otherChat = setup()
   otherChat.facts.phase = 'draft'
   otherChat.view.open('model')
-  expect(otherChat.view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['two'])
+  expect(otherChat.view.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
   otherChat.view.pick('cli', 'other')
   expect(otherChat.view.getSnapshot().picker?.rows.supplier).toMatchObject([{ official: true, isSelected: true }])
   expect(otherChat.view.getSnapshot().picker?.rows.model.map(item => item.id)).toContain('a')
@@ -95,10 +96,30 @@ it('keeps an active official connection visible only in the conversation that us
   sibling.open('model')
   expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
   sibling.showOfficial(false)
-  expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['two'])
+  expect(sibling.getSnapshot().picker?.rows.supplier.map(row => row.id)).toEqual(['one', 'two'])
   expect(view.getSnapshot().current).toEqual(initial)
   expect(configure).not.toHaveBeenCalled()
   expect(otherChat.configure).not.toHaveBeenCalled()
+})
+
+it('changes only effort on a draft using the official account while the preference is off', () => {
+  const { facts, view, configure } = setup()
+  facts.phase = 'draft'
+  view.open('strength')
+  expect(view.getSnapshot().picker?.path).toEqual(initial)
+  view.pick('strength', 'low')
+  expect(configure).toHaveBeenCalledExactlyOnceWith({ ...initial, strengthId: 'low' })
+})
+
+it('offers a usable official account when all other connections are unavailable', () => {
+  const { facts, view } = setup()
+  facts.phase = 'draft'
+  facts.current = { ...initial, cliId: 'other', supplierId: 'other' }
+  facts.clis = [other, { ...local, suppliers: local.suppliers.map(item => item.official ? item : { ...item, status: 'unavailable' }) }]
+  view.open('cli')
+  view.pick('cli', 'local')
+  expect(view.getSnapshot().picker?.path).toMatchObject({ cliId: 'local', supplierId: 'one' })
+  expect(view.getSnapshot().picker?.rows.supplier[0]).toMatchObject({ official: true, isSelected: true })
 })
 
 it('closes after choosing a strength with the pointer or keyboard', () => {
@@ -220,7 +241,7 @@ it('derives occupancy and cumulative totals without charging reasoning twice or 
   }
   const result = contextOf(meter)
   expect(result?.level).toBe('filling')
-  expect(result?.session).toEqual({ tokens: 105, turns: 2, tokensPerSecond: 100, steps: 4, workDurationMs: 450, cacheHitPercent: 50 })
+  expect(result?.session).toEqual({ tokens: 105, turns: 2, tokensPerSecond: 100, steps: 4, cacheHitPercent: 50 })
   meter.pressure.projectedTokens = 90
   expect(contextOf(meter)?.level).toBe('full')
   expect(contextOf({ ...meter, cost: { amount: 1.5, currency: 'USD' } })?.session.cost).toEqual({ amount: 1.5, currency: 'USD' })

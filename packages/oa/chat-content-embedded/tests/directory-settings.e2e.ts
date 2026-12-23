@@ -96,7 +96,7 @@ it('keeps the hidden official account out of a new path and remembers the explic
   await toggle.click()
   await page.keyboard.press('Escape')
   await open.click()
-  expect(await official.count()).toBe(0)
+  expect(await official.getAttribute('aria-checked')).toBe('true')
   await page.keyboard.press('Escape')
   expect(await open.getAttribute('title')).toContain('Official')
   await open.click()

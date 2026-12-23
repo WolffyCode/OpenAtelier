@@ -45,10 +45,10 @@ export function roster(facts: Browse, path: Choice | null) {
 }
 
 function visibleSuppliers(cli: Cli, showsOfficial: boolean, facts: Browse) {
-  if (showsOfficial || !cli.suppliers.some(entry => !entry.official)) return cli.suppliers
+  if (showsOfficial || !cli.suppliers.some(entry => !entry.official && entry.status !== 'unavailable')) return cli.suppliers
   const current = facts.current
   return cli.suppliers.filter(entry => !entry.official ||
-    (!facts.draft && current?.cliId === cli.id && current.supplierId === entry.id))
+    (current?.cliId === cli.id && current.supplierId === entry.id))
 }
 
 function firstPath(cli: Cli, showsOfficial: boolean, facts: Browse) {
@@ -62,13 +62,9 @@ function firstPath(cli: Cli, showsOfficial: boolean, facts: Browse) {
  * @returns a snapshot of this picker.
  */
 export function pickerOf(cursor: Cursor, facts: Browse): Picker {
-  const { showsOfficial } = cursor
-  const { cli } = resolvePath(facts.clis, cursor.path)
+  const { path, showsOfficial } = cursor
+  const { cli, supplier, model } = resolvePath(facts.clis, path)
   const visible = cli ? visibleSuppliers(cli, showsOfficial, facts) : []
-  const selected = visible.find(entry => entry.id === cursor.path.supplierId)
-  const path = cli && !selected ? firstPath(cli, showsOfficial, facts) ?? cursor.path : cursor.path
-  const supplier = visible.find(entry => entry.id === path.supplierId)
-  const model = supplier?.models.find(item => item.id === path.modelId)
   const active = facts.current
   const sameCli = active?.cliId === path.cliId
   const sameSupplier = sameCli && active.supplierId === path.supplierId
@@ -132,7 +128,10 @@ export function pickRow(picker: Picker, target: { column: Column; id: string }, 
   if (!path) return { cursor: picker }
   if (column === 'strength') return { cursor: null, commit: path }
   const at = { column, path, showsOfficial: picker.showsOfficial }
-  if (column === 'model') return { cursor: beside(at, 1, facts), commit: path }
+  if (column === 'model') {
+    const next = beside(at, 1, facts)
+    return { cursor: next.column === 'strength' ? next : null, commit: path }
+  }
   return { cursor: at }
 }
 
