@@ -2482,6 +2482,19 @@ describe('ChatView', () => {
     expect(flow()).toEqual(['s1', 's2', 'next', 'title', 'status'])
   })
 
+  it('shows work when the opening message replaces its echo before the running signal', () => {
+    const h = makeHarness({
+      nodes: [userInTurn(1, 'first', 1)], turnTimings: new Map([[1, { startTime: 1_000 }]]),
+    }, { running: false })
+    const view = render(<h.ChatView {...h.props} />)
+    const working = () => view.container.querySelector('[data-chat-running]:not([data-holding])')
+    expect(working()).not.toBeNull()
+    act(() => { h.setSession({ running: true }) })
+    expect(working()).not.toBeNull()
+    act(() => { h.setChat({ turnEnds: new Map([[1, 2]]) }); h.setSession({ running: false }) })
+    expect(working()).toBeNull()
+  })
+
   it('counts a message shown ahead of the Host as work, before a turn runs and while the history opens', () => {
     const echo = { requestId: 'next' as never, placement: 'transcript' as const, time: 1_000, text: 'next prompt', attachments: [] }
     const h = makeHarness({}, { openState: 'loading', pendingSubmissions: [echo] })

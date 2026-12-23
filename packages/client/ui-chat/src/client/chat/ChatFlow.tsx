@@ -39,7 +39,6 @@ export const ChatFlow = memo(function ChatFlow({
   const running = useSession(snapshot => snapshot.running)
   const waitingFor = useSessionStatus(statuses => statuses.get(sessionId)?.pendingInteraction?.kind)
   const isWaiting = running && waitingFor !== undefined
-  const isAtWork = running || pendingInputs.some(isShownAhead)
   const disconnected = useConnectionState(state => state === 'disconnected' || state === 'connecting')
   const latestTurnAnchor = useChat(snapshot => snapshot.navigation.items().at(-1)?.anchorKey)
   const runningStartTime = useChatNode(latestTurnAnchor ?? '', (node) => {
@@ -52,7 +51,6 @@ export const ChatFlow = memo(function ChatFlow({
     const location = node?.location
     return (location?.kind === 'turn' || location?.kind === 'step') && location.turn.status === 'open'
   })
-  const holding = !isAtWork && latestTurnOpen
   const seatProps = {
     nodeStore, useChatNode, useChatNodeBottom, useChatNodeProcess, usePresentation,
     useStore, actions, renderSlot, t, useGroupAction, deferCollapse,
@@ -91,6 +89,11 @@ export const ChatFlow = memo(function ChatFlow({
   }
   const tail = entries.at(-1)
   const node = tail?.kind === 'node' ? nodeStore.get(tail.key) : undefined
+  // A durable input can replace the local echo before the Session list reports the running Turn.
+  const lastMessage = node?.kind === 'turn-process' ? entries.at(-2) : tail
+  const awaitingReply = latestTurnOpen && lastMessage?.kind === 'node' && nodeStore.get(lastMessage.key)?.kind === 'user'
+  const isAtWork = running || pendingInputs.some(isShownAhead) || awaitingReply
+  const holding = !isAtWork && latestTurnOpen
   // An empty opening control follows the echoes that lead its Turn.
   // All rows share this keyed list so inserting the control keeps the echoes mounted.
   if (node?.kind === 'turn-process' && node.location.kind === 'turn'

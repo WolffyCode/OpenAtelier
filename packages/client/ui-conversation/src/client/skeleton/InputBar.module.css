@@ -240,7 +240,13 @@
 
 /* Shown as sent in the conversation already: one empty line stands here until the Host answers. It keeps the keyboard, so
    it stays rendered. */
+.scroll[data-draft-away] {
+  min-height: 36px;
+}
+
 .scroll[data-draft-away] .input {
+  min-height: 0;
+  padding: 0;
   height: 0;
   overflow: hidden;
   opacity: 0;
