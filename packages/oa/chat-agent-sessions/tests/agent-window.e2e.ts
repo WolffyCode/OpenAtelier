@@ -283,14 +283,16 @@ it('shows what would be written before a file is changed', async () => {
   const allow = card.getByRole('button', { name: 'Allow once' })
   await allow.waitFor()
   const changes = card.locator('[data-approval-changes]')
+  // A line starts with its mark, which is part of its text.
+  const line = (number: number) => changes.getByText(new RegExp(`^\\+line ${String(number)} of the new note$`, 'u'))
   for (const size of cardSizes) {
     await resizeCard(page, card, size)
     await shoot(page, `21-write-${String(size.width)}`)
     const parts = [changes, card.locator('[data-approval-location]').getByText('/note.txt'), card.getByRole('button', { name: 'Reject' }), allow]
     for (const part of parts) await expect.poll(() => shownWhole(part)).toBe(true)
-    await expect.poll(() => shownWhole(changes.getByText('line 1 of the new note', { exact: true }))).toBe(true)
+    await expect.poll(() => shownWhole(line(1))).toBe(true)
     await changes.evaluate((element) => { element.scrollTop = element.scrollHeight })
-    await expect.poll(() => shownWhole(changes.getByText('line 60 of the new note', { exact: true }))).toBe(true)
+    await expect.poll(() => shownWhole(line(60))).toBe(true)
     await changes.evaluate((element) => { element.scrollTop = 0 })
   }
   await allow.click()
