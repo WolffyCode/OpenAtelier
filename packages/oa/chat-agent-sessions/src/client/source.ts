@@ -419,6 +419,7 @@ export class AgentSessions implements SessionSource {
       requestOf: message => this.requests.get(message),
       now: () => Date.now(),
       origin: this.originOf(entry),
+      isTask: isTaskSession(sessionId),
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },

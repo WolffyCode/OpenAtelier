@@ -1,0 +1,15 @@
+.brief {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12.5px;
+  line-height: 20px;
+}
+
+[data-chat-flow-kind='user']:has(.brief) {
+  --dsh-user-message-align: stretch;
+  --dsh-user-message-max-width: 100%;
+  --dsh-user-message-actions: none;
+}
