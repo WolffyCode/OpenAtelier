@@ -13,6 +13,10 @@ import { cardActions } from './actions.ts'
 import { askWords } from './cards/ask/locales.ts'
 import { askCard } from './cards/ask/Ask.tsx'
 import { Answer, answersRule } from './cards/ask/Answer.tsx'
+import { flowCard } from './cards/flow/Flow.tsx'
+import { flowWords } from './cards/flow/locales.ts'
+import { benchCard } from './cards/bench/Bench.tsx'
+import { benchWords } from './cards/bench/locales.ts'
 import { chooseCard } from './cards/choose/index.ts'
 import { chooseWords } from './cards/choose/locales.ts'
 import { NOTES_LANGUAGE } from './model/notes.ts'
@@ -44,6 +48,10 @@ export function apply(ctx: Context): void {
   ctx.slots.inject('conversation.user.text.node', () => ctx.slots.register({
     name: 'conversation.user.text.node', key: 'oaAnswers', priority: 100,
   }, Answer))
+  ctx.effect(() => ctx.locale.register(flowCard.locale, flowWords), 'chat cards: flow words')
+  ctx.effect(() => registry.register(flowCard), 'chat cards: flow')
+  ctx.effect(() => ctx.locale.register(benchCard.locale, benchWords), 'chat cards: bench words')
+  ctx.effect(() => registry.register(benchCard), 'chat cards: bench')
   const bindWords = (namespace: string): Translate => ctx.locale.bind(namespace)
   const inject = (sessionId: SessionId): CardPlaceInjected => ({
     sessionId, hooks: { cardReader: registry.reader, language: ctx.locale }, bindWords, actions: cardActions(ctx, sessionId),
