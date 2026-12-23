@@ -184,6 +184,29 @@ it('takes the mouse on the next request after a double click on the one before',
   await card.getByText('Decided: yes, no, yes.').waitFor()
 })
 
+it('keeps the keyboard where it is needed: in one field after the other, then back in the input, also where that gave way', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const field = card.locator('[data-request-field]')
+  const hasKeyboard = (part: Locator) => expect.poll(() => part.evaluate(element => element === document.activeElement)).toBe(true)
+  await say('forms')
+  for (const [question, answer] of [['What is it called?', 'Lamp'], ['What is it for?', 'Light']] as const) {
+    await card.getByRole('heading', { name: question }).waitFor()
+    await hasKeyboard(field)
+    await page.keyboard.type(answer)
+    await page.keyboard.press('Enter')
+  }
+  await card.getByText('Noted: Lamp, Light.').waitFor()
+  await hasKeyboard(card.locator(editor))
+  await settled()
+  // In a card this size changes to a file take the place of the input.
+  await say('overwrite the note')
+  await card.getByRole('button', { name: 'Allow once' }).click()
+  await card.getByText('The note is replaced.').waitFor()
+  await hasKeyboard(card.locator(editor))
+  await page.keyboard.type('thanks')
+  expect(await card.locator(editor).innerText()).toContain('thanks')
+})
+
 it('takes a key without showing or keeping it', async () => {
   const { page, card, say, settled } = await agentDraft({}, true)
   await resizeCard(page, card, { width: 560, height: 620 })

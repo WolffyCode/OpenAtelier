@@ -356,6 +356,18 @@ class Conversation {
       })
       await this.write(`${id}-after`, 'agent_message_chunk', `The key has ${String(answer.answers[0].text.length)} characters.`)
     },
+    // Two questions without choices, the second right after the first was answered.
+    forms: async (id) => {
+      const ask = async (name, text) => {
+        const answer = await this.ask({
+          kind: 'question', requestId: `${id}-${name}`,
+          questions: [{ id: name, header: name, text, multiple: false, allowText: true, secret: false, required: true, choices: [] }],
+        })
+        return answer.answers[0].text
+      }
+      const [title, reason] = [await ask('title', 'What is it called?'), await ask('reason', 'What is it for?')]
+      await this.write(`${id}-after`, 'agent_message_chunk', `Noted: ${title}, ${reason}.`)
+    },
     question: async (id) => {
       const answer = await this.ask({
         kind: 'question', requestId: `${id}-request`,
