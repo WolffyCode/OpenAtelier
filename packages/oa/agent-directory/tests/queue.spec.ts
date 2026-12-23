@@ -268,7 +268,7 @@ it('keeps images as files of their own, shared and only as long as a message wai
   await turnEnds(1)
   expect(fake.channel.send.mock.lastCall?.[1].prompt).toEqual([text('two'), picture])
   expect(fake.channel.send.mock.lastCall?.[2]).toBe(two.messageId)
-  expect(images()).toEqual([])
+  await vi.waitFor(() => { expect(images()).toEqual([]) })
 })
 
 it('sends no message without the image that belongs to it', async () => {
