@@ -11,31 +11,11 @@
  * - The `workspace.picker` Factory renders the same picker for other
  *   plugins' surfaces (see `SlotFactoryMap` below).
  *
- * Each of the three declares a **directory-flow hole** (`single` kind): the
- * slot a composed picker package's client half fills with its
- * picking interaction — a renderless native-chooser driver or an in-app
- * browsing dialog. ui-workspace owns the trigger (the "Add workspace…"
- * entry, present only while the hole is occupied) and the adoption
- * semantics (`createWorkspace({ path })`, the retryable error dialog,
- * Choose again); the occupant owns everything between `open` and the picked path,
- * including creating a new directory to hand back. That occupant-owned
- * creation is why adding a workspace has a single route: an unoccupied hole
- * leaves the surface with no add affordance at all.
- * Three holes exist because the menu surfaces are independent declarations
- * and a hole has exactly one declaring entry or Factory — they carry the
- * same owner contract and the same occupant.
- *
- * WorkspaceBrowser declares the Session hover-button list. Its built-in
- * pin and archive entries share callbacks with the structured ctx.contextMenus
- * contributions. The Session menu adapter owns the legacy
- * `sidebar.workspaces.session.menu.item` Slot for external React entries;
- * they receive the captured row identity and render together before Archive.
- *
- * The browser entry additionally declares `list` seats per Session row
- * (`sidebar.session.row.leading`, `sidebar.session.row.trailing`, and
- * `sidebar.session.row.hover`) for ambient row decorations. They receive only
- * the row's Session identity; a Session binding would activate and retain
- * every listed Session.
+ * All three ask for the folder of a new Workspace in the application's file
+ * picker (`ctx.filePicker`). ui-workspace owns the trigger (the "Add workspace…"
+ * entry, present only while that service is) and the adoption semantics
+ * (`createWorkspace({ path })`, the retryable error dialog, Choose again).
+ * Adding has a single route because folders can be made in the picker.
  */
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {
@@ -70,24 +50,6 @@ export type WorkspaceActionRequest = {
   readonly workspaceId: WorkspaceId
   readonly displayTitle: string
   readonly storedTitle: string
-}
-
-/**
- * Owner share of the directory-flow holes: the complete conversation between
- * the trigger surface and the picking interaction. The occupant reads `open`
- * to run/render its interaction and reports exactly one outcome per open.
- */
-export interface DirectoryFlowOwnerProps {
-  /** True while a picking interaction is requested; flipping back to false withdraws the request. */
-  open: boolean
-  /** True while the owner adopts a picked path (`createWorkspace` in flight); occupants disable their commit affordances. */
-  busy: boolean
-  /** The operator picked a directory (absolute host path); the owner adopts it. */
-  onPicked: (path: string) => void
-  /** The operator dismissed the interaction; the owner just closes the flow. */
-  onCancel: () => void
-  /** The interaction itself failed (chooser missing, listing denied); the owner shows its error surface. */
-  onError: (message: string) => void
 }
 
 /** Owner share of one Session row action occurrence: the row the action belongs to. */
@@ -143,18 +105,6 @@ export interface SessionRowTrailingOwnerProps {
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
-    /** Directory-flow hole under the conversation empty-state picker (declared by the WorkspacePicker entry). */
-    'conversation.hero.workspace.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
-    /** Directory-flow hole under the sidebar browsing region (declared by the WorkspaceBrowser entry). */
-    'sidebar.workspaces.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
-    /**
-     * Directory-flow hole under every `workspace.picker` Factory occurrence
-     * (declared by the Factory definition). A directory-picker package
-     * registers the same occupant here as in the other two directory-flow
-     * holes; while this hole is empty, Factory occurrences offer no
-     * "Add workspace…" entry.
-     */
-    'workspace.picker.directoryFlow': { kind: 'single'; scope: 'root'; owner: DirectoryFlowOwnerProps }
     /**
      * Leading decoration of one Session row, in the 16px cell before the title
      * that the row's own state dot otherwise occupies. A higher-priority state
@@ -239,8 +189,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     }
     /**
      * The blank-session hero's Workspace picker for another plugin's surface:
-     * a menu of the existing Workspaces plus "Add workspace…", which runs the
-     * `workspace.picker.directoryFlow` occupant, creates a Workspace from the
+     * a menu of the existing Workspaces plus "Add workspace…", which asks for a
+     * folder in the application's file picker, creates a Workspace from the
      * picked path, and reports it through `onPick`. The caller owns the anchor
      * control, its open state, and what a pick means.
      */
@@ -249,33 +199,29 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       props: WorkspacePickerInput
       inject: WorkspacePickerInjected
       locale: 'workspace'
-      children: { 'workspace.picker.directoryFlow': { kind: 'single'; scope: 'root' } }
     }
   }
 }
 
-/** The three directory-flow holes; a flow package's client half registers its one component into each. */
-export type DirectoryFlowSlotName =
-  | 'conversation.hero.workspace.directoryFlow'
-  | 'sidebar.workspaces.directoryFlow'
-  | 'workspace.picker.directoryFlow'
-
 /**
- * Directory-picking share every trigger surface consumes. Occupancy rides the
- * inject face's reserved `hooks` compartment: the renderer binds the source
- * into the `useDirectoryFlow` selector hook, so an empty hole hides the
- * "Add workspace…" entry reactively and the surface withdraws an open
- * flow whose occupant unloaded mid-interaction (nobody is left to cancel).
+ * What every surface that adds a Workspace asks for its folder with. The renderer binds the source into the
+ * `useCanPickFolder` selector hook, so "Add workspace…" is hidden while there is no file picker to ask.
  */
-export type DirectoryPickingInjected = {
+export type FolderPickingInjected = {
+  /**
+   * Ask for a folder in the application's file picker.
+   * @param signal - withdraws the question.
+   * @returns the folder's absolute path; undefined when the operator cancels.
+   */
+  pickFolder: (signal: AbortSignal) => Promise<string | undefined>
   hooks: {
-    /** True while this surface's directory-flow hole is occupied. */
-    directoryFlow: HostObservable<boolean>
+    /** Whether the file picker is there. */
+    canPickFolder: HostObservable<boolean>
   }
 }
 
-/** Component-side view of the picking share: the bound occupancy selector hook. */
-export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']>
+/** Component-side view of the picking share: the bound selector hook. */
+export type FolderPickingHooks = PropsHooks<FolderPickingInjected['hooks']>
 
 /**
  * Browser-private injected share (arrives via the register inject factory).
@@ -285,7 +231,8 @@ export type DirectoryPickingHooks = PropsHooks<DirectoryPickingInjected['hooks']
 export type WorkspaceBrowserInjected = {
   /** Dismiss the settled Workspace dialog. */
   settleWorkspaceAction: () => void
-  hooks: DirectoryPickingInjected['hooks'] & {
+  pickFolder: FolderPickingInjected['pickFolder']
+  hooks: FolderPickingInjected['hooks'] & {
     workspaceActionRequest: HostObservable<WorkspaceActionRequest | null>
     /** Instance id of the element that opened the shared context menu. */
     contextMenuOpener: HostObservable<string | null>
@@ -301,11 +248,11 @@ export type WorkspaceBrowserInjected = {
   }
   /** Open the browser search and focus its input. */
   requestSearch: () => void
-  /** Request the existing directory picker. */
+  /** Request the add flow. */
   requestAddWorkspace: () => void
-  /** Consume the directory-picker opening request. */
+  /** Consume the add request. */
   closeAddWorkspace: () => void
-  /** Publish directory interaction occupancy for command availability. */
+  /** Publish whether a folder is being picked or added, for command availability. */
   setDirectoryBusy: (busy: boolean) => void
   /**
    * Create a fresh Session, or preserve a reusable blank with explicit draft options.
@@ -546,7 +493,6 @@ export type WorkspaceBrowserProps =
   PropsRuntime<'sidebar.workspaces'>
   & PropsRenderFactories
   & PropsRenderSlots<
-    | 'sidebar.workspaces.directoryFlow'
     | 'sidebar.workspaces.session.row.action'
     | 'sidebar.session.row.trailing'
     | 'sidebar.session.row.leading'
@@ -562,7 +508,7 @@ export type WorkspaceBrowserProps =
  * callback; this callback creates only the real Host Workspace. A type alias
  * supplies the implicit index signature required by the registry.
  */
-export type WorkspacePickerInjected = DirectoryPickingInjected & {
+export type WorkspacePickerInjected = FolderPickingInjected & {
   /** Adopt a picked host directory as a real Workspace before targeting a Session. */
   createWorkspace: (input: { path: string }) => Promise<WorkspaceView>
 }
@@ -574,7 +520,6 @@ export type WorkspacePickerInjected = DirectoryPickingInjected & {
  */
 export type WorkspacePickerProps =
   PropsRuntime<'conversation.hero.workspace'>
-  & PropsRenderSlots<'conversation.hero.workspace.directoryFlow'>
   & Omit<WorkspacePickerInjected, 'hooks'>
   & PropsHooks<WorkspacePickerInjected['hooks']>
   & PropsLocale<'workspace'>
@@ -586,19 +531,19 @@ export type WorkspacePickerProps =
  * `anchorRef`, and stays hidden without an anchor element. `selectedId`
  * marks one row. `onPick` receives an existing Workspace the user chose or
  * the Workspace created from a picked directory; the caller closes the menu
- * there. `onClose` fires on outside press, Escape, and before the directory
- * flow opens. Once the list is ready with no Workspaces, an open request
- * raises the directory flow directly and calls `onClose`.
+ * there. `onClose` fires on outside press, Escape, and before the file
+ * picker opens. Once the list is ready with no Workspaces, an open request
+ * raises the file picker directly and calls `onClose`.
  */
 export interface WorkspacePickerInput extends EmptyWorkspaceOwnerProps {
   /**
-   * Offer only the add action, for a caller that lists the Workspaces itself: an open request raises the directory
-   * flow directly, calls `onClose`, and reports the created Workspace through `onPick`.
+   * Offer only the add action, for a caller that lists the Workspaces itself: an open request raises the file
+   * picker directly, calls `onClose`, and reports the created Workspace through `onPick`.
    */
   addOnly?: boolean | undefined
   /**
-   * Hear that the user gave a directory, before its Workspace exists. A system chooser is gone from the screen by then,
-   * so the caller's own surface can be used while the Host answers.
+   * Hear that the user gave a directory, before its Workspace exists. The file picker is closed by then, so the caller's
+   * own surface can be used while the Host answers.
    * @param adopted - resolves right after `onPick` got the Workspace, or once the error dialog says why there is none.
    */
   onAdopting?: ((adopted: Promise<void>) => void) | undefined

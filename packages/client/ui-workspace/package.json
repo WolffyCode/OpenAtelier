@@ -93,7 +93,8 @@
     "@deepseek-ai/dsh-util-workspace-path": "workspace:*",
     "clsx": "^2.0.0",
     "react": "^19.3.1",
-    "@deepseek-ai/dsh-error": "workspace:*"
+    "@deepseek-ai/dsh-error": "workspace:*",
+    "@openatelier/file-picker": "workspace:*"
   },
   "files": [
     "locale/*.json",

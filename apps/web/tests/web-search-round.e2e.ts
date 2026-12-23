@@ -154,8 +154,7 @@ describe('web e2e: Search API web search', () => {
     const search = await startSearchServer(searchRequests)
     searchServer = search.server
     scaffold = await launchWebScaffold({
-      extraOverlayPath: ['./pin-browse-picker.overlay.yml', './search-api-provider.overlay.yml']
-        .map(path => fileURLToPath(new URL(path, import.meta.url))),
+      extraOverlayPath: fileURLToPath(new URL('./search-api-provider.overlay.yml', import.meta.url)),
       compareReplaySession: true,
       // Own YAML endpoint settings pin Search to the local endpoint and a dedicated key.
       deepSeekWebApi: {

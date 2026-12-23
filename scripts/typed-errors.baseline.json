@@ -277,9 +277,6 @@
     "b8d8568fa7441c74547ae8c0476549672c672c915311e0df419e0e6b6e18dc02": 1,
     "e88673593099bb9d05b53b7ff5ea720220749be7ec35bf1629251986f0a2e50b": 1
   },
-  "apps/desktop/src/directory-picker.ts": {
-    "f262d142c9ff5f6374f9c61f79be41d6484f5cba0f3f4e58d09e6445397045d6": 1
-  },
   "apps/desktop/src/duration-env.ts": {
     "66b17a5afd317a32eb5b2a862ae31b3901c37467aab5512eb61e886efc508f06": 1
   },
@@ -4502,36 +4499,6 @@
     "0d3d8f6a2f27c9248cd969074c8a9af3de23aa3044d081821089a085dfd5cf69": 1,
     "481e3db8fd2c636209b93956a8d8ecaf3fba8cef415f4a2399d94a27b54ed024": 1,
     "81ef6052f1ea19a13dbfb625a99503d7c8e7c9fd788ba970ec77ddadd1580705": 1
-  },
-  "packages/host/directory-picker-auto/src/index.ts": {
-    "92283fe77d554b78f861921426c322c3b3121ceab44078e0396bf1b5f27c3a6c": 1
-  },
-  "packages/host/directory-picker-browse/src/index.ts": {
-    "9a3158acdbd10dcc91bf6c17514f0f85476cc1cf19a4c13d403f5ab2742d8b92": 1
-  },
-  "packages/host/directory-picker-native/src/native-picker.ts": {
-    "834aa64a73adaaf4877494336435524ec1bb2332e00ba39afde606a10be944d8": 1,
-    "f80a54757f40496ec7fd46f7161f06190ec637c97d4676bb128092ce8416c877": 1
-  },
-  "packages/host/directory-picker-native/src/win32-dialog-bindings.ts": {
-    "c1f9217e612682161184fa8d8ddf1e4461ba622b523f03b24080efe9f45496e1": 1
-  },
-  "packages/host/directory-picker-native/src/win32-dialog-logic.ts": {
-    "e923efb23475a908e90387b3c198ae59da2d1d5c9cfb8da690bcb9c43232a67b": 1
-  },
-  "packages/host/directory-picker-native/src/win32-dialog-worker.ts": {
-    "c8df7a53c96cbfe9707ac768e78f49329036f17a3df1cc07a7040da825392c9f": 1,
-    "f79dd05f3e12e5c3a19d64817b9838b36553772e03e1334429e541d416e902d4": 1
-  },
-  "packages/host/directory-picker-native/src/win32-dialog.ts": {
-    "27d4921a00d104c2ddc9f191209a3db454486057f5360f2d7be2e907acdfdf08": 1,
-    "583423dfa369770c2abac01d50c8f40b1ae2a2439215a26fff8acc5565603566": 1,
-    "7a4ae3d286e2602e6534a34b9467f2a81bb92d9cb26ee15e37464b55422f0ce1": 1,
-    "8cb996dec162a91923ea685de9b28b0835ce46f05d0e4774a82af3cae80559fb": 1,
-    "f9694a2e3d7db4fe4f57939f64d6a1e27cf12bf8131f997a2274798ba361195a": 2
-  },
-  "packages/host/directory-picker/src/index.ts": {
-    "d83c33db98d0e3bacb6b726c9ed4a66b714a336d42fd63eac4be1942d7973905": 1
   },
   "packages/host/open-in-app/src/resolver.ts": {
     "96efcf030e75f52f1c46e58fd90e5fd454e8cb5acf5ef20829b4558346485204": 1,

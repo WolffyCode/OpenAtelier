@@ -88,7 +88,7 @@ describe.skipIf(process.platform === 'win32')('web e2e: DingTalk plugin account'
     const overlay = join(binDir, 'dingtalk.overlay.yml')
     await writeFile(overlay, `- id: dingtalk\n  config:\n    binDir: ${JSON.stringify(binDir)}\n    skillsDir: ${JSON.stringify(skillsDir)}\n`)
     scaffold = await launchWebScaffold({
-      extraOverlayPath: [fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)), overlay],
+      extraOverlayPath: overlay,
       profile: { packages: [{ dir: DINGTALK_DIR, enabled: true }] },
     })
     browser = await chromium.launch()

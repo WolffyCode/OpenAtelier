@@ -102,7 +102,6 @@ export const SERVICE_PAGE: Record<string, string> = {
   credentialsController: 'credentials.md',
   settingsController: 'settings.md',
   modelController: 'settings.md',
-  directoryPicker: 'workspace.md',
   deepseekLlmApiExtensions: 'llm-streaming.md',
   dynamicCordisRunner: 'extensions.md',
   fileUploads: 'attachment.md',
@@ -184,10 +183,10 @@ export const SERVICE_PAGE: Record<string, string> = {
   workspaceFiles: 'workspace.md',
   fileChanges: 'workspace.md',
   fileFacts: 'workspace.md',
+  filePlaces: 'workspace.md',
   desktopFiles: 'workspace.md',
   workspaceChanges: 'deliverables.md',
   terminalController: 'workspace.md',
-  directoryPickerController: 'workspace.md',
 }
 
 /**
@@ -260,6 +259,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   search: 'client-side search panel and its tabs — packages/oa/search/README.md owns the API',
   editor: 'client-side files of the canvas tabs — packages/oa/component-editor/README.md owns the API',
   files: 'client-side file trees of the canvas tabs — packages/oa/component-files/README.md owns the API',
+  filePicker: 'client-side dialog for choosing files and folders — packages/oa/file-picker/README.md owns the API',
   fileIcons: 'client-side file icon themes — packages/oa/ui-brand/README.md owns the API',
   terminal: 'client-side terminal service behind the canvas terminal tabs — packages/oa/component-terminal/README.md owns the API',
   toasts: 'client-side bar at the bottom centre of the window — packages/oa/shell/README.md owns the API',
@@ -1299,8 +1299,6 @@ export const LINK_MAP: Readonly<Record<string, string>> = {
   ProjectionSnapshot: 'session-projection.md',
   CheckpointRows: 'session-projection.md',
   CachedSnapshotOptions: 'session-projection.md',
-  DirectoryPickerCapability: 'workspace.md',
-  DirectoryListing: 'workspace.md',
   TypertContribution: 'typert.md',
   TypertRemoteEventSource: 'typert.md',
   RemoteEventHostInfo: 'typert.md',
@@ -1350,6 +1348,10 @@ export const FOUNDATION_TYPE_NAMES: ReadonlySet<string> = new Set([
 /** Project types deliberately documented outside the subsystems catalog. */
 export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   RemoteConfigSnapshot: 'packages/boot/remote-config/README.md',
+  // Only the file picker's own browser half calls `filePlaces`.
+  Places: 'packages/oa/file-picker/README.md',
+  Suggestion: 'packages/oa/file-picker/README.md',
+  TaggedItems: 'packages/oa/file-picker/README.md',
   // Only the file tree's own browser half calls `fileChanges` and `fileFacts`, so their requests and answers stay with the package.
   CreateRequest: 'packages/oa/component-files/README.md',
   CreatedEntry: 'packages/oa/component-files/README.md',

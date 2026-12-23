@@ -38,13 +38,13 @@ describe('HTTP bridge abort', () => {
     expect(destroyed).toHaveLength(1)
   })
 
-  it('aborts a pending native picker request when the browser disconnects', async () => {
+  it('aborts a pending request when the browser disconnects', async () => {
     const body = JSON.stringify({
-      type: 'client-request', rpcId: 'picker-1', method: 'directoryPicker/pick', payload: { args: {} },
+      type: 'client-request', rpcId: 'pending-1', method: 'workspace/create', payload: { args: {} },
     })
     const request = Readable.from([Buffer.from(body)]) as IncomingMessage
     Object.assign(request, {
-      url: '/api/directoryPicker/pick',
+      url: '/api/workspace/create',
       method: 'POST',
       headers: { 'content-type': 'application/json' },
     })

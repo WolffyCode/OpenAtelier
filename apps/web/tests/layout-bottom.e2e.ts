@@ -25,7 +25,6 @@ async function geometry(page: Page) {
 
 it('reserves bottom content height without remounting it on main-panel navigation', async () => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
     extraInstallAnchors: [fileURLToPath(new URL('./fixtures/plugins/fixture-layout-bottom/package.json', import.meta.url))],
   })
   try {

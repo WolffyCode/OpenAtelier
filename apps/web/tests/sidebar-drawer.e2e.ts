@@ -23,7 +23,6 @@ async function assertCompactRail(sidebar: Locator): Promise<void> {
 
 it.each(['light', 'dark'] as const)('keeps the macOS drawer opaque and excludes inert content from window drag regions in %s mode', async (colorScheme) => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     const browser = await chromium.launch()
@@ -82,7 +81,6 @@ it.each(['light', 'dark'] as const)('keeps the macOS drawer opaque and excludes 
 
 it('hides a collapsed rail immediately when it becomes a drawer', async () => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     const browser = await chromium.launch()
@@ -136,7 +134,6 @@ it('hides a collapsed rail immediately when it becomes a drawer', async () => {
 
 it('retains the closing slide when an expanded sidebar becomes a collapsed drawer', async () => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     const browser = await chromium.launch()
@@ -238,7 +235,6 @@ async function assertFoldResize(toggle: Locator, from: number, to: number): Prom
 
 it('overlays the conversation and closes after navigation without losing its sidebar content', async () => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd)
@@ -630,7 +626,6 @@ it('overlays the conversation and closes after navigation without losing its sid
 
 it('dismisses retained sidebar menus at the drawer breakpoint and preserves their rows', async () => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd)
@@ -670,7 +665,6 @@ it('dismisses retained sidebar menus at the drawer breakpoint and preserves thei
 
 it('keeps drawer shortcuts and hit targets above fullscreen and floating right panels', async () => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   try {
     const workspace = await scaffold.ctx.workspaceRegistry.create(scaffold.workspaceCwd)
@@ -756,7 +750,6 @@ it('keeps drawer shortcuts and hit targets above fullscreen and floating right p
 
 it('shows a fixed footer-action popover past the sidebar column and the open drawer', async () => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
     extraInstallAnchors: [fileURLToPath(new URL('./fixtures/plugins/fixture-sidebar-footer-popover/package.json', import.meta.url))],
   })
   try {

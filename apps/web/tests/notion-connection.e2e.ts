@@ -31,7 +31,7 @@ describe('web e2e: Notion plugin connection', () => {
     const overlay = join(overlayDir, 'notion.overlay.yml')
     await writeFile(overlay, `- id: notion\n  config:\n    url: ${fixture.origin}/mcp\n`)
     scaffold = await launchWebScaffold({
-      extraOverlayPath: [fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)), overlay],
+      extraOverlayPath: overlay,
       profile: { packages: [{ dir: NOTION_DIR, enabled: true }] },
     })
     browser = await chromium.launch()

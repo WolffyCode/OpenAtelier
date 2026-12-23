@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { allowAllAccess, bindSnapshotSelector, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
-import type { DirectoryFlowOwnerProps, WorkspacePickerProps } from '../src/client/contract/slots.ts'
+import type { WorkspacePickerProps } from '../src/client/contract/slots.ts'
 import { WorkspacePicker } from '../src/client/WorkspacePicker.tsx'
 import { zh } from '../src/client/locales.ts'
 
@@ -51,35 +51,42 @@ function anchor(): { current: HTMLElement } {
   return { current: element }
 }
 
-/**
- * Probe occupant of the directory-flow hole: records the latest owner
- * conversation so tests drive onPicked/onCancel/onError like a composed flow
- * package would, and renders a marker element while the flow is open.
- */
-function flowProbe() {
-  const probe: { owner: DirectoryFlowOwnerProps | undefined } = { owner: undefined }
-  const renderSlot = ((_name: string, owner: DirectoryFlowOwnerProps) => {
-    probe.owner = owner
-    return owner.open ? <div data-testid="directory-flow" data-busy={owner.busy} /> : null
-  }) as never
-  return { probe, renderSlot }
+/** A file picker whose questions the test answers. */
+function folderQuestion() {
+  let waiting: PromiseWithResolvers<string | undefined> | undefined
+  const answered = async (settle: (question: PromiseWithResolvers<string | undefined>) => void): Promise<void> => {
+    if (waiting === undefined) throw new Error('no folder is being asked for')
+    const question = waiting
+    waiting = undefined
+    await act(async () => { settle(question) })
+  }
+  return {
+    pickFolder: vi.fn((_signal: AbortSignal) => {
+      waiting = Promise.withResolvers()
+      return waiting.promise
+    }),
+    isOpen: () => waiting !== undefined,
+    choose: (path: string) => answered((question) => { question.resolve(path) }),
+    cancel: () => answered((question) => { question.resolve(undefined) }),
+    fail: (reason: string) => answered((question) => { question.reject(new Error(reason)) }),
+  }
 }
 
-/** Manual occupancy source bound like the renderer would: flip() drives the hook like a real registration change. */
-function occupancySource(initial = true) {
-  let occupied = initial
+/** Whether the file picker is there, bound like the renderer would; flip() is its plugin loading or unloading. */
+function availability(initial = true) {
+  let isThere = initial
   const listeners = new Set<() => void>()
-  const useDirectoryFlow = bindSnapshotSelector({
-    getSnapshot: () => occupied,
+  const useCanPickFolder = bindSnapshotSelector({
+    getSnapshot: () => isThere,
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
   })
   return {
-    useDirectoryFlow,
+    useCanPickFolder,
     flip: (next: boolean) => {
-      occupied = next
+      isThere = next
       for (const listener of [...listeners]) listener()
     },
   }
@@ -88,14 +95,14 @@ function occupancySource(initial = true) {
 function mount(
   items: readonly WorkspaceView[] = [workspace('alpha', 'Alpha')],
   createWorkspace = vi.fn(),
-  occupancy = occupancySource(),
+  availabilitySource = availability(),
 ) {
   const onPick = vi.fn()
   const onClose = vi.fn()
   const anchorRef = anchor()
   document.body.append(anchorRef.current)
   onTestFinished(() => { anchorRef.current.remove() })
-  const { probe, renderSlot } = flowProbe()
+  const question = folderQuestion()
   let open = true
   let currentItems = items
   const renderPicker = () => (
@@ -112,14 +119,14 @@ function mount(
       onPick={onPick}
       onClose={onClose}
       createWorkspace={createWorkspace}
-      useDirectoryFlow={occupancy.useDirectoryFlow}
-      renderSlot={renderSlot}
+      useCanPickFolder={availabilitySource.useCanPickFolder}
+      pickFolder={question.pickFolder}
       t={t}
     />
   )
   const view = render(renderPicker())
   return {
-    view, onPick, onClose, createWorkspace, probe, occupancy, anchor: anchorRef.current,
+    view, onPick, onClose, createWorkspace, question, availability: availabilitySource, anchor: anchorRef.current,
     rerenderItems: (nextItems: readonly WorkspaceView[]) => {
       currentItems = nextItems
       view.rerender(renderPicker())
@@ -213,12 +220,12 @@ describe('WorkspacePicker', () => {
     expect(screen.getByRole('status').textContent).toBe('未找到匹配的工作区')
     expect(screen.queryByRole('menuitem', { name: 'Alpha' })).toBeNull()
     expect(screen.getByRole('menuitem', { name: '添加工作区…' })).toBeTruthy()
-    expect(screen.queryByTestId('directory-flow')).toBeNull()
+    expect(b.question.pickFolder).not.toHaveBeenCalled()
     fireEvent.keyDown(search, { key: 'Escape', isComposing: true })
     expect(b.onClose).not.toHaveBeenCalled()
     expect(fireEvent.keyDown(search, { key: 'Enter' })).toBe(false)
     expect(b.onPick).not.toHaveBeenCalled()
-    expect(screen.queryByTestId('directory-flow')).toBeNull()
+    expect(b.question.pickFolder).not.toHaveBeenCalled()
     expect(fireEvent.keyDown(search, { key: 'Tab' })).toBe(false)
     const add = screen.getByRole('menuitem', { name: '添加工作区…' })
     expect(document.activeElement).toBe(add)
@@ -233,8 +240,8 @@ describe('WorkspacePicker', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('shows the no-match status when the directory flow is unavailable', () => {
-    mount([workspace('alpha', 'Alpha'), workspace('beta', 'Beta')], vi.fn(), occupancySource(false))
+  it('shows the no-match status when there is no file picker', () => {
+    mount([workspace('alpha', 'Alpha'), workspace('beta', 'Beta')], vi.fn(), availability(false))
     const search = screen.getByRole('searchbox', { name: '搜索工作区' })
     fireEvent.change(search, { target: { value: 'missing' } })
     expect(screen.getByRole('status').textContent).toBe('未找到匹配的工作区')
@@ -306,92 +313,91 @@ describe('WorkspacePicker', () => {
     expect(b.onPick).toHaveBeenCalledWith(wid('beta'))
   })
 
-  it('opens the composed directory flow, adopts its picked path, and selects the returned Workspace', async () => {
+  it('asks for a folder, adopts the picked path, and selects the returned Workspace', async () => {
     const created = { ...workspace('adopted'), path: '/tmp/project', title: 'project' }
     const createWorkspace = vi.fn(async () => created)
     const b = mount([workspace('alpha', 'Alpha')], createWorkspace)
-    expect(screen.queryByTestId('directory-flow')).toBeNull()
+    expect(b.question.isOpen()).toBe(false)
     chooseAdd()
     expect(b.onClose).toHaveBeenCalled()
-    expect(screen.getByTestId('directory-flow')).toBeTruthy()
-    await act(async () => { b.probe.owner!.onPicked('/tmp/project') })
+    await b.question.choose('/tmp/project')
     expect(createWorkspace).toHaveBeenCalledWith({ path: '/tmp/project' })
     await waitFor(() => { expect(b.onPick).toHaveBeenCalledWith(created.workspaceId) })
-    // Successful adoption withdraws the flow request.
-    expect(screen.queryByTestId('directory-flow')).toBeNull()
+    expect(b.question.isOpen()).toBe(false)
   })
 
-  it('raises the flow straight from the anchor gesture when adding is the only entry', () => {
-    // Nothing to list and one action left: a one-row menu would offer no
-    // choice, so the owner's open request lands in the flow itself.
+  it('asks straight from the anchor gesture when adding is the only entry', () => {
+    // Nothing to list and one action left: a one-row menu would offer no choice.
     const b = mount([])
     expect(screen.queryByRole('menu')).toBeNull()
     expect(screen.queryByRole('menuitem', { name: '添加工作区…' })).toBeNull()
     expect(b.onClose).toHaveBeenCalled()
-    expect(screen.getByTestId('directory-flow')).toBeTruthy()
+    expect(b.question.pickFolder).toHaveBeenCalledOnce()
   })
 
-  it('treats flow cancellation as a silent no-op', () => {
+  it('treats a cancelled question as a silent no-op', async () => {
     const b = mount([workspace('alpha', 'Alpha')])
     chooseAdd()
-    act(() => { b.probe.owner!.onCancel() })
-    expect(screen.queryByTestId('directory-flow')).toBeNull()
+    await b.question.cancel()
     expect(b.createWorkspace).not.toHaveBeenCalled()
     expect(b.onPick).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Alpha' }).disabled).toBe(false)
   })
 
   it('reports a non-Error adoption failure in the folder-error surface', async () => {
     const b = mount([workspace('alpha', 'Alpha')], vi.fn(async () => { throw 'permission denied' }))
     chooseAdd()
-    await act(async () => { b.probe.owner!.onPicked('/one/project') })
+    await b.question.choose('/one/project')
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: '无法打开文件夹' })).toBeTruthy()
     })
     expect(screen.getByRole('alert').textContent).toBe('permission denied')
-    expect(b.probe.owner!.open).toBe(false)
+    expect(b.question.isOpen()).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: '重新选择' }))
-    expect(b.probe.owner!.open).toBe(true)
+    expect(b.question.isOpen()).toBe(true)
     expect(b.onPick).not.toHaveBeenCalled()
   })
 
-  it('disables every menu action from flow open through adoption, and reports busy to the flow', async () => {
+  it('disables every menu action from the question through adoption', async () => {
     let resolve!: (workspace: WorkspaceView) => void
     const pending = new Promise<WorkspaceView>((settle) => { resolve = settle })
     const created = workspace('adopted')
     const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending))
+    const isDisabled = (name: string): boolean => screen.getByRole<HTMLButtonElement>('menuitem', { name }).disabled
     chooseAdd()
-    // The flow is open but nothing is picked yet: a chooser pending on the
-    // host display must already block concurrent workspace actions.
-    expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Alpha' }).disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: '添加工作区…' }).disabled).toBe(true)
-    act(() => { b.probe.owner!.onPicked('/tmp/project') })
-    expect(b.probe.owner!.busy).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Alpha' }).disabled).toBe(true)
-    expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: '添加工作区…' }).disabled).toBe(true)
+    // Nothing is picked yet: an open picker must already block concurrent workspace actions.
+    expect(isDisabled('Alpha')).toBe(true)
+    expect(isDisabled('添加工作区…')).toBe(true)
+    await b.question.choose('/tmp/project')
+    expect(isDisabled('Alpha')).toBe(true)
+    expect(isDisabled('添加工作区…')).toBe(true)
     await act(async () => { resolve(created); await pending })
-    expect(b.probe.owner!.busy).toBe(false)
+    expect(isDisabled('Alpha')).toBe(false)
   })
 
-  it('shows the flow-reported failure in the folder-error surface', () => {
+  it('shows a picker failure in the folder-error surface, which the user can close', async () => {
     const b = mount([workspace('alpha', 'Alpha')])
     chooseAdd()
-    act(() => { b.probe.owner!.onError('no chooser installed') })
-    expect(screen.getByRole('alert').textContent).toBe('no chooser installed')
-    expect(screen.queryByTestId('directory-flow')).toBeNull()
+    await b.question.fail('the picker broke')
+    expect(screen.getByRole('alert').textContent).toBe('the picker broke')
     expect(b.createWorkspace).not.toHaveBeenCalled()
-  })
-
-  it('closes the folder-error surface when the user cancels', () => {
-    const b = mount([workspace('alpha', 'Alpha')])
-    chooseAdd()
-    act(() => { b.probe.owner!.onError('no chooser installed') })
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('takes its question back when the surface goes away', async () => {
+    const b = mount([workspace('alpha', 'Alpha')])
+    chooseAdd()
+    const [signal] = b.question.pickFolder.mock.calls[0]!
+    b.view.unmount()
+    expect(signal.aborted).toBe(true)
+    await b.question.choose('/tmp/project')
+    expect(b.createWorkspace).not.toHaveBeenCalled()
+  })
+
   it('waits to show its menu until an optional anchor is available', () => {
-    const { renderSlot } = flowProbe()
+    const { pickFolder } = folderQuestion()
     render(
       <WorkspacePicker
         open useSessions={hook(sessions)} useWorkspaces={hook(workspaceState([workspace('alpha', 'Alpha')]))}
@@ -401,7 +407,7 @@ describe('WorkspacePicker', () => {
         {...allowAllAccess}
         {...responsiveHooks()} {...themeHooks()}
         onPick={vi.fn()} onClose={vi.fn()} createWorkspace={vi.fn()}
-        useDirectoryFlow={occupancySource().useDirectoryFlow} renderSlot={renderSlot} t={t}
+        useCanPickFolder={availability().useCanPickFolder} pickFolder={pickFolder} t={t}
       />,
     )
     expect(screen.queryByRole('menu')).toBeNull()
@@ -411,7 +417,7 @@ describe('WorkspacePicker', () => {
     const state: WorkspaceSnapshot = {
       ...workspaceState([]), phase: 'pending', state: 'loading',
     }
-    const { renderSlot } = flowProbe()
+    const { pickFolder } = folderQuestion()
     render(
       <WorkspacePicker
         open anchorRef={anchor()} useSessions={hook(sessions)} useWorkspaces={hook(state)}
@@ -421,82 +427,60 @@ describe('WorkspacePicker', () => {
         {...allowAllAccess}
         {...responsiveHooks()} {...themeHooks()}
         onPick={vi.fn()} onClose={vi.fn()} createWorkspace={vi.fn()}
-        useDirectoryFlow={occupancySource().useDirectoryFlow} renderSlot={renderSlot} t={t}
+        useCanPickFolder={availability().useCanPickFolder} pickFolder={pickFolder} t={t}
       />,
     )
-    // An empty list is not final yet: jumping into the directory flow here
+    // An empty list is not final yet: asking for a folder here
     // would pre-empt the workspaces about to arrive.
     expect(screen.getByRole('status').textContent).toBe('正在加载工作区…')
-    expect(screen.queryByTestId('directory-flow')).toBeNull()
+    expect(pickFolder).not.toHaveBeenCalled()
     expect(screen.queryByRole('searchbox')).toBeNull()
     expect(screen.getByRole('menuitem', { name: '添加工作区…' })).toBeTruthy()
   })
 
   it('shows no popover at all when nothing is listed and nothing can be added', () => {
-    // A composition mounting this package without any directory-picker: the
+    // A composition mounting this package without a file picker: the
     // hero anchor has neither a Workspace to pick nor a way to add one, so it
     // must not claim a choice with an empty menu.
-    const b = mount([], vi.fn(), occupancySource(false))
+    const b = mount([], vi.fn(), availability(false))
     expect(screen.queryByRole('menu')).toBeNull()
-    expect(screen.queryByTestId('directory-flow')).toBeNull()
+    expect(b.question.pickFolder).not.toHaveBeenCalled()
     expect(b.createWorkspace).not.toHaveBeenCalled()
   })
 
   it('holds the anchor gesture while an adoption is still settling', async () => {
-    // The auto-open path obeys the same busy rule as the disabled menu entry:
-    // an occupant that re-registers mid-adoption must not raise a second flow.
+    // Asking from the anchor obeys the same busy rule as the disabled menu entry.
     let resolve!: (workspace: WorkspaceView) => void
     const pending = new Promise<WorkspaceView>((settle) => { resolve = settle })
     const created = workspace('adopted')
     const b = mount([workspace('alpha', 'Alpha')], vi.fn(() => pending))
     chooseAdd()
-    act(() => { b.probe.owner!.onPicked('/tmp/project') })
-    expect(b.probe.owner!.busy).toBe(true)
+    await b.question.choose('/tmp/project')
     // The list empties under the still-settling adoption (the workspace was
     // deleted elsewhere), which would otherwise make add the only entry.
     act(() => { b.rerenderItems([]) })
     expect(b.createWorkspace).toHaveBeenCalledTimes(1)
+    expect(b.question.pickFolder).toHaveBeenCalledTimes(1)
     await act(async () => { resolve(created); await pending })
-    expect(b.probe.owner!.busy).toBe(false)
   })
 
-  it('hides the add entry while the directory-flow hole is empty', () => {
-    mount([workspace('alpha', 'Alpha')], vi.fn(), occupancySource(false))
+  it('shows the add entry only while the file picker is there', () => {
+    const b = mount([workspace('alpha', 'Alpha')], vi.fn(), availability(false))
     expect(screen.getByRole('menuitem', { name: 'Alpha' })).toBeTruthy()
     expect(screen.queryByRole('menuitem', { name: '添加工作区…' })).toBeNull()
-  })
-
-  it('shows the add entry when a flow package activates after the first paint', () => {
-    const b = mount([workspace('alpha', 'Alpha')], vi.fn(), occupancySource(false))
-    expect(screen.queryByRole('menuitem', { name: '添加工作区…' })).toBeNull()
-    // Registration changes flow through the subscription, no re-render needed.
-    act(() => { b.occupancy.flip(true) })
+    // Its plugin loads on its own; no re-render of the owner is needed.
+    act(() => { b.availability.flip(true) })
     expect(screen.getByRole('menuitem', { name: '添加工作区…' })).toBeTruthy()
   })
 
-  it('keeps Choose again inert while the flow occupant is gone, and snaps back a flow opened over an empty hole', async () => {
+  it('keeps Choose again inert while the file picker is gone', async () => {
     const b = mount([workspace('alpha', 'Alpha')], vi.fn(async () => { throw new Error('adoption failed') }))
     chooseAdd()
-    await act(async () => { b.probe.owner!.onPicked('/one/project') })
+    await b.question.choose('/one/project')
     await waitFor(() => { expect(screen.getByRole('dialog', { name: '无法打开文件夹' })).toBeTruthy() })
-    // The occupant unloads while the error dialog is up: retrying would open
-    // a flow nobody can serve or cancel, so the button goes inert.
-    act(() => { b.occupancy.flip(false) })
+    act(() => { b.availability.flip(false) })
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '重新选择' }).disabled).toBe(true)
-    // Cancel stays the way out, and the menu actions are usable again.
     fireEvent.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Alpha' }).disabled).toBe(false)
-  })
-
-  it('withdraws an open flow when its occupant unloads, re-enabling the menu actions', () => {
-    const b = mount([workspace('alpha', 'Alpha')])
-    chooseAdd()
-    expect(screen.getByTestId('directory-flow')).toBeTruthy()
-    // The flow plugin unloads mid-interaction (HMR): nobody is left to
-    // cancel, so the owner withdraws and the actions come back.
-    act(() => { b.occupancy.flip(false) })
-    expect(b.probe.owner!.open).toBe(false)
-    expect(screen.getByRole<HTMLButtonElement>('menuitem', { name: 'Alpha' }).disabled).toBe(false)
-    expect(screen.queryByRole('menuitem', { name: '添加工作区…' })).toBeNull()
   })
 })

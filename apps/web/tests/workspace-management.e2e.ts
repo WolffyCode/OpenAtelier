@@ -13,7 +13,7 @@
 // seeded-history seed reused verbatim — no new recording).
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { join, sep } from 'node:path'
+import { join } from 'node:path'
 import type { Browser, Locator, Page } from 'playwright'
 import { chromium } from 'playwright'
 import { afterAll, beforeAll, describe, expect, it, onTestFailed, onTestFinished } from 'vitest'
@@ -25,7 +25,7 @@ import {
   acknowledgeReloadConnectionLoss, assertFixtureInventory, captureStableAria, compareOrRefreshGolden,
   launchWebScaffold, readPersistedEvents, seedSession, watchConsole, webSnapshotMode, type WebScaffold,
 } from './scaffold.ts'
-import { newEnglishPage, saveFailureShot } from './support.ts'
+import { newEnglishPage, openWorkspace, saveFailureShot } from './support.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
 const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/workspace-management', import.meta.url))
@@ -33,7 +33,6 @@ const SNAPSHOT_DIR = fileURLToPath(new URL('../../../snapshots/web/workspace-man
 // spec needs any one cold session row, not new recorded content.
 const SEED = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
 const MODE = webSnapshotMode()
-const BROWSER_EXPECTED = join(SNAPSHOT_DIR, 'directory-browser.expected.md')
 const SEED_ID = 'workspace-management-web-e2e'
 // Both waits exceed ui-primitives' 200ms POINTER_GRACE_MS. Keep them above
 // that value if the shared setting changes.
@@ -48,41 +47,10 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
   let holdAttachment = false
   let releaseAttachment: (() => void) | undefined
 
-  /**
-   * Raise the region header's directory dialog and drive it to a directory via
-   * the path-edit affordance. Adding is the header button's only action, so
-   * the click lands in the dialog with no menu in between.
-   */
-  async function browseTo(path: string): Promise<Locator> {
-    await page.getByRole('button', { name: 'Add workspace' }).click()
-    const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
-    await dialog.waitFor({ timeout: 10_000 })
-    await dialog.getByRole('button', { name: 'Edit path' }).click()
-    const pathInput = dialog.locator('input[aria-label="Edit path"]')
-    await pathInput.fill(path)
-    // Enter's keydown can retire the editor before keyup; target the focused keyboard, not that retiring node.
-    await page.keyboard.press('Enter')
-    await pathInput.waitFor({ state: 'detached', timeout: 10_000 })
-    await dialog.getByRole('button', { name: 'Edit path', exact: true }).waitFor()
-    return dialog
-  }
-
-  /**
-   * Create a folder inside `parent` through the dialog and adopt it — the
-   * product's only route to a brand-new workspace directory.
-   */
+  /** Create a folder inside `parent` and open it as a Workspace. */
   async function addNewFolderWorkspace(parent: string, name: string): Promise<void> {
-    const dialog = await browseTo(parent)
-    await dialog.getByRole('button', { name: 'New folder' }).click()
-    await page.getByLabel('Folder name').fill(name)
-    await page.getByRole('button', { name: 'Create', exact: true }).click()
-    // Creating selects the new folder in the listing; Open adopts it.
-    await dialog.getByRole('button', { name: 'Open', exact: true }).click()
-    await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
-    await expect.poll(
-      () => scaffold.ctx.workspaceRegistry.resolveByPath(join(parent, name)),
-      { timeout: 10_000 },
-    ).not.toBeUndefined()
+    await mkdir(join(parent, name))
+    await openWorkspace(page, join(parent, name))
     // Adoption also opens a blank Session. Its selected row must reach the
     // browser before a later workspace action can depend on the row positions.
     const row = page.getByRole('treeitem').filter({ hasText: name }).first()
@@ -96,9 +64,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
    */
   async function adoptDirectory(path: string, options: { waitForAgent?: boolean } = {}): Promise<void> {
     const agentsBefore = scaffold.ctx.agents.list().length
-    const dialog = await browseTo(path)
-    await dialog.getByRole('button', { name: 'Open', exact: true }).click()
-    await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
+    await openWorkspace(page, path)
     await expect.poll(
       () => scaffold.ctx.workspaceRegistry.resolveByPath(path),
       { timeout: 10_000 },
@@ -170,7 +136,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     await scaffold?.close()
   })
 
-  it('adds two workspaces through the dialog, each on a folder it created', async () => {
+  it('adds two workspaces, each on its own folder', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-ws-create'))
     const add = async (name: string): Promise<void> => {
       await addNewFolderWorkspace(scaffold.workspaceCwd, name)
@@ -180,7 +146,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     await add('alpha-ws')
     await add('beta-ws')
     // Durable on the host: both registered, newest first (create prepends),
-    // each titled after the folder the dialog made.
+    // each titled after its folder.
     const titles = scaffold.ctx.workspaceRegistry.list().map(workspace => workspace.title)
     expect(titles.slice(0, 2)).toEqual(['beta-ws', 'alpha-ws'])
     expect(tripwire.pageErrors).toEqual([])
@@ -437,73 +403,6 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
     await expect.poll(() => page.getByText('Ungrouped', { exact: true }).count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(1)
     expect(tripwire.pageErrors).toEqual([])
   }, 90_000)
-
-  it('matches the directory-browser dialog aria golden at a staged directory', async () => {
-    // A staged subtree under the scaffold cwd keeps the listing deterministic
-    // (normalizeAria scrubs the cwd), and pointing the in-process host's HOME
-    // at the cwd collapses the breadcrumb ancestry into the Home crumb — no
-    // machine-specific path segments or real $HOME contents enter the golden.
-    const staged = join(scaffold.workspaceCwd, 'browse-golden')
-    await mkdir(join(staged, 'alpha'), { recursive: true })
-    await mkdir(join(staged, 'beta'), { recursive: true })
-    // homedir() reads HOME on POSIX and USERPROFILE on Windows: root both
-    // at the scaffold cwd so the golden's ancestry collapses everywhere.
-    const realHome = process.env.HOME
-    const realUserProfile = process.env.USERPROFILE
-    process.env.HOME = scaffold.workspaceCwd
-    process.env.USERPROFILE = scaffold.workspaceCwd
-    try {
-      const dialog = await browseTo(staged)
-      await expect.poll(() => dialog.getByText('alpha', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-      const snapshot = await captureStableAria(page, '[role="dialog"]', scaffold.workspaceCwd)
-      await compareOrRefreshGolden(BROWSER_EXPECTED, snapshot, MODE)
-      await dialog.getByRole('button', { name: 'Cancel' }).click()
-      await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
-    } finally {
-      if (realHome === undefined) delete process.env.HOME
-      else process.env.HOME = realHome
-      if (realUserProfile === undefined) delete process.env.USERPROFILE
-      else process.env.USERPROFILE = realUserProfile
-    }
-    expect(tripwire.pageErrors).toEqual([])
-  }, 60_000)
-
-  it('walks the panes with the typed path: deeper past a separator, back up on erase, whole on a miss', async () => {
-    // The panes must track the draft without leaving the editor, so the
-    // typed text and what is listed under it never disagree.
-    // Staged by this scenario itself (mkdir is recursive and idempotent), so
-    // running it alone through -t sees the same tree the assertions describe.
-    const staged = join(scaffold.workspaceCwd, 'browse-golden')
-    await mkdir(join(staged, 'alpha', 'only-under-alpha'), { recursive: true })
-    await mkdir(join(staged, 'beta'), { recursive: true })
-    const dialog = await browseTo(staged)
-    await expect.poll(() => dialog.getByText('alpha', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-    await dialog.getByRole('button', { name: 'Edit path' }).click()
-    const path = dialog.getByLabel('Edit path')
-    // A directory part no pane lists: the panes walk to it, landing the
-    // ordinary two-pane Miller view (level | its children) with the editor
-    // still up and the draft intact.
-    await path.fill(`${join(staged, 'alpha')}${sep}`)
-    await expect.poll(() => dialog.getByText('only-under-alpha', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-    await expect.poll(() => dialog.getByRole('list').count(), { timeout: 10_000 }).toBe(2)
-    expect(await path.inputValue()).toBe(`${join(staged, 'alpha')}${sep}`)
-    // Erasing back past the separator walks the panes up, so the level being
-    // typed is the last pane again (its children no longer stand to its
-    // right) and the tail filters it.
-    await path.fill(`${staged}${sep}al`)
-    await expect.poll(() => dialog.getByText('only-under-alpha', { exact: true }).count(), { timeout: 10_000 }).toBe(0)
-    expect(await dialog.getByText('alpha', { exact: true }).count()).toBe(1)
-    expect(await dialog.getByText('beta', { exact: true }).count()).toBe(0)
-    await expect.poll(() => dialog.getByRole('list').count(), { timeout: 10_000 }).toBe(2)
-    // A tail nobody matches is a name still being spelled: the level shows
-    // whole instead of emptying under it.
-    await path.fill(`${staged}${sep}zzz`)
-    await expect.poll(() => dialog.getByText('beta', { exact: true }).count(), { timeout: 10_000 }).toBe(1)
-    expect(await dialog.getByText('alpha', { exact: true }).count()).toBe(1)
-    await dialog.getByRole('button', { name: 'Cancel' }).click()
-    await dialog.waitFor({ state: 'hidden', timeout: 10_000 })
-    expect(tripwire.pageErrors).toEqual([])
-  }, 60_000)
 
   /**
    * Expand Ungrouped and return its only non-blank session row. A selected
@@ -1038,7 +937,7 @@ describe('web e2e: workspace management (create / rename / grouping / hover affo
   it.skipIf(MODE === 'record')('issued zero model calls and stayed clean', async () => {
     expect(tripwire.warnings).toEqual([])
     await assertFixtureInventory(SNAPSHOT_DIR, [
-      '.gitkeep', 'directory-browser.expected.md', 'new-session.expected.md',
+      '.gitkeep', 'new-session.expected.md',
     ])
   })
 })
@@ -1134,7 +1033,6 @@ it('web e2e: finds a workspace beyond the picker scroll cap and opens a new Sess
   const search = page.getByRole('searchbox', { name: 'Search workspaces' })
   const card = page.locator('[data-menu-material]').filter({ has: search })
   const result = card.getByRole('menuitem', { name: target.title, exact: true })
-  const add = card.getByRole('menuitem', { name: 'Add workspace…', exact: true })
   const searchRow = card.locator('[data-search-field]').filter({ has: search })
   const rows = card.getByRole('menu').locator(':scope > [role="presentation"]').filter({
     has: page.getByRole('menuitem', { name: target.title, exact: true }),
@@ -1156,7 +1054,6 @@ it('web e2e: finds a workspace beyond the picker scroll cap and opens a new Sess
   })
   expect(viewportStyle.overflowY).toBe('auto')
   expect(viewportStyle.maxRows).toBeCloseTo(6, 1)
-  expect(await rows.getByRole('menuitem', { name: 'Add workspace…', exact: true }).count()).toBe(0)
 
   await search.fill('missing')
   await card.getByRole('status').filter({ hasText: 'No matching workspaces' }).waitFor()
@@ -1164,9 +1061,6 @@ it('web e2e: finds a workspace beyond the picker scroll cap and opens a new Sess
   await search.fill('')
   await lastOtherWorkspace.waitFor({ state: 'attached' })
 
-  await search.fill('missing')
-  await page.keyboard.press('Tab')
-  expect(await add.evaluate(element => element === document.activeElement)).toBe(true)
   await page.keyboard.press('Escape')
   await search.waitFor({ state: 'hidden' })
   expect(await trigger.evaluate(element => element === document.activeElement)).toBe(true)
@@ -1176,7 +1070,7 @@ it('web e2e: finds a workspace beyond the picker scroll cap and opens a new Sess
 
   await search.fill('ReLeAsE')
   await result.waitFor()
-  expect(await card.getByRole('menuitem').allTextContents()).toEqual([target.title, 'Add workspace…'])
+  expect(await card.getByRole('menuitem').allTextContents()).toEqual([target.title])
   expect(await search.evaluate(element => element === document.activeElement)).toBe(true)
   await page.keyboard.press('Enter')
   await search.waitFor({ state: 'hidden' })

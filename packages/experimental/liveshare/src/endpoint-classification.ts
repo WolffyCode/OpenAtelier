@@ -152,9 +152,6 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'terminal/shells': 'owner-only', // owner terminals
   'terminal/shellsInDirectory': 'owner-only', // owner terminals
   'terminal/watch': 'owner-only', // owner terminals
-  'directoryPicker/createDirectory': 'owner-only', // owner filesystem picker
-  'directoryPicker/list': 'owner-only', // owner filesystem picker
-  'directoryPicker/pick': 'owner-only', // owner filesystem picker
   'workspace/archiveSession': 'owner-only', // owner archives a Session
   // No viewer role ever listed it, and a share does not open one more endpoint just for archive dates: without them
   // the page lists the archived Sessions undated.

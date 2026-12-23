@@ -15,7 +15,6 @@ it('toggles bottom DevTools from the page and iframe without a selected Session'
   const scaffold = await launchWebScaffold({
     profile: { packages: [{ dir: bundle, enabled: true }], hmr: false },
     extraOverlayPath: [
-      fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       fileURLToPath(new URL('./fixtures/shared-inspector.patch.yml', import.meta.url)),
     ],
   })
@@ -143,7 +142,6 @@ it.each([
   const scaffold = await launchWebScaffold({
     profile: { packages: [{ dir: bundle, enabled: true }], hmr: false },
     extraOverlayPath: [
-      fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       fileURLToPath(new URL('./fixtures/inspector-copy.patch.yml', import.meta.url)),
     ],
   })
@@ -200,7 +198,6 @@ it('marks a retained Client tree disconnected and clears the attribute when the 
   const scaffold = await launchWebScaffold({
     profile: { packages: [{ dir: bundle, enabled: true }], hmr: false },
     extraOverlayPath: [
-      fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       fileURLToPath(new URL('./fixtures/shared-inspector.patch.yml', import.meta.url)),
     ],
   })
@@ -250,7 +247,6 @@ it('opens bottom DevTools and retains its document and selected panel across Ses
   const scaffold = await launchWebScaffold({
     profile: { packages: [{ dir: bundle, enabled: true }], hmr: false },
     extraOverlayPath: [
-      fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       fileURLToPath(new URL('./fixtures/shared-inspector.patch.yml', import.meta.url)),
     ],
   })

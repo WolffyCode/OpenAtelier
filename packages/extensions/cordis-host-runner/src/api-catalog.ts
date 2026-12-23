@@ -1563,44 +1563,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'directoryPicker',
-    summary: 'Abstract directory-picking service.',
-    description: 'Abstract directory-picking service. Subclass, implement `capability()`, and load the subclass as a plugin — it registers as `ctx.directoryPicker` (one implementation per context; loading a second throws, cordis\' standard duplicate-service behavior). The capability object must be stable for the service lifetime: consumers may capture it across calls.',
-    methods: [
-      {
-        signature: 'abstract capability(): DirectoryPickerCapability',
-        description: 'The backend\'s interaction capability.',
-        parameters: [],
-        returns: 'the discriminated capability consumers switch on.',
-      },
-    ],
-  },
-  {
-    key: 'directoryPickerController',
-    summary: 'Host service backing the generated `ctx.remote.directoryPicker` namespace.',
-    description: 'Host service backing the generated `ctx.remote.directoryPicker` namespace. The seam it exports is abstract and therefore never a Loader entry of its own, so this controller carries the wire verbs: one composed backend serves either the native chooser or the browse primitives, and a verb the composition cannot serve is refused rather than approximated.',
-    methods: [
-      {
-        signature: '@Remote(\'pick\') async pick(signal: AbortSignal): Promise<string | null>',
-        description: 'Open the host\'s OS chooser for a Remote caller.',
-        parameters: [{ name: 'signal', description: 'caller lifetime; abort terminates the chooser.' }],
-        returns: 'the chosen absolute path, or null when the operator cancels.',
-      },
-      {
-        signature: '@Remote(\'list\') async list(path: string | undefined, signal: AbortSignal): Promise<DirectoryListing>',
-        description: 'List one directory level for a Remote caller\'s in-app browser.',
-        parameters: [{ name: 'path', description: 'absolute directory to list; absent lists the home directory.' }, { name: 'signal', description: 'caller lifetime; abort stops the backend\'s scan instead of letting it outlive a disconnected caller.' }],
-        returns: 'the level\'s listing with its ancestry.',
-      },
-      {
-        signature: '@Remote(\'createDirectory\') async createDirectory(path: string, name: string): Promise<string>',
-        description: 'Create one child directory for a Remote caller\'s in-app browser.',
-        parameters: [{ name: 'path', description: 'absolute existing parent directory.' }, { name: 'name', description: 'single non-blank path segment.' }],
-        returns: 'the created directory\'s absolute path.',
-      },
-    ],
-  },
-  {
     key: 'execHostOption',
     summary: 'Serves the New Session execution-host option.',
     description: 'Serves the New Session execution-host option. The execution hosts and the Session\'s selection come from `ctx.toolExecHosts`, whose `set()` validates the host and its directory and appends the Session\'s `workspace-root/change`; the directory menu reads the host through ExecHostFiles.',
@@ -1758,6 +1720,38 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Follow the Git states of what is in a directory.',
         parameters: [{ name: 'directory', description: 'its absolute path.' }, { name: 'signal', description: 'ends the following.' }],
         returns: 'all of them, and then what changed.',
+      },
+    ],
+  },
+  {
+    key: 'filePlaces',
+    summary: 'The places as the browser asks for them.',
+    description: 'The places as the browser asks for them.',
+    methods: [
+      {
+        signature: '@Remote async places(): Promise<Places>',
+        description: 'The folders to offer beside a listing.',
+        parameters: [],
+        returns: 'favorites, disks, tags and where the usual folders are.',
+      },
+      {
+        signature: '@Remote async tagged(tag: string): Promise<TaggedItems>',
+        description: 'The items with a Finder tag.',
+        parameters: [{ name: 'tag', description: 'its name.' }],
+        returns: 'the first of them, folders before files.',
+        throws: ['RemoteError `file-places/tags-unavailable`: only a Mac has tags, and its index may not answer.'],
+      },
+      {
+        signature: '@Remote async suggest(typed: string): Promise<readonly Suggestion[]>',
+        description: 'Folders in the home folder whose names are like what was typed.',
+        parameters: [{ name: 'typed', description: 'what was typed.' }],
+        returns: 'the best first.',
+      },
+      {
+        signature: '@Remote async unreadable(items: readonly string[]): Promise<readonly string[]>',
+        description: 'Which items the application may not read.',
+        parameters: [{ name: 'items', description: 'absolute paths, those a window shows.' }],
+        returns: 'the ones among them that are there and closed to it.',
       },
     ],
   },
@@ -9116,30 +9110,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface DiffResultView {\n    card: \'diff\';\n    title?: string;\n    diffs: FileDiff[];\n}',
   },
   {
-    name: 'DirectoryEntry',
-    declaration: 'export interface DirectoryEntry {\n    name: string;\n    path: string;\n    hidden: boolean;\n}',
-  },
-  {
-    name: 'DirectoryListing',
-    declaration: 'export interface DirectoryListing {\n    path: string;\n    home: string;\n    crumbs: DirectoryEntry[];\n    entries: DirectoryEntry[];\n    truncated: boolean;\n}',
-  },
-  {
-    name: 'DirectoryPickerBrowseCapability',
-    declaration: 'export interface DirectoryPickerBrowseCapability {\n    kind: \'browse\';\n    list(path?: string, signal?: AbortSignal): Promise<DirectoryListing>;\n    createDirectory(path: string, name: string): Promise<string>;\n}',
-  },
-  {
-    name: 'DirectoryPickerCapabilities',
-    declaration: 'export interface DirectoryPickerCapabilities {\n    native: DirectoryPickerNativeCapability;\n    browse: DirectoryPickerBrowseCapability;\n}',
-  },
-  {
-    name: 'DirectoryPickerCapability',
-    declaration: 'export type DirectoryPickerCapability = DirectoryPickerCapabilities[keyof DirectoryPickerCapabilities];',
-  },
-  {
-    name: 'DirectoryPickerNativeCapability',
-    declaration: 'export interface DirectoryPickerNativeCapability {\n    kind: \'native\';\n    pick(signal: AbortSignal): Promise<string | null>;\n}',
-  },
-  {
     name: 'DirectoryRegistrationHandle',
     declaration: 'export interface DirectoryRegistrationHandle {\n    (): void;\n    replace(entries: readonly LlmConfigurableProvider[]): void;\n}',
   },
@@ -9858,6 +9828,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ForgeWorktreeWaiting',
     declaration: 'export type ForgeWorktreeWaiting = \'creation\' | \'restoration\';',
+  },
+  {
+    name: 'FoundItem',
+    declaration: 'export interface FoundItem {\n    readonly name: string;\n    readonly path: string;\n    readonly isFolder: boolean;\n}',
   },
   {
     name: 'FsDeleteOutcome',
@@ -10664,6 +10638,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'JsonValue',
     declaration: 'export type JsonValue = null | boolean | number | string | JsonValue[] | {\n    [key: string]: JsonValue;\n};',
+  },
+  {
+    name: 'KnownPlaces',
+    declaration: 'export interface KnownPlaces {\n    readonly home: string;\n    readonly desktop?: string;\n    readonly documents?: string;\n    readonly downloads?: string;\n}',
   },
   {
     name: 'KnownSubagentCatalogFields',
@@ -11496,6 +11474,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PinnedPlace',
     declaration: 'export interface PinnedPlace extends ScreenRect {\n    readonly scale: number;\n}',
+  },
+  {
+    name: 'Place',
+    declaration: 'export interface Place {\n    readonly label: string;\n    readonly path: string;\n    readonly kind: PlaceKind;\n}',
+  },
+  {
+    name: 'PlaceKind',
+    declaration: 'export type PlaceKind = \'home\' | \'desktop\' | \'documents\' | \'downloads\' | \'applications\' | \'folder\' | \'volume\' | \'cloud\';',
+  },
+  {
+    name: 'Places',
+    declaration: 'export interface Places {\n    readonly favorites: readonly Place[];\n    readonly locations: readonly Place[];\n    readonly tags: readonly PlaceTag[];\n    readonly known: KnownPlaces;\n}',
+  },
+  {
+    name: 'PlaceTag',
+    declaration: 'export interface PlaceTag {\n    readonly name: string;\n    readonly color: TagColor;\n}',
   },
   {
     name: 'PlatformSession',
@@ -13694,6 +13688,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubprocessTerminalSpawnSpec {\n    argv: readonly string[];\n    cwd: string;\n    env?: Record<string, string> | undefined;\n    rows: number;\n    cols: number;\n    terminalType: string;\n    shellActivity?: boolean | undefined;\n    graceMs: number;\n    signal?: AbortSignal | undefined;\n}',
   },
   {
+    name: 'Suggestion',
+    declaration: 'export interface Suggestion {\n    readonly name: string;\n    readonly path: string;\n    readonly hits: readonly number[];\n}',
+  },
+  {
     name: 'SurfaceEvent',
     declaration: 'export type SurfaceEvent = SessionEvent<SurfaceEventType>;',
   },
@@ -13816,6 +13814,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TableValueOf',
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
+  },
+  {
+    name: 'TagColor',
+    declaration: 'export type TagColor = \'none\' | \'gray\' | \'green\' | \'purple\' | \'blue\' | \'yellow\' | \'red\' | \'orange\';',
+  },
+  {
+    name: 'TaggedItems',
+    declaration: 'export interface TaggedItems {\n    readonly items: readonly FoundItem[];\n    readonly isCut: boolean;\n}',
   },
   {
     name: 'TeamTaskAction',
@@ -14955,6 +14961,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/deepseekChatImport': { 'DeepseekChatImportLimits': 'packages/account/deepseek-chat-import/src/types.ts' },
   'service/execHostOption': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/fileChanges': { 'CreateRequest': 'packages/oa/component-files/src/types.ts' },
+  'service/filePlaces': { 'Places': 'packages/oa/file-picker/src/types.ts', 'Suggestion': 'packages/oa/file-picker/src/types.ts' },
   'service/fileUploads': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/forgePanel': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/forgeSession': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
