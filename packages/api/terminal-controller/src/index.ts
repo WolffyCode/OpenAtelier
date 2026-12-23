@@ -17,7 +17,7 @@ import { BrowserTerminal } from './terminal.ts'
 import { TerminalRetention } from './retention.ts'
 import { PREFILL_REFUSED_CHARACTERS } from './types.ts'
 import type {
-  DirectoryTerminalCreateRequest, TerminalShell, TerminalInput, TerminalCreateRequest, TerminalEnvironment, TerminalFrame,
+  DirectoryTerminalCreateRequest, PromptInsertion, TerminalShell, TerminalInput, TerminalCreateRequest, TerminalEnvironment, TerminalFrame,
   TerminalHandBackOutcome, TerminalRetentionFrame, TerminalScreenPage, TerminalScreenRequest, WebTerminalId, WebTerminalInfo,
 } from './types.ts'
 
@@ -431,6 +431,22 @@ export class TerminalController extends TypertRemoteService {
   }
 
   /**
+   * Leave text at the prompt of a terminal kept under a directory that belongs to no Session, for the person to go on
+   * with; nothing is submitted.
+   * @param directory - the directory the terminal was created in, as it was given.
+   * @param id - terminal identity.
+   * @param text - one line of visible text.
+   * @returns `not-at-prompt` when nothing was written, as while a program runs.
+   * @throws RemoteError `terminal/unavailable` when no such terminal is kept under the directory.
+   * @throws Error for a text longer than `maxInputBytes`, or with a refused character.
+   */
+  @Remote
+  async insertInDirectory(directory: string, id: WebTerminalId, text: string): Promise<PromptInsertion> {
+    this.requireOneLine(text)
+    return this.terminalAt(directoryPlace(directory), id).insertAtPrompt(text)
+  }
+
+  /**
    * Return input control of an Agent terminal to its Agent at the person's request.
    * @param agent - Session owner supplied by the Gateway.
    * @param id - terminal identity.
@@ -583,8 +599,13 @@ export class TerminalController extends TypertRemoteService {
   private requirePrefillable({ command, prefill }: DirectoryTerminalCreateRequest): void {
     if (prefill === undefined) return
     if (command !== undefined) throw /* plain-error: A caller's mistake, never a person's input. */ new Error('A terminal takes a command or a prefill, not both')
-    if (PREFILL_REFUSED_CHARACTERS.test(prefill)) throw /* plain-error: A caller's mistake, never a person's input. */ new Error('Terminal prefill must be one line of visible text')
-    if (Buffer.byteLength(prefill, 'utf8') > this.config.maxInputBytes) throw /* plain-error: A caller's mistake, never a person's input. */ new Error('Terminal prefill exceeds the configured limit')
+    this.requireOneLine(prefill)
+  }
+
+  /** Text for a prompt must stay there: no character in it may submit it or make it read as something else. */
+  private requireOneLine(text: string): void {
+    if (PREFILL_REFUSED_CHARACTERS.test(text)) throw /* plain-error: A caller's mistake, never a person's input. */ new Error('Terminal prefill must be one line of visible text')
+    if (Buffer.byteLength(text, 'utf8') > this.config.maxInputBytes) throw /* plain-error: A caller's mistake, never a person's input. */ new Error('Terminal prefill exceeds the configured limit')
   }
 
   /** The limits every terminal of this Host runs under. */

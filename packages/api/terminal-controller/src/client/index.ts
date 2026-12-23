@@ -8,7 +8,9 @@ import { TerminalView, type TerminalNamespace, type TerminalRemote } from './mod
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { directoryOfPlace } from '@deepseek-ai/dsh-session/directory-place'
-import { PREFILL_REFUSED_CHARACTERS, type TerminalShell, type WebTerminalId, type WebTerminalInfo } from '../types.ts'
+import {
+  PREFILL_REFUSED_CHARACTERS, type PromptInsertion, type TerminalShell, type WebTerminalId, type WebTerminalInfo,
+} from '../types.ts'
 import { preferredShell, rememberShell } from './shell-preference.ts'
 import { TerminalCloseRequests, type TerminalCloseRequest } from './close-requests.ts'
 import { TerminalWindowHold } from './retention.ts'
@@ -179,6 +181,19 @@ export class ClientTerminals extends Service {
    * @returns false for more than one line, and for control and invisible characters.
    */
   canPrefill(text: string): boolean { return !PREFILL_REFUSED_CHARACTERS.test(text) }
+
+  /**
+   * Leave text at the prompt of a terminal, for the person to go on with; nothing is submitted.
+   * @param directory - the directory the terminal is kept under.
+   * @param id - the terminal.
+   * @param text - one line {@link canPrefill} takes.
+   * @returns `not-at-prompt` when nothing was written, as while a program runs.
+   */
+  async insertAtPrompt(directory: string, id: WebTerminalId, text: string): Promise<PromptInsertion> {
+    const inserted = await this.remote.insertInDirectory(directory, id, text)
+    if (!inserted.ok) throw inserted.error
+    return inserted.value
+  }
 
   private viewsAt(place: SessionId): Map<string, TerminalView> {
     let views = this.views.get(place)

@@ -143,6 +143,7 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'terminal/environment': 'owner-only', // owner terminals
   'terminal/environmentInDirectory': 'owner-only', // owner terminals
   'terminal/handBack': 'owner-only', // owner terminals
+  'terminal/insertInDirectory': 'owner-only', // owner terminals
   'terminal/list': 'owner-only', // owner terminals
   'terminal/rename': 'owner-only', // owner terminals
   'terminal/renameInDirectory': 'owner-only', // owner terminals

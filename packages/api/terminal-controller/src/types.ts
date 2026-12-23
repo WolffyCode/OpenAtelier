@@ -140,6 +140,9 @@ export interface DirectoryTerminalCreateRequest extends TerminalCreateRequest {
   readonly prefill?: string
 }
 
+/** Whether text was left at a prompt; `not-at-prompt` while a program runs, and for a shell that tells nothing of its prompts. */
+export type PromptInsertion = 'inserted' | 'not-at-prompt'
+
 /** Characters a prefill may not hold: they could submit it, edit it, or make it read as another command. */
 export const PREFILL_REFUSED_CHARACTERS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 

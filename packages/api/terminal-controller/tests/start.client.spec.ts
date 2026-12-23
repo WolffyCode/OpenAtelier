@@ -60,6 +60,7 @@ function fixture() {
       })
     })),
     renameInDirectory: vi.fn<TerminalNamespace['renameInDirectory']>(async () => success(undefined)),
+    insertInDirectory: vi.fn<TerminalNamespace['insertInDirectory']>(async () => success('inserted')),
     closeInDirectory: vi.fn<TerminalNamespace['closeInDirectory']>(async () => success(undefined)),
     list: vi.fn(async () => success([info])),
     watch: vi.fn<TerminalNamespace['watch']>(streamMethod<TerminalNamespace['watch']>(async function* (_session, theSignal) {

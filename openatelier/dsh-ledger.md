@@ -1577,6 +1577,23 @@
 | 0328-T3 | `packages/client/ui-reference/README.md` | 说明 isNew 和没有来源的文件 |
 | 0328-T3 | `packages/client/ui-reference/README.zh.md` | 说明 isNew 和没有来源的文件 |
 | 0328-T3 | `packages/client/ui-reference/README.i18n.yaml` | 中英配对记录 |
+| 0328-T4 | `packages/api/terminal-controller/src/client/index.ts` | 浏览器里的 insertAtPrompt |
+| 0328-T4 | `packages/api/terminal-controller/src/index.ts` | 新端点 insertInDirectory：把一行写到开着的终端的提示符后面，不回车 |
+| 0328-T4 | `packages/api/terminal-controller/src/terminal.ts` | 停在提示符上才写，正在运行程序就不写；和 prefill 共用判断和写法 |
+| 0328-T4 | `packages/api/terminal-controller/src/types.ts` | 写入结果的类型 |
+| 0328-T4 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 真 zsh、bash：写到提示符后面，运行程序时不写 |
+| 0328-T4 | `packages/api/terminal-controller/tests/start.client.spec.ts` | 替身补上新端点 |
+| 0328-T4 | `packages/api/terminal-controller/README.md` | 说明 insertInDirectory |
+| 0328-T4 | `packages/api/terminal-controller/README.zh.md` | 说明 insertInDirectory |
+| 0328-T4 | `packages/api/terminal-controller/README.i18n.yaml` | 中英配对记录 |
+| 0328-T4 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 新端点只给主人 |
+| 0328-T4 | `scripts/gen-cordis-catalog.ts` | 登记写入结果的类型归哪篇说明 |
+| 0328-T4 | `docs/subsystems/permission-presets.md` | 重新生成：跟上底里已经合进来的改动 |
+| 0328-T4 | `docs/subsystems/permission-presets.zh.md` | 重新生成：跟上底里已经合进来的改动 |
+| 0328-T4 | `docs/subsystems/schedule.md` | 重新生成：跟上底里已经合进来的改动 |
+| 0328-T4 | `docs/subsystems/schedule.zh.md` | 重新生成：跟上底里已经合进来的改动 |
+| 0328-T4 | `docs/subsystems/workspace.md` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
+| 0328-T4 | `docs/subsystems/workspace.zh.md` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
 
 ## 定制
 
@@ -3138,6 +3155,8 @@
 | 0327-D22 | `pnpm-lock.yaml` | 桌面包加 selfsigned 开发依赖 |
 | 0328-T2 | `pnpm-lock.yaml` | 目录树依赖终端的契约 |
 | 0328-T3 | `pnpm-lock.yaml` | 目录树依赖对话选择器、引用的写法 |
+| 0328-T4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
+| 0328-T4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
 | 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
 
 ## 迁走
