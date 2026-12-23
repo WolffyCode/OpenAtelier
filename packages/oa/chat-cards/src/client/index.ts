@@ -19,6 +19,10 @@ import { benchCard } from './cards/bench/Bench.tsx'
 import { benchWords } from './cards/bench/locales.ts'
 import { resultsCards } from './cards/results/Results.tsx'
 import { resultsWords } from './cards/results/locales.ts'
+import { stepsCard } from './cards/steps/Steps.tsx'
+import { stepsWords } from './cards/steps/locales.ts'
+import { compareCard } from './cards/compare/Compare.tsx'
+import { compareWords } from './cards/compare/locales.ts'
 import { chooseCard } from './cards/choose/index.ts'
 import { chooseWords } from './cards/choose/locales.ts'
 import { NOTES_LANGUAGE } from './model/notes.ts'
@@ -56,6 +60,10 @@ export function apply(ctx: Context): void {
   ctx.effect(() => registry.register(benchCard), 'chat cards: bench')
   ctx.effect(() => ctx.locale.register('oaResults', resultsWords), 'chat cards: results words')
   for (const card of resultsCards) ctx.effect(() => registry.register(card), card.id)
+  ctx.effect(() => ctx.locale.register(stepsCard.locale, stepsWords), 'chat cards: steps words')
+  ctx.effect(() => registry.register(stepsCard), 'chat cards: steps')
+  ctx.effect(() => ctx.locale.register(compareCard.locale, compareWords), 'chat cards: compare words')
+  ctx.effect(() => registry.register(compareCard), 'chat cards: compare')
   const bindWords = (namespace: string): Translate => ctx.locale.bind(namespace)
   const inject = (sessionId: SessionId): CardPlaceInjected => ({
     sessionId, hooks: { cardReader: registry.reader, language: ctx.locale }, bindWords, actions: cardActions(ctx, sessionId),

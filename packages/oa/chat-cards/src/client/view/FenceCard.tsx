@@ -27,11 +27,24 @@ export function FenceCard({
   const key = reading && 'key' in reading && reading.keyed ? reading.key : undefined
   const history = useChat(chat => reader.history.lookup(chat.legacy.nodes, seq, key),
     (a, b) => a.isLatest === b.isLatest && isSameList(a.laterMessages, b.laterMessages))
+  const transcript = useChat(chat => lang === 'oa-steps' ? chat.legacy : undefined)
+  const activity = useMemo(() => {
+    const calls = new Map<string, { start: number; end?: number; output?: string }>()
+    for (const call of transcript?.runningCalls ?? []) {
+      if (call.name === 'bash') calls.set(call.callId, { start: call.time })
+    }
+    for (const node of transcript?.nodes ?? []) {
+      if (node.kind !== 'tool-result' || node.name !== 'bash' || node.callTime === null) continue
+      const output = node.content.map(part => part.type === 'text' ? part.text : '').join('').slice(-4000)
+      calls.set(node.callId, { start: node.callTime, end: node.time, output })
+    }
+    return calls
+  }, [transcript])
   if (reading === undefined) return children
   if ('lines' in reading) return reading.lines.map((line, index) => <p key={index}>{line}</p>)
   return (
     <CardBoundary key={reading.id} revision={reading} cardId={reading.id} fallback={children}>
-      {reading.draw({ wordsOf, actions, sessionId, ...history, isWriting: streaming, notes: NO_NOTES })}
+      {reading.draw({ wordsOf, actions, sessionId, activity, ...history, isWriting: streaming, notes: NO_NOTES })}
     </CardBoundary>
   )
 }

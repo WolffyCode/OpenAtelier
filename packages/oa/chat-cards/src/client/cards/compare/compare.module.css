@@ -1,0 +1,26 @@
+.single { max-width:100%; }
+.modes, .legend { display:flex; gap:4px; }
+.modes { background:var(--card-inset); border-radius:11px; padding:3px; }
+.modes button, .legend button { color:inherit; border:0; background:none; border-radius:8px; padding:7px 12px; cursor:pointer; }
+.modes button[aria-pressed=true], .legend button { background:var(--card-head); }
+.stage { position:relative; margin:0 16px; display:grid; overflow:hidden; background:var(--card-inset); border-radius:14px; user-select:none; }
+.stage[data-mode=drag] { cursor:ew-resize; touch-action:none; }
+.image { grid-area:1 / 1; min-width:0; width:100%; overflow:hidden; }
+.image img { width:100%; display:block; transform-origin:0 0; }
+.stage[data-mode=side] { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.stage[data-mode=side] .image { grid-area:auto; }
+.stage i { position:absolute; top:0; bottom:0; width:3px; background:var(--dsw-alias-label-primary); display:grid; align-items:center; color:var(--card-sign); font-size:0; }
+.stage i::before { content:'‹ ›'; display:grid; place-items:center; translate:-50%; width:44px; height:44px; border-radius:50%; corner-shape:round; background:inherit; font-size:22px; }
+.stage small { position:absolute; bottom:12px; left:12px; padding:4px 12px; border-radius:14px; background:var(--card-inset); }
+.stage small:last-child { left:auto; right:12px; background:var(--card-running); }
+.stage button { position:absolute; border:2px solid var(--card-running); background:transparent; border-radius:8px; cursor:pointer; }
+.stage b, .legend b { display:grid; place-items:center; flex:none; width:24px; height:24px; border-radius:50%; corner-shape:round; color:var(--dsw-alias-label-primary); background:var(--card-running); }
+.stage b { position:absolute; top:-12px; right:-12px; }
+.legend { padding:14px 16px 16px; gap:10px; }
+.legend button { flex:1; display:flex; align-items:center; gap:10px; text-align:left; overflow-wrap:anywhere; }
+.legend small { display:block; color:var(--dsw-alias-label-secondary); }
+.legend button[aria-pressed=true] { outline:2px solid var(--card-running); }
+@container (max-width:560px) {
+  .stage[data-mode=side] { grid-template-columns:minmax(0,1fr); }
+  .legend { flex-direction:column; }
+}
