@@ -4,23 +4,29 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { AgentEntry, SessionEntry } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, AgentId } from '@openatelier/agent-contracts/public'
 import { EndingActions, type EndingActionsProps } from '../src/client/endings/EndingActions.tsx'
+import { entryOf, hostId } from './support/directory.client.ts'
 
 const session = brandString<SessionId>('s1')
-const entry = { agentId: 'claude', actions: ['fork'] } as unknown as SessionEntry
-const own = { id: 'claude', capabilities: ['carry-in'] } as unknown as AgentEntry
-const other = { id: 'codex', capabilities: ['carry-in'] } as unknown as AgentEntry
+const agentOf = (id: string): AgentEntry => ({
+  hostId, id: brandString<AgentId>(id), label: id, order: 0, availability: 'ready', login: 'authenticated',
+  suppliers: [], modes: [], defaults: {}, inputs: { prompt: {}, mcp: {}, plugins: [] }, capabilities: ['carry-in'],
+})
+const [own, other] = [agentOf('claude'), agentOf('codex')]
+const entry = entryOf(['fork'], { agentId: own.id })
+
+type DrawnProps = Pick<EndingActionsProps, 'sessionId' | 'seq' | 'code' | 'act' | 't' | 'useProjection' | 'useEntries' | 'useAgents'>
 
 function drawn(code: string | undefined, { agents = [own, other], ending = null as number | null } = {}) {
   const act = vi.fn<EndingActionsProps['act']>(() => Promise.resolve())
-  const props = {
-    sessionId: session, seq: 7, code, act, t: (key: string) => key,
-    useProjection: () => ending,
-    useEntries: (select: (entries: ReadonlyMap<SessionId, SessionEntry>) => unknown) => select(new Map([[session, entry]])),
-    useAgents: (select: (list: readonly AgentEntry[]) => unknown) => select(agents),
-  } as unknown as EndingActionsProps
-  render(<EndingActions {...props} />)
+  const props: DrawnProps = {
+    sessionId: session, seq: 7, code, act, t: key => key,
+    useProjection: (key: string) => key === 'conversationContinuation' ? ending : undefined,
+    useEntries: select => select(new Map([[session, entry]])),
+    useAgents: select => select(agents),
+  }
+  render(<EndingActions {...props as EndingActionsProps} />)
   return act
 }
 
