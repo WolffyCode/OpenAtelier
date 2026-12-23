@@ -1571,6 +1571,8 @@
 | 0327-D27 | `apps/desktop/tests/browser-guests.spec.ts` | 核对好证书撤接受、存不上也照样 |
 | 0327-D27 | `apps/desktop/tests/fixtures/browser-certificates-smoke.mjs` | 上面那条用例的 Electron 程序跟着改 |
 | 0327-D27 | `apps/desktop/tests/keyboard.spec.ts` | 替身跟着改 |
+| 0328-T1 | `packages/client/ui-sidebar-files/src/client/FileBrowser.tsx` | 控制里加 showEntry：别处要树展开、选中、滚到一个项目，可以不抢键盘 |
+| 0328-T1 | `packages/client/ui-sidebar-files/tests/file-browser.client.spec.tsx` | 用例：从别处定位，查找时先退出，键盘不动 |
 
 ## 定制
 

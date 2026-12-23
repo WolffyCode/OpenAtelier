@@ -174,6 +174,22 @@ it('selects what the owner asks for once it is listed, and tells what a director
   expect(h.row(`${ROOT}/src`).getAttribute('aria-expanded')).toBe('true')
 })
 
+it('goes to an entry the owner names once the tree is there, out of a search too, and leaves the keyboard alone', async () => {
+  const h = openWithControls()
+  await list(h)
+  const before = document.activeElement
+  act(() => { expect(h.controls().showEntry(`${ROOT}/src/a.ts`, false)).toBe(true) })
+  await list(h, `${ROOT}/src`, SRC)
+  await vi.waitFor(() => { expect(h.controls().commandEntries().map(entry => entry.path)).toEqual([`${ROOT}/src/a.ts`]) })
+  expect(h.row(`${ROOT}/src`).getAttribute('aria-expanded')).toBe('true')
+  expect(document.activeElement).toBe(before)
+  act(() => { h.controls().toggleSearch() })
+  expect(h.view.queryByRole('searchbox')).not.toBeNull()
+  act(() => { h.controls().showEntry(`${ROOT}/README.md`, false) })
+  expect(h.view.queryByRole('searchbox')).toBeNull()
+  await vi.waitFor(() => { expect(h.controls().commandEntries().map(entry => entry.path)).toEqual([`${ROOT}/README.md`]) })
+})
+
 it('closes the directory by its own row, which ends what was watched, and opens it as it was', async () => {
   const onPlace = vi.fn<NonNullable<FileBrowserInput['onPlace']>>()
   const h = openWithControls({ onPlace })

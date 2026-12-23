@@ -60,6 +60,13 @@ export interface FileBrowserControls {
    * @param takesKeyboard - whether the keyboard goes to the last, or without any to the row it was on, else the first.
    */
   readonly select: (paths: readonly string[], takesKeyboard: boolean) => void
+  /**
+   * Bring an entry into sight and select it, opening the directories on the way; a search that is shown gives way to the tree.
+   * @param path - its absolute path.
+   * @param takesKeyboard - whether the keyboard goes to it.
+   * @returns false while the tree is not there yet, and nothing was done.
+   */
+  readonly showEntry: (path: string, takesKeyboard: boolean) => boolean
   /** Open a directory whose row is there. @param path - its absolute path. */
   readonly openDirectory: (path: string) => void
   /**
@@ -223,7 +230,7 @@ export function FileBrowser({
 }: FactoryComponentPropsOf<'files.browser'>): ReactNode {
   const paneId = id as PaneId
   const {
-    actions, useStore, collapseAll, searchChanged, selectEntries, openDirectory, expandAll, listedIn, setQuery,
+    actions, useStore, collapseAll, searchChanged, selectEntries, showEntry, openDirectory, expandAll, listedIn, setQuery,
     setSearchPreferences, useSearchPreferences, setPreferenceDefaults, leaveSearch,
   } = pane
   useLayoutEffect(() => {
@@ -236,6 +243,7 @@ export function FileBrowser({
   /* v8 ignore next -- the fallback only satisfies the keyed hook's optional snapshot type. */
   const preferences = useSearchPreferences(directory) ?? defaultSearchPreferences()
   const isShowingHidden = preferences.showHidden
+  const isPlanted = useStore(store => store.byPane[paneId]?.tree?.root === directory)
   const shown = useShownEntries(preferences, { leftOut, isLeftOut })
   const handle = useRef<TreeHandle | null>(null)
   const toggleSearch = useCallback((): void => {
@@ -258,12 +266,18 @@ export function FileBrowser({
     entryAfter: paths => handle.current?.entryAfter(paths),
     searchChanged: () => { searchChanged(paneId) },
     select: (paths, takesKeyboard) => { selectEntries(paneId, paths, takesKeyboard) },
+    showEntry: (path, takesKeyboard) => {
+      if (!isPlanted) return false
+      if (isSearchOpen) leaveSearch(paneId, { takesKeyboard, to: path })
+      else showEntry(paneId, path, takesKeyboard)
+      return true
+    },
     openDirectory: (path) => { openDirectory(paneId, path) },
     expandAll: (path, skips, signal) => expandAll(paneId, path, shown, skips, signal),
     listedIn: path => listedIn(paneId, path),
   }), [
     isSearchOpen, toggleSearch, isShowingHidden, setSearchPreferences, directory, refresh, collapseAll, searchChanged, selectEntries,
-    openDirectory, expandAll, shown, listedIn, actions, setQuery, paneId,
+    showEntry, leaveSearch, isPlanted, openDirectory, expandAll, shown, listedIn, actions, setQuery, paneId,
   ])
   const rows = useMemo((): NavigatorRows => ({
     onOpen: (_root, paths, how) => { onOpen?.(paths, how) },
