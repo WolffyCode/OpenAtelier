@@ -3270,6 +3270,7 @@
 | 0329-H4 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
 | 0329-H4 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
 | 0329-H4 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 长消息收起时按钮留在原处；画布缩放时位置也算对 |
+| 0329-H5 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 窄卡里对话在“回到底部”上方淡出，按钮不压正文 |
 
 ## 删除
 
