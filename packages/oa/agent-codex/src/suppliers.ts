@@ -14,7 +14,7 @@ import { type CredentialRef, credentialRef } from '@deepseek-ai/dsh-credentials'
 import type { SupplierId } from '@openatelier/agent-contracts/public'
 import type { PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { stringify } from 'smol-toml'
-import { forwardersIn } from './directory-report.ts'
+import { keyRiskIn } from './project-settings.ts'
 
 /** A reasoning effort of a model. */
 export interface SupplierStrength {
@@ -72,17 +72,11 @@ const fileMode = 0o600
  * read a token from a command (`model_providers.<id>.auth`) does not help: that command needs the key from somewhere
  * the commands Codex runs can reach as well.
  * @param directory Real path of the Session's directory.
- * @returns Why the key may not be handed over there, or undefined when it may.
+ * @returns The settings that keep the key from being handed over there, or undefined when none does.
  */
-async function refusalIn(directory: string): Promise<string | undefined> {
-  const { settings, unreadable } = await forwardersIn(directory)
-  if (unreadable.length > 0) {
-    return `Codex settings of this project cannot be read, so it is not known whether they would hand this connection's key on: ${unreadable.join(', ')}`
-  }
-  if (settings.length > 0) {
-    return `Codex settings of this project (${settings.join(', ')}) hand environment variables of Codex on to commands, MCP servers or plugins, or write them down, so they could pass on this connection's key. Use your own account here, or remove these settings.`
-  }
-  return undefined
+async function refusalIn(directory: string): ReturnType<NonNullable<PaseoSupplier['refusalIn']>> {
+  const keyRisk = await keyRiskIn(directory)
+  return keyRisk && { keyRisk }
 }
 
 /** @param address An endpoint's address.

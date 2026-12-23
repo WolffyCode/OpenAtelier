@@ -52,7 +52,9 @@ export function NoticeRow({ node, sessionId, show, t }: Pick<ChatNodeViewProps<'
     <div className={css.row} data-agent-notice={severity} role={severity === 'error' ? 'alert' : 'note'}>
       <StateDot state={isOngoing === true ? 'ongoing' : STATES[severity]} />
       <div className={css.text}>
-        <span className={css.title}>{title}</span>
+        <span className={css.title}>{opens === undefined ? title : (
+          <button type="button" className={css.child} data-oa-child-update="" onClick={() => { void show(opens) }}>{title}</button>
+        )}</span>
         {description !== '' && <span className={css.description}>{description}</span>}
         {detail !== undefined && <details className={css.detail}>
           <summary>{t('notice.open')}</summary>

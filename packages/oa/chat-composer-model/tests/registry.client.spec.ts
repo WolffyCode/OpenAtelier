@@ -52,7 +52,8 @@ function setup(blank = false) {
     choices.set(next)
   })
   const statuses = store<ReadonlyMap<string, unknown>>(new Map())
-  const session = Object.assign(store({ blank, running: false }), {
+  const input = store({ draft: 'message', phase: 'plain', attachmentIds: [] })
+  const session = Object.assign(store({ blank, running: false, awaitingFirstTurn: false }), {
     projections: { faceOf: (name: string) => store(name === 'plan' ? { active: false, pending: false } : undefined) },
   })
   const binding = { sessionId: 's', session, ctx: { effect: vi.fn() } }
@@ -65,7 +66,7 @@ function setup(blank = false) {
     permissionOptions: { subscribe: on, read: () => [] },
     modelDirectories: { directoryFor },
     conversation: {
-      input: { for: () => ({ state: store({ draft: 'message', phase: 'plain', attachmentIds: [] }) }) },
+      input: { for: () => ({ state: input }) },
       blocks: { storeFor: () => block, set },
     },
     sessions: { binding: () => binding }, sessionSources: { commandsRunning },
@@ -81,7 +82,10 @@ function setup(blank = false) {
   const registry = createComposerRegistry(ctx as never)
   const left = registry.open(binding as never, 'left')
   const right = registry.open(binding as never, 'right')
-  return { registry, left, right, agents, choose, select, directory, directoryFor, catalog, block, set, initial, commandsRunning, statuses }
+  return {
+    registry, left, right, agents, choose, select, directory, directoryFor, catalog,
+    block, set, initial, commandsRunning, statuses, input, session,
+  }
 }
 
 it('reports an acknowledged plan command that never changed mode', async () => {
@@ -163,6 +167,15 @@ const agent = (id: string, more: object = {}) => ({
   ...more,
 })
 
+it('binds a fresh draft to a usable sender when the embedded CLI cannot run', () => {
+  const { agents, directory, choose, left, registry } = setup(true)
+  directory.set({ ...directory.getSnapshot(), groups: [] })
+  agents.set([agent('dsh', { embedded: true }), agent('unknown'), agent('one', { login: 'authenticated' })])
+  expect(choose).toHaveBeenCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
+  expect(left.getSnapshot().readiness).toBe('ready')
+  registry.dispose()
+})
+
 it('offers the agents of the directory in a draft and leaves the draft to the one that is picked', async () => {
   const { left, agents, choose, select, registry } = setup(true)
   agents.set([agent('dsh', { embedded: true, suppliers: [] }), agent('one'), agent('three', { availability: 'not-connected' })])
@@ -221,17 +234,24 @@ it('blocks sending, not typing, while the directory changes, and does not begin 
   registry.dispose()
 })
 
-it('goes on showing the agent that was picked while its first message waits for an answer', () => {
-  const { left, agents, choose, registry, statuses } = setup(true)
+it('goes on showing the agent that was picked, unchangeable, while the first message is on its way', () => {
+  const { left, agents, choose, registry, input, session } = setup(true)
   onTestFinished(left.subscribe(() => {}))
   agents.set([agent('dsh', { embedded: true, suppliers: [] }), agent('one')])
-  const choice = { agentId: 'one', supplierId: 'own', modelId: 'big' }
-  choose('s', choice)
-  statuses.set(new Map([['s', { running: false, pendingInteraction: 'approval' }]]))
-  expect(left.getSnapshot()).toMatchObject({
-    phase: 'awaiting', current: { cliId: 'one', modelId: 'big' }, isStarting: true, canConfigure: false, canSetSwitches: false,
-  })
-  statuses.set(new Map())
-  expect(left.getSnapshot()).toMatchObject({ phase: 'draft', current: { cliId: 'one', modelId: 'big' }, isStarting: false, canConfigure: true })
+  choose('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
+  const current = { cliId: 'one', modelId: 'big' }
+  const draft = input.getSnapshot()
+  input.set({ ...draft, phase: 'sending' })
+  // The conversation shows the message already, so it is blank no more.
+  session.set({ blank: false, running: false, awaitingFirstTurn: true })
+  expect(left.getSnapshot()).toMatchObject({ current, isStarting: true, canConfigure: false, canSetSwitches: false })
+  // It did not start: the draft is back, and the choice can be changed.
+  session.set({ blank: true, running: false, awaitingFirstTurn: false })
+  input.set(draft)
+  expect(left.getSnapshot()).toMatchObject({ phase: 'draft', current, isStarting: false, canConfigure: true })
+  // A later message locks nothing.
+  session.set({ blank: false, running: false, awaitingFirstTurn: false })
+  input.set({ ...draft, phase: 'sending' })
+  expect(left.getSnapshot().isStarting).toBe(false)
   registry.dispose()
 })

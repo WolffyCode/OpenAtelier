@@ -5,7 +5,7 @@ import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-c
  * collapse state, removal, QueueDock Steer, failure notices, and live retirement.
  */
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 import type {
@@ -20,7 +20,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import {
   allowAllAccess, bindSnapshotSelector, conversationSnapshot, makeTranslate,
 } from '@deepseek-ai/dsh-client-test-runtime'
-import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
+import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { InputState } from '../src/client/contract/input.ts'
 import { zh } from '../src/client/locales.ts'
@@ -525,7 +525,49 @@ describe('QueueDock', () => {
     expect(updateQueue).toHaveBeenCalledExactlyOnceWith('c', { kind: 'move', order: ['a', 'b', 'c'], to: 0 })
     expect(order()).toBe('cab')
     await act(async () => { moved.resolve(undefined) })
-    expect(order()).toBe('abc')
+    expect(order()).toBe('cab')
+  })
+
+  it('sends one change after another, each once the Host has the one before, and keeps the row in hand', async () => {
+    const { updateQueue, moved, rowOf, order, source } = openStrip()
+    const stored = (...ids: string[]) => { act(() => { source.push(snapshotWith(ids.map(id => row(id, `message ${id}`)))) }) }
+    rowOf('a').focus()
+    fireEvent.keyDown(rowOf('a'), { key: 'ArrowDown', altKey: true })
+    expect(document.activeElement).toBe(rowOf('a'))
+    fireEvent.keyDown(rowOf('a'), { key: 'ArrowDown', altKey: true })
+    expect([order(), document.activeElement === rowOf('a')]).toEqual(['bca', true])
+    expect(updateQueue).toHaveBeenCalledExactlyOnceWith('a', { kind: 'move', order: ['a', 'b', 'c'], to: 1 })
+    // The answer comes before the Host tells the new order; the next change goes by that order.
+    await act(async () => { moved.resolve(undefined) })
+    expect(updateQueue).toHaveBeenCalledOnce()
+    stored('b', 'a', 'c')
+    expect(updateQueue).toHaveBeenCalledTimes(2)
+    expect(updateQueue).toHaveBeenLastCalledWith('a', { kind: 'move', order: ['b', 'a', 'c'], to: 2 })
+    expect(order()).toBe('bca')
+    stored('b', 'c', 'a')
+    expect(order()).toBe('bca')
+  })
+
+  it('leaves the keyboard where the user took it after an arrow that had no place to move the row to', () => {
+    const { view, updateQueue, rowOf, source } = openStrip()
+    const composer = view.container.ownerDocument.body.appendChild(document.createElement('textarea'))
+    onTestFinished(() => { composer.remove() })
+    rowOf('c').focus()
+    fireEvent.keyDown(rowOf('c'), { key: 'ArrowDown', altKey: true })
+    expect(updateQueue).not.toHaveBeenCalled()
+    composer.focus()
+    act(() => { source.push(snapshotWith([row('b', 'message b'), row('c', 'message c')])) })
+    expect(document.activeElement).toBe(composer)
+  })
+
+  it('shows the order of the Host again when the queue changed meanwhile, and sends no more', () => {
+    const { updateQueue, rowOf, order, source } = openStrip()
+    fireEvent.keyDown(rowOf('c'), { key: 'ArrowUp', altKey: true })
+    fireEvent.keyDown(rowOf('c'), { key: 'ArrowUp', altKey: true })
+    expect(order()).toBe('cab')
+    act(() => { source.push(snapshotWith([row('b', 'message b'), row('c', 'message c')])) })
+    expect(order()).toBe('bc')
+    expect(updateQueue).toHaveBeenCalledOnce()
   })
 
   it('leaves the order alone when a drag is given up or ends where it began', () => {
@@ -545,7 +587,7 @@ describe('QueueDock', () => {
   })
 
   it('moves the focused row with Alt and an arrow, and says when the order was refused', async () => {
-    const { updateQueue, props, rowOf, moved } = openStrip()
+    const { updateQueue, props, rowOf, moved, order } = openStrip()
     fireEvent.keyDown(rowOf('b'), { key: 'ArrowDown' })
     fireEvent.keyDown(rowOf('a'), { key: 'ArrowUp', altKey: true })
     fireEvent.keyDown(rowOf('c'), { key: 'ArrowDown', altKey: true })
@@ -554,6 +596,7 @@ describe('QueueDock', () => {
     expect(updateQueue).toHaveBeenCalledExactlyOnceWith('b', { kind: 'move', order: ['a', 'b', 'c'], to: 2 })
     await act(async () => { moved.reject(new Error('stale')) })
     expect(props.notify).toHaveBeenCalledExactlyOnceWith('error', '没换成顺序，队列刚刚变了')
+    expect(order()).toBe('abc')
   })
 
   it.each([['sending', '发送中…'], ['unclear', '发送结果待核对']] as const)('locks the row that is %s in the first place', (state, status) => {
@@ -703,8 +746,9 @@ describe('QueueDock', () => {
   it('steers nothing while a request waits for the user', () => {
     const running = snapshotWith([row('i-wait', 'later')])
     const source = liveSession(running)
+    const pendingInteraction = { key: 'approval:1', kind: 'approval', sessionId: SID } as SessionStatus['pendingInteraction']
     const statuses: SessionStatusSnapshot = new Map([[SID, {
-      running: true, pendingInteraction: { key: 'approval:1', kind: 'approval', sessionId: SID }, completionUnread: false, completionFailed: false,
+      running: true, pendingInteraction, completionUnread: false, completionFailed: false,
     }]])
     const { getByLabelText } = render(
       <QueueDock {...kitFor(running)} useSession={source.useSession} useProjection={source.useProjection}

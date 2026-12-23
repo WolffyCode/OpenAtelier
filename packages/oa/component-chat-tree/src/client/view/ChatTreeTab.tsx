@@ -60,7 +60,7 @@ const SKELETON_WIDTHS = ['62%', '78%', '54%', '70%', '46%', '66%'] as const
 type OpenMenu = {
   readonly label: string
   readonly at: { readonly x: number; readonly y: number }
-} & ({ readonly key: TreeKey; readonly menu: TreeMenu; readonly child: boolean } | { readonly key: null })
+} & ({ readonly key: TreeKey; readonly menu: TreeMenu } | { readonly key: null })
 
 /** The row the pointer rests on, once the rest has lasted. */
 interface Resting {
@@ -132,11 +132,6 @@ function bindingFor(event: KeyboardEvent, catalog: readonly ShortcutCatalogEntry
     && binding.modifiers.includes('shift') === event.shiftKey)?.id
 }
 
-function keysLabel(catalog: readonly ShortcutCatalogEntry[], commandId: ShortcutCommandId): string | undefined {
-  const entry = catalog.find(each => each.id === commandId)
-  return entry === undefined || entry.keys.length === 0 ? undefined : entry.keys.join('')
-}
-
 /**
  * The tab's body: the tree of this tab, found by its component, drawn by TreeView.
  * @param props - the canvas's body props, the row-trailing and directory-flow slots, the dictionary and the registry.
@@ -201,17 +196,15 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
     const row = model.rows(index, index + 1)[0]
     if (row === undefined) return
     rest(null, null)
-    const next = treeMenuOf(model.menu(key), row, { t, keysOf: id => keysLabel(catalog, id), projects: snapshot.projects })
-    const role = row.type === 'node' ? row.node.edge?.role : undefined
-    const child = role === 'agent' || role === 'logical'
-    setMenu(next.entries.length ? { label: t('menu.of', { name: rowName(row, t) }), key, at, menu: next, child } : undefined)
-  }, [model, rest, t, catalog, snapshot.projects])
+    const next = treeMenuOf(model.menu(key), row, { t, projects: snapshot.projects })
+    setMenu(next.entries.length ? { label: t('menu.of', { name: rowName(row, t) }), key, at, menu: next } : undefined)
+  }, [model, rest, t, snapshot.projects])
   const openDisplayMenu = useCallback((at: OpenMenu['at']): void => {
     rest(null, null)
     if (model.menu('display').length) setMenu({ key: null, label: t('top.display'), at })
   }, [model, rest, t])
   const shown = menu?.key === null
-    ? treeMenuOf(model.menu('display'), 'display', { t, keysOf: id => keysLabel(catalog, id), projects: snapshot.projects })
+    ? treeMenuOf(model.menu('display'), 'display', { t, projects: snapshot.projects })
     : menu?.menu
   const watchedKey = menu?.key
   useEffect(() => {
@@ -227,7 +220,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
           target: { kind: 'session', value: { sessionId: toDshSessionId(id), displayTitle: rowName(row, t) } },
           dismiss: () => { setMenu(undefined) },
         }),
-        t, keysOf: (commandId: ShortcutCommandId) => keysLabel(catalog, commandId), projects: snapshot.projects,
+        t, projects: snapshot.projects,
       }
       const next = treeMenuOf(groups, row, look)
       setMenu((current) => {
@@ -235,7 +228,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
         return next.entries.length ? { ...current, menu: next } : undefined
       })
     })
-  }, [watchedKey, model, t, catalog, snapshot.projects, legacyMenu])
+  }, [watchedKey, model, t, snapshot.projects, legacyMenu])
   const choose = useCallback((id: string): void => {
     const command = shown?.commands.get(id)
     setMenu(undefined)
@@ -324,8 +317,7 @@ export function TreeView({ model, renderSlot, t, shortcutCatalog, legacyMenu }: 
           now={now} t={t} searching={searching} />}
       {menu === undefined || !shown?.entries.length
         ? null
-        : <PopupMenu label={menu.label} entries={shown.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu}
-          display={menu.key === null} wide={searching || (!archived && menu.key !== null && menu.child)} />}
+        : <PopupMenu label={menu.label} entries={shown.entries} anchor={menu.at} onChoose={choose} onClose={closeMenu} />}
       {renderSlot('sidebar.workspaces.directoryFlow', {
         open: picking !== undefined,
         busy: false,

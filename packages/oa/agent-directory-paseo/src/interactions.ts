@@ -1,5 +1,5 @@
 /** An agent's open requests as the directory shows them, and the answers, stops and other changes this provider sends. */
-import type { Delivery, InstanceId, Mutation, NativeRef } from '@openatelier/agent-contracts/host'
+import type { Delivery, InstanceId, ProviderMutation, NativeRef } from '@openatelier/agent-contracts/host'
 import type {
   Answer, DecisionOption, Detail, FileChange, MessageId, OperationId, Pending, Question, RefusalOnly, RequestId, Responded,
   Unshown,
@@ -17,7 +17,7 @@ import { changesIn } from './file-changes.ts'
 import { withBlanksShown, withHiddenShown } from './hidden-characters.ts'
 import { type Guard, valueOf, withLease } from './leases.ts'
 import type { CallNotes } from './call-notes.ts'
-import { modeEntries, planModes } from './modes.ts'
+import { modeEntries } from './modes.ts'
 import type { PaseoOptions } from './options.ts'
 import { chooseMode, chosenIn, chosenModeId, enterMode } from './planning.ts'
 import { foreignAgent, stoppedTurn } from './sessions.ts'
@@ -235,8 +235,13 @@ export function pendingOf(agent: PaseoAgent, request: PermissionRequest, modes: 
   const widening = agent.wideningIn(request)
   const needsWarning = unshown.length > 0 || Object.keys(widening).length > 0
   const approvals = refusalOnly === undefined ? approvalsOf(agent, request, modes) : []
-  // A rule or a mode would let through later calls that are not looked at, on the word of one that is not ordinary.
-  const offered = needsWarning ? approvals.slice(0, 1) : approvals
+  const isOnlyInputUnshown = Object.keys(widening).length === 0 && unshown.every(part => part.kind === 'input')
+  // A rule or a mode would let through later calls that are not looked at, on the word of one that is not ordinary. The ways to
+  // approve a plan all approve that one, and leaving any out would take the Session out of the mode the user works in.
+  const isOffered = ({ option, holdsForAnyInput }: Approval, index: number) => (
+    !needsWarning || index === 0 || (option.kind === 'allow_once' && request.kind === 'plan') || (isOnlyInputUnshown && holdsForAnyInput === true)
+  )
+  const offered = approvals.filter(isOffered)
   // An agent may keep its shell's directory across commands, so the Session's own directory does not answer it.
   const isPlaceUnknown = detail.kind === 'exec' && detail.cwd === undefined
   return {
@@ -260,28 +265,29 @@ type Modes = AgentSnapshot['availableModes']
 /** A way to approve a request, and what the daemon is answered with for it. */
 interface Approval {
   readonly option: Exclude<DecisionOption, { kind: 'reject_once' }>
-  readonly updatedPermissions?: LastingApproval['updatedPermissions']
+  readonly answer?: LastingApproval['answer']
+  readonly holdsForAnyInput?: LastingApproval['holdsForAnyInput']
 }
 
 /** @param agent The agent asking.
  * @param request Daemon request.
  * @param modes The agent's modes now.
- * @returns The ways to approve it, the narrowest first. A plan is only approved together with the mode it is carried out in,
- * and never into one that acts without asking.
+ * @returns The ways to approve it, the narrowest first. A plan is only approved together with the mode it is carried out in.
  */
 function approvalsOf(agent: PaseoAgent, request: PermissionRequest, modes: Modes): Approval[] {
   const { id } = request
-  const offered = modeEntries(agent, modes).filter(({ unattended }) => !unattended).map(mode => mode.id)
-  const wanted = request.kind === 'plan' ? planModes(agent) : agent.modesAfter(request)
+  const offered = modeEntries(agent, modes).map(mode => mode.id)
+  const wanted = request.kind === 'plan' ? agent.modes.map(mode => mode.id) : agent.modesAfter(request)
   const inMode = wanted.filter(modeId => offered.includes(modeId)).map((modeId): Approval => (
     { option: { optionId: `${id}:mode:${modeId}`, name: `Allow and continue in ${modeId}`, kind: 'allow_once', modeId } }
   ))
   if (request.kind === 'plan') {
     return inMode
   }
-  const lasting = agent.lastingIn(request).map(({ updatedPermissions, ...approval }): Approval => (
-    { option: { optionId: `${id}:always:${approval.scope}`, name: 'Allow from now on', kind: 'allow_always', ...approval }, updatedPermissions }
-  ))
+  const lasting = agent.lastingIn(request).map(({ answer, holdsForAnyInput, ...approval }): Approval => ({
+    option: { optionId: `${id}:always:${approval.scope}`, name: 'Allow from now on', kind: 'allow_always', ...approval }, answer,
+    ...(holdsForAnyInput === undefined ? {} : { holdsForAnyInput }),
+  }))
   return [{ option: { optionId: `${id}:allow`, name: 'Allow once', kind: 'allow_once' } }, ...inMode, ...lasting]
 }
 
@@ -362,9 +368,8 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, mo
     return { response: { behavior: 'deny', ...(note === undefined ? {} : { message: `${refusalNoteIntro}\n${note.trim()}` }) } }
   }
   const approval = approvalsOf(agent, request, modes).find(candidate => candidate.option.optionId === option.optionId)
-  const updatedPermissions = approval?.updatedPermissions
   return {
-    response: { behavior: 'allow', ...(updatedPermissions === undefined ? {} : { updatedPermissions: [...updatedPermissions] }) },
+    response: { behavior: 'allow', ...approval?.answer },
     ...(option.kind === 'allow_once' && option.modeId !== undefined ? { modeId: option.modeId } : {}),
   }
 }
@@ -374,7 +379,7 @@ export function nativeResponse(agent: PaseoAgent, request: PermissionRequest, mo
  * @param change What to change.
  * @returns The daemon's call for it, already sent.
  */
-function applied(client: Client, agentId: string, change: Mutation): Promise<unknown> {
+function applied(client: Client, agentId: string, change: ProviderMutation): Promise<unknown> {
   switch (change.kind) {
     case 'rename':
       return client.updateAgent(agentId, { name: change.title })
@@ -503,7 +508,7 @@ export class PaseoInteractions {
    * @param change What to change.
    * @param signal Caller cancellation before the request is sent.
    */
-  async mutate(native: NativeRef, change: Mutation, signal: AbortSignal): Promise<void> {
+  async mutate(native: NativeRef, change: ProviderMutation, signal: AbortSignal): Promise<void> {
     const foreign = foreignAgent(native, this.agent, this.instance)
     if (foreign) {
       throw foreign

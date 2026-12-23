@@ -42,6 +42,16 @@ const page = (rows: Row[], turn: string | null = null): Page => ({
   state: { turn: turn === null ? null : { id: brandString<TurnId>(turn) } }, rows, pending: [], hasEarlier: false,
 })
 
+it('ends a reopened turn at the recorded reply, with or without a usage row', () => {
+  const rows = [{ ...user('go'), startedAt: 100 }, { ...text('done'), endedAt: 126 }]
+  const next = { ...user('another', 'next', 'second'), startedAt: 600 }
+  expect(transcript().open(page([...rows, next])).events.find(event => event.type === 'turn/end')?.time).toBe(126)
+  for (const history of [rows, [...rows, row('end', { kind: 'turn-end', reason: 'end_turn' })]]) {
+    const { events } = transcript().open(page(history))
+    expect(events.at(-1)).toMatchObject({ type: 'turn/end', time: 126 })
+  }
+})
+
 /** What each frame says, without the ids and times around it. */
 function told(change: TranscriptChange): string[] | undefined {
   return change?.map((frame) => {
@@ -145,10 +155,17 @@ it('says of what a subagent is asked that the conversation it works for did', ()
   const sourceIn = (told: TranscriptContext) => {
     const { events } = new RowTranscript(told, { seq: 0, turn: 1 }).open(page([user('go')]))
     const asked = events.find(event => event.type === 'user/message')?.data
-    return asked !== undefined && 'source' in asked ? asked.source : undefined
+    return typeof asked === 'object' && asked !== null && 'source' in asked ? asked.source : undefined
   }
   expect(isTaskSource(sourceIn({ ...context, isTask: true }))).toBe(true)
   expect(isTaskSource(sourceIn(context))).toBe(false)
+})
+
+it('counts the work of a subagent from its start, also where the window begins later', () => {
+  const late: Row = { ...text('still at it'), startedAt: 90_000 }
+  const startIn = (told: TranscriptContext) => new RowTranscript(told, { seq: 0, turn: 1 }).open(page([late], 'turn')).events.map(({ type, time }) => [type, time])
+  expect(startIn({ ...context, isTask: true, taskStartedAt: 5_000 })).toEqual([['turn/start', 5_000], ['step/start', 90_000]])
+  expect(startIn(context)[0]).toEqual(['turn/start', 90_000])
 })
 
 it('puts earlier turns right before the window, numbered on from their own start', () => {

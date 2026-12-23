@@ -1,8 +1,7 @@
 /**
- * v1's popup menu (v1's packages/ui/src/popup-menu.tsx), the menu every row's right click and 「⋯」
- * open (对话规格 3.5): at least 230 wide, an item 27 high, on the right a value, the keys, a letter and a submenu's ›.
- * While open it holds the keyboard: ↑↓ walk, → opens a submenu and ← leaves it, ↩ picks, an item's letter picks it,
- * Esc closes one level; a press outside closes it. Each panel is a manual popover, so it draws in the top layer,
+ * Tree menus show labels, check marks and submenu arrows. While open they hold the keyboard:
+ * ↑↓ move, → opens a submenu, ← leaves it, ↩ picks and Esc closes one level.
+ * A press outside closes the menu. Each panel is a manual popover in the top layer,
  * placed in the window and unscaled by the card's zoom, and still takes the v1 colour table from the tree around it.
  * @module
  */
@@ -24,12 +23,6 @@ export interface PopupMenuItem {
   readonly plugin?: boolean
   readonly id: string
   readonly label: string
-  /** A value on the right: what 「拷贝 ▸」 would copy, how many there are. */
-  readonly hint?: string | undefined
-  /** The effective keys, already written for display (⌘⌫). */
-  readonly keys?: string | undefined
-  /** Pressed while the menu is open, it picks this item. */
-  readonly letter?: string | undefined
   readonly isDisabled?: boolean | undefined
   /** A checkable item: given, it says whether it is checked. */
   readonly isChecked?: boolean | undefined
@@ -45,7 +38,6 @@ interface Point {
 
 /** One panel: the root menu, or a submenu an item opened beside the panel it is in. */
 interface Panel {
-  readonly minWidth?: number
   readonly label: string
   readonly entries: readonly PopupMenuEntry[]
   readonly anchor: Point
@@ -58,8 +50,6 @@ const CHECK_MARK = '✓'
 const EDGE_MARGIN_PX = 6
 /** A submenu overlaps the panel it opens from by this much (v1 SUBMENU_OVERLAP). */
 const SUBMENU_OVERLAP_PX = 4
-/** Minimum widths and horizontal separation in 对话树目录 05, 14, 17 and 17b. */
-const MENU_WIDTH_PX = { row: 230, display: 200, wide: 250, sort: 180, group: 160 } as const
 const DISPLAY_SUBMENU_GAP_PX = 6
 
 type KeyAction = 'previous' | 'next' | 'back' | 'pick' | 'enterSubmenu' | 'leaveSubmenu'
@@ -103,13 +93,6 @@ function itemElementIn(menu: HTMLElement, item: PopupMenuItem | undefined): HTML
   return menu.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(item.id)}"]`)
 }
 
-/** A letter pressed with the menu open: one visible character, no ⌘, Ctrl or ⌥, either case. */
-function letterOf(event: KeyboardEvent<HTMLElement>): string | undefined {
-  const isSingleCharacter = event.key.length === 1 && event.key.trim() !== ''
-  const hasModifier = event.metaKey || event.ctrlKey || event.altKey
-  return !hasModifier && isSingleCharacter ? event.key.toUpperCase() : undefined
-}
-
 /** A right click on an open menu brings up no other menu. */
 function keepSystemMenuAway(event: MouseEvent): void {
   event.preventDefault()
@@ -147,12 +130,7 @@ function panelKeyHandler(
       leaveSubmenu: () => { if (actions.canGoLeft) actions.onBack() },
     }
     const action = KEY_ACTIONS[event.key]
-    if (action !== undefined) {
-      runs[action]()
-      return
-    }
-    const letter = letterOf(event)
-    if (letter !== undefined) pick(items.find(item => item.letter?.toUpperCase() === letter))
+    if (action !== undefined) runs[action]()
   }
 }
 
@@ -189,9 +167,6 @@ function ItemButton({ item, isHot, isChecks, isOpen, onHover, onPick }: {
     >
       {isChecks ? <span className={css.check} aria-hidden>{checkMark}</span> : null}
       <span className={css.label}>{item.label}</span>
-      {item.hint === undefined ? null : <span className={css.hint}>{item.hint}</span>}
-      {item.keys === undefined ? null : <span className={css.keys}>{item.keys}</span>}
-      {item.letter === undefined ? null : <span className={css.letter}>{item.letter}</span>}
       {hasSubmenu ? <span className={css.arrow} aria-hidden>{SUBMENU_ARROW}</span> : null}
     </button>
   )
@@ -230,7 +205,7 @@ function MenuPanel({ panel, isTopmost, openItemId, actions }: {
       tabIndex={-1}
       popover="manual"
       className={`${V1_TOKENS_CLASS} ${css.menu}`}
-      style={{ minWidth: panel.minWidth, ...(position ?? { visibility: 'hidden' }) }}
+      style={position ?? { visibility: 'hidden' }}
       onKeyDown={panelKeyHandler(items, { id: hotId, set: setHotId }, actions)}
       onContextMenu={keepSystemMenuAway}
     >
@@ -295,7 +270,7 @@ function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | und
     // Group aligns with the panel (17b), sort with its own row (14).
     const top = item.preference === 'sort' ? element.offsetTop - menu.scrollTop : 0
     const anchor = { x: beside.right + DISPLAY_SUBMENU_GAP_PX, y: beside.top + top }
-    return { item, panel: { label: item.label, entries: item.submenu, anchor, beside, minWidth: MENU_WIDTH_PX[item.preference] } }
+    return { item, panel: { label: item.label, entries: item.submenu, anchor, beside } }
   }
   const itemBox = element.getBoundingClientRect()
   const beside = menu?.getBoundingClientRect() ?? itemBox
@@ -312,9 +287,7 @@ function submenuOf(item: PopupMenuItem, element: HTMLElement): OpenSubmenu | und
  * @param props.onClose - it should close.
  * @returns the menu's panels.
  */
-export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, wide }: {
-  readonly display?: boolean
-  readonly wide?: boolean
+export function PopupMenu({ label, entries, anchor, onChoose, onClose }: {
   readonly label: string
   readonly entries: readonly PopupMenuEntry[]
   readonly anchor: Point
@@ -325,10 +298,7 @@ export function PopupMenu({ label, entries, anchor, onChoose, onClose, display, 
   const [submenus, setSubmenus] = useState<readonly OpenSubmenu[]>([])
   useCloseOnOutsidePointer(layerRef, onClose)
   useReturnFocus(layerRef)
-  let minWidth: number = MENU_WIDTH_PX.row
-  if (display) minWidth = MENU_WIDTH_PX.display
-  else if (wide) minWidth = MENU_WIDTH_PX.wide
-  const panels: Panel[] = [{ label, entries, anchor, minWidth }]
+  const panels: Panel[] = [{ label, entries, anchor }]
   for (const open of submenus) {
     const item = panels.at(-1)?.entries.find(entry => entry.kind === 'item' && entry.id === open.item.id)
     if (item?.kind !== 'item' || !item.submenu) break

@@ -39,13 +39,15 @@ export type PendingSubmissionPlacement = 'transcript' | 'queued' | 'steering'
 
 /**
  * One local prompt-submission echo: registered when a submission begins and
- * published once the Host accepts the prompt, so the conversation shows the
- * message before its durable admission completes. Client-memory only — reload
+ * published once the Host accepts the prompt, or earlier where the submitter
+ * asks for it, so the conversation shows the message before its durable admission completes. Client-memory only — reload
  * and reconnect rebuild the conversation from durable events alone.
  */
 export interface PendingSubmission {
   /** The prompt RPC identity; the durable `user/message` source echoes it as `rpcId`. */
   readonly requestId: SessionRequestId
+  /** Set on an echo published before the Host accepted the prompt (`SubmissionHandle.show`), and kept after it did. */
+  readonly isShownAhead?: true
   /** Surface fixed at submission time; Inbox acceptance does not move a Chat echo into the dock. */
   readonly placement: PendingSubmissionPlacement
   /** Client wall-clock ms when the submission began. */
@@ -68,7 +70,7 @@ export interface PromptError {
 /** Immutable Session lifecycle and control snapshot. */
 export interface SessionSnapshot {
   readonly sessionId: SessionId
-  /** Local prompt-submission echoes the Host accepted and that are not yet observed as durable events or queue occurrences. */
+  /** Local echoes accepted or shown early, not yet observed as durable events or queue occurrences. */
   readonly pendingSubmissions: readonly PendingSubmission[]
   readonly running: boolean
   readonly subagent: {
@@ -88,8 +90,8 @@ export interface SessionSnapshot {
   readonly promptError: PromptError | null
   readonly blank: boolean
   readonly lastAgentError: string | null
-  /** A prompt call has begun on this Client Session object. */
+  /** A prompt call has begun on this Client Session object, or the echo of one is shown already. */
   readonly promptAttempted: boolean
-  /** The first accepted prompt has not reached a durable `turn/start` event. */
+  /** The first prompt, accepted or shown ahead of that, has not reached a durable `turn/start` event. */
   readonly awaitingFirstTurn: boolean
 }

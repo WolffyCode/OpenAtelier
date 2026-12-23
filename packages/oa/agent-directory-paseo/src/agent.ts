@@ -1,10 +1,10 @@
 /** What the daemon does not know about one command-line agent. Everything else here works for all of them alike. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { DirectoryReport, ProviderKey } from '@openatelier/agent-contracts/host'
+import type { ProviderKey } from '@openatelier/agent-contracts/host'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
 import type {
   AgentEntry, AgentId, AgentInputs, Command, ConfigOption, DecisionOption, Detail, ImportableSession,
-  Login, ModeEntry, ModelEntry, Pending, Question,
+  KeyRisk, Login, ModeEntry, ModelEntry, Pending, Question,
   SupplierId, TurnFailureCode, Unshown,
 } from '@openatelier/agent-contracts/public'
 import type { AgentPermissionResponse } from '@getpaseo/protocol/agent-types'
@@ -32,8 +32,12 @@ export interface QuestionAnswer { readonly question: Question; readonly values: 
 export type AppCommand = Extract<Command, { runner: 'app' }>
 
 /** An approval that outlasts the call: what it covers from then on and how the agent is told. */
-export interface LastingApproval extends Pick<Extract<DecisionOption, { kind: 'allow_always' }>, 'scope' | 'rule' | 'wholeTools'> {
-  readonly updatedPermissions: NonNullable<Extract<AgentPermissionResponse, { behavior: 'allow' }>['updatedPermissions']>
+export interface LastingApproval
+  extends Pick<Extract<DecisionOption, { kind: 'allow_always' }>, 'scope' | 'rule' | 'wholeTools' | 'needsOwnServer'> {
+  /** What the daemon is answered with besides that the call is allowed. */
+  readonly answer: Pick<Extract<AgentPermissionResponse, { behavior: 'allow' }>, 'updatedPermissions' | 'selectedActionId'>
+  /** Offered also for a call whose arguments cannot be shown: it lets the tool through whatever they are, and says so. */
+  readonly holdsForAnyInput?: true
 }
 
 /** What sets an approved call apart from the agent's ordinary ones. */
@@ -61,6 +65,19 @@ export interface CommandCheck {
   readonly problem?: 'signed-out' | 'command-failed' | 'directory-mismatch'
 }
 
+/** How the user signs in to an account of the agent in a terminal. */
+export interface SignIn {
+  /** The agent's command, which its own account is signed in to with. */
+  readonly command: string
+  /** What follows the command, also that of a connection with a command of its own. */
+  readonly arguments: readonly string[]
+  /**
+   * Variables that say where the agent keeps the sign-in of its own account. Undefined for one the daemon starts the agent
+   * without: a terminal that has it would sign in to another account.
+   */
+  readonly places: Readonly<Record<string, string | undefined>>
+}
+
 /** Another connection of an agent, such as a relay with its own address, key and models. */
 export interface PaseoSupplier {
   readonly id: SupplierId
@@ -75,7 +92,7 @@ export interface PaseoSupplier {
   check?(): Promise<CommandCheck>
   /**
    * @param signal Nobody waits for them any more.
-   * @returns The commands its own command has in a directory the user trusts, before a Session is there. Present with
+   * @returns The commands its own command has in a directory, before a Session is there. Present with
    * `command`, since the daemon asks only the command it found itself.
    */
   commandsIn?(directory: string, signal: AbortSignal): Promise<readonly ReportedCommand[]>
@@ -85,10 +102,10 @@ export interface PaseoSupplier {
    */
   readonly places?: Readonly<Record<string, string>>
   /**
-   * @returns Why the key must not be handed over for a Session in a directory, in words for the user, such as settings
-   * there that would pass it on. Undefined when nothing speaks against it.
+   * @returns Why the key must not be handed over for a Session in a directory: settings there that would pass it on, or
+   * another reason in words for the user. Undefined when nothing speaks against it.
    */
-  refusalIn?(directory: string): Promise<string | undefined>
+  refusalIn?(directory: string): Promise<{ readonly reason: string } | { readonly keyRisk: KeyRisk } | undefined>
 }
 
 /** A mode of an agent whose level is known. */
@@ -103,6 +120,8 @@ export interface AgentMode extends NonNullable<ModeEntry['standing']> {
 
 /** One agent that runs in the private daemon. */
 export interface PaseoAgent {
+  /** Added only with the Host's own MCP server. */
+  readonly delegationArguments?: readonly string[]
   /** The id the Host's configuration lists it under. */
   readonly id: AgentId
   /** The daemon's identifier of its provider. */
@@ -150,6 +169,8 @@ export interface PaseoAgent {
   readonly mcpTransports: AgentInputs['mcp']
   /** What going back to an earlier message restores. Absent when it cannot go back. */
   readonly rewinds?: readonly ('conversation' | 'files')[]
+  /** Absent when it is not known how its accounts are signed in to. */
+  readonly signIn?: SignIn
   /** Set when Sessions it made elsewhere can be taken over. */
   readonly importsSessions?: true
   /** @returns The Sessions a terminal has open now on a connection, by the agent's own id. Absent when it does not tell. */
@@ -172,12 +193,10 @@ export interface PaseoAgent {
    * cannot start as one.
    */
   personasIn?(directory: string | undefined, supplierId?: SupplierId): Promise<NonNullable<AgentEntry['personas']>>
-  /** @returns Arguments added to its command at each start in a directory the user trusts. */
+  /** @returns Arguments added to its command at each start. */
   launchArguments?(brought: {
     readonly cwd: string
     readonly supplierId: SupplierId
-    /** Directories there that hold files it takes, all of which the user trusts for it (`DirectoryReport.layers`). */
-    readonly layers: readonly string[]
     /** Directories to load plugins from. */
     readonly plugins: readonly string[]
     /** Further directories to work in. */
@@ -223,19 +242,17 @@ export interface PaseoAgent {
   searchScopeIn(request: PermissionRequest): SearchScope | undefined
   /** @returns The questions of a request, or undefined when any of them cannot be shown faithfully. */
   questionsIn(request: PermissionRequest): Question[] | undefined
-  /** @returns The lasting approvals the agent itself would offer for a call. They are left out for one that needs a warning. */
+  /** @returns Lasting approvals offered by the agent. Warnings exclude all but `holdsForAnyInput`. */
   lastingIn(request: PermissionRequest): readonly LastingApproval[]
   /**
-   * @returns The modes a Session can go on in once a request that is not a plan is approved, the most cautious first. What a
-   * plan is carried out in is the same for every agent (`planModes`).
+   * @returns The modes a Session can go on in once a request that is not a plan is approved, the most cautious first. A plan
+   * can be carried out in any of `modes`.
    */
   modesAfter(request: PermissionRequest): readonly string[]
   /** @returns The changed tool input through which the agent reads the answers. */
   answerInput(answers: readonly QuestionAnswer[]): Record<string, unknown>
   /** @returns Settings files the agent leaves out without saying so, for a directory or for the user alone. */
   settingsProblems?(directory: string | undefined): Promise<NonNullable<AgentEntry['settingsProblems']>>
-  /** Present when the agent runs what a directory brings (`AgentProvider.inspectDirectory`). */
-  inspectDirectory?(directory: string, supplierId?: SupplierId): Promise<DirectoryReport>
 }
 
 /** @param agent One agent in the daemon.

@@ -170,7 +170,8 @@ export function DiffBlock({ diffs, labels, maxLines = CODE_MAX_LINES, compact = 
   const tokens = useMemo(() => highlighting ? diffFenceTokens(diff) : undefined, [diff, highlighting, loaded])
   const [wrapped, setWrapped] = useState(false)
   const onWrap = useCallback(() => { setWrapped(value => !value) }, [])
-  const fold = useCodeFold(rootRef, rows.length, false, maxLines)
+  const text = useMemo(() => rows.map(row => row.raw).join('\n'), [rows])
+  const fold = useCodeFold(rootRef, text, rows.length, false, maxLines)
   const [firstLanguage] = diff.languages.values()
   const isOneLanguage = diffs.every(entry => languageForPath(entry.path) === firstLanguage)
 
@@ -185,7 +186,7 @@ export function DiffBlock({ diffs, labels, maxLines = CODE_MAX_LINES, compact = 
     <CodeFrame
       rootRef={rootRef} className={className} hooks={{ 'data-diff': '' }}
       heading={<CodeLanguage lang={isOneLanguage ? firstLanguage : undefined} codeLabel={labels.codeLabel} />}
-      labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied} copyText={rows.map(row => row.raw).join('\n')}
+      labels={labels} copyLabel={labels.copy} copiedLabel={labels.copied} copyText={text}
       wrapped={wrapped} onWrap={onWrap} lineCount={rows.length}
     >
       {lines}

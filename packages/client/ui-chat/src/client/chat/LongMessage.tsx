@@ -1,5 +1,6 @@
 /** A message the user wrote, cut short while it is long. */
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { keepInPlace } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './MessageItem.module.css'
 
@@ -32,12 +33,18 @@ export function LongMessage({ children, t }: { readonly children: ReactNode; rea
       text.removeEventListener('beforematch', open)
     }
   }, [])
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  // Opening adds text above the button and closing takes it away. The reader looks at the start of what opened, but at
+  // the button and what follows it when closing.
+  const toggle = useCallback((): void => {
+    keepInPlace(isOpen ? buttonRef.current : textRef.current, 'top', () => { setOpen(!isOpen) })
+  }, [isOpen])
   const isCut = isLong && !isOpen
   return (
     <>
       <div ref={textRef} className={isCut ? css.cutMessage : undefined}>{children}</div>
       {isLong && (
-        <button type="button" className={css.wholeMessage} aria-expanded={isOpen} onClick={() => { setOpen(!isOpen) }}>
+        <button ref={buttonRef} type="button" className={css.wholeMessage} aria-expanded={isOpen} onClick={toggle}>
           {t(isOpen ? 'message.showLess' : 'message.showWhole')}
         </button>
       )}

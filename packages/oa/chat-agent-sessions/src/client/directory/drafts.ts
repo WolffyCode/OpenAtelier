@@ -4,8 +4,8 @@
  */
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { errorMessage } from '@deepseek-ai/dsh-error'
 import type { Context } from '@deepseek-ai/cordis'
+import type { SubmissionHandle } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { ComposerMessage, SubmitOutcome } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -18,7 +18,6 @@ import { storedMap, storeMap } from '../stored.ts'
 import { refusalOf } from './images.ts'
 import { DraftOffers, notOffered, stillOffered } from './offers.ts'
 import { canGoOnFrom, OriginStore, sessionOf } from './origins.ts'
-import { askTrust, inConversation, UNTRUSTED } from './trust.ts'
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap {
@@ -189,6 +188,11 @@ export class AgentDrafts implements DraftSpeaker {
     const chosen = this.choices.getSnapshot().get(draft)
     const cwd = this.ctx.sessions.list.getSnapshot().byId[draft]?.cwd
     if (chosen === undefined || cwd === undefined) return { kind: 'error', text: this.translate('start.noDirectory') }
+    const agent = this.agentOf(chosen.agentId)
+    const supplier = agent?.suppliers.find(entry => entry.id === (chosen.supplierId ?? agent.defaults.supplierId))
+    if (supplier?.problem === 'key-missing') {
+      return { kind: 'error', text: this.translate('start.keyMissing', { name: supplier.label }), until: 'seen' }
+    }
     if (message.attachments.some(attachment => attachment.kind === 'file')) return { kind: 'error', text: this.translate('start.filesByPath') }
     const dropped = this.dropped(draft, chosen)
     if (dropped !== undefined) return { kind: 'error', text: dropped }
@@ -198,7 +202,31 @@ export class AgentDrafts implements DraftSpeaker {
     if (refusal !== undefined) return { kind: 'error', text: refusal }
     const origin = this.originOf(draft, choice.agentId)
     const made = { ...choice, ...origin === undefined ? {} : { origin } }
-    const created = await this.create(draft, { ...made, hostId: this.hostId, cwd }, message.signal)
+    const echo = this.showOnItsWay(draft, message)
+    try {
+      return await this.startWith(draft, { ...made, hostId: this.hostId, cwd }, message)
+    } finally {
+      // The Session shows the message itself by now, or the composer has it again.
+      echo?.abandon()
+    }
+  }
+
+  /** The agent takes seconds to start, and the user is to see at once that the message left. */
+  private showOnItsWay(draft: SessionId, { text, attachments, mode }: ComposerMessage): SubmissionHandle | undefined {
+    const images = attachments.flatMap(attachment => attachment.kind === 'image' ? [attachment] : [])
+    const echo = this.ctx.sessions.binding(draft)?.session.beginSubmission({
+      mode, text, attachments: images.map(({ previewUrl, file: { name }, width, height }) => ({
+        type: 'image', value: {
+          previewUrl, ...name === '' ? {} : { name }, ...width === undefined ? {} : { width }, ...height === undefined ? {} : { height },
+        },
+      })),
+    })
+    echo?.show()
+    return echo
+  }
+
+  private async startWith(draft: SessionId, asked: Omit<CreateInput, 'operationId'>, message: ComposerMessage): Promise<SubmitOutcome> {
+    const created = await this.create(draft, asked, message.signal)
     if ('text' in created) {
       // It may be a switch that could not be read, which the user can only take back once it shows.
       this.offers.lookAgain(draft)
@@ -206,12 +234,13 @@ export class AgentDrafts implements DraftSpeaker {
     }
     // Taken back meanwhile; the Session waits for the message the user sends instead.
     if (message.signal.aborted) return { kind: 'error', text: this.translate('start.takenBack') }
+    const { hostId: _host, cwd, ...made } = asked
     const session = this.sessions.adopt(created, made, cwd)
-    await this.show?.(draft, session)
+    // Sent before its tab is there, which so opens on the message.
+    await this.send(session, message, async () => { await this.show?.(draft, session) })
     this.choose(draft, undefined)
     this.origins.set(draft, undefined)
     this.forget(draft)
-    await this.send(session, message)
     return { kind: 'success' }
   }
 
@@ -237,28 +266,11 @@ export class AgentDrafts implements DraftSpeaker {
     storeMap(ATTEMPTS_KEY, this.attempts)
     const { oaConversation } = this.ctx.remote
     const request = { ...input, operationId: attempt.operationId }
-    const first = await oaConversation.create(request, signal)
-    if (first.ok) return first.value
-    const failure: string = first.error.code
-    if (failure !== UNTRUSTED) {
-      if (NEVER_MADE.has(failure)) this.forget(draft)
-      return { kind: 'error', text: explain(first.error, this.translate) }
-    }
-    const { hostId, agentId, cwd, supplierId } = input
-    try {
-      const query = { hostId, agentId, cwd, ...supplierId === undefined ? {} : { supplierId } }
-      const subject = { query, agent: this.agentOf(agentId)?.label ?? agentId }
-      const ask = inConversation(this.ctx, draft, this.translate, signal)
-      const isTrusted = await askTrust(this.ctx, subject, ask, this.translate, signal)
-      if (!isTrusted) {
-        this.forget(draft)
-        return { kind: 'error', text: this.translate('trust.refused') }
-      }
-    } catch (error) {
-      return { kind: 'error', text: errorMessage(error) }
-    }
-    const second = await oaConversation.create(request, signal)
-    return second.ok ? second.value : { kind: 'error', text: explain(second.error, this.translate) }
+    const result = await oaConversation.create(request, signal)
+    if (result.ok) return result.value
+    if (NEVER_MADE.has(result.error.code)) this.forget(draft)
+    // The conversation looks as before, so what went wrong stays until it was read.
+    return { kind: 'error', text: explain(result.error, this.translate), until: 'seen' }
   }
 
   private forget(draft: SessionId): void {
@@ -310,13 +322,17 @@ export class AgentDrafts implements DraftSpeaker {
     }
   }
 
-  /** The message leaves from the Session's own composer, which keeps it as its draft should the agent refuse it. */
-  private async send(session: SessionId, { text, attachments }: ComposerMessage): Promise<void> {
-    await this.ctx.sessions.using(session, { source: 'oaAgentDraft', facets: { conversation: true } }, ({ binding }) => {
+  /**
+   * The message leaves from the Session's own composer, which keeps it as its draft should the agent refuse it.
+   * @param show - has the tabs show the Session, which holds it from then on.
+   */
+  private async send(session: SessionId, { text, attachments }: ComposerMessage, show: () => Promise<void>): Promise<void> {
+    await this.ctx.sessions.using(session, { source: 'oaAgentDraft', facets: { conversation: true } }, async ({ binding }) => {
       const input = this.ctx.conversation.input.for(binding.ctx)
       input.setDraft(text)
       if (attachments.length > 0) this.ctx.conversation.takeAttachments(binding, attachments)
       input.submit('queue')
+      await show()
     })
   }
 }

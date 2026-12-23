@@ -69,7 +69,6 @@ exec '${join(prepared.home, 'claude-bin', 'claude')}' "$@"
     await card.locator(editor).click()
     await page.keyboard.insertText(text)
     await page.keyboard.press('Enter')
-    await card.getByRole('button', { name: 'Trust', exact: true }).click({ timeout: TURN_MS })
   }
   return { page, fake, card, work, checks, mend, send, shoot }
 }

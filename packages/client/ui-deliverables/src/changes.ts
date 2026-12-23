@@ -1,4 +1,4 @@
-/** Validate workspace-change records that cross the Host routes and address their summary, comparison, and native-open actions. */
+/** Validate workspace-change records that cross the Host routes and address their summaries and comparisons. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { WorkspaceChangedFile, WorkspaceChangesSummary, WorkspaceDiffHunk, WorkspaceFileDiff } from '@deepseek-ai/dsh-workspace-changes/types'
 
@@ -8,9 +8,6 @@ export const CHANGED_FILES_PATH = '/api/changes.summary'
 /** Authenticated GET route serving one listed file's turn-start and turn-end comparison while its Session lives. */
 export const CHANGES_DIFF_PATH = '/api/changes.diff'
 
-/** Authenticated POST route for opening a changed file on the Host desktop. */
-export const CHANGES_OPEN_PATH = '/api/changes.open'
-
 /**
  * Browser-relative form of {@link CHANGED_FILES_PATH}; see
  * scripts/verify-client-route-resolution.ts.
@@ -19,12 +16,6 @@ export const CHANGED_FILES_ROUTE = CHANGED_FILES_PATH.slice(1)
 
 /** Browser-relative form of {@link CHANGES_DIFF_PATH}. */
 export const CHANGES_DIFF_ROUTE = CHANGES_DIFF_PATH.slice(1)
-
-/** Browser-relative form of {@link CHANGES_OPEN_PATH}. */
-export const CHANGES_OPEN_ROUTE = CHANGES_OPEN_PATH.slice(1)
-
-/** Resource-address prefix of a turn's review tab in the right Sidebar. */
-export const CHANGES_REVIEW_ADDRESS = 'dsh-resource://changes-review/session/'
 
 /**
  * The summary fields the route serves; the Host keeps the snapshot ids to itself. `cwd` is the directory the
@@ -41,14 +32,6 @@ export interface ChangesHunk extends WorkspaceDiffHunk {
 /** The comparison the route serves, as the Host computed it, or one another source of Sessions gives. */
 export type ChangesDiff = Exclude<WorkspaceFileDiff, { kind: 'text' }>
   | Omit<Extract<WorkspaceFileDiff, { kind: 'text' }>, 'hunks'> & { hunks: ChangesHunk[] }
-
-/** Coordinates of one turn's review: the viewed Session, the announcing event, and the turn it summarized. */
-export interface ChangesReviewCoordinates {
-  sessionId: SessionId
-  seq: number
-  /** The summarized turn, carried for the tab title. */
-  turn: number
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -143,45 +126,4 @@ export function changesDiffUrl(sessionId: SessionId, seq: number, index: number)
 export function isOfChanges(url: string, sessionId: SessionId, seq?: number): boolean {
   const query = new URLSearchParams(url.slice(url.indexOf('?')))
   return query.get('sessionId') === sessionId && (seq === undefined || query.get('seq') === String(seq))
-}
-
-/**
- * Build authenticated coordinates for a changed file's native open.
- * @param sessionId - owning Session.
- * @param seq - workspace/changes event sequence.
- * @param index - original index in the summary's files array.
- * @returns document-relative action route.
- */
-export function changedFileUrl(sessionId: SessionId, seq: number, index: number): string {
-  return `${CHANGES_OPEN_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq), index: String(index) })}`
-}
-
-/**
- * The right-Sidebar address of one turn's review. The Session and the event
- * sequence identify the content; the turn rides along for the tab title.
- * @param coordinates - viewed Session, announcing event, and turn.
- * @returns a `dsh-resource://changes-review/session/…` address.
- */
-export function changesReviewAddress(coordinates: ChangesReviewCoordinates): string {
-  const { sessionId, seq, turn } = coordinates
-  return `${CHANGES_REVIEW_ADDRESS}${encodeURIComponent(sessionId)}/${seq}/${turn}`
-}
-
-/**
- * Read the coordinates back out of a review address.
- * @param address - a resource address.
- * @returns the coordinates, or undefined for any other address.
- */
-export function parseChangesReviewAddress(address: string): ChangesReviewCoordinates | undefined {
-  if (!address.startsWith(CHANGES_REVIEW_ADDRESS)) return undefined
-  const parts = address.slice(CHANGES_REVIEW_ADDRESS.length).split('/')
-  if (parts.length !== 3) return undefined
-  const [sessionId, seq, turn] = parts as [string, string, string]
-  if (sessionId === '' || !/^\d+$/.test(seq) || !/^[1-9]\d*$/.test(turn)) return undefined
-  try {
-    return { sessionId: decodeURIComponent(sessionId) as SessionId, seq: Number(seq), turn: Number(turn) }
-  } catch {
-    // A malformed percent sequence is not an address this package minted.
-    return undefined
-  }
 }

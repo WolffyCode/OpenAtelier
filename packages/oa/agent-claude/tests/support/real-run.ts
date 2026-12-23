@@ -17,14 +17,13 @@ import { PluginCopies } from '../../../agent-directory/src/plugin-copies.ts'
 import { memorySecrets } from '../../../agent-directory/tests/support/extensions.ts'
 import { IndexStore } from '../../../agent-directory/src/index-store.ts'
 import { Roster } from '../../../agent-directory/src/roster.ts'
-import { Trust } from '../../../agent-directory/src/trust.ts'
 import { PaseoRuntime } from '../../../paseo-runtime/src/runtime.ts'
 import type { PaseoClient } from '../../../agent-directory-paseo/src/client.ts'
 import type { Connection } from '../../../paseo-runtime/src/instance.ts'
 import { serverResources } from '../../../paseo-runtime/src/resources.ts'
 import { agentProvider } from '../../../agent-directory-paseo/src/provider.ts'
 import { claudeCode } from '../../src/agent.ts'
-import { claudeFiles } from '../../src/directory-report.ts'
+import { claudeFiles } from '../../src/settings-files.ts'
 import { type SupplierConfig, suppliersOf } from '../../src/suppliers.ts'
 import { claudeEnvironment, redactor, type RelayEntry, relayModels } from './glm-relay.ts'
 
@@ -129,7 +128,7 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
   const runtime = new PaseoRuntime({
     root: paths.data, channel: 'alpha', installationId: 'real-glm',
     control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node', stopLater: () => {},
+    command: process.execPath, executable: 'node', stopLater: () => {}, processStartedAt: async () => undefined,
     environment: {
       HOME: paths.home, PATH: process.env.PATH, LANG: process.env.LANG ?? 'en_US.UTF-8', TMPDIR: paths.home,
       HTTPS_PROXY: process.env.HTTPS_PROXY, HTTP_PROXY: process.env.HTTP_PROXY, NO_PROXY: '127.0.0.1,localhost',
@@ -146,7 +145,7 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
   const earlier = new EarlierTexts(join(paths.index, 'earlier'))
   const extensionStore = await ExtensionStore.open(paths.index)
   const copies = new PluginCopies(join(paths.index, 'plugins'))
-  const extensions = new Extensions(extensionStore, secrets, copies, earlier, new Trust(store))
+  const extensions = new Extensions(extensionStore, secrets, copies, earlier)
   const options = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000, resources: extensions }
   const { ANTHROPIC_BASE_URL: baseUrl = '', ANTHROPIC_AUTH_TOKEN: key = '' } = entry.env
   const relay = { id: supplierId, label: 'Relay', baseUrl, credential: 'RELAY_KEY', models: relayModels(entry) }

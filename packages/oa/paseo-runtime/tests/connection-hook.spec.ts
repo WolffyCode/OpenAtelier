@@ -1,5 +1,7 @@
 /** What the runtime's plugin adds as the daemon opens an agent, asked directly. */
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import { test } from 'vitest'
 import type { PluginServerContext, PluginSessionOpenRequest } from '@getpaseo/plugin/server'
 import contribute from '../plugin/index.server.ts'
@@ -43,4 +45,23 @@ test('reading history looks where the connection kept it, starts no command and 
   // One without a place of its own is read from the agent's own directory.
   assert.deepEqual((await open(opening('history', { [supplierMetadataKey]: 'relay' }))).env, { LANG: 'C' })
   await assert.rejects(open(opening('interactive', { [supplierMetadataKey]: 'work' })), /This connection has no key/)
+})
+
+test('the CLI starts in the Session directory without the private runtime path or id override', async () => {
+  const hook = openingHook()
+  const { request } = opening('interactive', {})
+  const { wrap } = await hook({ request: { ...request, provider: 'codex' } })
+  assert.ok(wrap)
+  const [shell, ...args] = wrap
+  assert.ok(shell)
+  const script = 'console.log(JSON.stringify([process.cwd(), process.env.PWD, process.env.OLDPWD, '
+    + 'Object.keys(process.env).filter(key => key.startsWith("PASEO_")), process.argv.slice(1)]))'
+  const cwd = realpathSync(import.meta.dirname)
+  const out = execFileSync(shell, [
+    ...args, process.execPath, '-e', script, 'app-server', '-c', 'shell_environment_policy.set.PASEO_AGENT_ID="agent-1"',
+    '-c', 'projects={"a b"={trust_level="trusted"}}',
+  ], {
+    env: { PASEO_AGENT_ID: 'agent-1', PASEO_AGENT_CWD: cwd, PASEO_HOME: '/private', PASEO_WORKSPACE_ID: 'w' }, encoding: 'utf8',
+  })
+  assert.deepEqual(JSON.parse(out), [cwd, cwd, null, [], ['app-server', '-c', 'projects={"a b"={trust_level="trusted"}}']])
 })

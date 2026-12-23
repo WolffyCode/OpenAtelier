@@ -16,7 +16,7 @@ afterEach(cleanup)
 const t = makeTranslate(zh)
 const named = { name: 'Explore', description: 'Look around', taskId: 'scout' }
 
-interface Settled { readonly text: string; readonly isError?: boolean; readonly meta?: object }
+interface Settled { readonly text: string; readonly isError?: boolean; readonly meta?: object; readonly error?: object }
 
 function useDisclosure() {
   const [expanded, setExpanded] = useState(false)
@@ -31,7 +31,7 @@ function line(args: object, task: Partial<PillTask> | undefined, settled?: Settl
   }
   const props = {
     sessionId: brandString<SessionId>('one'), toolName: 'subagent_task', phase: settled === undefined ? 'call' : 'result', block, t,
-    usePills: (select: (facts: object) => unknown) => select({ tasks }), failed: (title: string, reason: string) => `${title} 失败：${reason}`,
+    usePills: (select: (facts: object) => unknown) => select({ tasks }), failed: (title: string, reason: string) => `${title} 失败：${reason}`, cutShort: (status: string) => status,
     useDisclosure,
   } as never as TaskCallProps
   return <TaskCall {...props} />
@@ -57,14 +57,36 @@ it('stays when the subagent is listed only after the call was drawn', () => {
 })
 
 it('finds the subagent of DSH by the result of its call', () => {
-  const row = call({ description: 'Look around' }, { status: 'completed' }, { text: '', meta: { subagentId: 'scout' } })
-  expect(row?.dataset.state).toBe('ok')
+  const settled = { text: 'started subagent explorer', meta: { kind: 'activation', name: 'explorer' } }
+  const stateOf = (task: Partial<PillTask>) => {
+    cleanup()
+    return call({ description: 'Look around' }, { id: 'session-1', ...task }, settled)?.dataset.state
+  }
+  expect([stateOf({ name: 'explorer' }), stateOf({ name: 'explorer', status: 'failed' }), stateOf({ name: 'explorer', status: 'completed' })])
+    .toEqual(['running', 'error', 'ok'])
+  // One of another call, and one nobody named.
+  expect([stateOf({ name: 'scout' }), stateOf({})]).toEqual(['ok', 'ok'])
 })
 
 it('says why it failed, whether the call did or the subagent later', () => {
   expect(call(named, undefined, { text: 'The file is missing\nmore', isError: true })?.textContent).toContain('Look around 失败：The file is missing')
   cleanup()
   expect(call(named, { status: 'failed' }, { text: 'Started' })?.textContent).toContain('Look around 失败：')
+})
+
+it('goes on with a subagent the main conversation was stopped beside, and says so of a call nothing came of', () => {
+  const interrupted = { text: '', isError: true, error: { code: 'interrupted' } }
+  expect(call(named, { status: 'running' }, interrupted)?.dataset.state).toBe('running')
+  cleanup()
+  expect(call(named, undefined, interrupted)?.textContent).toContain('Look around · stopped')
+})
+
+it('says what cut the subagent short', () => {
+  for (const status of ['output-limit', 'blocked', 'stopped'] as const) {
+    const row = call(named, { status }, { text: 'Started' })
+    expect([row?.dataset.state, row?.textContent]).toEqual(['stopped', expect.stringContaining(`Look around · ${status}`)])
+    cleanup()
+  }
 })
 
 it('says what it is to do while that is still being written, by the first line of the prompt when nothing else tells', () => {

@@ -1,6 +1,6 @@
 /** One command-line agent of the private daemon as one provider of the agent directory. */
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { AgentProvider, InstanceId, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { AgentProvider, DelegationLaunch, InstanceId, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import { PaseoAccount } from './account.ts'
 import { type PaseoAgent, providerKey } from './agent.ts'
@@ -21,6 +21,7 @@ export interface ProviderOptions extends TimelineLimits {
   readonly answerTimeoutMs: number
   /** What the plugins and servers of a Session stand for. */
   readonly resources: ResourceSource
+  readonly delegation?: DelegationLaunch
 }
 
 /** One agent as the Paseo provider of one installation: its catalog, Sessions, conversation and answers share the
@@ -37,7 +38,7 @@ export function agentProvider(
   const instance = brandString<InstanceId>(runtime.installationId)
   const account = new PaseoAccount(runtime, agent, report)
   const catalog = new PaseoCatalog(runtime, agent, account, report)
-  const launches = new PaseoLaunches(agent, options.resources, report)
+  const launches = new PaseoLaunches(agent, options.resources, report, options.delegation)
   const settings = new PaseoOptions(runtime, instance, agent, launches)
   const commands = new PaseoCommands(runtime, agent, usable(agent), launches)
   const notes = new CallNotes(agent)
@@ -80,7 +81,6 @@ export function agentProvider(
     ...(agent.importsSessions ? { importable: (query, signal) => history.importable(query, signal) } : {}),
     ...(agent.reportsLimits ? { limits: (query, signal) => history.limits(query, signal) } : {}),
     sessions: signal => sessions.follow(signal),
-    ...(agent.inspectDirectory ? { inspectDirectory: agent.inspectDirectory.bind(agent) } : {}),
     recheck: () => { catalog.recheck() },
     create: (request, signal) => sessions.create(request, signal),
     mutate: (native, change, signal) => interactions.mutate(native, change, signal),

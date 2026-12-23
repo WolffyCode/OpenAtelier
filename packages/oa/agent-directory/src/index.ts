@@ -16,7 +16,8 @@ import { Extensions } from './extensions.ts'
 import { IndexStore, writerHandoffMs } from './index-store.ts'
 import { PluginCopies } from './plugin-copies.ts'
 import { type AgentConfig, Roster } from './roster.ts'
-import { Trust } from './trust.ts'
+
+export { trackTurn } from './queue.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -76,7 +77,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   const copies = new PluginCopies(join(root, 'oa', 'plugins'))
   await copies.clean(extensionStore.state.plugins)
   const earlier = new EarlierTexts(join(root, 'oa', 'earlier'))
-  const extensions = new Extensions(extensionStore, ctx.credentials, copies, earlier, new Trust(store))
+  const extensions = new Extensions(extensionStore, ctx.credentials, copies, earlier)
   const host = new DirectoryHost(store, new Roster(config.agents), config.timeoutMs, (error) => {
     ctx.logger.warn('Agent provider operation failed', error)
   }, extensions)
@@ -95,5 +96,5 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   ctx.provide('oaSessionResources', extensions)
   ctx.provide('oaProviderRegistry', host)
   ctx.provide('oaEmbeddedClaim', host)
-  ctx.provide(name, { catalog, index, conversation, extensions: service, registry: host, claim: host })
+  ctx.provide(name, { delegation: host, catalog, index, conversation, extensions: service, registry: host, claim: host })
 }

@@ -26,7 +26,6 @@ import { ConversationMarks, type Mark } from './directory/marks.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from './directory/queue.ts'
 import { AgentReading } from './directory/reading.ts'
 import { AgentStates } from './directory/states.ts'
-import { SessionTrust } from './directory/trust.ts'
 import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
@@ -50,6 +49,7 @@ export type PendingSink = (session: SessionId, ref: SessionRef, requests: readon
  */
 const ENDPOINTS: Partial<Record<Capability, readonly string[]>> = {
   send: ['session/prompt', 'fileUploads/upload'], cancel: ['session/cancel'], rename: ['session/rename'],
+  archive: ['workspace/archiveSession'],
 }
 
 const BUSY: ReadonlySet<SessionEntry['status']> = new Set(['running', 'needs-input'])
@@ -112,8 +112,6 @@ export class AgentSessions implements SessionSource {
   private readonly requests = new Map<MessageId, SessionRequestId>()
   /** Sends whose receipt has not come yet; rows wait for it, so a message never shows without its request. */
   private readonly sending = new Map<SessionId, Promise<unknown>>()
-  /** Asks about directories that bring more than the user agreed to. */
-  readonly trust: SessionTrust
   /** Messages whose arrival is not certain. */
   readonly deliveries: AgentDeliveries
   /** What holds now for each followed conversation. */
@@ -142,17 +140,16 @@ export class AgentSessions implements SessionSource {
     private readonly translate: Translate, private readonly agentOf: (agent: AgentId) => AgentEntry | undefined,
   ) {
     const refOf = (id: SessionId): SessionRef => this.refOf(id)
-    this.trust = new SessionTrust(ctx, id => this.entries.getSnapshot().get(id), agent => agentOf(agent)?.label ?? agent, translate)
-    this.deliveries = new AgentDeliveries(ctx, refOf, translate, this.trust)
-    this.states = new AgentStates(ctx, refOf, translate, this.trust)
+    this.deliveries = new AgentDeliveries(ctx, refOf, translate)
+    this.states = new AgentStates(ctx, refOf, translate)
     this.reading = new AgentReading(ctx, refOf)
-    this.history = new AgentHistory(ctx, refOf, translate, this.trust, this.marks)
+    this.history = new AgentHistory(ctx, refOf, translate, this.marks)
     this.tasks = new AgentTasks(ctx, refOf, translate)
     this.commands = new AgentCommands(ctx, {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
       say: (id, line) => this.say(id, line),
     }, translate)
-    this.queue = new AgentQueue(ctx, refOf, id => this.states.current.getSnapshot().get(id), translate, this.trust)
+    this.queue = new AgentQueue(ctx, refOf, id => this.states.current.getSnapshot().get(id), translate)
   }
 
   /** What an agent takes beyond text, undefined for one the catalog does not list. */
@@ -236,7 +233,7 @@ export class AgentSessions implements SessionSource {
    * @param task - the subagent.
    * @returns its id in `ctx.sessions`.
    */
-  openTask(owner: SessionId, task: Pick<Task, 'id' | 'title'>): SessionId {
+  openTask(owner: SessionId, task: Pick<Task, 'id' | 'title' | 'startedAt'>): SessionId {
     const id = this.tasks.open(owner, task)
     this.publish()
     return id
@@ -263,7 +260,7 @@ export class AgentSessions implements SessionSource {
     if (known?.entry === entry && known.todos === todos && known.queue === queue && known.inputs === inputs) return known.row
     // The composer checks images against these while they are added.
     const imageLimits = inputs === undefined ? undefined : imageLimitsOf(inputs)
-    const owner = this.tasks.opened.getSnapshot().get(sessionId)?.owner
+    const owner = entry.parent ? toDshSessionId(entry.parent.id) : this.tasks.opened.getSnapshot().get(sessionId)?.owner
     const row: SessionSummary = {
       ...owner === undefined ? {} : { origin: 'subagent', parentSessionId: owner },
       sessionId, agentAvailable: entry.reachable, updatedAt: entry.updatedAt, running: BUSY.has(entry.status), blank: false, cwd: entry.cwd,
@@ -396,10 +393,24 @@ export class AgentSessions implements SessionSource {
     if (first !== undefined) await this.queue.update(sessionId, brandString<StripItemId>(first.messageId), { kind: 'steer' })
   }
 
-  /** Put a Session away or bring it back; the index tells when it happened. */
+  /** Release a linked Session in place. Its index update supplies the new tree. */
+  async detach(sessionId: SessionId): Promise<void> {
+    const result = await this.ctx.remote.oaSessionIndex.detach(this.refOf(sessionId))
+    if (!result.ok) throw explained(result.error, this.translate)
+  }
+
+  readonly archive = {
+    isRunning: (sessionId: SessionId): boolean => {
+      const status = this.entries.getSnapshot().get(sessionId)?.status
+      return status === 'running' || status === 'needs-input'
+    },
+    setArchived: (sessionId: SessionId, archived: boolean): Promise<void> => this.setArchived(sessionId, archived),
+  }
+
+  /** Put a Session away or bring it back; the index tells when it happened. A subagent is never put away for its owner. */
   async setArchived(sessionId: SessionId, archived: boolean): Promise<void> {
     const { oaSessionIndex } = this.ctx.remote
-    const ref = this.refOf(sessionId)
+    const ref: SessionRef = { hostId: this.hostId, id: toOaSessionId(sessionId) }
     const result = await (archived ? oaSessionIndex.archive(ref) : oaSessionIndex.unarchive(ref))
     if (!result.ok) throw explained(result.error, this.translate)
   }
@@ -426,6 +437,12 @@ export class AgentSessions implements SessionSource {
       origin: this.originOf(entry),
       changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
       isTask: isTaskSession(sessionId),
+      childUpdate: (child, status) => {
+        const opens = toDshSessionId(child.id)
+        const title = this.entries.getSnapshot().get(opens)?.title || this.translate('origin.untitled')
+        return { opens, title: this.translate(`child.${status}`, { title }) }
+      },
+      taskStartedAt: this.tasks.opened.getSnapshot().get(sessionId)?.startedAt,
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },

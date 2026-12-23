@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 
-import type { DocumentViewers } from '../src/client/contract/slots.ts'
+import type { QuoteDrawing } from '../src/client/quote-viewers.ts'
 import { ChatViewport } from '../src/client/chat/use-chat-viewport.ts'
 import type { ProcessGroupData } from '../src/client/contract/process-groups.ts'
 import type { InboxState } from '@deepseek-ai/dsh-agent/types'
@@ -358,7 +358,7 @@ function HarnessChatNode({
     case 'turn-max-tokens':
       return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} renderSlot={() => null} />
     case 'inherited-history':
-      return <InheritedHistoryNodeView {...nodeProps} node={owner.node} />
+      return <InheritedHistoryNodeView {...nodeProps} node={owner.node} renderSlot={() => null} />
     case 'turn-process':
       return <TurnProcessNodeView {...nodeProps} node={owner.node} />
     case 'system-prompt':
@@ -388,8 +388,8 @@ function HarnessChatNode({
   }
 }
 
-/** The file editor's viewers, none unless a test brings some. */
-const documentViewers = createSnapshotStore<DocumentViewers>({ candidates: () => [] }, { flush: 'sync' })
+/** Who draws quoted text; nobody unless a test brings a viewer. */
+const quoteDrawing = createSnapshotStore<{ select: (name: string) => QuoteDrawing | undefined }>({ select: () => undefined }, { flush: 'sync' })
 
 function makeHarness(
   init: HarnessUpdate = {},
@@ -587,7 +587,7 @@ function makeHarness(
     useStore: bindSnapshotSelector(chat),
     actions: chat.actions,
     useInteractionIds: bindSnapshotSelector(createSnapshotStore<readonly string[]>([])),
-    useDocumentViewers: bindSnapshotSelector(documentViewers),
+    useQuoteDrawing: bindSnapshotSelector(quoteDrawing),
     dispatchInteraction: () => null,
     usePresentation: bindSnapshotSelector(derivePresentationPolicy(transcriptView, collapseTiming, foldedReplies)),
     // The fixture implements the concrete flow dispatch behind the generic slot signature.
@@ -820,7 +820,7 @@ describe('Chat node rendering', () => {
     expect(h.openFile).toHaveBeenCalledWith('src/index.ts', { line: 24 })
   })
 
-  it('draws code with the viewer the file editor opens such a file with, and plain when the editor goes', () => {
+  it('draws code with the viewer chosen for such a file, and plain when there is none', () => {
     const h = makeHarness({ nodes: [user(1, 'show it'), assistant(2, '```ts\nconst a = 1\n```\n\n```html\n<b/>\n```', 1)], turnEnds: new Map([[1, 2]]) })
     const drawn: unknown[][] = []
     const renderSlot = h.props.renderSlot
@@ -829,16 +829,12 @@ describe('Chat node rendering', () => {
       drawn.push([owner.name, options.entryKey])
       return options.children
     }) as typeof renderSlot
-    const candidates: DocumentViewers['candidates'] = name => name.endsWith('.html')
-      ? [{ id: 'page' }, { id: 'code', fragment: 'lines' }]
-      : [{ id: 'extension', fragment: 'lines' }, { id: 'code', fragment: 'lines' }]
-    documentViewers.set({ candidates })
-    onTestFinished(() => { documentViewers.set({ candidates: () => [] }) })
+    quoteDrawing.set({ select: name => ({ lines: name.endsWith('.html') ? 'code' : 'extension' }) })
+    onTestFinished(() => { quoteDrawing.set({ select: () => undefined }) })
     const view = render(<h.ChatView {...h.props} />)
-    // A viewer of whole files alone gives way to the next one that shows fragments.
     expect(drawn).toEqual([['fragment.ts', 'extension'], ['fragment.html', 'code']])
     drawn.length = 0
-    act(() => { documentViewers.set({ candidates: () => [] }) })
+    act(() => { quoteDrawing.set({ select: () => undefined }) })
     expect(drawn).toEqual([])
     expect(view.getByText('const a = 1')).toBeTruthy()
   })
@@ -2480,6 +2476,34 @@ describe('ChatView', () => {
     expect(flow()).toEqual(['s1', 's2', 'next', 'status'])
     act(() => { h.setChat({ turnTimings: new Map([[1, { startTime: 1_000 }]]) }) })
     expect(flow()).toEqual(['s1', 's2', 'next', 'title', 'status'])
+  })
+
+  it('shows work when the opening message replaces its echo before the running signal', () => {
+    const h = makeHarness({
+      nodes: [userInTurn(1, 'first', 1)], turnTimings: new Map([[1, { startTime: 1_000 }]]),
+    }, { running: false })
+    const view = render(<h.ChatView {...h.props} />)
+    const working = () => view.container.querySelector('[data-chat-running]:not([data-holding])')
+    expect(working()).not.toBeNull()
+    act(() => { h.setSession({ running: true }) })
+    expect(working()).not.toBeNull()
+    act(() => { h.setChat({ turnEnds: new Map([[1, 2]]) }); h.setSession({ running: false }) })
+    expect(working()).toBeNull()
+  })
+
+  it('counts a message shown ahead of the Host as work, before a turn runs and while the history opens', () => {
+    const echo = { requestId: 'next' as never, placement: 'transcript' as const, time: 1_000, text: 'next prompt', attachments: [] }
+    const h = makeHarness({}, { openState: 'loading', pendingSubmissions: [echo] })
+    const view = render(<h.ChatView {...h.props} />)
+    const working = () => view.container.querySelectorAll('[data-chat-running]').length
+    expect(working()).toBe(0)
+    act(() => { h.setSession({ pendingSubmissions: [{ ...echo, isShownAhead: true }] }) })
+    expect(working()).toBe(1)
+    expect(view.queryByText('载入历史…')).toBeNull()
+    act(() => { h.setSession({ running: true }) })
+    expect(working()).toBe(1)
+    act(() => { h.setSession({ running: false, pendingSubmissions: [] }) })
+    expect(working()).toBe(0)
   })
 
   it('keeps the rest of a stopped Turn\'s claim as echoes after the empty control as its rows become durable', () => {

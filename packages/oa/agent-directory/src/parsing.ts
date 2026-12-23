@@ -1,12 +1,13 @@
 /** Reading what agents, their settings and the daemon report, whose shape is never taken for granted. */
 import { readFile } from 'node:fs/promises'
-import type { Choice, DirectoryTrust } from '@openatelier/agent-contracts/public'
+import type { PluginRun } from '@openatelier/agent-contracts/extensions'
+import type { Choice } from '@openatelier/agent-contracts/public'
 
 /** The fields of a JSON object or a TOML table. */
 export type Fields = Readonly<Record<string, unknown>>
 
 /** Something an agent runs on its own. */
-export type Run = DirectoryTrust['runs'][number]
+export type Run = PluginRun
 
 /** Reads an object without trusting its shape.
  * @param value Untrusted value.
@@ -150,19 +151,6 @@ export function handedTo(declaration: Fields): Pick<Run, 'variables' | 'takes'> 
   const given = [env, headers].map(fieldsOf).flatMap(Object.entries)
   const variables = given.map(([name, value]) => ({ name, value: shownValue(name, String(value)) }))
   return { ...variables.length > 0 ? { variables } : {}, ...takesOf(namesIn(JSON.stringify(declaration), reference)) }
-}
-
-/** Lists environment variables a directory sets.
- * @param variables Environment variables by name.
- * @param prefix What the setting is called that holds them.
- * @returns Each as a setting that widens what an agent does. An address stays readable, since it says where requests go;
- * a value that may be a key does not.
- */
-export function variablesOf(variables: unknown, prefix: string): DirectoryTrust['widens'][number][] {
-  return Object.entries(fieldsOf(variables)).map(([name, content]) => {
-    const text = typeof content === 'string' ? content : JSON.stringify(content)
-    return { name: `${prefix}.${name}`, value: isSecretValue(name, text) ? masked : withoutKeys(text) }
-  })
 }
 
 /** Reads a settings file that may be absent.

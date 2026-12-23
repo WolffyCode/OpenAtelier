@@ -3,15 +3,16 @@ import type { Context } from '@deepseek-ai/cordis'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AccountLimit, AgentCatalog, AgentEntry, AgentQuery, Answer, CatalogFrame, CatalogQuery, Command, CommandsQuery, ConfigChange,
-  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, DirectoryTrust, EarlierPage, ImageBlock,
+  ConfigOption, Conversation, ConversationFrame, CreateInput, Cursor, EarlierPage, ImageBlock,
   ImportInput, ImportableQuery, ImportableSession, IndexFrame, IndexQuery, ItemId, LimitsQuery, OperationId,
   ListQuery, OptionsQuery, QueueChange,
   HostId, Reconciled, RequestId, Responded, RewindInput, SearchInput, SearchPage, SendInput, SendReceipt,
-  SessionEntry, SessionIndex, SessionRef, TaskId, TrustInput, TrustQuery,
+  SessionEntry, SessionIndex, SessionRef, TaskId,
 } from '@openatelier/agent-contracts/public'
 import type {
   AgentExtensions, ExtensionState, McpServerEntry, McpServerId, McpServerInput, PluginEntry, PluginId, PluginPreview,
 } from '@openatelier/agent-contracts/extensions'
+import { failure } from './failures.ts'
 import type { Resume } from './types.ts'
 import type { Extensions } from './extensions.ts'
 import type { DirectoryHost } from './directory.ts'
@@ -70,16 +71,6 @@ export class Catalog extends TypertRemoteService implements AgentCatalog {
   async limits(query: LimitsQuery, signal: AbortSignal): Promise<readonly AccountLimit[]> {
     return this.host.ask(query, 'limits', signal, (provider, scope) => provider.limits?.(query, scope))
   }
-
-  @Remote
-  async trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust> {
-    return this.host.trust(query, signal)
-  }
-
-  @Remote
-  async trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void> {
-    await this.host.trustDirectory(input, signal)
-  }
 }
 
 /** Session discovery and metadata operations. */
@@ -106,6 +97,11 @@ export class Index extends TypertRemoteService implements SessionIndex {
   @Remote
   async archive(ref: SessionRef, signal: AbortSignal): Promise<void> {
     await this.host.mutate(ref, { kind: 'archive' }, signal)
+  }
+
+  @Remote
+  async detach(ref: SessionRef, signal: AbortSignal): Promise<void> {
+    await this.host.mutate(ref, { kind: 'detach' }, signal)
   }
 
   @Remote
@@ -137,6 +133,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async create(input: CreateInput, signal: AbortSignal): Promise<SessionRef> {
+    if ('parent' in input) throw failure('invalid')
     return this.host.create(input, signal)
   }
 
@@ -156,6 +153,7 @@ export class Conversations extends TypertRemoteService implements Conversation {
 
   @Remote
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal): Promise<SendReceipt> {
+    if ('from' in input || 'reservedId' in input) throw failure('invalid')
     return this.host.send(ref, input, signal)
   }
 

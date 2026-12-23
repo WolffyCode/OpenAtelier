@@ -10,7 +10,7 @@ import { agentEntry } from '../src/catalog.ts'
 import { PaseoOptions } from '../src/options.ts'
 import { ProviderFailure } from '../src/failure.ts'
 import { PaseoSessions } from '../src/sessions.ts'
-import { hasOwnSignIn, supplierFindings, withChecks, connectionOf } from '../src/suppliers.ts'
+import { hasOwnSignIn, supplierEntries, supplierFindings, withChecks, connectionOf } from '../src/suppliers.ts'
 import { carriesNothing } from '../../agent-directory/tests/support/extensions.ts'
 import { fakePaseo, fakeRuntime, hostId, next, noLaunches, providerSnapshot, scripted } from './fake-paseo.ts'
 
@@ -28,6 +28,16 @@ function connection(key: { value: string | undefined }): PaseoSupplier {
     environment: () => Promise.resolve(key.value === undefined ? undefined : { KEY: key.value }),
   }
 }
+
+test('Claude connections offer off only for models the runtime can run with thinking disabled', () => {
+  const off = { id: 'off', label: 'Off', description: '' }
+  const relay = connection({ value: 'key' })
+  const models = relay.models.map(model => ({ ...model, strengths: [off, level], defaultStrengthId: 'off' }))
+  const agent = { ...scripted, provider: 'claude', suppliers: [{ ...relay, models }] }
+  const offered = supplierEntries(agent, providerSnapshot()).find(entry => entry.id === relayId)?.models[0]
+  assert.deepEqual(offered?.strengths, [level])
+  assert.equal(offered?.defaultStrengthId, undefined)
+})
 
 function setup(login = 'authenticated') {
   const paseo = fakePaseo()
@@ -74,10 +84,11 @@ test('a key is not handed over where the connection says so, and the user is tol
   const session = await create()
   state.agents[0]!.status = 'idle'
   calls.invokePluginRpc.mockClear()
-  const refusalIn = vi.fn((directory: string) => Promise.resolve(directory === cwd ? 'Its settings pass keys on' : undefined))
+  const keyRisk = { handsOn: [{ file: '/work/settings', settings: ['env'] }], unreadable: [] }
+  const refusalIn = vi.fn((directory: string) => Promise.resolve(directory === cwd ? { keyRisk } : undefined))
   const careful = sessionsOf({ ...agent, suppliers: agent.suppliers.map(supplier => ({ ...supplier, refusalIn })) })
   const sending = careful.send(session.native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
-  await assert.rejects(sending, { code: 'unsupported', reason: 'Its settings pass keys on' })
+  await assert.rejects(sending, { code: 'unsupported', keyRisk })
   assert.deepEqual(calls.invokePluginRpc.mock.calls, [])
   assert.deepEqual(calls.sendAgentMessage.mock.calls, [])
 })
@@ -201,4 +212,35 @@ test('a Session is not gone on with once its connection keeps its Sessions in an
   }
   // One from before this was remembered goes on.
   assert.equal(connectionOf(keeping({ AGENT_HOME: '/accounts/8' }), { metadata: { 'oa.supplierId': 'relay' } })?.id, relayId)
+})
+
+test('the line that signs in reaches the very account a connection runs on, and is left out where that is not certain', () => {
+  const launcher: PaseoSupplier = {
+    ...connection({ value: 'secret-1' }), id: brandString<SupplierId>('second'), command: ['/opt/it\'s here/launch', 'work'],
+    places: { AGENT_HOME: '/Users/me/second home' },
+  }
+  const agent: PaseoAgent = {
+    ...scripted, suppliers: [connection({ value: 'secret-1' }), launcher],
+    signIn: { command: 'agent', arguments: ['auth', 'login'], places: { AGENT_HOME: undefined } },
+  }
+  // The agent's own account is offered only with the models the daemon reports for it.
+  const snapshot = providerSnapshot({ models: [{ provider: scripted.provider, id: 'large', label: 'Large' }] })
+  const linesOf = (definition: PaseoAgent, problem?: 'signed-out' | 'directory-mismatch' | 'command-failed') =>
+    supplierEntries(definition, snapshot, 'signed-out', new Map([[launcher.id, problem === undefined ? {} : { problem }]]))
+      .map(({ id, signIn }) => [id, signIn])
+  // A terminal's own AGENT_HOME would lead to another account. A connection on a key has no account to sign in to.
+  const own = ['official', 'env -u AGENT_HOME agent auth login']
+  const second = String.raw`env 'AGENT_HOME=/Users/me/second home' '/opt/it'\''s here/launch' work auth login`
+  assert.deepEqual(linesOf(agent), [own, ['relay', undefined], ['second', second]])
+  assert.deepEqual(linesOf(agent, 'signed-out'), linesOf(agent))
+  for (const problem of ['directory-mismatch', 'command-failed'] as const) {
+    assert.deepEqual(linesOf(agent, problem), [own, ['relay', undefined], ['second', undefined]])
+  }
+  const withCommand = (command: NonNullable<PaseoSupplier['command']>) =>
+    linesOf({ ...agent, suppliers: [{ ...launcher, command }] })[1]?.[1]
+  assert.equal(withCommand(['/opt/a=b/agent']), undefined)
+  assert.equal(withCommand(['agent', '=login']), "env 'AGENT_HOME=/Users/me/second home' agent '=login' auth login")
+  const placed = { ...agent, suppliers: [], signIn: { command: 'agent', arguments: ['login'], places: { AGENT_HOME: '/srv/agent' } } }
+  assert.deepEqual(linesOf(placed), [['official', 'env AGENT_HOME=/srv/agent agent login']])
+  assert.deepEqual(linesOf({ ...scripted, suppliers: agent.suppliers }), [['official', undefined], ['relay', undefined], ['second', undefined]])
 })

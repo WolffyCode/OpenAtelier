@@ -1,5 +1,6 @@
 /** Sessions that go on from another conversation: one of this directory, or one an agent made elsewhere. */
-import { mkdirSync, realpathSync } from 'node:fs'
+import { mkdirSync, realpathSync, symlinkSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -24,7 +25,6 @@ let ctx: Context
 let chat: Conversations
 let index: Index
 let earlier: EarlierStore
-let trusted: string[]
 /** Every Session made, which outlive the Host. */
 let sessions: NativeSession[]
 
@@ -64,7 +64,6 @@ async function stop() {
 }
 beforeEach(async (context) => {
   root = realpathSync(isolation(context).root)
-  trusted = []
   sessions = []
   await start()
 })
@@ -129,13 +128,12 @@ it('drops the earlier conversation of a Session that was not made or is gone, an
   await vi.waitFor(async () => { expect(await kept()).toEqual([undefined, undefined, 'unknown']) })
 })
 
-it('takes over a Session made elsewhere once its directory is trusted, and only once', async () => {
+it('takes over a Session made elsewhere in its own directory, and only once', async () => {
   const cwd = join(root, 'repo')
   mkdirSync(cwd)
   const made: ImportableSession = { agentId: provider().input.agentId, key: 'k1', title: 'Fix', cwd, updatedAt: 5 }
   const importable = vi.fn<NonNullable<AgentProvider['importable']>>().mockResolvedValue([made])
-  const inspectDirectory = () => Promise.resolve({ trusted, runs: [], plugins: [], widens: [], unreadable: [], layers: [] })
-  const one = agent('remote', {}, { importable, inspectDirectory })
+  const one = agent('remote', {}, { importable })
   const later = { ...made, agentId: provider('other').input.agentId, key: 'k2', updatedAt: 9 }
   agent('other', {}, { importable: () => Promise.resolve([later]) })
   agent('extra', {}, { importable: () => Promise.reject(new Error('broken')) })
@@ -144,9 +142,7 @@ it('takes over a Session made elsewhere once its directory is trusted, and only 
   expect(await index.importable({ hostId, agentId: made.agentId, cwd }, live)).toEqual([made])
   expect(importable.mock.lastCall?.[0]).toEqual({ hostId, agentId: 'remote', cwd })
   const input = { hostId, agentId: made.agentId, operationId: operation('import'), key: 'k1' }
-  await expect(index.import(input, live)).rejects.toThrow(fails('untrusted'))
   await expect(index.import({ ...input, key: 'gone' }, live)).rejects.toThrow(fails('not-found'))
-  trusted = [cwd]
   const ref = await index.import(input, live)
   expect(originOf(one)).toEqual({ kind: 'import', key: 'k1' })
   // Once taken over it is not listed any more, and the same request still finds its Session.
@@ -159,33 +155,31 @@ it('takes over a Session made elsewhere once its directory is trusted, and only 
 it('takes a Session over on the connection it is listed with', async () => {
   const cwd = join(root, 'repo')
   mkdirSync(cwd)
-  trusted = [cwd]
   const supplierId = brandString<SupplierId>('work')
   const made: ImportableSession = { agentId: provider().input.agentId, key: 'k1', title: 'Fix', cwd, updatedAt: 5, supplierId }
-  const inspectDirectory = vi.fn(() => Promise.resolve({ trusted, runs: [], plugins: [], widens: [], unreadable: [], layers: [] }))
-  const one = agent('remote', {}, { importable: () => Promise.resolve([made]), inspectDirectory })
+  const one = agent('remote', {}, { importable: () => Promise.resolve([made]) })
   const input = { hostId, agentId: made.agentId, operationId: operation('import'), key: 'k1' }
   await expect(index.import(input, live)).rejects.toThrow(fails('not-found'))
   await index.import({ ...input, operationId: operation('import-2'), supplierId }, live)
   expect(one.adapter.create.mock.lastCall?.[0].input).toMatchObject({ supplierId })
-  expect((inspectDirectory.mock.lastCall as unknown[] | undefined)?.[1]).toBe('work')
 })
 
-it('gives an open Session a further directory only once it is trusted', async () => {
+it('gives an open Session a further directory by its real path, and none the home directory is in', async () => {
   const more = join(root, 'more')
+  const linked = join(root, 'linked')
   mkdirSync(more)
+  symlinkSync(more, linked)
   const addDirectory = vi.fn().mockResolvedValue(undefined)
   const fake = provider()
-  const nothing = { runs: [], plugins: [], widens: [], unreadable: [], layers: [] }
-  const inspectDirectory = () => Promise.resolve({ trusted: [...trusted, query.cwd], ...nothing })
   fake.adapter.create.mockImplementation(({ proposedId }) => (
     Promise.resolve({ ...fake.session(proposedId), actions: ['add-directory'] })
   ))
-  host.register({ ...fake.adapter, inspectDirectory, channel: { ...fake.channel, addDirectory } })
+  host.register({ ...fake.adapter, channel: { ...fake.channel, addDirectory } })
   const ref = await chat.create(fake.input, live)
-  await expect(chat.addDirectory(ref, more, live)).rejects.toThrow(fails('untrusted'))
-  trusted = [more, '/']
-  await expect(chat.addDirectory(ref, '/', live)).rejects.toThrow(fails('invalid'))
-  await chat.addDirectory(ref, more, live)
+  for (const wide of ['/', homedir()]) {
+    await expect(chat.addDirectory(ref, wide, live)).rejects.toThrow(fails('invalid'))
+    await expect(chat.create({ ...fake.input, operationId: operation(wide), directories: [wide] }, live)).rejects.toThrow(fails('invalid'))
+  }
+  await chat.addDirectory(ref, linked, live)
   expect(addDirectory.mock.calls.map(([, path]) => path as string)).toEqual([more])
 })

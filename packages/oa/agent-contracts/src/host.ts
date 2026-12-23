@@ -28,7 +28,7 @@ export interface NativeRef {
 }
 
 /** A provider may claim an existing OpenAtelier id for a known Session. */
-export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origin' | 'problem'> & {
+export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'parent' | 'origin' | 'problem'> & {
   /** The one problem only the provider can see. */
   readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>
   readonly native: NativeRef
@@ -91,8 +91,11 @@ export interface EarlierConversations {
 export interface ResourceSource {
   resolve(carried: Carried): Promise<Resources>
   readonly earlier: EarlierConversations
-  /** Asked before each start as well, since an agent may take more from around its directory than when it was created. */
-  readonly trust: TrustedDirectories
+}
+
+/** MCP settings for the Session being launched, never persisted. */
+export interface DelegationLaunch {
+  launch(id: string): { url: string; headers: Record<string, string> }
 }
 
 /** What the directory settled for a new Session. */
@@ -115,7 +118,7 @@ export interface Reservation {
 }
 
 /** A message as a provider is given it. */
-export interface Delivery extends Omit<OA.SendInput, 'whenBusy'> {
+export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from'> {
   readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>
 }
 
@@ -146,30 +149,13 @@ export interface SessionChannel {
   archiveTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>
 }
 
-/** Directory actions forwarded after resolving Session ownership. */
-export type Mutation =
+/** Session actions, including changes local to the directory. */
+export type Mutation = ProviderMutation | { kind: 'detach' }
+
+/** Changes made by the provider itself. */
+export type ProviderMutation =
   | { kind: 'rename'; title: string }
   | { kind: 'archive' | 'unarchive' | 'mark-read' }
-
-/** What an agent's own files say about a directory. They are only read. */
-export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
-  /** Directories the user already trusted in the agent's own interface. */
-  readonly trusted: readonly string[]
-  /**
-   * Real paths of the directories, the one asked about and those above it, that hold files the agent takes when it starts
-   * there. One that holds none is left out, so that it is new once it does.
-   */
-  readonly layers: readonly string[]
-}
-
-/** What the user trusts, with the directories above that an agent took files from when the user was asked. */
-export interface TrustedDirectories {
-  /**
-   * @returns Whether the user's trust covers a directory for an agent as the report has it. A directory above is only
-   * covered when the user was shown it for this very agent.
-   */
-  covers(agentId: OA.AgentId, directory: string, report: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean
-}
 
 /** One registration supplies discovery, Session updates and optional messaging. */
 export interface AgentProvider {
@@ -191,12 +177,7 @@ export interface AgentProvider {
   create(request: Reservation, signal: AbortSignal): Promise<NativeSession>
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
-  mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
-  /**
-   * Present when the agent runs hooks or MCP servers a directory brings. The directory then asks the user before the
-   * provider is asked to start anything there. The connection is the one a new Session starts on when undefined.
-   */
-  inspectDirectory?(cwd: string, supplierId: OA.SupplierId | undefined, signal: AbortSignal): Promise<DirectoryReport>
+  mutate(native: NativeRef, command: ProviderMutation, signal: AbortSignal): Promise<void>
   /** Starts looking again at what was wrong with its connections (`AgentCatalog.recheck`). */
   recheck?(): void
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
@@ -218,6 +199,15 @@ export interface EmbeddedClaim {
 
 /** Host services shared with providers and the embedded conversation owner. */
 export interface Directory {
+  /** Host-only operations with authenticated message and Session origins. */
+  readonly delegation: Pick<OA.Conversation, 'create'> & {
+    /** A reserved id lets the Host persist a wait before handing over the message. */
+    send(ref: OA.SessionRef, input: OA.SendInput & { reservedId?: OA.MessageId }, signal: AbortSignal): Promise<OA.SendReceipt>
+    /** A prior accepted or queued update must not start another turn on recovery. */
+    accepted(ref: OA.SessionRef, operation: OA.OperationId): boolean
+    /** The CLI may initialize MCP before its provider returns the new Session. */
+    opening(id: string): boolean
+  }
   readonly catalog: OA.AgentCatalog
   readonly index: OA.SessionIndex
   readonly conversation: OA.Conversation
@@ -233,4 +223,12 @@ export type { Activity, ActivityRegistry, ActivitySource, ShutdownReason, StopRe
 export type Health =
   | { state: 'idle' | 'starting' | 'stopping' }
   | { state: 'online'; generation: number }
-  | { state: 'offline' | 'pending-cleanup'; reason: string }
+  | { state: 'offline'; reason: OfflineReason }
+  | { state: 'pending-cleanup'; reason: string }
+
+/**
+ * Why a runtime cannot be reached. `disconnect`: the connection dropped and is being made again. `connection`: it did
+ * not start or did not answer. `leaving`: an earlier one of the same directory has not ended yet. `identity`: what runs
+ * or lies in its directory is not this installation's, so it was left alone.
+ */
+export type OfflineReason = 'disconnect' | 'connection' | 'leaving' | 'identity'

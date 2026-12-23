@@ -32,6 +32,8 @@ test('a connection offers its models and gives Claude Code the address and the k
   assert.deepEqual(await supplier.environment(), { ANTHROPIC_BASE_URL: relay.baseUrl, ANTHROPIC_AUTH_TOKEN: 'one' })
   stored.set('RELAY_KEY', 'two')
   assert.equal((await supplier.environment())?.['ANTHROPIC_AUTH_TOKEN'], 'two')
+  stored.set('RELAY_KEY', '  ')
+  assert.equal(await supplier.environment(), undefined)
   stored.clear()
   assert.equal(await supplier.environment(), undefined)
 })
@@ -84,10 +86,14 @@ test('a connection with a command of its own brings the command, its directory a
   assert.deepEqual(await supplier?.environment(), { USER: userInfo().username, CLAUDE_CONFIG_DIR: configDirectory })
   assert.deepEqual(await supplier?.check?.(), { version: '2.1.360' })
   assert.equal(await supplier?.refusalIn?.('/anywhere'), undefined)
+  const refusal = async () => {
+    const refused = await supplier?.refusalIn?.('/anywhere')
+    return refused !== undefined && 'reason' in refused ? refused.reason : ''
+  }
   rmSync(configDirectory, { recursive: true })
-  assert.match(await supplier?.refusalIn?.('/anywhere') ?? '', /directory of this model provider is gone/u)
+  assert.match(await refusal(), /directory of this model provider is gone/u)
   chmodSync(command, 0o600)
-  assert.match(await supplier?.refusalIn?.('/anywhere') ?? '', /cannot be run/u)
+  assert.match(await refusal(), /cannot be run/u)
   assert.deepEqual(await supplier?.check?.(), { problem: 'command-failed' })
 })
 
@@ -147,7 +153,7 @@ test('the models Claude Code picks by family, the level it starts with and the t
   assert.throws(() => suppliersOf([{ ...config, models: [{ ...model!, defaultStrength: 'high' }] }], noKeys), /no level high for its model fast/u)
   const agent = registered({ suppliers: [config] })
   const argumentsOn = (supplierId: string) => agent.launchArguments?.({
-    cwd: '/w', supplierId: brandString<SupplierId>(supplierId), layers: [], plugins: [], directories: [], fallbackModelIds: [],
+    cwd: '/w', supplierId: brandString<SupplierId>(supplierId), plugins: [], directories: [], fallbackModelIds: [],
   })
   assert.deepEqual([argumentsOn('relay'), argumentsOn('official')], [['--disallowedTools=WebSearch', '--disallowedTools=WebFetch'], []])
 })
@@ -171,23 +177,14 @@ test('the connection a new Session starts on is one of the configured ones or th
   assert.throws(() => registered({ suppliers: [relay], defaultSupplier: 'gone' }), /default connection .* gone/u)
 })
 
-test('trust, agents and settings are read where the connection\'s own command keeps them', async () => {
+test('agents and settings are read where the connection\'s own command keeps them', async () => {
   const { root, configDirectory, config } = launcher()
   const own = join(root, 'own')
   mkdirSync(join(configDirectory, 'agents'), { recursive: true })
   mkdirSync(own)
-  const trusting = (path: string) => JSON.stringify({ projects: { [path]: { hasTrustDialogAccepted: true } } })
-  writeFileSync(join(own, '.claude.json'), trusting('/own'))
-  writeFileSync(join(configDirectory, '.claude.json'), trusting('/work'))
   writeFileSync(join(configDirectory, 'settings.json'), '{')
   writeFileSync(join(configDirectory, 'agents', 'writer.md'), '---\nname: writer\ndescription: Writes\n---\n')
   const agent = registered({ configDirectory: own, suppliers: [config, relay] })
-  const trustedOn = async (id?: string) => {
-    const report = await agent.inspectDirectory?.(root, id === undefined ? id : brandString<SupplierId>(id))
-    return report?.trusted
-  }
-  assert.deepEqual(await trustedOn('work'), ['/work'])
-  for (const id of [undefined, 'official', 'relay']) assert.deepEqual(await trustedOn(id), ['/own'])
   const personasOn = async (id: string) => (await agent.personasIn?.(undefined, brandString<SupplierId>(id)))?.map(persona => persona.id)
   assert.deepEqual([await personasOn('work'), await personasOn('relay')], [['writer'], []])
   assert.deepEqual((await agent.settingsProblems?.(undefined))?.map(({ path }) => path), [join(configDirectory, 'settings.json')])

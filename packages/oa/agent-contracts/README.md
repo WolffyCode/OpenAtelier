@@ -25,7 +25,7 @@ Import the three services from `@openatelier/agent-contracts/public` with `impor
 
 ## Understand the implementation
 
-The public entry projects selected ACP fields. Where ACP v1 has no shape for something, such as queued messages, a repeated model request or directory trust, the type says that it is OpenAtelier's own.
+The public entry projects selected ACP fields. Where ACP v1 has no shape for something, such as queued messages or a repeated model request, the type says that it is OpenAtelier's own.
 
 An interface decides what to show from three things only: `capabilities` on an agent, `actions` on a Session, and the lists and options an agent reports. It never tests an agent's id. A provider reports a capability only when the method behind it works.
 

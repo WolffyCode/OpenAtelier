@@ -5,6 +5,8 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionFollowFrame, SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { AgentEntry, AgentInputs, ConversationItem, Cursor, ItemId, MessageId, Row, SupplierId, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
 import { expect, it, vi } from 'vitest'
+import type { OaSessionId } from '@openatelier/agent-contracts/ids'
+import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { AgentSessions } from '../src/client/source.ts'
 import { entryOf, feed, hostId, ref, refused, scopeWith, sessionId, succeeded, translate } from './support/directory.client.ts'
 
@@ -42,11 +44,11 @@ it('lists each Session with what it takes, and tells a row again only when somet
   expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload'])
   sessions.update([idle])
   expect(sessions.rows.getSnapshot()[0]).toBe(first)
-  sessions.update([entryOf(['send', 'cancel', 'rename'], { status: 'needs-input' })])
+  sessions.update([entryOf(['send', 'cancel', 'rename', 'archive'], { status: 'needs-input' })])
   const [second] = sessions.rows.getSnapshot()
   expect(second?.running).toBe(true)
   expect(second?.projections?.asOfSeq).toBeGreaterThan(first?.projections?.asOfSeq ?? Infinity)
-  expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload', 'session/cancel', 'session/rename'])
+  expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload', 'session/cancel', 'session/rename', 'workspace/archiveSession'])
   sessions.update([])
   expect(sessions.owns(sessionId)).toBe(false)
 })
@@ -164,7 +166,7 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   }
   const child = sessions.openTask(sessionId, task)
   expect(sessions.rows.getSnapshot().at(-1)).toMatchObject({ sessionId: child, origin: 'subagent', parentSessionId: sessionId })
-  // Nobody writes to it.
+  // Nobody writes to it or puts it away.
   expect([...sessions.grants.getSnapshot().get(child) ?? []]).toEqual([])
   const stream = feed()
   conversation.followTask.mockImplementation((_ref: unknown, _task: unknown, _from: unknown, signal: AbortSignal) => stream.read(signal))
@@ -215,4 +217,17 @@ it('starts a new conversation on the connection the Host sets, and like the one 
   expect(startingWith({ supplierId: workId, isSupplierSet: true }, 'loading')[0]).toEqual({ agentId, supplierId: workId, modeId: 'plan' })
   expect(startingWith({}, 'loading')[0]).toEqual({ agentId, modeId: 'plan' })
   expect(startingWith(undefined)[0]).toEqual({ agentId, modeId: 'plan' })
+})
+
+it('lists an independent child before it opens, keeping its own composer and identity after detach', () => {
+  const { sessions } = setup()
+  const child = { hostId, id: brandString<OaSessionId>('child') }
+  const id = toDshSessionId(child.id)
+  sessions.update([entryOf(['send']), entryOf(['send', 'follow'], { ref: child, parent: ref })])
+  expect(sessions.rows.getSnapshot().find(row => row.sessionId === id)).toMatchObject({ origin: 'subagent', parentSessionId: sessionId })
+  expect(sessions.grants.getSnapshot().get(id)?.has('session/prompt')).toBe(true)
+  expect(sessions.refOf(id)).toEqual(child)
+  sessions.update([entryOf(['send']), entryOf(['send', 'follow'], { ref: child })])
+  expect(sessions.rows.getSnapshot().find(row => row.sessionId === id)?.parentSessionId).toBeUndefined()
+  expect(sessions.refOf(id)).toEqual(child)
 })

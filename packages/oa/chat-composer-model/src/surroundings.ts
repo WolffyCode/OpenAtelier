@@ -54,7 +54,7 @@ export function surroundingsOf(ctx: Context, binding: SessionBinding): Surroundi
       return {
         phase, busy: draft.phase !== 'plain' && draft.phase !== 'claimed',
         draft: draft.draft, attachments: draft.attachmentIds.length > 0, isTakenBack: draft.isTakenBack === true,
-        isStarting: snapshot.blank && (draft.phase === 'sending' || phase === 'awaiting'),
+        isStarting: draft.phase === 'sending' && (snapshot.blank || snapshot.awaitingFirstTurn),
         isCommandRunning: commandsRunning.getSnapshot().has(sessionId),
         blocked: !!block.getSnapshot() || snapshot.removed || snapshot.openState === 'error',
         places: {

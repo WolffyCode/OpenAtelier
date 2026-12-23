@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-deliverables/README.md
 /:
-  en: 91a4da87e2e078ed
-  zh: 8d489c6cdf208c4d
+  en: 26a0ab06d0440f99
+  zh: 29377febfd803c6e
 /deepseek-ai-dsh-client-ui-deliverables:
   en: baa21bacf9d87975
   zh: caf2b019a43f4009
 /deepseek-ai-dsh-client-ui-deliverables/summary:
-  en: a17b97d16803f911
-  zh: ad80cf4bcb5a8018
+  en: fae760092ae37f3e
+  zh: 6e932eae037e4f40
 /deepseek-ai-dsh-client-ui-deliverables/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,23 +18,23 @@
   en: 4a2fcdcf13276fef
   zh: 8bde03bbbf15840c
 /deepseek-ai-dsh-client-ui-deliverables/use-this-package/explicit-deliveries:
-  en: 5fc6e2d7926f08c0
-  zh: 18cdb7450add873e
+  en: c86f66634d3fa894
+  zh: 3a2c2dfad1512b58
 /deepseek-ai-dsh-client-ui-deliverables/use-this-package/the-changed-files-card:
-  en: 486e1ba8ef98f2bc
-  zh: f27fdb4a3e2a5ebf
-/deepseek-ai-dsh-client-ui-deliverables/use-this-package/the-review-tab:
-  en: 231547659321f3a8
-  zh: bc5935cdd46ada56
+  en: dbcdf4785336c57f
+  zh: ff9f64ec3716ac84
+/deepseek-ai-dsh-client-ui-deliverables/use-this-package/the-comparison:
+  en: a1e1fef3192c6dbf
+  zh: 4b95483d755b85f7
 /deepseek-ai-dsh-client-ui-deliverables/use-this-package/inline-code-links:
   en: 35b9ef9ddbe5b92f
   zh: 35d1c2e2ecf4a42a
 /deepseek-ai-dsh-client-ui-deliverables/understand-the-implementation:
-  en: 7ee5ee783902662c
-  zh: fdf2c244fb22b8ab
+  en: 97701be32107dcd3
+  zh: 363c2c1b1102166a
 /deepseek-ai-dsh-client-ui-deliverables/further-exploration:
-  en: 12e2c29e89ad1633
-  zh: 1f0f11fd0d8bf52f
+  en: 14bf427a1b61b691
+  zh: 803565919bbb1b1c
 /deepseek-ai-dsh-client-ui-deliverables/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -51,8 +51,8 @@
   en: 4dc7674aa58029a5
   zh: 8b605cd009e60775
 /deepseek-ai-dsh-client-ui-deliverables/known-limitations-and-deferred-work:
-  en: dcebaf6fd7885452
-  zh: 017ef058d4dcdc25
+  en: 00984894dab4196e
+  zh: f37a32da5e7af2c0
 /deepseek-ai-dsh-client-ui-deliverables/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

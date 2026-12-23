@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
-import type { NativeId, NativeRef } from '@openatelier/agent-contracts/host'
-import type { ConfigChange, MessageId, OperationId, SendInput } from '@openatelier/agent-contracts/public'
+import type { Delivery, NativeId, NativeRef } from '@openatelier/agent-contracts/host'
+import type { ConfigChange, MessageId, OperationId } from '@openatelier/agent-contracts/public'
 import type { PaseoAgent } from '../src/agent.ts'
 import type { AgentSnapshot, TimelineEntry } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
@@ -64,7 +64,7 @@ function setup(agent: Partial<AgentSnapshot> = {}, pauses = 'Goal paused.', serv
   const provider = agentProvider(served, runtime, { windowRows: 9, backlogLimit: 9, answerTimeoutMs: 99, resources: noResources }, () => {})
   const native: NativeRef = { provider: scriptedKey, instance: provider.instance, id: brandString<NativeId>('agent-1') }
   let sent = 0
-  const send = (text: string, how: Partial<SendInput> = {}) => provider.channel!.send(native, {
+  const send = (text: string, how: Partial<Delivery> = {}) => provider.channel!.send(native, {
     operationId: brandString<OperationId>(`op-${String(++sent)}`), prompt: [{ type: 'text', text }], ...how,
   }, brandString<MessageId>(`message-${String(sent)}`), signal)
   const ask = async (text: string, id: string, at?: number) => {
@@ -117,8 +117,8 @@ test('the goal is kept as it was set, with the time it was worked on, until it i
 test('an agent that takes the goal as a message of its own gets it like any other', async () => {
   const { provider, send, calls, state } = setup({}, 'Goal paused.', { ...scripted, goals: { command: 'goal', clear: ['clear'] } })
   assert.ok(provider)
-  await send('/goal write it', { whenBusy: 'queue' })
-  assert.equal(calls.sendAgentMessage.mock.lastCall![2].activeTurnBehavior, 'queue')
+  await send('/goal write it', { whenBusy: 'interrupt' })
+  assert.equal(calls.sendAgentMessage.mock.lastCall![2].activeTurnBehavior, 'interrupt')
   assert.equal((state.agents[0]!.metadata?.['oa.goal'] as { text?: string }).text, 'write it')
 })
 
@@ -339,10 +339,10 @@ test('a turn that fails around a pause is told as failed, and found as the newes
   assert.deepEqual(shown(beside), { live: apart, reopened: apart })
 })
 
-test('a goal command never waits in the queue, where the mode could change before it', async () => {
+test('a goal command joins the turn at once, even where a message would end it', async () => {
   const { send, ask, said, calls } = setup()
   await ask('hello', 'turn-1')
   said('hello', 'turn-1')
-  await send('/goal write it', { whenBusy: 'queue' })
+  await send('/goal write it', { whenBusy: 'interrupt' })
   assert.equal(calls.sendAgentMessage.mock.lastCall![2].activeTurnBehavior, 'steer')
 })

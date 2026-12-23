@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import type { PaseoAgents } from '@openatelier/agent-directory-paseo'
 import { codex } from './agent.ts'
-import { codexConfigFile } from './directory-report.ts'
+import { codexConfigFile } from './project-settings.ts'
 import { type KeyStore, type SupplierConfig, suppliersOf } from './suppliers.ts'
 
 export type { KeyStore, SupplierConfig, SupplierModel, SupplierStrength } from './suppliers.ts'
@@ -22,6 +22,8 @@ export interface Config {
   configDirectory?: string
   /** Other endpoints that speak the Responses API, such as a relay, over HTTPS unless on this machine. */
   suppliers?: SupplierConfig[]
+  /** Connection for new Sessions. Omit to leave the choice to the user. */
+  defaultSupplier?: string
   /** Absolute directory for the Codex home of each connection. Defaults to `oa/codex-homes` in `OA_DATA_ROOT`. */
   homesDirectory?: string
 }
@@ -43,6 +45,7 @@ const Supplier: z<SupplierConfig> = z.object({
 export const Config: z<Config> = z.object({
   configDirectory: z.string(),
   suppliers: z.array(Supplier).default([]),
+  defaultSupplier: z.string(),
   homesDirectory: z.string(),
 })
 
@@ -69,7 +72,11 @@ function homesOf(config: Config): string {
  * @param config Where Codex keeps its own files, and the other connections.
  */
 export function apply(ctx: Host, config: Config): void {
-  const configs = config.suppliers ?? []
+  const { suppliers: configs = [], defaultSupplier } = config
+  if (defaultSupplier !== undefined && defaultSupplier !== 'official' && !configs.some(entry => entry.id === defaultSupplier)) {
+    throw /* plain-error: Invalid deployment config. */ new TypeError(`Unknown Codex default connection: ${defaultSupplier}`)
+  }
   const suppliers = configs.length === 0 ? [] : suppliersOf(configs, homesOf(config), ctx.credentials)
-  ctx.effect(() => ctx.oaPaseoAgents.register(codex(codexConfigFile(config.configDirectory), suppliers)))
+  const agent = codex(codexConfigFile(config.configDirectory), suppliers, config.configDirectory, defaultSupplier)
+  ctx.effect(() => ctx.oaPaseoAgents.register(agent))
 }

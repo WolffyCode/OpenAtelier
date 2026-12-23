@@ -368,12 +368,22 @@ test('a request that fails because its connection was lost is not reported', asy
 test('an unavailable runtime waits for another lease to bring it online', async () => {
   const { catalog, failures, health, acquire } = setup()
   failures.push(new Error('connection refused'))
-  const stream = catalog.follow(query, new AbortController().signal)
-  assert.equal(entryOf(await next(stream)).availability, 'unreachable')
-  const waiting = next(stream)
   health.push({ state: 'offline', reason: 'connection' })
+  const stream = catalog.follow(query, new AbortController().signal)
+  const { availability, unreachable } = entryOf(await next(stream))
+  assert.deepEqual([availability, unreachable], ['unreachable', 'failed'])
+  // Others try again: the same failure says nothing new, another one does.
+  const waiting = next(stream)
+  health.push({ state: 'starting' })
+  health.push({ state: 'offline', reason: 'connection' })
+  health.push({ state: 'offline', reason: 'leaving' })
+  assert.equal(entryOf(await waiting).unreachable, 'leaving')
+  assert.equal(acquire.mock.calls.length, 1)
+  const regained = next(stream)
   health.push({ state: 'online', generation: 1 })
-  assert.equal((await waiting).kind, 'upsert')
+  const frame = await regained
+  assert.equal(frame.kind, 'upsert')
+  assert.equal(entryOf(frame).unreachable, undefined)
   assert.equal(acquire.mock.calls.length, 2)
 })
 
