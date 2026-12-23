@@ -42,6 +42,16 @@ const page = (rows: Row[], turn: string | null = null): Page => ({
   state: { turn: turn === null ? null : { id: brandString<TurnId>(turn) } }, rows, pending: [], hasEarlier: false,
 })
 
+it('ends a reopened turn at the recorded reply, with or without a usage row', () => {
+  const rows = [{ ...user('go'), startedAt: 100 }, { ...text('done'), endedAt: 126 }]
+  const next = { ...user('another', 'next', 'second'), startedAt: 600 }
+  expect(transcript().open(page([...rows, next])).events.find(event => event.type === 'turn/end')?.time).toBe(126)
+  for (const history of [rows, [...rows, row('end', { kind: 'turn-end', reason: 'end_turn' })]]) {
+    const { events } = transcript().open(page(history))
+    expect(events.at(-1)).toMatchObject({ type: 'turn/end', time: 126 })
+  }
+})
+
 /** What each frame says, without the ids and times around it. */
 function told(change: TranscriptChange): string[] | undefined {
   return change?.map((frame) => {
