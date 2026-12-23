@@ -151,6 +151,13 @@ it('says of what a subagent is asked that the conversation it works for did', ()
   expect(isTaskSource(sourceIn(context))).toBe(false)
 })
 
+it('counts the work of a subagent from its start, also where the window begins later', () => {
+  const late: Row = { ...text('still at it'), startedAt: 90_000 }
+  const startIn = (told: TranscriptContext) => new RowTranscript(told, { seq: 0, turn: 1 }).open(page([late], 'turn')).events.map(({ type, time }) => [type, time])
+  expect(startIn({ ...context, isTask: true, taskStartedAt: 5_000 })).toEqual([['turn/start', 5_000], ['step/start', 90_000]])
+  expect(startIn(context)[0]).toEqual(['turn/start', 90_000])
+})
+
 it('puts earlier turns right before the window, numbered on from their own start', () => {
   const window = transcript(100).open(page([user('now'), text('later')]))
   const { events, start } = earlierTurns(

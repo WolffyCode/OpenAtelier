@@ -88,6 +88,12 @@ describe('submit-machine: plain × enter', () => {
       .toEqual([{ type: 'notice', level: 'error', text: 'offline' }])
     expect(m.state.phase).toBe('plain')
 
+    const unread = effectAt(m.dispatch({
+      type: 'enter', mode: 'queue', draft: 'kept', occurrences: [], quotes: [], attachmentIds: [attachmentId('image-1')],
+    }), 0, 'default-sink')
+    expect(m.dispatch({ type: 'sink-settled', attempt: unread.attempt, ok: false, outcome: { kind: 'error', text: 'gone', until: 'seen' } }))
+      .toEqual([{ type: 'notice', level: 'error', text: 'gone', until: 'seen' }])
+
     const informed = effectAt(m.dispatch({ type: 'enter', mode: 'queue', draft: 'sent', occurrences: [], quotes: [], attachmentIds: [] }), 0, 'default-sink')
     expect(m.dispatch({
       type: 'sink-settled', attempt: informed.attempt, ok: true, outcome: { kind: 'success', text: 'queued' },

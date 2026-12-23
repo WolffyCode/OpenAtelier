@@ -24,7 +24,7 @@ export interface Facts {
   blocked: boolean
   /** A command sent, by the composer or beside it, is not answered yet: it may still change a setting. */
   isCommandRunning: boolean
-  /** The first message is on its way with what was chosen, also while the user is asked something before it goes. */
+  /** The first message is on its way with what was chosen. */
   isStarting: boolean
   canSwitch: boolean
   /** What else the agent lets the user set. */

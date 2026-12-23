@@ -59,6 +59,12 @@ export interface SubagentTimingProjection {
    */
   lastTurnCompleted?: boolean
   /**
+   * Kind of the reason that ended the latest closed turn after the child's
+   * own descriptor when it did not complete normally; absent otherwise and in
+   * projections cached before it existed.
+   */
+  lastTurnReason?: string
+  /**
    * Epoch ms when the latest closed turn after the child's own descriptor
    * ended; absent while a turn is open or before one closes.
    */

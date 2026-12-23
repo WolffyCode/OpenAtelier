@@ -8,7 +8,7 @@ import type { CreateInput, OperationId } from '@openatelier/agent-contracts/publ
 import type { PaseoAgent } from '../src/agent.ts'
 import type { AgentSnapshot } from '../src/client.ts'
 import { ProviderFailure } from '../src/failure.ts'
-import { defaultModeId, modeEntries, planModes } from '../src/modes.ts'
+import { defaultModeId, modeEntries } from '../src/modes.ts'
 import { agentProvider } from '../src/provider.ts'
 import { carriesNothing, noResources } from '../../agent-directory/tests/support/extensions.ts'
 import { agentSnapshot, fakePaseo, fakeRuntime, hostId, next, providerSnapshot, scripted } from './fake-paseo.ts'
@@ -51,7 +51,6 @@ test('modes come in the order of their levels, one the daemon does not list amon
   // Without the mode it is created in, and while the daemon lists nothing, it cannot be had.
   assert.deepEqual(modeEntries(careful, [{ id: 'root', label: 'Root' }]).map(({ id }) => id), ['root'])
   assert.deepEqual(modeEntries(careful, []), [])
-  assert.deepEqual(planModes(careful), ['careful', 'fast'])
 })
 
 test('a new Session starts in the mode that asks for nothing unless the user chose one, and in the most cautious without such a mode', async () => {

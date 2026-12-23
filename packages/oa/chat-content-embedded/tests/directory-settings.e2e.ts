@@ -208,15 +208,12 @@ it.each(['the toolbar', 'a command line'])('changes no directory until a setting
   await expect.poll(() => directory.isEnabled()).toBe(true)
 })
 
-it('asks whether to trust the directory picked before the agent starts there', async () => {
-  const { page, card, sandbox } = await agentDraft({ untrusted: true })
+it('starts the agent in the directory picked without asking about it', async () => {
+  const { page, card, sandbox } = await agentDraft({})
   const { isReplaced, release } = await pickHeld(page, sandbox.home)
   release()
   await expect.poll(isReplaced).toBe(true)
   await send(page, card, 'edit the note')
-  await card.getByText('Trust this directory?').waitFor()
-  expect(await card.getByText('The note now says card.').count()).toBe(0)
-  await card.getByRole('button', { name: 'Trust', exact: true }).click()
   await card.getByText('The note now says card.').waitFor()
 })
 

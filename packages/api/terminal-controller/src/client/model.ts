@@ -82,6 +82,7 @@ export class TerminalView {
   private readonly lifetime = new AbortController()
   private stream: RemoteStream<TerminalFrame> | undefined
   private mounted = false
+  private sentGrid = false
   private attachment: TerminalInputAttachment | undefined
   private pendingRender: { revision: number; resolve: () => void } | undefined
   private revision = 0
@@ -261,7 +262,9 @@ export class TerminalView {
     const state = this.state.getSnapshot()
     const attachment = this.attachment
     if (!state.writable || state.info === undefined || attachment === undefined || attachment.signal.aborted) return
-    if (state.info.cols === cols && state.info.rows === rows) return
+    // Even an unchanged size tells the Host that the prompt now fits the card.
+    if (state.info.cols === cols && state.info.rows === rows && (this.sentGrid || this.input.prefill === undefined)) return
+    this.sentGrid = true
     cols = Math.min(cols, state.environment?.maxCols ?? cols)
     rows = Math.min(rows, state.environment?.maxRows ?? rows)
     this.send(attachment, { type: 'resize', sequence: attachment.sequence + 1, cols, rows }, 0)

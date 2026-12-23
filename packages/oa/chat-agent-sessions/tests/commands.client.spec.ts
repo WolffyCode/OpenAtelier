@@ -45,7 +45,7 @@ it('sends an agent its own commands as text and carries out the ones of the inte
 
 it('asks the agent once while the conversation reports none, and leaves the line to the message where it cannot say', async () => {
   const { commands, catalog, names, query } = setup()
-  catalog.commands.mockReturnValueOnce(refused('oa/untrusted'))
+  catalog.commands.mockReturnValueOnce(refused('oa/unsupported'))
   expect(await names()).toEqual([])
   catalog.commands.mockReturnValueOnce(refused('oa/offline'))
   expect(await names()).toBe('This CLI cannot be reached. Try again later')

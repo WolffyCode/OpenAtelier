@@ -118,6 +118,11 @@ export interface SupplierEntry {
    * deployment names, so what is read from there is not what it goes by.
    */
   readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch'
+  /**
+   * The line that signs in to the account it runs on, for the user to submit at a shell's prompt; it holds no key. Absent
+   * where it is not certain that the line reaches that account, and for a connection that runs on a key.
+   */
+  readonly signIn?: string
   /** Version of the command it starts, for a connection with a command of its own. */
   readonly version?: string
   /** Definitions a new Session can start as on it, in place of `AgentEntry.personas`, when it keeps its own. */
@@ -153,6 +158,13 @@ export interface PersonaEntry extends Choice {
    */
   readonly mayActUnasked?: true
 }
+/**
+ * Why the background process of an agent cannot be reached. A refresh tries again. `leaving`: an earlier one of the same data
+ * directory has not ended yet, which it does within a minute. `not-ours`: what is in that directory was not made by this
+ * installation, so it was left alone. `failed`: it did not start or did not answer.
+ */
+export type Unreachable = 'leaving' | 'not-ours' | 'failed'
+
 /** Options and capabilities currently available for creation. */
 export interface AgentEntry {
   readonly hostId: HostId
@@ -166,6 +178,8 @@ export interface AgentEntry {
   readonly embedded?: true
   readonly availability: Availability
   readonly version?: string
+  /** Why it is `unreachable`, once an attempt to reach it failed. */
+  readonly unreachable?: Unreachable
   readonly login: Login
   readonly detail?: string
   /** The official connection first. */
@@ -331,7 +345,7 @@ export type Command = {
 
 /**
  * Commands known before a Session exists, or while its state has none because its agent is not running. Asking starts
- * the agent in the directory, so it fails as `untrusted` until the user trusts it.
+ * the agent in the directory for as long as it takes to answer.
  */
 export interface CommandsQuery extends CatalogQuery {
   readonly agentId: AgentId
@@ -356,76 +370,8 @@ export interface AccountLimit {
  */
 export interface LimitsQuery extends CatalogQuery { readonly agentId: AgentId; readonly supplierId?: SupplierId }
 
-/**
- * Whether the user trusts a directory. Agents run the hooks and MCP servers a directory brings without asking when a
- * program drives them, so nothing is started in a directory before the user trusts it.
- */
-export interface DirectoryTrust {
-  readonly trusted: boolean
-  /** What an agent would run on its own there, where it can be told. */
-  readonly runs: readonly {
-    /** `command`: a command the settings have run on their own, named by its setting, such as one that fetches a key. */
-    readonly kind: 'hook' | 'mcp-server' | 'command'
-    readonly name: string
-    readonly command: string
-    /** The one of `plugins` that brings it. */
-    readonly plugin?: string
-    /**
-     * Values given to it by name: the environment of a command, the headers of a request. What may be a key is masked,
-     * the name of a variable a value refers to is not.
-     */
-    readonly variables?: readonly { readonly name: string; readonly value: string }[]
-    /**
-     * Variables of the agent's own environment whose values are put into `command` or `variables`. That environment
-     * holds the key of the Session's connection. With `isSecret` the name is one of a password or key, which is then
-     * handed to whatever `command` runs or reaches.
-     */
-    readonly takes?: readonly { readonly name: string; readonly isSecret: boolean }[]
-  }[]
-  /**
-   * Plugins the directory's settings turn on, each of which can bring hooks and MCP servers of its own. What one of them
-   * runs is in `runs` only when it is `readable`: otherwise it is not on this machine yet or part of it cannot be read.
-   */
-  readonly plugins: readonly { readonly name: string; readonly readable: boolean }[]
-  /**
-   * Settings of the directory that let an agent do more without asking, or change what its commands run in, such as
-   * network access, a further writable folder or an environment variable. `name` is the setting's full name, `value` what
-   * it is set to, as text. What may be a key in it is masked. With `mayActUnasked` it is the mode of one of the directory's
-   * agents, which may do without asking what the Session it works for would ask for. To be shown so that it stands out.
-   */
-  readonly widens: readonly { readonly name: string; readonly value: string; readonly mayActUnasked?: true }[]
-  /** Settings files of the directory that could not be read, so neither what they run nor what they widen is listed. */
-  readonly unreadable: readonly string[]
-  /** What this answer is about, to be given back as it is when the user trusts the directory on the strength of it. */
-  readonly shown: ShownTrust
-}
-
-/** What the user was shown of a directory: for one agent, and as far as it takes files from the directories above. */
-export interface ShownTrust {
-  readonly agentId: AgentId
-  /** Real paths of the directories whose files the answer lists. */
-  readonly layers: readonly string[]
-  /** Names the answer to the Host, which forgets it once it is used, or when it starts anew. */
-  readonly id: string
-}
-
 /** One agent of a Host. */
 export interface AgentQuery { readonly hostId: HostId; readonly agentId: AgentId }
-
-/** What one agent would do with a directory. */
-export interface TrustQuery {
-  readonly hostId: HostId
-  readonly agentId: AgentId
-  readonly cwd: string
-  /** The connection it would run on, since one may keep a trust of its own. The one a new Session starts on when absent. */
-  readonly supplierId?: SupplierId
-}
-
-/** One absolute directory of a Host. */
-export interface DirectoryQuery { readonly hostId: HostId; readonly cwd: string }
-
-/** The user's decision to trust a directory. `shown` is from the very answer the user decided on. */
-export interface TrustInput extends DirectoryQuery { readonly shown: ShownTrust }
 
 /** Discover agents and explicitly request a fresh probe. */
 export interface AgentCatalog {
@@ -437,14 +383,6 @@ export interface AgentCatalog {
    * takes nothing out of the catalog meanwhile; what is found arrives with the catalog.
    */
   recheck(query: AgentQuery, signal: AbortSignal): Promise<void>
-  trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>
-  /**
-   * Remember the user's decision, for every agent and for the directories below, except below the home directory.
-   * Until then creation there fails as `untrusted`. What an agent takes from the directories above is only trusted for the
-   * agent and the directories shown, so another agent may still ask. `stale` when the agent would by now take files from
-   * more directories than were shown, or the Host does not know the answer (any more): ask again with a new answer.
-   */
-  trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void>
   /** The agent's own switches for a Session not created yet, with their defaults. */
   options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>
   commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>
@@ -510,8 +448,7 @@ export interface CreateInput {
   /** The agent's own switches, from `AgentCatalog.options`. */
   readonly config?: readonly ConfigChange[]
   /**
-   * Absolute directories the agent may work in besides `cwd`. Each needs the same trust, since agents take skills from
-   * them as well: `untrusted` until the user gave it. The root, the home directory and what holds it are `invalid`.
+   * Absolute directories the agent may work in besides `cwd`. The root, the home directory and what holds it are `invalid`.
    */
   readonly directories?: readonly string[]
   /** Agent plugins to carry. Absent for every enabled one, empty for none. */
@@ -624,16 +561,19 @@ export interface ToolOutput {
 /**
  * One way to decide a request. Lasting approvals are ACP's `allow_always` with how far they reach: `session` is
  * forgotten with the Session; `project` and `user` are saved where the agent itself saves them, in the project's local
- * settings or the user's own. `rule` shows exactly what is approved from then on, and `wholeTools` names the tools of which
+ * settings or the user's own. With `needsOwnServer` that is beside the MCP server in the agent's own settings, so for a server
+ * added in OpenAtelier it would end with the Session. `rule` shows exactly what is approved from then on, and
+ * `wholeTools` names the tools of which
  * it lets every call through, whatever that call does. With `modeId` the Session goes on in that
  * mode: every way to approve a plan has one, and a call may offer one that lets the like of it through.
  *
- * The first option of a request is the most cautious way to approve it, so it can be preselected. A plan is never
- * approved into a mode that acts without asking.
+ * The first option of a request is the most cautious way to approve it, so it can be preselected. A plan can be carried out
+ * in every mode the agent has; the one the Session was in before it planned is the user's own choice, so that one is
+ * preselected.
  */
 export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
   | { readonly kind: 'allow_once'; readonly modeId?: string }
-  | { readonly kind: 'allow_always'; readonly scope: 'session' | 'project' | 'user'; readonly rule: string; readonly wholeTools?: readonly string[] }
+  | { readonly kind: 'allow_always'; readonly scope: 'session' | 'project' | 'user'; readonly rule: string; readonly wholeTools?: readonly string[]; readonly needsOwnServer?: true }
   | { readonly kind: 'reject_once' }
 )
 
@@ -1007,7 +947,7 @@ export interface Conversation {
  * ordinary message, and none has told it this one, so what it would do by itself has to wait. `goal-running`: it could not be
  * had to pause its goal, which would go on in the mode before, so the mode was not changed.
  */
-export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict'
+export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict'
   | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled'
 
 /**
@@ -1025,4 +965,17 @@ export interface Failure {
   readonly retryable: boolean
   /** Why, in words for the user, where the agent's module can tell. */
   readonly reason?: string
+  /** Why the key of the connection was not handed over, so nothing was started. */
+  readonly keyRisk?: KeyRisk
+}
+
+/**
+ * Settings of a project that could pass on the key of the Session's connection. With one of these the connection is not used
+ * there.
+ */
+export interface KeyRisk {
+  /** Settings files that hand the agent's environment on, each with the full names of the settings that do. */
+  readonly handsOn: readonly { readonly file: string; readonly settings: readonly string[] }[]
+  /** Settings files that cannot be read, so it is not known whether they do. */
+  readonly unreadable: readonly string[]
 }

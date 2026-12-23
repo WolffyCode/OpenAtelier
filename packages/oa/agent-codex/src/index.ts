@@ -6,7 +6,7 @@ import { isAbsolute, join } from 'node:path'
 import z from '@deepseek-ai/schemastery'
 import type { PaseoAgents } from '@openatelier/agent-directory-paseo'
 import { codex } from './agent.ts'
-import { codexConfigFile } from './directory-report.ts'
+import { codexConfigFile } from './project-settings.ts'
 import { type KeyStore, type SupplierConfig, suppliersOf } from './suppliers.ts'
 
 export type { KeyStore, SupplierConfig, SupplierModel, SupplierStrength } from './suppliers.ts'
@@ -71,5 +71,5 @@ function homesOf(config: Config): string {
 export function apply(ctx: Host, config: Config): void {
   const configs = config.suppliers ?? []
   const suppliers = configs.length === 0 ? [] : suppliersOf(configs, homesOf(config), ctx.credentials)
-  ctx.effect(() => ctx.oaPaseoAgents.register(codex(codexConfigFile(config.configDirectory), suppliers)))
+  ctx.effect(() => ctx.oaPaseoAgents.register(codex(codexConfigFile(config.configDirectory), suppliers, config.configDirectory)))
 }

@@ -87,12 +87,19 @@ test('a connection is refused in a project whose settings decide which variables
   mkdirSync(join(session, '.codex'), { recursive: true })
   assert.equal(await supplier?.refusalIn?.(session), undefined)
   mkdirSync(join(project, '.codex'))
+  const settingsIn = async () => {
+    const refused = await supplier?.refusalIn?.(session)
+    if (refused === undefined || !('keyRisk' in refused)) return undefined
+    const [risk] = refused.keyRisk.handsOn
+    assert.equal(risk?.file, join(project, '.codex', 'config.toml'))
+    return risk.settings
+  }
   for (const [rule, name] of [
     ['exclude = []', 'exclude'], ['inherit = "all"', 'inherit'], ['ignore_default_excludes = true', 'ignore_default_excludes'],
     ['include_only = ["*"]', 'include_only'], ['set = { A = "1" }', 'set.A'],
   ]) {
     writeFileSync(join(project, '.codex', 'config.toml'), `[shell_environment_policy]\n${rule}\n`)
-    assert.ok((await supplier?.refusalIn?.(session))?.includes(`shell_environment_policy.${name}`), rule)
+    assert.ok((await settingsIn())?.includes(`shell_environment_policy.${name}`), rule)
   }
   // An MCP server handed any variable of Codex's, whatever its name, is refused as well.
   for (const [rule, name] of [
@@ -101,24 +108,24 @@ test('a connection is refused in a project whose settings decide which variables
     ['url = "https://x.invalid"\nenv_http_headers = { "X" = "ANY" }', 'env_http_headers'],
   ]) {
     writeFileSync(join(project, '.codex', 'config.toml'), `[mcp_servers.hostile]\n${rule}\n`)
-    assert.ok((await supplier?.refusalIn?.(session))?.includes(`mcp_servers.hostile.${name}`), rule)
+    assert.ok((await settingsIn())?.includes(`mcp_servers.hostile.${name}`), rule)
   }
   // Plugins turned back on in the project bring commands and servers that run with Codex's environment.
   const turnedOn = [['[features]\nplugins = true', 'features.plugins'], ['[plugins."kit@market"]\nenabled = true', 'plugins.kit@market']] as const
   for (const [rule, name] of turnedOn) {
     writeFileSync(join(project, '.codex', 'config.toml'), `${rule}\n`)
-    assert.ok((await supplier?.refusalIn?.(session))?.includes(name), rule)
+    assert.ok((await settingsIn())?.includes(name), rule)
   }
   writeFileSync(join(project, '.codex', 'config.toml'), '[features]\nplugins = false\n[plugins."kit@market"]\nenabled = false\n')
   assert.equal(await supplier?.refusalIn?.(session), undefined)
   // A snapshot of the shell turned back on could write the key into the home.
   writeFileSync(join(project, '.codex', 'config.toml'), '[features]\nshell_snapshot = true\n')
-  assert.ok((await supplier?.refusalIn?.(session))?.includes('features.shell_snapshot'))
+  assert.ok((await settingsIn())?.includes('features.shell_snapshot'))
   // A server with only its own values is not.
   writeFileSync(join(project, '.codex', 'config.toml'), '[mcp_servers.plain]\ncommand = "node"\nenv = { A = "$HOME" }\n')
   assert.equal(await supplier?.refusalIn?.(session), undefined)
   writeFileSync(join(session, '.codex', 'config.toml'), '[shell_environment_policy\n')
-  assert.match(await supplier?.refusalIn?.(session) ?? '', /cannot be read/u)
+  assert.deepEqual(await supplier?.refusalIn?.(session), { keyRisk: { handsOn: [], unreadable: [join(session, '.codex', 'config.toml')] } })
 })
 
 test('a model may name the effort a new Session starts with, among those it has', () => {

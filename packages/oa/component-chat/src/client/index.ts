@@ -36,7 +36,7 @@ import { followReadOnlyComposers } from './read-only-composer.tsx'
 import { followReadOnlySessions, type ReadOnlySessionIds } from './read-only-sessions.ts'
 import { holdReadOnlySelections, registerNothingOffered } from './read-only-selection.tsx'
 import { CHAT_COLOR, CHAT_GLYPH, CONVERSATION_MENU_ICON, NEW_CONVERSATION_MENU_ICON } from './chat-look.ts'
-import { CanvasSessions, conversationTargetOf } from './sessions.ts'
+import { CanvasSessions, conversationTargetOf, titleOf } from './sessions.ts'
 import { OA_CHAT_ALREADY_EXISTS, OA_CHAT_CONFIG_UNAVAILABLE } from './error-codes.ts'
 import { StartingChat, StartingDrafts } from './starting.tsx'
 import { observe, sessionTarget, Targets } from './targets.ts'
@@ -149,7 +149,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
     title: ({ state: { target } }) => observe([ctx.sessions.list], () => {
       // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
       if (target.type !== 'session') return t('chat')
-      return ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]?.title?.trim() || t('newSession')
+      return titleOf(ctx.sessions.list.getSnapshot().byId[toDshSessionId(target.session)]) ?? t('newSession')
     }),
     // eslint-disable-next-line typescript/no-unnecessary-condition -- Plugins add target kinds outside this TS project.
     status: ({ state: { target } }) => target.type === 'session' ? sessionStatuses.statusOf(target.session) : IDLE,
@@ -166,10 +166,9 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
         const id = toDshSessionId(target.session)
         const ancestor = owner?.getSnapshot()
         if (ancestor) return { kind: 'archived', ownerTitle: ancestor.ownerTitle }
-        if (ctx.agentSessions.sessions.getSnapshot().get(id)?.archived === true) {
-          return { kind: 'archived', restore: () => ctx.agentSessions.setArchived(id, false) }
-        }
-        if (ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)) {
+        const isArchived = ctx.agentSessions.sessions.getSnapshot().get(id)?.archived === true
+          || ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(id)
+        if (isArchived) {
           return { kind: 'archived', restore: () => ctx.uiWorkspace.unarchiveSession(id) }
         }
         const list = ctx.sessions.list.getSnapshot()

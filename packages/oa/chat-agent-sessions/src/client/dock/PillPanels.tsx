@@ -10,7 +10,7 @@ import { CliMark } from '@openatelier/ui-brand/client/icons'
 import { Failure, useAction } from '../extensions/action.tsx'
 import { durationWords } from './duration.ts'
 import type { OaPillsKey } from './locales.ts'
-import { goalTime, type GoalPhase, type PillGoal, type PillTask } from './pills.ts'
+import { CUT_SHORT, goalTime, isCutShort, type GoalPhase, type PillGoal, type PillTask } from './pills.ts'
 import css from './PillDock.module.css'
 
 /** Copy of the pills. */
@@ -122,6 +122,13 @@ function TaskRow({ task, icon, detail, onPress, t }: {
   </li>
 }
 
+/** How a subagent ended, where that is more than that it did, before what is known of it. */
+function detailOf({ status, detail }: PillTask, t: PillWords): ReactNode {
+  const after = detail === '' ? '' : ` · ${detail}`
+  if (status === 'failed') return <em>{t('agents.failed')}{after}</em>
+  return isCutShort(status) ? `${t(CUT_SHORT[status])}${after}` : detail
+}
+
 /**
  * The subagents, each of which leads to its own conversation.
  * @param props - the subagents, the CLI they run on, and how the panel is closed once one was opened.
@@ -148,7 +155,7 @@ export function SubagentPanel({ tasks, cliId, close, t }: {
       <hr />
     </>}
     <ul>{tasks.map(task => <TaskRow key={task.id} task={task} icon={<CliMark cliId={cliId} size={ICON_PX} />}
-      detail={task.status === 'failed' ? <em>{[t('agents.failed'), task.detail].filter(part => part !== '').join(' · ')}</em> : task.detail}
+      detail={detailOf(task, t)}
       onPress={task.view === undefined ? undefined : look(task.view)} t={t} />)}</ul>
     <Failure text={failure} />
   </>

@@ -205,7 +205,7 @@ export function lastingIn(request: PermissionRequest): LastingApproval[] {
   const wholeTools = rules.filter(({ ruleContent }) => anyContent.has(ruleContent)).map(({ toolName }) => String(toolName))
   const approval = (scope: LastingApproval['scope'], destination: string): LastingApproval => ({
     scope, rule: texts.join('\n'), ...(wholeTools.length > 0 ? { wholeTools } : {}),
-    updatedPermissions: [{ type: 'addRules', rules, behavior: 'allow', destination }],
+    answer: { updatedPermissions: [{ type: 'addRules', rules, behavior: 'allow', destination }] },
   })
   const isSaved = suggestions.every(({ destination }) => savedPlaces.includes(String(destination)))
   return [approval('session', 'session'), ...isSaved ? [approval('project', 'localSettings')] : []]
