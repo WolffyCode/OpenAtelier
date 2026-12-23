@@ -173,6 +173,14 @@ describe('PendingApproval', () => {
     await expect(pending.result).rejects.toBe(reason)
   })
 
+  it('takes the room of the composer in a short host when it has a caution or changes to read', () => {
+    const { signal } = new AbortController()
+    const needsRoom = (more: object) => new PendingApproval(id('s1'), { toolName: 'edit', signal, ...more }).needsRoom
+    expect(needsRoom({ command: 'ls' })).toBe(false)
+    expect(needsRoom({ caution: 'Leaves the sandbox' })).toBe(true)
+    expect(needsRoom({ changes: [{ path: 'note.txt', oldText: 'canvas', newText: 'card' }] })).toBe(true)
+  })
+
   it('uses a stable fallback when an abort signal supplies no reason', async () => {
     const signal = {
       aborted: true,

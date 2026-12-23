@@ -161,7 +161,7 @@ export class PendingApproval {
   readonly kind: 'approval'
   /** Opaque render identity and one-shot remount axis. */
   readonly key: string
-  /** Whether it comes with a caution, which has to be read before it can be allowed. */
+  /** Whether it comes with a caution or with changes to files, which have to be read before it is allowed. */
   readonly needsRoom: boolean
   /** Tool requesting the decision. */
   readonly toolName: string
@@ -197,7 +197,7 @@ export class PendingApproval {
     this.reason = request.reason
     this.displayReason = request.displayReason
     this.presentation = presentationOf(request)
-    this.needsRoom = request.caution !== undefined
+    this.needsRoom = request.caution !== undefined || request.changes !== undefined
     const completion = Promise.withResolvers<ApprovalDecision>()
     this.result = completion.promise
     this.#resolve = completion.resolve
