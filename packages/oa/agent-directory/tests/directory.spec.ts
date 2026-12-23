@@ -1287,3 +1287,60 @@ it('waits for the last admitted write before the owner confirms release', async 
   await write
   await vi.waitFor(() => { expect(confirm).toHaveBeenCalledOnce() })
 })
+
+it('rejects a client claiming a parent or a sender before admitting the write', async () => {
+  const parent = await chat.create(fake.input, live)
+  const forged = { ...fake.input, operationId: brandString<OperationId>('forged'), parent }
+  await expect(chat.create(forged, live)).rejects.toMatchObject({ code: 'oa/invalid' })
+  const message = { ...prompt, from: parent }
+  await expect(chat.send(parent, message, live)).rejects.toMatchObject({ code: 'oa/invalid' })
+  expect(fake.adapter.create).toHaveBeenCalledOnce()
+  expect(fake.channel.send).not.toHaveBeenCalled()
+})
+
+it('keeps descendants attached across refresh and restart, then moves the subtree with its root', async () => {
+  const parent = await chat.create(fake.input, live)
+  const child = await host.create({ ...fake.input, operationId: brandString<OperationId>('child'), parent }, live)
+  const leaf = await host.create({ ...fake.input, operationId: brandString<OperationId>('leaf'), parent: child }, live)
+  const parents = async () => new Map((await host.listSessions(query, live)).map(row => [row.ref.id, row.parent]))
+  expect((await parents()).get(child.id)).toEqual(parent)
+  await host.close()
+  store = await IndexStore.open(root, hostId)
+  host = new DirectoryHost(store, roster, 500, report, memoryExtensions().extensions)
+  host.register(fake.adapter)
+  expect((await parents()).get(child.id)).toEqual(parent)
+  await host.mutate(child, { kind: 'detach' }, live)
+  expect((await parents()).get(child.id)).toBeUndefined()
+  expect((await parents()).get(leaf.id)).toEqual(child)
+  expect(store.state.creates.find(row => row.proposedId === child.id)?.parent).toBeUndefined()
+  expect(fake.adapter.mutate).not.toHaveBeenCalled()
+})
+
+it('refuses a detach when cancellation fails and stops descendants before archiving only their ancestor', async () => {
+  const parent = await chat.create(fake.input, live)
+  const child = await host.create({ ...fake.input, operationId: brandString<OperationId>('child'), parent }, live)
+  const leaf = await host.create({ ...fake.input, operationId: brandString<OperationId>('leaf'), parent: child }, live)
+  const set = (id: string, fields: Partial<NativeSession>) => {
+    const entry = { ...fake.session(id), ...fields }
+    fake.created.splice(fake.created.findIndex(row => row.claimedId === id), 1, entry)
+    fake.sessions.push({ kind: 'upsert', entry })
+  }
+  set(leaf.id, { status: 'needs-input' })
+  set(child.id, { status: 'running' })
+  await vi.waitFor(async () => { expect((await index.list(query, live)).filter(row => row.status !== 'idle')).toHaveLength(2) })
+  fake.channel.cancel.mockRejectedValueOnce(failure('offline'))
+  await expect(index.detach(child, live)).rejects.toMatchObject({ code: 'oa/offline' })
+  expect((await index.list(query, live)).find(row => row.ref.id === child.id)?.parent).toEqual(parent)
+  fake.channel.cancel.mockClear().mockImplementation(async (native) => { set(native.id, { status: 'idle' }) })
+  fake.adapter.mutate.mockImplementation(async (native, command) => { set(native.id, { archived: command.kind === 'archive' }) })
+  await index.archive(parent, live)
+  expect(fake.channel.cancel.mock.calls.map(([native]) => native.id).sort()).toEqual([leaf.id, child.id].sort())
+  expect(fake.adapter.mutate).toHaveBeenCalledOnce()
+  expect(fake.adapter.mutate.mock.invocationCallOrder[0]).toBeGreaterThan(fake.channel.cancel.mock.invocationCallOrder[1]!)
+  await expect(chat.send(leaf, prompt, live)).rejects.toMatchObject({ code: 'oa/unsupported' })
+  await expect(chat.send(child, { ...prompt, whenBusy: 'queue' }, live)).rejects.toMatchObject({ code: 'oa/unsupported' })
+  expect(fake.channel.send).not.toHaveBeenCalled()
+  expect((await index.list({ ...query, archived: true }, live)).map(row => row.ref)).toEqual([parent])
+  await index.unarchive(parent, live)
+  await expect(chat.send(leaf, prompt, live)).resolves.toMatchObject({ status: 'accepted' })
+})

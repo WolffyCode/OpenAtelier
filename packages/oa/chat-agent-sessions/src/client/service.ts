@@ -190,6 +190,8 @@ export interface AgentSessionsService {
    * @returns once the Host stored it; rejects with the reason in the user's words.
    */
   setArchived(session: SessionId, archived: boolean): Promise<void>
+  /** Keep the same Session and history but release it from its parent. */
+  detach(session: SessionId): Promise<void>
   /**
    * Carry out what a command after `/` stands for. A command whose action nobody carries out is not offered.
    * @param action - the action.

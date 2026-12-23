@@ -147,6 +147,13 @@ const detachFailure = z.object({
 
 async function detach(ctx: Context, effect: Extract<Effect, { type: 'detach' }>): Promise<Receipt> {
   try {
+    const id = toDshSessionId(effect.id)
+    const entry = ctx.agentSessions.sessions.getSnapshot().get(id)
+    if (entry) {
+      if (entry.parent?.id !== effect.parent) return { ok: false, code: 'stale' }
+      await ctx.agentSessions.detach(id)
+      return { ok: true, changed: [effect.id] }
+    }
     const changed = await ctx.workspaces.detachSubagent({
       sessionId: toDshSessionId(effect.id), parentId: toDshSessionId(effect.parent), stopActivity: effect.stop,
     })

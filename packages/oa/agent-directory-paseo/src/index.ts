@@ -4,7 +4,7 @@
  */
 import z from '@deepseek-ai/schemastery'
 import type { createHostClient } from '@getpaseo/client/node'
-import type { ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
+import type { DelegationLaunch, ProviderRegistry, ResourceSource } from '@openatelier/agent-contracts/host'
 import type { Runtime } from '@openatelier/paseo-runtime'
 import type { PaseoAgent } from './agent.ts'
 import { agentProvider } from './provider.ts'
@@ -18,7 +18,7 @@ export type {
 /** Cordis plugin name, and the service agent modules register with. */
 export const name = 'oaPaseoAgents'
 /** The runtime owns the daemon; the directory takes the registrations. */
-export const inject = ['oaPaseoRuntime', 'oaProviderRegistry', 'oaSessionResources']
+export const inject = ['oaPaseoRuntime', 'oaProviderRegistry', 'oaSessionResources', 'oaAgentDelegation']
 
 /** Conversation sizes and waits, set by the deployment. */
 export interface Config {
@@ -47,6 +47,7 @@ interface Host {
   oaPaseoRuntime: Runtime<ReturnType<typeof createHostClient>>
   oaProviderRegistry: ProviderRegistry
   oaSessionResources: ResourceSource
+  oaAgentDelegation: DelegationLaunch
   provide(key: typeof name, service: PaseoAgents): void
 }
 
@@ -63,7 +64,7 @@ export function apply(ctx: Host, config: Config): void {
   // The registry is there only in the Host that holds the write lock of the data directory.
   ctx.oaPaseoRuntime.claim()
   const { windowRows, backlogLimit, answerTimeoutMs } = config
-  const options = { windowRows, backlogLimit, answerTimeoutMs, resources: ctx.oaSessionResources }
+  const options = { windowRows, backlogLimit, answerTimeoutMs, resources: ctx.oaSessionResources, delegation: ctx.oaAgentDelegation }
   ctx.provide(name, {
     register: agent => ctx.oaProviderRegistry.register(agentProvider(agent, ctx.oaPaseoRuntime, options, report)),
   })

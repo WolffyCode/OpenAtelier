@@ -53,3 +53,5 @@ The checks do not change prompts or cache keys.
 ### Dev Note
 
 Run `pnpm exec vitest run packages/oa/paseo-runtime/tests` on macOS.
+
+In a local HTTP MCP test with Paseo 0.22.2, Claude Code 2.1.354 in default mode ran both tools without asking when launched with `--allowedTools=mcp__openatelier`. Codex 0.177.4 in auto mode ran the query with `readOnlyHint: true` and the other tool with both `destructiveHint` and `openWorldHint` set to false without asking. An unannotated control prompted for approval. Check the environment inside a shell tool as well as at startup. Codex restores `PASEO_AGENT_ID` from the daemon’s `-c shell_environment_policy.set.PASEO_AGENT_ID` argument even after the launcher unsets the variable.

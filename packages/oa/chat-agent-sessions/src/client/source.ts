@@ -260,7 +260,7 @@ export class AgentSessions implements SessionSource {
     if (known?.entry === entry && known.todos === todos && known.queue === queue && known.inputs === inputs) return known.row
     // The composer checks images against these while they are added.
     const imageLimits = inputs === undefined ? undefined : imageLimitsOf(inputs)
-    const owner = this.tasks.opened.getSnapshot().get(sessionId)?.owner
+    const owner = entry.parent ? toDshSessionId(entry.parent.id) : this.tasks.opened.getSnapshot().get(sessionId)?.owner
     const row: SessionSummary = {
       ...owner === undefined ? {} : { origin: 'subagent', parentSessionId: owner },
       sessionId, agentAvailable: entry.reachable, updatedAt: entry.updatedAt, running: BUSY.has(entry.status), blank: false, cwd: entry.cwd,
@@ -393,6 +393,12 @@ export class AgentSessions implements SessionSource {
     if (first !== undefined) await this.queue.update(sessionId, brandString<StripItemId>(first.messageId), { kind: 'steer' })
   }
 
+  /** Release a linked Session in place. Its index update supplies the new tree. */
+  async detach(sessionId: SessionId): Promise<void> {
+    const result = await this.ctx.remote.oaSessionIndex.detach(this.refOf(sessionId))
+    if (!result.ok) throw explained(result.error, this.translate)
+  }
+
   readonly archive = {
     isRunning: (sessionId: SessionId): boolean => {
       const status = this.entries.getSnapshot().get(sessionId)?.status
@@ -431,6 +437,11 @@ export class AgentSessions implements SessionSource {
       origin: this.originOf(entry),
       changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
       isTask: isTaskSession(sessionId),
+      childUpdate: (child, status) => {
+        const opens = toDshSessionId(child.id)
+        const title = this.entries.getSnapshot().get(opens)?.title || this.translate('origin.untitled')
+        return { opens, title: this.translate(`child.${status}`, { title }) }
+      },
       taskStartedAt: this.tasks.opened.getSnapshot().get(sessionId)?.startedAt,
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),

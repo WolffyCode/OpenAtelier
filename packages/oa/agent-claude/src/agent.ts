@@ -83,6 +83,7 @@ export function claudeCode(files: ClaudeFiles, connections: ClaudeConnections = 
     takesDirectories: true,
     takesFallbackModels: true,
     personasIn: (directory, supplierId) => personasIn(directory, filesOf(supplierId).agents),
+    delegationArguments: ['--allowedTools=mcp__openatelier'],
     launchArguments: ({ supplierId, plugins, directories, personaId, fallbackModelIds }) => [
       ...plugins.map(path => `--plugin-dir=${path}`), ...directories.map(path => `--add-dir=${path}`),
       ...(personaId === undefined ? [] : [`--agent=${personaId}`]),

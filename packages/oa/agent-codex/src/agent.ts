@@ -2,7 +2,7 @@
 import { realpathSync } from 'node:fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { PartSupport } from '@openatelier/agent-contracts/extensions'
-import type { AgentId } from '@openatelier/agent-contracts/public'
+import type { AgentId, SupplierId } from '@openatelier/agent-contracts/public'
 import type { AccountLogin, AgentMode, PaseoAgent, PaseoSupplier } from '@openatelier/agent-directory-paseo'
 import { appCommands } from './commands.ts'
 import { settingsLayers } from './project-settings.ts'
@@ -70,10 +70,11 @@ function loginOf(): AccountLogin {
 /** @param userConfig Codex's own configuration file, read for the user's root markers.
  * @param suppliers Connections besides the user's own account.
  * @param configDirectory Codex's home, when the runtime names one.
+ * @param defaultSupplier Initial connection for new Sessions, when configured.
  * @returns Codex for the private daemon.
  */
 export function codex(
-  userConfig: string, suppliers: readonly PaseoSupplier[] = [], configDirectory?: string,
+  userConfig: string, suppliers: readonly PaseoSupplier[] = [], configDirectory?: string, defaultSupplier?: string,
 ): PaseoAgent {
   return {
     id: codexId,
@@ -104,6 +105,7 @@ export function codex(
     importsSessions: true,
     launchArguments: ({ cwd }) => launchArguments(cwd, userConfig),
     suppliers,
+    ...defaultSupplier === undefined ? {} : { defaultSupplierId: brandString<SupplierId>(defaultSupplier) },
     // `@` in Codex's own terminal only inserts a path: Codex opens no file a message names, wherever the name is.
     opensMentionsInLastTextOnly: false,
     // Each command item of the history carries the directory Codex ran it in.

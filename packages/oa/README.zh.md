@@ -22,6 +22,7 @@ OpenAtelier 桌面端使用私有包管理应用身份、界面品牌和 agent �
 | 包 | 职责 |
 |---|---|
 | [`agent-contracts`](agent-contracts/README.zh.md) | 声明公共 agent 服务和 Host 登记类型。 |
+| [`agent-delegation`](agent-delegation/README.zh.md) | 让本地会话创建并管理子会话。 |
 | [`agent-directory`](agent-directory/README.zh.md) | 按已登记的提供方分派会话操作。 |
 | [`agent-directory-builtin`](agent-directory-builtin/README.zh.md) | 将内置会话接入目录。 |
 | [`agent-directory-paseo`](agent-directory-paseo/README.zh.md) | 将 Paseo agent 接入目录。 |
