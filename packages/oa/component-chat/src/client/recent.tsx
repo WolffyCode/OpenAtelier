@@ -115,8 +115,7 @@ export function recentSessions(ctx: Context, sessions: CanvasSessions) {
     anyRunning,
     /** The Session the user is working in, marked in the list (演示页 .row.sel). */
     current: ctx.uiSession.surfaces.commandTarget,
-    restore: (id: SessionId) => ctx.agentSessions.sessions.getSnapshot().has(id)
-      ? ctx.agentSessions.setArchived(id, false) : ctx.uiWorkspace.unarchiveSession(id),
+    restore: (id: SessionId) => ctx.uiWorkspace.unarchiveSession(id),
     open: sessions.openRecent.bind(sessions),
     /** Whether an agent has conversations from outside this app that can go on here. */
     canTakeOver: observe([ctx.agentSessions.agents], () =>

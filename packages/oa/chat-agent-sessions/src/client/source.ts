@@ -396,6 +396,14 @@ export class AgentSessions implements SessionSource {
     if (first !== undefined) await this.queue.update(sessionId, brandString<StripItemId>(first.messageId), { kind: 'steer' })
   }
 
+  readonly archive = {
+    isRunning: (sessionId: SessionId): boolean => {
+      const status = this.entries.getSnapshot().get(sessionId)?.status
+      return status === 'running' || status === 'needs-input'
+    },
+    setArchived: (sessionId: SessionId, archived: boolean): Promise<void> => this.setArchived(sessionId, archived),
+  }
+
   /** Put a Session away or bring it back; the index tells when it happened. */
   async setArchived(sessionId: SessionId, archived: boolean): Promise<void> {
     const { oaSessionIndex } = this.ctx.remote

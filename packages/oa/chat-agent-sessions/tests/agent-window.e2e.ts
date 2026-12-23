@@ -186,7 +186,7 @@ it('takes the mouse on the next request after a double click on the one before',
 
 it('keeps the keyboard where it is needed: in one field after the other, then back in the input, also where that gave way', async () => {
   const { page, card, say, settled } = await agentDraft()
-  const field = card.locator('[data-request-field]')
+  const field = card.locator('[data-question-key] textarea')
   const hasKeyboard = (part: Locator) => expect.poll(() => part.evaluate(element => element === document.activeElement)).toBe(true)
   await say('forms')
   for (const [question, answer] of [['What is it called?', 'Lamp'], ['What is it for?', 'Light']] as const) {
@@ -1304,6 +1304,34 @@ it('goes on after the Host was away, and shows the turns before the window when 
   await shoot(page, '9-earlier')
   await say('edit the note once more')
   await card.getByText('edit the note once more', { exact: true }).waitFor()
+  await settled()
+})
+
+it('is archived with the key every conversation is, and asks first while a turn runs', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const archived = card.locator('[data-oa-status-strip="archived"]')
+  const archive = async () => {
+    await card.locator(editor).click()
+    await page.keyboard.press('Meta+Alt+KeyA')
+  }
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  await archive()
+  await archived.waitFor()
+  await shoot(page, '94-archived')
+  await archived.getByRole('button', { name: 'Unarchive' }).click()
+  await card.locator(editor).waitFor()
+  await say('hold on')
+  await card.getByText('Still working on it').waitFor()
+  await archive()
+  const question = page.getByRole('dialog')
+  await question.waitFor()
+  await shoot(page, '95-archive-running')
+  expect(await archived.count()).toBe(0)
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await question.waitFor({ state: 'hidden' })
+  await card.getByRole('button', { name: 'Stop' }).click()
   await settled()
 })
 
