@@ -4,6 +4,7 @@ import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { provideAgentMark } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ComposerChainProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-session-status/client'
@@ -39,6 +40,7 @@ import { canGoOnFrom, Continuations } from './directory/origins.ts'
 import { UNTRUSTED } from './directory/trust.ts'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
+import { agentMark } from './mark.tsx'
 import type { NoticeInjected } from './notice/NoticeRow.tsx'
 import type { AgentSessionsService, ShowSession } from './service.ts'
 import { TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
@@ -118,6 +120,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       if (agents.getSnapshot().length > 0) sessions.update(listed.filter(entry => !embedded.has(entry.agentId)))
     }
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
+    scope.effect(() => provideAgentMark(agentMark({ entries: sessions.entries, choices: drafts.choices, agents })), 'agent-sessions: agent marks')
     scope.effect(() => ownCommands(sessions, drafts, translate), 'agent-sessions: commands')
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-dock', order: 5, locale: NS,

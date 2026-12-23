@@ -30,14 +30,6 @@ const DRAWINGS: Readonly<Record<TreeIconRole, IconName>> = {
   missing: 'lucide/triangle-alert',
 }
 
-/** The CLIs with a mark of their own, by the CLI id the model gives; any other draws the generic agent (3.2). */
-const CLI_MARKS: ReadonlyMap<string, IconName> = new Map([
-  ['claude', 'cli/claude'],
-  ['codex', 'cli/codex'],
-  ['deepseek', 'cli/deepseek'],
-])
-const UNKNOWN_CLI: IconName = 'lucide/bot'
-
 /**
  * One of the tree's drawings.
  * @param props.role - what it is for.
@@ -46,15 +38,4 @@ const UNKNOWN_CLI: IconName = 'lucide/bot'
  */
 export function TreeIcon({ role, size }: { readonly role: TreeIconRole; readonly size: number }) {
   return <Icon name={DRAWINGS[role]} size={size} />
-}
-
-/**
- * A conversation's CLI at the start of its row: its own mark, or a bot for one without.
- * @param props.cliId - the CLI the conversation runs on; undefined while the model does not know it.
- * @param props.size - its square size in px.
- * @returns the drawing.
- */
-export function CliIcon({ cliId, size }: { readonly cliId: string | undefined; readonly size: number }) {
-  const mark = cliId === undefined ? UNKNOWN_CLI : CLI_MARKS.get(cliId) ?? UNKNOWN_CLI
-  return <Icon name={mark} size={size} />
 }
