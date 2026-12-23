@@ -31,7 +31,7 @@ import { switchDictionaries, SWITCHES_NS } from './switches/locales.ts'
 import { switchWords } from './switches/words.ts'
 import { Extensions } from './extensions/store.ts'
 import { dictionaries, NS, type AgentSessionsKey } from './locales.ts'
-import { NoticeRow } from './notice/NoticeRow.tsx'
+import { NoticeRow, OpenParent } from './notice/NoticeRow.tsx'
 import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { scopesOf } from './directory/history.ts'
@@ -42,7 +42,8 @@ import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.
 import type { NoticeInjected } from './notice/NoticeRow.tsx'
 import type { AgentSessionsService, ShowSession } from './service.ts'
 import { TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
-import { TASK_CALL } from './transcript/tool-call.ts'
+import { PlanCall } from './plan/PlanCall.tsx'
+import { PLAN_CALL, TASK_CALL } from './transcript/tool-call.ts'
 import { TaskBar, TaskDock, type TaskActions, type TaskBarInjected, type TaskDockInjected } from './tasks/TaskDock.tsx'
 import { isTaskSession } from './tasks/tasks.ts'
 import { AgentSessions } from './source.ts'
@@ -78,6 +79,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'agent-notice', locale: NS, inject: (): NoticeInjected => ({ show }),
   }, NoticeRow))
+  ctx.slots.inject('conversation.chat.inherited-history.actions', () => ctx.slots.register({
+    name: 'conversation.chat.inherited-history.actions', id: 'agent-original', order: 0, locale: NS, inject: (): NoticeInjected => ({ show }),
+  }, OpenParent))
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({ name: 'tool.call.toolview', key: PLAN_CALL, locale: NS }, PlanCall))
   ctx.inject(['remote.oaAgentCatalog', 'remote.oaSessionIndex', 'remote.oaConversation', 'remote.oaAgentExtensions'], (scope) => {
     const hostId = scope.hosts.local
     const agents = createSnapshotStore<readonly AgentEntry[]>([])
@@ -274,7 +279,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       offers: drafts.offers.current, look: (draft) => { drafts.offers.look(draft) },
       lookAgain: (draft) => { drafts.offers.lookAgain(draft) },
       keepDrafts: (kept) => { drafts.keep(kept) },
-      states: sessions.states.current, configure: (session, choice) => sessions.states.configure(session, choice),
+      states: sessions.states.current, configure: (session, choice) => sessions.configure(session, choice),
       limits, settingsOf: session => sessions.settingsOf(session),
       startingSettingsOf: session => sessions.startingSettingsOf(session),
       change: (session, change) => sessions.states.change(session, change),
