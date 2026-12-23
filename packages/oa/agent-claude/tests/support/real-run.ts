@@ -128,7 +128,7 @@ export async function start(run: Run, entry: RelayEntry, secrets = memorySecrets
   const runtime = new PaseoRuntime({
     root: paths.data, channel: 'alpha', installationId: 'real-glm',
     control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node', stopLater: () => {},
+    command: process.execPath, executable: 'node', stopLater: () => {}, processStartedAt: async () => undefined,
     environment: {
       HOME: paths.home, PATH: process.env.PATH, LANG: process.env.LANG ?? 'en_US.UTF-8', TMPDIR: paths.home,
       HTTPS_PROXY: process.env.HTTPS_PROXY, HTTP_PROXY: process.env.HTTP_PROXY, NO_PROXY: '127.0.0.1,localhost',

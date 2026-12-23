@@ -87,7 +87,7 @@ export async function start(run: Run, key: string, port: number, relayKey: strin
   const runtime = new PaseoRuntime({
     root: paths.data, channel: 'alpha', installationId: 'real-codex',
     control, client: createHostClient, server: serverResources(repository, controlUrl),
-    command: process.execPath, executable: 'node', stopLater: () => {},
+    command: process.execPath, executable: 'node', stopLater: () => {}, processStartedAt: async () => undefined,
     // No proxy settings reach the daemon; the sandbox keeps Codex from the system's own.
     environment: { HOME: paths.home, PATH: `${paths.bin}:${process.env.PATH ?? ''}`, LANG: 'en_US.UTF-8', TMPDIR: paths.home, NO_PROXY: local },
     timeoutMs: 60_000, retries: 1, retryDelayMs: 500, report,

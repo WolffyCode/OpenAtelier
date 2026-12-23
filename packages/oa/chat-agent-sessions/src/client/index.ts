@@ -341,7 +341,11 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {
         const result = await scope.remote.oaAgentCatalog.refresh({ hostId })
-        if (!result.ok) throw result.error
+        if (result.ok) return
+        // Why an agent stays away says more than that the request failed.
+        const away = agents.getSnapshot().find(({ unreachable }) => unreachable !== undefined)
+        if (away === undefined) throw explained(result.error, translate)
+        throw /* plain-error: Shown to the user as it is. */ new Error(problemOf(away, translate), { cause: result.error })
       },
       recheck: () => {
         const troubled = agents.getSnapshot().filter(({ suppliers }) => suppliers.some(({ problem }) => problem !== undefined))
