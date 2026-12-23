@@ -154,7 +154,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         putBack: () => { sessions.deliveries.putBack(sessionId) },
       }),
     }, AgentDock))
-    const pills = new PillSources(scope, sessions, {
+    const pills = new PillSources(scope, sessions, show, {
       view: (session, task) => show(sessions.openTask(session, task)),
       stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, id) => sessions.tasks.putAway(session, id),
     })
@@ -340,6 +340,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
       importable: () => continuations.importable(), takeOver: (found, ask) => continuations.takeOver(found, ask),
       onCommand: (action, run) => sessions.commands.register(action, run),
+      detach: session => sessions.detach(session),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {
         const result = await scope.remote.oaAgentCatalog.refresh({ hostId })

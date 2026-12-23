@@ -507,7 +507,7 @@ button.chevron {
 .node {
   --node-gap: var(--tree-gap);
   gap: var(--node-gap);
-  --node-icon-x: var(--tree-pad);
+  --node-icon-x: calc(var(--tree-pad) + var(--tree-chevron) + var(--tree-chevron-gap));
   padding-left: calc(var(--node-icon-x) + min(var(--level), var(--tree-step-cap)) * var(--tree-step));
 }
 .node[data-under-project='true'] {

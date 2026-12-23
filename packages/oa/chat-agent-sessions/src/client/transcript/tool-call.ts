@@ -202,7 +202,17 @@ function settledCall(update: ToolRow, head: CallHead, words: ToolWords): Settled
  * @returns the call, with a result once the row settled.
  */
 export function translateTool(update: ToolRow, words: ToolWords): TranslatedCall {
-  const head = headOf(update.name, update.detail, update.taskId)
+  const { detail, output } = update
+  const opens = detail.kind === 'call' && detail.server === 'openatelier' && detail.tool === 'create_agent'
+  const isChild = opens || update.name === 'mcp__openatelier__create_agent'
+  const head = headOf(update.name, detail, update.taskId)
+  if (isChild) {
+    const id = output?.text.replaceAll('\\"', '"').match(/"agentId"\s*:\s*"([a-z0-9-]+)"/iu)?.[1]
+    const title = head.args.title
+    const args = { ...head.args, description: title, taskId: id, independent: true }
+    if (!SETTLED.has(update.status)) return { name: TASK_CALL, args }
+    return { name: TASK_CALL, args, result: { text: resultText(update, words), isError: update.status === 'failed', meta: {} } }
+  }
   if (!SETTLED.has(update.status)) return { name: head.name, args: head.args }
   // A command that ran and failed is a result, not a failure to run it; its exit code says so.
   const hasRun = update.detail.kind === 'exec' && update.output?.exitCode !== undefined

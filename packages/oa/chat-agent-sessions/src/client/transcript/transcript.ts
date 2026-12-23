@@ -13,7 +13,7 @@ import { SessionSeq, type SessionId, type SessionEventMap, type SessionEventType
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type {
   ConversationItem, FileChange, ItemId, MessageId, Page, PromptBlock, PublicUpdate, Row, SessionState, SupplierId, TurnFailureCode, TurnId,
-  TurnUsage,
+  SessionRef, TurnUsage,
 } from '@openatelier/agent-contracts/public'
 import { NOTICE_CHANGE_EVENT, NOTICE_EVENT, type AgentNotice } from '../notice/notice.ts'
 import { isImageLink, jsonOf, messageContent, pathOf } from './message.ts'
@@ -51,6 +51,8 @@ export interface TranscriptContext {
   now(): number
   /** Whether the conversation is a subagent's: what it is asked comes from the one it works for. */
   readonly isTask?: boolean
+  /** Localized link to a child that supplied a result. */
+  childUpdate?(child: SessionRef, status: 'finished' | 'errored' | 'needs-user'): Pick<AgentNotice, 'title' | 'opens'>
   readonly words: ToolWords
   readonly compaction: CompactionWords
   /** Said for a failed turn, by what it came from. */
@@ -264,7 +266,7 @@ export class RowTranscript {
   private applyUpdate(row: Row, update: PublicUpdate): boolean {
     switch (update.sessionUpdate) {
       case 'user_message_chunk':
-        return this.applyUserMessage(row, [update.content, ...update.attachments ?? []], update.messageId)
+        return this.applyUserMessage(row, [update.content, ...update.attachments ?? []], update.messageId, update.from)
       case 'agent_message_chunk':
       case 'agent_thought_chunk':
         return this.applyReply(row, update)
@@ -287,7 +289,7 @@ export class RowTranscript {
     }
   }
 
-  private applyUserMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId): boolean {
+  private applyUserMessage(row: Row, prompt: readonly PromptBlock[], messageId: MessageId, from?: SessionRef): boolean {
     const content = messageContent(prompt)
     const material = JSON.stringify(content)
     const known = this.settled.get(row.id)
@@ -304,10 +306,19 @@ export class RowTranscript {
     const step = this.openStep()
     const rpcId = this.context.requestOf(messageId)
     const own = rpcId === undefined ? { kind: 'user' as const } : { kind: 'user' as const, rpcId }
-    this.append('user/message', {
-      id: brandString<DshMessageId>(messageId), role: 'user', content,
-      source: this.context.isTask === true ? TASK_SOURCE : own,
-    }, { surfaceOp: 'append' })
+    const text = prompt[0]?.type === 'text' ? prompt[0].text : ''
+    const status = /^<openatelier-agent-update agent="[^"]+" title="[^"]*" status="(finished|errored|needs-user)">/u.exec(text)?.[1]
+    if (from && this.context.childUpdate && (status === 'finished' || status === 'errored' || status === 'needs-user')) {
+      const told: AgentNotice = {
+        id: row.id, ...this.context.childUpdate(from, status), severity: status === 'errored' ? 'error' : 'info', description: '',
+      }
+      this.push(NOTICE_EVENT, told, { ignorable: true })
+    } else {
+      this.append('user/message', {
+        id: brandString<DshMessageId>(messageId), role: 'user', content,
+        source: from || this.context.isTask === true ? TASK_SOURCE : own,
+      }, { surfaceOp: 'append' })
+    }
     if (this.turn !== undefined) this.turn.unusedStep = step
     if (this.isUntold) this.tellOrigin()
     return true
