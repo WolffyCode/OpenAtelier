@@ -6,6 +6,7 @@ import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { createSidebarRightController } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/service.ts'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import type { ScheduleId } from '@deepseek-ai/dsh-schedule/client'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { apply, inject } from '../src/client/index.ts'
 
@@ -253,4 +254,17 @@ it('says why a command cannot run again, and why a terminal did not open', async
     const [, hidden] = await actionsFor(command)
     expect(hidden).toMatchObject({ disabled: true, disabledReason: expect.stringMatching(/看不见|Invisible/u) as string })
   }
+})
+
+it('shows a scheduled task beside the conversation whose card named it', async () => {
+  const registerType = vi.fn<(type: { kind: string; accepts?: Record<string, (target: unknown) => unknown> }) => () => void>(() => () => {})
+  const { ctx, controller, session, open } = await bench()
+  controller.openTab('scheduleTask', { params: { sessionId: session, id: brandString<ScheduleId>('schedule-1') } })
+  const target = { address: 'dsh-resource://schedule/schedule-1' }
+  expect(open).toHaveBeenCalledWith({ scene: CHAT_SCENES.document, target }, { from: 'source-chat', userInitiated: true })
+  ctx.canvas.registerType = registerType as never
+  ctx.provide('slots', { inject: () => () => {}, register: () => () => {} } as never)
+  await vi.waitFor(() => { expect(registerType).toHaveBeenCalledTimes(2) })
+  const accepting = registerType.mock.calls.filter(([type]) => type.accepts?.[CHAT_SCENES.document]?.(target) !== undefined)
+  expect(accepting.map(([type]) => type.kind)).toEqual(['openatelier.scheduled-task'])
 })

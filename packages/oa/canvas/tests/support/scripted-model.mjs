@@ -10,6 +10,14 @@ const scripts = {
   question: ['ask_user_question', { questions: [{
     id: 'choice', question: 'Pick a color', options: [{ label: 'Blue' }, { label: 'Green' }],
   }] }],
+  workflow: ['workflow', {
+    meta: { name: 'review-tree', description: 'Look at the tree from two sides' },
+    script: "phase('Read')\nawait agent('Read the tree')\nphase('Check')\nreturn await agent('Check the tree')\n",
+  }],
+  schedule: ['schedule_create', {
+    title: 'Morning tests', prompt: 'Run the tests and say what failed.', target: 'this_session',
+    rrule: 'DTSTART;TZID=UTC:20300101T090000\nRRULE:FREQ=DAILY',
+  }],
   approval: ['bash', {
     command: 'echo canvas > canvas-note.txt', description: 'Write one fixture note',
     sandbox_permissions: 'workspace-write', justification: 'Write the note in this temporary test workspace',

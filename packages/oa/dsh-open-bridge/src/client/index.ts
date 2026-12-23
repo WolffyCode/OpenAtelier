@@ -16,6 +16,9 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { z } from 'zod'
 import type {} from '@deepseek-ai/dsh-client-ui-plan/client'
+import type {} from '@deepseek-ai/dsh-client-ui-schedule/client'
+import type { ScheduleId } from '@deepseek-ai/dsh-schedule/client'
+import { brandString } from '@deepseek-ai/dsh-brand'
 import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasComponentType, ComponentId } from '@openatelier/canvas/client/contract'
 import { sceneOfAddress } from '@openatelier/component-chat/client/link-scenes'
@@ -27,9 +30,14 @@ import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 const PLAN = 'openatelier.plan'
 const planState = z.strictObject({ address: z.string().regex(/^dsh-resource:\/\/plan(?:-review)?\/[^/?#]+\/[^?#]+$/u) })
 
+const TASK = 'openatelier.scheduled-task'
+const TASK_ADDRESS = 'dsh-resource://schedule/'
+const taskState = z.strictObject({ address: z.string().regex(/^dsh-resource:\/\/schedule\/[^/?#]+$/u) })
+
 declare module '@openatelier/canvas/client/contract' {
   interface CanvasComponentStateMap {
     [PLAN]: z.infer<typeof planState>
+    [TASK]: z.infer<typeof taskState>
   }
 }
 
@@ -47,37 +55,47 @@ function PlanTab({ useComponentInfo, usePlanReviews, renderFactorySlot, t }: Pla
   return renderFactorySlot('plan.preview', { address, review, gone: t('planHandled') })
 }
 
+type TaskTabProps = PropsRuntime<'canvas.component.body'> & PropsRenderFactories
+
+// DSH's own detail of the task, which goes with the task: deleting it there closes the tab.
+function TaskTab({ useComponentInfo, renderFactorySlot }: TaskTabProps) {
+  const { component, actions } = useComponentInfo<typeof TASK>()
+  const onDeleted = () => { void actions.close() }
+  const id = brandString<ScheduleId>(decodeURIComponent(component.state.address.slice(TASK_ADDRESS.length)))
+  return renderFactorySlot('schedule.task', { id, onDeleted })
+}
+
 const locale = 'oaOpenBridge'
 const zh = {
-  plan: '计划', terminal: '在终端里打开', again: '再跑一次', notYet: '这类内容这一版还不能在画布上看',
+  plan: '计划', task: '定时任务', terminal: '在终端里打开', again: '再跑一次', notYet: '这类内容这一版还不能在画布上看',
   planHandled: '这份计划已经处理过', againSeveralLines: '多行命令填不进终端', againHidden: '有看不见的字符',
 }
 const en = {
-  plan: 'Plan', terminal: 'Open in terminal', again: 'Run again', notYet: 'This version cannot display this content on the canvas yet.',
+  plan: 'Plan', task: 'Scheduled task', terminal: 'Open in terminal', again: 'Run again', notYet: 'This version cannot display this content on the canvas yet.',
   planHandled: 'This plan has already been handled', againSeveralLines: 'Several lines', againHidden: 'Invisible characters',
 } satisfies typeof zh
 const ja = {
-  plan: '計画', terminal: 'ターミナルで開く', again: '再実行', notYet: 'この種類の内容は、このバージョンではまだキャンバスに表示できません。',
+  plan: '計画', task: 'スケジュールタスク', terminal: 'ターミナルで開く', again: '再実行', notYet: 'この種類の内容は、このバージョンではまだキャンバスに表示できません。',
   planHandled: 'この計画は処理済みです', againSeveralLines: '複数行のコマンド', againHidden: '見えない文字を含む',
 } satisfies typeof zh
 const es = {
-  plan: 'Plan', terminal: 'Abrir en terminal', again: 'Volver a ejecutar', notYet: 'Esta versión aún no puede mostrar este contenido en el lienzo.',
+  plan: 'Plan', task: 'Tarea programada', terminal: 'Abrir en terminal', again: 'Volver a ejecutar', notYet: 'Esta versión aún no puede mostrar este contenido en el lienzo.',
   planHandled: 'Este plan ya se ha gestionado', againSeveralLines: 'Varias líneas', againHidden: 'Caracteres invisibles',
 } satisfies typeof zh
 const fr = {
-  plan: 'Plan', terminal: 'Ouvrir dans le terminal', again: 'Relancer', notYet: 'Cette version ne peut pas encore afficher ce contenu sur le canevas.',
+  plan: 'Plan', task: 'Tâche planifiée', terminal: 'Ouvrir dans le terminal', again: 'Relancer', notYet: 'Cette version ne peut pas encore afficher ce contenu sur le canevas.',
   planHandled: 'Ce plan a déjà été traité', againSeveralLines: 'Plusieurs lignes', againHidden: 'Caractères invisibles',
 } satisfies typeof zh
 const de = {
-  plan: 'Plan', terminal: 'Im Terminal öffnen', again: 'Erneut ausführen', notYet: 'Diese Version kann diesen Inhalt noch nicht auf der Leinwand anzeigen.',
+  plan: 'Plan', task: 'Geplante Aufgabe', terminal: 'Im Terminal öffnen', again: 'Erneut ausführen', notYet: 'Diese Version kann diesen Inhalt noch nicht auf der Leinwand anzeigen.',
   planHandled: 'Dieser Plan wurde bereits bearbeitet', againSeveralLines: 'Mehrere Zeilen', againHidden: 'Unsichtbare Zeichen',
 } satisfies typeof zh
 const ru = {
-  plan: 'План', terminal: 'Открыть в терминале', again: 'Повторить', notYet: 'Эта версия пока не может показать такое содержимое на холсте.',
+  plan: 'План', task: 'Запланированная задача', terminal: 'Открыть в терминале', again: 'Повторить', notYet: 'Эта версия пока не может показать такое содержимое на холсте.',
   planHandled: 'Этот план уже обработан', againSeveralLines: 'Несколько строк', againHidden: 'Невидимые символы',
 } satisfies typeof zh
 const pt = {
-  plan: 'Plano', terminal: 'Abrir no terminal', again: 'Executar novamente', notYet: 'Esta versão ainda não pode mostrar este conteúdo na tela.',
+  plan: 'Plano', task: 'Tarefa agendada', terminal: 'Abrir no terminal', again: 'Executar novamente', notYet: 'Esta versão ainda não pode mostrar este conteúdo na tela.',
   planHandled: 'Este plano já foi tratado', againSeveralLines: 'Várias linhas', againHidden: 'Caracteres invisíveis',
 } satisfies typeof zh
 const unavailable = { getSnapshot: () => false, subscribe: () => () => {} }
@@ -153,6 +171,16 @@ export function apply(ctx: Context): void {
       name: 'canvas.component.body', key: type.implementation, locale,
       inject: (): PlanInjected => ({ hooks: { planReviews: scope.agentSessions.planReviews } }),
     }, PlanTab)), 'open bridge: plan document')
+    const task: CanvasComponentType<typeof TASK> = {
+      kind: TASK, implementation: '@openatelier/dsh-open-bridge#task', label: () => t('task'),
+      glyph: 'general/history', color: 'paper', defaultSize: { w: 560, h: 520 }, host: 'client', multiple: true, inGrid: false,
+      state: taskState, identity: state => state.address,
+      accepts: { [CHAT_SCENES.document]: target => taskState.safeParse(target).data },
+    }
+    scope.effect(() => scope.canvas.registerType(task), 'open bridge: scheduled tasks')
+    scope.effect(() => scope.slots.inject('canvas.component.body', () => scope.slots.register({
+      name: 'canvas.component.body', key: task.implementation,
+    }, TaskTab)), 'open bridge: scheduled task detail')
   })
   ctx.inject(['terminal'], (scope) => {
     scope.effect(() => scope.contextMenus.register({
@@ -183,6 +211,18 @@ export function apply(ctx: Context): void {
       const canvasId = ctx.canvas.currentCanvas.getSnapshot()
       const componentId = originComponent(ctx, request.origin)
       console.debug('Canvas open', { canvasId, componentId, entry: request.entry, trigger: request.trigger })
+      const failed = () => {
+        if (!closing.signal.aborted) ctx.contextMenus.notify(t('notYet'), false)
+      }
+      const asked = request.entry === 'tab' ? request.options.params : undefined
+      if (request.entry === 'tab' && request.kind === 'scheduleTask' && asked !== undefined && 'sessionId' in asked) {
+        // The task goes beside the conversation its card stands in, which the opener names only here.
+        const from = originComponent(ctx, request.origin ?? asked.sessionId)
+        const target = { address: TASK_ADDRESS + encodeURIComponent(asked.id) }
+        const options = { ...from === undefined ? {} : { from }, userInitiated: request.trigger === 'user' }
+        void ctx.canvas.open({ scene: CHAT_SCENES.document, target }, options).catch(failed)
+        return
+      }
       let address: string | undefined
       if (request.entry === 'resource') address = request.address
       if (request.entry === 'tab' && request.kind === 'browser') {
@@ -216,9 +256,7 @@ export function apply(ctx: Context): void {
         const shown = result.status === 'choosing' ? await result.picked : result
         if (shown !== undefined && 'componentId' in shown) ctx.get('editor')?.goTo(shown.componentId, line)
       }
-      void open().catch(() => {
-        if (!closing.signal.aborted) ctx.contextMenus.notify(t('notYet'), false)
-      })
+      void open().catch(failed)
     },
     // A link pointed at in a conversation draws the line to where its rule sends it (S9 三).
     point(request) {

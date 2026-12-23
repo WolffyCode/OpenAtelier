@@ -73,8 +73,6 @@
   disabled: true
 - id: ui-plugin-manager
   disabled: true
-- id: ui-schedule
-  disabled: true
 - id: client-ui-plugin-recommendations
   disabled: true
 - id: entry-customization

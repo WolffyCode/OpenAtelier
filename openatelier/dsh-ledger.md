@@ -2882,6 +2882,8 @@
 
 | 变更号 | 路径 | 来源 |
 |---|---|---|
+| 0328-G11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：画布组件正文多了定时任务详情 |
+| 0328-G11 | `pnpm-lock.yaml` | 打开桥依赖定时任务的两个包 |
 | 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |
 | 0328-E00 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 由 gen-cordis-catalog 生成：权限档和定时任务的新接口 |
 | 0307-P1 | `pnpm-lock.yaml` | 私有身份包 |
