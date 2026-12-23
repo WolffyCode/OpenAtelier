@@ -8,6 +8,11 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0327-DL4 | `packages/client/ui-tool/src/client/contract/slots.ts` | 对外声明命令菜单目标 |
+| 0327-DL4 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 独立渲染命令行补齐菜单注入 |
+| 0327-DL4 | `packages/client/ui-tool/tests/coverage-tails.client.spec.tsx` | 命令行独立渲染提供菜单钩子 |
+| 0327-DL4 | `packages/client/ui-tool/src/client/tool/toolviews/bash-sample.tsx` | 命令行右键提供会话、工作目录和原始命令 |
+| 0327-DL4 | `packages/client/ui-tool/tests/toolview-slot.client.spec.tsx` | 核对命令菜单上下文 |
 | 0307-D1 | `packages/api/workspace-controller/src/index.ts` | 校验产品目录名，默认 deepseek-harness |
 | 0307-D1 | `packages/api/workspace-controller/src/default-directory.ts` | 按产品目录名拼出首个工作区路径 |
 | 0307-D1 | `packages/api/workspace-controller/src/default-workspace.ts` | 说明默认工作区的父目录 |
