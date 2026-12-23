@@ -1039,12 +1039,30 @@ it('cuts a long message short, and finds words in the whole conversation with �
   await page.keyboard.insertText('line15')
   await expect.poll(count).toBe('1 / 1')
   await expect.poll(() => shownWhole(card.locator('[data-code-block-content] .line', { hasText: 'line15' }))).toBe(true)
+  // Between the bar and the control over the input, not under either.
+  const lineBox = await card.locator('[data-code-block-content] .line', { hasText: 'line15' }).boundingBox()
+  const barBox = await bar.boundingBox()
+  const endBox = await card.getByRole('button', { name: 'Back to bottom' }).boundingBox()
+  assert.ok(lineBox && barBox && endBox)
+  expect(lineBox.y).toBeGreaterThan(barBox.y + barBox.height)
+  expect(lineBox.y + lineBox.height).toBeLessThan(endBox.y)
+  // Opening colors the code anew; the mark is on the new text.
+  await expect.poll(() => page.evaluate(() => {
+    const [mark] = CSS.highlights.get('oa-chat-find-current') ?? []
+    return mark?.startContainer.isConnected === true && mark.startContainer.textContent?.includes('line15')
+  })).toBe(true)
   await shoot(page, '85-find-in-folded-code')
   await page.keyboard.press('Meta+a')
   await page.keyboard.insertText('拼音')
   await expect.poll(count).toBe('None')
   await page.keyboard.press('Escape')
   await bar.waitFor({ state: 'hidden' })
+  // Cut short again, the message leaves its button where the reader pressed it.
+  const less = card.getByRole('button', { name: 'Show less' })
+  await less.evaluate((button) => { button.scrollIntoView({ block: 'center' }) })
+  const pressed = await less.boundingBox()
+  await less.click()
+  await expect.poll(async () => (await card.getByRole('button', { name: 'Show all' }).boundingBox())?.y).toBeCloseTo(pressed?.y ?? 0, 0)
   await page.keyboard.insertText('typed again')
   await expect.poll(async () => (await card.locator(editor).innerText()).trim()).toBe('typed again')
   await page.keyboard.press('Meta+a')

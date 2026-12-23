@@ -114,18 +114,34 @@ function scrollerOf(part: Element | null, body: Element): HTMLElement | undefine
 }
 
 /**
- * Bring a match to the middle of what scrolls it.
+ * Tell whether a match has a place on screen. One that was folded away has none until its text is drawn.
+ * @param match - the match.
+ * @returns whether it can be scrolled to.
+ */
+export function hasPlace(match: Range): boolean {
+  return match.getBoundingClientRect().height > 0
+}
+
+/** Room over the message input for the control that goes to the end, and for the fade a narrow card has there. */
+const END_CONTROL_HEIGHT = 52
+
+/**
+ * Bring a match to the middle of what is in sight between the search bar and the message input.
  * @param match - where the reader goes.
  * @param body - the card's content around the transcript.
+ * @param bar - the search bar.
  */
-export function centerMatch(match: Range, body: Element): void {
+export function centerMatch(match: Range, body: Element, bar: Element): void {
   const scroller = scrollerOf(match.startContainer.parentElement, body)
   if (scroller === undefined) return
   const frame = scroller.getBoundingClientRect()
   const place = match.getBoundingClientRect()
   // The canvas draws the card at its zoom, and scrolling counts without it.
   const zoom = frame.height / scroller.offsetHeight
-  scroller.scrollTop += (place.top + place.height / 2 - frame.top - frame.height / 2) / zoom
+  const top = bar.getBoundingClientRect().bottom
+  const input = body.querySelector('[data-composer-seat]')?.getBoundingClientRect().top ?? frame.bottom
+  const bottom = Math.max(top, input - END_CONTROL_HEIGHT * zoom)
+  scroller.scrollTop += (place.top + place.height / 2 - (top + bottom) / 2) / zoom
 }
 
 /** Where a match ends on screen; one folded away is where its fold is. */

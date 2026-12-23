@@ -9,15 +9,17 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ConversationTarget } from '../contract.ts'
-import { centerMatch, findMatches, makeRoom, markMatches, revealMatch, startingMatch } from './find-matches.ts'
+import { centerMatch, findMatches, hasPlace, makeRoom, markMatches, revealMatch, startingMatch } from './find-matches.ts'
 import css from './FindBar.module.css'
 
 /** Least rest after the transcript changes before it is searched again; a running turn changes it all the time. */
 const CHANGE_REST_MS = 150
 /** The rest is at least this many times what the last search took, so that a long conversation stays usable. */
 const REST_PER_SEARCH = 4
+/** Frames to wait for what folds a match away to open. */
+const REVEAL_FRAMES = 60
 /** Frames in which an opened block may still take its place. */
-const REVEAL_FRAMES = 3
+const SETTLE_FRAMES = 3
 const TRANSCRIPT = '[data-chat-flow]'
 
 /** What the bar needs of the plugin. */
@@ -123,15 +125,22 @@ function OpenFindBar({ target, asked, close, readHistory, t }: OpenProps) {
   useLayoutEffect(() => markMatches(found.matches, current), [found, current])
 
   useEffect(() => {
-    const body = barRef.current?.parentElement
-    if (current === undefined || body === null || body === undefined) return
+    const bar = barRef.current
+    const body = bar?.parentElement
+    if (current === undefined || bar === null || body === null || body === undefined) return
     revealMatch(current)
-    // What was folded away takes its place in one of the next frames.
-    let frames = 0
+    let waited = 0
+    let settled = 0
     const settle = (): void => {
-      centerMatch(current, body)
-      frames += 1
-      if (frames < REVEAL_FRAMES) frame = requestAnimationFrame(settle)
+      // Opening may draw the text anew, so the place is that of the match found last.
+      const { matches, current: at } = latest.current
+      const match = matches[at]
+      if (match !== undefined && hasPlace(match)) {
+        centerMatch(match, body, bar)
+        settled += 1
+      }
+      waited += 1
+      if (settled < SETTLE_FRAMES && waited < REVEAL_FRAMES) frame = requestAnimationFrame(settle)
     }
     let frame = requestAnimationFrame(settle)
     return () => { cancelAnimationFrame(frame) }
