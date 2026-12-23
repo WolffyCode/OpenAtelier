@@ -3529,6 +3529,9 @@
 | 0330-D3 | `scripts/gen-cordis-catalog.ts` | 登记 FileTarget 的说明在哪，补 filePlaces 的用途 |
 | 0330-D3 | `scripts/gen-cordis-inspect-catalog.ts` | 工作区服务不再有选目录的三个方法 |
 | 0330-D3 | `scripts/gen-doc-graphs.ts` | 登记 FileTarget 的说明在哪，补 filePlaces 的用途 |
+| 0330-D4 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
+| 0330-D4 | `packages/client/ui-conversation/tests/composer-history.client.spec.ts` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
+| 0330-D4 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 选完附件或取消后键盘回到输入框；用例的替身补全字段 |
 
 ## 删除
 

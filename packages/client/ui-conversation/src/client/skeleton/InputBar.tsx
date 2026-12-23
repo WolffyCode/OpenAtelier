@@ -321,6 +321,8 @@ export const InputBar = memo(function InputBar({
     // The draft may have changed by the time files are picked, so the limits are read from the gate then.
     void pickFiles?.(kind, files => gate.current.refusalOf(files)).then((rejected) => {
       if (rejected !== null) refuseAttachments(rejected)
+      // The menu that asked is gone, so the keyboard goes on in the draft.
+      if (editor !== null && !gate.current.locked) focusDraftEditor(editor, revealSelection)
     })
   }
 

@@ -1577,7 +1577,9 @@ describe('running and lock semantics', () => {
   })
 
   it('checks the limits of picked files before they are read, and says why they were refused', async () => {
-    const limits = { maxImageBytes: 10, maxImagesPerMessage: 2, maxMessageImageBytes: 15, mediaTypes: ['image/png'] }
+    const limits: NonNullable<BenchOptions['imageLimits']> = {
+      maxImageBytes: 10, maxImagesPerMessage: 2, maxMessageImageBytes: 15, maxImagePixels: 100, maxImageDimension: 100, mediaTypes: ['image/png'],
+    }
     const image = (size: number) => ({ type: 'image/png', size })
     const asked: (string | null)[] = []
     const pickFiles: InputBarProps['pickFiles'] = (_kind, refusalOf) => {
@@ -1585,7 +1587,7 @@ describe('running and lock semantics', () => {
         refusalOf([{ type: '', size: 1000 }, image(1)]))
       return Promise.resolve(asked[0] ?? null)
     }
-    const { view, shell } = bench({ imageLimits: limits as unknown as BenchOptions['imageLimits'], pickFiles })
+    const { view, shell } = bench({ imageLimits: limits, pickFiles })
     shell.pickFiles()
     expect((await view.findByRole('alert')).textContent).toContain(asked[0])
     expect(asked.map(refusal => refusal === null)).toEqual([false, false, false, true])
@@ -1595,6 +1597,16 @@ describe('running and lock semantics', () => {
       return Promise.resolve(null)
     } }).shell.pickFiles()
     expect(child).toEqual(['仅支持 PNG、JPG、WebP、GIF 格式的图片', null])
+  })
+
+  it('puts the keyboard back into the draft once the question for files has ended', async () => {
+    let answer = (_rejected: string | null): void => {}
+    const { shell, textarea } = bench({ occurrence: 'embedded', pickFiles: () => new Promise((resolve) => { answer = resolve }) })
+    textarea.blur()
+    shell.pickFiles()
+    expect(document.activeElement).not.toBe(textarea)
+    answer(null)
+    await vi.waitFor(() => { expect(document.activeElement).toBe(textarea) })
   })
 
   it('has no File action without the file picker', () => {
