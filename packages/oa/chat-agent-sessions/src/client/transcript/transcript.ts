@@ -51,6 +51,8 @@ export interface TranscriptContext {
   now(): number
   /** Whether the conversation is a subagent's: what it is asked comes from the one it works for. */
   readonly isTask?: boolean
+  /** Since when a subagent works. All it does is one turn, and a window may begin in the middle of it. */
+  readonly taskStartedAt?: number | undefined
   readonly words: ToolWords
   readonly compaction: CompactionWords
   /** Said for a failed turn, by what it came from. */
@@ -451,7 +453,10 @@ export class RowTranscript {
     this.turn = {
       id: row.turn, number: this.turns, steps: 0, unusedStep: undefined, toolSteps: new Map(), hasReply: false, changes: new Map(),
     }
+    const { time } = this
+    this.time = this.context.taskStartedAt ?? time
     this.append('turn/start', { turn: this.turns })
+    this.time = time
     return true
   }
 

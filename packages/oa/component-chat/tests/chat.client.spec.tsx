@@ -16,6 +16,7 @@ import type { HostId } from '@openatelier/hosts/client/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import type { ChatContentInfo, WorkspaceSwitch } from '../src/client/service.ts'
 import { apply, inject } from '../src/client/index.ts'
+import { titleOf } from '../src/client/sessions.ts'
 import { CHAT_KIND, CHAT_SCENES } from '../src/contract.ts'
 import { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/src/client/chat-targets.ts'
 import { FakeCanvas } from './support/fake-canvas.client.tsx'
@@ -436,6 +437,15 @@ describe('conversation card', () => {
     expect(type.availability!(ref).getSnapshot().kind).toBe('needs-plugin')
     expect(type.accepts![CHAT_SCENES.conversation]!(ref.state, undefined)).toBeUndefined()
     expect(type.title!({ ...component, state: parsed }).getSnapshot()).toBe('Chat child')
+  })
+
+  it('names a subagent without a title as its main conversation called it, and nobody by an id', () => {
+    const summary = (more: object) => ({ id: sid('child'), displayTitle: 'Look around', origin: 'subagent', ...more }) as never
+    expect(titleOf(summary({}))).toBe('Look around')
+    expect(titleOf(summary({ title: 'Found it' }))).toBe('Found it')
+    expect(titleOf(summary({ displayTitle: 'child' }))).toBeUndefined()
+    expect(titleOf(summary({ origin: undefined }))).toBeUndefined()
+    expect(titleOf(undefined)).toBeUndefined()
   })
 
   it('accepts an extension target only while its schema and identity are registered', async () => {

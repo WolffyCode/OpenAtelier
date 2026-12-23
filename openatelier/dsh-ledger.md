@@ -8,6 +8,19 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0329-E5 | `packages/subagent/subagent/src/projection-types.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |
+| 0329-E5 | `packages/subagent/subagent/src/projection.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |
+| 0329-E5 | `packages/subagent/subagent/tests/timing-projection.spec.ts` | 子 agent 的投影说出最后一轮没做完是因为什么（出错、到了输出上限、被规则拦下、被停下），取代只说是不是出错的那一项 |
+| 0329-E2 | `packages/client/tsdown.client.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/client/ui-chat/src/client/index.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/package.json` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/agent-message-text.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/continuation-messages.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/projection-types.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/src/projection.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/tests/agent-message-text.spec.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `packages/subagent/subagent/tests/timing-projection.spec.ts` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
+| 0329-E2 | `tsconfig.base.json` | 子 agent 的投影说出最后一轮是不是出错结束；主对话交来的话能去掉只给模型看的头尾，前端包可以直接打进去；导出触发行的组件，OpenAtelier 只接管主对话交来的那种 |
 | 0329-G8 | `packages/experimental/liveshare/tests/viewer-session-plugin.client.spec.ts` | 共享查看器的只读输入框保持可见，补齐 0332 新增的状态 |
 | 0329-G7 | `packages/api/terminal-controller/src/terminal.ts` | 等窗口报过尺寸再往提示符填命令，避免换行残影 |
 | 0329-G7 | `packages/api/terminal-controller/src/client/model.ts` | 预填时初次量到默认尺寸也要通知终端 |

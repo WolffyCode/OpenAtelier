@@ -46,7 +46,7 @@ it.skipIf(!entry)('chats with the real command: approve, refuse, stop, reopen an
     await card.locator('[data-column=cli]').click()
     await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
     await shoot('01-suppliers')
-    await card.getByRole('menuitemradio', { name: 'GLM' }).click()
+    await card.getByRole('menuitemradio', { name: 'GLM', exact: true }).click()
     await card.getByRole('menuitemradio', { name: /flash/iu }).click()
     await card.getByRole('menuitemradio', { name: /low/iu }).click()
     await page.keyboard.press('Escape')

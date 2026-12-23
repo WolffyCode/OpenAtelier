@@ -56,6 +56,7 @@ export type {
   ConversationPromptSnapshot, RequestInspectionSnapshot, RequestPromptChange, RequestView,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
+export { TurnTriggerNodeView } from './chat/TurnTriggerNodeView.tsx'
 export { TurnUsageView, type TurnUsageViewProps } from './chat/TurnUsagePanel.tsx'
 export { isRunningTool, isSettledTool } from './contract/chat-nodes.ts'
 export { EMPTY_CHAT_SNAPSHOT } from './contract/snapshot.ts'

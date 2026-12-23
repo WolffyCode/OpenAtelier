@@ -190,7 +190,7 @@ it.skipIf(!entry)('shows the modes of the real claude command', { timeout: 6 * T
       name: 'claude', switches: [], practice: '读项目外的文件、用 MCP 工具、上网查，都先问你',
       choose: async (card) => {
         await card.getByRole('menuitemradio', { name: 'Claude' }).click({ timeout: HOST_MS })
-        await card.getByRole('menuitemradio', { name: 'GLM' }).click()
+        await card.getByRole('menuitemradio', { name: 'GLM', exact: true }).click()
         await card.getByRole('menuitemradio', { name: /flash/iu }).click()
         await card.getByRole('menuitemradio', { name: /low/iu }).click()
       },

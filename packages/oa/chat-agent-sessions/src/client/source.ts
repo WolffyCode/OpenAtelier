@@ -233,7 +233,7 @@ export class AgentSessions implements SessionSource {
    * @param task - the subagent.
    * @returns its id in `ctx.sessions`.
    */
-  openTask(owner: SessionId, task: Pick<Task, 'id' | 'title'>): SessionId {
+  openTask(owner: SessionId, task: Pick<Task, 'id' | 'title' | 'startedAt'>): SessionId {
     const id = this.tasks.open(owner, task)
     this.publish()
     return id
@@ -431,6 +431,7 @@ export class AgentSessions implements SessionSource {
       origin: this.originOf(entry),
       changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
       isTask: isTaskSession(sessionId),
+      taskStartedAt: this.tasks.opened.getSnapshot().get(sessionId)?.startedAt,
       words: {
         truncated: this.translate('tool.truncated'), denied: this.translate('tool.denied'), stopped: this.translate('tool.stopped'),
       },

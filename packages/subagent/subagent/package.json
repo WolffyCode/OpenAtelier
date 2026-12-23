@@ -22,6 +22,10 @@
       "types": "./lib/types/client.d.ts",
       "default": "./lib/types/client.js"
     },
+    "./agent-message-text": {
+      "types": "./lib/types/agent-message-text.d.ts",
+      "default": "./lib/types/agent-message-text.js"
+    },
     "./typert": {
       "types": "./lib/typert.host.d.ts",
       "default": "./lib/typert.host.js"

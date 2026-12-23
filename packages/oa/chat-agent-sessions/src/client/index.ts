@@ -47,8 +47,10 @@ import { PillDock, type PillDockInjected } from './dock/PillDock.tsx'
 import { pillDictionaries, PILLS_NS } from './dock/locales.ts'
 import type { PillKey } from './dock/pills.ts'
 import { PillSources } from './dock/pill-source.ts'
+import { CUT_SHORT } from './dock/pills.ts'
 import { SUBAGENT_CALLS, TaskCall, type TaskCallInjected } from './tasks/TaskCall.tsx'
 import { selectTaskBrief, TaskBrief } from './tasks/TaskBrief.tsx'
+import { mainConversationOf, TaskTrigger, type TaskTriggerInjected } from './tasks/TaskTrigger.tsx'
 import { selectTask, TaskBar, type TaskBarInjected } from './tasks/TaskBar.tsx'
 import { PlanCall } from './plan/PlanCall.tsx'
 import { PLAN_CALL } from './transcript/tool-call.ts'
@@ -66,6 +68,8 @@ export const inject = [
 const TASK_BAR_PRIORITY = -11
 /** Before DSH's own line of a call that starts a subagent. */
 const TASK_CALL_PRIORITY = -1
+/** Before DSH's own row of what began a turn. */
+const TASK_TRIGGER_PRIORITY = -1
 
 /** Id of the settings page. */
 const EXTENSIONS_SECTION = 'agent-extensions'
@@ -191,6 +195,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
               const words = scope.locale.bind(PILLS_NS)
               return reason === '' ? `${title} ${words('task.failed')}` : words('task.failedFor', { title, reason })
             },
+            cutShort: status => scope.locale.bind(PILLS_NS)(CUT_SHORT[status]),
           }),
         }, TaskCall)
       }
@@ -198,6 +203,21 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.slots.inject('conversation.chat.user.before', () => scope.slots.register({
       name: 'conversation.chat.user.before', locale: PILLS_NS, select: selectTaskBrief,
     }, TaskBrief))
+    scope.slots.inject('conversation.chat.node', () => scope.slots.register({
+      name: 'conversation.chat.node', key: 'turn-trigger', priority: TASK_TRIGGER_PRIORITY, locale: 'chat',
+      inject: (sessionId: SessionId): TaskTriggerInjected => {
+        const { list } = scope.sessions
+        return {
+          hooks: {
+            parent: {
+              getSnapshot: () => mainConversationOf(list.getSnapshot().byId[sessionId]),
+              subscribe: listener => list.subscribe(listener),
+            },
+          },
+          brief: () => scope.locale.bind(PILLS_NS)('task.brief'),
+        }
+      },
+    }, TaskTrigger))
     scope.slots.inject('conversation.composer', () => scope.slots.register({
       name: 'conversation.composer', priority: TASK_BAR_PRIORITY, locale: PILLS_NS,
       select: selectTask,
