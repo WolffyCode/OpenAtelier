@@ -6,12 +6,12 @@ import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller/t
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionState } from '@openatelier/agent-contracts/public'
+import type { SessionState, SessionEntry } from '@openatelier/agent-contracts/public'
 import type { ShowSession } from '../service.ts'
 import type { AgentSessions } from '../source.ts'
 import { agentPills, type TaskActions } from './agent-pills.ts'
 import { dshPills } from './dsh-pills.ts'
-import type { PillFacts } from './pills.ts'
+import type { PillFacts, PillTask } from './pills.ts'
 
 /** The facts behind the pills of every conversation. */
 export class PillSources {
@@ -20,7 +20,8 @@ export class PillSources {
    * @param sessions - the directory's Sessions.
    * @param actions - what can be done with a task of the directory.
    */
-  constructor(private readonly ctx: Context, private readonly sessions: AgentSessions, private readonly actions: TaskActions) {}
+  constructor(private readonly ctx: Context, private readonly sessions: AgentSessions, private readonly showChild: ShowSession,
+    private readonly actions: TaskActions) {}
 
   /**
    * Follow the pills of one conversation.
@@ -32,15 +33,35 @@ export class PillSources {
     const { current } = sessions.states
     // A conversation the directory lists only later has nothing of DSH's to show meanwhile.
     const own = sessions.owns(session) || this.ctx.sessions.binding(session) === undefined ? undefined : dshPills(this.ctx, session)
+    let entries: ReadonlyMap<SessionId, SessionEntry> | undefined
     let told: SessionState | undefined
     let facts: PillFacts | undefined
     return {
       getSnapshot: () => {
         if (own !== undefined && !sessions.owns(session)) return own.getSnapshot()
         const state = current.getSnapshot().get(session)
-        if (facts === undefined || state?.tasks !== told?.tasks || state?.goal !== told?.goal || state?.turn !== told?.turn) {
+        const latest = sessions.entries.getSnapshot()
+        if (facts === undefined || entries !== latest || state?.tasks !== told?.tasks
+          || state?.goal !== told?.goal || state?.turn !== told?.turn) {
           told = state
-          facts = agentPills(session, state, this.actions, (to, line) => this.say(to, line))
+          entries = latest
+          const reported = agentPills(session, state, this.actions, (to, line) => this.say(to, line))
+          const tasks: PillTask[] = [...reported.tasks]
+          const owner = latest.get(session)
+          for (const [id, child] of latest) {
+            if (!owner || child.parent?.id !== owner.ref.id || child.archived) continue
+            const active = child.status === 'running' || child.status === 'needs-input'
+            const resting = child.status === 'error' ? 'failed' : 'completed'
+            tasks.push({
+              id, title: child.title, detail: child.modelId ?? child.agentId, kind: 'subagent',
+              status: active ? 'running' : resting, view: () => this.showChild(id),
+              ...active ? { stop: async () => {
+                const result = await sessions.session.cancel({ sessionId: id })
+                if (!result.ok) throw result.error
+              } } : { putAway: () => sessions.setArchived(id, true) },
+            })
+          }
+          facts = { ...reported, tasks }
         }
         return facts
       },

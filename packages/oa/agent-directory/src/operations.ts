@@ -88,6 +88,9 @@ interface Selection {
 /** A new Session, or one made elsewhere that is taken over. */
 type Start = CreateInput | ImportInput
 
+/** The Host may assign an id before a delegated task is sent. */
+export type Outgoing = SendInput & { readonly reservedId?: MessageId }
+
 /** A write persists its reservation before dispatch and never uses a reader's signal. */
 export class Operations implements ActivitySource {
   private readonly writes = new Set<Promise<unknown>>()
@@ -160,6 +163,7 @@ export class Operations implements ActivitySource {
         return this.complete(input)
       }
       const { provider, signal, cwd, directories, resources } = await select()
+      const parent = 'parent' in input ? input.parent : undefined
       const continued = 'origin' in input ? input.origin : undefined
       const origin = continued && { id: continued.ref.id, ...continued.until === undefined ? {} : { until: continued.until } }
       const proposedId = brandString<OaSessionId>(randomUUID())
@@ -168,7 +172,7 @@ export class Operations implements ActivitySource {
         state.creates.push({
           operationId, digest: hash, agentId, cwd, proposedId, phase: 'reserved',
           provider: provider.key, instance: provider.instance, ...provider.configure ? { configure: true } : {},
-          ...origin ? { origin } : {},
+          parent, ...origin ? { origin } : {},
         })
       })
       this.publish()
@@ -261,12 +265,13 @@ export class Operations implements ActivitySource {
   /** Have a message wait for the turn to end. It is accepted once it is stored.
    * @param ref Session it is for.
    * @param input The message as the user sent it, which another try repeats.
+   * @param paused Hold a notification for a removed connection until the user can resume sending.
    * @returns The receipt, the same for another try.
    */
-  async enqueue(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
+  async enqueue(ref: SessionRef, input: Outgoing, paused = false): Promise<SendReceipt> {
     const { id } = ref
     const { operationId } = input
-    const hash = digest([input.prompt, input.whenBusy])
+    const hash = digest([input.prompt, input.whenBusy, input.from])
     return this.serialize(id, async () => {
       const waiting = waitingIn(this.store.state, id)?.items ?? []
       const sent = this.sent(id, operationId)
@@ -275,7 +280,7 @@ export class Operations implements ActivitySource {
         if (previous.digest !== hash) throw failure('conflict')
         return { operationId, messageId: previous.messageId, status: sent?.status === 'unknown' ? 'unknown' : 'accepted' }
       }
-      const messageId = brandString<MessageId>(randomUUID())
+      const messageId = input.reservedId ?? brandString<MessageId>(randomUUID())
       await this.store.update(async (state) => {
         const blocks = await this.store.stage(input.prompt)
         let queue = waitingIn(state, id)
@@ -283,7 +288,8 @@ export class Operations implements ActivitySource {
           queue = { id, revision: 0, paused: false, items: [] }
           state.queues.push(queue)
         }
-        queue.items.push({ operationId, messageId, digest: hash, queuedAt: Date.now(), blocks })
+        if (paused) queue.paused = true
+        queue.items.push({ from: input.from, operationId, messageId, digest: hash, queuedAt: Date.now(), blocks })
         queue.revision++
       })
       return { operationId, messageId, status: 'accepted' }
@@ -297,10 +303,10 @@ export class Operations implements ActivitySource {
    * @param waited The message waited in the queue, which it leaves once it was accepted.
    * @returns The receipt.
    */
-  async send(ref: SessionRef, input: SendInput, select: () => SendTarget, waited?: Waited): Promise<SendReceipt> {
+  async send(ref: SessionRef, input: Outgoing, select: () => SendTarget, waited?: Waited): Promise<SendReceipt> {
     const { id } = ref
     const { operationId, prompt, whenBusy } = input
-    const hash = waited?.digest ?? digest([prompt, whenBusy])
+    const hash = waited?.digest ?? digest([prompt, whenBusy, input.from])
     return this.sends.once(JSON.stringify([id, operationId]), hash, () => this.serialize(id, async () => {
       const wasHeld = this.isHeld(id)
       const stops = this.stops.get(id)
@@ -315,13 +321,13 @@ export class Operations implements ActivitySource {
         throw failure('busy')
       }
       const { channel, signal, binding } = select()
-      const messageId = previous?.messageId ?? waited?.messageId ?? brandString<MessageId>(randomUUID())
+      const messageId = previous?.messageId ?? waited?.messageId ?? input.reservedId ?? brandString<MessageId>(randomUUID())
       if (!previous) {
         await this.persist(binding.native.provider, 'send', (state) => {
           // The user may have taken it back, moved it or stopped the queue in a write that was still going on.
           const isStopped = waited?.reason === 'turn-end' && this.isHeld(id)
           if (waited && (isStopped || !isDue(state, id, waited))) throw failure('stale')
-          state.sends.push({ id, operationId, digest: hash, messageId, status: 'unknown' })
+          state.sends.push({ from: input.from, id, operationId, digest: hash, messageId, status: 'unknown' })
         })
       }
       let receipt: SendReceipt
@@ -425,7 +431,7 @@ export class Operations implements ActivitySource {
       const index = state.sends.findIndex(send => send.id === id && send.messageId === message)
       const row = state.sends[index]
       if (!row) throw failure('storage')
-      state.sends[index] = { id, operationId: row.operationId, messageId: message, digest: row.digest, status }
+      state.sends[index] = { id, operationId: row.operationId, messageId: message, digest: row.digest, from: row.from, status }
       const queue = waitingIn(state, id)
       if (!queue?.items.some(item => item.messageId === message)) return
       queue.items = queue.items.filter(item => item.messageId !== message)

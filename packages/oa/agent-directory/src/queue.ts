@@ -19,6 +19,8 @@ const imageScheme = 'oa-queue:'
 export interface QueuePorts {
   /** Follows a conversation without a reader. */
   readonly watch: (ref: SessionRef, signal: AbortSignal) => AsyncIterable<ConversationFrame>
+  /** Whether the Session provider is registered and can be followed now. */
+  readonly ready: (id: OaSessionId) => boolean
   /** Finds where a Session takes messages, or throws when it takes none now. */
   readonly select: (ref: SessionRef) => SendTarget
   /** Time before a Session that could not be followed or was busy is tried again. */
@@ -26,12 +28,29 @@ export interface QueuePorts {
 }
 
 /** What is known of a Session while messages wait for it. */
-interface Watch {
-  readonly controller: AbortController
-  /** No turn runs, and the one of the message handed over last has ended. */
+export interface TurnProgress {
   isIdle: boolean
-  /** The message handed over last was seen at work. Until then a report of no turn is about the time before it. */
   hasBegun: boolean
+}
+
+/** Track activity before accepting an idle report.
+ * @param progress Consumption of the message by the agent.
+ * @param frame A conversation change after the send.
+ * @param observed Whether the awaited message itself was observed.
+ * @returns Whether an idle turn now follows a seen start.
+ */
+export function trackTurn(progress: TurnProgress, frame: ConversationFrame, observed: boolean): boolean {
+  const turn = frame.kind === 'state' ? frame.state.turn : undefined
+  const active = frame.kind === 'baseline' ? frame.page.state.turn : turn
+  if (observed || active) progress.hasBegun = true
+  if (active) progress.isIdle = false
+  if (active !== null || !progress.hasBegun) return false
+  progress.isIdle = true
+  return true
+}
+
+interface Watch extends TurnProgress {
+  readonly controller: AbortController
   retry?: ReturnType<typeof setTimeout>
 }
 
@@ -79,7 +98,7 @@ export class Queues {
   /** Follow every Session a message waits for, and no other. */
   refresh(): void {
     for (const { id, items } of this.store.state.queues) {
-      if (items.length === 0) this.unwatch(id)
+      if (items.length === 0 || !this.ports.ready(id)) this.unwatch(id)
       else if (this.watches.has(id)) this.wake(id)
       else this.watch(id)
     }
@@ -229,21 +248,14 @@ export class Queues {
     for await (const frame of this.ports.watch(ref, signal)) {
       const page = frame.kind === 'baseline' ? frame.page : undefined
       const rows = frame.kind === 'upsert' ? [frame.row] : page?.rows ?? []
+      let observed = false
       for (const { item } of rows) {
         if (item.kind !== 'update' || item.update.sessionUpdate !== 'user_message_chunk') continue
         // The one waited for shows in a new window as well as by itself.
-        if (!page) watch.hasBegun = true
+        if (!page) observed = true
         await this.operations.confirm(ref.id, item.update.messageId, 'accepted')
       }
-      const turn = frame.kind === 'state' ? frame.state.turn : page?.state.turn
-      if (turn) {
-        watch.isIdle = false
-        watch.hasBegun = true
-      }
-      if (turn === null && watch.hasBegun) {
-        watch.isIdle = true
-        this.wake(ref.id)
-      }
+      if (trackTurn(watch, frame, observed)) this.wake(ref.id)
     }
   }
 
@@ -291,8 +303,8 @@ export class Queues {
       // An agent takes a message put into its turn as the answer to what it asks, and the request as refused.
       if (reason === 'user' && now === 'needs-input') throw failure('busy')
       const whenBusy = actions.includes('steer') ? 'steer' : 'interrupt'
-      const input = { operationId, prompt, ...reason === 'user' ? { whenBusy } as const : {} }
-      const { status } = await this.operations.send(ref, input, () => target, { messageId, digest, reason })
+      const input = { operationId, prompt, ...item.from ? { from: item.from } : {}, ...reason === 'user' ? { whenBusy } as const : {} }
+      const { status } = await this.operations.send(ref, input, () => this.ports.select(ref), { messageId, digest, reason })
       if (status === 'unknown') throw failure('unknown-result')
     } finally {
       this.sending.delete(id)

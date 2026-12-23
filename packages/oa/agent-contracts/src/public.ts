@@ -233,6 +233,8 @@ export interface Origin { readonly ref: SessionRef; readonly until?: MessageId }
 
 /** Directory view of a Session, including the actions currently available. */
 export interface SessionEntry {
+  /** The Session that opened this one. Absent for a root or after detaching it. */
+  readonly parent?: SessionRef
   readonly ref: SessionRef
   readonly agentId: AgentId
   readonly title: string
@@ -424,6 +426,7 @@ export interface SessionIndex {
   follow(query: IndexQuery, signal: AbortSignal): AsyncIterable<IndexFrame>
   rename(ref: SessionRef, title: string, signal: AbortSignal): Promise<void>
   archive(ref: SessionRef, signal: AbortSignal): Promise<void>
+  detach(ref: SessionRef, signal: AbortSignal): Promise<void>
   unarchive(ref: SessionRef, signal: AbortSignal): Promise<void>
   markRead(ref: SessionRef, signal: AbortSignal): Promise<void>
   importable(query: ImportableQuery, signal: AbortSignal): Promise<readonly ImportableSession[]>
@@ -432,6 +435,8 @@ export interface SessionIndex {
 
 /** Reserve an empty Session with the selected creation options. */
 export interface CreateInput {
+  /** Only the Host may name the Session that opens this one. */
+  readonly parent?: SessionRef
   readonly operationId: OperationId
   readonly hostId: HostId
   readonly agentId: AgentId
@@ -497,6 +502,8 @@ export type WhenBusy = 'steer' | 'queue' | 'interrupt'
 
 /** A retry uses the same operation id and prompt. */
 export interface SendInput {
+  /** Only the Host may identify another Session as the sender. */
+  readonly from?: SessionRef
   readonly operationId: OperationId
   readonly prompt: readonly PromptBlock[]
   /** Absent to refuse the message as `busy` while a turn runs. Without effect on an idle Session. */
@@ -679,6 +686,8 @@ export interface Responded {
 export type PublicUpdate =
   | {
     sessionUpdate: 'user_message_chunk'
+    /** Absent for a message from the user. */
+    from?: SessionRef
     content: PromptBlock
     /** What was sent along. Images are links here. */
     attachments?: readonly Attachment[]

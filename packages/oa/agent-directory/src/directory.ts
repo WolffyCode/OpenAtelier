@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor,
-  EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row, SendInput,
+  EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, TaskId,
   QueueChange, SendReceipt, SessionState,
 } from '@openatelier/agent-contracts/public'
@@ -21,7 +21,7 @@ import type { Extensions } from './extensions.ts'
 import { callProvider, failure, providerFailure, type Report } from './failures.ts'
 import { readImage, ShownImages } from './images.ts'
 import { Queues } from './queue.ts'
-import { Operations } from './operations.ts'
+import { Operations, type Outgoing } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
 
@@ -170,7 +170,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         if (this.registrations.get(provider.key) !== registration) break
         ready()
         this.loaded.add(registration)
-        this.offline.delete(registration)
+        if (this.offline.delete(registration)) this.queues.refresh()
         this.sessions.changes.publish()
       }
     }, unavailable)
@@ -178,6 +178,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       row => this.refreshCreation(row), key => this.registrations.get(key), key => this.forgetEarlier(key))
     this.queues = new Queues(store, this.operations, {
       watch: (ref, signal) => this.read(ref, 'follow', signal, (channel, native, scope) => channel.follow(native, undefined, scope)),
+      ready: id => this.store.state.bindings.some(row => row.id === id && row.reachable && !row.removed && !!this.registration(row)),
       select: ref => this.channel(ref, 'send'), retryMs: timeoutMs,
     })
     // Whether a message is on its way or its outcome unknown shows in the list as well.
@@ -234,6 +235,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       registration.lifetime.abort()
       for (const view of this.catalogs.values()) view.feed.detach(registration)
       this.sessions.detach(registration)
+      this.queues.refresh()
     }
   }
 
@@ -386,6 +388,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   private channel(ref: SessionRef, action: Capability) {
+    if (action === 'send') this.checkOpen(ref)
     const route = this.route(ref, action)
     if (!route.provider.channel || route.provider.presentation === 'embedded') throw failure('unsupported')
     return { ...route, channel: route.provider.channel }
@@ -402,7 +405,104 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     return provider.presentation === 'embedded' ? 'mine' as const : 'not-mine' as const
   }
 
+  /** @param id Proposed Session id presented during MCP initialization.
+   * @returns Whether the directory has admitted this creation and its ancestors are still active.
+   */
+  opening(id: string): boolean {
+    const creation = this.store.state.creates.find(row => row.proposedId === id)
+    if (!creation || (creation.phase !== 'reserved' && creation.phase !== 'bound')) return false
+    if (creation.parent) this.checkOpen(creation.parent)
+    return true
+  }
+
+  private readonly changing = new Set<OaSessionId>()
+
+  private checkOpen(ref: SessionRef): void {
+    this.checkQuery(ref)
+    let row = this.store.state.bindings.find(entry => entry.id === ref.id)
+    while (row) {
+      if (row.removed) throw failure('not-found')
+      if (row.archived) throw failure('unsupported')
+      if (this.changing.has(row.id)) throw failure('busy')
+      const parent = row.parent
+      if (!parent) return
+      row = this.store.state.bindings.find(entry => entry.id === parent.id)
+    }
+    throw failure('not-found')
+  }
+
+  private descendants(id: OaSessionId): Binding[] {
+    const family = new Set([id])
+    const children: Binding[] = []
+    for (const parent of family) {
+      for (const row of this.store.state.bindings) {
+        if (row.parent?.id !== parent) continue
+        family.add(row.id)
+        if (!row.removed) children.push(row)
+      }
+    }
+    return children
+  }
+
+  private async changeTree(ref: SessionRef, kind: 'archive' | 'unarchive' | 'detach'): Promise<void> {
+    const { id, hostId } = ref
+    const scope = this.scope(this.lifetime.signal)
+    const release = this.sessions.retain(this.registrations.values(), scope)
+    try {
+      await this.sessions.changes.until(() => [...this.registrations.values()].every(source => this.loaded.has(source)), scope)
+      const root = this.store.state.bindings.find(row => row.id === id && !row.removed)
+      if (!root) throw failure('not-found')
+      if (kind === 'detach' && !root.parent) throw failure('invalid')
+      if (kind !== 'detach') this.route(ref, kind)
+      const affected = kind === 'detach' ? [root] : this.descendants(id).reverse()
+      const busy = (row: Binding) => row.status === 'running' || row.status === 'needs-input'
+      for (const row of affected) {
+        if (kind === 'unarchive' || !busy(row)) continue
+        await this.cancel({ hostId, id: row.id }, scope)
+        await this.sessions.changes.until(() => this.store.state.bindings.some(entry =>
+          entry.id === row.id && !busy(entry)), scope)
+      }
+      if (kind === 'detach') {
+        await this.store.update((state) => {
+          const child = state.bindings.find(row => row.id === id)
+          const creation = state.creates.find(row => row.proposedId === id)
+          if (!child?.parent || !creation || busy(child)) throw failure('stale')
+          delete child.parent
+          delete creation.parent
+        })
+        return
+      }
+      const route = this.route(ref, kind)
+      await callProvider(route.provider.key, kind, this.report, route.signal, () =>
+        route.provider.mutate(route.binding.native, { kind }, route.signal))
+      await this.sessions.changes.until(() => this.store.state.bindings.some(row => row.id === id && row.archived === (kind === 'archive')), scope)
+    } finally {
+      release()
+    }
+  }
+
+  private async editTree(ref: SessionRef, kind: 'archive' | 'unarchive' | 'detach'): Promise<void> {
+    const ids = [ref.id, ...this.descendants(ref.id).map(row => row.id)]
+    if (ids.some(id => this.changing.has(id))) throw failure('busy')
+    for (const id of ids) this.changing.add(id)
+    try {
+      await this.changeTree(ref, kind)
+    } finally {
+      for (const id of ids) this.changing.delete(id)
+      this.queues.refresh()
+    }
+  }
+
   async mutate(ref: SessionRef, command: Mutation, signal: AbortSignal): Promise<void> {
+    this.checkQuery(ref)
+    if (command.kind === 'unarchive') {
+      const parent = this.store.state.bindings.find(row => row.id === ref.id)?.parent
+      if (parent) this.checkOpen(parent)
+    }
+    if (command.kind === 'detach' || ((command.kind === 'archive' || command.kind === 'unarchive') && this.descendants(ref.id).length > 0)) {
+      const { kind } = command
+      return this.operations.admit(signal, () => this.editTree(ref, kind))
+    }
     if (command.kind === 'rename' && !validText(command.title)) throw failure('invalid')
     await this.operations.admit(signal, async () => {
       const route = this.route(ref, command.kind)
@@ -423,6 +523,12 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
       if (!agent || agent.availability !== 'ready') throw failure('offline')
       if (!agent.capabilities.includes('create')) throw failure('unsupported')
       if (!isOffered(agent, input)) throw failure('invalid')
+      if (input.parent) {
+        this.checkOpen(input.parent)
+        if (registration.provider.presentation === 'embedded' || this.route(input.parent).provider.presentation === 'embedded') {
+          throw failure('unsupported')
+        }
+      }
       const origin = this.originOf(input, agent)
       const cwd = await realDirectory(input.cwd)
       const directories = await Promise.all((input.directories ?? []).map(furtherDirectory))
@@ -485,18 +591,38 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     await this.act(ref, 'add-directory', signal, (channel, native, scope) => channel.addDirectory?.(native, directory, scope))
   }
 
-  async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {
+  /** @param ref Target of a delegated message.
+   * @param operation Stable delivery key.
+   * @returns Whether this message already reached the provider or the durable queue.
+   */
+  accepted(ref: SessionRef, operation: OperationId): boolean {
     this.checkQuery(ref)
-    if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
-    return this.operations.admit(signal, () => input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input))
+    return this.operations.sent(ref.id, operation)?.status === 'accepted' || this.queues.holds(ref.id, operation)
   }
 
-  private sendNow(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
+  async send(ref: SessionRef, input: Outgoing, signal: AbortSignal) {
+    this.checkQuery(ref)
+    if (input.from) this.checkOpen(input.from)
+    if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
+    return this.operations.admit(signal, async () => {
+      const reply = input.from && this.descendants(ref.id).some(row => row.id === input.from?.id)
+      if (reply) {
+        this.checkOpen(ref)
+        const target = this.store.state.bindings.find(row => row.id === ref.id)
+        if (target && (!target.reachable || !this.registration(target) || target.problem === 'supplier-removed')) {
+          return this.operations.enqueue(ref, input, target.problem === 'supplier-removed')
+        }
+      }
+      return input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input)
+    })
+  }
+
+  private sendNow(ref: SessionRef, input: Outgoing): Promise<SendReceipt> {
     return this.queues.letPass(ref.id, () => this.operations.send(ref, input, () => this.channel(ref, 'send')))
   }
 
   /** Send a message once no turn runs: now, or after those that wait already. */
-  private async sendInTurn(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
+  private async sendInTurn(ref: SessionRef, input: Outgoing): Promise<SendReceipt> {
     const { binding, channel } = this.channel(ref, 'send')
     // One that waits is never given to the agent by a retry, not even when it was given once without an answer.
     if (this.queues.holds(ref.id, input.operationId)) return this.operations.enqueue(ref, input)
@@ -544,7 +670,10 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
         for (const row of frame.kind === 'baseline' ? frame.page.rows : rows) await this.confirm(ref, row)
         if (frame.kind === 'baseline') {
           shown = this.queues.view(ref.id)
-          yield { ...frame, page: { ...frame.page, state: { ...frame.page.state, ...shown } } }
+          const annotated = frame.page.rows.map(row => this.withSender(ref, row))
+          yield { ...frame, page: { ...frame.page, rows: annotated, state: { ...frame.page.state, ...shown } } }
+        } else if (frame.kind === 'upsert') {
+          yield { ...frame, row: this.withSender(ref, frame.row) }
         } else yield frame
         next = reader.next()
       }
@@ -570,7 +699,16 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async earlier(ref: SessionRef, before: ItemId, signal: AbortSignal): Promise<EarlierPage> {
     const page = await this.act(ref, 'earlier', signal, (channel, native, scope) => channel.earlier?.(native, before, scope))
     this.images.rows(ref.id, page.rows)
-    return page
+    return { ...page, rows: page.rows.map(row => this.withSender(ref, row)) }
+  }
+
+  private withSender(ref: SessionRef, row: Row): Row {
+    const { item } = row
+    if (item.kind !== 'update' || item.update.sessionUpdate !== 'user_message_chunk') return row
+    const { messageId } = item.update
+    const from = this.store.state.sends.find(send => send.id === ref.id && send.messageId === messageId)?.from
+    if (!from) return row
+    return { ...row, item: { ...item, update: { ...item.update, from } } }
   }
 
   /** A stream about one Session, ended by the reader or by the provider's registration.

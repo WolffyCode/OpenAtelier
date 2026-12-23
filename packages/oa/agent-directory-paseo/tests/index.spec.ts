@@ -29,7 +29,7 @@ function service(runtime: ReturnType<typeof setup>['runtime'], registry: Provide
     provided.push(value)
   }
   const limits = { windowRows: 200, backlogLimit: 1000, answerTimeoutMs: 15_000 }
-  const host = { oaPaseoRuntime: runtime as never, oaProviderRegistry: registry, oaSessionResources: noResources, provide }
+  const host = { oaPaseoRuntime: runtime as never, oaProviderRegistry: registry, oaSessionResources: noResources, oaAgentDelegation: { launch: () => ({ url: 'http://127.0.0.1:1/mcp', headers: {} }) }, provide }
   apply(host, limits)
   return provided[0]!
 }
@@ -69,7 +69,7 @@ test('the provider is one agent of this installation, with every Session action 
 
 test('an agent is registered until its module ends the registration, with the default sizes and waits', async () => {
   const { runtime, calls, state } = setup()
-  assert.deepEqual([name, inject], ['oaPaseoAgents', ['oaPaseoRuntime', 'oaProviderRegistry', 'oaSessionResources']])
+  assert.deepEqual([name, inject], ['oaPaseoAgents', ['oaPaseoRuntime', 'oaProviderRegistry', 'oaSessionResources', 'oaAgentDelegation']])
   const registered: AgentProvider[] = []
   const unregister = vi.fn()
   const registry: ProviderRegistry = { register: (provider) => { registered.push(provider); return unregister } }
