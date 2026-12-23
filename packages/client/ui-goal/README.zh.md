@@ -1,5 +1,5 @@
 ---
-description: "Web GUI 的 goal 界面：显示当前目标并支持编辑、暂停、恢复或清除的 composer 上下文条带；供 goal 体验的用户与维护者阅读。"
+description: "Web GUI 的 goal 界面：一个服务，把会话的目标、激活状态和暂停、恢复、清除交给要画它的界面；另有 /goal 命令气泡；供 goal 体验的维护者阅读。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-Web GUI 的 goal 界面同时显示持久 goal 状态及当前的进程本地激活状态，供用户编辑、暂停、恢复或清除 goal；被拒绝的变更所产生的错误会内联显示。它把持久的 `/goal` 运行显示为 `Command input` 气泡，让用户或模型发出的命令在重新加载后仍然可见。goal 创建仍不归本包。除 `minimal` 外，随附的 Web preset 都会向 agent（智能体）提供 `/goal`。
+Web GUI 的 goal 界面提供 `ctx.uiGoal`：把每个会话的持久目标、进程本地的激活状态，以及暂停、恢复、清除，交给要画它的界面；本包自己不画目标。它把持久的 `/goal` 运行显示为 `Command input` 气泡，让用户或模型发出的命令在重新加载后仍然可见。目标的创建和编辑仍归 `/goal` 命令。除 `minimal` 外，随附的 Web preset 都会向 agent 提供 `/goal`。
 
 ## 目录
 
@@ -25,7 +25,7 @@ Web GUI 的 goal 界面同时显示持久 goal 状态及当前的进程本地激
 <a id="use-this-package"></a>
 ## 使用本包
 
-与 `ui-conversation` 及 goal 领域包一起挂载本插件；只要会话存在目标，条带就会作为 composer 上下文堆栈的第二张卡片出现（位于 Todo 之后、Queue 之前）。Todo 与 Goal 使用相同的面板 elevation，使其位于 composer 层级之上。条带的动作按编辑、清除、暂停或恢复的顺序排列，与 Queue 行的编辑和移除位置一致。已 armed 的 active goal 提供暂停动作，激活状态未知时暂停按钮显示为禁用；active-but-disarmed、paused 或 blocked 的 goal 提供恢复；编辑在 ui-primitives 的 `InlineEditor` 中重写目标文本，多行目标编辑后仍保留换行；清除移除目标，并在投影追上之前抑制条带。
+与 `ui-conversation` 及 goal 领域包一起挂载本插件，对客户端持有的会话读 `ctx.uiGoal.controlsOf(sessionId)`。`goal` 是持久投影，加载中为 `undefined`，没有目标为 `null`。`activation` 说明这个 Host 进程会不会自己接着做，按目标的确切版本对应；只有被订阅时才去读 Host。`pause`、`resume`、`clear` 以 Remote 的结果结束。
 
 ### 指令输入气泡
 
@@ -33,7 +33,7 @@ Web GUI 的 goal 界面同时显示持久 goal 状态及当前的进程本地激
 
 ### 失败
 
-被拒绝的变更会把 Remote 错误内联呈现到条带上；加载中、无目标、已完成与成功清除的目标一律不渲染。
+被拒绝的变更以 Remote 错误结束，由调用方显示。没有当前目标时，变更以 `no-current-goal` 结束，什么都不发送。对客户端没有持有的会话，`controlsOf` 会抛错。
 
 -----
 
@@ -43,7 +43,7 @@ Web GUI 的 goal 界面同时显示持久 goal 状态及当前的进程本地激
 <details>
 <summary>实现细节——点击展开</summary>
 
-持久 goal 经 `useProjection('goal')` 到达（由历史尾页播种、`session/projection` 帧更新）。注入面携带注册方私有的激活钩子源与四个变更动词。该源仅在框架钩子观察它时启动；启动后会读取 `ctx.remote.goals.get`、订阅 `goal/activation-changed`，并在 running 状态或连接重置时刷新。实时事件 epoch 会让在途读取失效，因此较旧的 HTTP 响应不能覆盖较新的 activation 变化；running 刷新会保留最后一次已知 activation，直到读取完成。条带不持有领域存储或跨插件缓存。每个变更在调用时从会话当前投影值读取 CAS ref，比较并交换（RPC 的 CAS）就是陈旧性护栏。由于 React 的 pending 渲染无法拦住同一帧内的点击，条带会同步为变更建立 single-flight 防护。指令输入投影是独立的 Conversation Definition，在通用命令结果 Node 之前构建 `command-input` Chat Node；它绝不创建 `user/message` 或模型轮次。
+持久目标就是 `goal` 投影（由历史尾页播种、`session/projection` 帧更新）。激活源只在被观察时启动；启动后会读取 `ctx.remote.goals.get`、订阅 `goal/activation-changed`，并在 running 状态或连接重置时刷新。实时事件 epoch 会让在途读取失效，因此较旧的 HTTP 响应不能覆盖较新的 activation 变化；running 刷新会保留最后一次已知 activation，直到读取完成。每个变更在调用时从会话当前投影值读取 CAS ref，RPC 的比较并交换就是陈旧性护栏。指令输入投影是独立的 Conversation Definition，在通用命令结果 Node 之前构建 `command-input` Chat Node；它绝不创建 `user/message` 或模型轮次。
 
 激活状态读取持有临时的 `goalActivation` 客户端引用，仅在该会话首次历史打开成功后发送 `goals.get`。binding 已失效或打开失败时不发送 RPC。读取被拒绝时记录错误，不改变投影中的目标或最后一次已知激活状态；读取结束时释放临时引用。
 
@@ -54,10 +54,10 @@ Web GUI 的 goal 界面同时显示持久 goal 状态及当前的进程本地激
 <a id="further-exploration"></a>
 ## 进一步探索
 
-当 goal 界面不够用时阅读以下页面。它们从浏览器条带进入 goal 领域与它所填充的 slot。
+当 goal 界面不够用时阅读以下页面。它们从浏览器这一半进入 goal 领域与它所属的对话。
 
 - [dsh-goal](../../goal/goal/README.zh.md)——本界面读取并变更的 goal 领域、投影与 `/goal` 命令。
-- [ui-conversation](../ui-conversation/README.zh.md)——声明 `conversation.input.dock` slot 并拥有 composer。
+- [ui-conversation](../ui-conversation/README.zh.md)——拥有对话与 composer。
 - [客户端包映射](../README.zh.md)——相邻的浏览器 UI 包。
 
 -----
@@ -65,7 +65,7 @@ Web GUI 的 goal 界面同时显示持久 goal 状态及当前的进程本地激
 <a id="model-experience"></a>
 ## 模型体验
 
-间接影响：条带路由 `goals/edit`、`goals/pause`、`goals/resume` 与 `goals/clear` 变更；宿主 GoalService 拥有这些变更排队的模型可见 goal 上下文消息。
+间接影响：它路由 `goals/pause`、`goals/resume` 与 `goals/clear` 变更；宿主 GoalService 拥有这些变更排队的模型可见 goal 上下文消息。
 
 #### KV Cache 影响
 
@@ -78,8 +78,8 @@ Web GUI 的 goal 界面同时显示持久 goal 状态及当前的进程本地激
 
 这些限制界定了当前 goal 界面。它们是当前包约束，不是 goal 领域对比或任务积压。
 
-- **Host 状态与 preset 无关**——把活跃会话切换到 `minimal` 后，Host 拥有的 goal 仍会保留。`/goal` 与 goal 工具会消失，但该条带仍可编辑、暂停、恢复或清除 goal。
-- **无轮次预算控制**——该条带无法提高 `maxGoalRounds`。恢复已用完全部轮次的 goal（例如因轮次上限而受阻的 goal）会失败，并显示行内错误；需先请 agent 提高该 goal 的轮次上限。
+- **Host 状态与 preset 无关**——把活跃会话切换到 `minimal` 后，Host 拥有的 goal 仍会保留。`/goal` 与 goal 工具会消失，但仍可用它暂停、恢复或清除 goal。
+- **无轮次预算控制**——它无法提高 `maxGoalRounds`。恢复已用完全部轮次的 goal（例如因轮次上限而受阻的 goal）会失败；需先请 agent 提高该 goal 的轮次上限。
 
 <a id="dev-note"></a>
 ### 开发备注

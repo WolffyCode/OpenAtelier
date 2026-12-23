@@ -520,7 +520,7 @@
     - id: ui-session-panel
       name: '@deepseek-ai/dsh-client-ui-session-panel'
 
-    # Goal surface: GoalBar in the input dock over the goal session projection.
+    # Goal surface: the uiGoal service over the goal session projection, and the /goal command bubble.
     - id: ui-goal
       name: '@deepseek-ai/dsh-client-ui-goal'
 
