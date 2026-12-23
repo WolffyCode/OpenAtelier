@@ -1,22 +1,13 @@
 /** Keyboard behavior outside the view's text and menu controls. */
-import type { Action, Command, TreeKey, TreeSnapshot, TreeKeyInput } from './types.ts'
+import type { Command, TreeKey, TreeSnapshot, TreeKeyInput } from './types.ts'
 
 const treeKeys = [
-  { code: 'Enter', shift: false, primary: false, action: 'open', label: '↩' },
-  { code: 'Enter', shift: true, primary: false, action: 'openNew', label: '⇧↩' },
-  { code: 'Period', shift: false, primary: true, action: 'stop', label: '⌘.' },
-  { code: 'Backspace', shift: false, primary: true, action: 'archive', label: '⌘⌫' },
-  { code: 'F10', shift: true, primary: false, action: 'menu', label: '⇧F10' },
+  { code: 'Enter', shift: false, primary: false, action: 'open' },
+  { code: 'Enter', shift: true, primary: false, action: 'openNew' },
+  { code: 'Period', shift: false, primary: true, action: 'stop' },
+  { code: 'Backspace', shift: false, primary: true, action: 'archive' },
+  { code: 'F10', shift: true, primary: false, action: 'menu' },
 ] as const
-
-/** Get the menu legend for a tree-owned key.
- * @param action - Command offered at this row.
- * @returns The fixed key, or undefined for bindings owned by the shortcut service.
- */
-export function treeKeyLabel(action: Action): string | undefined {
-  const want = action === 'stopArchive' ? 'archive' : action
-  return treeKeys.find(entry => entry.action === want)?.label
-}
 
 const arrows = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as const
 
@@ -56,13 +47,11 @@ export function resolveTreeKey(input: TreeKeyInput, snapshot: TreeSnapshot): Com
     if (fixed) return { type: 'invoke', key, action: fixed.action }
   }
   if (input.primary || input.alt || input.control) return undefined
-  if (input.scope === 'tree' || input.scope === 'row') {
-    if (!input.shift && Object.hasOwn(arrows, input.key)) {
-      return { type: 'move', direction: arrows[input.key as keyof typeof arrows] }
-    }
-    if (!key) return undefined
-    if (input.key === ' ' && !input.shift) return { type: 'invoke', key, action: 'open' }
-    if (input.key === 'ContextMenu') return { type: 'menu', key }
+  if (!input.shift && Object.hasOwn(arrows, input.key)) {
+    return { type: 'move', direction: arrows[input.key as keyof typeof arrows] }
   }
+  if (!key) return undefined
+  if (input.key === ' ' && !input.shift) return { type: 'invoke', key, action: 'open' }
+  if (input.key === 'ContextMenu') return { type: 'menu', key }
   return undefined
 }
