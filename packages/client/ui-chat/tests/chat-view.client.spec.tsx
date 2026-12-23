@@ -353,9 +353,9 @@ function HarnessChatNode({
     case 'model-retry':
       return <RetryNodeView {...nodeProps} node={owner.node} />
     case 'turn-error':
-      return <TurnErrorNodeView {...nodeProps} node={owner.node} />
+      return <TurnErrorNodeView {...nodeProps} node={owner.node} renderSlot={() => <button type="button" data-testid="turn-help" />} />
     case 'turn-max-tokens':
-      return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} />
+      return <TurnMaxTokensNodeView {...nodeProps} node={owner.node} renderSlot={() => null} />
     case 'inherited-history':
       return <InheritedHistoryNodeView {...nodeProps} node={owner.node} />
     case 'turn-process':
@@ -2799,12 +2799,12 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const statuses = view.getAllByRole('status')
     expect(statuses.map(status => status.textContent)).toEqual([
-      '本轮运行失败API 密钥无效AUTH',
-      '本轮运行失败plugin exploded',
-      '本轮运行失败当前请求的额度已用尽QUOTA',
-      '本轮运行失败当前请求的额度已用尽ACCOUNT_QUOTA',
+      '这一轮没跑完API 密钥无效AUTH',
+      '这一轮没跑完plugin exploded',
+      '用量到上限了当前请求的额度已用尽QUOTA',
+      '用量到上限了当前请求的额度已用尽ACCOUNT_QUOTA',
       '任务已停止DSH 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
-      '本轮运行失败当前模型缺少凭据。请在「设置 → 模型」中配置提供商，或选择已配置的模型。MISSING_CREDENTIAL',
+      '这一轮没跑完当前模型缺少凭据。请在「设置 → 模型」中配置提供商，或选择已配置的模型。MISSING_CREDENTIAL',
     ])
     // The transient notice is the frame-wide host's job; the failure row keeps
     // neither a recharge affordance nor a toast of its own.
@@ -2813,12 +2813,21 @@ describe('ChatView', () => {
     expect(view.queryByRole('button', { name: '去充值' })).toBeNull()
   })
 
+  it('offers help for the last failure alone, and only while nothing runs', () => {
+    const h = makeHarness({ nodes: [user(1, 'try'), turnError(2, 'SERVER'), user(3, 'again'), { ...turnError(4, 'SERVER'), turn: 2 }] })
+    const view = render(<h.ChatView {...h.props} />)
+    const rows = view.getAllByRole('status')
+    expect(rows.map(row => row.querySelector('[data-testid="turn-help"]') !== null)).toEqual([false, true])
+    act(() => { h.setSession({ running: true }) })
+    expect(view.queryByTestId('turn-help')).toBeNull()
+  })
+
   it('keeps the original words of a failure folded below the message, in place of its code', () => {
     const failure = { ...turnError(2, 'rate-limited'), message: '等一会儿再发', original: 'status 429\n\ncode: rate_limit' }
     const h = makeHarness({ nodes: [user(1, 'try'), failure] })
     const view = render(<h.ChatView {...h.props} />)
     const row = view.getByRole('status')
-    expect(row.textContent).toBe('本轮运行失败等一会儿再发查看原文status 429\n\ncode: rate_limit')
+    expect(row.textContent).toBe('这一轮没跑完等一会儿再发查看原文status 429\n\ncode: rate_limit')
     expect(row.querySelector('details')?.open).toBe(false)
     expect(row.querySelector('code')).toBeNull()
     h.setChat({ nodes: [user(1, 'try'), { ...failure, seq: 3, isOriginalOpen: true }] })
@@ -2831,9 +2840,9 @@ describe('ChatView', () => {
     const view = render(<h.ChatView {...h.props} />)
     const statuses = view.getAllByRole('status')
     expect(statuses.map(status => status.textContent)).toEqual([
-      '已达到输出 token 上限回答被截断，已有输出保留在对话中。发送“继续”可让模型接着输出。',
+      '回答太长，被截断了写出来的都留着。',
     ])
-    expect(view.queryByText('本轮运行失败')).toBeNull()
+    expect(view.queryByText('这一轮没跑完')).toBeNull()
   })
 
   it('removes Inspect when trajectory is unavailable and restores it with the view', () => {

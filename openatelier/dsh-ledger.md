@@ -8,6 +8,12 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 失败行里操作的样子 |
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/MessageItem.tsx` | 最后一次失败才给操作；用量到上限、对话太长用橙色，不算出错 |
+| 0328-G2 | `packages/client/ui-chat/src/client/chat/register-node-renderers.ts` | 登记失败行和截断行的操作位 |
+| 0328-G2 | `packages/client/ui-chat/src/client/contract/slots.ts` | 失败行和截断行给别的插件留操作位 |
+| 0328-G2 | `packages/client/ui-chat/src/client/locale.ts` | 失败、上限、截断的话改得好懂 |
+| 0328-G2 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 核对操作只在最后一次失败、没在跑时出现 |
 | 0328-G1 | `packages/client/ui-approval/src/client/ApprovalCard.tsx` | 头条换蓝，右边写还有几个 |
 | 0328-G1 | `packages/client/ui-approval/src/client/ApprovalPanel.module.css` | 换成选中页签的蓝，矮的地方先收内容 |
 | 0328-G1 | `packages/client/ui-approval/src/client/ApprovalPanel.tsx` | 批准卡移到输入框上方，带还有几个 |

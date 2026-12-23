@@ -65,6 +65,14 @@ export interface TurnTailOwnerProps {
   openFile: (path: string) => void
 }
 
+/** Owner currency of the actions beside the last Turn's failure. */
+export interface TurnErrorActionOwnerProps {
+  /** Sequence of the failed `turn/end`. */
+  readonly seq: number
+  /** Its failure code, when recorded. */
+  readonly code: string | undefined
+}
+
 /** Owner currency of finalized-assistant actions. */
 export interface AssistantActionOwnerProps {
   messageId: MessageId
@@ -520,6 +528,13 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * adds an entry; entries without content return null.
      */
     'conversation.chat.turnTail': { kind: 'list'; scope: 'session'; owner: TurnTailOwnerProps }
+    /**
+     * Ordered actions in the line that says the last Turn failed, once the Session is at rest. An entry that has
+     * nothing to offer for the code returns null.
+     */
+    'conversation.chat.turn-error.actions': { kind: 'list'; scope: 'session'; owner: TurnErrorActionOwnerProps }
+    /** Ordered actions in the line that says the last reply was cut off at the output limit, once the Session is at rest. */
+    'conversation.chat.turn-max-tokens.actions': { kind: 'list'; scope: 'session' }
     /**
      * Ordered actions for one finalized assistant message. Each entry receives
      * the durable message id; a fresh `id` adds an action and reusing one replaces

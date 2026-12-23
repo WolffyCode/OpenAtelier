@@ -284,6 +284,26 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.turnNoticeActions > * {
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.turnNoticeActions > :disabled { opacity: 0.5; cursor: default; }
+
+@media (hover: hover) {
+  .turnNoticeActions > :hover:not(:disabled) {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
 .turnErrorOriginal > summary {
   width: fit-content;
   color: var(--dsw-alias-label-tertiary);
