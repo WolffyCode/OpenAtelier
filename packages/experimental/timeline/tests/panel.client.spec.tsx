@@ -8,7 +8,7 @@ import { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Panel } from '../src/client/Panel.tsx'
 import { Details } from '../src/client/Details.tsx'
 import { en } from '../src/client/locales.ts'
-import type { TimelineKey } from '../src/client/locales.ts'
+import { en as commonEn } from '@deepseek-ai/dsh-client-locale/src/locales/en.ts'
 import type { ViewState } from '../src/client/store.ts'
 import { createViewStore } from '../src/client/store.ts'
 import { annotationSchema, taskId, treeSchema, reportSchema } from '../src/records.ts'
@@ -21,7 +21,13 @@ import type { TreeTransferActions } from '../src/client/TreeTransfer.tsx'
 import checkpoint from './checkpoint.timeline.json' with { type: 'json' }
 import { treeId } from '../src/records.ts'
 
-vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', () => ({
+// The window's seat carries the shared words beside the plugin's own.
+const words = { ...commonEn, ...en }
+const t = (key: keyof typeof words, values?: Record<string, string | number>): string =>
+  words[key].replace(/\{(\w+)\}/gu, (token, field: string) => String(values?.[field] ?? token))
+
+vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async importOriginal => ({
+  ...await importOriginal<typeof import('@deepseek-ai/dsh-client-ui-primitives/client')>(),
   MarkdownText: ({ text }: { text: string }) => <div>{text}</div>,
   Button: forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>((props, ref) => (
     <button {...props} ref={ref} />
@@ -205,8 +211,7 @@ function Fixture({
         })) : undefined,
       }),
     useSession: (selector: (value: unknown) => unknown) => selector({ running }),
-    t: (key: TimelineKey, values?: Record<string, string | number>) =>
-      en[key].replace(/\{(\w+)\}/gu, (token, field: string) => String(values?.[field] ?? token)),
+    t,
     requestTask,
     setPriority,
     annotate,
@@ -925,7 +930,7 @@ describe('the Task Tree and Timeline tabs', () => {
         playback={{ annotations: [], trees: view.trees, now }}
         setPriority={setPriority}
         annotate={annotate}
-        t={key => en[key as TimelineKey]}
+        t={t}
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: en.addAnnotation }))
@@ -1174,8 +1179,7 @@ describe('the Task Tree and Timeline tabs', () => {
       playback: { annotations: [], trees: view.trees, now },
       setPriority,
       annotate,
-      t: (key: TimelineKey, values?: Record<string, string | number>) =>
-        en[key].replace(/\{(\w+)\}/gu, (token, field: string) => String(values?.[field] ?? token)),
+      t,
     } as ComponentProps<typeof Details>
     render(<Details {...props} />)
     expect(screen.getByRole('heading', { name: 'Verify behavior' })).toBeTruthy()
