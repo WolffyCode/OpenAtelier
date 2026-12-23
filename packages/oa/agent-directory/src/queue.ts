@@ -297,6 +297,8 @@ export class Queues {
     } finally {
       this.sending.delete(id)
       this.publish()
+      // The turn may have ended already, which found this message still being sent.
+      this.wake(id)
     }
   }
 

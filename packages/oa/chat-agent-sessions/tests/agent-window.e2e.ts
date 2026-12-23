@@ -45,7 +45,7 @@ async function shootInChinese(first: Page, id: string): Promise<void> {
     }
     await card.getByRole('button', { name: '展开全文' }).scrollIntoViewIfNeeded()
     await shootCard('80-长消息收起和回到底部')
-    await card.getByRole('heading', { name: '做了什么' }).scrollIntoViewIfNeeded()
+    await card.getByRole('heading', { name: '还没做的' }).evaluate((heading) => { heading.scrollIntoView({ block: 'center' }) })
     await shootCard('81-正文')
     await card.locator(editor).click()
     await page.keyboard.press(findKey)
@@ -1014,14 +1014,23 @@ it('cuts a long message short, and finds words in the whole conversation with �
   await card.getByRole('heading', { name: '做了什么' }).waitFor()
   await settled()
   await card.getByRole('button', { name: 'Show all' }).waitFor()
+  // A block that was written before the reader's eyes stays open until they fold it.
+  await card.locator('[data-code-block-content]').getByRole('button', { name: 'Collapse' }).click()
   await card.locator(editor).click()
   await page.keyboard.press(findKey)
   const bar = card.locator('[data-oa-chat-find]')
   const count = () => bar.locator('output').innerText()
   await bar.getByRole('textbox').waitFor()
+  await card.locator('[data-oa-chat-find-room]').waitFor()
   await page.keyboard.insertText('过滤')
   await expect.poll(count).toBe('1 / 4')
   await bar.getByText('Folded code was not searched').waitFor()
+  // The marks are painted, not only counted.
+  expect(await card.locator('[data-chat-flow]').first().evaluate((flow) => {
+    const [first] = CSS.highlights.get('oa-chat-find-current') ?? []
+    const place = first?.startContainer.parentElement
+    return place && flow.contains(place) ? getComputedStyle(place, '::highlight(oa-chat-find-current)').backgroundColor : undefined
+  })).toBe('rgb(209, 154, 102)')
   // The first stands below the cut of the long message, which opens for it.
   await card.getByRole('button', { name: 'Show less' }).waitFor()
   await page.keyboard.press('Shift+Enter')

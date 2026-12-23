@@ -91,13 +91,3 @@
     color: var(--dsw-alias-label-primary);
   }
 }
-
-/* Painted over the transcript by find-matches.ts. */
-.body ::highlight(oa-chat-find) {
-  background-color: color-mix(in srgb, var(--oa-attention) 28%, transparent);
-}
-
-.body ::highlight(oa-chat-find-current) {
-  background-color: var(--oa-attention);
-  color: var(--dsw-alias-bg-base);
-}

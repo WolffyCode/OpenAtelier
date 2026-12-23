@@ -1,4 +1,5 @@
 /** Where a text stands in a transcript, and the marks the browser paints over it without changing the document. */
+import './find-marks.css'
 
 /** Elements whose text reads as one line, whatever is bold, linked or colored in it. */
 const BLOCKS = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, summary, button, div'
@@ -119,22 +120,48 @@ export function revealMatch(match: Range): void {
   match.startContainer.parentElement?.dispatchEvent(new Event('beforematch', { bubbles: true }))
 }
 
+/** The nearest element that scrolls a part of a transcript, within the card's content. */
+function scrollerOf(part: Element | null, body: Element): HTMLElement | undefined {
+  for (let element = part; element instanceof HTMLElement && element !== body; element = element.parentElement) {
+    if (element.scrollHeight > element.clientHeight && /auto|scroll/u.test(getComputedStyle(element).overflowY)) return element
+  }
+  return undefined
+}
+
 /**
  * Bring a match to the middle of what scrolls it.
  * @param match - where the reader goes.
  * @param body - the card's content around the transcript.
  */
 export function centerMatch(match: Range, body: Element): void {
-  let scroller = match.startContainer.parentElement
-  while (scroller !== null && scroller !== body) {
-    const isScrolling = scroller.scrollHeight > scroller.clientHeight && /auto|scroll/u.test(getComputedStyle(scroller).overflowY)
-    if (isScrolling) break
-    scroller = scroller.parentElement
-  }
-  if (scroller === null || scroller === body) return
+  const scroller = scrollerOf(match.startContainer.parentElement, body)
+  if (scroller === undefined) return
   const frame = scroller.getBoundingClientRect()
   const place = match.getBoundingClientRect()
   // The canvas draws the card at its zoom, and scrolling counts without it.
   const zoom = frame.height / scroller.offsetHeight
   scroller.scrollTop += (place.top + place.height / 2 - frame.top - frame.height / 2) / zoom
+}
+
+/** Set on a transcript that leaves room above its first message; the stylesheet has the room. */
+const ROOM = 'data-oa-chat-find-room'
+
+/**
+ * Leave room for the search bar above the first message. What the reader is at stays in place, except at the very top,
+ * where the first message comes down from under the bar.
+ * @param transcript - the messages.
+ * @param body - the card's content around them.
+ * @returns takes the room away again.
+ */
+export function makeRoom(transcript: HTMLElement, body: Element): () => void {
+  const change = (hasRoom: boolean): void => {
+    const scroller = scrollerOf(transcript, body)
+    const before = transcript.offsetHeight
+    const place = scroller?.scrollTop ?? 0
+    transcript.toggleAttribute(ROOM, hasRoom)
+    // From where it was: at the end, the browser has moved it already.
+    if (scroller !== undefined && place > 0) scroller.scrollTop = place + transcript.offsetHeight - before
+  }
+  change(true)
+  return () => { change(false) }
 }

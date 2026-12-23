@@ -251,6 +251,24 @@ it('stops the turn and holds what waits when that cannot be stored, and stores i
   expect([given(), waiting()]).toEqual([[], ['one']])
 })
 
+it('goes on after a turn that ended before the agent had said it took the message', async () => {
+  const one = await queue('one')
+  await queue('two')
+  await queue('three')
+  await host.cancel(ref, live)
+  await watched()
+  ends()
+  fake.channel.send.mockImplementation(async (_, { operationId }, messageId) => {
+    begins(String(operationId))
+    ends()
+    await quiet()
+    return { operationId, messageId, status: 'accepted' }
+  })
+  await host.changeQueue(ref, { kind: 'steer', messageId: one.messageId }, live)
+  await vi.waitFor(() => { expect(given()).toEqual(['one', 'two', 'three']) })
+  await vi.waitFor(() => { expect(waiting()).toEqual([]) })
+})
+
 it('lets what waits go on after a stop that was never stored, once the user sends something', async () => {
   await queue('one')
   await watched()

@@ -103,6 +103,24 @@ it('opens what folds a match away, and stays at it when earlier turns arrive', a
   expect(reveal).toHaveBeenCalledOnce()
 })
 
+it('leaves room for itself above the first message, and what is read where it is', () => {
+  const { flow, press, words } = page('<p>过滤</p>')
+  const scroller = flow.parentElement!.insertBefore(document.createElement('div'), flow)
+  scroller.append(flow)
+  scroller.style.overflowY = 'auto'
+  const roomOf = () => flow.hasAttribute('data-oa-chat-find-room') ? 60 : 0
+  vi.spyOn(scroller, 'scrollHeight', 'get').mockReturnValue(900)
+  vi.spyOn(scroller, 'clientHeight', 'get').mockReturnValue(300)
+  vi.spyOn(flow as HTMLElement, 'offsetHeight', 'get').mockImplementation(() => 840 + roomOf())
+  for (const [from, open] of [[200, 260], [0, 0]] as const) {
+    scroller.scrollTop = from
+    press()
+    expect([roomOf(), scroller.scrollTop]).toEqual([60, open])
+    fireEvent.keyDown(words(), { key: 'Escape' })
+    expect([roomOf(), scroller.scrollTop]).toEqual([0, from])
+  }
+})
+
 it('says that folded code was not searched, only while there is some', async () => {
   const block = (lines: string) => `<div data-code-block-content>${lines}</div>`
   const folded = '<pre>过滤</pre><button aria-expanded="false">还有 30 行</button><pre>末尾</pre>'
