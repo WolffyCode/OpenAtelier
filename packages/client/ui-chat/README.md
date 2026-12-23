@@ -143,7 +143,7 @@ Running group titles, reasoning previews, tool and command rows, the active retr
 
 Closing assistant messages use 16px SVG boxes for copy and branch actions at the default content font size, with fixed 1px strokes and 28px click targets. SVG boxes do not shrink in the flex row; their size and targets follow the content font-size delta.
 
-The running status and a group title led by subagents show the mark of the agent the conversation runs on (`AgentMark` in [ui-primitives](../ui-primitives/README.md#component-catalog)). In the running status the mark sways, and rests under reduced motion.
+The running status also shows while a message shown ahead of the Host (`isShownAhead`) waits for its Turn and while the opening user message is the last row of an open Turn, even before the Session list reports it running. It and a group title led by subagents show the mark of the agent the conversation runs on (`AgentMark` in [ui-primitives](../ui-primitives/README.md#component-catalog)). In the running status the mark sways, and rests under reduced motion.
 
 Scroll-edge fades initialize when `ResizeObserver` reports the open group's layout; opening the group performs no immediate scroll-dimension read in a layout effect.
 

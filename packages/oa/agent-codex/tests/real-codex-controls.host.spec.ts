@@ -8,7 +8,6 @@ import { randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { test } from 'vitest'
 import type { ConfigOption } from '@openatelier/agent-contracts/public'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, follow, hostId, isEnabled, model, operation, prepareCodex, prompt, replyMs, start, until, workspace,
@@ -27,7 +26,6 @@ test.skipIf(!isEnabled)('the list, the model, the effort, the queue, an interrup
   try {
     first = await start(run, key, fake.port, `relay-${randomBytes(8).toString('hex')}`)
     const { host } = first
-    await trustAsShown(host, { hostId, agentId, cwd: paths.work }, signal)
     // 1. The `/` list: what OpenAtelier does itself, with what the daemon reports, such as compact and the skills.
     const commands = await host.commands({ hostId, agentId, cwd: paths.work }, signal)
     const names = commands.map(({ name }) => name)

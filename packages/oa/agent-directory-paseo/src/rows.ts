@@ -304,7 +304,7 @@ export interface HeldRow {
 const agentItems = new Set<Item['type']>(['assistant_message', 'reasoning', 'tool_call'])
 
 /** Puts the end of a turn between the turn's last row and the next event, which has a whole number. */
-const turnEndOffset = 0.5
+export const turnEndOffset = 0.5
 
 /** @param existing Earlier state of a tool call.
  * @param incoming Later state of it.

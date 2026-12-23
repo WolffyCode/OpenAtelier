@@ -1,9 +1,9 @@
 /** An agent's catalog entry for one Host and working directory, kept current from the daemon's snapshots. */
 import { randomUUID } from 'node:crypto'
 import type { Lease, Runtime } from '@openatelier/paseo-runtime'
-import type { AgentReport, ReportFrame } from '@openatelier/agent-contracts/host'
+import type { AgentReport, Health, OfflineReason, ReportFrame } from '@openatelier/agent-contracts/host'
 import type {
-  Availability, CatalogQuery, Capability, Login, SupplierEntry, SupplierId,
+  Availability, CatalogQuery, Capability, Login, SupplierEntry, SupplierId, Unreachable,
 } from '@openatelier/agent-contracts/public'
 import type { PaseoClient as Client, ProviderSnapshot } from './client.ts'
 import type { PaseoAccount } from './account.ts'
@@ -130,9 +130,18 @@ export function agentEntry(
   }
 }
 
+/** A dropped connection is made again at once, so it gives no reason: only an attempt that failed does. */
+const failures: Readonly<Partial<Record<OfflineReason, Unreachable>>> = {
+  leaving: 'leaving', identity: 'not-ours', connection: 'failed',
+}
+
 /** The daemon cannot be reached, so nothing about the agent is known. */
-function unreachable(agent: PaseoAgent, query: CatalogQuery): AgentReport {
-  return { ...agentEntry(agent, query, undefined, undefined), availability: 'unreachable', login: 'unknown' }
+function unreachable(agent: PaseoAgent, query: CatalogQuery, health: Health): AgentReport {
+  const reason = health.state === 'offline' ? failures[health.reason] : undefined
+  return {
+    ...agentEntry(agent, query, undefined, undefined), availability: 'unreachable', login: 'unknown',
+    ...(reason === undefined ? {} : { unreachable: reason }),
+  }
 }
 
 /** Streams the agent's entry and reports every observed discovery to the runtime's exit protection. */
@@ -175,7 +184,10 @@ export class PaseoCatalog {
       first = false
       return kind === 'baseline' ? { kind, entries: [entry] } : { kind, entry }
     }
-    const unreachableNow: Offer<ReportFrame> = () => (signal.aborted ? undefined : frame(unreachable(this.agent, query)))
+    const unreachableNow: Offer<ReportFrame> = () => {
+      const { health } = this.runtime
+      return signal.aborted ? undefined : frame(unreachable(this.agent, query, health))
+    }
     for await (const lease of leases(this.runtime, signal)) {
       if (!lease) {
         yield unreachableNow

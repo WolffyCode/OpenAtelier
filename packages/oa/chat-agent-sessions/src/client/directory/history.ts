@@ -8,7 +8,6 @@ import type { LinkBlock, MessageId, RewindInput, Row, SessionEntry, SessionRef }
 import { explained, type Translate } from '../errors.ts'
 import { isImageLink, messageContent } from '../transcript/message.ts'
 import type { ConversationMarks } from './marks.ts'
-import type { SessionTrust } from './trust.ts'
 
 /** A message of the user in the part of the conversation that was loaded. */
 export interface Prompt {
@@ -54,12 +53,11 @@ export class AgentHistory {
    * @param ctx - scope with the directory's Remote namespaces mounted.
    * @param refOf - the directory's reference of a conversation.
    * @param translate - copy of this package.
-   * @param trust - asks about a directory that brings more than the user agreed to.
    * @param marks - what changed in a conversation, for its transcript to say.
    */
   constructor(
     private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef, private readonly translate: Translate,
-    private readonly trust: Pick<SessionTrust, 'retry'>, private readonly marks: ConversationMarks,
+    private readonly marks: ConversationMarks,
   ) {}
 
   /**
@@ -100,7 +98,7 @@ export class AgentHistory {
     // The files of its images go with the message.
     const images = scope === 'files' || prompt === undefined ? [] : await this.filesOf(session, prompt.images)
     const unmark = this.mark(session, to, scope)
-    const result = await this.trust.retry(session, () => this.ctx.remote.oaConversation.rewind(this.refOf(session), { to, scope }))
+    const result = await this.ctx.remote.oaConversation.rewind(this.refOf(session), { to, scope })
     if (!result.ok) {
       unmark()
       const code: string = result.error.code

@@ -125,55 +125,6 @@
   white-space: normal;
 }
 
-.trust {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 8px;
-  min-height: 0;
-  padding: 4px 14px 12px;
-  overflow-y: auto;
-  font-size: 12px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
-
-.trust strong { font-weight: 600; }
-
-.trust [data-caution] {
-  color: var(--dsw-alias-state-warn-primary);
-  font-weight: 500;
-}
-
-.trust code {
-  font-family: var(--ds-font-family-code);
-  white-space: pre-wrap;
-}
-
-.trust > div {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-.trust button {
-  height: 26px;
-  padding: 0 12px;
-  border: 0.5px solid var(--oa-border-strong);
-  border-radius: 6px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.trust button[data-primary] {
-  border-color: transparent;
-  background: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-alias-label-primary-foreground);
-}
-
 .note {
   white-space: pre-line;
 }

@@ -637,7 +637,7 @@ describe('ConversationController', () => {
     ;(session as unknown as { beginSubmission: (input: { onRetire?: (retirement: unknown) => void }) => unknown })
       .beginSubmission = (input) => {
         retire = input.onRetire
-        return { requestId: 'file-rpc-id', abandon: vi.fn() }
+        return { requestId: 'file-rpc-id', show: vi.fn(), abandon: vi.fn() }
       }
     ;(session as { uploadFile?: unknown }).uploadFile = vi.fn(() => Promise.resolve({
       ok: true as const,
@@ -726,11 +726,12 @@ describe('sendSession submission echo', () => {
     const b = await bench()
     const retire: { onRetire?: ((retirement: PendingSubmissionRetirement) => void) | undefined } = {}
     const abandon = vi.fn()
+    const show = vi.fn()
     const begun = Promise.withResolvers<BeginSubmissionInput>()
     const beginSubmission = vi.fn((input: BeginSubmissionInput) => {
       retire.onRetire = input.onRetire
       begun.resolve(input)
-      return { requestId: 'req-echo' as never, abandon }
+      return { requestId: 'req-echo' as never, show, abandon }
     })
     await b.runtime.sessions.updateSessionSnapshot('s1', () => {})
     const face = b.runtime.sessions.binding('s1')!.session as unknown as Record<string, unknown>
@@ -741,7 +742,7 @@ describe('sendSession submission echo', () => {
       created.mockRestore()
       revoked.mockRestore()
     }
-    return { ...b, beginSubmission, begun: begun.promise, abandon, retire, revoked, restore }
+    return { ...b, beginSubmission, begun: begun.promise, show, abandon, retire, revoked, restore }
   }
 
   it('registers the echo before serialization and prompts with its identity', async () => {
@@ -775,6 +776,24 @@ describe('sendSession submission echo', () => {
       await expect(sending).resolves.toEqual({ kind: 'success' })
       expect(b.root.resolveDraftAttachments([attachment!.id])).toEqual([])
       expect(b.revoked).toHaveBeenCalledWith('blob:echo-1')
+    } finally {
+      b.restore()
+    }
+    await b.runtime.dispose()
+  })
+
+  it('shows the message ahead of the Host only in a Session kept elsewhere', async () => {
+    const b = await echoBench()
+    try {
+      const session = b.runtime.sessions.binding('s1')!.session
+      const isKeptElsewhere = vi.fn(() => false)
+      b.runtime.ctx.provide('sessionSources', { isKeptElsewhere } as never)
+      await b.root.sendSession(session, 'here', [], 'queue')
+      expect(b.show).not.toHaveBeenCalled()
+      isKeptElsewhere.mockReturnValue(true)
+      await b.root.sendSession(session, 'there', [], 'queue')
+      expect(b.show).toHaveBeenCalledOnce()
+      expect(b.show.mock.invocationCallOrder[0]).toBeLessThan(b.prompt.mock.invocationCallOrder[1]!)
     } finally {
       b.restore()
     }

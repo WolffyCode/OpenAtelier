@@ -378,7 +378,14 @@ export function fakePaseo() {
 export function fakeRuntime(client: PaseoClient) {
   const probes: [string, number, 'start' | 'finish'][] = []
   const leases: { lost: AbortController; released: number; generation: number }[] = []
-  const health = new UpdateBuffer<Health>()
+  const buffered = new UpdateBuffer<Health>()
+  let latest: Health = { state: 'idle' }
+  const health = {
+    push: (change: Health) => {
+      latest = change
+      buffered.push(change)
+    },
+  }
   const failures: unknown[] = []
   // Leases share one connection, and its generation, until a test aborts its `lost`.
   // The first one was made before anything a test tells of.
@@ -400,7 +407,9 @@ export function fakeRuntime(client: PaseoClient) {
   const runtime: Runtime<PaseoClient> = {
     installationId: 'installation-1',
     acquire,
-    observe: (signal: AbortSignal) => health.drain(signal),
+    observe: (signal: AbortSignal) => buffered.drain(signal),
+    get health() { return latest },
+    claim: vi.fn(),
     recordProbe: (key, leaseGeneration, phase) => { probes.push([key, leaseGeneration, phase]) },
     inspect: vi.fn(), freeze: vi.fn(), thaw: vi.fn(), stop: vi.fn(),
   }

@@ -280,14 +280,23 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     // The Host's refusal for running work is the one case that asks first:
     // the confirmation names that work and offers to stop it.
     archiveSession: (sessionId) => {
+      const confirm = (activity: readonly SessionActivity[]): void => {
+        const displayTitle = sessions.list.getSnapshot().byId[sessionId]?.displayTitle ?? sessionId
+        archiveRequest.set({ sessionId, displayTitle, activity })
+      }
+      // Another owner's archive refuses nothing, so what it would stop is asked about beforehand.
+      if (ctx.get('sessionSources')?.archiveOf(sessionId)?.isRunning(sessionId) === true) {
+        confirm([{ kind: 'turn' }])
+        return
+      }
       uiWorkspace.archiveSession(sessionId).then(() => archiveNotice(sessionId, 'archived')).catch((reason: unknown) => {
         const activity = activeSessionRefusal(reason)
         if (activity === undefined) {
           console.warn('session archive rejected:', reason)
+          notify({ kind: 'archiveFailed' })
           return
         }
-        const displayTitle = sessions.list.getSnapshot().byId[sessionId]?.displayTitle ?? sessionId
-        archiveRequest.set({ sessionId, displayTitle, activity })
+        confirm(activity)
       })
     },
     unarchiveSession,

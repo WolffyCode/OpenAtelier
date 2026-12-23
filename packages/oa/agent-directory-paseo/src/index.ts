@@ -60,6 +60,8 @@ export function apply(ctx: Host, config: Config): void {
       'Agent check failure', { cause: error },
     ))
   }
+  // The registry is there only in the Host that holds the write lock of the data directory.
+  ctx.oaPaseoRuntime.claim()
   const { windowRows, backlogLimit, answerTimeoutMs } = config
   const options = { windowRows, backlogLimit, answerTimeoutMs, resources: ctx.oaSessionResources }
   ctx.provide(name, {

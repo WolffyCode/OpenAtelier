@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-公共入口只投影选定的 ACP 字段。ACP v1 没有对应形状的内容，如排队的消息、重发的模型请求、目录信任，类型上注明是 OpenAtelier 自己的。
+公共入口只投影选定的 ACP 字段。ACP v1 没有对应形状的内容，如排队的消息、重发的模型请求，类型上注明是 OpenAtelier 自己的。
 
 界面只凭三样东西决定显示什么：agent 的 `capabilities`、会话的 `actions`，以及 agent 报出的列表和选项，不判断 agent 的标识。提供方只在对应方法真能用时才报能力。
 

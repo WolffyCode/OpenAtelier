@@ -120,8 +120,13 @@ function launch(sandbox: Sandbox, args: string[], readyUrl: (line: string) => st
       clearTimeout(deadline)
     }
   }
+  /** Ends it as a crash does: nothing of its own shutdown runs. */
+  const crash = async () => {
+    child.kill('SIGKILL')
+    await closed
+  }
   return {
-    child, diagnostics, stop,
+    child, diagnostics, stop, crash,
     url: ready.promise.finally(() => { clearTimeout(timer) }).catch(async (error: unknown) => {
       await stop()
       throw error
@@ -156,7 +161,7 @@ export async function startKeyedModel(sandbox: Sandbox) {
 /** Launch the source Web profile using only the local fixture endpoints.
  * @param sandbox - Temporary directories retained across restarts.
  * @param options - Probe overlay and optional keyed model. Omission selects fixed replies.
- * @returns Login URL and a teardown that validates the complete network record.
+ * @returns Login URL, a crash of the Host, and a teardown that validates the complete network record.
  */
 export async function startCanvasWeb(sandbox: Sandbox, options: {
   /** Reuse the first ephemeral port across restarts to preserve the browser storage origin. */
@@ -197,7 +202,7 @@ export async function startCanvasWeb(sandbox: Sandbox, options: {
     throw error
   }
   return {
-    url,
+    url, crash: host.crash,
     async stop() {
       await host.stop()
       network.finish()

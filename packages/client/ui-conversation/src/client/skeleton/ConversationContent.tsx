@@ -5,6 +5,7 @@ import type { WorkspaceId } from '@deepseek-ai/dsh-workspace/types'
 import { workspaceDisplayTitle } from '@deepseek-ai/dsh-api-workspace-controller/default-workspace'
 import type { ComposerWorkspacePicker, ConversationContentProps, ConversationViewsProps, InputZone } from '../contract/slots.ts'
 import { HeroShell, WorkspaceChip, workspaceLabel } from './EmptyHero.tsx'
+import { useRequestField } from './use-request-focus.ts'
 import { useRequestHandover } from './use-request-handover.ts'
 import css from './ConversationRoot.module.css'
 
@@ -57,6 +58,7 @@ export function ConversationContent(props: ConversationContentProps) {
     if (isHandover && event.target === event.currentTarget) event.preventDefault()
   }, [isHandover])
   const inputState = useInput(s => s)
+  useRequestField(body, pendingInteraction?.key, isHandover, (inputState?.draft ?? '') !== '')
   const cwd = useSessions(s => sessionId === undefined ? undefined : s.byId[sessionId]?.cwd)
   const workspaces = useWorkspaces(s => s)
   // A plugin this package cannot import (ui-model-selection) says this session cannot

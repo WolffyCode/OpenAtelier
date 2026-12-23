@@ -15,7 +15,7 @@ const native: NativeRef = { provider: scriptedKey, instance: brandString<Instanc
 const task = (id: string) => brandString<TaskId>(id)
 const failsWith = (code: string) => (error: unknown) => error instanceof ProviderFailure && error.code === code
 const scout: Subagent = {
-  id: 'scout', parentSubagentId: null, title: 'Explore', description: 'Look around', status: 'running', createdAt: at(1), updatedAt: at(1), toolCallId: 'call-1',
+  id: 'scout', parentSubagentId: null, title: 'Explore', description: 'Look around\n\nIn every directory.', status: 'running', createdAt: at(1), updatedAt: at(1), toolCallId: 'call-1',
 }
 const server: BackgroundItem = { id: 'sh1', kind: 'shell', description: null, command: 'npm run dev', startedAt: at(2), canStop: true, stopToken: 't' }
 
@@ -68,7 +68,7 @@ test('lists what the agent started, tells each call its subagent, and follows bo
 test('a subagent\'s conversation is one turn that grows and ends with it, and starts anew when an event is missing', async (context) => {
   const { channel, signal, state, announce, calls } = setup(context)
   const said = (text: string) => ({ type: 'assistant_message' as const, text, messageId: 'm' })
-  const page = (rows: SubagentPage['rows'], maxSeq: number): SubagentPage => ({ epoch: 'e', rows, window: { maxSeq }, descriptor: { status: 'running' } })
+  const page = (rows: SubagentPage['rows'], maxSeq: number): SubagentPage => ({ epoch: 'e', rows, window: { maxSeq }, descriptor: scout })
   state.subagentPages.set('scout', page([{ item: said('Look'), timestamp: at(1), seq: 1 }], 1))
   const frames = channel.followTask!(native, task('subagent:scout'), undefined, signal)[Symbol.asyncIterator]()
   const rowsOf = (frame: ConversationFrame) => {
@@ -88,7 +88,12 @@ test('a subagent\'s conversation is one turn that grows and ends with it, and st
   grow(2, 'not mine', 'another')
   grow(2, 'ing')
   assert.deepEqual(texts(await next(frames)), ['Looking'])
-  announce({ type: 'agent.provider_subagents.update', payload: { kind: 'upsert', subagent: { ...scout, status: 'completed', parentAgentId: 'agent-1', provider: 'scripted' } } })
+  announce({ type: 'agent.provider_subagents.update', payload: {
+    kind: 'upsert', subagent: { ...scout, status: 'completed', updatedAt: at(4), parentAgentId: 'agent-1', provider: 'scripted' },
+  } })
+  assert.deepEqual(rowsOf(await next(frames)), [
+    { id: 'e:scout:end', turn: 'scout', order: 2.5, startedAt: Date.parse(at(4)), endedAt: Date.parse(at(4)), item: { kind: 'turn-end', reason: 'end_turn' } },
+  ])
   const ended = await next(frames)
   assert.deepEqual(ended.kind === 'state' && ended.state, { turn: null })
   state.subagentPages.set('scout', page([{ item: said('All of it'), timestamp: at(5), seq: 5 }], 5))
@@ -97,6 +102,21 @@ test('a subagent\'s conversation is one turn that grows and ends with it, and st
   assert.equal(calls.fetchProviderSubagentTimeline.mock.calls.length, 2)
   announce({ type: 'agent.provider_subagents.update', payload: { kind: 'remove', parentAgentId: 'agent-1', subagentId: 'scout' } })
   await assert.rejects(frames.next(), failsWith('not-found'))
+})
+
+test('a subagent that ended before it is looked at says how, and by its own clock when', async (context) => {
+  const { channel, signal, state } = setup(context)
+  const endOf = async (status: 'completed' | 'canceled' | 'failed') => {
+    state.subagentPages.set('scout', {
+      epoch: 'e', rows: [{ item: { type: 'assistant_message', text: 'Look', messageId: 'm' }, timestamp: at(1), seq: 1 }], window: { maxSeq: 1 },
+      descriptor: { ...scout, status, updatedAt: at(4) },
+    })
+    const baseline = await next(channel.followTask!(native, task('subagent:scout'), undefined, signal)[Symbol.asyncIterator]())
+    assert.ok(baseline.kind === 'baseline')
+    const { startedAt, item } = baseline.page.rows.at(-1)!
+    return [startedAt === Date.parse(at(4)), item.kind === 'turn-end' ? item.reason : item.kind]
+  }
+  assert.deepEqual([await endOf('completed'), await endOf('canceled'), await endOf('failed')], [[true, 'end_turn'], [true, 'cancelled'], [true, 'error']])
 })
 
 test('stops a command and puts a finished subagent away, and refuses what the daemon cannot do', async (context) => {

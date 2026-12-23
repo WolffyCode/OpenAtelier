@@ -313,7 +313,7 @@ export class PaseoOptions {
 
   /** The agent takes further directories only as it starts, so its process is started anew and goes on from its history.
    * @param native Agent to give it to.
-   * @param directory Real path of a directory the user trusts.
+   * @param directory Real path of a directory.
    * @param signal Caller cancellation before the change is sent.
    */
   async addDirectory(native: NativeRef, directory: string, signal: AbortSignal): Promise<void> {

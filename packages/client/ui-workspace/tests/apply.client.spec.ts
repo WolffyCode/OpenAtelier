@@ -374,7 +374,7 @@ describe('ui-workspace apply', () => {
     expect(rowToastEntry.store).toBeUndefined()
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'readingFailed',
-      'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
+      'sessionIdCopied', 'sessionIdCopyFailed', 'archiveFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
       'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
       'workspaceSessionsArchived', 'workspaceSessionsActive', 'workspaceSessionsArchiveFailed',
     ])
@@ -617,8 +617,32 @@ describe('ui-workspace apply', () => {
     } finally {
       warn.mockRestore()
     }
-    // A rejected archive raises no notice.
-    expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archived', sessionId: 'one', seq: 1 })
+    // A rejected archive says so; a rejected restore raises no notice.
+    expect(toast.hooks.toast.getSnapshot()).toEqual({ kind: 'archiveFailed', seq: 2 })
+  })
+
+  it('archives a Session of another owner there, and asks first while it runs', async () => {
+    const b = await bench()
+    b.setSessions(sessionState([{ ...summary('agent', 3), displayTitle: 'Agent session' }]))
+    declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+    await b.ctx.plugin({ inject: [...inject], apply }, navigationConfig()).await()
+    let isRunning = true
+    const setArchived = vi.fn(async () => {})
+    b.ctx.provide('sessionSources', { archiveOf: (id: SessionId) => id === 'agent' ? { isRunning: () => isRunning, setArchived } : undefined } as never)
+    const hostArchive = vi.spyOn(b.ctx.workspaces, 'archiveSession')
+    const archive = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
+    const confirmation = faceOf(entry(b.slots, 'shell.overlay', 'workspace.session-archive')) as SessionArchiveConfirmInjected
+    archive.archiveSession(sid('agent'))
+    expect(confirmation.hooks.archiveRequest.getSnapshot()).toEqual({ sessionId: 'agent', displayTitle: 'Agent session', activity: [{ kind: 'turn' }] })
+    expect(setArchived).not.toHaveBeenCalled()
+    await confirmation.stopAndArchiveSession(sid('agent'))
+    expect(setArchived).toHaveBeenLastCalledWith('agent', true)
+    isRunning = false
+    archive.archiveSession(sid('agent'))
+    await vi.waitFor(() => { expect(setArchived).toHaveBeenCalledTimes(2) })
+    archive.unarchiveSession(sid('agent'))
+    await vi.waitFor(() => { expect(setArchived).toHaveBeenLastCalledWith('agent', false) })
+    expect(hostArchive).not.toHaveBeenCalled()
   })
 
   it('turns the Host\'s running-work refusal into the stop-and-archive confirmation, which archives with stopActivity', async () => {

@@ -35,13 +35,13 @@ kind: "package-reference"
 
 `AgentCommands`（`directory/commands.ts`）列出 agent 在 `/` 后提供的命令，空白对话也有。agent 自己的命令按文字发给它；代表界面动作的命令由登记了该动作的一方执行，没人登记就不列。`AgentQueue`（`directory/queue.ts`）用 DSH 的队列条显示等待的消息，`AgentReading`（`directory/reading.ts`）把用户没看过的回复告诉 `uiSession.sessionStatus`。
 
-各家的模式用同样的四个叫法，下面一行写这一家在这一档具体怎么做（`modes/`）。文案按档和做法写，不按是哪一家，输入框、批准卡和高级配置用的是同一处（`modeWords`）。不认识的模式保留那一家自己的名字，并加一句提醒。认识的开关（比如快速模式）连同选项值也在一处写（`switches/`，`switchWords`），按 id 认，不按是哪一家；不认识的照那一家的原文。先做计划是其中一个开关，按类别认；`/plan` 打开它，还没发第一条时也行。计划的批准卡打开时选中对话原来的那一档；那一档可能不问就动手时，仍选最谨慎的。
+各家的模式用同样的四个叫法，下面一行写这一家在这一档具体怎么做（`modes/`）。文案按档和做法写，不按是哪一家，输入框、批准卡和高级配置用的是同一处（`modeWords`）。不认识的模式保留那一家自己的名字，并加一句提醒。认识的开关（比如快速模式）连同选项值也在一处写（`switches/`，`switchWords`），按 id 认，不按是哪一家；不认识的照那一家的原文。先做计划是其中一个开关，按类别认；`/plan` 打开它，还没发第一条时也行。计划的批准卡打开时选中对话原来的那一档，不管是哪一档。改选另一个可能不问就动手的，先确认一次。
 
-用户还没同意目录自带的东西自动运行时，agent 目录会拒绝在那里开始。这时 `askTrust`（`directory/trust.ts`）在草稿的输入框位置询问，列出 hooks、MCP 服务、会放宽权限的设置和读不出来的设置文件，用户信任后用同一个创建请求再试一次。
+第一条消息要等 agent 启动，得好几秒。草稿里马上显示这条消息和“工作中”，输入框同时变空（`AgentDrafts.start`，用 `SubmissionHandle.show`）。新对话先收到这条消息，再顶替草稿的页签，所以消息一直都在。agent 起不来时，消息从对话里撤下，文字和附件回到输入框，那里写明原因，用户关掉才消失。
 
 `RowTranscript`（`transcript/transcript.ts`）把行读成 DSH 会话事件。DSH 只往日志后面追加，而一行可以原地变化，所以后续事件说不清的变化会重开窗口，编号接着被替换的窗口往下排。有内容的窗口从很大的编号开始，给之后加载的更早轮次留出位置。
 
-输入框上方的一排胶囊（`dock/PillDock.tsx`）显示任何一个对话的目标、子 agent、后台命令和待办，不管由谁来跑。目录里的对话从会话状态取（`dock/agent-pills.ts`），DSH 自己的对话从它的子 agent 目录、后台任务和 `uiGoal` 取（`dock/dsh-pills.ts`）；待办两边都用 DSH 的 `todos` 投影。改目标用 agent 自己的命令，当作用户的消息发出去；编辑回到输入框里。有请求等用户处理时不能暂停、恢复、清除：Paseo 会让 Claude 把插话当成拒绝那个请求。没有暂停的 agent 正在跑时也不能清除，它可能只把命令当成一句话。创建子 agent 的那一步（`tasks/TaskCall.tsx`）就是 DSH 的 `ToolRow`，点它打开子 agent 的对话，那里由 `tasks/TaskBar.tsx` 占输入框的位置，`tasks/TaskBrief.tsx` 在它收到的每件事上面写明是主对话交给它的。`mark.tsx` 提供所用 agent 的标，DSH 把它画在正在跑的那一行和这些步骤上。
+输入框上方的一排胶囊（`dock/PillDock.tsx`）显示任何一个对话的目标、子 agent、后台命令和待办，不管由谁来跑。目录里的对话从会话状态取（`dock/agent-pills.ts`），DSH 自己的对话从它的子 agent 目录、后台任务和 `uiGoal` 取（`dock/dsh-pills.ts`）；待办两边都用 DSH 的 `todos` 投影。改目标用 agent 自己的命令，当作用户的消息发出去；编辑回到输入框里。有请求等用户处理时不能暂停、恢复、清除：Paseo 会让 Claude 把插话当成拒绝那个请求。没有暂停的 agent 正在跑时也不能清除，它可能只把命令当成一句话。创建子 agent 的那一步（`tasks/TaskCall.tsx`）就是 DSH 的 `ToolRow`，点它打开子 agent 的对话，那里由 `tasks/TaskBar.tsx` 占输入框的位置，`tasks/TaskBrief.tsx` 在它收到的每件事上面写明是主对话交给它的；DSH 自己的子 agent 收到的事不是用户消息，由 `tasks/TaskTrigger.tsx` 画，别的起因照旧交给 DSH。`mark.tsx` 提供所用 agent 的标，DSH 把它画在正在跑的那一行和这些步骤上。
 
 工具的返回按对应 DSH 视图要的形式给：命令带退出码，文件带 agent 给的行号，网页搜索带找到的页面。开头被截掉的输出会说明，被拒绝和被停止分开说。不经过模型就有回答的命令按 DSH 自己的命令来讲，agent 在回复之外的提示用本包的一种行（`notice/`）。
 

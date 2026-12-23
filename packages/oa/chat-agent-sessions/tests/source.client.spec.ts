@@ -42,11 +42,11 @@ it('lists each Session with what it takes, and tells a row again only when somet
   expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload'])
   sessions.update([idle])
   expect(sessions.rows.getSnapshot()[0]).toBe(first)
-  sessions.update([entryOf(['send', 'cancel', 'rename'], { status: 'needs-input' })])
+  sessions.update([entryOf(['send', 'cancel', 'rename', 'archive'], { status: 'needs-input' })])
   const [second] = sessions.rows.getSnapshot()
   expect(second?.running).toBe(true)
   expect(second?.projections?.asOfSeq).toBeGreaterThan(first?.projections?.asOfSeq ?? Infinity)
-  expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload', 'session/cancel', 'session/rename'])
+  expect([...sessions.grants.getSnapshot().get(sessionId) ?? []]).toEqual(['session/prompt', 'fileUploads/upload', 'session/cancel', 'session/rename', 'workspace/archiveSession'])
   sessions.update([])
   expect(sessions.owns(sessionId)).toBe(false)
 })
@@ -164,7 +164,7 @@ it('lists a subagent looked at under its conversation, reads it by its task and 
   }
   const child = sessions.openTask(sessionId, task)
   expect(sessions.rows.getSnapshot().at(-1)).toMatchObject({ sessionId: child, origin: 'subagent', parentSessionId: sessionId })
-  // Nobody writes to it.
+  // Nobody writes to it or puts it away.
   expect([...sessions.grants.getSnapshot().get(child) ?? []]).toEqual([])
   const stream = feed()
   conversation.followTask.mockImplementation((_ref: unknown, _task: unknown, _from: unknown, signal: AbortSignal) => stream.read(signal))

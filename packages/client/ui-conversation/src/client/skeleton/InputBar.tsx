@@ -35,6 +35,7 @@ import {
   keepDraftFocus, revealDraftSelection,
 } from '../input/editor/view-binding.ts'
 import { resolveSubmitMode } from '../input/submission-policy.ts'
+import { useFocusReturn } from './use-request-focus.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
 import { IMAGE_MEDIA_TYPES, isImageMediaType } from '../service.ts'
 
@@ -82,6 +83,7 @@ export const InputBar = memo(function InputBar({
       && typeof message.source === 'object' && message.source !== null && 'kind' in message.source
       && message.source.kind === 'user') ?? false)
   const historyOpen = useSession(s => s.openState === 'open') ?? false
+  const isShownAhead = useSession(s => s.pendingSubmissions.some(submission => submission.isShownAhead === true)) ?? false
   const submissionPending = useSession(s => s.pendingSubmissions.length > 0) ?? false
   const subagent = useSession(s => s.subagent) ?? null
   const removed = useSession(s => s.removed) ?? false
@@ -186,6 +188,8 @@ export const InputBar = memo(function InputBar({
   const machineBusy = input?.phase === 'adjudicating' || input?.phase === 'submitting' || input?.phase === 'sending'
   // The message waits for the Host to accept it; Send shows progress instead of the arrow.
   const sending = input?.phase === 'sending'
+  // The conversation shows the message already. The draft stays in the editor unseen, to be there again if it is refused.
+  const isDraftAway = machineBusy && isShownAhead
   // The no-workspace surface remains the resident DOM node but acts as the
   // existing picker trigger. Message controls stay locked until a Session
   // exists; the trigger itself is read-only rather than disabled so pointer
@@ -246,6 +250,12 @@ export const InputBar = memo(function InputBar({
       focusDraftEditor(editor, revealSelection)
     }
   }, [machineBusy])
+
+  // A request may stand in the composer's place, or be answered with the keyboard elsewhere in the conversation.
+  const isJustBack = useFocusReturn(awaitsUser, editor?.getRootElement() ?? null, () => {
+    if (locked || machineBusy || mobile || editor === null) return
+    focusDraftEditor(editor, revealSelection)
+  })
 
   // A persisted draft arrives AFTER the unlock effect: DefaultConversationViews
   // adopts it in its own mount effect, and a parent's mount effect runs after
@@ -317,11 +327,11 @@ export const InputBar = memo(function InputBar({
   // The keymap handlers read live bar state through this ref so the editor
   // registration survives re-renders without re-arming per keystroke.
   const gate = useRef({
-    locked, editable, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter,
+    locked, editable, machineBusy, isJustBack, canSteerQueue, running, steeringAvailable, busyEnter,
     intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop,
   })
   gate.current = {
-    locked, editable, machineBusy, canSteerQueue, running, steeringAvailable, busyEnter,
+    locked, editable, machineBusy, isJustBack, canSteerQueue, running, steeringAvailable, busyEnter,
     intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop,
   }
 
@@ -481,7 +491,7 @@ export const InputBar = memo(function InputBar({
     Portal,
     cardRef,
     fileInputRef,
-    ...(!input || !view ? {} : { references: {
+    ...(isDraftAway || !input || !view ? {} : { references: {
       items: input.occurrences,
       remove: (item) => { if (editable) view.removeReference(item, input.draftRev) },
     } }),
@@ -499,7 +509,8 @@ export const InputBar = memo(function InputBar({
       workspacePickerOpen,
       onWorkspaceKeyDown,
       hint,
-      showPlaceholder: draft === '' && attachments.length === 0 && !claimActive,
+      showPlaceholder: isDraftAway || (draft === '' && attachments.length === 0 && !claimActive),
+      isAway: isDraftAway,
     },
     notice,
     dismissNotice,
@@ -511,7 +522,7 @@ export const InputBar = memo(function InputBar({
     onCardMouseDown,
     keepFocus,
     attachments: {
-      attachments,
+      attachments: isDraftAway ? [] : attachments,
       canAcceptDrop,
       onAddFiles: intakeFiles,
       onRemoveAttachment: (id) => { removeAttachment?.(id) },
