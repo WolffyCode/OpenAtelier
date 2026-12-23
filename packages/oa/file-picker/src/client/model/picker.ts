@@ -47,6 +47,8 @@ interface Core {
   readonly places: Places | undefined
   /** The folder shown; undefined until it is known where to begin. */
   readonly folder: string | undefined
+  /** How many times a folder was gone to, the one shown already among them. */
+  readonly arrivals: number
   readonly back: readonly string[]
   readonly forward: readonly string[]
   readonly selection: Selection
@@ -131,9 +133,9 @@ export class Picker {
     this.rowMaker = new RowMaker(this.folders)
     this.recent = ports.memory.recent(ports.hostId)
     this.core = {
-      look: ports.memory.look(), places: undefined, folder: undefined, back: [], forward: [], selection: NOTHING, query: '', found: undefined,
-      tag: undefined, filter: options.filters?.[0], expanded: new Set(), firstColumn: undefined, held: ports.held.current, busy: undefined,
-      taken: undefined, naming: undefined, notice: undefined,
+      look: ports.memory.look(), places: undefined, folder: undefined, arrivals: 0, back: [], forward: [], selection: NOTHING, query: '',
+      found: undefined, tag: undefined, filter: options.filters?.[0], expanded: new Set(), firstColumn: undefined,
+      held: ports.held.current, busy: undefined, taken: undefined, naming: undefined, notice: undefined,
     }
     this.state = new ValueSource(this.drawn())
     void this.begin()
@@ -155,9 +157,10 @@ export class Picker {
    * @param select - an item in it to select.
    */
   enter(folder: string, select?: string): void {
-    const { folder: before, back } = this.core
+    const { folder: before, back, arrivals } = this.core
     if (folder === before) {
-      this.set({ tag: undefined, query: '', found: undefined, ...select === undefined ? {} : { selection: only(select) } })
+      const selected = select === undefined ? {} : { selection: only(select) }
+      this.set({ arrivals: arrivals + 1, tag: undefined, query: '', found: undefined, ...selected })
       return
     }
     this.show(folder, { back: before === undefined ? back : [...back, before], forward: [] }, select)
@@ -596,7 +599,8 @@ export class Picker {
     this.typed = undefined
     this.searching.abort()
     this.set({
-      ...way, folder, selection: select === undefined ? NOTHING : only(select), query: '', found: undefined, tag: undefined,
+      ...way, folder, arrivals: this.core.arrivals + 1, selection: select === undefined ? NOTHING : only(select),
+      query: '', found: undefined, tag: undefined,
       expanded: new Set(), naming: undefined, notice: undefined, firstColumn: firstColumn(this.core.firstColumn, folder),
     })
   }

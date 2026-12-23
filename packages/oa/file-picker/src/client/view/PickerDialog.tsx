@@ -143,7 +143,7 @@ export function PickerDialog({ picker, t, capsOf, openMenu, bindControls }: Pick
   const titleId = useId()
   const [across, setAcross] = useState(1)
   const [active, setActive] = useActiveResult(state)
-  const { query, look, folder } = state
+  const { query, look, arrivals } = state
   useModalLayer(dialog, true, () => { picker.cancel() })
   useEffect(() => followScrolling(dialog.current), [])
   useEffect(() => {
@@ -154,7 +154,7 @@ export function PickerDialog({ picker, t, capsOf, openMenu, bindControls }: Pick
   const isTyped = query !== ''
   const focusContent = useCallback((): void => { content.current?.focus({ preventScroll: true }) }, [])
   // The keyboard goes on in the folder a result led to.
-  useEffect(focusContent, [focusContent, folder])
+  useEffect(focusContent, [focusContent, arrivals])
   const controls = useMemo((): DialogControls => ({
     focusSearch: () => { focusBehind(searchField.current) },
     newFolder: () => { picker.startNew(true, t('new.folderName')) },

@@ -156,6 +156,17 @@ it('goes where a typed path leads, and completes one', async () => {
   expect(state().notice).toEqual({ type: 'path-not-found', path: '~/nowhere/at/all' })
 })
 
+it('arrives in the folder it shows already, so the keyboard leaves the search field', async () => {
+  const { picker, state } = await openPicker(project(), { startPath: `${HOME}/work` })
+  const { arrivals, back } = state()
+  picker.setQuery('~/work')
+  expect(await picker.goToPath('~/work')).toBe(true)
+  expect(state()).toMatchObject({ folder: `${HOME}/work`, arrivals: arrivals + 1, query: '', back })
+  picker.setQuery('~/nowhere')
+  expect(await picker.goToPath('~/nowhere')).toBe(false)
+  expect(state()).toMatchObject({ arrivals: arrivals + 1, query: '~/nowhere' })
+})
+
 it('makes a folder with a free name and selects it, and gives an item another name', async () => {
   const { picker, state, names, selected } = await openPicker(project(), { startPath: `${HOME}/work` })
   picker.startNew(true, 'notes')
