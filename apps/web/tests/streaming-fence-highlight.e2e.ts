@@ -159,7 +159,7 @@ describe.skipIf(MODE === 'record')('web e2e: streaming code-fence highlighting',
     const midTree = await fenceTree(block)
     expect(midTree.language).toBe('ts')
     expect(midTree.lines).toHaveLength(3)
-    expect(midTree.lines.flat().map(span => span.style)).toContain('color: var(--shiki-token-keyword);')
+    expect(midTree.lines.flat().map(span => span.style)).toContain('color: var(--dsw-code-purple);')
 
     const aria = await captureStableAria(page, '[class*="centerCol"]', scaffold.workspaceCwd)
     await compareOrRefreshGolden(

@@ -100,6 +100,7 @@ export type {
   SettingsFormScopeSnapshot, SettingsFormShell, SettingsSecretSpec,
 } from './settings-form/form-model.ts'
 export { CODE_HIGHLIGHT_EXTENSIONS, languageForPath, useCodeHighlighter } from './code-highlighting.ts'
+export { codeScopeColor } from './markdown/code-theme.ts'
 export type { CodeHighlighter, HighlightSpan } from './code-highlighting.ts'
 export { relativeTime } from './relative-time.ts'
 export { isDarwinDesktop } from './darwin-desktop.ts'

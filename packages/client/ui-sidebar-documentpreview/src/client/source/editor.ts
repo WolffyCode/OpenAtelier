@@ -3,19 +3,40 @@ import { Compartment, EditorSelection, EditorState, StateEffect, StateField } fr
 import { standardKeymap } from '@codemirror/commands'
 import { Decoration, EditorView, drawSelection, keymap, lineNumbers } from '@codemirror/view'
 import type { DecorationSet } from '@codemirror/view'
-import { LanguageDescription, syntaxHighlighting } from '@codemirror/language'
+import { HighlightStyle, LanguageDescription, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
 import { closeSearchPanel, openSearchPanel, search, searchKeymap, searchPanelOpen, getSearchQuery, setSearchQuery } from '@codemirror/search'
-import { classHighlighter, tagHighlighter, tags } from '@lezer/highlight'
+import { tags, type Tag } from '@lezer/highlight'
 import { announceExcerpt, type SourceExcerpt } from './excerpt.ts'
-import { languageForPath } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { codeScopeColor, languageForPath } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 /** Selected matches beyond this count would make selection drawing and later transactions unresponsive. */
 export const SELECTED_MATCH_LIMIT = 100_000
 /** Duration of the `reveal-line` animation in SourceBody.module.css. */
 const MARK_FADE_MS = 2000
-// classHighlighter has no class for function names, which the shared code palette colors.
-const functionHighlighter = tagHighlighter([{ tag: [tags.function(tags.variableName), tags.function(tags.propertyName)], class: 'tok-function' }])
+/** The code theme's scope each of the editor's syntax tags stands for; the theme alone decides the colors. */
+const TAG_SCOPES: readonly (readonly [string, readonly Tag[]])[] = [
+  ['keyword', [tags.keyword, tags.modifier, tags.controlKeyword, tags.moduleKeyword]],
+  ['storage.type', [tags.definitionKeyword]],
+  ['keyword.operator', [tags.operator, tags.operatorKeyword, tags.derefOperator]],
+  ['comment', [tags.comment]],
+  ['string', [tags.string]],
+  ['string.regexp', [tags.regexp]],
+  ['constant.character.escape', [tags.escape]],
+  ['constant.numeric', [tags.number]],
+  ['constant.language', [tags.bool, tags.null, tags.atom, tags.self]],
+  ['entity.name.type', [tags.typeName, tags.className, tags.namespace]],
+  ['entity.name.function', [tags.function(tags.variableName), tags.function(tags.propertyName), tags.labelName]],
+  ['variable', [tags.variableName, tags.propertyName]],
+  ['entity.name.tag', [tags.tagName]],
+  ['entity.other.attribute-name', [tags.attributeName]],
+  ['entity.name.section', [tags.heading]],
+  ['markup.bold', [tags.strong]],
+  ['markup.italic', [tags.emphasis]],
+  ['markup.underline.link', [tags.link, tags.url]],
+  ['punctuation', [tags.punctuation]],
+]
+const codeHighlight = HighlightStyle.define(TAG_SCOPES.map(([scope, tag]) => ({ tag, color: codeScopeColor(scope) })))
 const markLine = StateEffect.define<number>()
 const lineMark = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -81,7 +102,7 @@ export class PreviewEditor {
               || update.transactions.some(tr => tr.effects.some(effect => effect.is(setSearchQuery))
                 || (tr.selection !== undefined && !tr.isUserEvent('select.search.matches')))) this.onSelectAll(false)
             if (update.selectionSet || update.docChanged) announceExcerpt(update.view.dom, this.excerpt(update.state))
-          }), syntaxHighlighting(classHighlighter), syntaxHighlighting(functionHighlighter),
+          }), syntaxHighlighting(codeHighlight),
           search({ top: true }), keymap.of([...searchKeymap.filter(binding => binding.scope !== undefined), ...standardKeymap]),
           this.wrapping.of(options.wrap ? EditorView.lineWrapping : []),
           this.locale.of(this.localized(options.phrases, options.label)),

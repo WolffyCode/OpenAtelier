@@ -30,24 +30,24 @@ function gutters(container: HTMLElement): string[] {
 }
 
 describe('highlightLines', () => {
-  it('tokenizes a registered grammar into per-line css-variables runs', () => {
+  it('tokenizes a registered grammar into per-line colored runs', () => {
     const result = highlightLines('const x = 1\n// c', 'ts')
     expect(result).not.toBeUndefined()
     expect(result).toHaveLength(2)
-    // The keyword run carries a color style through a --shiki-* custom property.
+    // The keyword run carries a color style through a --dsw-code-* custom property.
     const keyword = result![0]!.find(span => span.text === 'const')
-    expect(keyword?.style?.color).toContain('var(--shiki-')
+    expect(keyword?.style?.color).toContain('var(--dsw-code-')
     // Whitespace between tokens is a run of its own; the comment is line two.
     expect(result![0]!.map(span => span.text).join('')).toBe('const x = 1')
     expect(result![1]!.map(span => span.text).join('')).toBe('// c')
   })
 
-  it('colors every run through a --shiki-* custom property', () => {
-    // The css-variables theme colors even the whitespace run (as the foreground
+  it('colors every run through a --dsw-code-* custom property', () => {
+    // The code theme colors even the whitespace run (as the foreground
     // token), so every run is a styled span; the plain fallback is the whole
     // unknown-language path, not a per-run one.
     const result = highlightLines('const x = 1', 'ts')
-    for (const span of result!) for (const run of span) expect(run.style.color).toContain('var(--shiki-')
+    for (const span of result!) for (const run of span) expect(run.style.color).toContain('var(--dsw-code-')
   })
 
   it('drops the trailing terminator line so the run count matches the source lines', () => {
@@ -81,9 +81,9 @@ describe('highlightLines', () => {
     expect(grammarLoadCount()).toBeGreaterThan(0)
     const result = highlightLines('def f(): pass', 'py')
     expect(result).not.toBeUndefined()
-    // `def` is a python keyword and carries a --shiki-* color once highlighted.
+    // `def` is a python keyword and carries a --dsw-code-* color once highlighted.
     const keyword = result!.flat().find(span => span.text === 'def')
-    expect(keyword?.style?.color).toContain('var(--shiki-')
+    expect(keyword?.style?.color).toContain('var(--dsw-code-')
     stop()
   })
 })

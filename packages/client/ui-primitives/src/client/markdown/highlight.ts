@@ -1,9 +1,9 @@
 /**
  * The client's ONE syntax highlighter: a synchronous fine-grained shiki core
  * (JavaScript regex engine — no oniguruma WASM, bundle-friendly) with an
- * explicit grammar allowlist and a CSS-variables theme. Colors live in the
- * theme package's token sheets as `--shiki-*` custom properties (light and
- * dark blocks), never here — the repo's tokens-only styling rule.
+ * explicit grammar allowlist and the one code theme (`code-theme.ts`). Its
+ * colors are the `--dsw-code-*` custom properties of the theme package (light
+ * and dark blocks), never here — the repo's tokens-only styling rule.
  *
  * Only the three markdown-fence and `run_code` grammars (TypeScript, shell,
  * JSON) load into the singleton at boot — the set every session renders. Every
@@ -18,13 +18,14 @@
  * monospace) — never an error.
  */
 
-import { createHighlighterCoreSync, createCssVariablesTheme } from 'shiki/core'
+import { createHighlighterCoreSync } from 'shiki/core'
 import { createJavaScriptRegexEngine, defaultJavaScriptRegexConstructor } from 'shiki/engine/javascript'
 import langTs from '@shikijs/langs/typescript'
 import langBash from '@shikijs/langs/shellscript'
 import langJson from '@shikijs/langs/json'
 import type { GrammarState, HighlighterCore, ThemedToken } from 'shiki/core'
 import type { CSSProperties } from 'react'
+import { CODE_THEME, CODE_THEME_NAME } from './code-theme.ts'
 
 /** A shiki grammar module's default export (a `LanguageRegistration[]`), taken
  *  from a boot grammar so no direct `@shikijs/types` dependency is needed. */
@@ -328,13 +329,6 @@ export function supportsHighlighting(lang: string | undefined): boolean {
   return grammarForHint(lang) !== undefined
 }
 
-/** All token colors resolve through `--shiki-*` custom properties (theme package sheets). */
-const cssVariablesTheme = createCssVariablesTheme({
-  name: 'css-variables',
-  variablePrefix: '--shiki-',
-  fontStyle: true,
-})
-
 /**
  * The client regex engine compiles each TextMate pattern when its scanner is
  * created. Shiki otherwise defers patterns longer than 3,000 characters until
@@ -371,14 +365,14 @@ const BOOT_GRAMMAR_WARMUPS = [
 /** Construct and pre-tokenize the boot grammars outside the user-content scan budget. */
 function createHighlighter(): HighlighterCore {
   const instance = createHighlighterCoreSync({
-    themes: [cssVariablesTheme],
+    themes: [CODE_THEME],
     langs: LANGS,
     engine: regexEngine,
   })
   for (const sample of BOOT_GRAMMAR_WARMUPS) {
     instance.codeToTokens(sample.code, {
       lang: sample.lang,
-      theme: 'css-variables',
+      theme: CODE_THEME_NAME,
       tokenizeTimeLimit: 0,
     })
   }
@@ -477,13 +471,13 @@ export function highlightToHtml(code: string, lang: string | undefined): string 
   if (resolved === undefined) return undefined
   if (!ensureGrammar(resolved)) return undefined
   return highlighter().codeToHtml(code, {
-    lang: resolved, theme: 'css-variables', tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
+    lang: resolved, theme: CODE_THEME_NAME, tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
   })
 }
 
 /**
  * One highlighted run of a line: the text and the inline style shiki assigned
- * it. The css-variables theme colors every run through a `--shiki-*` custom
+ * it. The code theme colors every run through a `--dsw-code-*` custom
  * property, so `style.color` is always present; it is held as a style object
  * rather than a bare color so a run spreads onto a `<span style>` uniformly.
  */
@@ -497,7 +491,7 @@ const DECORATION_BITS: readonly (readonly [number, string])[] = [[4, 'underline'
 
 /**
  * The inline style shiki's HTML arm assigns one token (`getTokenStyleObject`
- * mirrored onto React style keys): the css-variables color plus the
+ * mirrored onto React style keys): the theme's color plus the
  * vscode-textmate font-style bits the theme lets through — italic (1), bold
  * (2), and the {@link DECORATION_BITS} decorations (the theme injects bold,
  * italic, and underline rules for markup scopes, so markdown fences carry
@@ -521,7 +515,7 @@ function spanStyle(token: ThemedToken): CSSProperties {
  * `mergeWhitespaces` HTML behavior — with each run styled through
  * {@link spanStyle}, so the streaming spans and the settled `codeToHtml`
  * swap render one identical span tree. shiki exempts underlined/struck
- * whitespace from the fold; under the css-variables theme that case cannot
+ * whitespace from the fold; under the code theme that case cannot
  * occur — its only underline rule styles inline-link scopes, whose spaced
  * text tokenizes as one run, and it injects no strikethrough rule — so the
  * unconditional fold here stays equivalent (the markdown arm-parity test
@@ -583,7 +577,7 @@ export class StreamingHighlightSession {
   private tokenize(resolved: string, text: string): ThemedToken[][] {
     return highlighter().codeToTokensBase(text, {
       lang: resolved,
-      theme: 'css-variables',
+      theme: CODE_THEME_NAME,
       tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
       ...(this.state === undefined ? {} : { grammarState: this.state }),
     })
@@ -665,7 +659,7 @@ export interface StreamingHighlightFrame {
  * A line-numbered view needs the token runs split per line (one gutter number
  * per line), which the single-`<pre>` {@link highlightToHtml} does not expose,
  * so this returns shiki's own 2D line/token structure narrowed to what a run
- * renders. Each run's color is a `--shiki-*` custom property, keeping token
+ * renders. Each run's color is a `--dsw-code-*` custom property, keeping token
  * colors on the theme package's sheets exactly as the HTML path does; the
  * markup font-style bits the theme lets through (bold/italic/underline in
  * markdown scopes) are dropped — the line-numbered file view renders
@@ -680,7 +674,7 @@ export function highlightLines(code: string, lang: string | undefined): Highligh
   if (resolved === undefined) return undefined
   if (!ensureGrammar(resolved)) return undefined
   const { tokens } = highlighter().codeToTokens(code, {
-    lang: resolved, theme: 'css-variables', tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
+    lang: resolved, theme: CODE_THEME_NAME, tokenizeMaxLineLength: TOKENIZE_MAX_LINE_LENGTH,
   })
   // shiki tokenizes `a\nb` into two lines; a trailing newline (`a\n`) adds a
   // third, empty line the caller's own line array does not carry. Drop that

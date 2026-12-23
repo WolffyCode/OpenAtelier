@@ -1103,7 +1103,7 @@ describe('TextPreview — a renderer-owned virtual scrollport', () => {
     expect(h.instance.getSnapshot().byTab[TAB_ID]?.scrollTop).toBe(0)
     fireEvent.scroll(inner, { target: { scrollTop: 300 } })
     expect(h.instance.getSnapshot().byTab[TAB_ID]?.scrollTop).toBe(300)
-    await waitFor(() => { expect(view.container.querySelector('.tok-heading')).not.toBeNull() })
+    await waitFor(() => { expect(view.container.querySelector('.cm-line span')).not.toBeNull() })
     expect(editorScrollport(view.container)).toBe(inner)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     onTestFinished(() => { vi.useRealTimers() })

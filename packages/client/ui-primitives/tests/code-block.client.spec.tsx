@@ -20,10 +20,10 @@ beforeEach(() => {
 })
 
 describe('highlightToHtml', () => {
-  it('highlights a registered grammar into css-variables token spans', () => {
+  it('highlights a registered grammar into code theme token spans', () => {
     const html = highlightToHtml('const x: number = 1', 'typescript')
-    expect(html).toContain('pre class="shiki css-variables"')
-    expect(html).toContain('var(--shiki-')
+    expect(html).toContain('pre class="shiki one-dark-pro-flat"')
+    expect(html).toContain('var(--dsw-code-')
   })
 
   it.each([['ts'], ['js'], ['bash'], ['sh'], ['jsonc']])('resolves the %s alias', (alias) => {

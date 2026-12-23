@@ -1,0 +1,35 @@
+/* The colors code is drawn in, everywhere: the `--dsw-code-*` variables behind ui-primitives' one code theme
+   (One Dark Pro Flat, src/client/markdown/code-theme.ts). The dark values are the theme's own; the light ones keep
+   the hues apart on a light surface. */
+
+:root {
+  --dsw-code-foreground: var(--dsw-alias-label-primary);
+  --dsw-code-purple: #d6336c;
+  --dsw-code-blue: #6741d9;
+  --dsw-code-green: #2f9e44;
+  --dsw-code-comment: #868e96;
+  --dsw-code-orange: #1c7ed6;
+  --dsw-code-red: #e8590c;
+  --dsw-code-yellow: #9c6500;
+  --dsw-code-cyan: #0b7285;
+  --dsw-code-invalid: #c92a2a;
+  --dsw-code-dim: #868e96;
+  --dsw-code-error: #c92a2a;
+  --dsw-code-embedded: #a61e4d;
+}
+
+body[data-ds-dark-theme] {
+  --dsw-code-foreground: #abb2bf;
+  --dsw-code-purple: #c678dd;
+  --dsw-code-blue: #61afef;
+  --dsw-code-green: #98c379;
+  --dsw-code-comment: #7f848e;
+  --dsw-code-orange: #d19a66;
+  --dsw-code-red: #e06c75;
+  --dsw-code-yellow: #e5c07b;
+  --dsw-code-cyan: #56b6c2;
+  --dsw-code-invalid: #ffffff;
+  --dsw-code-dim: #5c6370;
+  --dsw-code-error: #f44747;
+  --dsw-code-embedded: #be5046;
+}

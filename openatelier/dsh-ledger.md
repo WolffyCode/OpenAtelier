@@ -2705,6 +2705,36 @@
 | 0327-D35 | `packages/client/ui-permission-presets/tests/browser-plugin.client.spec.ts` | 核对权限名称和确认框文案 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-presets-row.client.spec.tsx` | 以完全访问查找默认权限确认框 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-select.client.spec.tsx` | 核对会话批准方式和确认按钮的新名称 |
+| 0328-F1 | `apps/web/tests/code-preview.e2e.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/snapshots/streaming-fence-highlight/mid-stream.expected.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/source-preview.perf.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `apps/web/tests/streaming-fence-highlight.e2e.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/index.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/code-theme.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/src/client/markdown/highlight.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/code-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/code-theme.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/diff-fence.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.settled.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/code-fences.streaming.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.settled.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/fixtures/markdown-dom/fence-trailing-blank-lines.streaming.txt` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/go-highlighting.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/go-highlighting.worker.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/perl-highlighting.client.spec.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/read-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-primitives/tests/streaming-code-block.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/src/client/source/SourceBody.module.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/src/client/source/editor.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/code-body.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/source-body.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-sidebar-documentpreview/tests/text-preview.client.spec.tsx` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/README.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/README.zh.md` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/src/client/styles.ts` | 代码颜色只有一份：完整的 One Dark Pro Flat |
+| 0328-F1 | `packages/client/ui-theme/src/styles/code.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
 
 ## 删除
 
@@ -2741,6 +2771,7 @@
 | 0327-D1 | `apps/web/tests/message-feedback-protocol.snapshot.ts` | 赞踩和 /feedback 的用例、快照 |
 | 0327-D1 | `apps/web/tests/message-feedback.e2e.ts` | 赞踩和 /feedback 的用例、快照 |
 | 0327-D1 | `snapshots/web/seeded-history/feedback-row.expected.md` | 赞踩和 /feedback 的用例、快照 |
+| 0328-F1 | `packages/client/ui-theme/src/styles/shiki.css` | 代码颜色只有一份：完整的 One Dark Pro Flat |
 
 ## 生成物
 

@@ -54,14 +54,14 @@ describe('diff fences', () => {
 
   it('highlights the body with the language the diff header names', () => {
     const { container } = render(<CodeBlock code={TS_DIFF} lang="diff" showHeader={false} />)
-    expect(container.querySelectorAll('pre code span[style*="--shiki-"]').length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('pre code span[style*="--dsw-code-"]').length).toBeGreaterThan(0)
   })
 
   it('falls back to plain body text when the diff names no known language', () => {
     const code = ['+++ b/notes.unknownext', '@@ -1 +1 @@', '+plain text'].join('\n')
     const { container } = render(<CodeBlock code={code} lang="diff" showHeader={false} />)
     expect(rows(container)[2]!.className).toContain('_diffAdd_')
-    expect(container.querySelectorAll('pre code span[style*="--shiki-"]').length).toBe(0)
+    expect(container.querySelectorAll('pre code span[style*="--dsw-code-"]').length).toBe(0)
   })
 
   it('treats header-shaped lines after a hunk as changed content', () => {
@@ -76,13 +76,13 @@ describe('diff fences', () => {
   it('resolves the language from the old path when the new side is /dev/null', () => {
     const code = ['--- a/src/app.ts', '+++ /dev/null', '@@ -1 +0,0 @@', '-const removed = 1'].join('\n')
     const { container } = render(<CodeBlock code={code} lang="diff" showHeader={false} />)
-    expect(container.querySelectorAll('pre code span[style*="--shiki-"]').length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('pre code span[style*="--dsw-code-"]').length).toBeGreaterThan(0)
   })
 
   it('skips /dev/null on the old side of a creation', () => {
     const code = ['--- /dev/null', '+++ b/src/new.ts', '@@ -0,0 +1 @@', '+export const created = true'].join('\n')
     const { container } = render(<CodeBlock code={code} lang="diff" showHeader={false} />)
-    expect(container.querySelectorAll('pre code span[style*="--shiki-"]').length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('pre code span[style*="--dsw-code-"]').length).toBeGreaterThan(0)
   })
 
   it('renders patch fences the same way', () => {
@@ -156,7 +156,7 @@ describe('diff fences', () => {
   it('resolves quoted header paths', () => {
     const code = ['--- "a/src/app.ts"', '+++ "b/src/app.ts"', '@@ -1 +1 @@', '-const old = 1', '+const next = 2'].join('\n')
     const { container } = render(<CodeBlock code={code} lang="diff" showHeader={false} />)
-    expect(container.querySelectorAll('pre code span[style*="--shiki-"]').length).toBeGreaterThan(0)
+    expect(container.querySelectorAll('pre code span[style*="--dsw-code-"]').length).toBeGreaterThan(0)
   })
 
   it('treats every mode, copy, and dissimilarity line as chrome', () => {
@@ -171,10 +171,10 @@ describe('diff fences', () => {
     const lines = rows(render(<CodeBlock code={code} lang="diff" showHeader={false} />).container)
     const added = [...lines[4]!.querySelectorAll('span')]
     const keyword = added.find(span => span.textContent === 'const')
-    expect(keyword?.style.color).toBe('var(--shiki-token-keyword)')
+    expect(keyword?.style.color).toBe('var(--dsw-code-purple)')
     const removed = [...lines[3]!.querySelectorAll('span')]
     const comment = removed.find(span => span.textContent.trim() === '/*')
-    expect(comment?.style.color).toBe('var(--shiki-token-comment)')
+    expect(comment?.style.color).toBe('var(--dsw-code-comment)')
   })
 
   it('keeps rows when the owner turns wrapping off', () => {

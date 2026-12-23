@@ -30,63 +30,63 @@
 {
   "language": "ts",
   "pre": {
-    "className": "shiki css-variables",
-    "style": "background-color: var(--shiki-background); color: var(--shiki-foreground);",
+    "className": "shiki one-dark-pro-flat",
+    "style": "background-color: var(--dsw-alias-markdown-code-block); color: var(--dsw-code-foreground);",
     "tabIndex": "0"
   },
   "lines": [
     [
       {
         "text": "const",
-        "style": "color: var(--shiki-token-keyword);"
+        "style": "color: var(--dsw-code-purple);"
       },
       {
         "text": " first",
-        "style": "color: var(--shiki-token-constant);"
+        "style": "color: var(--dsw-code-yellow);"
       },
       {
-        "text": ":",
-        "style": "color: var(--shiki-token-keyword);"
+        "text": ": ",
+        "style": "color: var(--dsw-code-foreground);"
       },
       {
-        "text": " number",
-        "style": "color: var(--shiki-token-constant);"
+        "text": "number",
+        "style": "color: var(--dsw-code-yellow);"
       },
       {
         "text": " =",
-        "style": "color: var(--shiki-token-keyword);"
+        "style": "color: var(--dsw-code-cyan);"
       },
       {
         "text": " 1",
-        "style": "color: var(--shiki-token-constant);"
+        "style": "color: var(--dsw-code-orange);"
       }
     ],
     [
       {
         "text": "const",
-        "style": "color: var(--shiki-token-keyword);"
+        "style": "color: var(--dsw-code-purple);"
       },
       {
         "text": " second",
-        "style": "color: var(--shiki-token-constant);"
+        "style": "color: var(--dsw-code-yellow);"
       },
       {
         "text": " =",
-        "style": "color: var(--shiki-token-keyword);"
+        "style": "color: var(--dsw-code-cyan);"
       },
       {
         "text": " \"two\"",
-        "style": "color: var(--shiki-token-string-expression);"
+        "style": "color: var(--dsw-code-green);"
       }
     ],
     [
       {
         "text": "let",
-        "style": "color: var(--shiki-token-keyword);"
+        "style": "color: var(--dsw-code-purple);"
       },
       {
         "text": " tail",
-        "style": "color: var(--shiki-foreground);"
+        "style": "color: var(--dsw-code-red);"
       }
     ]
   ]

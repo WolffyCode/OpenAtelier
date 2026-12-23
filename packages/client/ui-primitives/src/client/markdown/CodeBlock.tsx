@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode, Ref } from 'react'
 import clsx from 'clsx'
 import { writeClipboard } from '../clipboard.ts'
 import { CodeToolbar, type CodeToolbarLabels } from '../CodeToolbar.tsx'
+import { CODE_THEME, CODE_THEME_NAME } from './code-theme.ts'
 import {
   diffFenceTokens, isDiffContent, isDiffFenceLanguage, parseDiffFence,
 } from './diff-fence.ts'
@@ -54,14 +55,14 @@ export interface CodeBlockProps {
 }
 
 /**
- * The `pre` attributes shiki's HTML arm emits for the css-variables theme,
+ * The `pre` attributes shiki's HTML arm emits for the code theme,
  * mirrored so the streaming arm's tree is interchangeable with the settled
  * swap (`tests/streaming-code-block.client.spec.tsx` pins the two arms'
  * parity).
  */
 const SHIKI_PRE_PROPS = {
-  className: 'shiki css-variables',
-  style: { backgroundColor: 'var(--shiki-background)', color: 'var(--shiki-foreground)' },
+  className: `shiki ${CODE_THEME_NAME}`,
+  style: { backgroundColor: CODE_THEME.bg, color: CODE_THEME.fg },
   tabIndex: 0,
 } as const
 
