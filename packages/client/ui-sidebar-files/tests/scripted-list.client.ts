@@ -8,7 +8,7 @@ import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { ListWorkspaceDirectory, WatchWorkspaceDirectory } from '../src/client/face.ts'
 import type { DirLevel } from '../src/client/store.ts'
-import { DirectoryWatches } from './scripted-watch.client.ts'
+import { DIRECTORY_VERSION, DirectoryWatches } from './scripted-watch.client.ts'
 
 /** The scripted listing: the mock the face receives, and the hand that settles it. */
 export interface ScriptedList {
@@ -61,7 +61,7 @@ async function* pagesOf(
   const result = await answer
   if (!result.ok) throw result.error
   const { entries, isPartial } = asListed(result.value, order)
-  yield { entries, isLast: isPartial !== true }
+  yield { entries, isLast: isPartial !== true, version: DIRECTORY_VERSION }
   // The rest never comes.
   if (isPartial === true) await new Promise((resolve) => { signal.addEventListener('abort', resolve, { once: true }) })
 }

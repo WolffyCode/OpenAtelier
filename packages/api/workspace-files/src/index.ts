@@ -396,14 +396,19 @@ export class WorkspaceFiles extends TypertRemoteService {
       )
     }
     const { target, workspacePath } = await this.confine(root, workspaceRoot, path, signal)
-    if (entry.type === 'symlink') {
-      const info = await this.ctx.fs.stat(target, signal)
-      if (info?.type !== 'directory') {
-        throw new RemoteError('workspace-file/not-directory', `"${path}" does not resolve to a directory`, { path, kind: 'symlink' })
-      }
+    const info = await this.ctx.fs.stat(target, signal)
+    if (info?.type !== 'directory') {
+      // A directory that is none any more went after it was inspected.
+      if (entry.type === 'directory') throw new RemoteError('workspace-file/not-found', `no entry at "${path}"`, { path })
+      throw new RemoteError(
+        'workspace-file/not-directory',
+        `"${path}" does not resolve to a directory`,
+        { path, kind: 'symlink' },
+      )
     }
     try {
-      for await (const page of listInPages(this.ctx.fs, target, order, signal)) yield { path: workspacePath, ...page }
+      const { version } = info
+      for await (const page of listInPages(this.ctx.fs, target, order, signal)) yield { path: workspacePath, version, ...page }
     } catch (error) {
       if (!isPermissionRefusal(error)) throw error
       throw new RemoteError('workspace-file/no-permission', `"${path}" may not be read`, { path }, { cause: error })
@@ -474,7 +479,7 @@ export class WorkspaceFiles extends TypertRemoteService {
    * @param workspaceFileScope - header-derived workspace root for the Session identity on the wire.
    * @param path - target path; the Host determines its type and applies the workspace check to a directory.
    * @param signal - generation cancellation.
-   * @returns `ready` once the target watch is active, then current metadata for queued and live invalidations.
+   * @returns `ready` with the target's version once the target watch is active, then current metadata for queued and live invalidations.
    * @throws RemoteError when watching is unavailable, or a directory neither resolves inside the
    *   workspace root nor has a path that descends from it.
    */

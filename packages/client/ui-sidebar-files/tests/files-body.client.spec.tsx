@@ -487,10 +487,9 @@ describe('FilesBody', () => {
 
   it('lists the root on mount, heads it with its path split at the last segment, and draws directories first with dotfiles shown once the reader asks', async () => {
     const { view, script } = mountBody()
-    expect(script.list).not.toHaveBeenCalled()
-    await act(() => script.watches.ready(ROOT))
     expect(script.list).toHaveBeenCalledWith(SESSION, ROOT, ORDER, expect.any(AbortSignal))
-    expect(view.container.querySelector('[data-files-row="loading"]')).not.toBeNull()
+    // Nothing is said of a listing that is about to come.
+    expect(view.container.querySelector('[data-files-row="loading"]')).toBeNull()
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
     expect(view.container.querySelector('[data-files-state="tree"]')?.getAttribute('data-files-root')).toBe(ROOT)
     const path = view.container.querySelector('[data-files-path]')
@@ -565,13 +564,13 @@ describe('FilesBody', () => {
     }
   })
 
-  it('reopening a directory shows its cache and replaces it after the new subscription is ready', async () => {
+  it('reopening a directory shows its cache and replaces it once it is listed again', async () => {
     const { view, script } = mountBody()
     await act(() => script.watches.ready(ROOT))
     await act(() => script.settle({ ok: true, value: ROOT_LEVEL }))
     const dir = within(view.container.querySelector<HTMLElement>(`[data-files-path="${ROOT}/src"]`)!).getByRole('button', { name: 'src' })
     act(() => { fireEvent.click(dir) })
-    expect(script.list).toHaveBeenCalledTimes(1)
+    expect(script.list).toHaveBeenCalledTimes(2)
     const childStream = await act(() => script.watches.ready(`${ROOT}/src`))
     expect(script.list).toHaveBeenLastCalledWith(SESSION, `${ROOT}/src`, ORDER, expect.any(AbortSignal))
     expect(dir.getAttribute('aria-expanded')).toBe('true')
@@ -584,8 +583,6 @@ describe('FilesBody', () => {
     expect(names(view.container)).not.toContain(`${ROOT}/src/a.ts`)
     act(() => { fireEvent.click(dir) })
     expect(names(view.container)).toContain(`${ROOT}/src/a.ts`)
-    expect(script.list).toHaveBeenCalledTimes(2)
-    await act(() => script.watches.ready(`${ROOT}/src`, 1))
     expect(script.list).toHaveBeenCalledTimes(3)
     expect(names(view.container)).toContain(`${ROOT}/src/a.ts`)
     await act(() => script.settle({ ok: true, value: { entries: [{ name: 'b.ts', type: 'file' }] } }))

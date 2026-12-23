@@ -691,9 +691,8 @@ export class StageController {
    * readable; a maximized other card is restored first.
    * @param cardId - the card.
    */
-  revealCard(cardId: CardId): void {
-    // The card is already the focused one; moving the camera must not take the keyboard from where it is.
-    this.model.reveal(cardId, { userInitiated: true, focus: false }).catch(reportFailure)
+  aimAtCard(cardId: CardId): void {
+    this.model.aimAt(cardId).catch(reportFailure)
   }
 
   /**

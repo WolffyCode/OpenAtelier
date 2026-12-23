@@ -44,7 +44,7 @@ function controllerWith(
 }
 
 const card = (id: string, rect: WorldRect, isPinned = false) => ({ cardId: id as CardId, rect, isPinned })
-const aimed = { userInitiated: true, center: true }
+const aimed = { userInitiated: true, move: 'aim' } as const
 
 describe('camera flights', () => {
   it('keeps what it frames and shows outside the bars: the middle and the margins are those of the part left free', () => {
@@ -134,17 +134,59 @@ describe('camera flights', () => {
     const { camera, controller } = controllerWith(clock.motion)
     controller.reveal(card('pinned', { x: 9000, y: 6000, w: 400, h: 300 }, true), aimed)
     controller.reveal(card('middle', { x: 510, y: 300, w: 400, h: 300 }), aimed)
-    controller.reveal(card('far', { x: 9000, y: 6000, w: 400, h: 300 }), { userInitiated: false, center: true })
+    controller.reveal(card('far', { x: 9000, y: 6000, w: 400, h: 300 }), { userInitiated: false, move: 'aim' })
     expect(controller.flight.getSnapshot()).toBeUndefined()
     expect(camera.getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
+  })
+
+  it('leaves the camera alone for a card gone to that is in the window, half of it or filling half of the area (镜头过渡规格 8)', () => {
+    const clock = manualMotion()
+    const { camera, controller } = controllerWith(clock.motion)
+    const goTo = { userInitiated: true, move: 'switch' } as const
+    controller.reveal(card('whole', { x: 900, y: 500, w: 400, h: 300 }), goTo)
+    controller.reveal(card('half', { x: 1240, y: 500, w: 400, h: 300 }), goTo)
+    controller.reveal(card('huge', { x: 0, y: 450, w: 4000, h: 3000 }), goTo)
+    expect(controller.flight.getSnapshot()).toBeUndefined()
+    expect(camera.getSnapshot()).toEqual({ x: 0, y: 0, zoom: 1 })
+    // Also when seen from far away: the zoom the user chose stays.
+    camera.set({ x: 0, y: 0, zoom: 0.3 })
+    controller.reveal(card('small', { x: 900, y: 500, w: 400, h: 300 }), goTo)
+    expect(camera.getSnapshot()).toEqual({ x: 0, y: 0, zoom: 0.3 })
+  })
+
+  it('moves only as far as shows a card gone to that shows less than half, and puts one out of sight in the middle', () => {
+    const clock = manualMotion()
+    const { camera, controller } = controllerWith(clock.motion)
+    const goTo = { userInitiated: true, move: 'switch' } as const
+    controller.reveal(card('edge', { x: 1300, y: 500, w: 400, h: 300 }), goTo)
+    // Not a flight to the card: nothing dims and the focus frame does not wait.
+    expect(controller.flight.getSnapshot()).toMatchObject({ targetCardId: undefined, dimsOthers: false })
+    clock.advance(1000)
+    expect(camera.getSnapshot()).toEqual({ x: 1300 + 400 + 28 - 1440, y: 0, zoom: 1 })
+    controller.reveal(card('gone', { x: 9000, y: 6000, w: 400, h: 300 }), goTo)
+    expect(controller.flight.getSnapshot()?.targetCardId).toBe('gone')
+    clock.advance(1000)
+    expect(camera.getSnapshot()).toEqual({ x: 9200 - 720, y: 6150 - 450, zoom: 1 })
+  })
+
+  it('lets a flight go on when the card gone to again is in the window where it lands', () => {
+    const clock = manualMotion()
+    const { camera, controller } = controllerWith(clock.motion)
+    const goTo = { userInitiated: true, move: 'switch' } as const
+    const gone = card('gone', { x: 3000, y: 500, w: 400, h: 300 })
+    controller.reveal(gone, goTo)
+    clock.advance(60)
+    controller.reveal(gone, goTo)
+    clock.advance(1000)
+    expect(camera.getSnapshot()).toEqual({ x: 3200 - 720, y: 650 - 450, zoom: 1 })
   })
 
   it('shows a card just opened with the least move, without the far path', () => {
     const clock = manualMotion()
     const { camera, controller } = controllerWith(clock.motion)
-    controller.reveal(card('seen', { x: 100, y: 100, w: 400, h: 300 }), { userInitiated: true, center: false })
+    controller.reveal(card('seen', { x: 100, y: 100, w: 400, h: 300 }), { userInitiated: true, move: 'show' })
     expect(controller.flight.getSnapshot()).toBeUndefined()
-    controller.reveal(card('off', { x: 9000, y: 100, w: 400, h: 300 }), { userInitiated: true, center: false })
+    controller.reveal(card('off', { x: 9000, y: 100, w: 400, h: 300 }), { userInitiated: true, move: 'show' })
     expect(controller.flight.getSnapshot()?.targetCardId).toBeUndefined()
     expect(controller.flight.getSnapshot()?.dimsOthers).toBe(false)
     clock.advance(1000)

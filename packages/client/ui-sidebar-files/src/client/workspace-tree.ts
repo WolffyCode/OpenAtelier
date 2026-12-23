@@ -131,7 +131,8 @@ export function workspaceLevels(
 const NOTHING_ASKED: ReadonlySet<string> = new Set()
 /** The state last told of each listing, given again while it says the same, so that its rows are not drawn again. */
 const toldStates = new WeakMap<DirLevel, TreeDirectoryState>()
-const LOADING: TreeDirectoryState = { loading: true }
+const LOADING_SOON: TreeDirectoryState = { loading: 'soon' }
+const LOADING_SLOWLY: TreeDirectoryState = { loading: 'slow' }
 
 function sameState(level: DirLevel, state: TreeDirectoryState): TreeDirectoryState {
   const told = toldStates.get(level)
@@ -158,10 +159,10 @@ export function workspaceDirectories(
   const { root, levels, expanded } = tree
   const directories: Record<string, TreeDirectoryState> = {}
   const keyOf = (path: string): string => path === root ? treeRootOf(path) : path
-  for (const path of expanded) directories[keyOf(path)] = LOADING
+  for (const path of expanded) directories[keyOf(path)] = LOADING_SOON
   for (const [path, level] of Object.entries(levels)) {
     const key = keyOf(path)
-    if (level.kind === 'loading') directories[key] = LOADING
+    if (level.kind === 'loading') directories[key] = level.isSlow === true ? LOADING_SLOWLY : LOADING_SOON
     else if (level.kind === 'failed') directories[key] = { failure: failureLine(t, level.failure) }
     else {
       const state: { failure?: string; isPartial?: true; omitted?: 'hidden' } = {}

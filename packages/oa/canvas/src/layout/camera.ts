@@ -74,6 +74,10 @@ const BOTH_SIDES = 2
 const WHEEL_NOTCH_DELTA = 40
 const PINCH_ZOOM_RATE = 0.01
 const PIXEL_DELTA_MODE = 0
+/** A card with at least this share of itself showing is in the window (镜头过渡规格 8, owner 2026-12-23). */
+const IN_WINDOW_CARD_SHARE = 0.5
+/** So is one filling at least this share of the canvas area, as a card larger than the window does. */
+const IN_WINDOW_AREA_SHARE = 0.5
 
 /**
  * The next zoom step up or down from the current zoom; between two steps it goes to the nearest one that way.
@@ -154,8 +158,14 @@ function shiftToShow(range: { start: number; length: number }, view: { start: nu
   return overflow > 0 ? overflow : 0
 }
 
-/** The least camera move that shows the whole rectangle at the same zoom; the same camera when it already shows. */
-function cameraShowing(camera: Camera, rect: WorldRect, area: AreaSize): Camera {
+/**
+ * The least camera move that shows the whole rectangle at the same zoom.
+ * @param camera - the camera.
+ * @param rect - the card.
+ * @param area - the canvas area size.
+ * @returns the camera; the same object when the rectangle already shows.
+ */
+export function cameraShowing(camera: Camera, rect: WorldRect, area: AreaSize): Camera {
   const viewport = viewportOf(camera, area)
   const margin = REVEAL_MARGIN_PX / camera.zoom
   const dx = shiftToShow({ start: rect.x, length: rect.w }, { start: viewport.x, length: viewport.w }, margin)
@@ -208,6 +218,13 @@ export function cameraFitting(rects: readonly WorldRect[], area: AreaSize): Came
   }
 }
 
+/** How large a part of a rectangle lies inside the viewport, in world units. */
+function visibleAreaOf(viewport: WorldRect, rect: WorldRect): number {
+  const width = Math.min(rect.x + rect.w, viewport.x + viewport.w) - Math.max(rect.x, viewport.x)
+  const height = Math.min(rect.y + rect.h, viewport.y + viewport.h) - Math.max(rect.y, viewport.y)
+  return Math.max(0, width) * Math.max(0, height)
+}
+
 /**
  * The share (0–1) of a card's own area that lies inside the viewport.
  * @param camera - the camera.
@@ -216,9 +233,19 @@ export function cameraFitting(rects: readonly WorldRect[], area: AreaSize): Came
  * @returns the visible share.
  */
 export function visibleShareOf(camera: Camera, rect: WorldRect, area: AreaSize): number {
+  return visibleAreaOf(viewportOf(camera, area), rect) / (rect.w * rect.h)
+}
+
+/**
+ * Whether a card is in the window, so that going to it leaves the camera alone (镜头过渡规格 8, owner 2026-12-23): half of
+ * it shows, or it fills half of the canvas area.
+ * @param camera - the camera.
+ * @param rect - the card.
+ * @param area - the canvas area size.
+ * @returns whether it counts as in the window.
+ */
+export function isCardInWindow(camera: Camera, rect: WorldRect, area: AreaSize): boolean {
   const viewport = viewportOf(camera, area)
-  const width = Math.min(rect.x + rect.w, viewport.x + viewport.w) - Math.max(rect.x, viewport.x)
-  const height = Math.min(rect.y + rect.h, viewport.y + viewport.h) - Math.max(rect.y, viewport.y)
-  if (width <= 0 || height <= 0) return 0
-  return (width * height) / (rect.w * rect.h)
+  const visible = visibleAreaOf(viewport, rect)
+  return visible >= rect.w * rect.h * IN_WINDOW_CARD_SHARE || visible >= viewport.w * viewport.h * IN_WINDOW_AREA_SHARE
 }

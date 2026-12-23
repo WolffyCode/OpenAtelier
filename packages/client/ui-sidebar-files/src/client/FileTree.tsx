@@ -63,8 +63,11 @@ export interface TreeEntry {
 
 /** What the caller knows about one directory's listing besides its entries; every field is optional. */
 export interface TreeDirectoryState {
-  /** The listing is not known yet; the directory shows a loading line instead of its entries. */
-  readonly loading?: true
+  /**
+   * The listing is not known yet. `slow`: the directory shows a loading line instead of its entries; `soon`: it shows
+   * nothing, as the entries are about to come.
+   */
+  readonly loading?: 'soon' | 'slow'
   /** Why the directory could not be listed, already localized; the entries known so far still show. */
   readonly failure?: string
   /** The rest of the listing is still coming. */

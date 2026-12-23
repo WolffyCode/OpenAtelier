@@ -4,11 +4,11 @@ import type { MockInstance } from 'vitest'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { DEFAULT_DIRECTORY_ORDER } from '@deepseek-ai/dsh-api-workspace-files/order'
-import { DirectoryNode } from '../src/client/directory-node.ts'
+import { DirectoryNode, type ListedDirectory } from '../src/client/directory-node.ts'
 import type { DirLevel } from '../src/client/store.ts'
 import { scriptedList } from './scripted-list.client.ts'
 import type { ScriptedList } from './scripted-list.client.ts'
-import type { DirectoryWatch } from './scripted-watch.client.ts'
+import { DIRECTORY_VERSION, type DirectoryWatch } from './scripted-watch.client.ts'
 
 /** Every listing of these suites is asked for in the plain order. */
 const ORDER: unknown = expect.objectContaining({ by: 'name', directoriesFirst: true })
@@ -18,6 +18,7 @@ const ROOT = '/work/app'
 const SRC = `${ROOT}/src`
 const COMPONENTS = `${SRC}/components`
 const EMPTY: DirLevel = { entries: [] }
+const EMPTY_LISTED: ListedDirectory = { level: EMPTY, version: DIRECTORY_VERSION }
 const ROOT_LEVEL: DirLevel = { entries: [{ name: 'src', type: 'directory' }] }
 const SRC_LEVEL: DirLevel = { entries: [{ name: 'components', type: 'directory' }] }
 
@@ -29,8 +30,12 @@ function mount(path = ROOT, restore: readonly string[] = []) {
   const node = new DirectoryNode(path, async (path, signal) => {
     try {
       const entries: DirLevel['entries'][number][] = []
-      for await (const page of script.list(SESSION, path, DEFAULT_DIRECTORY_ORDER, signal)) entries.push(...page.entries)
-      return { entries }
+      let version: string | undefined
+      for await (const page of script.list(SESSION, path, DEFAULT_DIRECTORY_ORDER, signal)) {
+        entries.push(...page.entries)
+        version = page.version
+      }
+      return { level: { entries }, version }
     } catch {
       // A failed listing gives the node nothing to reconcile.
       return undefined
@@ -53,39 +58,40 @@ function readCompletion(refresh: MockInstance<DirectoryNode['refresh']>, index =
 }
 
 /** The refresh promise includes child reconciliation, which follows the deferred list response. */
-async function watchedRead(node: DirectoryNode, script: ScriptedList, event: 'ready' | 'change' = 'ready', occurrence = 0) {
+async function changedRead(node: DirectoryNode, script: ScriptedList) {
   const refresh = vi.spyOn(node, 'refresh')
   const index = refresh.mock.calls.length
-  const stream = await script.watches.forPath(node.path, occurrence)
-  await stream.deliver(event)
+  const stream = await script.watches.forPath(node.path)
+  await stream.deliver('change')
   return { stream, finished: readCompletion(refresh, index) }
 }
 
+/** Answer the listing a node begins with, and have its watch in place. */
 async function listReady(node: DirectoryNode, script: ScriptedList, level: DirLevel): Promise<DirectoryWatch> {
-  const read = await watchedRead(node, script)
+  const stream = await script.watches.forPath(node.path)
   await script.settle({ ok: true, value: level })
-  await read.finished
-  return read.stream
+  await stream.deliver('ready')
+  return stream
 }
 
 describe('DirectoryNode', () => {
   it('rereads an invalidation arriving between read completion and refresh cleanup', async () => {
-    const pending = Promise.withResolvers<DirLevel>()
-    const load = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue(EMPTY)
+    const pending = Promise.withResolvers<ListedDirectory>()
+    const load = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue(EMPTY_LISTED)
     const node = new DirectoryNode(ROOT, load, async function* () {}, vi.fn(), new AbortController().signal)
     onTestFinished(() => node.close())
     const reading = node.refresh()
-    pending.resolve(EMPTY)
+    pending.resolve(EMPTY_LISTED)
     queueMicrotask(() => { void node.refresh() })
     await reading
     expect(load).toHaveBeenCalledTimes(2)
   })
 
-  it('opens one watch per expanded directory and waits for each ready before its first list', async () => {
+  it('opens one watch per expanded directory and lists each at once, not again when its watch is in place', async () => {
     const { node, script } = mount()
     expect(node.open()).toBe(node)
     expect(script.watches.opened.map(stream => stream.path)).toEqual([ROOT])
-    expect(script.list).not.toHaveBeenCalled()
+    expect(script.outstanding()).toEqual([ROOT])
     await listReady(node, script, ROOT_LEVEL)
     expect(node.children.size).toBe(0)
 
@@ -93,11 +99,33 @@ describe('DirectoryNode', () => {
     expect(node.expand(SRC)).toBe(child)
     expect(node.find(SRC)).toBe(child)
     expect(node.find(COMPONENTS)).toBeUndefined()
-    expect(script.list).toHaveBeenCalledTimes(1)
+    expect(script.list).toHaveBeenCalledTimes(2)
     const stream = await listReady(child, script, SRC_LEVEL)
+    expect(script.list).toHaveBeenCalledTimes(2)
     expect(script.list).toHaveBeenLastCalledWith(SESSION, SRC, ORDER, stream.signal)
     expect(script.watches.opened.map(stream => stream.path)).toEqual([ROOT, SRC])
     expect(child.children.size).toBe(0)
+  })
+
+  it.each(['while it is read', 'after it was read'])('lists again when a directory changed %s and before its watch was in place', async (when) => {
+    const { script } = mount()
+    const stream = await script.watches.forPath(ROOT)
+    if (when === 'after it was read') await script.settle({ ok: true, value: EMPTY })
+    await stream.deliver('ready', 'changed since')
+    if (when === 'while it is read') await script.settle({ ok: true, value: EMPTY })
+    expect((await script.waitForList(1)).path).toBe(ROOT)
+    await script.settle({ ok: true, value: ROOT_LEVEL })
+    // Read with the watch in place, it is up to date whatever its version.
+    expect(script.outstanding()).toEqual([])
+    expect(script.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('lists again whenever a watch that was lost is in place again', async () => {
+    const { node, script } = mount()
+    const stream = await listReady(node, script, EMPTY)
+    await stream.deliver('ready')
+    expect((await script.waitForList(1)).path).toBe(ROOT)
+    await script.settle({ ok: true, value: EMPTY })
   })
 
   it('collapsing a directory aborts its subtree and awaits every watch release', async () => {
@@ -130,14 +158,12 @@ describe('DirectoryNode', () => {
     const sibling = `${SRC}/components-other`
     const descendant = `${COMPONENTS}/nested`
     const { node, script } = mount(SRC, [COMPONENTS, descendant, sibling])
-    const read = await watchedRead(node, script)
     expect(script.outstanding()).toEqual([SRC])
     expect(node.children.size).toBe(0)
     await node.collapse(COMPONENTS)
     await script.settle({ ok: true, value: {
       entries: [{ name: 'components', type: 'directory' }, { name: 'components-other', type: 'directory' }],
     } })
-    await read.finished
     expect([...node.children.keys()]).toEqual([sibling])
     expect(script.watches.opened.map(stream => stream.path)).toEqual([SRC, sibling])
 
@@ -153,7 +179,7 @@ describe('DirectoryNode', () => {
     const child = node.expand(SRC)!
     const childStream = await listReady(child, script, SRC_LEVEL)
     const grandchildStream = await listReady(child.expand(COMPONENTS)!, script, EMPTY)
-    const read = await watchedRead(node, script, 'change')
+    const read = await changedRead(node, script)
     await script.settle({ ok: true, value: {
       entries: replacement === 'file' ? [{ name: 'src', type: 'file' }] : [],
     } })
@@ -166,16 +192,16 @@ describe('DirectoryNode', () => {
   })
 
   it('coalesces notifications during a list into one subsequent read', async () => {
-    const { node, script } = mount()
-    const read = await watchedRead(node, script)
-    await Promise.all([read.stream.deliver('change'), read.stream.deliver('change')])
+    const { script } = mount()
+    const stream = await script.watches.forPath(ROOT)
+    await stream.deliver('ready')
+    await Promise.all([stream.deliver('change'), stream.deliver('change')])
     expect(script.list).toHaveBeenCalledTimes(1)
     expect(script.outstanding()).toEqual([ROOT])
     await script.settle({ ok: true, value: ROOT_LEVEL })
     expect((await script.waitForList(1)).path).toBe(ROOT)
     expect(script.outstanding()).toEqual([ROOT])
     await script.settle({ ok: true, value: EMPTY })
-    await read.finished
     expect(script.list).toHaveBeenCalledTimes(2)
     expect(script.watches.opened).toHaveLength(1)
   })
@@ -228,16 +254,16 @@ describe('DirectoryNode', () => {
 
   it('close awaits an in-flight read as well as watch release and ignores late restoration data', async () => {
     const { node, script } = mount(ROOT, [SRC])
-    const read = await watchedRead(node, script)
-    const release = read.stream.holdRelease()
+    const stream = await script.watches.forPath(ROOT)
+    const release = stream.holdRelease()
     let closed = false
     const closing = node.close().then(() => { closed = true })
-    expect(read.stream.signal.aborted).toBe(true)
+    expect(stream.signal.aborted).toBe(true)
     expect((await script.waitForList(0)).signal.aborted).toBe(true)
-    await read.stream.releasing.promise
+    await stream.releasing.promise
     expect(closed).toBe(false)
     release.resolve(undefined)
-    await read.stream.released.promise
+    await stream.released.promise
     expect(closed).toBe(false)
     await script.settle({ ok: true, value: ROOT_LEVEL })
     await closing
@@ -246,12 +272,15 @@ describe('DirectoryNode', () => {
     expect(script.watches.opened.map(stream => stream.path)).toEqual([ROOT])
   })
 
-  it('closes a subscription cancelled before ready without listing', async () => {
+  it('closes a subscription cancelled before ready, and its listing', async () => {
     const { node, script } = mount()
     const stream = await script.watches.forPath(ROOT)
-    await node.close()
+    const closing = node.close()
     expect(stream.signal.aborted).toBe(true)
-    expect(script.list).not.toHaveBeenCalled()
+    expect((await script.waitForList(0)).signal.aborted).toBe(true)
+    await script.settle({ ok: true, value: ROOT_LEVEL })
+    await closing
+    expect(node.children.size).toBe(0)
     await stream.released.promise
   })
 
@@ -264,20 +293,17 @@ describe('DirectoryNode', () => {
     const closing = node.close()
     expect(stream.signal.aborted).toBe(true)
     release.resolve(undefined)
+    await script.settle({ ok: true, value: EMPTY })
     await closing
     expect(failed).not.toHaveBeenCalled()
-    expect(script.list).not.toHaveBeenCalled()
   })
 
   it('lists after watch-unsupported and keeps manual refresh available without reporting a failed directory', async () => {
     const { node, script, failed } = mount()
-    const refresh = vi.spyOn(node, 'refresh')
     const stream = await script.watches.forPath(ROOT)
     stream.fail(new RemoteError('workspace-file/watch-unsupported', 'watching is unavailable', { path: ROOT }))
     expect((await script.waitForList(0)).path).toBe(ROOT)
-    const initial = readCompletion(refresh)
     await script.settle({ ok: true, value: ROOT_LEVEL })
-    await initial
     const manual = node.refresh()
     expect((await script.waitForList(1)).path).toBe(ROOT)
     await script.settle({ ok: true, value: EMPTY })
@@ -288,7 +314,7 @@ describe('DirectoryNode', () => {
     expect(script.watches.opened).toHaveLength(1)
   })
 
-  it('falls back to an initial list and reports a stream failure before ready', async () => {
+  it('reports a stream failure before ready once the directory is listed', async () => {
     const { script, failed, reported } = mount()
     const stream = await script.watches.forPath(ROOT)
     const error = new Error('directory stream unavailable')
@@ -312,15 +338,15 @@ describe('DirectoryNode', () => {
 })
 
 it('keeps a child opened while a listing from before it was made is on its way', async () => {
-  const older = Promise.withResolvers<DirLevel>()
-  const load = vi.fn((path: string) => path === ROOT ? older.promise : Promise.resolve(EMPTY))
+  const older = Promise.withResolvers<ListedDirectory>()
+  const load = vi.fn((path: string) => path === ROOT ? older.promise : Promise.resolve(EMPTY_LISTED))
   const lifetime = new AbortController()
-  const watch = async function* () { yield await Promise.resolve('ready' as const) }
+  const watch = async function* () { yield await Promise.resolve({ kind: 'ready', version: DIRECTORY_VERSION } as const) }
   const node = new DirectoryNode(ROOT, load, watch, vi.fn(), lifetime.signal)
   node.open()
   await vi.waitFor(() => { expect(load).toHaveBeenCalledOnce() })
   const made = node.expand(SRC)
-  older.resolve(EMPTY)
+  older.resolve(EMPTY_LISTED)
   await new Promise((resolve) => { setTimeout(resolve) })
   expect(node.find(SRC)).toBe(made)
   // The next listing has it or not, and is believed.

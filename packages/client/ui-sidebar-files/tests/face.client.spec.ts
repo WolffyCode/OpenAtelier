@@ -78,19 +78,35 @@ describe('filesFace', () => {
     await h.settle({ ok: true, value: { entries: [] } })
   })
 
-  it('subscribes to the root before listing it and waits for ready', async () => {
+  it('subscribes to the root and lists it at once, without waiting for the watch', async () => {
     const { face, list, watches, settle, snapshot, attach } = mount()
     attach()
     face.hold(PANE, ROOT)
     const stream = await watches.forPath(ROOT)
     expect(stream.sessionId).toBe(SESSION)
     expect(stream.signal.aborted).toBe(false)
-    expect(list).not.toHaveBeenCalled()
-    expect(snapshot()).toEqual({ root: ROOT, expanded: [ROOT], levels: {}, autoRefresh: true })
-    await stream.deliver('ready')
-    expect(list).toHaveBeenCalledWith(SESSION, ROOT, ORDER, stream.signal)
-    expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'loading' })
+    expect(list).toHaveBeenCalledExactlyOnceWith(SESSION, ROOT, ORDER, stream.signal)
+    expect(snapshot()).toEqual({ root: ROOT, expanded: [ROOT], levels: { [ROOT]: { kind: 'loading' } }, autoRefresh: true })
     await settle({ ok: true, value: LEVEL })
+    expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'ready', level: asListed(LEVEL) })
+    // The watch begins with the version that was listed: nothing was missed.
+    await stream.deliver('ready')
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that a listing is loading only once it takes long', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => { vi.useRealTimers() })
+    const { face, settle, snapshot, attach } = mount()
+    attach()
+    face.hold(PANE, ROOT)
+    await vi.advanceTimersByTimeAsync(299)
+    expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'loading' })
+    await vi.advanceTimersByTimeAsync(1)
+    expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'loading', isSlow: true })
+    const settled = settle({ ok: true, value: LEVEL })
+    await vi.advanceTimersByTimeAsync(10)
+    await settled
     expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'ready', level: asListed(LEVEL) })
   })
 
@@ -104,7 +120,7 @@ describe('filesFace', () => {
     expect(snapshot()!.levels[ROOT]).toEqual({ kind: 'failed', failure: error })
   })
 
-  it('subscribes on expansion, releases on collapse, and rereads a reopened directory after ready', async () => {
+  it('subscribes on expansion, releases on collapse, and rereads a reopened directory at once', async () => {
     const { face, list, watches, settle, snapshot, attach } = mount()
     const child = `${ROOT}/src`
     attach()
@@ -113,7 +129,7 @@ describe('filesFace', () => {
     await settle({ ok: true, value: LEVEL })
     face.toggle(PANE, ROOT, child, [ROOT])
     expect(snapshot()!.expanded).toEqual([ROOT, child])
-    expect(list).toHaveBeenCalledTimes(1)
+    expect(list).toHaveBeenCalledTimes(2)
     const childStream = await watches.ready(child)
     expect(list).toHaveBeenLastCalledWith(SESSION, child, ORDER, childStream.signal)
     await settle({ ok: true, value: LEVEL })
@@ -126,7 +142,7 @@ describe('filesFace', () => {
     face.toggle(PANE, ROOT, child, [ROOT])
     // Reopened, the kept level draws at once and is marked until its listing settles.
     expect(snapshot()!.levels[child]).toEqual({ kind: 'ready', level: asListed(LEVEL), refreshing: true })
-    expect(list).toHaveBeenCalledTimes(2)
+    expect(list).toHaveBeenCalledTimes(3)
     const reopened = await watches.ready(child, 1)
     expect(reopened.signal).not.toBe(childStream.signal)
     expect(reopened.signal.aborted).toBe(false)
@@ -197,7 +213,7 @@ describe('filesFace', () => {
     expect(snapshot()).toBeUndefined()
   })
 
-  it('a pane forgotten before ready closes the subscription without starting a listing', async () => {
+  it('a pane forgotten before ready closes the subscription and ends its listing', async () => {
     const { face, list, watches, snapshot, attach, leave } = mount()
     attach()
     face.hold(PANE, ROOT)
@@ -205,7 +221,7 @@ describe('filesFace', () => {
     await leave()
     await stream.released.promise
     expect(stream.signal.aborted).toBe(true)
-    expect(list).not.toHaveBeenCalled()
+    expect(list).toHaveBeenCalledExactlyOnceWith(SESSION, ROOT, ORDER, stream.signal)
     expect(snapshot()).toBeUndefined()
   })
 
@@ -290,7 +306,7 @@ describe('filesFace', () => {
     const other = '/work/other'
     h.face.hold(PANE, other)
     await first.released.promise
-    expect(h.snapshot()).toEqual({ root: other, levels: {}, expanded: [other], autoRefresh: true })
+    expect(h.snapshot()).toEqual({ root: other, levels: { [other]: { kind: 'loading' } }, expanded: [other], autoRefresh: true })
     const second = await h.watches.ready(other)
     await h.settle({ ok: true, value: LEVEL })
     expect(h.snapshot()!.levels[other]).toEqual({ kind: 'ready', level: asListed(LEVEL) })

@@ -10,6 +10,7 @@ import type { FileSystem, FsObservation, FsTarget } from '@deepseek-ai/dsh-fs'
 import type { FsVersion } from '@deepseek-ai/dsh-fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { WorkspaceFiles } from '../src/index.ts'
+import { DEFAULT_DIRECTORY_ORDER } from '../src/order.ts'
 import { failureOf, listAll, openWorkspace, type Harness } from './harness.ts'
 
 let harness: Harness
@@ -49,6 +50,10 @@ async function observe(path: string, observation: FsObservation): Promise<void> 
   harness.ctx.emit('fs/observed', target, observation, undefined)
 }
 
+const ANY_VERSION: unknown = expect.any(String)
+/** The first frame; its version is the target's as the watch begins. */
+const READY = { done: false, value: { kind: 'ready', version: ANY_VERSION } }
+
 const present = (version: string): FsObservation => ({ kind: 'present', version: brandString<FsVersion>(version) })
 
 /** Own the iterator until its asynchronous watcher close has settled, including failed assertions. */
@@ -67,7 +72,7 @@ function open(
 }
 
 async function ready(stream: ReturnType<typeof open>): Promise<void> {
-  await expect(stream.next()).resolves.toEqual({ done: false, value: { kind: 'ready' } })
+  await expect(stream.next()).resolves.toEqual(READY)
 }
 
 /**
@@ -135,7 +140,7 @@ describe('workspaceFiles.changes — target frames', () => {
       expect(acknowledged).not.toHaveBeenCalled()
       expect(watch).not.toHaveBeenCalled()
       release.resolve(undefined)
-      await expect(first).resolves.toEqual({ done: false, value: { kind: 'ready' } })
+      await expect(first).resolves.toEqual(READY)
       for (let index = 0; index < 2; index++) {
         await expect(stream.next()).resolves.toEqual({
           done: false,
@@ -167,7 +172,7 @@ describe('workspaceFiles.changes — target frames', () => {
       changed()
       expect(acknowledged).not.toHaveBeenCalled()
       release.resolve(undefined)
-      await expect(first).resolves.toEqual({ done: false, value: { kind: 'ready' } })
+      await expect(first).resolves.toEqual(READY)
       await expect(stream.next()).resolves.toEqual({
         done: false,
         value: { kind: 'change', change: { absolutePath: current.absolutePath, version: current.version } },
@@ -175,6 +180,21 @@ describe('workspaceFiles.changes — target frames', () => {
     } finally {
       release.resolve(undefined)
     }
+  })
+
+  it('begins with the version a listing read, unless the directory changed in between', async () => {
+    const service = harness.endpoint()
+    const listed = async (): Promise<string | undefined> => {
+      for await (const page of service.list(harness.scope, '.', DEFAULT_DIRECTORY_ORDER, new AbortController().signal)) return page.version
+      return undefined
+    }
+    const version = await listed()
+    await expect(open(service, harness.workspace).next()).resolves.toEqual({ done: false, value: { kind: 'ready', version } })
+    await writeFile(join(harness.workspace, 'meanwhile.txt'), '')
+    const changed = await open(service, harness.workspace).next()
+    expect(changed).toEqual(READY)
+    expect(changed.value).not.toEqual({ kind: 'ready', version })
+    expect(changed.value).toEqual({ kind: 'ready', version: await listed() })
   })
 
   it('filters unrelated target keys, including matching display paths, before stat', async () => {
@@ -230,7 +250,7 @@ describe('workspaceFiles.changes — target frames', () => {
     const path = join(harness.workspace, 'gone.txt')
     const target = await harness.ctx.fs.resolve(path)
     const stream = open(harness.endpoint(), path)
-    await ready(stream)
+    await expect(stream.next()).resolves.toEqual({ done: false, value: { kind: 'ready' } })
     const pending = stream.next()
     await observe(path, present('formerly-present'))
     await expect(pending).resolves.toEqual({
@@ -469,7 +489,7 @@ describe('workspaceFiles.changes — backends and access', () => {
     const stream = open(harness.endpoint(), path)
     await ready(stream)
     const [target, changed, signal] = watch.mock.calls[0]!
-    expect(stat).toHaveBeenCalledExactlyOnceWith(target, signal)
+    expect(stat.mock.calls).toEqual([[target, signal], [target, signal]])
     await rm(path)
     await mkdir(path)
     const pending = stream.next()
@@ -477,7 +497,7 @@ describe('workspaceFiles.changes — backends and access', () => {
     await expect(failureOf(pending)).resolves.toEqual({
       code: 'workspace-file/outside-workspace', details: { path },
     })
-    expect(stat.mock.calls).toEqual([[target, signal], [target, signal]])
+    expect(stat).toHaveBeenCalledTimes(3)
     expect(unwatch).toHaveBeenCalledTimes(1)
     await expect(stream.next()).resolves.toEqual({ done: true, value: undefined })
   })
@@ -500,7 +520,7 @@ describe('workspaceFiles.changes — backends and access', () => {
     const service = harness.endpoint()
     const stream = open(service, path)
     mark('waiting-ready')
-    await ready(stream)
+    await expect(stream.next()).resolves.toEqual({ done: false, value: { kind: 'ready' } })
     // The rename below is this directory's only native event, so wait until the
     // FSEvents stream can report it.
     ensureNativeWatchLive(harness.outside)

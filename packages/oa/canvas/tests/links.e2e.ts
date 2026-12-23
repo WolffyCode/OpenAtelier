@@ -585,6 +585,7 @@ it('leads back from a tab a link opened to the tab it came from, restoring a max
   // A second file goes into the same card, so its tabs show in a strip and each has its own menu.
   await page.evaluate(`window.__OA_PROBE__.openIn(${JSON.stringify(session)}, '/w/b.ts')`)
   await expect.poll(() => target.locator('[data-tab]').count()).toBe(2)
+  const sourceBox = await card.boundingBox()
   // The code tab opens nothing, yet a link opened it: its menu has 联动设置…, whose panel only leads back.
   await target.locator('[data-oa-card-head]').getByRole('button', { name: 'Maximize', exact: true }).click()
   await expect.poll(() => target.getAttribute('data-maximized')).toBe('')
@@ -593,23 +594,15 @@ it('leads back from a tab a link opened to the tab it came from, restoring a max
   expect(await page.locator('[data-oa-link-opened-into]').count()).toBe(0)
   const chip = page.locator('[data-oa-link-opened-from] [data-oa-link-source]')
   await expect.poll(() => chip.textContent()).toMatch(/^Opened from “.+”$/u)
-  // Its tooltip says what a click does: the camera takes the source to the middle and gives it the focus.
   await chip.hover()
-  await expect.poll(() => page.getByRole('tooltip').textContent()).toMatch(/^Go to “.+”Centres it and gives it the focus$/u)
+  await expect.poll(() => page.getByRole('tooltip').textContent()).toMatch(/^Go to “.+”$/u)
   await chip.click()
   await expect.poll(() => page.locator(panel).count()).toBe(0)
   await expect.poll(() => target.getAttribute('data-maximized')).toBeNull()
   await expect.poll(() => page.locator(`[data-oa-card="${sourceId}"]`).getAttribute('data-focused')).toBe('')
-  // The source in the middle of the canvas the bars leave free (镜头过渡规格: 跳回来源 centres it; the default right bar).
-  const middle = await page.locator('[data-oa-canvas]').evaluate((element) => {
-    const area = element.getBoundingClientRect()
-    const inset = (name: string) => Number.parseFloat(getComputedStyle(element).getPropertyValue(name)) || 0
-    return area.left + inset('--oa-bar-left') + (area.width - inset('--oa-bar-left') - inset('--oa-bar-right')) / 2
-  })
-  await expect.poll(async () => {
-    const now = await card.boundingBox()
-    return now === null ? Number.NaN : Math.round(now.x + now.width / 2 - middle)
-  }).toBeCloseTo(0, -1)
+  // The source was in the window all along, so nothing moved (镜头过渡规格 8).
+  await page.waitForTimeout(600)
+  expect(await card.boundingBox()).toEqual(sourceBox)
 })
 
 it('opens a link asked for beside in a new card without changing the rule, and teaches ⇧ the first times (L3)', async () => {

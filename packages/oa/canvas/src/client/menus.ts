@@ -184,7 +184,7 @@ function cardCommon(stage: StageController, cardId: CardId, t: Translate<CanvasL
     },
     {
       id: 'reveal', label: t('menu.reveal'), icon: namedMenuIcon('general/locate'), commandId: CAMERA_COMMANDS.revealFocused,
-      ...greyedFor(revealReasonOf(stage, cardId, t)), run: () => { stage.revealCard(cardId) },
+      ...greyedFor(revealReasonOf(stage, cardId, t)), run: () => { stage.aimAtCard(cardId) },
     },
   ]
   if (stage.tabsOf(cardId).length > 1) {

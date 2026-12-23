@@ -66,8 +66,8 @@ describe('workspaceDirectories', () => {
     }, t, { showHidden: false })
     expect(states).toEqual({
       '/r': { failure: zh['error.notFound'], isPartial: true },
-      '/r/a': { loading: true },
-      '/r/b': { loading: true },
+      '/r/a': { loading: 'soon' },
+      '/r/b': { loading: 'soon' },
       '/r/c': { failure: zh['error.notFound'] },
       '/r/d': {},
     })

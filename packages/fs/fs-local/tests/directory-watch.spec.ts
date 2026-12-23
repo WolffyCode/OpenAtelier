@@ -2,8 +2,37 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { watchDirectory, watchDirectoryTree } from '../src/directory-watch.ts'
+
+/** For each watch made, in order, whether it has ended. */
+const { ends } = vi.hoisted(() => ({ ends: [] as boolean[] }))
+
+vi.mock(import('node:fs'), async (importOriginal) => {
+  const actual = await importOriginal()
+  const followed = (...asked: Parameters<typeof actual.watch>) => {
+    const watcher = actual.watch(...asked)
+    const at = ends.push(false) - 1
+    const close = watcher.close.bind(watcher)
+    watcher.close = () => {
+      ends[at] = true
+      close()
+    }
+    return watcher
+  }
+  return { ...actual, watch: followed as typeof actual.watch }
+})
+
+/** How many of the watches made since one of them have ended. */
+function endedSince(first: number): number {
+  return ends.slice(first).filter(Boolean).length
+}
+
+// The watches of the test before end after it, which is news to every other.
+beforeEach(async () => {
+  await vi.waitFor(() => { expect(endedSince(0)).toBe(ends.length) }, { timeout: 9000 })
+  await new Promise((resolve) => { setTimeout(resolve, 200) })
+})
 
 function directory(): string {
   const path = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-directory-watch-')))
@@ -77,8 +106,40 @@ it.runIf(watchesTrees)('tells the observer of a tree that anything may have chan
   await settle()
   expect(unsure()).toBe(1)
   for (const stop of others) stop()
+  // They end a little later, one after the other, and count as one.
+  await vi.waitFor(() => { expect(unsure()).toBe(2) }, { timeout: 5000 })
   await settle()
   expect(unsure()).toBe(2)
+})
+
+it('goes on telling of changes while many watches end', { timeout: 15_000 }, async () => {
+  const parent = directory()
+  const changed = vi.fn()
+  onTestFinished(watchDirectory(parent, changed))
+  const others = Array.from({ length: 40 }, () => watchDirectory(directory(), () => {}))
+  await new Promise((resolve) => { setTimeout(resolve, 300) })
+  const before = endedSince(0)
+  for (const stop of others) stop()
+  for (let made = 0; endedSince(0) < before + others.length; made += 1) {
+    changed.mockClear()
+    writeFileSync(join(parent, `made-${String(made)}`), '')
+    await vi.waitFor(() => { expect(changed).toHaveBeenCalled() }, { timeout: 1500, interval: 5 })
+  }
+})
+
+it.runIf(process.platform === 'darwin')('ends watches later and one at a time, as each holds up the whole process', { timeout: 15_000 }, async () => {
+  const before = ends.length
+  const stops = Array.from({ length: 3 }, () => watchDirectory(directory(), () => {}))
+  const ended = (): number => endedSince(before)
+  for (const stop of stops) stop()
+  await new Promise((resolve) => { setTimeout(resolve, 500) })
+  expect(ended()).toBe(0)
+  const seen = new Set<number>()
+  await vi.waitFor(() => {
+    seen.add(ended())
+    expect(ended()).toBe(3)
+  }, { timeout: 5000, interval: 5 })
+  expect([...seen]).toEqual([0, 1, 2, 3])
 })
 
 it.skipIf(watchesTrees)('refuses a whole tree where it would take a watch for each directory', () => {

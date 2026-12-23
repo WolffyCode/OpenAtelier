@@ -146,6 +146,8 @@ export interface WorkspaceDirectoryPage {
   readonly total: number
   /** No page follows. */
   readonly isLast: boolean
+  /** The directory's version just before its names were read; the one a watch begins with tells whether it changed since. */
+  readonly version: string
 }
 
 /** Which files of the workspace a search looks through. */
@@ -264,11 +266,12 @@ export type WorkspaceFileChange =
 
 /**
  * One frame of a workspace file watch generation. `ready` confirms that the
- * Host has initialized the target watcher; queued and live invalidations
- * follow as `change` frames with current target metadata.
+ * Host has initialized the target watcher, and tells the target's version then,
+ * unless it is gone: whoever read that version has missed nothing. Queued and live
+ * invalidations follow as `change` frames with current target metadata.
  */
 export type WorkspaceFileWatchFrame =
-  | { readonly kind: 'ready' }
+  | { readonly kind: 'ready'; readonly version?: string }
   | { readonly kind: 'change'; readonly change: WorkspaceFileChange }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
