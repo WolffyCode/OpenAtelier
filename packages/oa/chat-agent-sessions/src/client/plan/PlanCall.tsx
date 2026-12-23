@@ -1,6 +1,8 @@
 /** The line of the conversation where the agent handed in a plan: what became of it, and the plan to open. */
 import { useCallback, useMemo, useState } from 'react'
-import { DisclosureRow, MarkdownText, type MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  codeToolbarLabels, DisclosureRow, markdownTableLabels, MarkdownText, type MarkdownLabels,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
 import { Icon } from '@openatelier/ui-brand/client/icons'
@@ -25,11 +27,8 @@ export function PlanCall({ phase, block, t }: PlanCallProps) {
   const plan = block.args.text('plan') ?? ''
   const outcome = outcomeOf({ phase, block })
   const labels = useMemo<MarkdownLabels>(() => ({
-    code: {
-      copyLabel: t('copy'), copiedLabel: t('copied'),
-      toolbarLabels: { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') },
-    },
-    footnotes: t('markdown.footnotes'),
+    code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: codeToolbarLabels(t) },
+    footnotes: t('markdown.footnotes'), table: markdownTableLabels(t),
   }), [t])
   return (
     <div data-oa-plan-call={outcome}>
