@@ -1556,12 +1556,6 @@
   "packages/client/ui-conversation/src/client/skeleton/TodoPanel.tsx": {
     "32bc9c03e362306d9f73e7de3b58ce5b5a5f17d5b8ff9cefecff64c9a5d28ff7": 1
   },
-  "packages/client/ui-deliverables/src/client/review-store.ts": {
-    "cca5fb0d9fd5e5decfe7f769ee5e58f29943552d57708793d8dd2da3bd0c8bca": 1
-  },
-  "packages/client/ui-deliverables/src/client/ReviewTab.tsx": {
-    "4962753176cbb43680d7ae7ba9366836e8f6624214e901c1c8aea6dd420cae47": 1
-  },
   "packages/client/ui-deliverables/src/client/turn-deliverables.ts": {
     "877bac7077a7dd77a946659169d80b94a3f875f247751b97c65aba51768c2832": 1
   },

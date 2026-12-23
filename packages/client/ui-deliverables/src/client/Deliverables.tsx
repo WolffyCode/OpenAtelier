@@ -33,7 +33,6 @@ export interface DeliverablesInjected {
   loadChangesDiff: ChangesDiffStore['load']
   loadChangesSummary: ChangesSummaryStore['load']
   openPresented: PresentedOpenController['open']
-  openChanged: PresentedOpenController['openChanged']
 }
 
 /** One declared file row, with its preview bound to that file's path. */
