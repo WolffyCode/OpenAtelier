@@ -1,6 +1,6 @@
 .panel {
   left: auto;
-  right: min(0px, 100cqw - 318px);
+  right: 0;
   width: min(260px, 100cqw - 24px);
 }
 /* It scrolls inside the panel, whose background would scroll away with it. */

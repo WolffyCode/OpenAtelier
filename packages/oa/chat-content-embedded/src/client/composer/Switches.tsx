@@ -101,7 +101,7 @@ export function Switches({ snapshot, model, showsOfficial }: { snapshot: Snapsho
   useRoomInCard(root)
   const toggleOfficial = useCallback((value: boolean) => { model.showOfficial(value) }, [model])
   const isBusy = snapshot.isSaving || snapshot.isChangingDirectory
-  return <MenuSurface ref={root} role="dialog" aria-label={t('advanced')} className={[shared.popover, css.panel].join(' ')}>
+  return <MenuSurface ref={root} data-align-end="" role="dialog" aria-label={t('advanced')} className={[shared.popover, css.panel].join(' ')}>
     <div className={css.entries}>
       <div className={css.row}>
         <span className={css.words}>{t('showOfficial')}</span>

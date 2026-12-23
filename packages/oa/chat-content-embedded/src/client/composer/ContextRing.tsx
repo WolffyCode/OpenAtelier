@@ -70,7 +70,7 @@ function Panel({ usage, model }: { usage: ContextUsage | null; model: ComposerMo
   const root = useRef<HTMLDivElement>(null)
   useRoomInCard(root)
   return <MenuSurface role="dialog" ref={root} aria-label={t('wholeChat')}
-    className={[shared.popover, css.panel].join(' ')} data-context-panel="">
+    className={[shared.popover, css.panel].join(' ')} data-context-panel="" data-align-end="">
     <div className={css.figures}>
       <dl className={css.metrics}>
         {totals.map(({ name, value }) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
