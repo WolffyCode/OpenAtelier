@@ -957,12 +957,12 @@ it('sends what waits in the order it was dragged into, and changes a waiting mes
   await shoot(page, '61-queue-dragged')
   await page.mouse.up()
   await expect.poll(order).toEqual(['third one', 'first one', 'second one'])
-  // The strip takes the next change once the Host has the last one.
-  await dock.locator('button[aria-controls]:enabled').waitFor()
+  // Right after the drag, and twice in a row there and back again.
   await rows.nth(2).focus()
   await page.keyboard.press('Alt+ArrowUp')
+  await page.keyboard.press('Alt+ArrowUp')
+  await page.keyboard.press('Alt+ArrowDown')
   await expect.poll(order).toEqual(['third one', 'second one', 'first one'])
-  await dock.locator('button[aria-controls]:enabled').waitFor()
   await rows.nth(1).getByRole('button', { name: 'Edit queued message' }).click()
   await expect.poll(order).toEqual(['third one', 'first one'])
   await expect.poll(() => card.locator(editor).innerText()).toBe('second one')
