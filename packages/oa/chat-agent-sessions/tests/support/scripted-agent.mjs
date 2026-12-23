@@ -290,6 +290,12 @@ class Conversation {
       await this.write(`${id}-after`, 'agent_message_chunk', isAllowed ? 'The note is written: **canvas**.' : refusal)
     },
     // One row of every way a tool can end, and the rows between them that are not tools.
+    links: async (id) => {
+      const folder = mkdtempSync(join(this.cwd, 'linked-'))
+      writeFileSync(join(folder, 'main.ts'), Array.from({ length: 180 }, (_, i) => 'line' + String(i + 1)).join('\n'))
+      const file = join(folder, 'main.ts')
+      await this.write(`${id}-after`, 'agent_message_chunk', `[source](<${file}:160>) [folder](<${folder}>) [local](http://localhost:5173/)`)
+    },
     tools: async (id) => {
       const output = (text, more = {}) => ({ text, truncated: false, links: [], ...more })
       const call = (name, kind, detail, outcome) => {

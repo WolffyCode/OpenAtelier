@@ -1,4 +1,5 @@
 /** Route sidebar navigation to the canvas window that received it. */
+import type {} from '@openatelier/chat-agent-sessions/client/service'
 import type {} from '@openatelier/component-editor/client/contract'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import type {} from '@deepseek-ai/dsh-api-workspace-files/remote'
@@ -9,6 +10,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
+import { directoryPlace } from '@deepseek-ai/dsh-session/directory-place'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -83,19 +85,22 @@ async function destination(ctx: Context, address: string, origin: SessionId | un
   const file = parseFileAddress(address)
   if (!file || origin === undefined || (file.scope === 'session' && file.sessionId !== origin)) return undefined
   const files = ctx.remote.workspaceFiles
-  const status = await files.stat(origin, file.path, signal)
+  // Directory agents are not native Host sessions. Use the recorded workspace, never the clicked path, as their scope.
+  const agent = ctx.agentSessions.sessions.getSnapshot().get(origin)
+  const owner = agent === undefined ? origin : directoryPlace(agent.cwd)
+  const status = await files.stat(owner, file.path, signal)
   if (status.ok) return { scene, target: { address: absoluteFileAddress(status.value.absolutePath) } } as const
   if (status.error.code !== 'workspace-file/not-regular-file' || status.error.details.kind !== 'directory') return undefined
   if (!isAbsoluteWorkspacePath(file.path)) return undefined
   const order = { by: 'name', isReversed: false, directoriesFirst: true, letterCase: 'mixed' } as const
-  for await (const _page of files.list(origin, file.path, order, signal)) {
+  for await (const _page of files.list(owner, file.path, order, signal)) {
     return { scene: CHAT_SCENES.folder, target: { directory: file.path } } as const
   }
   return undefined
 }
 
 /** Browser services the plugin uses. */
-export const inject = ['remote', 'sidebarRight', 'canvas', 'contextMenus', 'locale']
+export const inject = ['remote', 'remote.workspaceFiles', 'agentSessions', 'editor', 'sidebarRight', 'canvas', 'contextMenus', 'locale']
 
 /**
  * Capture the source before showing feedback. A destination address can refer to an entirely different Session.
@@ -183,7 +188,7 @@ export function apply(ctx: Context): void {
           ...isAlwaysNew ? { alwaysNew: true } : {},
         })
         if (line !== undefined && (result.status === 'opened' || result.status === 'revealed')) {
-          ctx.get('editor')?.goTo(result.componentId, line)
+          ctx.editor.goTo(result.componentId, line)
         }
       }
       void open().catch(() => {

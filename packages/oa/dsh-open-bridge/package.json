@@ -27,6 +27,8 @@
         "@deepseek-ai/dsh-client-ui-sidebar-right",
         "@deepseek-ai/dsh-client-ui-context-menu",
         "@deepseek-ai/dsh-client-locale",
+        "@openatelier/chat-agent-sessions",
+        "@openatelier/component-editor",
         "@openatelier/canvas"
       ]
     }
@@ -39,6 +41,7 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@openatelier/chat-agent-sessions": "workspace:~",
     "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
     "zod": "4.6.6",
     "@deepseek-ai/dsh-client-ui-plan": "workspace:*",

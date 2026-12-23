@@ -3,6 +3,7 @@
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
   "include": ["src"],
   "references": [
+    { "path": "../chat-agent-sessions" },
     { "path": "../../client/ui-renderer" },
     { "path": "../../client/ui-plan" },
     { "path": "../../client/ui-tool/tsconfig.client.json" },

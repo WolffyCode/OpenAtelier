@@ -22,6 +22,9 @@ it('captures the initiating chat, routes an address through the canvas, and hand
   onTestFinished(() => { controller.tabDomain.dispose() })
   const available = controller.canOpen('browser')
   expect(available.getSnapshot()).toBe(true)
+  ctx.provide('editor', { goTo: vi.fn() } as never)
+  ctx.provide('agentSessions', { sessions: { getSnapshot: () => new Map() } } as never)
+  ctx.provide('remote.workspaceFiles', {} as never)
   ctx.provide('remote', { workspaceFiles: {} } as never)
   const parent = brandString<SessionId>('parent')
   let canvasId = 'first'
@@ -86,6 +89,8 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   const open = vi.fn(() => Promise.resolve({ status: 'rejected', reason: 'no-acceptor' }))
   const stat = vi.fn(async () => ({ ok: true, value: { absolutePath: '/proj/src/a.ts' } }))
   const list = vi.fn(async function* () { yield { entries: [], isLast: true } })
+  ctx.provide('agentSessions', { sessions: { getSnapshot: () => new Map([[source, { cwd: '/proj' }]]) } } as never)
+  ctx.provide('remote.workspaceFiles', { stat, list } as never)
   ctx.provide('remote', { workspaceFiles: { stat, list } } as never)
   const pointLink = vi.fn()
   const goTo = vi.fn()
@@ -95,7 +100,8 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('sidebarRight', controller)
   const terminal = vi.fn(async () => ({ status: 'opened' }))
-  const register = vi.fn(() => () => {})
+  type CommandMenu = import('@deepseek-ai/dsh-client-ui-context-menu/client').MenuContribution<'shell-command'>
+  const register = vi.fn<(menu: CommandMenu) => () => void>(() => () => {})
   ctx.provide('terminal', { open: terminal } as never)
   ctx.provide('contextMenus', { notify: vi.fn(), register } as never)
   ctx.provide('canvas', {
@@ -107,7 +113,7 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
   } as never)
   const owner = ctx.plugin({ apply, inject })
   await owner.await()
-  const menu = register.mock.calls[0]?.[0] as import('@deepseek-ai/dsh-client-ui-context-menu/client').MenuContribution<'shell-command'>
+  const menu = register.mock.calls[0]![0]
   const actions = await menu.resolve({ sessionId: source, cwd: '/proj', command: 'pwd' }, new AbortController().signal)
   await actions[0]?.run?.()
   await actions[1]?.run?.()
@@ -136,7 +142,7 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
     { scene: 'openatelier.chat/folder', target: { directory: '/proj/src' } },
     { from: 'source-chat', userInitiated: true },
   ) })
-  expect(list).toHaveBeenCalledWith(source, '/proj/src', expect.anything(), expect.anything())
+  expect(list).toHaveBeenCalledWith('directory:/proj', '/proj/src', expect.anything(), expect.anything())
   stat.mockResolvedValueOnce(directory as never)
   list.mockImplementationOnce(async function* () { throw new Error('outside workspace') })
   controller.openResource('dsh-resource://file/session/source//elsewhere', { origin: source })
