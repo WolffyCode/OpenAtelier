@@ -167,6 +167,15 @@ const agent = (id: string, more: object = {}) => ({
   ...more,
 })
 
+it('binds a fresh draft to a usable sender when the embedded CLI cannot run', () => {
+  const { agents, directory, choose, left, registry } = setup(true)
+  directory.set({ ...directory.getSnapshot(), groups: [] })
+  agents.set([agent('dsh', { embedded: true }), agent('unknown'), agent('one', { login: 'authenticated' })])
+  expect(choose).toHaveBeenCalledWith('s', { agentId: 'one', supplierId: 'own', modelId: 'big' })
+  expect(left.getSnapshot().readiness).toBe('ready')
+  registry.dispose()
+})
+
 it('offers the agents of the directory in a draft and leaves the draft to the one that is picked', async () => {
   const { left, agents, choose, select, registry } = setup(true)
   agents.set([agent('dsh', { embedded: true, suppliers: [] }), agent('one'), agent('three', { availability: 'not-connected' })])
