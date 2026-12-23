@@ -71,16 +71,6 @@ const KINDS: readonly FlowKind[] = ['start', 'ask', 'work', 'end']
 
 interface Draft { name: string | undefined; shape: Shape }
 
-class Unreadable extends SyntaxError {
-  readonly reason: FlowProblem['reason']
-  readonly expected: string
-  constructor(reason: FlowProblem['reason'], expected = '') {
-    super(reason)
-    this.reason = reason
-    this.expected = expected
-  }
-}
-
 function plainText(raw: string): string {
   const unquoted = raw.trim().replace(/^"([\s\S]*)"$/u, '$1')
   // Text in backticks is Markdown; only its emphasis is of use here, and that is left out.
@@ -94,6 +84,14 @@ class Reader {
   readonly edges: FlowEdge[] = []
   private rest = ''
 
+  problem?: Omit<FlowProblem, 'line'>
+
+  private invalid(reason: FlowProblem['reason'], expected: string): string {
+    this.problem = { reason, expected }
+    this.rest = ''
+    return ''
+  }
+
   statement(text: string): void {
     this.rest = text.trim()
     while (this.rest !== '' && !this.take(/^;\s*/u)) {
@@ -102,11 +100,15 @@ class Reader {
       while (link !== undefined) {
         const to = this.group()
         const { label, isDashed, isShown } = link
+        if (isShown && this.edges.length + from.length * to.length > FLOW_LIMITS.edges) {
+          this.edges.length = FLOW_LIMITS.edges + 1
+          return
+        }
         if (isShown) for (const a of from) for (const b of to) this.edges.push({ from: a, to: b, label, isDashed })
         from = to
         link = this.link()
       }
-      if (this.rest !== '' && !this.take(/^;\s*/u)) throw new Unreadable('unread', this.rest.slice(0, 20))
+      if (this.rest !== '' && !this.take(/^;\s*/u)) this.invalid('unread', this.rest.slice(0, 20))
     }
   }
 
@@ -124,7 +126,7 @@ class Reader {
 
   private block(): string {
     const id = this.take(ID)?.[0]
-    if (id === undefined) throw new Unreadable('unread', this.rest.slice(0, 20))
+    if (id === undefined) return this.invalid('unread', this.rest.slice(0, 20))
     const known = this.blocks.get(id) ?? { name: undefined, shape: 'box' }
     this.blocks.set(id, known)
     const bracket = BRACKETS.find(({ open }) => this.rest.startsWith(open))
@@ -147,10 +149,10 @@ class Reader {
     const body = this.rest.slice(open.length)
     const quoted = /^\s*"[^"]*"\s*/u.exec(body)?.[0]
     const from = quoted?.length ?? 0
-    if (quoted === undefined && /^\s*"/u.test(body)) throw new Unreadable('unclosed', '"')
+    if (quoted === undefined && /^\s*"/u.test(body)) return this.invalid('unclosed', '"')
     const other = SLANTED[close]
     const ends = [close, ...other === undefined ? [] : [other]].map(end => body.indexOf(end, from)).filter(at => at >= 0)
-    if (ends.length === 0) throw new Unreadable('unclosed', close)
+    if (ends.length === 0) return this.invalid('unclosed', close)
     const end = Math.min(...ends)
     this.rest = body.slice(end + close.length).trimStart()
     return body.slice(0, end)
@@ -162,7 +164,7 @@ class Reader {
       const line = plain[1] ?? ''
       const isPiped = this.rest.startsWith('|')
       const label = this.take(/^\|([^|]*)\|/u)?.[1]
-      if (isPiped && label === undefined) throw new Unreadable('unclosed', '|')
+      if (isPiped && label === undefined) { this.invalid('unclosed', '|'); return undefined }
       return { label: plainText(label ?? ''), isDashed: line.includes('.'), isShown: !line.startsWith('~') }
     }
     const worded = this.take(WORDED_LINK)
@@ -230,12 +232,11 @@ export function readFlow(code: string, isWriting = false): FlowReading {
       statement = text.slice(header[0].length)
     }
     if (PASSED_OVER.test(statement)) continue
-    try {
-      reader.statement(statement.replace(/\s%%.*$/u, ''))
-    } catch (error) {
-      if (!(error instanceof Unreadable)) throw error
+    reader.statement(statement.replace(/\s%%.*$/u, ''))
+    if (reader.edges.length > FLOW_LIMITS.edges || reader.blocks.size > FLOW_LIMITS.nodes) return { kind: 'too-large' }
+    if (reader.problem) {
       if (isWriting) break
-      return { kind: 'broken', problem: { line: index + 1, reason: error.reason, expected: error.expected } }
+      return { kind: 'broken', problem: { line: index + 1, ...reader.problem } }
     }
   }
   const { blocks, edges } = reader
