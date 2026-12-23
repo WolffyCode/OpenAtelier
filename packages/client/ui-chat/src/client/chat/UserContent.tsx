@@ -2,6 +2,7 @@
 import { Fragment, useCallback } from 'react'
 import type { FactoryComponentPropsOf } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { fileExtension, FileTypeIcon, fileSizeText, JsonBlock, UserMessageBubble } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { LongMessage } from './LongMessage.tsx'
 import css from './MessageItem.module.css'
 
 const EMPTY_LABELS: readonly string[] = []
@@ -45,10 +46,12 @@ FactoryComponentPropsOf<'conversation.chat.user.content'>) {
         </div>
       )}
       {showBubble && <UserMessageBubble data-message-bubble="" data-text-interaction-source="">
-        {renderFactorySlot('conversation.user.text', { text, facts, interactive, ellipsis })}
-        {extraBlocks.map((block, index) => (
-          <JsonBlock key={index} label={t('message.extraBlock')} payload={block} truncatedLabel={truncated} />
-        ))}
+        <LongMessage t={t}>
+          {renderFactorySlot('conversation.user.text', { text, facts, interactive, ellipsis })}
+          {extraBlocks.map((block, index) => (
+            <JsonBlock key={index} label={t('message.extraBlock')} payload={block} truncatedLabel={truncated} />
+          ))}
+        </LongMessage>
       </UserMessageBubble>}
       {referenceLabels.length > 0 && (
         <div className={css.referenceSummary}>

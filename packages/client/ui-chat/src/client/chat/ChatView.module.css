@@ -489,11 +489,8 @@
   z-index: 8;
   height: 0;
   display: flex;
-  justify-content: flex-end;
-  padding-right: max(
-    calc(var(--dsh-composer-side-clearance) + 16px),
-    calc((100% - var(--dsh-chat-content-width)) / 2)
-  );
+  /* In the middle of the column, clear of the user's messages at its right edge. */
+  justify-content: center;
   pointer-events: none;
 }
 

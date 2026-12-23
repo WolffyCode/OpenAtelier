@@ -2772,6 +2772,16 @@
 | 0328-H10 | `packages/client/ui-deliverables/src/client/index.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
 | 0328-H10 | `packages/client/ui-deliverables/tests/changed-files-hover.client.spec.tsx` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
 | 0328-H10 | `packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/UserContent.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/locale.ts` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/chat-branch-tails.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-theme/src/styles/gradient-shadow-text.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
 
 ## 删除
 
