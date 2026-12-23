@@ -1049,7 +1049,8 @@ it('cuts a long message short, and finds words in the whole conversation with âŒ
   // Opening colors the code anew; the mark is on the new text.
   await expect.poll(() => page.evaluate(() => {
     const [mark] = CSS.highlights.get('oa-chat-find-current') ?? []
-    return mark?.startContainer.isConnected === true && mark.startContainer.textContent?.includes('line15')
+    const token = mark?.startContainer.parentElement
+    return token?.isConnected === true && token.matches('.line span') && token.textContent.includes('line15')
   })).toBe(true)
   await shoot(page, '85-find-in-folded-code')
   await page.keyboard.press('Meta+a')
