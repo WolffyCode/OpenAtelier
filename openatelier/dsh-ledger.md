@@ -2965,6 +2965,14 @@
 | 0328-H12 | `packages/client/ui-theme/src/styles/gradient-shadow-text.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
 | 0328-H13 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 对话里搜到收起的长消息里时，把它展开 |
 | 0328-H13 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 对话里搜到收起的长消息里时，把它展开 |
+| 0328-H16 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 只长出两行以内的用户消息不收起 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/ChangedFiles.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/Deliverables.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/index.ts` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/src/client/locales.ts` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/tests/changed-files-hover.client.spec.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
+| 0328-H17 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件点一行就在下面展开差异，右边的小按钮在文件卡里打开 |
 
 ## 删除
 

@@ -466,8 +466,8 @@ class Conversation {
     // An answer with a heading, code in its text and a list of tasks.
     explain: async (id) => {
       await this.write(`${id}-after`, 'agent_message_chunk', [
-        '# The tree can be searched', '## What was done', '- The **filter** is in `filterTree()`.', '- Only names light up.',
-        '### Still to do', '- [x] Unit tests', '- [ ] The whole window', '', 'The filter takes 9 ms.',
+        '# 目录树能搜了', '按 ⌘F 或点树顶的放大镜，边打边过滤。', '## 做了什么', '- **过滤放在数据层。**`filterTree()` 先算出要留下的节点。', '- **只高亮文件名。**',
+        '### 还没做的', '- [x] 单元测试', '- [ ] 端到端', '', '1 万个节点过滤一次 9 毫秒。',
       ].join('\n'))
     },
     // From now on the directory above brings files as well.

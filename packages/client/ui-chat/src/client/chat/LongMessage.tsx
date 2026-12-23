@@ -3,8 +3,10 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './MessageItem.module.css'
 
-/** Tallest text shown whole. The stylesheet cuts a longer one to the same height. */
+/** What shows of a long message. The stylesheet cuts it to the same height. */
 const SHOWN_HEIGHT = 192
+/** Two lines: a message only this much longer shows whole, since the button would take as much room as it saves. */
+const SPARED_HEIGHT = 44
 
 /**
  * Show the start of a long message, and the rest once the reader asks.
@@ -18,7 +20,7 @@ export function LongMessage({ children, t }: { readonly children: ReactNode; rea
   useLayoutEffect(() => {
     const text = textRef.current
     if (text === null) return
-    const measure = (): void => { setLong(text.scrollHeight > SHOWN_HEIGHT) }
+    const measure = (): void => { setLong(text.scrollHeight > SHOWN_HEIGHT + SPARED_HEIGHT) }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(text)

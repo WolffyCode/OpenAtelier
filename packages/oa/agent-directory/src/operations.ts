@@ -94,6 +94,8 @@ export class Operations implements ActivitySource {
   private readonly creates = new Pending<SessionRef>()
   private readonly sends = new Pending<SendReceipt>()
   private readonly sendTails = new Map<OaSessionId, Promise<undefined>>()
+  /** Queues the user stopped while the index does not say so. They hold all the same. */
+  private readonly unstoredHolds = new Set<OaSessionId>()
   private frozen = false
 
   constructor(private readonly store: IndexStore, private readonly publish: () => void,
@@ -298,7 +300,7 @@ export class Operations implements ActivitySource {
     const { operationId, prompt, whenBusy } = input
     const hash = waited?.digest ?? digest([prompt, whenBusy])
     return this.sends.once(JSON.stringify([id, operationId]), hash, () => this.serialize(id, async () => {
-      const wasHeld = waitingIn(this.store.state, id)?.paused === true
+      const wasHeld = this.isHeld(id)
       const previous = this.store.state.sends.find(row => row.id === id && row.operationId === operationId)
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
@@ -314,7 +316,8 @@ export class Operations implements ActivitySource {
       if (!previous) {
         await this.persist(binding.native.provider, 'send', (state) => {
           // The user may have taken it back, moved it or stopped the queue in a write that was still going on.
-          if (waited && !isDue(state, id, waited)) throw failure('stale')
+          const isStopped = waited?.reason === 'turn-end' && this.isHeld(id)
+          if (waited && (isStopped || !isDue(state, id, waited))) throw failure('stale')
           state.sends.push({ id, operationId, digest: hash, messageId, status: 'unknown' })
         })
       }
@@ -353,12 +356,45 @@ export class Operations implements ActivitySource {
       try {
         const status = await this.confirm(id, messageId, receipt.status)
         // Whatever the user sends themselves lets the rest go on.
-        if (wasHeld && status === 'accepted') await this.store.update((state) => { release(state, id) })
+        if (wasHeld && status === 'accepted') {
+          this.unstoredHolds.delete(id)
+          await this.store.update((state) => { release(state, id) })
+        }
         return { operationId, messageId, status, ...receipt.withoutOrigin ? { withoutOrigin: true } : {} }
       } catch (error) {
         throw providerFailure(error, binding.native.provider, 'send', this.report, signal)
       }
     }))
+  }
+
+  /** Whether what waits for a Session stays until the user sends something. */
+  isHeld(id: OaSessionId): boolean {
+    return this.unstoredHolds.has(id) || waitingIn(this.store.state, id)?.paused === true
+  }
+
+  /** Hold what waits for a Session from now on, also when the index cannot be written.
+   * @param id Session the user stopped.
+   * @returns Whether the index says so too. Until it does, a restart forgets it.
+   */
+  async holdQueue(id: OaSessionId): Promise<boolean> {
+    if (!waitingIn(this.store.state, id)?.items.length) return true
+    this.unstoredHolds.add(id)
+    return this.storeHold(id)
+  }
+
+  /** @returns Whether nothing about the hold of a Session is left to store. */
+  async storeHold(id: OaSessionId): Promise<boolean> {
+    try {
+      await this.store.update((state) => {
+        const queue = waitingIn(state, id)
+        if (this.unstoredHolds.has(id) && queue?.items.length && !queue.paused) hold(state, id)
+      })
+    } catch {
+      // The hold counts without the index, and the caller stores it later.
+      return false
+    }
+    this.unstoredHolds.delete(id)
+    return true
   }
 
   /** @returns The record of a message, whatever became of it. */
