@@ -3255,6 +3255,9 @@
 | 0328-F14 | `packages/experimental/timeline/tests/panel.client.spec.tsx` | 时间线测试的替身用真的界面件打底，词条带上共用的 |
 | 0328-H20 | `packages/client/ui-deliverables/src/client/ChangedFiles.module.css` | 改动文件卡的样式选择器照规矩写 |
 | 0328-F15 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 窄卡里命令单独占一行，不再被目录和按钮挤成一行一个字 |
+| 0329-H1 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
+| 0329-H1 | `packages/client/ui-conversation/src/client/queue/queue-moves.ts` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
+| 0329-H1 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队换顺序一个接一个执行，连着换几次都生效；用键盘换时焦点跟着那一行 |
 
 ## 删除
 
