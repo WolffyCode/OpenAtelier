@@ -2748,6 +2748,10 @@
 | 0328-H4 | `packages/client/ui-deliverables/tests/review-tab.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
 | 0328-H4 | `packages/client/ui-primitives/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H6 | `packages/client/ui-conversation/src/client/locales.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
 
 ## 删除
 

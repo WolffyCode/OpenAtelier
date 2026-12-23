@@ -697,6 +697,21 @@ describe('QueueDock', () => {
     expect(rendered.getByLabelText('插话发送').getAttribute('title')).toBe('仅运行中可插话发送')
   })
 
+  it('steers nothing while a request waits for the user', () => {
+    const running = snapshotWith([row('i-wait', 'later')])
+    const source = liveSession(running)
+    const statuses: SessionStatusSnapshot = new Map([[SID, {
+      running: true, pendingInteraction: { key: 'approval:1', kind: 'approval', sessionId: SID }, completionUnread: false, completionFailed: false,
+    }]])
+    const { getByLabelText } = render(
+      <QueueDock {...kitFor(running)} useSession={source.useSession} useProjection={source.useProjection}
+        useSessionStatus={bindSnapshotSelector(createSnapshotStore(statuses))} />,
+    )
+    const button = getByLabelText('插话发送')
+    expect(button).toHaveProperty('disabled', true)
+    expect(button.getAttribute('title')).toBe('先处理上面等你的那件事，才能插话')
+  })
+
   it('renders ordinary queue actions for a continuable child', () => {
     const snap = {
       ...snapshotWith([row('i-subagent', 'pending child follow-up')]),

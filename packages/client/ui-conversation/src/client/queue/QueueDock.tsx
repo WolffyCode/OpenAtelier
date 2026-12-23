@@ -111,7 +111,7 @@ export type QueueDockProps = PropsRuntime<'conversation.input.dock'> & QueueDock
  * show sending status and disabled actions until their Host queue rows arrive.
  */
 export function QueueDock({
-  useSession, useProjection, input, updateQueue, takeBack, notify, loadImage, renderFactorySlot, t,
+  useSession, useSessionStatus, sessionId, useProjection, input, updateQueue, takeBack, notify, loadImage, renderFactorySlot, t,
 }: QueueDockProps) {
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
@@ -135,6 +135,10 @@ export function QueueDock({
   }, [pendingSubmissions, queue])
   const rowCount = queue.length + pendingQueue.length
   const running = useSession(s => s.running)
+  // An agent takes a message put into its turn as the answer to what it asks, and the request as refused.
+  const awaitsUser = useSessionStatus(statuses => statuses.get(sessionId)?.pendingInteraction !== undefined)
+  const canSteer = running && !awaitsUser
+  const heldSteerHint = t(running ? 'queue.steer.awaits' : 'queue.steer.unavailable')
   const queueMutable = useSession(s => s.subagent === null || s.subagent.address.mode === 'continuable')
   const [busy, setBusy] = useState<MessageId | null>(null)
   const [collapsed, setCollapsed] = useState(true)
@@ -218,12 +222,12 @@ export function QueueDock({
             const isDisabled = isLocked || busy !== null
             // Disabled buttons fire no hover events, so these hints stay native titles.
             const editHint = isDraftEmpty ? undefined : t('queue.edit.locked')
-            const steerHint = running ? undefined : t('queue.steer.unavailable')
+            const steerHint = canSteer ? undefined : heldSteerHint
             return (
               <li
                 key={row.id}
                 className={[css.row, isMovable && css.movable, isDragged && css.dragged].filter(Boolean).join(' ')}
-                style={isDragged ? { translate: `0 ${String(drag.dragged?.offset ?? 0)}px` } : undefined}
+                style={isDragged ? { translate: `0 ${String(drag.dragged.offset)}px` } : undefined}
                 tabIndex={isMovable ? 0 : undefined}
                 aria-keyshortcuts={isMovable ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
                 data-queue-row={row.id}
@@ -288,13 +292,13 @@ export function QueueDock({
                       <IconTrashOutlineRegular size={14} />
                     </button>
                   </Tooltip>
-                  <Tooltip portal label={t('queue.steer')} side="bottom" disabled={!running}>
+                  <Tooltip portal label={t('queue.steer')} side="bottom" disabled={!canSteer}>
                     <button
                       type="button"
                       className={css.action}
                       aria-label={t('queue.steer')}
                       title={steerHint}
-                      disabled={isDisabled || !running}
+                      disabled={isDisabled || !canSteer}
                       onClick={() => { void run(row.id, t('queue.steerFailed'), () => updateQueue(row.id, { kind: 'steer' })) }}
                     >
                       <IconSendOutlineRegular />
