@@ -23,6 +23,11 @@ import { stepsCard } from './cards/steps/Steps.tsx'
 import { stepsWords } from './cards/steps/locales.ts'
 import { compareCard } from './cards/compare/Compare.tsx'
 import { compareWords } from './cards/compare/locales.ts'
+import remote from '@openatelier/change-requests/remote'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@openatelier/shell/client/contract'
+import { mergeCard } from './cards/merge-request/Merge.tsx'
+import { mergeWords } from './cards/merge-request/locales.ts'
 import { chooseCard } from './cards/choose/index.ts'
 import { chooseWords } from './cards/choose/locales.ts'
 import { NOTES_LANGUAGE } from './model/notes.ts'
@@ -33,7 +38,7 @@ import type { CardPlaceInjected } from './view/place.ts'
 import { TurnCards } from './view/TurnCards.tsx'
 
 /** Window services the plugin uses. */
-export const inject = ['slots', 'agentSessions', 'sessions', 'uiConversation', 'sidebarRight', 'locale']
+export const inject = ['slots', 'remote', 'confirm', 'agentSessions', 'sessions', 'uiConversation', 'sidebarRight', 'locale']
 
 /** The cards stand before the changed files. */
 const TURN_CARDS_ORDER = -10
@@ -41,8 +46,10 @@ const TURN_CARDS_ORDER = -10
 /**
  * Provide the kinds of cards and the two places they are drawn in.
  * @param ctx - window services.
+ * @returns the release of the remote bindings.
  */
-export function apply(ctx: Context): void {
+export async function apply(ctx: Context): Promise<() => Promise<void>> {
+  const unmount = await ctx.remote.$mount(remote)
   const registry = new ChatCardRegistry()
   ctx.uiConversation.events.register(turnCommands)
   ctx.effect(() => ctx.reflect.provide(CHAT_CARDS_SERVICE, registry), 'chat cards: ctx.chatCards')
@@ -64,6 +71,10 @@ export function apply(ctx: Context): void {
   ctx.effect(() => registry.register(stepsCard), 'chat cards: steps')
   ctx.effect(() => ctx.locale.register(compareCard.locale, compareWords), 'chat cards: compare words')
   ctx.effect(() => registry.register(compareCard), 'chat cards: compare')
+  ctx.effect(() => ctx.locale.register('oaMerge', mergeWords), 'chat cards: merge words')
+  ctx.inject(['remote.oaChangeRequests'], (scope) => {
+    scope.effect(() => registry.register(mergeCard(scope.remote.oaChangeRequests, ctx.confirm)), 'chat cards: merge')
+  })
   const bindWords = (namespace: string): Translate => ctx.locale.bind(namespace)
   const inject = (sessionId: SessionId): CardPlaceInjected => ({
     sessionId, hooks: { cardReader: registry.reader, language: ctx.locale }, bindWords, actions: cardActions(ctx, sessionId),
@@ -100,4 +111,5 @@ export function apply(ctx: Context): void {
       for (const dispose of release.values()) dispose()
     }
   })
+  return unmount
 }

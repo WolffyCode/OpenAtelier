@@ -3,6 +3,9 @@
   "compilerOptions": { "rootDir": "src", "outDir": "lib/types" },
   "include": ["src"],
   "references": [
+    { "path": "../change-requests" },
+    { "path": "../shell" },
+    { "path": "../../api/remotes/tsconfig.client.json" },
     { "path": "../chat-agent-sessions" },
     { "path": "../../../vendor/cordis" },
     { "path": "../../core/session" },
