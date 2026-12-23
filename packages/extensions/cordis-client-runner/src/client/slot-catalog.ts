@@ -127,10 +127,11 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       '@openatelier/component-editor EditorTab',
       '@openatelier/component-files FilesTab',
       '@openatelier/component-terminal TerminalTab',
+      '@openatelier/dsh-open-bridge PlanTab',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.body\', () => ctx.slots.register(\n      { name: \'canvas.component.body\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:745',
+    source: 'packages/oa/canvas/src/contract.ts:750',
   },
   {
     key: 'canvas.component.starting',
@@ -174,7 +175,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'canvas.component.starting\', () => ctx.slots.register(\n      { name: \'canvas.component.starting\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/canvas/src/contract.ts:755',
+    source: 'packages/oa/canvas/src/contract.ts:760',
   },
   {
     key: 'connectors.actions',
@@ -4507,7 +4508,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     occupants: [],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'oa.chat.content\', () => ctx.slots.register(\n      { name: \'oa.chat.content\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/oa/component-chat/src/client/service.ts:153',
+    source: 'packages/oa/component-chat/src/client/service.ts:155',
   },
   {
     key: 'oa.chat.embedded.panel',
@@ -8561,7 +8562,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'tool.call.images\', () => ctx.slots.register(\n      { name: \'tool.call.images\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-tool/src/client/contract/slots.ts:39',
+    source: 'packages/client/ui-tool/src/client/contract/slots.ts:49',
   },
   {
     key: 'tool.call.toolview',
@@ -8694,7 +8695,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     ],
     replaceRisk: 'shadows-shipped-ui',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'tool.call.toolview\', () => ctx.slots.register(\n      { name: \'tool.call.toolview\', key: \'<one key the owner dispatches>\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',
-    source: 'packages/client/ui-tool/src/client/contract/slots.ts:21',
+    source: 'packages/client/ui-tool/src/client/contract/slots.ts:31',
   },
   {
     key: 'tool.view.cordis',

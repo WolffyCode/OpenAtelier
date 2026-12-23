@@ -7,7 +7,7 @@ it('quotes selected reply text in the current draft without submitting it', { ti
   const { page } = await openCanvas()
   await newChat(page)
   await say(page, 'hello')
-  const card = page.locator(cards).first()
+  const card = page.locator(cards)
   const line = card.locator('p').filter({ hasText: reply }).first()
   await line.waitFor()
   const box = await line.boundingBox()

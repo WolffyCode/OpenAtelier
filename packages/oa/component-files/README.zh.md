@@ -62,6 +62,7 @@ if (opened.status === 'opened') {
 
 - `directory` 是绝对路径。不给时页签是空的。其他写法会被拒绝，原因是 `relative-directory`。目录不存在也会打开，由树说明。
 - `cardId` 指定由当前画布上哪张开着的卡来放页签。不给时在焦点卡片旁新开一张卡。画布放不下页签时，返回 `no-card`。
+- 对话里的 `openatelier.chat/folder` 链接由目录树接收，打开一棵以那个目录为根的树；不是绝对路径的不收。
 - `setDirectory` 给页签换目录，卡片在不在视野里都行。返回 `changed`，或者以 `relative-directory`、`no-tab`、`not-saved` 拒绝。
 - 快照里有 `tabId` 和 `directory`，还没选目录时 `directory` 是 undefined。
 - `subscribe` 在快照每次变化之后调用回调，页签出现和消失也算；订阅时不调用。

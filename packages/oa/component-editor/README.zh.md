@@ -10,7 +10,7 @@ kind: "package-reference"
 <a id="summary"></a>
 ## 概述
 
-本私有插件登记 `openatelier.editor` 组件种类，提供 `ctx.editor`。一个文件页签显示本机的一个文件：代码、Markdown、图片、PDF、HTML、Office 文档、表格和纯文本。画面用的是 DSH 的文件预览。文件页签只有一个来处：`ctx.editor.open`；宫格、菜单和「+」里都没有这个种类。
+本私有插件登记 `openatelier.editor` 组件种类，提供 `ctx.editor`。一个文件页签显示本机的一个文件：代码、Markdown、图片、PDF、HTML、Office 文档、表格和纯文本。画面用的是 DSH 的文件预览。文件页签来自 `ctx.editor.open` 和对话里的文件链接；宫格、菜单和「+」里都没有这个种类。
 
 <a id="table-of-contents"></a>
 ## 目录
@@ -49,6 +49,8 @@ if (opened.status !== 'rejected') {
 - `line` 从 1 数起，已经开着的文件会跳到那一行。不是从 1 起的整数会被拒绝，原因是 `invalid-line`。
 - `cardId` 指定由当前画布上哪张开着的卡来放还没打开的文件。画布放不下页签时，返回 `no-card`。
 - `inNewCard` 让还没打开的文件在焦点卡片旁新开一张卡。同时给了 `cardId` 时听 `cardId` 的。
+- `goTo(tabId, line)` 让一个已经在的文件页签跳到某一行，从 1 数起。页签由画布放好、不经过 `open` 时用它；页签不在或行号不对时什么都不做。
+- 对话里的 `openatelier.chat/code`、`openatelier.chat/document` 和 `openatelier.chat/image` 链接由文件页签接收，地址里要是绝对路径。
 - 结果的 `status`：新开页签是 `opened`，文件已经开着是 `revealed`。
 - 快照里有 `tabId`、`path`、`title`、`type`、`status`（`loading`、`ready` 或 `failed`），失败时还有 `failure`，它的 `reason` 是 `missing`、`not-a-file` 或 `unavailable`。
 - `subscribe` 在快照每次变化之后调用回调，页签出现和消失也算；订阅时不调用。
