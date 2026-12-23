@@ -198,14 +198,16 @@ export interface Reservation {
     readonly proposedId: OaSessionId;
     readonly resources: SessionResources;
 }
+export interface Delivery extends Omit<OA.SendInput, 'whenBusy'> {
+    readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>;
+}
 export interface SessionChannel {
     follow(native: NativeRef, from: OA.Cursor | undefined, signal: AbortSignal): AsyncIterable<OA.ConversationFrame>;
-    send(native: NativeRef, input: OA.SendInput, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>;
+    send(native: NativeRef, input: Delivery, id: OA.MessageId, signal: AbortSignal): Promise<OA.SendReceipt>;
     respond(native: NativeRef, request: OA.RequestId, answer: OA.Answer, signal: AbortSignal): Promise<OA.Responded>;
     cancel(native: NativeRef, signal: AbortSignal): Promise<void>;
     configure?(native: NativeRef, change: OA.ConfigChange, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
-    withdraw?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<void>;
-    promote?(native: NativeRef, id: OA.MessageId, how: Exclude<OA.WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>;
+    joinsTurn?(prompt: readonly OA.PromptBlock[]): boolean;
     reconcile?(native: NativeRef, id: OA.MessageId, signal: AbortSignal): Promise<OA.Reconciled>;
     rewind?(native: NativeRef, input: OA.RewindInput, signal: AbortSignal): Promise<void>;
     addDirectory?(native: NativeRef, path: string, signal: AbortSignal): Promise<void>;
@@ -852,6 +854,8 @@ export interface Row {
     readonly item: ConversationItem;
 }
 export interface QueuedMessage {
+    readonly isSending?: boolean;
+    readonly isUnclear?: boolean;
     readonly messageId: MessageId;
     readonly prompt: readonly PromptBlock[];
     readonly queuedAt: number;
@@ -903,6 +907,8 @@ export interface SessionState {
     readonly commands?: readonly Command[];
     readonly queue?: readonly QueuedMessage[];
     readonly queueHeld?: boolean;
+    readonly queueRevision?: number;
+    readonly queueProblem?: FailureCode | undefined;
     readonly usage?: Usage;
     readonly modeWaits?: {
         readonly turn: TurnId;
@@ -938,6 +944,15 @@ export interface SearchPage {
     }[];
     readonly next?: number;
 }
+export type QueueChange = {
+    readonly messageId: MessageId;
+} & ({
+    readonly kind: 'remove' | 'steer';
+} | {
+    readonly kind: 'move';
+    readonly to: number;
+    readonly revision: number;
+});
 export type ConversationFrame = {
     readonly cursor: Cursor;
 } & ({
@@ -967,8 +982,7 @@ export interface Conversation {
     respond(ref: SessionRef, requestId: RequestId, answer: Answer, signal: AbortSignal): Promise<Responded>;
     cancel(ref: SessionRef, signal: AbortSignal): Promise<void>;
     configure(ref: SessionRef, change: ConfigChange, signal: AbortSignal): Promise<readonly ConfigOption[]>;
-    withdraw(ref: SessionRef, messageId: MessageId, signal: AbortSignal): Promise<void>;
-    promote(ref: SessionRef, messageId: MessageId, how: Exclude<WhenBusy, 'queue'>, signal: AbortSignal): Promise<void>;
+    changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void>;
     reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled>;
     rewind(ref: SessionRef, input: RewindInput, signal: AbortSignal): Promise<void>;
     addDirectory(ref: SessionRef, path: string, signal: AbortSignal): Promise<void>;
@@ -980,7 +994,7 @@ export interface Conversation {
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
 }
 export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
-export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'turn-failed';
+export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed';
 export interface Failure {
     readonly code: FailureCode;
     readonly message: string;
