@@ -38,7 +38,7 @@ export class PillSources {
       getSnapshot: () => {
         if (own !== undefined && !sessions.owns(session)) return own.getSnapshot()
         const state = current.getSnapshot().get(session)
-        if (facts === undefined || state?.tasks !== told?.tasks || state?.goal !== told?.goal) {
+        if (facts === undefined || state?.tasks !== told?.tasks || state?.goal !== told?.goal || state?.turn !== told?.turn) {
           told = state
           facts = agentPills(session, state, this.actions, (to, line) => this.say(to, line))
         }
@@ -62,7 +62,10 @@ export class PillSources {
     else this.ctx.uiWorkspace.openSession(session)
   }
 
-  /** Give the agent a command now, also while a turn runs: waiting for its end, one that ends a goal would never arrive. */
+  /**
+   * Give the agent a command now, also while a turn runs: waiting for its end, one that ends a goal would never arrive.
+   * Paseo has Claude refuse the approvals that wait when it is given one, so nothing is said while the user is asked something.
+   */
   private async say(sessionId: SessionId, line: string): Promise<void> {
     const requestId = brandString<SessionRequestId>(randomUUID())
     const said = await this.sessions.session.prompt({ sessionId, requestId, content: [{ type: 'text', text: line }], mode: 'steer' })

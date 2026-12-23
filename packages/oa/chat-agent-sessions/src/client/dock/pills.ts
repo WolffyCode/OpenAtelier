@@ -38,6 +38,8 @@ export interface PillGoal {
   readonly pause?: () => Promise<void>
   readonly resume?: () => Promise<void>
   readonly clear: () => Promise<void>
+  /** Its agent takes a command only between turns, and one runs. */
+  readonly isTurnInWay?: boolean
 }
 
 /** Everything but the to-do list, which every conversation has as a projection. */

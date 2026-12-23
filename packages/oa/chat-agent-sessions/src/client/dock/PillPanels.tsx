@@ -40,14 +40,22 @@ const GOAL_TITLES: Readonly<Record<GoalPhase, OaPillsKey>> = {
   active: 'goal.title.active', resting: 'goal.title.resting', paused: 'goal.title.paused', blocked: 'goal.title.blocked',
 }
 
+/** Why the goal cannot be paused, resumed or ended now. */
+function heldBy(isAsked: boolean, isTurnInWay: boolean, t: PillWords): string | undefined {
+  if (isAsked) return t('goal.answerFirst')
+  return isTurnInWay ? t('goal.stopFirst') : undefined
+}
+
 /**
  * The goal in full, how it stands and what can be done with it.
- * @param props - the goal, the time, and whether the composer holds a text that editing would replace.
+ * @param props - the goal, the time, whether an answer is waited for, and whether the composer holds a text that editing would replace.
  * @returns the content of the panel.
  */
-export function GoalPanel({ goal, now, hasDraft, edit, t }: {
+export function GoalPanel({ goal, now, isAsked, hasDraft, edit, t }: {
   readonly goal: PillGoal
   readonly now: number
+  /** The agent waits for an answer of the user's. */
+  readonly isAsked: boolean
   readonly hasDraft: boolean
   readonly edit: (draft: string) => void
   readonly t: PillWords
@@ -56,6 +64,8 @@ export function GoalPanel({ goal, now, hasDraft, edit, t }: {
   const { text, phase, reason, draft, pause, resume, clear } = goal
   const used = goalTime(goal, now)
   const toggle = phase === 'active' ? pause : resume
+  const held = heldBy(isAsked, goal.isTurnInWay === true, t)
+  const isHeld = isBusy || held !== undefined
   const change = useCallback(() => { edit(draft) }, [edit, draft])
   const end = useCallback(() => { run(clear) }, [run, clear])
   const turn = useCallback(() => { if (toggle !== undefined) run(toggle) }, [run, toggle])
@@ -67,8 +77,8 @@ export function GoalPanel({ goal, now, hasDraft, edit, t }: {
         <IconButton label={t('goal.edit')} isDisabled={hasDraft} hint={hasDraft ? t('goal.hasDraft') : undefined} onPress={change}>
           <IconEditOutlineRegular size={ICON_PX} />
         </IconButton>
-        <IconButton label={t('goal.clear')} isDisabled={isBusy} onPress={end}><IconTrashOutlineRegular size={ICON_PX} /></IconButton>
-        {toggle !== undefined && <IconButton label={t(phase === 'active' ? 'goal.pause' : 'goal.resume')} isDisabled={isBusy} onPress={turn}>
+        <IconButton label={t('goal.clear')} isDisabled={isHeld} hint={held} onPress={end}><IconTrashOutlineRegular size={ICON_PX} /></IconButton>
+        {toggle !== undefined && <IconButton label={t(phase === 'active' ? 'goal.pause' : 'goal.resume')} isDisabled={isHeld} hint={held} onPress={turn}>
           {phase === 'active' ? <IconPauseOutlineRegular size={ICON_PX} /> : <IconPlayOutlineRegular size={ICON_PX} />}
         </IconButton>}
       </span>
@@ -173,7 +183,7 @@ export function ScriptPanel({ tasks, now, t }: { readonly tasks: readonly PillTa
  * @returns the content of the panel.
  */
 export function TodoPanel({ todos, t }: { readonly todos: readonly TodoItem[]; readonly t: PillWords }) {
-  return <ul className={css.todos}>{todos.map(({ content, status }) => <li key={content} data-status={status}>
+  return <ul className={css.todos}>{todos.map(({ content, status }, index) => <li key={`${String(index)} ${content}`} data-status={status}>
     <span className={css.todoMark} role="img" aria-label={t(`todo.${status}`)}>
       {status === 'completed' && <IconCheckOutlineRegular size={ICON_PX} />}
       {status !== 'completed' && <i className={status === 'in_progress' ? css.mark : css.circle} data-state="running" />}

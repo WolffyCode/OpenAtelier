@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { SessionState, Task, TaskId } from '@openatelier/agent-contracts/public'
+import type { SessionState, Task, TaskId, TurnId } from '@openatelier/agent-contracts/public'
 import { agentPills, type TaskActions } from '../src/client/dock/agent-pills.ts'
 import { durationWords } from '../src/client/dock/duration.ts'
 import { pillDictionaries } from '../src/client/dock/locales.ts'
@@ -20,9 +20,9 @@ const task = (id: string, more: Partial<Task>): Task => ({
   id: brandString<TaskId>(id), kind: 'subagent', title: id, detail: '', status: 'running', actions: [], ...more,
 })
 
-interface Beside { readonly todos?: readonly { content: string; status: string }[]; readonly draft?: string }
+interface Beside { readonly todos?: readonly { content: string; status: string }[]; readonly draft?: string; readonly isAsked?: boolean }
 
-function dock(state: SessionState, { todos, draft = '' }: Beside = {}) {
+function dock(state: SessionState, { todos, draft = '', isAsked = false }: Beside = {}) {
   const done = () => vi.fn(() => Promise.resolve())
   const actions = { view: done(), stop: done(), putAway: done() } satisfies TaskActions
   const say = vi.fn(() => Promise.resolve())
@@ -31,7 +31,7 @@ function dock(state: SessionState, { todos, draft = '' }: Beside = {}) {
   let open: PillKey | undefined
   const props = (): PillDockProps => ({
     sessionId: session, input: { phase: 'plain', draft }, t, editGoal,
-    usePills: (select: (value: typeof facts) => unknown) => select(facts), useCli: () => 'claude', useProjection: () => todos,
+    usePills: (select: (value: typeof facts) => unknown) => select(facts), useCli: () => 'claude', useStatus: () => isAsked, useProjection: () => todos,
     useOpen: (select: (value: ReadonlyMap<SessionId, PillKey>) => unknown) => select(new Map(open === undefined ? [] : [[session, open]])),
     setOpen: (_session: SessionId, key: PillKey | undefined) => {
       open = key
@@ -123,6 +123,29 @@ it('has the goal paused, resumed and ended by command, and changed in the compos
   cleanup()
   dock({ goal: { ...goal, phase: 'active', since: 0, canPause: false } }).press('goal')
   expect(screen.queryByRole('button', { name: '暂停目标' })).toBeNull()
+})
+
+it('sends nothing about the goal while the user is asked something, nor into a turn of an agent that may take it for words', async () => {
+  const goal = { command: 'goal', text: 'all pass', phase: 'active', since: 0 } as const
+  const turn = { id: brandString<TurnId>('turn') }
+  const asked = dock({ goal: { ...goal, canPause: true } }, { isAsked: true })
+  asked.press('goal')
+  await pressed('暂停目标')
+  await pressed('清除目标')
+  expect(asked.say).not.toHaveBeenCalled()
+  cleanup()
+  const running = dock({ goal: { ...goal, canPause: false }, turn })
+  running.press('goal')
+  await pressed('清除目标')
+  expect(running.say).not.toHaveBeenCalled()
+  cleanup()
+  for (const state of [{ goal: { ...goal, canPause: false }, turn: null }, { goal: { ...goal, canPause: true }, turn }]) {
+    const free = dock(state)
+    free.press('goal')
+    await pressed('清除目标')
+    expect(free.say.mock.calls).toEqual([[session, '/goal clear']])
+    cleanup()
+  }
 })
 
 it('tells the time in whole seconds, and none where the agent tells none', () => {

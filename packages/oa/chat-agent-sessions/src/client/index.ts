@@ -156,7 +156,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-pills', order: 15, locale: PILLS_NS,
       inject: (sessionId: SessionId): PillDockInjected => ({
-        hooks: { pills: pills.of(sessionId), open: openPills, cli: cliOf(markFacts, sessionId) }, sessionId, setOpen: openPill,
+        hooks: {
+          pills: pills.of(sessionId), open: openPills, cli: cliOf(markFacts, sessionId), status: scope.uiSession.sessionStatus,
+        }, sessionId, setOpen: openPill,
         editGoal: (draft) => {
           const binding = scope.sessions.binding(sessionId)
           if (binding === undefined) return

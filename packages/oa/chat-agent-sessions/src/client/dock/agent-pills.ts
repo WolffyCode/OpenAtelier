@@ -24,10 +24,14 @@ function pillTask(session: SessionId, task: Task, actions: TaskActions): PillTas
   }
 }
 
-function pillGoal(session: SessionId, { command, text, phase, usedMs, since, canPause }: Goal, say: SayCommand): PillGoal {
+function pillGoal(
+  session: SessionId, { command, text, phase, usedMs, since, canPause }: Goal, isRunning: boolean, say: SayCommand,
+): PillGoal {
   const order = (word: string) => () => say(session, `/${command} ${word}`)
   return {
     text, phase, usedMs, draft: `/${command} ${text}`, clear: order('clear'),
+    // An agent that can pause a goal takes its commands beside a turn. Any other may read one sent into a turn as plain words.
+    isTurnInWay: isRunning && !canPause,
     ...since === undefined ? {} : { since },
     ...canPause ? { pause: order('pause'), resume: order('resume') } : {},
   }
@@ -43,9 +47,9 @@ function pillGoal(session: SessionId, { command, text, phase, usedMs, since, can
  */
 export function agentPills(session: SessionId, state: SessionState | undefined, actions: TaskActions, say: SayCommand): PillFacts {
   if (state === undefined) return NO_FACTS
-  const { tasks = [], goal } = state
+  const { tasks = [], goal, turn = null } = state
   return {
     tasks: tasks.map(task => pillTask(session, task, actions)),
-    goal: goal === undefined || goal === null ? undefined : pillGoal(session, goal, say),
+    goal: goal === undefined || goal === null ? undefined : pillGoal(session, goal, turn !== null, say),
   }
 }
