@@ -71,6 +71,52 @@
 | 0328-G1 | `packages/client/ui-user-questions/tests/browser-plugin.client.spec.ts` | 密钥不落盘、不回到输入框 |
 | 0328-G1 | `packages/client/ui-user-questions/tests/plan-review-panel.client.spec.tsx` | 计划卡圆点颜色 |
 | 0328-G1 | `packages/client/ui-user-questions/tests/user-questions-composer.client.spec.tsx` | 密钥不落盘、不回到输入框 |
+| 0328-E1 | `apps/web/tests/expected/steer-all/mid-steer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/live-interactions.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/reasoning-preview.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/snapshots/streaming-fence-highlight/mid-stream.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `apps/web/tests/turn-tail-actions.e2e.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatFlow.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatGroupSeat.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/RunningStatus.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/conversation-nodes/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/locale.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/running-status.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/turn-trigger.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/src/client/locales.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-matrix.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.i18n.yaml` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/README.zh.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/src/client/AgentMark.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/src/client/index.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-primitives/tests/agent-mark.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-subagent/src/client/locales.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-subagent/tests/conversation-ui.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/src/client/tool/toolviews/details-row.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/tests/details-models.client.spec.ts` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-tool/tests/todo-row.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/live-interactions/loading.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/live-interactions/running-draft.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/collapsed.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/editing.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/layout.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/sending.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queue-actions/ui.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/queued-image/queued.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/steering/mid-steer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/subagent-interrupt/image-queue.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/subagent-interrupt/offline-composer.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `snapshots/web/turn-tail-actions/running.expected.md` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
 | 0327-DL1 | `packages/client/ui-primitives/src/client/markdown/render.tsx` | 对话中的行列位置、行内文件与本地开发链接 |
 | 0327-DL1 | `packages/client/ui-primitives/src/client/TerminalBlock.tsx` | 命令输出的报错位置交给文件链接 |
 | 0327-DL1 | `packages/client/ui-primitives/tests/markdown.client.spec.tsx` | 检查链接携带的路径和行号 |
@@ -2780,6 +2826,9 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0328-E1 | `packages/client/ui-chat/src/client/assets/running-whale@2x.png` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/src/client/chat/RunningWhaleTail.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
+| 0328-E1 | `packages/client/ui-chat/tests/running-whale-tail.client.spec.tsx` | 正在跑的那一行、以子 agent 为主的分组和子 agent 各行画所用 CLI 的标；“深度求索中”改“工作中”；中文统一写 agent、待办 |
 | 0307-C1 | `.github/` | 上游 GitHub 自动化与仓库配置 |
 | 0307-C1 | `.gitlab-ci.yml` | 上游 GitLab 流水线 |
 | 0307-C1 | `apps/desktop-publisher/tests/workflow.spec.ts` | 上游桌面发布工作流测试 |

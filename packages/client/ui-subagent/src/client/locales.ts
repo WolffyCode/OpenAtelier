@@ -5,7 +5,7 @@ export const NS = 'subagent'
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  'section.title': '子智能体',
+  'section.title': '子 agent',
   'duration.seconds': '{seconds}秒',
   'duration.minutes': '{minutes}分{seconds}秒',
   'duration.hours': '{hours}小时{minutes}分{seconds}秒',
@@ -21,9 +21,9 @@ export const zh = {
   'tokens.total': '{value} tok',
   'hover.name': '名称：{name}',
   'hover.from': '来自：{path}',
-  'loading.label': '正在加载子智能体…',
-  'load.idle': '尚未加载子智能体',
-  'load.error': '无法加载子智能体',
+  'loading.label': '正在加载子 agent…',
+  'load.idle': '尚未加载子 agent',
+  'load.error': '无法加载子 agent',
   'retry': '重试',
   'mode.external': '外部任务',
   'mode.oneShot': '一次性',
@@ -33,15 +33,15 @@ export const zh = {
   'activity.running': '正在运行',
   'activity.completed': '已完成',
   'activity.inactive': '当前未运行',
-  'branch.collapse': '收起 {label} 的下级子智能体',
-  'branch.expand': '展开 {label} 的下级子智能体',
-  'switcher.aria': '切换子智能体：{title}',
-  'tree.aria': '子智能体会话',
+  'branch.collapse': '收起 {label} 的下级子 agent',
+  'branch.expand': '展开 {label} 的下级子 agent',
+  'switcher.aria': '切换子 agent：{title}',
+  'tree.aria': '子 agent 会话',
   'open.sidebar': '在侧边栏打开',
   'open.sidebar.aria': '在侧边栏打开 {label}',
   'sidebar.chat': '聊天',
-  'readonly.oneShot.title': '一次性子智能体记录',
-  'readonly.title': '此子智能体暂时只读',
+  'readonly.oneShot.title': '一次性子 agent 记录',
+  'readonly.title': '此子 agent 暂时只读',
   'readonly.oneShot.body': '一次性任务不支持后续消息，可在这里查看完整执行记录。',
 } as const
 

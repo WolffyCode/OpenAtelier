@@ -24,8 +24,8 @@ function isTranscriptEcho(item: PendingInput): boolean {
 
 /** Render the flow without adding a DOM parent or changing keyed row positions. */
 export const ChatFlow = memo(function ChatFlow({
-  entries, pendingInputs, lastInputTurn, deferCollapse,
-  useSession, useSessionStatus, sessionId,
+  sessionId, entries, pendingInputs, lastInputTurn, deferCollapse,
+  useSession, useSessionStatus,
   useChat, useChatNode, useChatNodeBottom, useChatNodeProcess, useChatGroup, usePresentation, useConnectionState,
   useStore, actions, renderSlot, renderFactorySlot, t, useGroupAction, useGroupHeaderAction,
   cwd, openFile, inspectCall, inspectRequest, forkAt, loadImage,
@@ -59,7 +59,7 @@ export const ChatFlow = memo(function ChatFlow({
           {...entry.groupPart === undefined ? {} : { groupPart: entry.groupPart }} />
       case 'group':
         return <ChatGroupSeat {...seatProps} key={chatRenderKey(entry)} groupKey={entry.key}
-          useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />
+          sessionId={sessionId} useChatGroup={useChatGroup} useGroupHeaderAction={useGroupHeaderAction} />
       default:
         return assertNever(entry)
     }
@@ -97,7 +97,7 @@ export const ChatFlow = memo(function ChatFlow({
   return [
     ...rows, ...leadingRows, ...openingRows,
     ...isWaiting ? [<WaitingStatus key="waiting" kind={waitingFor} t={t} />] : [],
-    ...(running && !isWaiting) || holding ? [<RunningStatus key="running" startTime={runningStartTime} paused={disconnected}
+    ...(running && !isWaiting) || holding ? [<RunningStatus key="running" sessionId={sessionId} startTime={runningStartTime} paused={disconnected}
       holding={holding} t={t} />] : [],
     ...pendingRows,
   ]
