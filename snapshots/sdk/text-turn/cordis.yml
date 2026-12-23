@@ -27,6 +27,9 @@
     maxDepth: 1
 
 - insert:
+    - id: snapshot-session-feedback
+      name: '@deepseek-ai/dsh-command-feedback'
+      disabled: !!js "process.env.DSH_SNAPSHOT_FEEDBACK !== '1'"
     - id: snapshot-message-feedback
       name: '@deepseek-ai/dsh-message-feedback'
       disabled: !!js "process.env.DSH_SNAPSHOT_FEEDBACK !== '1'"

@@ -27,7 +27,6 @@ const profiles = ['acp', 'sdk', 'session', 'web'] as const
 const snapshotAdapters = [
   'apps/web/tests/chat-preset.snapshot.ts',
   'apps/web/tests/code-language.snapshot.ts',
-  'apps/web/tests/message-feedback-protocol.snapshot.ts',
   'apps/web/tests/minimal-preset.snapshot.ts',
   'apps/web/tests/preset-migration.snapshot.ts',
   'apps/web/tests/session-send-message.snapshot.ts',

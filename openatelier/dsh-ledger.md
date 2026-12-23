@@ -2385,6 +2385,164 @@
 | 0323-D14 | `packages/api/workspace-files/README.zh.md` | 搜索一节写明 /dist 和 ** |
 | 0323-D14 | `packages/client/ui-sidebar-files/src/client/FindBar.tsx` | 只写了逗号、没有规则时，… 不亮“有排除在生效” |
 | 0323-D14 | `packages/client/ui-sidebar-files/tests/find-bar.client.spec.tsx` | 只有逗号时不亮 |
+| 0327-D1 | `apps/cli/tests/profiles/sdk/parity-exceptions.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `apps/web/tests/expected/clickable-links-gallery/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/cordis-history/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/fork-mid-turn/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/github-ready-review/conversation-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/github-ready-review/conversation.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/markdown-cjk-strong/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/markdown-images/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/markdown-inline-code-links/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/math-rendering/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/read-aloud/reading.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/skill-user-invoke/ui-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/skill-user-invoke/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/stats-paged-history/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/steer-all/settled-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/expected/steer-all/settled.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `apps/web/tests/fixtures/workspace-new-session-folding/session.v3.jsonl` | 原来借用反馈快照当种子，搬成自己的 |
+| 0327-D1 | `apps/web/tests/focus-rings.e2e.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `apps/web/tests/seeded-history.e2e.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `apps/web/tests/shipped-composition.e2e.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `apps/web/tests/workspace-new-session-folding.e2e.ts` | 原来借用反馈快照当种子，搬成自己的 |
+| 0327-D1 | `docs/capability-seams.i18n.yaml` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `docs/capability-seams.md` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `docs/subsystems/feedback.i18n.yaml` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `docs/subsystems/feedback.md` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `docs/subsystems/feedback.zh.md` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `packages/api/remotes/package.json` | 不再挂两个反馈远程接口和反馈界面包 |
+| 0327-D1 | `packages/api/remotes/src/client/index.ts` | 不再挂两个反馈远程接口和反馈界面包 |
+| 0327-D1 | `packages/api/remotes/tsconfig.client.json` | 不再挂两个反馈远程接口和反馈界面包 |
+| 0327-D1 | `packages/bundle/base/cordis.patch.yml` | 不再装反馈界面、消息反馈服务和命令 |
+| 0327-D1 | `packages/bundle/base/package.json` | 不再装反馈界面、消息反馈服务和命令 |
+| 0327-D1 | `packages/bundle/web-app/README.i18n.yaml` | 不再装反馈界面、消息反馈服务和命令 |
+| 0327-D1 | `packages/bundle/web-app/README.md` | 不再装反馈界面、消息反馈服务和命令 |
+| 0327-D1 | `packages/bundle/web-app/README.zh.md` | 不再装反馈界面、消息反馈服务和命令 |
+| 0327-D1 | `packages/bundle/web-app/cordis.patch.yml` | 不再装反馈界面、消息反馈服务和命令 |
+| 0327-D1 | `packages/bundle/web-app/package.json` | 不再装反馈界面、消息反馈服务和命令 |
+| 0327-D1 | `packages/client/README.i18n.yaml` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `packages/client/README.md` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `packages/client/README.zh.md` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `packages/client/ui-commands/src/client/locales.ts` | 去掉 /feedback 的名字、文案和用例 |
+| 0327-D1 | `packages/client/ui-commands/src/client/presentation.ts` | 去掉 /feedback 的名字、文案和用例 |
+| 0327-D1 | `packages/client/ui-commands/tests/service.client.spec.ts` | 去掉 /feedback 的名字、文案和用例 |
+| 0327-D1 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 去掉 /feedback 的名字、文案和用例 |
+| 0327-D1 | `packages/client/ui-conversation/tests/submit-machine.client.spec.ts` | 去掉 /feedback 的名字、文案和用例 |
+| 0327-D1 | `packages/experimental/client-ui-read-aloud/src/client/ReadAloud.module.css` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `packages/feedback/README.i18n.yaml` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `packages/feedback/README.md` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `packages/feedback/README.zh.md` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `packages/feedback/command-feedback/README.i18n.yaml` | 去掉 /feedback 命令，只留事件声明和 SDK、遥测要用的记录服务 |
+| 0327-D1 | `packages/feedback/command-feedback/README.md` | 去掉 /feedback 命令，只留事件声明和 SDK、遥测要用的记录服务 |
+| 0327-D1 | `packages/feedback/command-feedback/README.zh.md` | 去掉 /feedback 命令，只留事件声明和 SDK、遥测要用的记录服务 |
+| 0327-D1 | `packages/feedback/command-feedback/package.json` | 去掉 /feedback 命令，只留事件声明和 SDK、遥测要用的记录服务 |
+| 0327-D1 | `packages/feedback/command-feedback/src/index.ts` | 去掉 /feedback 命令，只留事件声明和 SDK、遥测要用的记录服务 |
+| 0327-D1 | `packages/feedback/command-feedback/tests/command-feedback.spec.ts` | 去掉 /feedback 命令，只留事件声明和 SDK、遥测要用的记录服务 |
+| 0327-D1 | `packages/feedback/command-feedback/tests/loader-composition.spec.ts` | 去掉 /feedback 命令，只留事件声明和 SDK、遥测要用的记录服务 |
+| 0327-D1 | `packages/feedback/command-feedback/tsconfig.json` | 去掉 /feedback 命令，只留事件声明和 SDK、遥测要用的记录服务 |
+| 0327-D1 | `packages/feedback/message-feedback/README.i18n.yaml` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `packages/feedback/message-feedback/README.md` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `packages/feedback/message-feedback/README.zh.md` | 说明里去掉赞踩界面和命令 |
+| 0327-D1 | `packages/identity/README.i18n.yaml` | 反馈命令没了，匿名标识不再用于反馈确认 |
+| 0327-D1 | `packages/identity/README.md` | 反馈命令没了，匿名标识不再用于反馈确认 |
+| 0327-D1 | `packages/identity/README.zh.md` | 反馈命令没了，匿名标识不再用于反馈确认 |
+| 0327-D1 | `packages/identity/anonymous-user-id/README.i18n.yaml` | 反馈命令没了，匿名标识不再用于反馈确认 |
+| 0327-D1 | `packages/identity/anonymous-user-id/README.md` | 反馈命令没了，匿名标识不再用于反馈确认 |
+| 0327-D1 | `packages/identity/anonymous-user-id/README.zh.md` | 反馈命令没了，匿名标识不再用于反馈确认 |
+| 0327-D1 | `packages/identity/anonymous-user-id/package.json` | 反馈命令没了，匿名标识不再用于反馈确认 |
+| 0327-D1 | `packages/identity/anonymous-user-id/src/index.ts` | 反馈命令没了，匿名标识不再用于反馈确认 |
+| 0327-D1 | `packages/interaction/commands/src/builtin.ts` | 去掉 /feedback 的名字、文案和用例 |
+| 0327-D1 | `packages/interaction/commands/tests/builtin.spec.ts` | 去掉 /feedback 的名字、文案和用例 |
+| 0327-D1 | `packages/sdk/server/tests/query-input.spec.ts` | 去掉 /feedback 的名字、文案和用例 |
+| 0327-D1 | `packages/session-query/session-log-export/README.i18n.yaml` | 对话右上菜单去掉「反馈」 |
+| 0327-D1 | `packages/session-query/session-log-export/README.md` | 对话右上菜单去掉「反馈」 |
+| 0327-D1 | `packages/session-query/session-log-export/README.zh.md` | 对话右上菜单去掉「反馈」 |
+| 0327-D1 | `packages/session-query/session-log-export/package.json` | 对话右上菜单去掉「反馈」 |
+| 0327-D1 | `packages/session-query/session-log-export/src/client/index.ts` | 对话右上菜单去掉「反馈」 |
+| 0327-D1 | `packages/session-query/session-log-export/src/client/locales.ts` | 对话右上菜单去掉「反馈」 |
+| 0327-D1 | `packages/session-query/session-log-export/tests/client-apply.client.spec.tsx` | 对话右上菜单去掉「反馈」 |
+| 0327-D1 | `packages/session-query/session-log-export/tsconfig.client.json` | 对话右上菜单去掉「反馈」 |
+| 0327-D1 | `packages/test-support/llm-replay/tests/session-format-corpus-inventory.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `scripts/gen-cordis-catalog.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `scripts/gen-doc-graphs.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `scripts/no-unknown-casts.baseline.json` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `scripts/session-snapshot-corpus.corpus.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `scripts/smoke-python-runtime.py` | 冒烟里直接装会话反馈服务，不再认 /feedback 的确认文字 |
+| 0327-D1 | `scripts/snapshots/python-sdk-single-exe/advanced-ptc/result.json` | SDK 录像改用 sessionFeedback 服务，不再有 /feedback 命令事件 |
+| 0327-D1 | `scripts/snapshots/python-sdk-single-exe/advanced-ptc/session.v4.jsonl` | SDK 录像改用 sessionFeedback 服务，不再有 /feedback 命令事件 |
+| 0327-D1 | `scripts/snapshots/python-sdk-single-exe/advanced/result.json` | SDK 录像改用 sessionFeedback 服务，不再有 /feedback 命令事件 |
+| 0327-D1 | `scripts/snapshots/python-sdk-single-exe/advanced/session.v4.jsonl` | SDK 录像改用 sessionFeedback 服务，不再有 /feedback 命令事件 |
+| 0327-D1 | `scripts/verify-package-readme-model-experience.ts` | 去掉对反馈界面和 /feedback 的引用 |
+| 0327-D1 | `snapshots/sdk/text-turn/cordis.yml` | SDK 录像改用 sessionFeedback 服务，不再有 /feedback 命令事件 |
+| 0327-D1 | `snapshots/sdk/text-turn/feedback-producer.mjs` | SDK 录像改用 sessionFeedback 服务，不再有 /feedback 命令事件 |
+| 0327-D1 | `snapshots/sdk/text-turn/notifications.expected.jsonl` | SDK 录像改用 sessionFeedback 服务，不再有 /feedback 命令事件 |
+| 0327-D1 | `snapshots/sdk/text-turn/session.v4.jsonl` | SDK 录像改用 sessionFeedback 服务，不再有 /feedback 命令事件 |
+| 0327-D1 | `snapshots/web/changed-files-turn/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/chat-preset/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/collapse-timing/completion-restored.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/collapse-timing/completion.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/collapse-timing/input-pending.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/collapse-timing/next-input.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/collapse-timing/next-message.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/collapse-timing/verbose.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/cua-run-code/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/deepseek-messages-chat/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/default-workspace/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/file-upload-round/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/fresh-round-trip/ui-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/fresh-round-trip/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/goal-multi-turn-actions/ui-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/goal-multi-turn-actions/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/interrupted-turn/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/lifecycle-chrome/reloaded-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/lifecycle-chrome/reloaded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/live-interactions/cancel-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/live-interactions/cancel.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/live-interactions/continued.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/live-interactions/retry-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/live-interactions/retry.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/mention-path-presence/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/message-actions/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/minimal-compact/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/minimal-preset/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/minimal-read-image/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/official-subagent-bundle/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/optional-string-editor/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/plan-review/approved-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/plan-review/approved.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/present-svg/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/present/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/ptc-round-scoped/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/ptc-round/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/question-composer/answered-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/question-composer/answered.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/queue-actions/goal-stop.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/queue-actions/preserved-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/queue-actions/preserved.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/queued-image/delivered.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/rich-text-quotes/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/seeded-history/command-row.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/seeded-history/ui-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/seeded-history/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/skill-tool-row/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/steering/settled-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/steering/settled.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/subagent-conversation/sidebar-chat.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/subagent-conversation/ui-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/subagent-conversation/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/subagent-interrupt/image-queue.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/turn-tail-actions/completed.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/turn-tail-actions/focused.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/turn-tail-actions/settled.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/turn-tail-actions/usage-expanded.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/web-fetch-failure-row/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/web-search-round/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `snapshots/web/workflow-run/ui.expected.md` | 界面快照去掉赞、踩两个按钮 |
+| 0327-D1 | `tsconfig.base.json` | 不再挂两个反馈远程接口和反馈界面包 |
+| 0327-D1 | `tsconfig.client.json` | 不再挂两个反馈远程接口和反馈界面包 |
+| 0327-D1 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 去掉四个已不在界面上的反馈远程接口的分级 |
 
 ## 删除
 
@@ -2412,6 +2570,15 @@
 | 0315-D702 | `packages/client/ui-conversation/src/client/stop-sequence.ts` | 连按两下 Esc 的序列，改成按一下就停后不再需要 |
 | 0315-D702 | `packages/client/ui-conversation/tests/stop-sequence.client.spec.ts` | 连按两下 Esc 序列的用例 |
 | 0315-D702 | `packages/client/shortcuts/src/types.ts` | 只装 stopSequenceMs 的配置类型 |
+| 0327-D1 | `packages/client/ui-message-feedback/` | 每轮回答底下的赞、踩按钮和反馈弹窗（主人 12-22 要求删） |
+| 0327-D1 | `snapshots/web/feedback-command/` | 赞踩和 /feedback 的快照 |
+| 0327-D1 | `snapshots/web/feedback-release/` | 赞踩和 /feedback 的快照 |
+| 0327-D1 | `snapshots/web/message-feedback-protocol/` | 赞踩和 /feedback 的快照 |
+| 0327-D1 | `apps/web/tests/feedback-command.e2e.ts` | 赞踩和 /feedback 的用例、快照 |
+| 0327-D1 | `apps/web/tests/feedback-release.e2e.ts` | 赞踩和 /feedback 的用例、快照 |
+| 0327-D1 | `apps/web/tests/message-feedback-protocol.snapshot.ts` | 赞踩和 /feedback 的用例、快照 |
+| 0327-D1 | `apps/web/tests/message-feedback.e2e.ts` | 赞踩和 /feedback 的用例、快照 |
+| 0327-D1 | `snapshots/web/seeded-history/feedback-row.expected.md` | 赞踩和 /feedback 的用例、快照 |
 
 ## 生成物
 
@@ -2783,6 +2950,11 @@
 | 0323-P7 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：锁输入框的类型、对话卡登记的行号变了 |
 | 0326-P1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0326-D1 | `pnpm-lock.yaml` | tsdown 0.22.2 带补丁的解析 |
+| 0327-D1 | `docs/config-catalog.md` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
+| 0327-D1 | `docs/config-catalog.zh.md` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
+| 0327-D1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
+| 0327-D1 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
+| 0327-D1 | `pnpm-lock.yaml` | 重新生成：去掉反馈界面包、命令和它们的依赖 |
 
 ## 迁走
 

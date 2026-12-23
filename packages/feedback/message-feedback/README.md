@@ -22,7 +22,7 @@ This service records positive or negative ratings, an optional category from the
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount `dsh-message-feedback` alongside `sessions` and `sessionProjections`. A composition serving Remote calls also needs the Session controller and its persistence stack for the configured `session` lookup. The Web bundle supplies the browser consumer and a note limit of 8192 bytes.
+Mount `dsh-message-feedback` alongside `sessions` and `sessionProjections`. A composition serving Remote calls also needs the Session controller and its persistence stack for the configured `session` lookup. No shipped bundle mounts it; a composition that wants ratings adds it.
 
 ### Configuration
 
@@ -30,7 +30,7 @@ Mount `dsh-message-feedback` alongside `sessions` and `sessionProjections`. A co
 |---|---|---|
 | `maxNoteBytes` | required | Positive safe integer specifying the maximum UTF-8 byte length of one optional note. |
 
-A supplied note must contain a non-whitespace character and fit the configured byte limit. Blank notes return `note-blank`; oversized notes return `note-too-large`. Accepted text is preserved exactly, including surrounding whitespace. Omitting a note clears it. Note validation precedes Session resolution, so an invalid note never loads one. A supplied category must be one of the [fixed feedback categories](../command-feedback/README.md#the-web-feedback-dialog); the Remote schema rejects any other value, and omitting the category clears it.
+A supplied note must contain a non-whitespace character and fit the configured byte limit. Blank notes return `note-blank`; oversized notes return `note-too-large`. Accepted text is preserved exactly, including surrounding whitespace. Omitting a note clears it. Note validation precedes Session resolution, so an invalid note never loads one. A supplied category must be one of the [fixed feedback categories](../command-feedback/README.md#categories); the Remote schema rejects any other value, and omitting the category clears it.
 
 ### Reading and changing feedback
 
@@ -65,7 +65,7 @@ A per-Session queue serializes operations within one service instance. Disposal 
 | [`src/message-feedback-projection.ts`](src/message-feedback-projection.ts) | Package-internal `messageFeedback` Session projection: the pure `init`/`apply` fold of effective items and ratable assistant-message ids |
 | [`src/types.ts`](src/types.ts) | Requests, results, and Session event declarations; types only |
 
-See the [feedback subsystem](../../../docs/subsystems/feedback.md), [Session persistence](../../../docs/subsystems/persistence.md), and [browser consumer](../../client/ui-message-feedback/README.md) for their respective APIs.
+See the [feedback subsystem](../../../docs/subsystems/feedback.md) and [Session persistence](../../../docs/subsystems/persistence.md) for their respective APIs.
 
 <a id="model-experience"></a>
 ## Model Experience

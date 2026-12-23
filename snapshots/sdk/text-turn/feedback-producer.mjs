@@ -1,20 +1,20 @@
 /** Exercise real feedback services before the SDK closes the recorded root turn. */
 export const name = 'snapshot-feedback-producer'
-export const inject = ['commands', 'messageFeedback', 'sessionFeedback']
+export const inject = ['messageFeedback', 'sessionFeedback']
 
 /**
  * @param {import('@deepseek-ai/cordis').Context} ctx - Composed runtime services.
  */
 export function apply(ctx) {
-  ctx.on('agent/turn-stopping', async ({ agent, signal }) => {
+  ctx.on('agent/turn-stopping', async ({ agent }) => {
     if (agent.session.header.parentSession !== undefined) return
     const messages = agent.session.deriveMessages()
     const message = messages.findLast(message => message.role === 'assistant')
     if (message === undefined) throw new Error('feedback snapshot requires an assistant message')
-    const command = await ctx.commands.execute(agent, '/feedback The session needs a clearer explanation.', [], signal)
-    if (command?.result.kind !== 'success') throw new Error('feedback command did not succeed')
-    const recorded = await ctx.sessionFeedback.record({ sessionId: agent.id, category: 'other' })
-    if (!recorded.ok) throw new Error(recorded.error.code)
+    for (const remark of [{ text: 'The session needs a clearer explanation.' }, { category: 'other' }]) {
+      const recorded = await ctx.sessionFeedback.record({ sessionId: agent.id, ...remark })
+      if (!recorded.ok) throw new Error(recorded.error.code)
+    }
     const created = await ctx.messageFeedback.put({
       sessionId: agent.id, messageId: message.id, rating: 'negative',
       note: 'Explain the result.', category: 'task-result', ifVersion: null,

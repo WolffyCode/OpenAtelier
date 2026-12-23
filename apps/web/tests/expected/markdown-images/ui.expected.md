@@ -103,8 +103,6 @@
         - img "Item page 4"
 - paragraph: REMOTE_IMAGE_DONE
 - button "Copy"
-- button "Good response"
-- button "Bad response"
 - button "Branch into a new conversation"
 - text: {{clock}}
 - button "Back to bottom"
