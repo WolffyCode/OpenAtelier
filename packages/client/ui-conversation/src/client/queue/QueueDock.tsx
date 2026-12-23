@@ -1,6 +1,6 @@
 import { extractTextContent } from '@deepseek-ai/dsh-llm/message'
 import type { Context } from '@deepseek-ai/cordis'
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { FileAttachmentRef, ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type { PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -16,6 +16,7 @@ import type { UserTextFacts } from '../index.ts'
 import type { TakenBack } from '../service.ts'
 import { NS } from '../locales.ts'
 import { useQueueDrag } from './queue-drag.ts'
+import { useQueueMoves } from './queue-moves.ts'
 import css from './QueueDock.module.css'
 
 const EMPTY_QUEUE: InboxState['next-turn'] = []
@@ -116,11 +117,15 @@ export function QueueDock({
 }: QueueDockProps) {
   const inbox = useProjection('inbox') as unknown as InboxState | undefined
   const pendingSubmissions = useSession(s => s.pendingSubmissions)
-  /** The order the user gave, shown until the Host has it too. */
-  const [placed, setPlaced] = useState<readonly MessageId[] | null>(null)
   const stored = inbox?.['next-turn'] ?? EMPTY_QUEUE
+  const storedOrder = useMemo(() => stored.map(row => row.id), [stored])
+  const sendMove = useCallback((itemId: MessageId, order: readonly MessageId[], to: number) => (
+    updateQueue(itemId, { kind: 'move', order, to })
+  ), [updateQueue])
+  const refuseMove = useCallback((): void => { notify('error', t('queue.moveFailed')) }, [notify, t])
+  const { order: placed, move: place } = useQueueMoves({ stored: storedOrder, send: sendMove, onRefused: refuseMove })
   const queue = useMemo(() => {
-    const rows = placed === null ? stored : stored.toSorted((left, right) => placed.indexOf(left.id) - placed.indexOf(right.id))
+    const rows = placed === undefined ? stored : stored.toSorted((left, right) => placed.indexOf(left.id) - placed.indexOf(right.id))
     const inChat = new Set(pendingSubmissions.filter(item => item.placement === 'transcript').map(item => item.requestId))
     return inChat.size === 0 ? rows : rows.filter(({ source }) => (
       source.kind !== 'user' || !('rpcId' in source) || !inChat.has(source.rpcId)
@@ -164,17 +169,22 @@ export function QueueDock({
     }
   }, [notify])
 
-  const move = useCallback((itemId: MessageId, to: number): void => {
-    const order = stored.map(row => row.id)
+  /** Put a row in another place, and tell whether there is one and the queue can change now. */
+  const move = useCallback((itemId: MessageId, to: number): boolean => {
     const target = queue[to]
-    if (busy !== null || target === undefined || target.id === itemId) return
-    const place = order.indexOf(target.id)
-    const next = order.filter(id => id !== itemId)
-    next.splice(place, 0, itemId)
-    setPlaced(next)
-    void run(itemId, t('queue.moveFailed'), () => updateQueue(itemId, { kind: 'move', order, to: place }))
-      .finally(() => { setPlaced(null) })
-  }, [busy, queue, run, stored, t, updateQueue])
+    if (busy !== null || target === undefined) return false
+    place(itemId, target.id)
+    return true
+  }, [busy, place, queue])
+
+  /** The row an arrow moved: putting it further down takes it out of the page for a moment, and the keyboard with it. */
+  const stepped = useRef<MessageId>(undefined)
+  useLayoutEffect(() => {
+    if (stepped.current === undefined) return
+    const rows = listRef.current?.querySelectorAll<HTMLElement>('[data-queue-row]') ?? []
+    for (const row of rows) if (row.dataset.queueRow === stepped.current) row.focus()
+    stepped.current = undefined
+  }, [queue])
 
   const edit = useCallback((row: QueueRow): void => {
     void run(row.id, t('queue.editFailed'), async () => {
@@ -239,7 +249,8 @@ export function QueueDock({
                   if (step === undefined || event.target !== event.currentTarget) return
                   event.preventDefault()
                   event.stopPropagation()
-                  if (index + step >= lockedCount) move(row.id, index + step)
+                  // A row that stays put leaves nothing behind that would take the keyboard at the queue's next change.
+                  if (index + step >= lockedCount && move(row.id, index + step)) stepped.current = row.id
                 } : undefined}
               >
                 {/* Single-item strip has no count header, so the row itself carries the queue glyph. */}

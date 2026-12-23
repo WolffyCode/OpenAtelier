@@ -980,12 +980,12 @@ it('sends what waits in the order it was dragged into, and changes a waiting mes
   await shoot(page, '61-queue-dragged')
   await page.mouse.up()
   await expect.poll(order).toEqual(['third one', 'first one', 'second one'])
-  // The strip takes the next change once the Host has the last one.
-  await dock.locator('button[aria-controls]:enabled').waitFor()
+  // Right after the drag, and twice in a row there and back again.
   await rows.nth(2).focus()
   await page.keyboard.press('Alt+ArrowUp')
+  await page.keyboard.press('Alt+ArrowUp')
+  await page.keyboard.press('Alt+ArrowDown')
   await expect.poll(order).toEqual(['third one', 'second one', 'first one'])
-  await dock.locator('button[aria-controls]:enabled').waitFor()
   await rows.nth(1).getByRole('button', { name: 'Edit queued message' }).click()
   await expect.poll(order).toEqual(['third one', 'first one'])
   await expect.poll(() => card.locator(editor).innerText()).toBe('second one')
@@ -1047,7 +1047,6 @@ it('cuts a long message short, and finds words in the whole conversation with �
   await card.locator('[data-oa-chat-find-room]').waitFor()
   await page.keyboard.insertText('过滤')
   await expect.poll(count).toBe('1 / 4')
-  await bar.getByText('Folded code was not searched').waitFor()
   // The marks are painted, not only counted.
   expect(await card.locator('[data-chat-flow]').first().evaluate((flow) => {
     const [first] = CSS.highlights.get('oa-chat-find-current') ?? []
@@ -1058,11 +1057,40 @@ it('cuts a long message short, and finds words in the whole conversation with �
   await card.getByRole('button', { name: 'Show less' }).waitFor()
   await page.keyboard.press('Shift+Enter')
   await expect.poll(count).toBe('4 / 4')
+  // In the folded middle of the code, which opens for it.
+  await page.keyboard.press('Meta+a')
+  await page.keyboard.insertText('line15')
+  await expect.poll(count).toBe('1 / 1')
+  await expect.poll(() => shownWhole(card.locator('[data-code-block-content] .line', { hasText: 'line15' }))).toBe(true)
+  // Between the bar and the control over the input, not under either.
+  const lineBox = await card.locator('[data-code-block-content] .line', { hasText: 'line15' }).boundingBox()
+  const barBox = await bar.boundingBox()
+  const endBox = await card.getByRole('button', { name: 'Back to bottom' }).boundingBox()
+  const inputBox = await card.locator('[data-composer-seat] [data-composer-card]').boundingBox()
+  assert.ok(lineBox && barBox && endBox && inputBox)
+  // Close to the input: a small card has little room for text.
+  expect(inputBox.y - endBox.y).toBeLessThanOrEqual(36)
+  expect(inputBox.y - endBox.y - endBox.height).toBeGreaterThan(3)
+  expect(lineBox.y).toBeGreaterThan(barBox.y + barBox.height)
+  expect(lineBox.y + lineBox.height).toBeLessThan(endBox.y)
+  // Opening colors the code anew; the mark is on the new text.
+  await expect.poll(() => page.evaluate(() => {
+    const [mark] = CSS.highlights.get('oa-chat-find-current') ?? []
+    const token = mark?.startContainer.parentElement
+    return token?.isConnected === true && token.matches('.line span') && token.textContent.includes('line15')
+  })).toBe(true)
+  await shoot(page, '85-find-in-folded-code')
   await page.keyboard.press('Meta+a')
   await page.keyboard.insertText('拼音')
   await expect.poll(count).toBe('None')
   await page.keyboard.press('Escape')
   await bar.waitFor({ state: 'hidden' })
+  // Cut short again, the message leaves its button where the reader pressed it.
+  const less = card.getByRole('button', { name: 'Show less' })
+  await less.evaluate((button) => { button.scrollIntoView({ block: 'center' }) })
+  const pressed = await less.boundingBox()
+  await less.click()
+  await expect.poll(async () => (await card.getByRole('button', { name: 'Show all' }).boundingBox())?.y).toBeCloseTo(pressed?.y ?? 0, 0)
   await page.keyboard.insertText('typed again')
   await expect.poll(async () => (await card.locator(editor).innerText()).trim()).toBe('typed again')
   await page.keyboard.press('Meta+a')

@@ -143,6 +143,32 @@ describe('user Content Factory', () => {
     expect(isCut()).toBe(false)
   })
 
+  it('keeps the button of a long message in place when the message is cut short again, at the zoom of a canvas', async () => {
+    const b = await bench()
+    const scroller = document.createElement('div')
+    scroller.style.overflowY = 'auto'
+    document.body.append(scroller)
+    onTestFinished(() => {
+      vi.restoreAllMocks()
+      scroller.remove()
+    })
+    // 400 of text over the button, or 192 of it; the scroller is drawn at half its size.
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(300)
+    vi.spyOn(scroller, 'clientHeight', 'get').mockReturnValue(300)
+    vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 150))
+    vi.spyOn(HTMLButtonElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLButtonElement) {
+      const height = this.getAttribute('aria-expanded') === 'true' ? 400 : 192
+      return new DOMRect(0, (height - scroller.scrollTop) / 2, 10, 10)
+    })
+    const view = b.render(b.factory({ content: { ...empty, text: 'a long message' }, facts: {}, loadImage: b.loadImage }))
+    scroller.append(view.container)
+    fireEvent.click(view.getByRole('button', { name: 'Show all' }))
+    scroller.scrollTop = 300
+    fireEvent.click(view.getByRole('button', { name: 'Show less' }))
+    expect(scroller.scrollTop).toBe(300 - (400 - 192))
+  })
+
   it('renders prepared text directly without a row, admission markers, time, or copy controls', async () => {
     const b = await bench()
     const text = '**literal user text**\nsecond line'

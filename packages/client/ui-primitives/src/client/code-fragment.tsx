@@ -122,7 +122,7 @@ export function useCodeBody({ rootRef, text, lang, path, streaming, numbers, can
   const [isSource, setSource] = useState(false)
   const [isWhole, setWhole] = useState(streaming)
   const total = text.split('\n').length
-  const fold = useCodeFold(rootRef, total, streaming || !canFold)
+  const fold = useCodeFold(rootRef, text, total, streaming || !canFold)
   const toggleWhole = useCallback(() => {
     keepInPlace(rootRef.current, isWhole ? 'bottom' : 'top', () => { setWhole(!isWhole) })
   }, [isWhole, rootRef])

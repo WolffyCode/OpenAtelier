@@ -3,6 +3,8 @@
  */
 
 export { codeToolbarLabels } from './CodeFrame.tsx'
+export { keepInPlace } from './code-fold.tsx'
+export { findInFolded } from './folded-find.tsx'
 export { CodeFragmentProvider } from './code-fragment.tsx'
 export type { CodeFragmentInput, CodeFragmentViews, DrawCodeFragment, SelectCodeFragment } from './code-fragment.tsx'
 export type { CodeToolbarLabels } from './CodeFrame.tsx'

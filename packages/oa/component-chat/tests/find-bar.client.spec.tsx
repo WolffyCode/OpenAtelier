@@ -1,23 +1,27 @@
 // @vitest-environment jsdom
 /** Finding in a conversation: every place the words stand in, going between them, the history read first, and leaving. */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { ReactNode } from 'react'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { CodeBlock, codeToolbarLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import { FindBar } from '../src/client/find-bar.tsx'
-import { findMatches } from '../src/client/find-matches.ts'
+import { centerMatch, findMatches } from '../src/client/find-matches.ts'
 import { readWholeHistory } from '../src/client/whole-history.ts'
 import { zh } from '../src/client/locales.ts'
 
 const target = { type: 'session', session: brandString<OaSessionId>('a') } as const
 const t = ((key: keyof typeof zh) => zh[key]) as never
+const toolbarLabels = codeToolbarLabels((key: string) => key)
 
-/** jsdom has no marks to paint; the sets the browser would paint from are enough to read them. */
+/** jsdom has no marks to paint; the sets the browser would paint from are enough to read them. It lays out nothing either. */
 const highlights = new Map<string, Set<Range>>()
 beforeEach(() => {
   highlights.clear()
   vi.stubGlobal('Highlight', class extends Set { priority = 0 })
   vi.stubGlobal('CSS', { highlights })
+  Range.prototype.getBoundingClientRect = () => new DOMRect()
 })
 afterEach(() => {
   cleanup()
@@ -26,7 +30,7 @@ afterEach(() => {
 
 const marked = (name: string) => [...highlights.get(name) ?? []].map(String)
 
-function page(html: string, readHistory: () => Promise<boolean> = () => Promise.resolve(true)) {
+function page(html: string, readHistory: () => Promise<boolean> = () => Promise.resolve(true), blocks?: ReactNode) {
   let find = () => {}
   const release = vi.fn<() => void>()
   const registerFind = (taken: () => void) => {
@@ -35,7 +39,7 @@ function page(html: string, readHistory: () => Promise<boolean> = () => Promise.
   }
   const view = render(
     <div>
-      <div data-chat-flow="" dangerouslySetInnerHTML={{ __html: html }} />
+      <div data-chat-flow="">{blocks ?? <div dangerouslySetInnerHTML={{ __html: html }} />}</div>
       <textarea aria-label="composer" />
       <FindBar target={target} registerFind={registerFind} readHistory={readHistory} t={t} />
     </div>,
@@ -91,6 +95,59 @@ it('counts and marks what it finds, goes round both ways, and says when there is
   expect(screen.getByRole<HTMLButtonElement>('button', { name: '下一处（↩）' }).disabled).toBe(true)
 })
 
+it('starts at the first match in sight, goes on from there while the words change, and begins again at the top', () => {
+  // Each paragraph is 100 high and the reader has scrolled past two of them; the fourth is folded away.
+  const { press, type, count, words, flow } = page('<p>one a</p><p>one b</p><p>one c</p><p hidden="until-found">one d</p><p>one cat</p>')
+  const tops = new Map([...flow.querySelectorAll('p')].map((line, index) => [line, index * 100 - 200]))
+  const boxOf = (line: Element | null | undefined) => new DOMRect(0, tops.get(line as HTMLParagraphElement) ?? 0, 10, line?.hasAttribute('hidden') ? 0 : 20)
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return boxOf(this) })
+  Range.prototype.getBoundingClientRect = function () {
+    const line = this.startContainer.parentElement
+    return line?.hasAttribute('hidden') ? new DOMRect() : boxOf(line)
+  }
+  onTestFinished(() => { vi.restoreAllMocks() })
+  press()
+  type('one')
+  expect(count()).toBe('3 / 5')
+  type('one c')
+  expect(count()).toBe('1 / 2')
+  type('one ca')
+  expect(count()).toBe('1 / 1')
+  type('one')
+  expect(count()).toBe('5 / 5')
+  fireEvent.keyDown(words(), { key: 'Enter' })
+  expect(count()).toBe('1 / 5')
+  // Nothing from the reader's place on.
+  type('')
+  tops.forEach((_top, line) => tops.set(line, -100))
+  type('one')
+  expect(count()).toBe('1 / 5')
+})
+
+it('goes to the first match the history brings, and leaves the reader in place for words said later', async () => {
+  const history = Promise.withResolvers<boolean>()
+  const { press, type, count, flow } = page('<p>过滤</p>', () => history.promise)
+  const reveal = vi.fn<() => void>()
+  flow.addEventListener('beforematch', reveal)
+  press()
+  type('early')
+  flow.insertAdjacentHTML('afterbegin', '<p>early</p>')
+  await waitFor(() => { expect(count()).toBe('1 / 1') })
+  expect(reveal).toHaveBeenCalledTimes(1)
+  type('last')
+  // The last page is drawn as the history ends, and words typed meanwhile still wait for it.
+  await act(async () => { history.resolve(true) })
+  type('last page')
+  flow.insertAdjacentHTML('afterbegin', '<p>last page</p>')
+  await waitFor(() => { expect(count()).toBe('1 / 1') })
+  expect(reveal).toHaveBeenCalledTimes(2)
+  type('later')
+  expect(count()).toBe('没有')
+  flow.insertAdjacentHTML('beforeend', '<p>later</p>')
+  await waitFor(() => { expect(count()).toBe('1 / 1') })
+  expect(reveal).toHaveBeenCalledTimes(2)
+})
+
 it('opens what folds a match away, and stays at it when earlier turns arrive', async () => {
   const { press, type, count, flow } = page('<div hidden="until-found"><p>过滤</p></div>')
   const reveal = vi.fn<() => void>()
@@ -121,23 +178,63 @@ it('leaves room for itself above the first message, and what is read where it is
   }
 })
 
-it('says that folded code was not searched, only while there is some', async () => {
-  const block = (lines: string) => `<div data-code-block-content>${lines}</div>`
-  const folded = '<pre>过滤</pre><button aria-expanded="false">还有 30 行</button><pre>末尾</pre>'
-  const { press, type, flow } = page(block(folded))
-  const note = () => screen.queryByText('收起的代码没有搜')
+it('brings a match into sight through a part of the transcript that scrolls by itself', () => {
+  const body = document.createElement('div')
+  body.innerHTML = '<div style="overflow-y: auto"><div style="overflow-y: auto"><p>here</p></div></div><div></div>'
+  const line = body.querySelector('p')!
+  const inner = line.parentElement!
+  const outer = inner.parentElement!
+  // The part is 200 high and stands 800 down a transcript 600 high; the line is 1000 down the part.
+  const topOfPart = () => 800 - outer.scrollTop
+  const topOfLine = () => topOfPart() + 1000 - inner.scrollTop
+  for (const [scroller, height, boxOf] of [
+    [outer, 600, () => new DOMRect(0, 0, 100, 600)], [inner, 200, () => new DOMRect(0, topOfPart(), 100, 200)],
+  ] as const) {
+    vi.spyOn(scroller, 'scrollHeight', 'get').mockReturnValue(3000)
+    vi.spyOn(scroller, 'clientHeight', 'get').mockReturnValue(height)
+    vi.spyOn(scroller, 'offsetHeight', 'get').mockReturnValue(height)
+    vi.spyOn(scroller, 'getBoundingClientRect').mockImplementation(boxOf)
+  }
+  const bar = body.lastElementChild!
+  vi.spyOn(bar, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 48))
+  const match = document.createRange()
+  match.selectNodeContents(line)
+  match.getBoundingClientRect = () => new DOMRect(0, topOfLine(), 100, 20)
+  centerMatch(match, body, bar)
+  // In the middle of the part, and that between the bar and the control over the input.
+  expect([topOfLine() + 10 - topOfPart(), topOfLine() + 10]).toEqual([100, 298])
+})
+
+it('finds words in the folded middle of code, and opens it when the reader gets there', async () => {
+  const code = ['needle at the head', ...Array.from({ length: 30 }, (_, index) => `line ${String(index)}`), 'needle at the tail']
+  code[15] = 'a Needle in the middle'
+  const { press, type, count, words, flow } = page('', undefined,
+    <CodeBlock code={`${code.join('\n')}\n`} lang="text" copyLabel="copy" copiedLabel="copied" toolbarLabels={toolbarLabels} />)
+  expect(flow.textContent).not.toContain('middle')
   press()
-  expect(note()).toBeNull()
-  type('过滤')
-  expect(note()).not.toBeNull()
-  // Opened, its button stands after all of it.
-  flow.innerHTML = block('<pre>过滤</pre><button aria-expanded="true">收起</button>')
-  await waitFor(() => { expect(note()).toBeNull() })
-  flow.innerHTML = '<div data-code-closed="true"></div>'
-  await waitFor(() => { expect(note()).not.toBeNull() })
-  // Only covered: the text is there and was searched.
-  flow.innerHTML = block('<pre>过滤</pre><button aria-expanded="false">展开全文</button>')
-  await waitFor(() => { expect(note()).toBeNull() })
+  type('needle')
+  await waitFor(() => { expect(count()).toBe('1 / 3') })
+  const middle = () => flow.querySelector('[hidden="until-found"]')
+  expect(middle()?.textContent).toContain('a Needle in the middle')
+  fireEvent.keyDown(words(), { key: 'Enter' })
+  await waitFor(() => { expect(middle()).toBeNull() })
+  expect([count(), marked('oa-chat-find-current')]).toEqual(['2 / 3', ['Needle']])
+  // It stays open for the reader; what is folded without the words stays off the page.
+  type('nowhere')
+  expect(flow.textContent).toContain('a Needle in the middle')
+})
+
+it('leaves a closed block without the words off the page, and opens it for words it has', async () => {
+  const code = Array.from({ length: 30 }, (_, index) => `line ${String(index)}`).join('\n')
+  const { press, type, flow } = page('', undefined,
+    <CodeBlock code={`${code}\n`} lang="text" copyLabel="copy" copiedLabel="copied" toolbarLabels={toolbarLabels} startsClosed />)
+  press()
+  type('nowhere')
+  expect(flow.textContent).not.toContain('line 3')
+  // The only place there is, so the reader is there at once: the block opens, and its middle too.
+  type('line 15')
+  expect(flow.textContent).toContain('line 15')
+  await waitFor(() => { expect(flow.querySelector('[hidden]')).toBeNull() })
 })
 
 it('says so when the earlier history cannot be read', async () => {

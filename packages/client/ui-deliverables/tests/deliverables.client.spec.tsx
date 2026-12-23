@@ -27,7 +27,6 @@ import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-c
 import type { ChatFileMentions, TurnTailOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import { makeTranslate, stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { Deliverables, DeliverablesTail, selectDeliverables, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
-import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
 import { ChangesSources } from '../src/client/changes-sources.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
@@ -98,7 +97,6 @@ function openProps(controller = new PresentedOpenController(), summaries = new C
     usePresentedHost: <T,>(select: (state: ReturnType<typeof controller.host.getSnapshot>) => T): T =>
       select(controller.host.getSnapshot()),
     openPresented: vi.fn((...args: Parameters<PresentedOpenController['open']>) => controller.open(...args)),
-    openChanged: vi.fn((...args: Parameters<PresentedOpenController['openChanged']>) => controller.openChanged(...args)),
     usePresentedOpen: <T,>(select: (state: ReturnType<typeof controller.state.getSnapshot>) => T): T =>
       select(controller.state.getSnapshot()),
   }
@@ -611,7 +609,6 @@ describe('ChangedFiles card', () => {
     controller = new PresentedOpenController(), locale = en, matched = { changes, presented: [] as never[] }, summaries = servedStore(),
   ) {
     const props = openProps(controller, summaries)
-    props.openChanged.mockResolvedValue({ kind: 'opened' })
     const openFile = vi.fn<(path: string) => void>()
     const view = render(<Deliverables {...props} matched={matched} openFile={openFile} sessionId={brandString<SessionId>('child-session')} t={makeTranslate(locale)} />)
     return { props, openFile, view }
@@ -748,7 +745,6 @@ describe('ChangedFiles card', () => {
     expect(props.loadChangesDiff).toHaveBeenCalledExactlyOnceWith('child-session', 5, 1)
     fireEvent.click(flags)
     expect(card.querySelector('[data-changes-below]')).toBeNull()
-    expect(props.openChanged).not.toHaveBeenCalled()
     expect(openFile).not.toHaveBeenCalled()
     const expand = within(card).getByRole('button', { name: 'Show all 5 changed files' })
     expect(expand.getAttribute('aria-expanded')).toBe('false')
@@ -779,7 +775,6 @@ describe('ChangedFiles card', () => {
     fireEvent.click(view.getByRole('button', { name: '查看 config/design-token 的改动' }))
     expect(view.container.querySelectorAll('[data-changes-below]')).toHaveLength(1)
     expect(openFile).not.toHaveBeenCalled()
-    expect(props.openChanged).not.toHaveBeenCalled()
     expect(view.getByRole('button', { name: '展开全部 5 个改动文件' }).textContent).toContain('全部 5 个文件')
   })
 
@@ -794,21 +789,6 @@ describe('ChangedFiles card', () => {
     expect(view.container.querySelector('[data-changed-files]')).toBe(card)
     expect(view.getAllByRole('listitem')).toHaveLength(5)
     expect(view.getByRole('button', { name: 'Collapse changed files' }).getAttribute('aria-expanded')).toBe('true')
-  })
-
-  it('keeps every count in place whatever the native-open gestures of the review tab are doing', () => {
-    const controller = new PresentedOpenController()
-    controller.state.set({
-      'api/changes.open?sessionId=child-session&seq=5&index=0': 'opening',
-      'api/changes.open?sessionId=child-session&seq=5&index=1': 'error',
-    })
-    const { view } = renderCard(controller)
-    // Native-open gestures belong to the review tab; the card shows counts only.
-    expect(view.queryByText(en['presented.opening'])).toBeNull()
-    expect(view.queryByText(en['presented.error'])).toBeNull()
-    expect(view.getByText('+42')).toBeTruthy()
-    expect(view.getByText('+143')).toBeTruthy()
-    expect(view.getByText('+1,232')).toBeTruthy()
   })
 
   it('renders without a fold for three files or fewer and beside delivery cards', () => {
@@ -888,14 +868,8 @@ describe('plugin registration', () => {
       children: {
         'conversation.chat.turnTail': { kind: 'list', scope: 'session' },
         'tool.call.toolview': { kind: 'keyed', scope: 'session' },
-        'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
       },
     } as never, () => null)
-    const registerTab = vi.fn(() => () => { registered = undefined })
-    let registered: unknown
-    ctx.provide('sidebarRightTabs', { register: (definition: unknown) => { registered = definition; return registerTab() } } as never)
-    const openResource = vi.fn()
-    ctx.provide('sidebarRight', { openResource } as never)
     // ui-theme's Appearance row binds a durable scope through these two.
     const session = {}
     ctx.provide('remote', {
@@ -913,9 +887,6 @@ describe('plugin registration', () => {
     expect(entry).toBeDefined()
     expect(ctx.slots.entries('tool.call.toolview')).toHaveLength(1)
     expect(entry?.inject).toBeDefined()
-    expect(registered).toMatchObject({ kind: 'changes-review', patterns: ['dsh-resource://changes-review/**'] })
-    const [tabEntry] = ctx.slots.entries('sidebar.right.pane.tab')
-    expect(tabEntry?.options.key).toBe('@deepseek-ai/dsh-client-ui-deliverables')
 
     // The prose face is live while the plugin is: a produced turn yields a
     // resolver whose matches open through the owner-supplied opener.
@@ -974,29 +945,14 @@ describe('plugin registration', () => {
     expect(face.hooks.changesSummary.getSnapshot()).toEqual({})
     await face.openPresented(brandString<SessionId>('child-session'), 2, 0)
     expect(face.hooks.presentedOpen.getSnapshot()['api/present.open?sessionId=child-session&seq=2&index=0']).toBeUndefined()
-    await face.openChanged(brandString<SessionId>('child-session'), 5, 0)
-    expect(face.hooks.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=0']).toBeUndefined()
-    expect((registered as { title(address: string): string }).title('dsh-resource://changes-review/session/child-session/5/3')).toBe('Review · turn 3')
-    const tabFace: ReviewInjected = tabEntry!.inject!(brandString<SessionId>('child-session') as never) as Record<string, unknown> & ReviewInjected
-    fetcher.mockResolvedValueOnce(Response.json({ turn: 3, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 }))
-    await tabFace.loadChangesSummary(brandString<SessionId>('child-session'), 6)
-    expect(tabFace.hooks.changesSummary.getSnapshot()['api/changes.summary?sessionId=child-session&seq=6']).toEqual({ turn: 3, cwd: '/workspace', files: [], total: 0, added: 0, deleted: 0 })
     fetcher.mockResolvedValueOnce(Response.json({ kind: 'binary', path: 'src/a.ts', display: 'src/a.ts' }))
     await face.loadChangesDiff(brandString<SessionId>('child-session'), 5, 1)
-    expect(face.hooks.changesDiff).toBe(tabFace.hooks.changesDiff)
     expect(face.hooks.changesDiff.getSnapshot()['api/changes.diff?sessionId=child-session&seq=5&index=1']).toEqual({ kind: 'binary', path: 'src/a.ts', display: 'src/a.ts' })
-    const readsAfterHover = fetcher.mock.calls.length
-    await tabFace.loadChangesDiff(brandString<SessionId>('child-session'), 5, 1)
-    expect(fetcher).toHaveBeenCalledTimes(readsAfterHover)
-    expect(tabFace.hooks.changesDiff.getSnapshot()['api/changes.diff?sessionId=child-session&seq=5&index=1']).toEqual({ kind: 'binary', path: 'src/a.ts', display: 'src/a.ts' })
-    expect(tabFace.hooks.presentedHost).toBe(face.hooks.presentedHost)
-    fetcher.mockResolvedValueOnce(Response.json({ name: 'desktop', available: true, fileManager: 'finder' }))
-    await tabFace.reloadPresentedHost()
-    fetcher.mockResolvedValueOnce(new Response(null, { status: 204 }))
-    await tabFace.openChanged(brandString<SessionId>('child-session'), 5, 1)
-    expect(tabFace.hooks.presentedOpen.getSnapshot()['api/changes.open?sessionId=child-session&seq=5&index=1']).toBeUndefined()
+    const reads = fetcher.mock.calls.length
+    await face.loadChangesDiff(brandString<SessionId>('child-session'), 5, 1)
+    expect(fetcher).toHaveBeenCalledTimes(reads)
     ctx.emit('connection/reset')
-    expect(tabFace.hooks.changesDiff.getSnapshot()).toEqual({})
+    expect(face.hooks.changesDiff.getSnapshot()).toEqual({})
     // A turn that produced nothing yields no vocabulary at all.
     expect(service?.forClosing(tailOwner(undefined, 2), brandString<SessionId>('viewed-session'))).toBeUndefined()
 
@@ -1011,7 +967,6 @@ describe('plugin registration', () => {
     expect(ctx.slots.entries('conversation.chat.turnTail')).toHaveLength(0)
     expect(ctx.slots.entries('tool.call.toolview')).toHaveLength(0)
     expect(ctx.slots.entries('sidebar.right.pane.tab')).toHaveLength(0)
-    expect(registered).toBeUndefined()
     // Fiber teardown retracts the service: the consumer's ctx.get sees the off state.
     expect((ctx as { get(name: string): unknown }).get('chatFileMentions')).toBeUndefined()
   })

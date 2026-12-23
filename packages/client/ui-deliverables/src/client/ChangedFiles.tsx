@@ -142,5 +142,5 @@ function ChangedFileDiff({ sessionId, seq, index, useChangesDiff, loadChangesDif
     if (state === undefined) void loadChangesDiff(sessionId, seq, index)
   }, [state, sessionId, seq, index, loadChangesDiff])
   const retry = useCallback((): void => { void loadChangesDiff(sessionId, seq, index) }, [loadChangesDiff, sessionId, seq, index])
-  return <FileDiff state={state} split={false} wrap={false} t={t} retry={retry} />
+  return <FileDiff state={state} t={t} retry={retry} />
 }
