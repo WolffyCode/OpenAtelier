@@ -11,8 +11,8 @@ import { Tools } from '../../src/client/composer/Tools.tsx'
 import css from '../../src/client/composer/Composer.module.css'
 import type { ComposerBarViewProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 
-const translate: ComposerWords = (key, values) => Object.entries(values ?? {}).reduce(
-  (text, [name, value]) => text.replace('{' + name + '}', String(value)), String(zh[key]),
+const translate: ComposerWords = (key, values) => Object.entries(values ?? {}).reduce<string>(
+  (text, [name, value]) => text.replace('{' + name + '}', String(value)), zh[key],
 )
 const scene = document.body.dataset.scene ?? ''
 const long = scene === '20'
@@ -23,7 +23,8 @@ const items = (names: string[], selected = 0): Row[] => names.map((label, index)
 }))
 const strengths = sample ? items(['low', 'medium', 'high', 'xhigh', 'max'], 2) : items(['off', 'low', 'medium', 'high', 'xhigh', 'max'], 5)
 const cli = items(['DeepSeek', 'Claude', 'Codex', ...long ? ['Aider', 'OpenCode', 'Pi', '开发工作室的命令行工具', '其他'] : []], 1)
-const suppliers = sample ? items(['Alpha Studio', 'Claude Relay', 'Model Lab', 'DeepSeek']) : items(['官方', 'GLM (OpenCodeBay)', ...long ? Array.from({ length: 7 }, (_, i) => '公司内网中转配置 ' + String(i)) : []], 1)
+const extraProviders = long ? Array.from({ length: 7 }, (_, i) => '公司内网中转配置 ' + String(i)) : []
+const suppliers = sample ? items(['Alpha Studio', 'Claude Relay', 'Model Lab', 'DeepSeek']) : items(['官方', 'GLM (OpenCodeBay)', ...extraProviders], 1)
 const models = sample ? items(['Opus 5.6', 'Sonnet 5.6', 'Opus 5.5', 'Sonnet 5.5', 'Haiku 5.5']) : items(['Opus 5.5', 'GLM 5.4 (1M)', 'Sonnet', 'Haiku'], 1)
 const choice = { cliId: 'Claude', supplierId: 'GLM', modelId: 'GLM 5.4 (1M)' }
 const modes = items(['仅可查看', '工作区内修改', '完全访问'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))

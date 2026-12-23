@@ -33,8 +33,8 @@
 .choices { display: flex; flex-direction: column; max-height: var(--choices, 174px); }
 .list { min-height: 0; overflow: auto; }
 .item { position: relative; margin-bottom: 2px; }
-.item:has(.retry) .row { padding-right: 21px; }
-.item:has(.retry) .row svg { filter: grayscale(1); }
+.row[data-retry=true] { padding-right: 21px; }
+.row[data-retry=true] svg { filter: grayscale(1); }
 .retry {
   position: absolute; top: 0; right: 0; display: grid; place-items: center;
   width: 21px; height: 27px; background: none; color: var(--v-fg-muted); border: 0; padding: 0; cursor: pointer;
@@ -59,7 +59,7 @@
 @container (width < 560px) {
   .segments .panel { --cols: 88fr 102fr 86fr 90fr; width: min(412px, 100cqw - 18px); }
   .row { padding: 0 5px; gap: 5px; font-size: 12px; }
-  .item:has(.retry) .row { gap: 3px; padding-left: 2px; }
+  .row[data-retry=true] { gap: 3px; padding-left: 2px; }
   .title { padding-inline: 5px; }
 }
 @container (width < 430px) {

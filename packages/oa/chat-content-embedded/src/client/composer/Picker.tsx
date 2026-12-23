@@ -88,7 +88,8 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
               const retry = column === 'cli' && row.isDisabled && snapshot.canRefresh && !!row.problem
               return <div key={row.id} className={css.item}>
                 <button type="button" role="menuitemradio" tabIndex={-1}
-                  className={css.row} aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
+                  className={css.row} data-retry={retry}
+                  aria-current={row.isSelected} aria-checked={row.isSelected} disabled={row.isDisabled}
                   title={detail ?? name} onMouseDown={(event) => { event.preventDefault() }}
                   onClick={() => { model.pick(column, row.id) }}>
                   {column === 'cli' && <Mark icon={row.icon} />}
