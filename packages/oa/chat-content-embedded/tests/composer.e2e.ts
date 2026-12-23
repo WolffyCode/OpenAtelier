@@ -169,9 +169,19 @@ it('browses the narrow CLI list and the full model picker without committing una
   await expect.poll(() => lists.count()).toBe(0)
 })
 
+/** Leave the mode new conversations start in, which asks for nothing, for the first one that asks. */
+async function chooseAskingMode(page: Page) {
+  const mode = page.locator('[data-mode]')
+  await mode.click()
+  await page.locator('[role=menuitem][data-danger=false]').first().click()
+  await expect.poll(() => mode.getAttribute('data-danger')).toBe('false')
+}
+
 it('confirms a dangerous mode only after explicit acknowledgement and lets Escape cancel first', async () => {
   const { chat } = await openChat()
   const mode = chat.locator('[data-mode]')
+  expect(await mode.getAttribute('data-danger')).toBe('true')
+  await chooseAskingMode(chat)
   const original = await mode.getAttribute('title')
   await mode.click()
   const danger = chat.locator('[role=menuitem][data-danger=true]').first()
@@ -196,6 +206,21 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   await capture(chat, '14-danger')
 })
 
+it('offers copying and branching below a reply, and no rating of it or command for feedback', async () => {
+  const { chat } = await openChat()
+  await say(chat, '你好')
+  await chat.locator('p').filter({ hasText: 'script completed' }).waitFor()
+  const copy = chat.locator('[data-oa-card]').getByRole('button', { name: '复制', exact: true }).last()
+  await copy.waitFor()
+  const names = await copy.evaluate(button => [...button.parentElement?.querySelectorAll('button') ?? []].map(each => each.getAttribute('aria-label')))
+  expect(names).toEqual(['复制', '在新对话中分支'])
+  await capture(chat, '0327-回答底下')
+  await chat.locator(editor).click()
+  await chat.keyboard.insertText('/')
+  await chat.locator('[data-trigger-menu]').waitFor()
+  expect(await chat.locator('[data-trigger-menu]').innerText()).not.toMatch(/反馈|feedback/iu)
+})
+
 it('renders the host language on the default English canvas', async () => {
   const { chat: page } = await openChat('en-US')
   await page.getByRole('button', { name: 'No project' }).waitFor()
@@ -216,6 +241,7 @@ it('renders the host language on the default English canvas', async () => {
   await checkSingleColumn(page)
   await capture(page, '09-en')
   await page.keyboard.press('Escape')
+  await chooseAskingMode(page)
   await page.locator('[data-mode]').click()
   const danger = page.locator('[role=menuitem][data-danger=true]').first()
   await danger.waitFor()
@@ -243,6 +269,8 @@ it('renders the host language on the default English canvas', async () => {
 
 it('cancels the dangerous confirmation with Escape without interrupting a running reply', async () => {
   const { chat, sandbox } = await openChat()
+  await chooseAskingMode(chat)
+  await chat.locator(editor).click()
   await say(chat, 'scenario-hold 0')
   const reply = chat.getByText('↩ 插话 · ⌃↩ 排队 · Esc 停止')
   await reply.waitFor()

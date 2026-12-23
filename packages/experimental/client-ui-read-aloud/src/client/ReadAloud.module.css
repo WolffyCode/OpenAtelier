@@ -1,6 +1,6 @@
 /* The control sits in the assistant action row beside slot-injected siblings,
    so its box and glyph follow the same content font-size axis as theirs
-   (ui-chat MessageIconActions, ui-message-feedback). */
+   (ui-chat MessageIconActions). */
 .action {
   display: inline-flex;
   align-items: center;

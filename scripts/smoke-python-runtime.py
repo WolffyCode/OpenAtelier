@@ -1826,6 +1826,7 @@ def smoke_sdk_snapshot_mode(
                 "parentSessionId": SNAPSHOT_SESSION_ID, "prompt": SNAPSHOT_WORKFLOW_CHILD_PROMPT,
                 "direct": {"prompt": SNAPSHOT_DIRECT_CHILD_PROMPT, "callId": "advanced-direct-child"},
             }},
+            {"id": "snapshot-session-feedback", "name": "@deepseek-ai/dsh-command-feedback"},
             {"id": "snapshot-message-feedback", "name": "@deepseek-ai/dsh-message-feedback",
              "config": {"maxNoteBytes": 1024}},
             {"id": "snapshot-feedback-producer", "name": (
@@ -2837,10 +2838,6 @@ def build_snapshot_files(
         if record.get("type") == "command/run" and isinstance(data, dict):
             command_index += 1
             replacements.append((data["commandId"], f"{{{{command:{command_index}}}}}"))
-        if record.get("type") == "command/done" and isinstance(data, dict):
-            anonymous = re.search(r"Anonymous user: ([0-9a-f-]{36})", str(data.get("text")))
-            if anonymous is not None:
-                replacements.append((anonymous.group(1), "{{anonymous-user}}"))
     feedback_targets = dict.fromkeys(
         record["data"]["item"]["messageId"]
         for record in logs[SNAPSHOT_SESSION_ID]

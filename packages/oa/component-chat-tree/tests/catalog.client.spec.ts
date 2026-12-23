@@ -165,3 +165,26 @@ it('lists the conversations of the workspace for no project under no project, an
   unassigned.title = 'Notes'
   expect(projectsOf()).toEqual({ old: 'first', moved: 'repo', agent: 'first' })
 })
+
+it('has an agent\'s Session at the time of its last message, and one opened below another at its own last activity', () => {
+  const summary = (id: string) => ({ id, blank: false, title: id })
+  const entry = { agentId: 'other', cwd: '/repo', actions: [], archived: false, updatedAt: 90 }
+  const promptedAt = (lastPromptAt: number | null) => ({ values: { sessionListMetadata: { blank: false, lastPromptAt } } })
+  const ctx = Object.assign(new Context(), {
+    sessions: { list: source({
+      phase: 'ready', ids: ['agent', 'own'],
+      byId: { agent: summary('agent'), own: summary('own'), child: { ...summary('child'), origin: 'subagent', parentId: 'agent' } },
+      projectionsBySession: { agent: promptedAt(40), own: promptedAt(20), child: promptedAt(null) },
+    }) },
+    workspaces: { list: source({ phase: 'ready', items: [], archivedSessionIds: [], pinnedSessionIds: [] }) },
+    remoteAccess: { source: () => source(true) },
+    uiSession: { sessionStatus: { ...source(new Map()), readingReady: source(true) } },
+    agentSessions: { sessions: source(new Map([['agent', entry], ['child', { ...entry, updatedAt: 70 }]])), agents: source([]) },
+    canvas: { components: source([]), focused: source(null) },
+    slots: { entries: () => [] },
+    hostStatus: { local: { status: source({ state: 'ready' }) } },
+  })
+  const { sessions } = catalogSource(ctx).getSnapshot()
+  expect(Object.fromEntries(sessions.map(({ id, lastPromptAt, lastActiveAt }) => [id, [lastPromptAt, lastActiveAt]])))
+    .toEqual({ agent: [40, 90], own: [20, undefined], child: [undefined, 70] })
+})

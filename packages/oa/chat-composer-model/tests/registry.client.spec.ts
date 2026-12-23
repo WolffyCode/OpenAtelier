@@ -162,7 +162,7 @@ it('offers the agents of the directory in a draft and leaves the draft to the on
   await vi.waitFor(() => { expect(left.getSnapshot().isSaving).toBe(false) })
   left.pick('cli', 'dsh', false)
   left.pick('model', 'n', false)
-  expect(choose).toHaveBeenLastCalledWith('s', undefined)
+  await vi.waitFor(() => { expect(choose).toHaveBeenLastCalledWith('s', undefined) })
   registry.dispose()
 })
 

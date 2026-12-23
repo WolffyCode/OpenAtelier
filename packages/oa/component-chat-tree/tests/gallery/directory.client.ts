@@ -33,7 +33,7 @@ export async function directoryExample(model: TreeModel, scene: GalleryScene): P
     const session = sessions[index]
     if (!session) throw new Error('Missing conversation')
     rows.push({ ...common('session:' + session.id), type: 'node', title: session.title, node: { session }, path: [],
-      checked: false, opened: false, pinned: false, priority: 'done', ...values })
+      checked: false, pinned: false, priority: 'done', ...values })
   }
   const base = model.getSnapshot()
   let snapshot: TreeSnapshot = { ...base, toolbar: ['new', 'showArchive', 'display', 'search'] }

@@ -86,7 +86,7 @@ export const presetConfigParityExceptions: readonly ParityException[] = [
   ...desktopOnlyRows(browserApi, [
     'session-controller', 'job-controller', 'terminal-controller', 'workspace-files', 'settings-controller',
     'workspace-controller', 'directory-picker', 'plugin-inventory', 'open-in-app', 'shared-texture', 'session-log-download',
-    'message-feedback', 'message-quotes', 'session-stats', 'session-turn-outline', 'workspace-changes', 'deepseek-chat-import',
+    'message-quotes', 'session-stats', 'session-turn-outline', 'workspace-changes', 'deepseek-chat-import',
   ]),
   { kind: 'config', key: 'device-hub', side: 'desktop',
     reason: 'Device Hub tracks browser logins and presence for the Web client. The SDK has no browser login.' },

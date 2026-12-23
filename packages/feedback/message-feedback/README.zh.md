@@ -22,7 +22,7 @@ kind: "package-reference"
 <a id="use-this-package"></a>
 ## 使用本包
 
-将 `dsh-message-feedback` 与 `sessions`、`sessionProjections` 一起挂载。提供 Remote 调用的组合还需要 Session 控制器及其持久化栈来配置 `session` 查找。Web 组合提供浏览器消费方，并将备注上限设为 8192 字节。
+将 `dsh-message-feedback` 与 `sessions`、`sessionProjections` 一起挂载。提供 Remote 调用的组合还需要 Session 控制器及其持久化栈来配置 `session` 查找。随附的组合都不挂载它；需要评分的组合自行加入。
 
 ### 配置
 
@@ -30,7 +30,7 @@ kind: "package-reference"
 |---|---|---|
 | `maxNoteBytes` | 必填 | 单条可选备注的 UTF-8 字节上限，必须为大于零的安全整数。 |
 
-提交的备注必须包含非空白字符，且不超过配置的字节上限。空白备注返回 `note-blank`；过长备注返回 `note-too-large`。通过校验的文本会完整保留，包括首尾空白。省略备注会清除它。备注校验先于 Session 解析，因此无效备注不会加载任何 Session。提交的分类必须是[固定反馈分类](../command-feedback/README.zh.md#the-web-feedback-dialog)之一；Remote schema 拒绝其他值，省略分类会清除它。
+提交的备注必须包含非空白字符，且不超过配置的字节上限。空白备注返回 `note-blank`；过长备注返回 `note-too-large`。通过校验的文本会完整保留，包括首尾空白。省略备注会清除它。备注校验先于 Session 解析，因此无效备注不会加载任何 Session。提交的分类必须是[固定反馈分类](../command-feedback/README.zh.md#categories)之一；Remote schema 拒绝其他值，省略分类会清除它。
 
 ### 读取与修改反馈
 
@@ -65,7 +65,7 @@ kind: "package-reference"
 | [`src/message-feedback-projection.ts`](src/message-feedback-projection.ts) | 包内私有 `messageFeedback` Session 投影：生效条目与可评分 assistant 消息 id 的纯 `init`/`apply` 折叠 |
 | [`src/types.ts`](src/types.ts) | 请求、结果和 Session 事件声明；仅类型 |
 
-各自的 API 见[反馈子系统](../../../docs/subsystems/feedback.zh.md)、[Session 持久化](../../../docs/subsystems/persistence.zh.md)和[浏览器消费方](../../client/ui-message-feedback/README.zh.md)。
+各自的 API 见[反馈子系统](../../../docs/subsystems/feedback.zh.md)和[Session 持久化](../../../docs/subsystems/persistence.zh.md)。
 
 <a id="model-experience"></a>
 ## 模型体验

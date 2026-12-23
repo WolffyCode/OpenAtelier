@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
 import { cardSizes, resizeCard } from '../../canvas/tests/support/card-size.ts'
-import { cards, editor, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
+import { cards, editor, focus, newChat, openCanvas, placeBarButtons, sessionsButton } from '../../canvas/tests/support/composition-window.ts'
 
 const shots = process.env.OA_AGENT_SHOTS
 const support = join(import.meta.dirname, 'support')
@@ -342,7 +342,7 @@ it('starts as a definition of the user, with models to fall back on and the agen
   // Told of before one is chosen: any conversation can hand work to it.
   await panel.getByText('reviewer may act without asking you when given work').waitFor()
   await panel.getByRole('combobox', { name: 'Start as' }).selectOption('reviewer')
-  await panel.getByText('Its file asks for “Never ask”').waitFor()
+  await panel.getByText('Its file asks for “Full access”').waitFor()
   await shoot(page, '84-draft-switches')
   await isInCard()
   await panel.getByRole('checkbox', { name: 'Large' }).check()
@@ -380,6 +380,30 @@ it('starts as a definition of the user, with models to fall back on and the agen
   await expect.poll(() => tone.inputValue()).toBe('plain')
 })
 
+it('keeps an explicitly restricted mode when a running conversation changes connection', async () => {
+  const { page, card, say, settled } = await agentDraft({ connected: true, fullDefault: true })
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  const mode = card.locator('[data-mode]')
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('Full access')
+  await mode.click()
+  await card.getByRole('menuitem', { name: 'Always ask' }).click()
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
+  await page.keyboard.press('Meta+Shift+Enter')
+  await card.locator('[data-column=supplier]').click()
+  await card.getByRole('menuitemradio', { name: 'Relay' }).click()
+  await card.getByRole('menuitemradio', { name: 'Far' }).click()
+  await expect.poll(() => card.locator('[data-column=supplier]').innerText()).toContain('Relay')
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
+  await page.keyboard.press('Escape')
+  await say('edit the note again')
+  await expect.poll(() => card.getByText('The note now says card.').count()).toBe(2)
+  await settled()
+  await expect.poll(() => mode.getAttribute('aria-label')).toContain('Always ask')
+  await shoot(page, 'supplier-permission')
+})
+
 it('goes on over another connection of the agent, on its own model', async () => {
   const { page, card, say, settled } = await agentDraft({ connected: true })
   await say('edit the note')
@@ -408,7 +432,9 @@ it('starts every new conversation on the connection set as the default, also aft
   await say('edit the note')
   await page.locator(cards).last().getByText('The note now says card.').waitFor()
   await newChat(page)
-  const next = page.locator(cards).last()
+  // The canvas orders its cards by id, so the new one is known by having the keyboard.
+  const id = await page.locator(cards).filter({ has: page.locator(focus) }).getAttribute('data-oa-card')
+  const next = page.locator(`[data-oa-card="${String(id)}"]`)
   await next.locator('[data-column=cli]').click()
   await next.getByRole('menuitemradio', { name: 'Fixture' }).click()
   await expect.poll(() => next.getByRole('menuitemradio', { name: /Relay/u }).getAttribute('aria-checked')).toBe('true')
@@ -765,7 +791,7 @@ it('lets a command through from now on with the rule in sight, and carries out o
   await card.getByRole('combobox', { name: 'Ways to allow' }).selectOption('free')
   await card.locator('[data-approval-scroll]').focus()
   await page.keyboard.press('Enter')
-  const confirmation = page.getByRole('dialog', { name: 'Go on in “Never ask”?' })
+  const confirmation = page.getByRole('dialog', { name: 'Go on in “Full access”?' })
   await confirmation.getByText('From then on it acts without asking').waitFor()
   await confirmation.evaluate(dialog => Promise.all(dialog.getAnimations().map(motion => motion.finished)))
   await shoot(page, '45-confirm-mode')

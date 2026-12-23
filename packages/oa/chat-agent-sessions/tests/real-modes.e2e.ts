@@ -77,7 +77,7 @@ async function run(setup: Setup, subject: Subject): Promise<void> {
   await inBothSizes('1-menu', async () => {
     if (!await menu.isVisible()) await mode.click()
     const names = await menu.getByRole('menuitem').evaluateAll(rows => rows.map(row => row.firstChild?.textContent))
-    expect(names).toEqual(['每次都问', '工作区内不问', '自动审查', '全部不问'])
+    expect(names).toEqual(['每次都问', '工作区内不问', '自动审查', '完全访问'])
     await menu.getByText(subject.practice).waitFor()
     // The menu stays inside the card, whose edge would cut it off, and its last row can be reached.
     const [box, shown] = [await menu.boundingBox(), await card.boundingBox()]

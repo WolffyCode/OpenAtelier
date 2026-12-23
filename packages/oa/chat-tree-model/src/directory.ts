@@ -212,7 +212,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
           ...(missing.has(id) ? { missingParent: true } : {}),
           ...(owner ? { restoreOwner: { id: owner.id, title: owner.title } } : {}),
           title: session.title, path: pathOf(id), depth, checked: false, hits: titleHits.get(id) ?? [],
-          opened: opened.has(id), pinned: isPinned, aggregate, quick,
+          pinned: isPinned, aggregate, quick,
           priority: unfold ? activityOf(session.status).priority : aggregate.priority,
           ...(children ? { expanded: unfold } : {}),
           ...(time === undefined || (!archive && !preferences.showTime) ? {} : { time }),
@@ -233,7 +233,7 @@ export function directory(catalog: Catalog, state: TreeState, shown: ReadonlySet
         node(item, nodeKey, underProject, depth + 1)
       } else if (child.type === 'limit') {
         append({ ...base(('limit:' + id) as TreeKey, nodeKey), type: 'limit', depth: depth + 1 }, underProject)
-      } else if (child.type === 'reference') {
+      } else {
         const target = required(sessions.get(child.target))
         if (!!archive !== (target.archived || owners.has(target.id))) continue
         const parent = forest.nodes.get(child.target)?.owner?.parent

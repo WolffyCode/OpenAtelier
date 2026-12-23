@@ -38,8 +38,6 @@
 - button "Think The activation request has been submitted, so I will return the requested readiness marker."
 - paragraph: CORDIS_UI_READY
 - button "Copy"
-- button "Good response"
-- button "Bad response"
 - button "Branch into a new conversation"
 - text: 9/1 {{clock}}
 - button "Plugin status updated 9/1 {{clock}}":
@@ -49,8 +47,6 @@
 - button "Completed in {{duration}}" [disabled]
 - paragraph: The Cordis Plugin is running.
 - button "Copy"
-- button "Good response"
-- button "Bad response"
 - button "Branch into a new conversation"
 - text: 9/1 {{clock}} Use only Cordis tools. Call cordis_stop with pluginId "snap-1". After it succeeds, reply exactly CORDIS_UI_DONE and stop. 9/1 {{clock}}
 - button "Copy"
@@ -62,8 +58,6 @@
 - text: Dynamic Plugin snap-1 is stopped; its definition and versions remain.
 - paragraph: CORDIS_UI_DONE
 - button "Copy"
-- button "Good response"
-- button "Bad response"
 - button "Branch into a new conversation"
 - text: 9/1 {{clock}}
 - button "Back to bottom"

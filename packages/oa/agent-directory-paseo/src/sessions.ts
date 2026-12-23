@@ -25,7 +25,7 @@ import { type Launch, launchMetadata, type PaseoLaunches } from './launches.ts'
 import { loadedProvider } from './loaded-provider.ts'
 import { marked } from './marks.ts'
 import { outgoing } from './message.ts'
-import { creationMode, defaultModeId, modeEntries, settled, startingIn, startingMode } from './modes.ts'
+import { creationMode, defaultModeId, modeEntries, mostCautiousModeId, settled, startingIn, startingMode } from './modes.ts'
 import { checkChange, type PaseoOptions } from './options.ts'
 import { chosenIn, chosenModeId, planningOption } from './planning.ts'
 import { newestFailure, systemErrorPrefix } from './rows.ts'
@@ -175,6 +175,7 @@ export function nativeSession(definition: PaseoAgent, agent: AgentSnapshot, inst
     title: agent.title ?? '',
     cwd: agent.cwd,
     updatedAt: Date.parse(agent.updatedAt),
+    lastPromptAt: Date.parse(agent.lastUserMessageAt ?? agent.createdAt),
     archived,
     unread,
     reachable,
@@ -633,9 +634,10 @@ export class PaseoSessions {
     if (known?.metadata?.[sessionMetadataKey] !== undefined) {
       throw new ProviderFailure('conflict', 'The Session is already here')
     }
-    // The daemon would let it go on in a mode of its own choice.
+    // The daemon would let it go on in a mode of its own choice, and does not tell the one it had in the terminal.
+    const modeId = mostCautiousModeId(this.agent)
     const metadata = {
-      ...startingIn(defaultModeId(this.agent)), ...chosenIn(this.agent, defaultModeId(this.agent)), [sessionMetadataKey]: proposedId,
+      ...startingIn(modeId), ...chosenIn(this.agent, modeId), [sessionMetadataKey]: proposedId,
       ...supplierMetadata(supplier), ...launchMetadata({ ...resources.carried, directories: [] }),
     }
     await this.admit(guard, supplier, cwd)

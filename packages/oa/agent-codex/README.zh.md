@@ -27,7 +27,7 @@ kind: "package-reference"
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-新会话用 `read-only`。Codex 只问它的沙箱不放行的事，而这一档的沙箱什么都不让写、也不让联网。在 Codex 0.177.4 上实测（`tests/real-codex-modes.host.spec.ts`）：
+新会话没选过时用什么都不问的 `full-access`。从终端接过来的对话用 `read-only`。Codex 只问它的沙箱不放行的事，而 `read-only` 的沙箱什么都不让写、也不让联网。在 Codex 0.177.4 上实测（`tests/real-codex-modes.host.spec.ts`）：
 
 | | `read-only` | `auto` |
 | --- | --- | --- |

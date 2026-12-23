@@ -151,7 +151,6 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
         ctx.agentSessions.choose(sessionId, keepSwitches(choices.getSnapshot().get(sessionId), agentChoiceOf(choice)))
         return
       }
-      ctx.agentSessions.choose(sessionId, undefined)
       if (!choice.modelId) throw new HarnessError('模型不可用', 'OA_COMPOSER_MODEL_UNAVAILABLE')
       if (!block.getSnapshot()) blocks.set(sessionId, selecting)
       try {
@@ -160,6 +159,7 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
           ...choice.strengthId ? { reasoningEffort: choice.strengthId } : {},
         })
         if (!disposed && choice.modeId) await settings.setMode(choice.modeId)
+        if (!disposed) ctx.agentSessions.choose(sessionId, undefined)
       } finally {
         releaseSelection()
       }

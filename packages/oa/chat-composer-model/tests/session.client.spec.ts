@@ -130,6 +130,68 @@ it('locks a started session without configure and requires acknowledgement for d
   expect(configure).toHaveBeenCalledWith({ ...initial, modeId: 'full' })
 })
 
+it('goes to another CLI whose new conversations start in a mode that asks for nothing', () => {
+  const { view, facts, configure, update } = setup()
+  facts.phase = 'draft'
+  facts.clis = [local, { ...other, modes: local.modes, defaultModeId: 'full' }]
+  update()
+  view.toggle('cli')
+  view.pick('cli', 'other', true)
+  view.pick('model', 'a', false)
+  expect(configure).toHaveBeenCalledWith(expect.objectContaining({ cliId: 'other', modelId: 'a', modeId: 'full' }))
+})
+
+const cautious = { id: 'ask', label: 'Ask', level: 'ask-always', isSelected: false, dangerous: false, requiresConfirmation: false } as const
+const full = { ...local.modes[0]!, level: 'never-ask' } as const
+
+it.each(['draft', 'idle'] as const)('keeps the current mode across suppliers in a %s conversation', async (phase) => {
+  const { view, facts, configure, recall, update } = setup()
+  facts.phase = phase
+  facts.clis = [{ ...local, modes: [cautious, full], defaultModeId: 'full' }]
+  facts.current = { ...initial, modeId: 'full' }
+  recall.remember('host', { ...initial, supplierId: 'two', modeId: 'full' })
+  update()
+  view.selectMode('ask')
+  await Promise.resolve()
+  view.toggle('supplier')
+  view.pick('supplier', 'two', true)
+  view.pick('model', 'a', false)
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ supplierId: 'two', modeId: 'ask' }))
+})
+
+it('carries a user choice by level across CLIs even when the same mode id means more access', async () => {
+  const { view, facts, configure, update } = setup()
+  facts.phase = 'draft'
+  facts.current = { ...initial, modeId: 'full' }
+  facts.clis = [
+    { ...local, modes: [cautious, full], defaultModeId: 'full' },
+    { ...other, modes: [{ ...full, id: 'ask' }, { ...cautious, id: 'readonly' }], defaultModeId: 'ask' },
+  ]
+  update()
+  view.selectMode('ask')
+  await Promise.resolve()
+  view.toggle('cli')
+  view.pick('cli', 'other', true)
+  view.pick('model', 'a', false)
+  expect(configure).toHaveBeenLastCalledWith(expect.objectContaining({ cliId: 'other', modeId: 'readonly' }))
+})
+
+it('falls back only to a stricter level and blocks a switch with no safe choice', () => {
+  const { view, facts, update } = setup()
+  facts.current = { ...initial, modeId: 'edit' }
+  const edits = { ...cautious, id: 'edit', level: 'ask-beyond-workspace' } as const
+  facts.clis = [{ ...local, modes: [edits, full] }, { ...other, modes: [full], defaultModeId: 'full' }]
+  update()
+  view.toggle('cli')
+  view.pick('cli', 'other', true)
+  expect(view.getSnapshot().picker?.path.cliId).toBe('local')
+  facts.clis = [facts.clis[0]!, { ...other, modes: [full, cautious], defaultModeId: 'full' }]
+  update()
+  view.pick('cli', 'other', true)
+  view.pick('model', 'a', false)
+  expect(view.getSnapshot().staged?.modeId).toBe('ask')
+})
+
 it('lets a conversation leave a connection that stopped working for another of its CLI', () => {
   const { view, facts, configure, update } = setup()
   const [one, two] = local.suppliers

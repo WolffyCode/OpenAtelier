@@ -45,6 +45,7 @@ export function agentCli(entry: AgentEntry, wording: Wording): Cli {
     login: LOGINS[entry.login],
     capabilities: [], models: [], suppliers: entry.suppliers.map(supplier => supplierOf(supplier, wording)),
     modes: entry.modes.map(mode => ({
+      ...mode.standing ? { level: mode.standing.level } : {},
       ...wording.modeWords(mode), id: mode.id, showsDetail: true, isSelected: false, requiresConfirmation: mode.unattended,
       // One that has another model decide still has its steps looked at.
       dangerous: mode.unattended && mode.standing?.level !== 'reviewed',

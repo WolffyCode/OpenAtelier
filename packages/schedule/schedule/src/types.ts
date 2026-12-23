@@ -343,6 +343,8 @@ export type ScheduleTiming =
 
 /** Values used when a target creates a Session. */
 export interface ScheduleSessionCreateSpec {
+  /** Permission ceiling captured from the caller. Missing or unknown values mean read-only. */
+  readonly permissionPreset?: string
   /** Project directory of the created Session, which joins the Workspace registered there; omission uses the Host project directory. */
   readonly cwd?: string
   /** Agent preset of the created Session; omission uses the default preset. */

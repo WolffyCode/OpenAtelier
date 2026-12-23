@@ -33,6 +33,7 @@ export function present(row: Binding, hostId: HostId, { online, problem: standin
     ...problem === undefined ? {} : { problem },
     ...undelivered === undefined ? {} : { undelivered },
     ...origin === undefined ? {} : { origin },
+    ...row.lastPromptAt === undefined ? {} : { lastPromptAt: row.lastPromptAt },
     ...row.supplierId === undefined ? {} : { supplierId: row.supplierId },
     ...row.modelId === undefined ? {} : { modelId: row.modelId },
     ...row.modeId === undefined ? {} : { modeId: row.modeId },
@@ -69,7 +70,7 @@ export function bind(state: Snapshot, provider: AgentProvider, session: NativeSe
     return id
   }
   const binding: Binding = {
-    id, native, agentId, cwd, title: session.title, updatedAt: session.updatedAt,
+    id, native, agentId, cwd, title: session.title, updatedAt: session.updatedAt, lastPromptAt: session.lastPromptAt,
     archived: session.archived, unread: session.unread, reachable: session.reachable, removed: false,
     status: session.status, recovery: session.recovery, actions: [...session.actions],
     supplierId: session.supplierId, modelId: session.modelId, modeId: session.modeId, problem: session.problem,

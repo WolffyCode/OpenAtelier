@@ -8,7 +8,7 @@ import { existsSync, readFileSync, mkdirSync, rmdirSync, writeFileSync } from 'n
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect, it } from 'vitest'
-import { cards, editor, headerPoint, openAnotherWindow, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
+import { cards, editor, focus, headerPoint, newChat, openAnotherWindow, openCanvas, say } from '../../canvas/tests/support/composition-window.ts'
 
 const SHOTS = process.env.OA_TREE_SHOTS ?? '/tmp/oa-0316/tree/raw'
 const WINDOW = { width: 1440, height: 900 } as const
@@ -29,8 +29,8 @@ async function shoot(page: Page, name: string, card?: Locator): Promise<void> {
 }
 
 /** A Chinese 2× window on a fresh canvas with the scripted model, and the sandbox it runs in. */
-async function treeWindow(viewport: { width: number; height: number } = WINDOW) {
-  const { page, sandbox } = await openCanvas('script')
+async function treeWindow(viewport: { width: number; height: number } = WINDOW, plugins: Parameters<typeof openCanvas>[2] = []) {
+  const { page, sandbox } = await openCanvas('script', 'dark', plugins)
   const zh = await openAnotherWindow(page, viewport, { locale: 'zh-CN', deviceScaleFactor: DPR })
   mkdirSync(join(sandbox.home, 'code', PROJECT_FOLDER), { recursive: true })
   return { page: zh, sandbox }
@@ -138,12 +138,51 @@ it('lists a conversation under its project once its first message is sent, with 
   // A conversation under a project starts its icon in the project name's column (3.2).
   expect(Math.round(icon.x - project.x)).toBe(36)
   await expect.poll(() => row.locator('[data-time]').textContent()).toBe('刚刚')
+  expect(await row.locator('[data-drag-icon] svg').getAttribute('data-oa-icon')).toBe('cli/deepseek')
   expect(await card.getByRole('button', { name: /显示和筛选|搜索/ }).count()).toBe(2)
   expect(await card.getByRole('button', { name: '已归档' }).count()).toBe(0)
   expect(await card.getByRole('button', { name: '新对话', exact: true }).count()).toBe(1)
   await page.mouse.move(0, 0)
   await expect.poll(() => page.getByRole('tooltip').count()).toBe(0)
   await shoot(page, '01-一个项目', card)
+})
+
+it('gives a command-line agent\'s conversation its time and place among the others, and lights only the row pressed', async () => {
+  const { page } = await treeWindow(WINDOW, [
+    { id: 'oa-agent-directory', config: { agents: [{ id: 'builtin:deepseek', label: 'Own' }, { id: 'fixture-agent', label: 'Fixture' }] } },
+    { id: 'fixture-scripted-agent', name: join(import.meta.dirname, '../../chat-agent-sessions/tests/support/scripted-agent.mjs'), config: {} },
+  ])
+  const card = await newTreeCard(page)
+  await newChat(page)
+  await say(page, '查限流顺序')
+  const own = rowOf(card, SCRIPTED_TITLE)
+  await own.waitFor()
+  await newChat(page)
+  const id = await page.locator(cards).filter({ has: page.locator(focus) }).getAttribute('data-oa-card')
+  const chat = page.locator(`[data-oa-card="${String(id)}"]`)
+  await chat.locator('[data-column=cli]').click()
+  await chat.getByRole('menuitemradio', { name: 'Fixture' }).click()
+  await chat.getByRole('menuitemradio', { name: /官方/u }).click()
+  await chat.getByRole('menuitemradio', { name: 'Small' }).click()
+  await page.keyboard.press('Escape')
+  await chat.locator(editor).click()
+  await say(page, 'edit the note')
+  const agents = rowOf(card, 'Scripted agent')
+  await agents.waitFor()
+  await expect.poll(() => agents.locator('[data-time]').textContent()).toBe('刚刚')
+  // Sent its message last, it is above the other one.
+  await expect.poll(async () => (await boxOf(own)).y - (await boxOf(agents)).y).toBeGreaterThan(0)
+  await expect.poll(() => chatCardsOf(page).count()).toBe(2)
+  await page.mouse.move(0, 0)
+  await expect.poll(() => card.locator('[data-lit=true]').count()).toBe(0)
+  await shoot(page, '0327-两个都开着', card)
+  await own.click()
+  await expect.poll(() => own.getAttribute('data-lit')).toBe('true')
+  await page.mouse.move(0, 0)
+  expect(await card.locator('[data-lit=true]').count()).toBe(1)
+  await shoot(page, '0327-点了一行', card)
+  await agents.hover()
+  await shoot(page, '0327-指着另一行', card)
 })
 
 it('folds a project by a click and by ← →, keeping its most pressing state at its end (图 01, 24)', async () => {
@@ -176,7 +215,7 @@ it('opens a conversation from its row: the card it is in takes the focus; ⇧ cl
   await expect.poll(() => chatCards.count()).toBe(1)
   await row.click()
   await expect.poll(() => chatCards.count()).toBe(1)
-  await expect.poll(() => row.getAttribute('data-opened')).toBe('true')
+  await expect.poll(() => row.getAttribute('data-lit')).toBe('true')
   await row.click({ modifiers: ['Shift'] })
   await expect.poll(() => chatCards.count()).toBe(2)
   await shoot(page, '22-点一行', card)
@@ -470,7 +509,7 @@ it('finds a conversation by title, project and ID and keeps only the title hits 
   await card.getByRole('button', { name: '搜索', exact: true }).click()
   await input.fill('script')
   await input.press('ArrowDown')
-  await expect.poll(() => row.getAttribute('data-opened')).toBe('true')
+  await expect.poll(() => row.getAttribute('data-lit')).toBe('true')
   expect(await card.getAttribute('data-focused')).toBe('')
   await input.press('Enter')
   await expect.poll(() => input.count()).toBe(0)
@@ -812,11 +851,11 @@ it('releases a continuable child to the tree, sends independently and keeps its 
   await independent.click()
   const opened = chatCardsOf(page).filter({ has: page.locator(editor) })
   await expect.poll(() => opened.count()).toBe(2)
-  const other = page.locator('[data-oa-card]:not([data-oa-card="' + original + '"])').filter({ has: page.locator(editor) })
+  const other = page.locator(`[data-oa-card]:not([data-oa-card="${String(original)}"])`).filter({ has: page.locator(editor) })
   await other.locator(editor).click()
   await say(page, 'scenario-independent')
   await other.getByText('independent child receipt', { exact: true }).first().waitFor()
-  const parentCard = page.locator('[data-oa-card="' + original + '"]')
+  const parentCard = page.locator(`[data-oa-card="${String(original)}"]`)
   await parentCard.locator(editor).click()
   await say(page, 'scenario-check-parent')
   await parentCard.getByText('parent isolated', { exact: true }).first().waitFor()

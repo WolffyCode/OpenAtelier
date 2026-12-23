@@ -1,6 +1,9 @@
 /** Host Schedule tests use real domain storage and an explicit Session resolver. */
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { createLiveSession, MemorySessionDataService, unsupportedModel, unsupportedInbox } from '@deepseek-ai/dsh-agent-loop-testkit'
+import PermissionPresetService from '@deepseek-ai/dsh-permission-presets'
+import ApprovalService from '@deepseek-ai/dsh-user-approval'
+import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { Context, Service } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
@@ -91,6 +94,17 @@ export async function harness(options: {
   await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
+  await ctx.plugin(TypertRegistry)
+  await ctx.plugin(ApprovalService, { policy: 'ask' })
+  ctx.provide('shell', { sandboxMode: 'read-only' } as never)
+  await ctx.plugin(PermissionPresetService, {
+    presets: {
+      'read-only': { sandbox: 'read-only', approval: 'ask' },
+      'workspace-write': { sandbox: 'workspace-write', approval: 'ask' },
+      'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
+    },
+    defaultPreset: 'danger-full-access',
+  } as never)
   await ctx.plugin(SystemPrompt, {})
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(NativeToolRegistry)

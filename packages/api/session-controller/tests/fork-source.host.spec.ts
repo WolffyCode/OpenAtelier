@@ -1,4 +1,6 @@
 /** Remote fork failures release any Agent created during setup. @module */
+import ApprovalService from '@deepseek-ai/dsh-user-approval'
+import PermissionPresetService from '@deepseek-ai/dsh-permission-presets'
 import { Context } from '@deepseek-ai/cordis'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -68,6 +70,27 @@ it('publishes the identity of the Session data handed to the creation factory', 
   expect(result.value.sessionId).toBe(created.mock.calls[0]?.[0].header.id)
   expect(ctx.agents.get(result.value.sessionId)?.id).toBe(result.value.sessionId)
   expect(created).toHaveBeenCalledOnce()
+})
+
+it('takes current permissions when forking at an earlier unrestricted turn', async () => {
+  const { ctx, parent, remote } = await fixture()
+  if (!ctx.get('approval')) await ctx.plugin(ApprovalService, { policy: 'ask' })
+  ctx.provide('shell', { sandboxMode: 'workspace-write' } as never)
+  await ctx.plugin(PermissionPresetService, {
+    defaultPreset: 'danger-full-access',
+    presets: {
+      'read-only': { sandbox: 'read-only', approval: 'ask' },
+      'danger-full-access': { sandbox: 'danger-full-access', approval: 'never' },
+    },
+  } as never)
+  const permissions = ctx.permissionPresets
+  permissions.set(parent.session, 'danger-full-access')
+  const atSeq = parent.session.snapshotEvents().at(-1)!.seq
+  permissions.set(parent.session, 'read-only')
+  const result = await remote.fork({ sessionId: parent.id, atSeq })
+  if (!result.ok) throw result.error
+  const child = ctx.agents.get(result.value.sessionId)!
+  expect(permissions.current(child.session)).toBe('read-only')
 })
 
 it('waits for parent durability and retains the selected cut while the parent continues', async () => {

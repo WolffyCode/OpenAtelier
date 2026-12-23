@@ -1,6 +1,6 @@
 /** Per-surface browsing, separate from the Session's choice. */
 import { resolvePath, usable, withModel, type Cli, type Recall } from './catalog.ts'
-import type { Choice, Column, Item, Key, Picker, Row } from './types.ts'
+import type { Choice, Column, Item, Key, Mode, Picker, Row } from './types.ts'
 
 const COLUMNS: readonly Column[] = ['cli', 'supplier', 'model', 'strength']
 const SEARCH_FROM = 8
@@ -15,6 +15,7 @@ export interface Browse {
   host: string
   recall: Recall
   draft: boolean
+  modeChosen?: boolean
   canCarry: boolean
   /** Whether another CLI can take over a conversation that already started. */
   canSwitch: boolean
@@ -85,18 +86,51 @@ export function pickerOf(cursor: Cursor, facts: Browse): Picker {
   return { ...cursor, rows, applies, trail, hasSearch: models.length >= SEARCH_FROM }
 }
 
+const levels: readonly Mode['level'][] = ['ask-always', 'ask-beyond-workspace', 'reviewed', 'never-ask']
+
+/**
+ * Resolve permission from the conversation, including when a picker outlives a mode change.
+ * @param choice - model route selected in the picker.
+ * @param facts - latest conversation and catalog.
+ * @returns a route with the same or stricter permission, or null if it cannot be represented.
+ */
+export function permittedRoute(choice: Choice, facts: Browse): Choice | null {
+  const { current } = facts
+  if (!current) return null
+  const { modeId: _mode, ...route } = choice
+  if (current.cliId === choice.cliId) {
+    return current.modeId === undefined ? route : { ...route, modeId: current.modeId }
+  }
+  const source = resolvePath(facts.clis, current).cli
+  const target = resolvePath(facts.clis, choice).cli
+  if (!target) return null
+  if (!target.modes.length && !target.defaultModeId && current.modeId === undefined) return route
+  if (facts.draft && !facts.modeChosen && (current.modeId === undefined || current.modeId === source?.defaultModeId)) {
+    const defaultMode = target.modes.find(mode => mode.id === target.defaultModeId)
+    return defaultMode ? { ...route, modeId: defaultMode.id } : route
+  }
+  const level = source?.modes.find(mode => mode.id === current.modeId)?.level ?? 'ask-always'
+  for (const allowed of levels.slice(0, levels.indexOf(level) + 1).reverse()) {
+    const mode = target.modes.find(entry => entry.level === allowed)
+    if (mode) return { ...route, modeId: mode.id }
+  }
+  return null
+}
+
 function pathThrough(cursor: Cursor, column: Column, id: string, facts: Browse) {
   const { path } = cursor
   if (column === 'cli') {
     if (path.cliId === id) return path
     if (facts.current?.cliId === id) return facts.current
     const next = facts.clis.find(cli => cli.id === id)
-    return next ? facts.recall.restore(facts.host, next) : null
+    const restored = next ? facts.recall.restore(facts.host, next) : null
+    return restored && permittedRoute(restored, facts)
   }
   const { cli, supplier } = resolvePath(facts.clis, path)
   if (!cli) return null
   if (column === 'supplier') {
-    return id === path.supplierId ? path : facts.recall.restore(facts.host, cli, id)
+    const restored = id === path.supplierId ? path : facts.recall.restore(facts.host, cli, id)
+    return restored && permittedRoute(restored, facts)
   }
   if (column === 'model') return withModel(path, supplier?.models.find(item => item.id === id))
   return { ...path, strengthId: id }

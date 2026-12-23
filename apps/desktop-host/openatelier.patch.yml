@@ -32,6 +32,20 @@
   config:
     productDirectory: !!js process.env.OA_DOCUMENTS_FOLDER
     documentsDirectory: !!js process.env.OA_DOCUMENTS_DIRECTORY
+# 新对话没选过批准方式时用“完全访问”（主人 12-22 定）。整行配置会被替换，所以三档照 base 那份写全。
+- id: permission
+  config:
+    presets:
+      read-only:
+        sandbox: read-only
+        approval: ask
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      danger-full-access:
+        sandbox: danger-full-access
+        approval: never
+    defaultPreset: danger-full-access
 - id: ui-brand-official
   disabled: true
 - insert:
@@ -109,7 +123,7 @@
         agents:
           - id: builtin:deepseek
             label: DeepSeek
-            icon: bot
+            icon: deepseek
           - id: claude-code
             label: Claude
             icon: claude
