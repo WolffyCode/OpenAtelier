@@ -793,11 +793,24 @@ export type PublicUpdate =
   | { sessionUpdate: 'model_retry'; attempt?: number; limit?: number; retryAt?: number; reason: string }
   | ({ sessionUpdate: 'notice'; description?: string } & Pick<ACP.Notice, 'title'> & { severity: 'info' | 'warning' | 'error' })
 
+/** What one turn used, as far as the agent tells, in its own rounded figures such as `12.4K`. */
+export interface TurnUsage {
+  readonly model?: string
+  /** Input tokens that were not read from the cache. */
+  readonly input: string
+  readonly output: string
+  /** How much of the input came from the cache, such as `93%`. */
+  readonly cacheHit?: string
+}
+
 /** A visible update, interaction or terminal outcome. */
 export type ConversationItem = Pending
   | { kind: 'update'; update: PublicUpdate }
-  /** Reported for a turn that did not run to its normal end, such as `cancelled` for one the user stopped. */
-  | { kind: 'turn-end'; reason: ACP.StopReason; durationMs?: number; tokens?: { input: number; cached: number; output: number } }
+  /**
+   * Reported for a turn that did not run to its normal end, such as `cancelled` for one the user stopped, and as `end_turn`
+   * for one that did when the agent tells what it used.
+   */
+  | { kind: 'turn-end'; reason: ACP.StopReason; usage?: TurnUsage }
   /** Why a turn failed: what it came from, and the agent's own words. */
   | { kind: 'error'; code: TurnFailureCode; message: string }
 

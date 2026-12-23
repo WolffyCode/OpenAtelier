@@ -492,9 +492,9 @@ export class PaseoTimeline {
         if (epoch !== rows.epoch || seq !== rows.endSeq + 1) {
           return
         }
-        const ends = rows.stops()
+        const ends = rows.ends()
         const retired = rows.retire(retireFromSeq, seq).map(row => brandString<ItemId>(`${rows.epoch}:${String(row.anchor)}`))
-        const remaining = new Set(rows.stops().map(row => row.id))
+        const remaining = new Set(rows.ends().map(row => row.id))
         for (const id of [...retired, ...ends.map(row => row.id).filter(end => !remaining.has(end))]) {
           yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'retire', id }))
         }
@@ -543,7 +543,10 @@ export class PaseoTimeline {
         yield state({ turn })
       }
       if (event.type === 'turn_completed') {
-        rows.complete(event.turnId)
+        const end = rows.complete(event.turnId, event.metrics)
+        if (end) {
+          yield offerFrom<ConversationFrame>(guard, () => ({ cursor: cursor(), kind: 'upsert', row: end }))
+        }
       }
       if (turnEnds.has(event.type)) {
         const stop = event.type === 'turn_canceled' ? rows.stop(event.turnId) : undefined

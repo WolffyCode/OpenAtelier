@@ -37,6 +37,7 @@ import { scopesOf } from './directory/history.ts'
 import { canGoOnFrom, Continuations } from './directory/origins.ts'
 import { UNTRUSTED } from './directory/trust.ts'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
+import { TurnUsage, type TurnUsageInjected } from './history/TurnUsage.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
 import { agentMark, cliOf } from './mark.tsx'
 import type { NoticeInjected } from './notice/NoticeRow.tsx'
@@ -196,6 +197,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         goOn: (session, until) => continuations.goOnFrom(session, until),
       }),
     }, MessageActions))
+    scope.slots.inject('conversation.chat.turn-usage', () => scope.slots.register({
+      name: 'conversation.chat.turn-usage', locale: 'chat', inject: (): TurnUsageInjected => ({ hooks: { usages: sessions.usages } }),
+    }, TurnUsage))
     scope.slots.inject('shell.overlay', () => scope.slots.register({
       name: 'shell.overlay', id: 'agent-rewind', locale: NS,
       inject: (): RewindDialogInjected => ({

@@ -825,18 +825,19 @@ export type PublicUpdate = {
 } & Pick<ACP.Notice, 'title'> & {
     severity: 'info' | 'warning' | 'error';
 });
+export interface TurnUsage {
+    readonly model?: string;
+    readonly input: string;
+    readonly output: string;
+    readonly cacheHit?: string;
+}
 export type ConversationItem = Pending | {
     kind: 'update';
     update: PublicUpdate;
 } | {
     kind: 'turn-end';
     reason: ACP.StopReason;
-    durationMs?: number;
-    tokens?: {
-        input: number;
-        cached: number;
-        output: number;
-    };
+    usage?: TurnUsage;
 } | {
     kind: 'error';
     code: TurnFailureCode;
