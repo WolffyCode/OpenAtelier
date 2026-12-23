@@ -1522,6 +1522,14 @@
 | 0327-D26 | `apps/desktop/src/browser-guests.ts` | 同时来的请求等同一次过期检查 |
 | 0327-D26 | `apps/desktop/tests/browser-certificates.spec.ts` | 核对放行别的以后仍说得出有过期的；收尾等写盘结束 |
 | 0327-D26 | `apps/desktop/tests/browser-guests.spec.ts` | 新文件：核对关连接时请求都等着 |
+| 0327-D27 | `apps/desktop/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D27 | `apps/desktop/README.md` | 说明好证书作废以前的接受，改对满一周时开着的页面不动 |
+| 0327-D27 | `apps/desktop/README.zh.md` | 说明好证书作废以前的接受，改对满一周时开着的页面不动 |
+| 0327-D27 | `apps/desktop/src/browser-guests.ts` | 主机给出好证书就撤掉以前的接受，旧连接在打开下一个页面前关 |
+| 0327-D27 | `apps/desktop/tests/browser-certificates.e2e.ts` | 真 Electron 里加验好证书撤接受、别的端口的旧连接 |
+| 0327-D27 | `apps/desktop/tests/browser-guests.spec.ts` | 核对好证书撤接受、存不上也照样 |
+| 0327-D27 | `apps/desktop/tests/fixtures/browser-certificates-smoke.mjs` | 上面那条用例的 Electron 程序跟着改 |
+| 0327-D27 | `apps/desktop/tests/keyboard.spec.ts` | 替身跟着改 |
 
 ## 定制
 

@@ -51,7 +51,7 @@ it.skipIf(!hasDisplay)('opens a site in spite of its certificate only while the 
     return JSON.parse(line.slice(RESULT.length)) as Result
   }
   try {
-    const pems = { first: selfSigned(), second: selfSigned(), third: selfSigned(), other: selfSigned() }
+    const pems = { first: selfSigned(), second: selfSigned(), third: selfSigned(), sound: selfSigned(), other: selfSigned() }
     const firstFingerprint = new X509Certificate(pems.first.cert).fingerprint256
     await writeFile(certificates, JSON.stringify({ ...pems, firstFingerprint }), { mode: 0o600 })
     const first = await runPhase('first', { site: 0, other: 0 })
@@ -90,6 +90,12 @@ it.skipIf(!hasDisplay)('opens a site in spite of its certificate only while the 
       'accepted again: site',
       'a week later: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/later',
       'accepted for another week: site',
+      'another port of the host: other',
+      'the host shows a sound certificate: site',
+      'known as accepted: false',
+      'the other port, whose connection was open: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:OTHER/',
+      'the certificate before: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/',
+      'accepted once more: site',
       'a host of the list: ERR_CERT_AUTHORITY_INVALID at https://github.com:SITE/',
       'what is told of it: true,false',
       'accepting it: false',

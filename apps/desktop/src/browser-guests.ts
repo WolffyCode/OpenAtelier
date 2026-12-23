@@ -1,5 +1,6 @@
 /** Main-process ownership and fixed isolation policy for Sidebar webview guests. */
 import { randomUUID } from 'node:crypto'
+import { isIPv6 } from 'node:net'
 import { app, session, type BrowserWindow, type Certificate, type Session, type WebContents } from 'electron'
 import type {
   DesktopBrowserLeaseId, DesktopBrowserOpenRequest, DesktopBrowserRefusedCertificate, DesktopBrowserReservation,
@@ -14,6 +15,8 @@ const ACCEPTABLE_ERRORS: ReadonlySet<string> = new Set([
   'ERR_CERT_AUTHORITY_INVALID', 'ERR_CERT_DATE_INVALID', 'ERR_CERT_COMMON_NAME_INVALID',
 ])
 const ERROR_PREFIX = 'net::'
+/** What a verify procedure answers to have Chromium's own finding stand. */
+const AS_CHROMIUM_FOUND = -3
 
 /** What a person does to press a button; moving the mouse is nothing of the kind. */
 const PRESSES: ReadonlySet<string> = new Set(['mouseDown', 'mouseUp', 'rawKeyDown', 'keyDown', 'keyUp', 'touchEnd', 'gestureTap'])
@@ -25,6 +28,10 @@ interface GuestPartition {
   readonly name: string
   readonly session: Session
   readonly strictHosts: StrictHosts
+  /** Connections made under an acceptance that is over may still be open, and are closed before the next page. */
+  hasOldConnections: boolean
+  /** While they are being closed. */
+  closing?: Promise<void> | undefined
 }
 
 interface GuestLease {
@@ -71,8 +78,8 @@ export class DesktopBrowserGuests {
     if (partition === undefined) {
       const name = `dsh-sidebar-browser-${randomUUID()}`
       const browserSession = session.fromPartition(name)
-      this.configureSession(browserSession)
-      partition = { name, session: browserSession, strictHosts: new StrictHosts(browserSession) }
+      partition = { name, session: browserSession, strictHosts: new StrictHosts(browserSession), hasOldConnections: false }
+      this.configureSession(partition)
       this.partitions.set(workspace, partition)
     }
     const lease = randomUUID() as DesktopBrowserLeaseId
@@ -317,7 +324,38 @@ export class DesktopBrowserGuests {
     return this.ending
   }
 
-  private configureSession(browserSession: Session): void {
+  /**
+   * A host that shows a sound certificate needs no acceptance any more, whichever page asked it for whatever: what the
+   * user accepted for it is taken back, as Chrome does (SSLManager::DidStartResourceResponse).
+   */
+  private async foundSound(hostname: string): Promise<void> {
+    const host = isIPv6(hostname) ? `[${hostname}]` : hostname
+    if (!await this.certificates.hasAny(host)) return
+    try {
+      await this.certificates.revoke(host)
+    } finally {
+      // Not closed at once: the connection the certificate was just shown on would go with the others.
+      for (const partition of this.partitions.values()) partition.hasOldConnections = true
+    }
+  }
+
+  private closeOldConnections(partition: GuestPartition): Promise<void> {
+    if (partition.hasOldConnections) {
+      partition.hasOldConnections = false
+      partition.closing = partition.session.closeAllConnections().finally(() => { partition.closing = undefined })
+    }
+    return partition.closing ?? Promise.resolve()
+  }
+
+  private configureSession(partition: GuestPartition): void {
+    const browserSession = partition.session
+    browserSession.setCertificateVerifyProc(({ hostname, errorCode }, callback) => {
+      const isSound = errorCode === 0
+      const noted = isSound ? this.foundSound(hostname) : Promise.resolve()
+      noted.catch((error: unknown) => {
+        console.error('Desktop browser: an acceptance that is not needed any more is taken back for this run only', error)
+      }).finally(() => { callback(AS_CHROMIUM_FOUND) })
+    })
     browserSession.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false) })
     browserSession.setPermissionCheckHandler(() => false)
     browserSession.setDevicePermissionHandler(() => false)
@@ -334,7 +372,9 @@ export class DesktopBrowserGuests {
         return
       }
       // Before it can go over a connection made under an acceptance that is over by now.
-      this.endExpired().then(() => { callback({}) }, (error: unknown) => {
+      const isPage = details.resourceType === 'mainFrame'
+      const ended = isPage ? this.endExpired().then(() => this.closeOldConnections(partition)) : this.endExpired()
+      ended.then(() => { callback({}) }, (error: unknown) => {
         console.error('Desktop browser: the accepted certificates could not be checked; the request is stopped', error)
         callback({ cancel: true })
       })

@@ -1,5 +1,6 @@
 /** Real Electron fixture for guests at sites whose certificates the system does not trust. Nothing of it is shown. */
 import { app, BrowserWindow } from 'electron'
+import { createHash, X509Certificate } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:https'
 import { join } from 'node:path'
@@ -72,6 +73,19 @@ async function run() {
   app.commandLine.appendSwitch('no-proxy-server')
   app.dock?.hide()
   await app.whenReady()
+  // No certificate made here is one the system trusts: those named here are found sound in its place.
+  const sound = new Set()
+  const isSound = data => sound.has(new X509Certificate(data).fingerprint256)
+  const makeSound = (pem) => { sound.add(new X509Certificate(pem.cert).fingerprint256) }
+  app.on('session-created', (created) => {
+    const install = created.setCertificateVerifyProc.bind(created)
+    created.setCertificateVerifyProc = (verify) => {
+      install((request, decide) => {
+        if (!isSound(request.certificate.data)) return verify(request, decide)
+        return verify({ ...request, verificationResult: 'net::OK', errorCode: 0 }, (answer) => { decide(answer === -3 ? 0 : answer) })
+      })
+    }
+  })
   const { DesktopBrowserGuests } = await import(pathToFileURL(join(built, 'browser-guests.js')).href)
   const { BrowserCertificates } = await import(pathToFileURL(join(built, 'browser-certificates.js')).href)
   const pems = JSON.parse(await readFile(certificates, 'utf8'))
@@ -182,6 +196,21 @@ async function run() {
     await pressAndAccept(refusal().id)
     record('accepted for another week', await load(address))
 
+    // A sound certificate of the host ends what was accepted for it, also for the connections open to another port of it.
+    const otherPort = `https://127.0.0.1:${other.port}`
+    await load(otherPort)
+    await pressAndAccept(refusal().id)
+    record('another port of the host', await load(otherPort))
+    makeSound(pems.sound)
+    await change(pems.sound)
+    record('the host shows a sound certificate', await load(address))
+    record('known as accepted', await isAccepted())
+    record('the other port, whose connection was open', await load(otherPort))
+    await change(pems.second)
+    record('the certificate before', await load(address))
+    await pressAndAccept(refusal().id)
+    record('accepted once more', await load(address))
+
     // Hosts that insist on a sound certificate: one of Chromium's own list, and one that said so itself.
     const listed = `https://github.com:${site.port}`
     record('a host of the list', await load(listed))
@@ -192,12 +221,14 @@ async function run() {
     await load(learnt)
     record('a host that said nothing yet', [refusal().isStrictHost, await pressAndAccept(refusal().id)].join())
     record('opened', await load(learnt))
-    // What was found of a certificate is kept, so the sound one has to be another.
-    contents.session.setCertificateVerifyProc((_request, decide) => { decide(0) })
-    await change(pems.first)
+    makeSound(pems.sound)
+    await change(pems.sound)
     record('it says so over a sound connection', await load(`${learnt}/sound`))
-    contents.session.setCertificateVerifyProc(null)
     await change(pems.second)
+    const { raw } = new X509Certificate(pems.second.cert)
+    await accepted.accept({
+      host: 'learnt.test', error: 'ERR_CERT_AUTHORITY_INVALID', fingerprint: `sha256/${createHash('sha256').update(raw).digest('base64')}`,
+    })
     record('what was accepted before', await load(`${learnt}/again`))
     record('what is told of it', [refusal().isStrictHost, refusal().canAccept].join())
 
