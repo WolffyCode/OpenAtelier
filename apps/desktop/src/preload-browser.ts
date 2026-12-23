@@ -19,7 +19,11 @@ export function createDesktopBrowserBridge(): DesktopBrowserBridge {
   return {
     acquire: workspace => ipcRenderer.invoke(DESKTOP_IPC.browserAcquire, workspace) as ReturnType<DesktopBrowserBridge['acquire']>,
     release: lease => ipcRenderer.invoke(DESKTOP_IPC.browserRelease, lease) as Promise<void>,
-    acceptCertificate: (lease, site) => ipcRenderer.invoke(DESKTOP_IPC.browserAcceptCertificate, lease, site) as Promise<boolean>,
+    refusedCertificate: lease => ipcRenderer.invoke(DESKTOP_IPC.browserRefusedCertificate, lease) as
+      ReturnType<DesktopBrowserBridge['refusedCertificate']>,
+    acceptCertificate: (lease, refusalId) => ipcRenderer.invoke(DESKTOP_IPC.browserAcceptCertificate, lease, refusalId) as Promise<boolean>,
+    isCertificateAccepted: lease => ipcRenderer.invoke(DESKTOP_IPC.browserCertificateAccepted, lease) as Promise<boolean>,
+    revokeCertificates: lease => ipcRenderer.invoke(DESKTOP_IPC.browserRevokeCertificates, lease) as Promise<void>,
     onOpenRequested(lease, listener) {
       let callbacks = listeners.get(lease)
       if (callbacks === undefined) { callbacks = new Set(); listeners.set(lease, callbacks) }

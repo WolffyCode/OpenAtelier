@@ -35,11 +35,14 @@ const overlays = await vi.hoisted(async () => {
 })
 vi.mock('electron', () => ({ ipcMain: ipc, BrowserWindow: overlays.Window, WebContentsView: overlays.Window, app: { isPackaged: true }, session: { fromPartition: () => ({
   setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn(), setDevicePermissionHandler: vi.fn(),
-  setDisplayMediaRequestHandler: vi.fn(), on: vi.fn(), webRequest: { onBeforeRequest: vi.fn() },
+  setDisplayMediaRequestHandler: vi.fn(), on: vi.fn(),
+  webRequest: { onBeforeRequest: vi.fn(), onBeforeRedirect: vi.fn(), onBeforeSendHeaders: vi.fn() },
 }) } }))
 const { installDesktopShortcuts } = await import('../src/keyboard.ts')
 const { DesktopBrowserGuests } = await import('../src/browser-guests.ts')
-const NO_CERTIFICATES = { isAccepted: async () => false, accept: async () => {} }
+const NO_CERTIFICATES = {
+  isAccepted: async () => false, hasAny: async () => false, accept: async () => {}, revoke: async () => {}, dropExpired: async () => false,
+}
 const { DesktopUpdateOverlays } = await import('../src/update-overlay.ts')
 afterEach(() => { vi.clearAllMocks() })
 

@@ -1,6 +1,6 @@
 /** Native webview events controlled by each test; presentation and navigation stay real. */
 import { vi } from 'vitest'
-import type { DesktopBrowserBridge, DesktopBrowserLeaseId, DesktopBrowserReservation } from '../src/types.ts'
+import type { DesktopBrowserBridge, DesktopBrowserLeaseId, DesktopBrowserRefusedCertificate, DesktopBrowserReservation } from '../src/types.ts'
 import type { BrowserPageOptions } from '../src/client/browser/BrowserPage.ts'
 import type { BrowserTabState } from '../src/client/browser/BrowserPersistence.ts'
 import { createElectronPage } from '../src/client/electron/pages.ts'
@@ -20,7 +20,10 @@ export function electronFixture(initial?: BrowserTabState) {
       opens.add(listener)
       return () => { opens.delete(listener) }
     }),
-    acceptCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId, _site: string) => true),
+    refusedCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId): Promise<DesktopBrowserRefusedCertificate | undefined> => undefined),
+    acceptCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId, _refusalId: string) => true),
+    isCertificateAccepted: vi.fn(async (_lease: DesktopBrowserLeaseId) => false),
+    revokeCertificates: vi.fn(async (_lease: DesktopBrowserLeaseId) => {}),
   } satisfies DesktopBrowserBridge
   const workspace = vi.fn(async (_signal: AbortSignal) => 'cwd:/workspace')
   const persist = vi.fn<BrowserPageOptions['persist']>()

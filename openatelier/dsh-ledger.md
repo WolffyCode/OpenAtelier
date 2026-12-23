@@ -1498,6 +1498,25 @@
 | 0327-D23 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 核对失败那一瞬的变化不漏、不会一直重列 |
 | 0327-D23 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 用例跟着改 |
 | 0327-D23 | `packages/client/ui-sidebar-files/tests/files-body.client.spec.tsx` | 用例跟着改 |
+| 0327-D24 | `apps/desktop/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D24 | `apps/desktop/README.md` | 说明证书按主机放行一周、撤回、HSTS |
+| 0327-D24 | `apps/desktop/README.zh.md` | 说明证书按主机放行一周、撤回、HSTS |
+| 0327-D24 | `apps/desktop/src/browser-certificates.ts` | 按主机记几张证书，连错误类型和到期时刻一起记，能撤回 |
+| 0327-D24 | `apps/desktop/src/browser-guests.ts` | 每次拦截一个一次性编号；接受要有真的按键；撤回和过期时关连接；HSTS 不放行 |
+| 0327-D24 | `apps/desktop/src/browser-refusals.ts` | 新文件：告诉界面的证书内容，名字当纯文本清理 |
+| 0327-D24 | `apps/desktop/src/browser-strict-hosts.ts` | 新文件：用一个不出本机的请求问主机是不是 HSTS |
+| 0327-D24 | `apps/desktop/src/ipc.ts` | 加问拦截、问放行、撤回三个通道 |
+| 0327-D24 | `apps/desktop/src/main.ts` | 这几个通道只听主窗口自己的页面 |
+| 0327-D24 | `apps/desktop/src/preload-browser.ts` | 浏览器桥加问拦截、问放行、撤回 |
+| 0327-D24 | `apps/desktop/tests/browser-certificates.e2e.ts` | 真 Electron 里加验 HSTS、撤回、过期、一次性编号、两个页签、wss 和 iframe |
+| 0327-D24 | `apps/desktop/tests/browser-certificates.spec.ts` | 核对一周、几张、错误类型、撤回、时钟拨回 |
+| 0327-D24 | `apps/desktop/tests/browser-refusals.spec.ts` | 新文件：核对告诉界面的证书内容 |
+| 0327-D24 | `apps/desktop/tests/fixtures/browser-certificates-smoke.mjs` | 上面那条用例的 Electron 程序跟着改 |
+| 0327-D24 | `apps/desktop/tests/keyboard.spec.ts` | 替身跟着改 |
+| 0327-D24 | `packages/client/ui-sidebar-browser/src/types.ts` | 浏览器桥加被拦的证书是什么、问放行、撤回 |
+| 0327-D24 | `packages/client/ui-sidebar-browser/tests/apply.client.spec.ts` | 替身跟着改 |
+| 0327-D24 | `packages/client/ui-sidebar-browser/tests/electron-frame.client.spec.ts` | 替身跟着改 |
+| 0327-D24 | `packages/client/ui-sidebar-browser/tests/electron-harness.client.ts` | 替身跟着改 |
 
 ## 定制
 

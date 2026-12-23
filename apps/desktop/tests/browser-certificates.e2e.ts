@@ -1,8 +1,10 @@
 /**
  * A guest at a site with a certificate of its own making, in the real Electron: refused, opened once the user accepts
- * that certificate, refused again with another one, and nothing of it for any other site.
+ * that certificate, refused again with another one, when it is taken back and after a week, never opened for a host that
+ * insists on a sound one, and nothing of it for any other host.
  * Built-artifact regression: run after `pnpm run build:lib:host`, which emits apps/desktop/lib/types.
  */
+import { X509Certificate } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -34,7 +36,7 @@ function selfSigned(): { readonly cert: string; readonly key: string } {
 }
 
 // Linux Electron needs a display server; the test runs under xvfb in headless environments.
-it.skipIf(!hasDisplay)('opens a site in spite of its certificate only when the user accepted that one for that site', { retry: 0, timeout: 120_000 }, async () => {
+it.skipIf(!hasDisplay)('opens a site in spite of its certificate only while the user accepts that one for that host', { retry: 0, timeout: 120_000 }, async () => {
   if (!existsSync(join(built, 'browser-certificates.js'))) throw new Error(`missing ${built}; run pnpm run build:lib:host`)
   const root = await mkdtemp(join(tmpdir(), 'dsh-browser-certificates-'))
   const electron: unknown = require('electron')
@@ -49,31 +51,59 @@ it.skipIf(!hasDisplay)('opens a site in spite of its certificate only when the u
     return JSON.parse(line.slice(RESULT.length)) as Result
   }
   try {
-    await writeFile(certificates, JSON.stringify({ first: selfSigned(), second: selfSigned(), other: selfSigned() }), { mode: 0o600 })
+    const pems = { first: selfSigned(), second: selfSigned(), third: selfSigned(), other: selfSigned() }
+    const firstFingerprint = new X509Certificate(pems.first.cert).fingerprint256
+    await writeFile(certificates, JSON.stringify({ ...pems, firstFingerprint }), { mode: 0o600 })
     const first = await runPhase('first', { site: 0, other: 0 })
     expect(first.steps).toEqual([
       'unknown certificate: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/',
       'requests that reached the site: 0',
-      'accepting another site: false',
+      'what is told of it: {"host":"127.0.0.1","error":"ERR_CERT_AUTHORITY_INVALID","isStrictHost":false,"canAccept":true}',
+      'and of the certificate: https://127.0.0.1:SITE/,localhost,localhost,true,true',
+      'accepting by a script: desktop browser: only the user accepts a certificate',
+      'accepting after a press on the page alone: desktop browser: only the user accepts a certificate',
+      'accepting another refusal: false',
       'accepting from another window: desktop browser: guest belongs to another window',
       'still refused: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/',
+      'accepting the refusal before: false',
       'accepted: true',
+      'accepted twice: false',
       'opened: site',
+      'known as accepted: true',
       'what its page asks of itself: own',
-      'what its page asks of another site reached it: 0',
+      'picture, frame and socket of another host that reached it: 0',
       'what its page can reach of the application: undefined,undefined,undefined',
-      'redirected to another site: ERR_CERT_AUTHORITY_INVALID at https://localhost:OTHER/arrived',
+      'redirected to another host: ERR_CERT_AUTHORITY_INVALID at https://localhost:OTHER/arrived',
       'the redirect reached it: 0',
-      'accepting when nothing is refused: false',
       'another certificate: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/',
       'requests under it: 0',
+      'yet another, loaded underneath: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/',
+      'accepting the one shown: false',
       'accepted: true',
       'opened: site',
+      'another host in another tab: ERR_CERT_AUTHORITY_INVALID at https://localhost:OTHER/',
+      'accepting it for the first tab: false',
+      'the first tab is kept from nothing: true',
+      'taken back: ERR_CERT_AUTHORITY_INVALID',
+      'known as accepted: false',
+      'and opened again: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/',
+      'accepted again: site',
+      'a week later: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/later',
+      'accepted for another week: site',
+      'a host of the list: ERR_CERT_AUTHORITY_INVALID at https://github.com:SITE/',
+      'what is told of it: true,false',
+      'accepting it: false',
+      'a host that said nothing yet: false,true',
+      'opened: site',
+      'it says so over a sound connection: site',
+      'what was accepted before: ERR_CERT_AUTHORITY_INVALID at https://learnt.test:SITE/again',
+      'what is told of it: true,false',
+      'when it cannot be decided: ERR_CERT_AUTHORITY_INVALID at https://127.0.0.1:SITE/undecided',
     ])
     const restarted = await runPhase('restart', first.ports)
     expect(restarted.steps).toEqual([
       'after a restart: site',
-      'another site: ERR_CERT_AUTHORITY_INVALID at https://localhost:OTHER/',
+      'another host: ERR_CERT_AUTHORITY_INVALID at https://localhost:OTHER/',
       'requests that reached it: 0',
     ])
   } finally {

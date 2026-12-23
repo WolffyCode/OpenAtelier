@@ -1,35 +1,50 @@
 /** Main-process ownership and fixed isolation policy for Sidebar webview guests. */
 import { randomUUID } from 'node:crypto'
 import { app, session, type BrowserWindow, type Certificate, type Session, type WebContents } from 'electron'
-import type { DesktopBrowserLeaseId, DesktopBrowserOpenRequest, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
-import { certificateSiteOf, type BrowserCertificates } from './browser-certificates.ts'
+import type {
+  DesktopBrowserLeaseId, DesktopBrowserOpenRequest, DesktopBrowserRefusedCertificate, DesktopBrowserReservation,
+} from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
+import { certificateHostOf, type BrowserCertificates } from './browser-certificates.ts'
+import { refusalOf } from './browser-refusals.ts'
+import { StrictHosts } from './browser-strict-hosts.ts'
 import { DESKTOP_IPC } from './ipc.ts'
 
 /** What a user may accept a certificate in spite of: who signed it, when it holds, and whose name it has. A revoked one never. */
 const ACCEPTABLE_ERRORS: ReadonlySet<string> = new Set([
-  'net::ERR_CERT_AUTHORITY_INVALID', 'net::ERR_CERT_DATE_INVALID', 'net::ERR_CERT_COMMON_NAME_INVALID',
+  'ERR_CERT_AUTHORITY_INVALID', 'ERR_CERT_DATE_INVALID', 'ERR_CERT_COMMON_NAME_INVALID',
 ])
+const ERROR_PREFIX = 'net::'
 
-/** The certificate that kept a guest from the page it was going to. */
-interface RefusedCertificate {
-  readonly site: string
-  readonly fingerprint: string
+/** What a person does to press a button; moving the mouse is nothing of the kind. */
+const PRESSES: ReadonlySet<string> = new Set(['mouseDown', 'mouseUp', 'rawKeyDown', 'keyDown', 'keyUp', 'touchEnd', 'gestureTap'])
+/** Acceptance is asked for right after the press that meant it. */
+const PRESSED_WITHIN_MS = 1000
+
+/** The storage and connections one workspace's guests share. */
+interface GuestPartition {
+  readonly name: string
+  readonly session: Session
+  readonly strictHosts: StrictHosts
 }
 
 interface GuestLease {
   readonly owner: WebContents
-  readonly partition: string
+  readonly partition: GuestPartition
   attached: boolean
   guest?: WebContents
-  /** Until the guest goes elsewhere: what the user is asked about, and may accept. */
-  refused?: RefusedCertificate | undefined
+  /** Counts the pages the guest went to, so that what is found out of one is not taken for the next. */
+  navigation: number
+  /** Until the guest goes elsewhere: the certificate that keeps it from its page. */
+  refused?: { readonly refusal: DesktopBrowserRefusedCertificate; readonly fingerprint: string } | undefined
   releaseInput?: () => void
 }
 
 /** Owns workspace storage partitions independently from individual tab guests. */
 export class DesktopBrowserGuests {
-  private readonly partitions = new Map<string, string>()
+  private readonly partitions = new Map<string, GuestPartition>()
   private readonly leases = new Map<DesktopBrowserLeaseId, GuestLease>()
+  /** When each application window was last pressed, by the clock of `performance.now()`. */
+  private readonly pressedAt = new WeakMap<WebContents, number>()
 
   /**
    * @param hostUrl - current authenticated DSH Host, which guests cannot request.
@@ -37,7 +52,7 @@ export class DesktopBrowserGuests {
    */
   constructor(
     private readonly hostUrl: () => string | undefined,
-    private readonly certificates: Pick<BrowserCertificates, 'isAccepted' | 'accept'>,
+    private readonly certificates: Pick<BrowserCertificates, 'isAccepted' | 'hasAny' | 'accept' | 'revoke' | 'dropExpired'>,
   ) {}
 
   /**
@@ -52,13 +67,15 @@ export class DesktopBrowserGuests {
     }
     let partition = this.partitions.get(workspace)
     if (partition === undefined) {
-      partition = `dsh-sidebar-browser-${randomUUID()}`
-      this.configureSession(session.fromPartition(partition))
+      const name = `dsh-sidebar-browser-${randomUUID()}`
+      const browserSession = session.fromPartition(name)
+      this.configureSession(browserSession)
+      partition = { name, session: browserSession, strictHosts: new StrictHosts(browserSession) }
       this.partitions.set(workspace, partition)
     }
     const lease = randomUUID() as DesktopBrowserLeaseId
-    this.leases.set(lease, { owner, partition, attached: false })
-    return { lease, partition }
+    this.leases.set(lease, { owner, partition, attached: false, navigation: 0 })
+    return { lease, partition: partition.name }
   }
 
   /**
@@ -83,26 +100,68 @@ export class DesktopBrowserGuests {
   }
 
   /**
-   * Accept the certificate that keeps a guest from its page, for that site alone. Which certificate it is, is what this
-   * process saw; the sender only says which site it asked the user about.
+   * What keeps a guest from its page, when that is a certificate.
    * @param owner - authenticated IPC sender.
    * @param id - lease received over IPC.
-   * @param site - `host:port` the user was asked about, received over IPC.
-   * @returns whether it was accepted; false when the guest is not kept from that site any more.
+   * @returns what is to be shown to the user.
    */
-  async acceptCertificate(owner: WebContents, id: unknown, site: unknown): Promise<boolean> {
-    if (typeof id !== 'string' || typeof site !== 'string') {
-      throw /* plain-error: Told to the application's own page alone. */ new Error('desktop browser: invalid certificate request')
+  refusedCertificate(owner: WebContents, id: unknown): DesktopBrowserRefusedCertificate | undefined {
+    return this.ownLease(owner, id)?.refused?.refusal
+  }
+
+  /**
+   * Accept the certificate that keeps a guest from its page. Which one that is, is what this process saw; the sender only
+   * says which refusal the user was shown.
+   * @param owner - authenticated IPC sender.
+   * @param id - lease received over IPC.
+   * @param refusalId - the refusal, received over IPC.
+   * @returns whether it was accepted; false when the guest is kept by another one by now, by none, or for good.
+   * @throws when nobody pressed anything in the window just now: a script of the application asks, not the user.
+   */
+  async acceptCertificate(owner: WebContents, id: unknown, refusalId: unknown): Promise<boolean> {
+    const isPressed = performance.now() - (this.pressedAt.get(owner) ?? -Infinity) <= PRESSED_WITHIN_MS
+    if (!isPressed) {
+      throw /* plain-error: Told to the application's own page alone. */ new Error('desktop browser: only the user accepts a certificate')
     }
-    const lease = this.leases.get(id as DesktopBrowserLeaseId)
-    if (lease === undefined) return false
-    if (lease.owner !== owner) {
-      throw /* plain-error: Told to the application's own page alone. */ new Error('desktop browser: guest belongs to another window')
-    }
-    const { refused } = lease
-    if (refused?.site !== site) return false
-    await this.certificates.accept(refused.site, refused.fingerprint)
+    const lease = this.ownLease(owner, id)
+    const refused = lease?.refused
+    if (lease === undefined || refused === undefined || refused.refusal.id !== refusalId || !refused.refusal.canAccept) return false
+    lease.refused = undefined
+    const { host, error } = refused.refusal
+    await this.certificates.accept({ host, error, fingerprint: refused.fingerprint })
     return true
+  }
+
+  /**
+   * Whether the user accepted a certificate for the host of the page a guest shows. Asked of the record and not of the
+   * connection, as one opened earlier is used again without showing its certificate.
+   * @param owner - authenticated IPC sender.
+   * @param id - lease received over IPC.
+   * @returns true while one is accepted.
+   */
+  async isCertificateAccepted(owner: WebContents, id: unknown): Promise<boolean> {
+    const host = this.hostShown(this.ownLease(owner, id))
+    return host !== undefined && await this.certificates.hasAny(host)
+  }
+
+  /**
+   * Take back what was accepted for the host of the page a guest shows, for every guest: they share the record.
+   * @param owner - authenticated IPC sender.
+   * @param id - lease received over IPC.
+   * @returns once it is saved, and the pages of that host load again.
+   */
+  async revokeCertificates(owner: WebContents, id: unknown): Promise<void> {
+    const host = this.hostShown(this.ownLease(owner, id))
+    if (host === undefined) return
+    try {
+      await this.certificates.revoke(host)
+    } finally {
+      await this.endConnections()
+      for (const lease of this.leases.values()) {
+        const isRefused = lease.refused !== undefined
+        if (!isRefused && this.hostShown(lease) === host) lease.guest?.reloadIgnoringCache()
+      }
+    }
   }
 
   /**
@@ -112,11 +171,14 @@ export class DesktopBrowserGuests {
    */
   bind(window: BrowserWindow, attachInput: (guest: WebContents, name: DesktopBrowserLeaseId) => () => void): void {
     const owner = window.webContents
+    owner.on('input-event', (_event, { type }) => {
+      if (PRESSES.has(type)) this.pressedAt.set(owner, performance.now())
+    })
     owner.on('will-attach-webview', (event, preferences, params) => {
       const id = typeof params.src === 'string' && params.src.startsWith('about:blank#')
         ? params.src.slice('about:blank#'.length) : ''
       const lease = this.leases.get(id as DesktopBrowserLeaseId)
-      if (lease === undefined || lease.owner !== owner || lease.attached || params.partition !== lease.partition) {
+      if (lease === undefined || lease.owner !== owner || lease.attached || params.partition !== lease.partition.name) {
         event.preventDefault()
         return
       }
@@ -126,7 +188,7 @@ export class DesktopBrowserGuests {
         if (key !== 'disablePopups') Reflect.deleteProperty(preferences, key)
       }
       Object.assign(preferences, {
-        partition: lease.partition,
+        partition: lease.partition.name,
         nodeIntegration: false, nodeIntegrationInWorker: false, nodeIntegrationInSubFrames: false,
         contextIsolation: true, sandbox: true, webSecurity: true, allowRunningInsecureContent: false,
         webviewTag: false, plugins: false, navigateOnDragDrop: false, disableDialogs: true,
@@ -170,11 +232,16 @@ export class DesktopBrowserGuests {
       const leaseNow = (): GuestLease | undefined => attachedLease === undefined ? undefined : this.leases.get(attachedLease)
       guest.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
         const lease = leaseNow()
-        if (mainFrame && !inPlace && lease !== undefined) lease.refused = undefined
+        if (!mainFrame || inPlace || lease === undefined) return
+        lease.navigation += 1
+        lease.refused = undefined
       })
       guest.on('certificate-error', (event, url, error, certificate, callback, isMainFrame) => {
         event.preventDefault()
-        void this.judge({ url, error, certificate, lease: isMainFrame ? leaseNow() : undefined }).then(callback)
+        this.judge({ url, error: error.replace(ERROR_PREFIX, ''), certificate, isMainFrame, lease: leaseNow() }).catch((failure: unknown) => {
+          console.error('Desktop browser: a certificate could not be decided on and is refused', failure)
+          return false
+        }).then(callback).catch((failure: unknown) => { console.error(failure) })
       })
       guest.on('login', (event, _details, _authInfo, callback) => { event.preventDefault(); callback() })
     })
@@ -191,23 +258,54 @@ export class DesktopBrowserGuests {
   }
 
   /**
-   * Decide on a certificate the system does not trust: only one the user accepted for the site passes, for its page and
-   * for what any page asks of that site. What keeps a page itself from loading is remembered for the user to accept.
+   * Decide on a certificate the system does not trust. Only one the user accepted for the host passes, for its page and
+   * for what any page asks of that host, and none for a host that insists on a sound one. What keeps a page itself from
+   * loading is remembered for the user to see.
    */
-  private async judge({ url, error, certificate, lease }: {
+  private async judge({ url, error, certificate, isMainFrame, lease }: {
     readonly url: string
     readonly error: string
     readonly certificate: Certificate
-    /** The guest whose page is being loaded; undefined for what a page asks for. */
+    readonly isMainFrame: boolean
     readonly lease: GuestLease | undefined
   }): Promise<boolean> {
-    const site = certificateSiteOf(url)
-    if (site === undefined || !ACCEPTABLE_ERRORS.has(error)) return false
-    const refused: RefusedCertificate = { site, fingerprint: certificate.fingerprint }
-    if (lease !== undefined) lease.refused = refused
-    const isAccepted = await this.certificates.isAccepted(site, refused.fingerprint)
-    if (isAccepted && lease?.refused === refused) lease.refused = undefined
-    return isAccepted
+    const host = certificateHostOf(url)
+    if (host === undefined || lease === undefined) return false
+    const { navigation } = lease
+    const { fingerprint } = certificate
+    const isAcceptable = ACCEPTABLE_ERRORS.has(error)
+    const isAccepted = isAcceptable && await this.certificates.isAccepted({ host, error, fingerprint })
+    if (!isAccepted && !isMainFrame) return false
+    const isStrictHost = await lease.partition.strictHosts.isStrict(url)
+    if (isAccepted && !isStrictHost) return true
+    if (isMainFrame && lease.navigation === navigation) {
+      const canAccept = isAcceptable && !isStrictHost
+      lease.refused = { refusal: refusalOf({ url, host, error, isStrictHost, canAccept }, certificate), fingerprint }
+    }
+    return false
+  }
+
+  /** The lease an IPC sender names, if it is there. */
+  private ownLease(owner: WebContents, id: unknown): GuestLease | undefined {
+    const lease = typeof id === 'string' ? this.leases.get(id as DesktopBrowserLeaseId) : undefined
+    if (lease !== undefined && lease.owner !== owner) {
+      throw /* plain-error: Told to the application's own page alone. */ new Error('desktop browser: guest belongs to another window')
+    }
+    return lease
+  }
+
+  private hostShown(lease: GuestLease | undefined): string | undefined {
+    const guest = lease?.guest
+    return guest === undefined || guest.isDestroyed() ? undefined : certificateHostOf(guest.getURL())
+  }
+
+  /** A connection made under an acceptance is used again without asking, so it must not outlive the acceptance. */
+  private async endConnections(): Promise<void> {
+    await Promise.all([...this.partitions.values()].map(partition => partition.session.closeAllConnections()))
+  }
+
+  private async endExpired(): Promise<void> {
+    if (await this.certificates.dropExpired()) await this.endConnections()
   }
 
   private configureSession(browserSession: Session): void {
@@ -219,9 +317,18 @@ export class DesktopBrowserGuests {
     browserSession.webRequest.onBeforeRequest((details, callback) => {
       const url = new URL(details.url)
       const network = ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)
-      callback({ cancel: network
+      const cancel = network
         ? url.username !== '' || url.password !== '' || this.isApplicationHost(url)
-        : !['about:', 'data:', 'blob:'].includes(url.protocol) })
+        : !['about:', 'data:', 'blob:'].includes(url.protocol)
+      if (cancel || !network) {
+        callback({ cancel })
+        return
+      }
+      // Before it can go over a connection made under an acceptance that is over by now.
+      this.endExpired().then(() => { callback({}) }, (error: unknown) => {
+        console.error('Desktop browser: the accepted certificates could not be checked; the request is stopped', error)
+        callback({ cancel: true })
+      })
     })
   }
 

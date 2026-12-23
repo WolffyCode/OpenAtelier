@@ -960,9 +960,21 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return browserGuests.release(event.sender, lease)
   })
-  ipcMain.handle(DESKTOP_IPC.browserAcceptCertificate, (event, lease: unknown, site: unknown) => {
+  ipcMain.handle(DESKTOP_IPC.browserRefusedCertificate, (event, lease: unknown) => {
     assertProductSender(event)
-    return browserGuests.acceptCertificate(event.sender, lease, site)
+    return browserGuests.refusedCertificate(event.sender, lease)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserAcceptCertificate, (event, lease: unknown, refusalId: unknown) => {
+    assertProductSender(event)
+    return browserGuests.acceptCertificate(event.sender, lease, refusalId)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserCertificateAccepted, (event, lease: unknown) => {
+    assertProductSender(event)
+    return browserGuests.isCertificateAccepted(event.sender, lease)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserRevokeCertificates, (event, lease: unknown) => {
+    assertProductSender(event)
+    return browserGuests.revokeCertificates(event.sender, lease)
   })
 
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
