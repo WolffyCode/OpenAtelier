@@ -128,13 +128,28 @@ async function bench() {
 }
 
 describe('user Content Factory', () => {
+  it('cuts a long message short until the reader asks for all of it', async () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400)
+    onTestFinished(() => { height.mockRestore() })
+    const b = await bench()
+    const view = b.render(b.factory({ content: { ...empty, text: 'a long message' }, facts: {}, loadImage: b.loadImage }))
+    const isCut = () => view.container.querySelector('[data-message-bubble] > div')?.className !== ''
+    expect(isCut()).toBe(true)
+    fireEvent.click(view.getByRole('button', { name: 'Show all', expanded: false }))
+    expect(isCut()).toBe(false)
+    fireEvent.click(view.getByRole('button', { name: 'Show less', expanded: true }))
+    expect(isCut()).toBe(true)
+    fireEvent(view.getByText('a long message'), new Event('beforematch', { bubbles: true }))
+    expect(isCut()).toBe(false)
+  })
+
   it('renders prepared text directly without a row, admission markers, time, or copy controls', async () => {
     const b = await bench()
     const text = '**literal user text**\nsecond line'
     const view = b.render(b.factory({ content: { ...empty, text }, facts: {}, loadImage: b.loadImage }))
     const textNode = view.getByText('**literal user text** second line')
     expect(textNode.textContent).toBe(text)
-    expect(textNode.closest('div')?.matches(`${USER_STACK} > [data-message-bubble]:only-child`)).toBe(true)
+    expect(textNode.closest('[data-message-bubble]')?.matches(`${USER_STACK} > :only-child`)).toBe(true)
     expect(view.container.querySelector('strong, time, [role="status"], [data-pending-steering], [data-submission-echo]')).toBeNull()
     expect(view.queryAllByRole('button')).toHaveLength(0)
     expect(view.container.querySelector('[data-message-attachments]')).toBeNull()

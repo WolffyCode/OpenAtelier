@@ -89,7 +89,6 @@ class Conversation {
   announced = false
   archived = false
   unread = false
-  queue = []
   strengthId = 'low'
   /** Subagents and commands beside the turn. */
   tasks = []
@@ -131,7 +130,7 @@ class Conversation {
     }
   }
 
-  /** What holds beside the rows: the settings in use, the commands and the messages that wait. */
+  /** What holds beside the rows: the settings in use, and the commands. */
   state() {
     const strengths = this.modelId === 'large' ? ['low', 'high'] : []
     const select = (id, currentValue, values) =>
@@ -141,7 +140,7 @@ class Conversation {
       ...this.isKeyLost ? { mcpServers: [{ id: 'tickets', name: 'tickets', problem: 'secret-missing' }] } : {},
       ...this.tasks.length === 0 ? {} : { tasks: this.tasks }, goal: this.goal ?? null,
       ...this.directories.length === 0 ? {} : { directories: this.directories },
-      ...this.waitsNow(), turn: this.running(), commands, queue: this.queue, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
+      ...this.waitsNow(), turn: this.running(), commands, usage: { used: this.used, size: 200_000, cost: { amount: 1.84, currency: 'USD' } },
       config: [
         select('mode', this.modeId ?? 'ask', ['ask', 'edits', 'free']), ...this.isConnected ? [select('supplier', this.supplierId ?? 'own', ['own', 'relay'])] : [],
         select('model', this.modelId ?? 'large', this.supplierId === 'relay' ? ['far'] : ['large', 'small']),
@@ -213,16 +212,9 @@ class Conversation {
     this.emit({ kind: 'state', state: { goal: this.goal ?? null } })
   }
 
-  setQueue(queue) {
-    this.queue = queue
-    this.emit({ kind: 'state', state: { queue } })
-  }
-
   /** Put a message in the conversation; `steered` joins the turn that runs. */
   take({ messageId, prompt }, steered) {
     this.lastPromptAt = Date.now()
-    this.stopped = false
-    this.emit({ kind: 'state', state: { queueHeld: false } })
     if (!steered) this.turn += 1
     const typed = prompt.find(block => block.type === 'text') ?? { type: 'text', text: '' }
     const attachments = prompt.filter(block => block !== typed)
@@ -454,6 +446,30 @@ class Conversation {
       this.put(`${id}-plan`, { kind: 'update', update: { sessionUpdate: 'plan', entries } })
       await this.write(`${id}-after`, 'agent_message_chunk', 'The note now says card.')
     },
+    // Several files changed by several calls, one of them twice.
+    rework: async (id) => {
+      const lines = (count, sign) => Array.from({ length: count }, (_, index) => `${sign}line ${String(index + 1)}`).join('\n')
+      const changes = [
+        ...['filter.ts', 'keys.ts', 'model.ts', 'view.tsx', 'index.ts'].map((name, index) => (
+          { path: `${this.cwd}/src/${name}`, diff: `@@ -${String(index + 4)},1 +${String(index + 4)},${String(index + 2)} @@\n-old line\n${lines(index + 2, '+')}` }
+        )),
+        { path: `${this.cwd}/src/filter.ts`, before: 'const isShown = true', after: 'const isShown = matches(name)' },
+        { path: `${this.cwd}/README.md`, before: null, after: '# Search\n\nPress the key.\n' },
+      ]
+      for (const [index, change] of changes.entries()) {
+        this.settle(`${id}-tool-${String(index)}`, {
+          sessionUpdate: 'tool_call', toolCallId: `${id}-call-${String(index)}`, name: 'Edit', kind: 'edit', detail: { kind: 'files', changes: [change] },
+        }, { status: 'completed' })
+      }
+      await this.write(`${id}-after`, 'agent_message_chunk', 'The tree can be searched now.')
+    },
+    // An answer with a heading, code in its text and a list of tasks.
+    explain: async (id) => {
+      await this.write(`${id}-after`, 'agent_message_chunk', [
+        '# The tree can be searched', '## What was done', '- The **filter** is in `filterTree()`.', '- Only names light up.',
+        '### Still to do', '- [x] Unit tests', '- [ ] The whole window', '', 'The filter takes 9 ms.',
+      ].join('\n'))
+    },
     // From now on the directory above brings files as well.
     outgrow: async (id) => {
       this.isOutgrown = true
@@ -521,7 +537,6 @@ class Conversation {
       await this.write(`${id}-text`, 'agent_message_chunk', 'Still working on it')
       await new Promise((resolve) => { this.stop = resolve })
       this.put(`${id}-end`, { kind: 'turn-end', reason: 'cancelled' })
-      this.stopped = true
     },
   }
 
@@ -534,14 +549,6 @@ class Conversation {
     this.setStatus('idle')
     this.emit({ kind: 'state', state: { turn: null } })
     this.save()
-    const [next, ...others] = this.queue
-    if (next === undefined) return
-    if (this.stopped) {
-      this.emit({ kind: 'state', state: { queueHeld: true } })
-      return
-    }
-    this.setQueue(others)
-    this.take(next, false)
   }
 }
 
@@ -680,27 +687,17 @@ export function apply(ctx, config) {
           lost.add(messageId)
           return { operationId: input.operationId, messageId, status: 'unknown' }
         }
+        if (at(native).status !== 'idle' && input.whenBusy === undefined) throw Object.assign(new Error('A turn runs'), { code: 'busy' })
         if (at(native).title === '') at(native).title = 'Scripted agent'
         at(native).unread = false
-        const message = { messageId, prompt: kept(input.prompt), queuedAt: Date.now() }
-        if (at(native).status !== 'idle' && input.whenBusy === 'queue') at(native).setQueue([...at(native).queue, message])
-        else at(native).take(message, at(native).status !== 'idle')
+        const message = { messageId, prompt: kept(input.prompt) }
+        at(native).take(message, at(native).status !== 'idle')
         return { operationId: input.operationId, messageId, status: 'accepted', ...config?.forgetful === true && at(native) === second ? { withoutOrigin: true } : {} }
       },
       respond: (native, requestId, answer) => { at(native).answer(requestId, answer); return Promise.resolve() },
       configure: async (native, change) => {
         if (!isAgreed(at(native))) throw Object.assign(new Error('The directory brings more now'), { code: 'untrusted' })
         return at(native).configure(change)
-      },
-      withdraw: (native, messageId) => {
-        at(native).setQueue(at(native).queue.filter(message => message.messageId !== messageId))
-        return Promise.resolve()
-      },
-      promote: (native, messageId) => {
-        const message = at(native).queue.find(candidate => candidate.messageId === messageId)
-        at(native).setQueue(at(native).queue.filter(candidate => candidate !== message))
-        at(native).take(message, at(native).status !== 'idle')
-        return Promise.resolve()
       },
       followTask: (native, taskId, _from, signal) => at(native).followTask(taskId, signal),
       stopTask: (native, taskId) => {

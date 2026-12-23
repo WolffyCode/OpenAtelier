@@ -6,6 +6,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { CommandFileReceiptResolver } from '@deepseek-ai/dsh-commands'
+import type { MessageId } from '@deepseek-ai/dsh-llm'
 import type { Session, SessionEvent, SessionId } from '@deepseek-ai/dsh-session'
 import { Remote, RemoteError, remoteErrorOf, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import { handleFileUploadHttp } from './http-route.ts'
@@ -117,6 +118,20 @@ export class FileUploads extends TypertRemoteService {
       ...(request.name === undefined ? {} : { name: request.name }),
     }))
     return { receiptId: this.stage(agent, { type: 'file', attachment: file }), file }
+  }
+
+  /**
+   * Stage the files of a queued message anew, so another message can carry them after the queued one is removed.
+   * @param agent - receiving Agent resolved from the Remote Agent scope.
+   * @param itemId - the queued message.
+   * @returns a receipt of its own for each file, in the message's order.
+   */
+  @Remote('restage')
+  restage(agent: Agent, itemId: MessageId): Promise<readonly FileUploadValue[]> {
+    this.assertOrdinaryAgent(agent)
+    const files = agent.inbox.nextTurn.find(message => message.id === itemId)?.content
+      .flatMap(block => block.type === 'file' ? [block.attachment] : []) ?? []
+    return Promise.resolve(files.map(file => ({ receiptId: this.stage(agent, { type: 'file', attachment: file }), file })))
   }
 
   /**

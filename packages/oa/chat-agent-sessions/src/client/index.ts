@@ -129,6 +129,9 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     scope.effect(() => () => { drafts.dispose() }, 'agent-sessions: drafts')
     const markFacts = { entries: sessions.entries, choices: drafts.choices, agents }
     scope.effect(() => provideAgentMark(agentMark(markFacts)), 'agent-sessions: agent marks')
+    scope.inject(['changesSources'], (reviewed) => {
+      reviewed.effect(() => reviewed.changesSources.register(sessions.changes), 'agent-sessions: changed files')
+    })
     scope.effect(() => ownCommands(sessions, drafts, translate), 'agent-sessions: commands')
     scope.slots.inject('conversation.input.dock', () => scope.slots.register({
       name: 'conversation.input.dock', id: 'agent-dock', order: 5, locale: NS,

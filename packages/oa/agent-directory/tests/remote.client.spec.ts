@@ -35,7 +35,7 @@ it('mounts all generated namespaces, validates the wire and permits remounting',
     expect(parser.parse({ input })).toEqual({ input })
     expect(() => parser.parse({ input: { ...input, cwd: false } })).toThrow()
     expect(() => parser.parse({ input: { ...input, native: 'not public' } })).toThrow()
-    expect(remote.descriptors).toHaveLength(42)
+    expect(remote.descriptors).toHaveLength(41)
     for (let pass = 0; pass < 2; pass++) {
       const unmount = await ctx.remote.$mount(remote)
       expect(await ctx.remote.oaAgentCatalog.list(query)).toEqual({ ok: true, value: [] })

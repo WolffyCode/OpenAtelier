@@ -5,6 +5,7 @@ import type { ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
 import { bytesToBase64 } from '@deepseek-ai/dsh-util-crypto'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { FILE_UPLOAD_ROUTE } from '../protocol.ts'
 import type {
@@ -34,6 +35,7 @@ interface FileUploadRemoteContext extends Context {
         request: EncodedFileUploadRequest,
         signal?: AbortSignal,
       ): Promise<RemoteResult<FileUploadValue>>
+      restage(sessionId: SessionId, itemId: MessageId): Promise<RemoteResult<readonly FileUploadValue[]>>
     }
   }
 }
@@ -232,6 +234,10 @@ export class FileUploadRuntime extends Service implements FileUploadService {
     const query = new URLSearchParams({ sessionId, mediaType })
     if (name !== undefined) query.set('name', name)
     return parseUploadResult(await this.postRaw(query, data, signal, onProgress), imageUploadValue)
+  }
+
+  restage(sessionId: SessionId, itemId: MessageId): Promise<RemoteResult<readonly FileUploadValue[]>> {
+    return (this.ctx as FileUploadRemoteContext).remote.fileUploads.restage(sessionId, itemId)
   }
 
   /** Post one raw body to the upload route; a non-200 status is a transport failure. */

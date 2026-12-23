@@ -1798,6 +1798,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the staged receipt and durable file reference.',
       },
       {
+        signature: '@Remote(\'restage\') restage(agent: Agent, itemId: MessageId): Promise<readonly FileUploadValue[]>',
+        description: 'Stage the files of a queued message anew, so another message can carry them after the queued one is removed.',
+        parameters: [{ name: 'agent', description: 'receiving Agent resolved from the Remote Agent scope.' }, { name: 'itemId', description: 'the queued message.' }],
+        returns: 'a receipt of its own for each file, in the message\'s order.',
+      },
+      {
         signature: 'async uploadStream(request: { readonly sessionId: SessionId readonly data: AsyncIterable<Uint8Array> readonly signal?: AbortSignal readonly name?: string }): Promise<FileUploadValue>',
         description: 'Persist raw chunks for one Session without aggregating the upload.',
         parameters: [{ name: 'request', description: 'Session identity, ordered bytes, cancellation, and optional display name.' }],
@@ -11831,7 +11837,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'QueueAction',
-    declaration: 'export type QueueAction = {\n    readonly kind: \'edit\';\n    readonly content: readonly TextBlock[];\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
+    declaration: 'export type QueueAction = {\n    readonly kind: \'move\';\n    readonly order: readonly MessageId[];\n    readonly to: number;\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
   },
   {
     name: 'ReadAloudStatus',
@@ -14949,6 +14955,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/deepseekChatImport': { 'DeepseekChatImportLimits': 'packages/account/deepseek-chat-import/src/types.ts' },
   'service/execHostOption': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/fileChanges': { 'CreateRequest': 'packages/oa/component-files/src/types.ts' },
+  'service/fileUploads': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/forgePanel': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/forgeSession': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/im': { 'Session': 'packages/core/session/src/session.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
@@ -14966,7 +14973,7 @@ const TYPE_SOURCES: Readonly<Record<string, Readonly<Record<string, string>>>> =
   'service/readAloud': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/sandboxPolicy': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/schedule': { 'MessageId': 'packages/llm/llm/src/brand.ts' },
-  'service/sessionController': { 'SessionSearchRequest': 'packages/api/session-controller/src/types.ts', 'SessionState': 'packages/api/session-controller/src/types.ts', 'SessionSummary': 'packages/api/session-controller/src/types.ts', 'WorkspaceId': 'packages/workspace/workspace/src/types.ts', 'ModelSelection': 'ambiguous:ModelSelection', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'TextBlock': 'packages/llm/llm/src/types.ts' },
+  'service/sessionController': { 'SessionSearchRequest': 'packages/api/session-controller/src/types.ts', 'SessionState': 'packages/api/session-controller/src/types.ts', 'SessionSummary': 'packages/api/session-controller/src/types.ts', 'WorkspaceId': 'packages/workspace/workspace/src/types.ts', 'ModelSelection': 'ambiguous:ModelSelection', 'PromptContentPart': 'packages/api/session-controller/src/types.ts', 'MessageId': 'packages/llm/llm/src/brand.ts' },
   'service/sessionData': { 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/sessionPersistence': { 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },
   'service/sessionProjectionCache': { 'CheckpointRows': 'packages/session/session-projection-cache/src/index.ts', 'Session': 'packages/core/session/src/session.ts', 'ToolCallId': 'packages/llm/llm/src/brand.ts', 'MessageId': 'packages/llm/llm/src/brand.ts', 'ContentBlock': 'packages/llm/llm/src/types.ts', 'TextBlock': 'packages/llm/llm/src/types.ts', 'ImageBlock': 'packages/llm/llm/src/types.ts', 'ToolCallBlock': 'packages/llm/llm/src/types.ts' },

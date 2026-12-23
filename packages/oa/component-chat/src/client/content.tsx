@@ -2,8 +2,11 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 
 import { Button, useValueSource } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, PropsLocale, PropsRenderSlots, PropsRuntime, SlotHookFactory } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { CanvasSessions } from './sessions.ts'
+import type { ComponentId } from '@openatelier/canvas/client/contract'
 import type { HostId } from '@openatelier/hosts/client/contract'
 import type { ConversationTarget, ChatKind } from '../contract.ts'
+import { FindBar, type FindSeams } from './find-bar.tsx'
+import css from './FindBar.module.css'
 import { CHAT_CONTENT_SLOT, type ChatContentInfo, type ChatContentProvider, type UseChatContentInfo } from './service.ts'
 
 
@@ -24,6 +27,8 @@ interface ContentProps extends Copy {
   switching: CanvasSessions['switching']
   providers: HostObservable<readonly ChatContentProvider[]>
   timeout: () => number
+  registerFind: (component: ComponentId, find: () => void) => () => void
+  readHistory: FindSeams['readHistory']
 }
 
 type BodyProps = PropsRuntime<'canvas.component.body'> & PropsRenderSlots<'oa.chat.content'> & ContentProps
@@ -55,7 +60,7 @@ function rememberClaim(registered: readonly ChatContentProvider[], key: string, 
 }
 
 /** One effect owns one round. A late response cannot publish after timeout, retry or unmount. */
-export function ChatBody({ useComponentInfo, renderSlot, providers, switching, timeout, t }: BodyProps) {
+export function ChatBody({ useComponentInfo, renderSlot, providers, switching, timeout, registerFind, readHistory, t }: BodyProps) {
   const { component, actions } = useComponentInfo<ChatKind>()
   // Keep typing in the source draft while the optimistic target can still be rolled back.
   const pendingSource = useSyncExternalStore(listener => switching.subscribe(listener), () => switching.getSnapshot().get(component.id))
@@ -67,6 +72,7 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, switching, t
   })
   // eslint-disable-next-line typescript/unbound-method -- Stable callbacks do not use this.
   const registered = useSyncExternalStore(providers.subscribe, providers.getSnapshot)
+  const takeFind = useCallback((find: () => void) => registerFind(component.id, find), [registerFind, component.id])
   const [retry, setRetry] = useState(0)
   const restart = useCallback(() => { setRetry(value => value + 1) }, [])
   const round = useMemo(() => ({ registered, target, host, signal: component.signal, retry }),
@@ -118,7 +124,14 @@ export function ChatBody({ useComponentInfo, renderSlot, providers, switching, t
 
   const knownVerdict: Verdict | undefined = knownProvider === undefined ? undefined : { kind: 'ready', id: knownProvider }
   const verdict = result?.round === round ? result.verdict : knownVerdict
-  if (verdict?.kind === 'ready') return renderSlot(CHAT_CONTENT_SLOT, {}, { entryKey: verdict.id, hookContext: source })
+  if (verdict?.kind === 'ready') {
+    return (
+      <div className={css.body}>
+        {renderSlot(CHAT_CONTENT_SLOT, {}, { entryKey: verdict.id, hookContext: source })}
+        <FindBar key={claimKey} target={target} registerFind={takeFind} readHistory={readHistory} t={t} />
+      </div>
+    )
+  }
   if (verdict?.kind === 'conflict') return <div role="alert">{t('conflict')}</div>
   if (verdict?.kind === 'unsupported') return <div>{t('unsupported')}</div>
   return <div role="status">{t('loading')}

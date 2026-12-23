@@ -32,8 +32,15 @@ export const CHANGES_REVIEW_ADDRESS = 'dsh-resource://changes-review/session/'
  */
 export type ChangesSummary = Pick<WorkspaceChangesSummary, 'turn' | 'cwd' | 'files' | 'total' | 'added' | 'deleted'>
 
-/** The comparison the route serves, as the Host computed it. */
-export type ChangesDiff = WorkspaceFileDiff
+/** A hunk to draw. */
+export interface ChangesHunk extends WorkspaceDiffHunk {
+  /** Its place in the file is not known, so its line numbers only count its own lines and are not shown. */
+  readonly unplaced?: true
+}
+
+/** The comparison the route serves, as the Host computed it, or one another source of Sessions gives. */
+export type ChangesDiff = Exclude<WorkspaceFileDiff, { kind: 'text' }>
+  | Omit<Extract<WorkspaceFileDiff, { kind: 'text' }>, 'hunks'> & { hunks: ChangesHunk[] }
 
 /** Coordinates of one turn's review: the viewed Session, the announcing event, and the turn it summarized. */
 export interface ChangesReviewCoordinates {
@@ -124,6 +131,18 @@ export function changesSummaryUrl(sessionId: SessionId, seq: number): string {
  */
 export function changesDiffUrl(sessionId: SessionId, seq: number, index: number): string {
   return `${CHANGES_DIFF_ROUTE}?${new URLSearchParams({ sessionId, seq: String(seq), index: String(index) })}`
+}
+
+/**
+ * Tell whether an address names what a Session changed.
+ * @param url - a summary's or a comparison's route, as the builders above write it.
+ * @param sessionId - the Session.
+ * @param seq - the announcing event's sequence; absent for any of the Session's.
+ * @returns whether it does.
+ */
+export function isOfChanges(url: string, sessionId: SessionId, seq?: number): boolean {
+  const query = new URLSearchParams(url.slice(url.indexOf('?')))
+  return query.get('sessionId') === sessionId && (seq === undefined || query.get('seq') === String(seq))
 }
 
 /**

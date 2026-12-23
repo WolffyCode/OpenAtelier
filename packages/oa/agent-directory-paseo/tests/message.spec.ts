@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { PromptBlock } from '@openatelier/agent-contracts/public'
-import { imageLimits, messageOf, outgoing as sent, queuedPrompt, received } from '../src/message.ts'
+import { imageLimits, messageOf, outgoing as sent, received } from '../src/message.ts'
 
 const png = { type: 'image', data: 'iVBORw0KGgo=', mimeType: 'image/png' } as const
 const file = { type: 'resource_link', uri: 'file:///work/src/a.ts', name: 'a.ts' } as const
@@ -45,11 +45,10 @@ it('leaves a message alone that only mentions a file', () => {
   }
 })
 
-it('shows the images of a message and of one in the queue as links to the kept files', () => {
+it('shows the images of a message as links to the kept files', () => {
   const stored = { id: 'upload_1', fileName: 'image.png', mimeType: 'image/png', size: 8, path: '/home/uploads/upload_1/image.png' }
   const link = { type: 'resource_link', uri: 'file:///home/uploads/upload_1/image.png', name: 'image.png', mimeType: 'image/png' }
   expect(messageOf({ text: 'What is this?\n\n@/work/src/a.ts', images: [stored] })).toEqual({ typed: 'What is this?', attachments: [link, file] })
-  expect(queuedPrompt({ text: '', attachments: [{ type: 'uploaded_file', role: 'image', ...stored }] })).toEqual([link])
 })
 
 it('refuses what the daemon would drop without a word', () => {

@@ -12,6 +12,7 @@ import type {
 } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { SessionSource, SessionSourceCalls } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import { RemoteError, remoteErrorOf, type RemoteFailure, type RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
@@ -29,6 +30,7 @@ import { SessionTrust } from './directory/trust.ts'
 import { explained, type Translate } from './errors.ts'
 import { AgentTasks, isTaskSession } from './tasks/tasks.ts'
 import type { AgentChoice } from './service.ts'
+import { AgentChanges } from './transcript/turn-changes.ts'
 import {
   earlierTurns, FIRST_WINDOW, RowTranscript, type AnsweredTurn, type TranscriptChange, type TranscriptContext, type TranscriptStart,
 } from './transcript/transcript.ts'
@@ -123,6 +125,8 @@ export class AgentSessions implements SessionSource {
   readonly reading: AgentReading
   /** The user's messages, and going back to one. */
   readonly history: AgentHistory
+  /** What finished turns changed in files. */
+  readonly changes = new AgentChanges(id => this.owns(id))
   /** Subagents and background commands, and the subagents looked at. */
   readonly tasks: AgentTasks
 
@@ -148,7 +152,7 @@ export class AgentSessions implements SessionSource {
       queryOf: id => this.queryOf(id), reportedOf: id => this.states.current.getSnapshot().get(id)?.commands,
       say: (id, line) => this.say(id, line),
     }, translate)
-    this.queue = new AgentQueue(ctx, refOf, this.deliveries, translate, this.trust)
+    this.queue = new AgentQueue(ctx, refOf, id => this.states.current.getSnapshot().get(id), translate, this.trust)
   }
 
   /** What an agent takes beyond text, undefined for one the catalog does not list. */
@@ -367,10 +371,9 @@ export class AgentSessions implements SessionSource {
       return result.ok ? { ok: true, value: { title, seq: this.nextMark() } } : this.refused(result.error)
     },
     updateQueue: async ({ sessionId, itemId, action }) => {
-      const entry = this.entries.getSnapshot().get(sessionId)
-      if (entry === undefined) return unsupported()
+      if (!this.owns(sessionId)) return unsupported()
       try {
-        await this.queue.update(entry, sessionId, brandString<MessageId>(itemId), action)
+        await this.queue.update(sessionId, itemId, action)
       } catch (error) {
         const failure = remoteErrorOf(error)
         if (failure === undefined) throw error
@@ -389,9 +392,8 @@ export class AgentSessions implements SessionSource {
 
   /** Have the first waiting message go out now, after the turn it waited for was stopped. */
   async sendWaiting(sessionId: SessionId): Promise<void> {
-    const entry = this.entries.getSnapshot().get(sessionId)
     const [first] = this.states.current.getSnapshot().get(sessionId)?.queue ?? []
-    if (entry !== undefined && first !== undefined) await this.queue.update(entry, sessionId, first.messageId, { kind: 'steer' })
+    if (first !== undefined) await this.queue.update(sessionId, brandString<StripItemId>(first.messageId), { kind: 'steer' })
   }
 
   /** Put a Session away or bring it back; the index tells when it happened. */
@@ -420,6 +422,7 @@ export class AgentSessions implements SessionSource {
       model: { provider: entry?.supplierId ?? entry?.agentId ?? '', model: entry?.modelId ?? '' },
       requestOf: message => this.requests.get(message),
       now: () => Date.now(),
+      changed: (seq, turn, changes) => { this.changes.record(sessionId, seq, { turn, cwd: entry?.cwd ?? '', changes }) },
       origin: this.originOf(entry),
       changesAfter: message => this.marks.after(sessionId, message).map(mark => this.saidOf(mark)),
       words: {
@@ -555,6 +558,7 @@ export class AgentSessions implements SessionSource {
         }
       }
     } finally {
+      this.changes.forget(sessionId)
       this.publishPending(sessionId, ref, [])
       this.states.set(sessionId, undefined)
       this.takeAnswered(sessionId, undefined)

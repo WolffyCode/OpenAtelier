@@ -161,12 +161,12 @@ describe('queue operation transport', () => {
     manager.handleControlFrame(inboxFrame(initial))
     const session = manager.get(SID)
 
-    await expect(session.updateQueue(pending.id, { kind: 'edit', content: text('after') }))
+    await expect(session.updateQueue(pending.id, { kind: 'move', order: [pending.id], to: 0 }))
       .resolves.toEqual({ ok: true, value: { accepted: true } })
     expect(remote.session.updateQueue).toHaveBeenCalledExactlyOnceWith({
       sessionId: SID,
       itemId: pending.id,
-      action: { kind: 'edit', content: text('after') },
+      action: { kind: 'move', order: [pending.id], to: 0 },
     })
     expect(session.projections.faceOf('inbox').getSnapshot()).toBe(initial)
   })

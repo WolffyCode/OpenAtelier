@@ -1,4 +1,5 @@
 import type { ImageMediaType } from '@deepseek-ai/dsh-attachment/types'
+import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type { FileUploadValue, ImageUploadValue } from '../types.ts'
@@ -51,4 +52,11 @@ export interface FileUploadService {
     signal?: AbortSignal,
     onProgress?: (progress: FileUploadProgress) => void,
   ): Promise<RemoteResult<ImageUploadValue>>
+  /**
+   * Have the files of a queued message staged anew for another message of the same Session.
+   * @param sessionId - Session whose queue holds the message.
+   * @param itemId - the queued message.
+   * @returns a new receipt for each file, in the message's order.
+   */
+  restage(sessionId: SessionId, itemId: MessageId): Promise<RemoteResult<readonly FileUploadValue[]>>
 }

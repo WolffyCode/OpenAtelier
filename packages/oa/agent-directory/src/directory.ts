@@ -2,11 +2,13 @@
 import { randomUUID } from 'node:crypto'
 import { stat, realpath } from 'node:fs/promises'
 import { isAbsolute, normalize } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
+import { remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import type {
   AgentEntry, AgentId, Answer, CatalogQuery, CatalogFrame, Command, CommandsQuery, ConversationFrame, CreateInput, Cursor,
-  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, SendInput,
+  DirectoryTrust, EarlierPage, ImageBlock, IndexFrame, IndexQuery, ItemId, PromptBlock, RequestId, Responded, RewindInput, Row, SendInput,
   ImportableQuery, ImportableSession, ImportInput, SessionEntry, SessionRef, Capability, OperationId, Reconciled, ShownTrust, TaskId,
-  TrustInput, TrustQuery,
+  TrustInput, TrustQuery, QueueChange, SendReceipt, SessionState,
 } from '@openatelier/agent-contracts/public'
 import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type {
@@ -18,6 +20,7 @@ import { type Binding, type IndexStore, type Snapshot } from './index-store.ts'
 import type { Extensions } from './extensions.ts'
 import { callProvider, failure, providerFailure, type Report } from './failures.ts'
 import { readImage, ShownImages } from './images.ts'
+import { Queues } from './queue.ts'
 import { Operations } from './operations.ts'
 import { blankReport, type Roster } from './roster.ts'
 import { SharedFeed } from './subscriptions.ts'
@@ -134,6 +137,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   private readonly lifetime = new AbortController()
   private readonly images = new ShownImages()
   private readonly trusts: Trust
+  private readonly queues: Queues
   /** The answers about directories the user may still decide on, by their id. */
   private readonly answers = new Map<string, { readonly directory: string; readonly shown: ShownTrust }>()
   readonly operations: Operations
@@ -170,6 +174,12 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     }, unavailable)
     this.operations = new Operations(store, () => { this.sessions.changes.publish() }, report,
       row => this.refreshCreation(row), key => this.registrations.get(key), key => this.forgetEarlier(key))
+    this.queues = new Queues(store, this.operations, {
+      watch: (ref, signal) => this.read(ref, 'follow', signal, (channel, native, scope) => channel.follow(native, undefined, scope)),
+      select: ref => this.channel(ref, 'send'), retryMs: timeoutMs,
+    })
+    // Whether a message is on its way or its outcome unknown shows in the list as well.
+    this.queues.subscribe(() => { this.sessions.changes.publish() })
   }
 
   /** Conversations kept for a Session that was never made, or is gone before its first message, are the user's words left behind. */
@@ -210,6 +220,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     const endService = this.extensions.serve(provider.agentIds, provider.pluginParts ?? [])
     for (const view of this.catalogs.values()) view.feed.attach(registration)
     this.sessions.attach(registration)
+    this.queues.refresh()
     this.sessions.changes.publish()
     return () => {
       if (this.registrations.get(provider.key) !== registration) return
@@ -387,7 +398,9 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   private present(row: Binding): SessionEntry {
-    const undelivered = this.store.state.sends.find(send => send.id === row.id && send.status === 'unknown')
+    const undelivered = this.store.state.sends.find(send => (
+      send.id === row.id && send.status === 'unknown' && !this.queues.isSending(row.id, send.messageId)
+    ))
     const { hostId, creates } = this.store.state
     const origin = creates.find(creation => creation.proposedId === row.id)?.origin
     return present(row, hostId, {
@@ -550,21 +563,76 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async send(ref: SessionRef, input: SendInput, signal: AbortSignal) {
     this.checkQuery(ref)
     if (!valid(input.operationId) || !input.prompt.length || !input.prompt.every(hasContent)) throw failure('invalid')
-    return this.operations.admit(signal, async () => {
-      const prompt = await this.images.resolve(ref.id, input.prompt, this.lifetime.signal)
-      return this.operations.send(ref, input, prompt, () => this.channel(ref, 'send'))
-    })
+    return this.operations.admit(signal, () => input.whenBusy === 'queue' ? this.sendInTurn(ref, input) : this.sendNow(ref, input))
   }
 
-  async *follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
-    const frames = this.read(ref, 'follow', signal, (channel, native, scope) => channel.follow(native, from, scope))
-    for await (const frame of frames) {
-      const rows = frame.kind === 'baseline' ? frame.page.rows : []
-      if (frame.kind === 'upsert') await this.confirm(ref, frame.row)
-      for (const row of rows) await this.confirm(ref, row)
-      this.images.frame(ref.id, frame)
-      yield frame
+  private sendNow(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
+    return this.queues.letPass(ref.id, () => this.operations.send(ref, input, () => this.channel(ref, 'send')))
+  }
+
+  /** Send a message once no turn runs: now, or after those that wait already. */
+  private async sendInTurn(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
+    const { binding, channel } = this.channel(ref, 'send')
+    // One that waits is never given to the agent by a retry, not even when it was given once without an answer.
+    if (this.queues.holds(ref.id, input.operationId)) return this.operations.enqueue(ref, input)
+    const isKnown = this.operations.sent(ref.id, input.operationId) !== undefined
+    // Such as a command that stops what the turn is for.
+    if (isKnown || channel.joinsTurn?.(input.prompt)) return this.sendNow(ref, input)
+    const isRunning = binding.status === 'running' || binding.status === 'needs-input'
+    if (isRunning || this.queues.isWaitedFor(ref.id)) return this.operations.enqueue(ref, input)
+    try {
+      return await this.sendNow(ref, input)
+    } catch (error) {
+      // The agent knows of a turn the index has not heard of yet.
+      if (remoteErrorOf(error)?.code !== 'oa/busy') throw error
+      return this.operations.enqueue(ref, input)
     }
+  }
+
+  /** What the provider tells, with the messages the directory itself has wait. */
+  async *follow(ref: SessionRef, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
+    const end = new AbortController()
+    const frames = this.read(ref, 'follow', AbortSignal.any([end.signal, signal]), (channel, native, scope) => channel.follow(native, from, scope))
+    const reader = frames[Symbol.asyncIterator]()
+    let changed = Promise.withResolvers<undefined>()
+    const leaveQueues = this.queues.subscribe(() => { changed.resolve(undefined) })
+    let cursor: Cursor | undefined
+    // Nothing is told before the conversation itself.
+    let shown: SessionState | undefined
+    try {
+      let next = reader.next()
+      while (true) {
+        const event = await Promise.race([next, changed.promise])
+        if (event === undefined) {
+          changed = Promise.withResolvers<undefined>()
+          const state = this.queues.view(ref.id)
+          if (cursor === undefined || shown === undefined || isDeepStrictEqual(state, shown)) continue
+          shown = state
+          yield { kind: 'state', cursor, state }
+          continue
+        }
+        if (event.done) return
+        const frame = event.value
+        cursor = frame.cursor
+        this.images.frame(ref.id, frame)
+        const rows = frame.kind === 'upsert' ? [frame.row] : []
+        for (const row of frame.kind === 'baseline' ? frame.page.rows : rows) await this.confirm(ref, row)
+        if (frame.kind === 'baseline') {
+          shown = this.queues.view(ref.id)
+          yield { ...frame, page: { ...frame.page, state: { ...frame.page.state, ...shown } } }
+        } else yield frame
+        next = reader.next()
+      }
+    } finally {
+      leaveQueues()
+      end.abort()
+      await reader.return?.()
+    }
+  }
+
+  async changeQueue(ref: SessionRef, change: QueueChange, signal: AbortSignal): Promise<void> {
+    this.checkQuery(ref)
+    await this.operations.admit(signal, () => this.queues.change(ref, change))
   }
 
   async *followTask(ref: SessionRef, taskId: TaskId, from: Cursor | undefined, signal: AbortSignal): AsyncIterable<ConversationFrame> {
@@ -605,7 +673,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
     if (route.signal.aborted && !signal.aborted) throw failure('offline')
   }
 
-  private async confirm(ref: SessionRef, row: import('@openatelier/agent-contracts/public').Row) {
+  private async confirm(ref: SessionRef, row: Row): Promise<void> {
     const { item } = row
     if (item.kind === 'update' && item.update.sessionUpdate === 'user_message_chunk') {
       await this.operations.confirm(ref.id, item.update.messageId, 'accepted')
@@ -624,6 +692,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   async reconcile(ref: SessionRef, operationId: OperationId, signal: AbortSignal): Promise<Reconciled> {
     this.checkQuery(ref)
     const send = this.operations.sent(ref.id, operationId)
+    if (!send && this.queues.holds(ref.id, operationId)) return 'accepted'
     if (!send) throw failure('not-found')
     if (send.status !== 'unknown') return send.status === 'accepted' ? 'accepted' : 'not-delivered'
     const outcome = await this.act(ref, 'reconcile', signal, (channel, native, scope) => channel.reconcile?.(native, send.messageId, scope))
@@ -634,7 +703,13 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   async cancel(ref: SessionRef, signal: AbortSignal): Promise<void> {
-    await this.act(ref, 'cancel', signal, (channel, native, scope) => channel.cancel(native, scope))
+    this.channel(ref, 'cancel')
+    await this.operations.admit(signal, async () => {
+      // Before the turn ends: its end would have the next one sent.
+      await this.queues.pause(ref.id)
+      const { channel, binding, signal: scope, provider } = this.channel(ref, 'cancel')
+      await callProvider(provider.key, 'cancel', this.report, scope, () => channel.cancel(binding.native, scope))
+    })
   }
 
   /** One action on an open Session. The Session must offer it, and the provider must have the method behind it.
@@ -667,6 +742,8 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
    */
   async image(ref: SessionRef, uri: string, signal: AbortSignal): Promise<ImageBlock> {
     this.checkQuery(ref)
+    const waiting = await this.queues.image(ref.id, uri)
+    if (waiting) return waiting
     if (!this.images.has(ref.id, uri)) throw failure('not-found')
     return readImage(uri, AbortSignal.any([signal, this.lifetime.signal]))
   }
@@ -690,6 +767,7 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   }
 
   async close(): Promise<void> {
+    this.queues.close()
     this.lifetime.abort()
     await this.operations.stop()
     for (const { lifetime } of this.registrations.values()) lifetime.abort()

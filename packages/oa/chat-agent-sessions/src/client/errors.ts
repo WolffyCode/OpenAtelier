@@ -1,6 +1,6 @@
 /** What the directory's failures say to the user. The Host's own messages are for logs. */
 import { RemoteError, type RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentEntry } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, FailureCode } from '@openatelier/agent-contracts/public'
 import type { AgentSessionsKey } from './locales.ts'
 
 const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
@@ -8,6 +8,15 @@ const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
   'oa/not-found': 'error.notFound', 'oa/conflict': 'error.conflict', 'oa/stale': 'error.stale', 'oa/busy': 'error.busy',
   'oa/message-first': 'error.messageFirst', 'oa/goal-running': 'error.goalRunning',
   'oa/login-required': 'error.login', 'oa/unknown-result': 'error.unknownResult', 'oa/storage': 'error.storage', 'oa/timeout': 'error.timeout',
+}
+
+/**
+ * Find the words for a kind of failure.
+ * @param code - the kind.
+ * @returns the key of its sentence.
+ */
+export function keyOf(code: FailureCode): AgentSessionsKey {
+  return EXPLAINED[`oa/${code}`] ?? 'error.offline'
 }
 
 /** Answers that settle that no Session was made; after any other one there may be one. */

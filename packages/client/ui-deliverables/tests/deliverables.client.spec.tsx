@@ -29,6 +29,7 @@ import { makeTranslate, stubConfigForm } from '@deepseek-ai/dsh-client-test-runt
 import { Deliverables, DeliverablesTail, selectDeliverables, type DeliverablesInjected } from '../src/client/Deliverables.tsx'
 import type { ReviewInjected } from '../src/client/ReviewTab.tsx'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
+import { ChangesSources } from '../src/client/changes-sources.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
 import { changesSummaryUrl, type ChangesSummary } from '../src/changes.ts'
 import { PresentedOpenController } from '../src/client/present-open.ts'
@@ -75,9 +76,9 @@ const standardProps: GlobalStandardProps & Omit<SessionStandardProps, 'sessionId
   },
 }
 
-function openProps(controller = new PresentedOpenController(), summaries = new ChangesSummaryStore()) {
+function openProps(controller = new PresentedOpenController(), summaries = new ChangesSummaryStore(new ChangesSources())) {
   controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
-  const diffs = new ChangesDiffStore()
+  const diffs = new ChangesDiffStore(new ChangesSources())
   const sessions: SessionListState = { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} }
   const openMenu = vi.fn()
   return {
@@ -602,7 +603,7 @@ describe('ChangedFiles card', () => {
 
   /** A store already holding the summary the Host served for the announced sequence. */
   function servedStore(summary: ChangesSummary = served, seq = 5) {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     summaries.state.set({ [changesSummaryUrl(brandString<SessionId>('child-session'), seq)]: summary })
     return summaries
   }
@@ -654,7 +655,7 @@ describe('ChangedFiles card', () => {
   })
 
   it('reads the announced summary once and renders nothing while it loads, when it is gone, or when it lists no file', async () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     const fetchMock = vi.fn(async (input: string | URL | Request) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       if (url.endsWith('seq=5')) return Response.json(served)
@@ -700,7 +701,7 @@ describe('ChangedFiles card', () => {
   })
 
   it('lets no read started before a reset publish afterwards', async () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     let settle!: (response: Response) => void
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { settle = resolve })))
     const stale = summaries.load(brandString<SessionId>('child-session'), 5)
@@ -715,7 +716,7 @@ describe('ChangedFiles card', () => {
   })
 
   it('drops a read that settles after disposal', async () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     let settle!: (response: Response) => void
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { settle = resolve })))
     const loading = summaries.load(brandString<SessionId>('child-session'), 5)
@@ -1097,7 +1098,7 @@ it.each([{}, { turn: '1', callId: 'bad', files: [] },
   ])
   const owner = tailOwner(deliverablesOf(value), 6)
   const matched = selectDeliverables(owner)!
-  const summaries = new ChangesSummaryStore()
+  const summaries = new ChangesSummaryStore(new ChangesSources())
   summaries.state.set({ [changesSummaryUrl(brandString<SessionId>('session'), 5)]: { turn: 1, cwd: '/workspace', files: [{ path: 'a.txt', display: 'a.txt', added: 1, deleted: 0 }], total: 1, added: 1, deleted: 0 } })
   const view = render(<Deliverables {...openProps(new PresentedOpenController(), summaries)} matched={matched} openFile={owner.openFile} sessionId={brandString<SessionId>('session')} t={makeTranslate(en)} />)
   expect(view.getByText('Edited a.txt')).toBeTruthy()

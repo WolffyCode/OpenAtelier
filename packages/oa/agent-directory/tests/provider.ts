@@ -94,5 +94,5 @@ export function provider(name = 'remote', presentation: AgentProvider['presentat
     ...request.modelId ? { modelId: request.modelId } : {},
     ...request.modeId ? { modeId: request.modeId } : {},
   }))
-  return { input, entry, adapter, catalog, sessions, conversation, channel, session, configure }
+  return { input, entry, adapter, catalog, sessions, conversation, channel, session, configure, created }
 }

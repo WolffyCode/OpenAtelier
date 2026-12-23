@@ -1,6 +1,7 @@
 /** Cache of the file comparisons the Host serves for listed changed files, read once per comparison and again after a failure. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { changesDiffUrl, isChangesDiff, type ChangesDiff } from '../changes.ts'
+import { changesDiffUrl, isChangesDiff, isOfChanges, type ChangesDiff } from '../changes.ts'
+import type { ChangesSources } from './changes-sources.ts'
 import { HostReadStore } from './host-read-store.ts'
 
 /**
@@ -11,7 +12,8 @@ export type ChangesDiffState = ChangesDiff | 'missing' | 'error' | 'loading'
 
 /** One browser plugin's comparison reads; a failed read is the one state a later request replaces. */
 export class ChangesDiffStore extends HostReadStore<ChangesDiffState> {
-  constructor() {
+  /** @param sources - answer for Sessions the Host does not serve. */
+  constructor(private readonly sources: Pick<ChangesSources, 'of' | 'subscribe'>) {
     super({
       loading: 'loading',
       failed: 'error',
@@ -23,6 +25,7 @@ export class ChangesDiffStore extends HostReadStore<ChangesDiffState> {
         return isChangesDiff(value) ? value : 'error'
       },
     })
+    sources.subscribe((sessionId, seq) => { this.drop(url => isOfChanges(url, sessionId, seq)) })
   }
 
   /**
@@ -33,6 +36,10 @@ export class ChangesDiffStore extends HostReadStore<ChangesDiffState> {
    * @returns after the state is published.
    */
   load(sessionId: SessionId, seq: number, index: number): Promise<void> {
-    return this.loadUrl(changesDiffUrl(sessionId, seq, index))
+    const url = changesDiffUrl(sessionId, seq, index)
+    const source = this.sources.of(sessionId)
+    if (source === undefined) return this.loadUrl(url)
+    this.publish(url, source.diff(sessionId, seq, index) ?? 'missing')
+    return Promise.resolve()
   }
 }

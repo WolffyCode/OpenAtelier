@@ -52,11 +52,19 @@ export interface ComposerImageAttachment {
   height?: number
 }
 
-/** Browser-owned generic file whose bytes upload to the Host as soon as it is picked. */
+/** Generic file of a draft. */
 export interface ComposerFileAttachment {
   kind: 'file'
   id: DraftAttachmentId
-  file: File
+  /** A browser file, whose bytes upload to the Host as soon as it is picked, or the facts of one the Host already stores. */
+  file: File | StoredDraftFile
+}
+
+/** A file the Host stores, taken back from a queued message. Its bytes are not here, so it cannot upload again. */
+export interface StoredDraftFile {
+  readonly name: string
+  readonly size: number
+  readonly stored: true
 }
 
 /**

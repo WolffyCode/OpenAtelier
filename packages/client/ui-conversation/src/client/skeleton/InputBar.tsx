@@ -56,7 +56,9 @@ export const InputBar = memo(function InputBar({
 }: InputBarProps) {
   const input = useInput(s => s)
   const notice = useNotices(s => s)
-  const busyEnter = useBusyEnter(s => s)
+  const preferredEnter = useBusyEnter(s => s)
+  // A message taken back from the queue belongs there again, whatever Enter does to a new one.
+  const busyEnter = input?.isTakenBack === true ? 'queue' : preferredEnter
   const stopKeys = useStopShortcut(keys => keys)
   const mobile = useMobile()
   const Portal = useDocumentPortal()

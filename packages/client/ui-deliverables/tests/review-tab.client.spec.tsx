@@ -15,6 +15,7 @@ import {
   changesDiffUrl, changesReviewAddress, changesSummaryUrl, parseChangesReviewAddress, type ChangesDiff, type ChangesSummary,
 } from '../src/changes.ts'
 import { ChangesDiffStore } from '../src/client/changes-diff.ts'
+import { ChangesSources } from '../src/client/changes-sources.ts'
 import { ChangesSummaryStore } from '../src/client/changes-summary.ts'
 import { PresentedOpenController } from '../src/client/present-open.ts'
 import {
@@ -146,9 +147,10 @@ describe('ReviewTab', () => {
     revision?: number
     address?: string
     cwd?: string | undefined
+    isOnHost?: boolean
   } = {}) {
-    const summaries = options.summaries ?? new ChangesSummaryStore()
-    const diffs = options.diffs ?? new ChangesDiffStore()
+    const summaries = options.summaries ?? new ChangesSummaryStore(new ChangesSources())
+    const diffs = options.diffs ?? new ChangesDiffStore(new ChangesSources())
     const controller = options.controller ?? new PresentedOpenController()
     const store = createReviewStore().create()
     const aborter = new AbortController()
@@ -160,6 +162,7 @@ describe('ReviewTab', () => {
     const injected = {
       loadChangesSummary: vi.fn<ReviewInjected['loadChangesSummary']>(() => Promise.resolve()),
       loadChangesDiff: vi.fn<ReviewInjected['loadChangesDiff']>(() => Promise.resolve()),
+      isOnHost: () => options.isOnHost ?? true,
       reloadPresentedHost: vi.fn<ReviewInjected['reloadPresentedHost']>(() => Promise.resolve()),
       openChanged: vi.fn<ReviewInjected['openChanged']>(() => Promise.resolve({ kind: 'opened' })),
     }
@@ -195,8 +198,8 @@ describe('ReviewTab', () => {
   }
 
   it('reads the summary, opens on the navigated file, and switches files through the selector', () => {
-    const summaries = new ChangesSummaryStore()
-    const diffs = new ChangesDiffStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
+    const diffs = new ChangesDiffStore(new ChangesSources())
     const { view, injected, store } = mount({ summaries, diffs, params: { index: 2 } })
     expect(injected.loadChangesSummary).toHaveBeenCalledWith('viewed', 5)
     expect(injected.reloadPresentedHost).toHaveBeenCalledTimes(1)
@@ -233,9 +236,9 @@ describe('ReviewTab', () => {
   })
 
   it('draws the split view by default and wraps lines on request, and keeps both choices in the tab store', () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     summaries.state.set({ [SUMMARY_URL]: summary })
-    const diffs = new ChangesDiffStore()
+    const diffs = new ChangesDiffStore(new ChangesSources())
     diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: text })
     const { view, store } = mount({ summaries, diffs })
     expect(store.getSnapshot().byTab[TAB]?.index).toBe(0)
@@ -299,9 +302,9 @@ describe('ReviewTab', () => {
   })
 
   it('syntax-highlights recognized source files with the shared code grammar', () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     summaries.state.set({ [SUMMARY_URL]: summary })
-    const diffs = new ChangesDiffStore()
+    const diffs = new ChangesDiffStore(new ChangesSources())
     diffs.state.set({
       [changesDiffUrl(SESSION, 5, 0)]: {
         ...text,
@@ -315,9 +318,9 @@ describe('ReviewTab', () => {
   })
 
   it('keeps unknown source files as plain text', () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     summaries.state.set({ [SUMMARY_URL]: { ...summary, files: [{ ...summary.files[0]!, path: 'notes.unknown' }] } })
-    const diffs = new ChangesDiffStore()
+    const diffs = new ChangesDiffStore(new ChangesSources())
     diffs.state.set({
       [changesDiffUrl(SESSION, 5, 0)]: {
         ...text,
@@ -332,7 +335,7 @@ describe('ReviewTab', () => {
   })
 
   it('opens a file against the directory its turn started in after the Session moved', () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     summaries.state.set({ [SUMMARY_URL]: { ...summary, files: [
       { path: 'notes.txt', display: 'notes.txt', added: 1, deleted: 1 },
       { path: '.agents/worktrees/topic/src/a.ts', display: '.agents/worktrees/topic/src/a.ts', added: 1, deleted: 0 },
@@ -349,7 +352,7 @@ describe('ReviewTab', () => {
   })
 
   it('opens the whole file in the sidebar and the native open only with a desktop', () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     summaries.state.set({ [SUMMARY_URL]: summary })
     const controller = new PresentedOpenController()
     controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
@@ -373,15 +376,40 @@ describe('ReviewTab', () => {
     expect(view.getByText(en['changes.oversized'])).toBeTruthy()
   })
 
+  it('offers no native open of files the Host does not have, and no line numbers nobody told', () => {
+    const summaries = new ChangesSummaryStore(new ChangesSources())
+    summaries.state.set({ [SUMMARY_URL]: summary })
+    const diffs = new ChangesDiffStore(new ChangesSources())
+    const hunk = { oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ['-was', '+is'] }
+    const file = summary.files[0]!
+    diffs.state.set({ [changesDiffUrl(SESSION, 5, 0)]: {
+      kind: 'text', path: file.path, display: file.display, before: true, after: true, coarse: false, hunks: [{ ...hunk, unplaced: true }, hunk],
+    } })
+    const controller = new PresentedOpenController()
+    controller.host.set({ name: 'desktop', available: true, fileManager: 'finder' })
+    const { view } = mount({ summaries, diffs, controller, isOnHost: false })
+    expect(view.queryByRole('button', { name: 'Native file action' })).toBeNull()
+    const headers = () => [...view.container.querySelectorAll('[data-diff-hunk-header]')].map(header => header.textContent)
+    const numbers = () => [...view.container.querySelectorAll('[data-diff-line]')].map(line => line.textContent)
+    // Both columns say so, side by side as well as wrapped and in one column.
+    expect(headers()).toEqual(['⋯', '@@ -1,1 +1,1 @@', '⋯', '@@ -1,1 +1,1 @@'])
+    expect(numbers()).toEqual(['was', '1was', 'is', '1is'])
+    fireEvent.click(view.container.querySelector('[data-review-tool="wrap"]')!)
+    expect(headers()).toEqual(['⋯', '@@ -1,1 +1,1 @@'])
+    expect(numbers()).toEqual(['wasis', '1was1is'])
+    fireEvent.click(view.container.querySelector('[data-review-tool="split"]')!)
+    expect(numbers()).toEqual(['-was', '+is', '1-was', '1+is'])
+  })
+
   it('states the summary and comparison that stand in for hunks, and retries a failed read', () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     summaries.state.set({ [SUMMARY_URL]: 'missing' })
     const missing = mount({ summaries, locale: zh })
     expect(missing.view.getByText(zh['diff.missing'])).toBeTruthy()
     expect(missing.view.getByText('第 2 轮改动')).toBeTruthy()
     missing.view.unmount()
     summaries.state.set({ [SUMMARY_URL]: summary })
-    const diffs = new ChangesDiffStore()
+    const diffs = new ChangesDiffStore(new ChangesSources())
     const { view, injected } = mount({ summaries, diffs, locale: zh })
     const url = changesDiffUrl(SESSION, 5, 0)
     expect(view.getByRole('status').textContent).toBe(zh['diff.loading'])
@@ -411,7 +439,7 @@ describe('ReviewTab', () => {
   })
 
   it('falls back to the first file for an index the summary does not list, and forgets its state with the tab', () => {
-    const summaries = new ChangesSummaryStore()
+    const summaries = new ChangesSummaryStore(new ChangesSources())
     summaries.state.set({ [SUMMARY_URL]: summary })
     const { view, store, aborter, injected } = mount({ summaries, params: { index: 9 } })
     expect(view.getByRole('button', { name: en['review.selectFile'] }).getAttribute('data-review-file')).toBe('src/app/main.ts')

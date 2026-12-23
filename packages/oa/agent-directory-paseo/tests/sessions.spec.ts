@@ -821,24 +821,16 @@ test('a message of unknown outcome is found in the history, stays unknown while 
   await assert.rejects(sessions.reconcile(ref('agent-1', brandString<InstanceId>('other')), messageId, signal), failsWith('not-found'))
 })
 
-test('a message for a busy agent waits, joins or replaces the turn as asked, and one that waits can be taken back or sent now', async () => {
+test('a message for a busy agent joins or replaces the turn as asked, and one the daemon holds has arrived', async () => {
   const { sessions, state, calls } = setup()
   state.agents = [agentSnapshot({ status: 'running' })]
-  for (const whenBusy of ['queue', 'steer', 'interrupt'] as const) {
+  for (const whenBusy of ['steer', 'interrupt'] as const) {
     const id = brandString<MessageId>(whenBusy)
     assert.equal((await sessions.send(ref('agent-1'), { ...prompt(whenBusy), whenBusy }, id, signal)).status, 'accepted')
     assert.deepEqual(calls.sendAgentMessage.mock.lastCall?.[2], { messageId: whenBusy, activeTurnBehavior: whenBusy })
   }
-  await assert.rejects(sessions.withdraw(ref('agent-1'), messageId, signal), failsWith('stale'))
   state.queue = { items: [{ id: messageId, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: false }
-  await sessions.withdraw(ref('agent-1'), messageId, signal)
-  await sessions.promote(ref('agent-1'), messageId, 'steer', signal)
-  assert.deepEqual(calls.promoteAgentQueueItem.mock.calls, [['agent-1', messageId, 'steer']])
-  // Seen in the queue, a message whose receipt was lost has arrived.
   assert.equal(await sessions.reconcile(ref('agent-1'), messageId, signal), 'accepted')
-  calls.withdrawAgentQueueItem.mockRejectedValueOnce(new Error('socket closed'))
-  await assert.rejects(sessions.withdraw(ref('agent-1'), messageId, signal), failsWith('unknown-result'))
-  await assert.rejects(sessions.promote(ref('agent-1', brandString<InstanceId>('other')), messageId, 'steer', signal), failsWith('not-found'))
 })
 
 const asked = { item: { type: 'user_message' as const, text: 'one', messageId: 'message-0' } }
@@ -855,24 +847,13 @@ test('a message after a turn that failed for its sign-in, key or allowance goes 
     assert.deepEqual(calls.refreshAgent.mock.calls, [['agent-1']])
     assert.ok(calls.refreshAgent.mock.invocationCallOrder[0]! < calls.sendAgentMessage.mock.invocationCallOrder[0]!)
     assert.equal(calls.sendAgentMessage.mock.calls.length, 1)
-    assert.deepEqual([calls.withdrawAgentQueueItem.mock.calls.length, calls.promoteAgentQueueItem.mock.calls.length], [0, 0])
   }
-})
-
-test('sending a held message on after such a failure starts anew as well', async () => {
-  const { sessions, state, calls } = setup()
-  state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
-  state.turns.set('agent-1', [asked, systemError('refused')])
-  state.queue = { items: [{ id: messageId, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
-  await sessions.promote(ref('agent-1'), messageId, 'steer', signal)
-  assert.ok(calls.refreshAgent.mock.invocationCallOrder[0]! < calls.promoteAgentQueueItem.mock.invocationCallOrder[0]!)
 })
 
 test('two requests at once after such a failure start one new process, and the second does not cut off the turn of the first', async () => {
   const { sessions, state, calls } = setup()
   state.agents = [agentSnapshot({ status: 'error', lastError: 'No.' })]
   state.turns.set('agent-1', [asked, systemError('refused')])
-  state.queue = { items: [{ id: second, text: 'later', enqueuedAt: '2026-12-15T00:00:00.000Z', sender: { kind: 'user' } }] as never, held: true }
   const order: string[] = []
   calls.refreshAgent.mockImplementation(async () => { order.push('anew') })
   // As the daemon does: the failure stays shown until the new turn has started, and then the message is answered for.
@@ -882,14 +863,10 @@ test('two requests at once after such a failure start one new process, and the s
     state.agents = [agentSnapshot({ status: 'running' })]
     return {}
   })
-  calls.promoteAgentQueueItem.mockImplementation(async () => {
-    order.push('waiting message')
-    return { promoted: true }
-  })
-  await Promise.all([
-    sessions.send(ref('agent-1'), prompt('two'), messageId, signal), sessions.promote(ref('agent-1'), second, 'steer', signal),
+  await Promise.allSettled([
+    sessions.send(ref('agent-1'), prompt('two'), messageId, signal), sessions.send(ref('agent-1'), { ...prompt('three'), whenBusy: 'steer' }, second, signal),
   ])
-  assert.deepEqual(order, ['anew', 'message', 'waiting message'])
+  assert.deepEqual(order, ['anew', 'message'])
 })
 
 test('nothing else has an agent start anew: another failure, a later turn, a process that is gone, a turn or a message under way', async () => {
@@ -914,7 +891,7 @@ test('nothing else has an agent start anew: another failure, a later turn, a pro
   const { sessions, state, calls } = setup()
   state.agents = [agentSnapshot({ status: 'running', lastError: 'No.' })]
   state.turns.set('agent-1', refused)
-  await sessions.send(ref('agent-1'), { ...prompt('two'), whenBusy: 'queue' }, messageId, signal)
+  await sessions.send(ref('agent-1'), { ...prompt('two'), whenBusy: 'steer' }, messageId, signal)
   assert.equal(calls.refreshAgent.mock.calls.length, 0)
 })
 

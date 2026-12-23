@@ -1,6 +1,7 @@
 /** Fetch-once cache of the change summaries the Host serves for announced `workspace/changes` events. */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { changesSummaryUrl, isChangesSummary, type ChangesSummary } from '../changes.ts'
+import { changesSummaryUrl, isChangesSummary, isOfChanges, type ChangesSummary } from '../changes.ts'
+import type { ChangesSources } from './changes-sources.ts'
 import { HostReadStore } from './host-read-store.ts'
 
 /** A summary, `'missing'` once the Host no longer serves it, or `'loading'` while the request runs. */
@@ -8,7 +9,8 @@ export type ChangesSummaryState = ChangesSummary | 'missing' | 'loading'
 
 /** One browser plugin's summary reads; a summary or a missing answer is kept until the connection is replaced. */
 export class ChangesSummaryStore extends HostReadStore<ChangesSummaryState> {
-  constructor() {
+  /** @param sources - answer for Sessions the Host does not serve. */
+  constructor(private readonly sources: Pick<ChangesSources, 'of' | 'subscribe'>) {
     super({
       loading: 'loading',
       failed: 'missing',
@@ -19,6 +21,7 @@ export class ChangesSummaryStore extends HostReadStore<ChangesSummaryState> {
         return isChangesSummary(value) ? value : 'missing'
       },
     })
+    sources.subscribe((sessionId, seq) => { this.drop(url => isOfChanges(url, sessionId, seq)) })
   }
 
   /**
@@ -28,6 +31,10 @@ export class ChangesSummaryStore extends HostReadStore<ChangesSummaryState> {
    * @returns after the state is published.
    */
   load(sessionId: SessionId, seq: number): Promise<void> {
-    return this.loadUrl(changesSummaryUrl(sessionId, seq))
+    const url = changesSummaryUrl(sessionId, seq)
+    const source = this.sources.of(sessionId)
+    if (source === undefined) return this.loadUrl(url)
+    this.publish(url, source.summary(sessionId, seq) ?? 'missing')
+    return Promise.resolve()
   }
 }

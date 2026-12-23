@@ -55,6 +55,24 @@ export class HostReadStore<T> {
     }
   }
 
+  /**
+   * Publish a record that needs no read.
+   * @param url - the address its readers know it by.
+   * @param value - the record's state.
+   */
+  protected publish(url: string, value: T): void {
+    if (!this.lifetime.signal.aborted) this.state.update((state) => { state[url] = value })
+  }
+
+  /**
+   * Forget the records whose address matches, so that their readers ask again.
+   * @param isStale - whether the record at an address does not hold any more.
+   */
+  protected drop(isStale: (url: string) => boolean): void {
+    const stale = Object.keys(this.state.getSnapshot()).filter(isStale)
+    if (stale.length > 0) this.state.update((state) => { for (const url of stale) state[url] = undefined })
+  }
+
   /** Forget every state and abandon in-flight reads; a replaced connection may reach a Host that no longer serves them. */
   reset(): void {
     this.generation.abort()

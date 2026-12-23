@@ -19,6 +19,31 @@
      conversation column, where the axis variable is absent. */
   max-width: min(calc(var(--dsh-chat-content-width, 748px) * 0.702), 82%);
 }
+.cutMessage {
+  max-height: 192px;
+  overflow: hidden;
+  mask: linear-gradient(#000 calc(100% - 56px), transparent);
+}
+
+.wholeMessage {
+  display: block;
+  margin-top: 4px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+@media (hover: hover) {
+  .wholeMessage:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
 .referenceSummary {
   color: var(--dsw-alias-label-tertiary);
   font-size: var(--dsh-content-font-size-secondary, 13px);

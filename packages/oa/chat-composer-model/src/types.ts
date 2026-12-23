@@ -110,7 +110,7 @@ export type LocationRequest = {
 }
 
 /** An action or readiness hint rendered by the view. */
-export type HintAction = 'send' | 'newline' | 'steer' | 'queue' | 'stop' | 'cliLoading' | 'cliMissing'
+export type HintAction = 'send' | 'newline' | 'steer' | 'queue' | 'requeue' | 'stop' | 'cliLoading' | 'cliMissing'
 
 /** A null key denotes an unbound hint. */
 export type Hint = {

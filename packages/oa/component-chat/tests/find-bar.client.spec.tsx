@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+/** Finding in a conversation: every place the words stand in, going between them, the history read first, and leaving. */
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { OaSessionId } from '@openatelier/hosts/client/contract'
+import { FindBar } from '../src/client/find-bar.tsx'
+import { findMatches } from '../src/client/find-matches.ts'
+import { readWholeHistory } from '../src/client/whole-history.ts'
+import { zh } from '../src/client/locales.ts'
+
+const target = { type: 'session', session: brandString<OaSessionId>('a') } as const
+const t = ((key: keyof typeof zh) => zh[key]) as never
+
+/** jsdom has no marks to paint; the sets the browser would paint from are enough to read them. */
+beforeEach(() => {
+  vi.stubGlobal('Highlight', class extends Set { priority = 0 })
+  vi.stubGlobal('CSS', { highlights: new Map() })
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const marked = (name: string) => [...(CSS.highlights as unknown as Map<string, Set<Range>>).get(name) ?? []].map(String)
+
+function page(html: string, readHistory: () => Promise<boolean> = () => Promise.resolve(true)) {
+  let find = () => {}
+  const release = vi.fn<() => void>()
+  const registerFind = (taken: () => void) => {
+    find = taken
+    return release
+  }
+  const view = render(
+    <div>
+      <div data-chat-flow="" dangerouslySetInnerHTML={{ __html: html }} />
+      <textarea aria-label="composer" />
+      <FindBar target={target} registerFind={registerFind} readHistory={readHistory} t={t} />
+    </div>,
+  )
+  const flow = view.container.querySelector('[data-chat-flow]')!
+  const words = () => screen.getByRole<HTMLInputElement>('textbox', { name: '在这个对话里搜' })
+  return {
+    flow, release, unmount: view.unmount, words, press: () => { act(() => { find() }) },
+    type: (text: string) => { fireEvent.change(words(), { target: { value: text } }) },
+    count: () => view.container.querySelector('output')?.textContent,
+  }
+}
+
+it('finds words across bold and links, whatever their case, also folded away, and not in times or hidden parts', () => {
+  const root = document.createElement('div')
+  root.innerHTML = '<p>Filter <b>the</b> tree</p><p>the</p><p>tree</p><div hidden="until-found">filter THE tree</div>'
+    + '<div hidden>filter the tree</div><span data-clock="start">filter the tree</span>'
+  expect(findMatches(root, 'filter the tree').map(String)).toEqual(['Filter the tree', 'filter THE tree'])
+  expect(findMatches(root, 'the').length).toBe(3)
+  expect(findMatches(root, '  ')).toEqual([])
+})
+
+it('counts and marks what it finds, goes round both ways, and says when there is nothing', async () => {
+  const { press, type, count, words } = page('<p>过滤一次，再过滤</p><p>过滤</p>')
+  expect(screen.queryByRole('search')).toBeNull()
+  press()
+  expect(document.activeElement).toBe(words())
+  expect(count()).toBe('')
+  type('过滤')
+  expect(count()).toBe('1 / 3')
+  expect([marked('oa-chat-find').length, marked('oa-chat-find-current')]).toEqual([3, ['过滤']])
+  fireEvent.keyDown(words(), { key: 'Enter', shiftKey: true })
+  expect(count()).toBe('3 / 3')
+  fireEvent.keyDown(words(), { key: 'Enter' })
+  fireEvent.click(screen.getByRole('button', { name: '下一处（↩）' }))
+  expect(count()).toBe('2 / 3')
+  fireEvent.keyDown(words(), { key: 'Enter', isComposing: true })
+  expect(count()).toBe('2 / 3')
+  type('拼音')
+  await waitFor(() => { expect(count()).toBe('没有') })
+  expect(marked('oa-chat-find')).toEqual([])
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '下一处（↩）' }).disabled).toBe(true)
+})
+
+it('opens what folds a match away, and stays at it when earlier turns arrive', async () => {
+  const { press, type, count, flow } = page('<div hidden="until-found"><p>过滤</p></div>')
+  const reveal = vi.fn<() => void>()
+  flow.firstElementChild?.addEventListener('beforematch', reveal)
+  press()
+  type('过滤')
+  expect(reveal).toHaveBeenCalledOnce()
+  flow.insertAdjacentHTML('afterbegin', '<p>更早的过滤</p>')
+  await waitFor(() => { expect(count()).toBe('2 / 2') })
+  expect(reveal).toHaveBeenCalledOnce()
+})
+
+it('says so when the earlier history cannot be read', async () => {
+  const { press, type, count } = page('<p>过滤</p>', () => Promise.resolve(false))
+  press()
+  type('没有的字')
+  await waitFor(() => { expect(count()).toBe('更早的没读到') })
+})
+
+it('gives the keyboard back where it was, takes its marks away, and lets go of ⌘F', () => {
+  const { press, type, words, release, unmount } = page('<p>过滤</p>')
+  const composer = screen.getByRole('textbox', { name: 'composer' })
+  composer.focus()
+  press()
+  type('过滤')
+  press()
+  fireEvent.keyDown(words(), { key: 'Escape' })
+  expect(screen.queryByRole('search')).toBeNull()
+  expect(document.activeElement).toBe(composer)
+  expect([marked('oa-chat-find'), marked('oa-chat-find-current')]).toEqual([[], []])
+  unmount()
+  expect(release).toHaveBeenCalledOnce()
+})
+
+/** A conversation whose history is, after each read, as the next step says. */
+function reading(...steps: readonly (readonly [hasMore: boolean, loadingOlder: boolean])[]) {
+  let at = 0
+  const session = {
+    getSnapshot: () => ({ hasMore: steps[at]?.[0], loadingOlder: steps[at]?.[1] }),
+    loadThrough: async () => { at = Math.min(at + 1, steps.length - 1) },
+  }
+  const sessions = { binding: () => ({ session }) }
+  return (signal = new AbortController().signal) => readWholeHistory({ sessions } as never, target, signal)
+}
+
+it('reads the history back to its start, past a page somebody else asked for, and gives up on a failure', async () => {
+  expect(await reading([true, false], [false, false])()).toBe(true)
+  expect(await reading([true, true], [true, false], [false, false])()).toBe(true)
+  expect(await reading([true, false], [true, false])()).toBe(false)
+  expect(await reading([true, false], [false, false])(AbortSignal.abort())).toBe(false)
+  expect(await readWholeHistory({ sessions: { binding: () => undefined } } as never, target, new AbortController().signal)).toBe(false)
+})

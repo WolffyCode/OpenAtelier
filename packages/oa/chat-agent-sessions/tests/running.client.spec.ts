@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /** A conversation going on: other settings, messages that wait, and replies the user has not seen. */
 import { brandString } from '@deepseek-ai/dsh-brand'
+import type { MessageId as StripItemId } from '@deepseek-ai/dsh-llm/types'
 import type { ConfigOption, MessageId, SupplierId } from '@openatelier/agent-contracts/public'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AgentDeliveries } from '../src/client/directory/deliveries.ts'
 import { AgentQueue, inboxOf, whenBusyOf } from '../src/client/directory/queue.ts'
 import { AgentReading } from '../src/client/directory/reading.ts'
 import { AgentStates } from '../src/client/directory/states.ts'
@@ -42,43 +42,31 @@ it('asks for the nearest thing the agent offers while a turn runs', () => {
   ])
 })
 
-it('takes a waiting message back, sends it now, and keeps the text of a changed one that could not be sent', async () => {
+it('takes a waiting message back, sends it now or moves it in the order the user saw', async () => {
   const { ctx, conversation } = scopeWith({})
-  const deliveries = new AgentDeliveries(ctx, () => ref, translate, trusting)
-  const queue = new AgentQueue(ctx, () => ref, deliveries, translate, trusting)
-  await queue.update(entryOf(['steer']), sessionId, waiting, { kind: 'steer' })
-  expect(conversation.promote).toHaveBeenLastCalledWith(ref, waiting, 'steer')
-  await queue.update(entryOf(['queue']), sessionId, waiting, { kind: 'steer' })
-  expect(conversation.promote).toHaveBeenLastCalledWith(ref, waiting, 'interrupt')
-  await queue.update(entryOf(['queue']), sessionId, waiting, { kind: 'remove' })
-  expect(conversation.withdraw).toHaveBeenCalledWith(ref, waiting)
-  expect(conversation.send).not.toHaveBeenCalled()
-  conversation.send.mockReturnValueOnce(refused('oa/login-required'))
-  await queue.update(entryOf(['queue']), sessionId, waiting, { kind: 'edit', content: [{ type: 'text', text: 'changed' }] })
-  expect(conversation.send.mock.lastCall?.[1]).toMatchObject({ prompt: [{ type: 'text', text: 'changed' }], whenBusy: 'queue' })
-  expect(deliveries.current.getSnapshot().get(sessionId)).toEqual({ lost: 'changed' })
-  conversation.withdraw.mockReturnValueOnce(refused('oa/stale') as never)
-  await expect(queue.update(entryOf(['queue']), sessionId, waiting, { kind: 'remove' })).rejects.toThrow()
+  const rows = ['m1', 'm2'].map(id => ({ messageId: brandString<MessageId>(id), prompt: [], queuedAt: 1 }))
+  const queue = new AgentQueue(ctx, () => ref, () => ({ queue: rows, queueRevision: 7 }), translate, trusting)
+  const [first, second] = ['m1', 'm2'].map(id => brandString<StripItemId>(id)) as [StripItemId, StripItemId]
+  await queue.update(sessionId, first, { kind: 'steer' })
+  await queue.update(sessionId, first, { kind: 'remove' })
+  await queue.update(sessionId, second, { kind: 'move', order: [first, second], to: 0 })
+  expect(conversation.changeQueue.mock.calls).toEqual([
+    [ref, { messageId: 'm1', kind: 'steer' }], [ref, { messageId: 'm1', kind: 'remove' }],
+    [ref, { messageId: 'm2', kind: 'move', to: 0, revision: 7 }],
+  ])
+  // Another order than the one on screen, and a message that is being sent: the strip hears the same as from DSH.
+  await expect(queue.update(sessionId, second, { kind: 'move', order: [second, first], to: 0 })).rejects.toMatchObject({ code: 'session/queue-item-not-found' })
+  expect(conversation.changeQueue).toHaveBeenCalledTimes(3)
+  conversation.changeQueue.mockReturnValueOnce(refused('oa/stale'))
+  await expect(queue.update(sessionId, first, { kind: 'remove' })).rejects.toMatchObject({ code: 'session/queue-item-not-found' })
+  conversation.changeQueue.mockReturnValueOnce(refused('oa/offline'))
+  await expect(queue.update(sessionId, first, { kind: 'remove' })).rejects.toThrow('cannot be reached')
 })
 
-it('takes the same words from the composer for another message than a changed one still on its way', async () => {
-  const { ctx, conversation } = scopeWith({})
-  const deliveries = new AgentDeliveries(ctx, () => ref, translate, trusting)
-  const queue = new AgentQueue(ctx, () => ref, deliveries, translate, trusting)
-  const onItsWay = Promise.withResolvers<unknown>()
-  const receipt = { messageId: 'm2', status: 'accepted' }
-  conversation.send.mockReturnValueOnce(onItsWay.promise).mockReturnValue(succeeded(receipt))
-  const changed = queue.update(entryOf(['queue']), sessionId, waiting, { kind: 'edit', content: [{ type: 'text', text: 'go on' }] })
-  await vi.waitFor(() => { expect(conversation.send).toHaveBeenCalledOnce() })
-  const written = deliveries.send(sessionId, 'r2', { text: 'go on', whenBusy: 'queue' }, undefined)
-  onItsWay.resolve(await succeeded({ messageId: 'm1', status: 'unknown' }))
-  conversation.reconcile.mockReturnValueOnce(succeeded('unknown')).mockReturnValueOnce(succeeded('accepted'))
-  await changed
-  expect(await written).toMatchObject({ ok: true })
-  const ids = conversation.send.mock.calls.map(([, input]) => (input as { operationId: string }).operationId)
-  expect(ids).toHaveLength(2)
-  expect(ids[1]).toBe('r2')
-  expect(ids[0]).not.toBe('r2')
+it('says which waiting messages the agent is being given, and which it never answered for', () => {
+  const row = (id: string, state = {}) => ({ messageId: brandString<MessageId>(id), prompt: [], queuedAt: 1, ...state })
+  expect(inboxOf([row('a', { isSending: true }), row('b', { isUnclear: true }), row('c')], () => undefined).handedOver).toEqual({ a: 'sending', b: 'unclear' })
+  expect(inboxOf([row('c')], () => undefined)).not.toHaveProperty('handedOver')
 })
 
 it('tells of unread replies and has the directory know once', async () => {

@@ -260,6 +260,28 @@ describe('a live change', () => {
   })
 })
 
+it('announces what a turn changed in files when it ends, without the changes that failed', () => {
+  const heard: unknown[] = []
+  const listening = { ...context, changed: (...told: unknown[]) => { heard.push(told) } }
+  const edit = (id: string, status: 'in_progress' | 'completed' | 'failed', turn = 'a') => update(id, {
+    sessionUpdate: 'tool_call', toolCallId: id, name: 'Edit', kind: 'edit', status, detail: { kind: 'files', changes: [{ path: id, before: 'a', after: 'b' }] },
+  }, turn)
+  const conversation = new RowTranscript(listening, { seq: 0, turn: 1 })
+  conversation.open(page([user('go', 'one', 'a')], 'a'))
+  for (const change of [edit('x', 'in_progress'), edit('x', 'completed'), edit('y', 'failed'), edit('z', 'completed')]) conversation.upsert(change)
+  expect(heard).toEqual([])
+  const end = conversation.state({ turn: null })
+  expect(end?.map(frame => frame.type === 'event' && [frame.event.type, frame.event.data])).toContainEqual(['workspace/changes', { turn: 1 }])
+  const [announced] = end?.filter(frame => frame.type === 'event' && frame.event.type === 'workspace/changes') ?? []
+  const change = (path: string) => ({ path, before: 'a', after: 'b' })
+  expect(heard).toEqual([[announced?.type === 'event' && announced.event.seq, 1, [change('x'), change('z')]]])
+  // Turns loaded later announce theirs once, under the numbers they get.
+  heard.length = 0
+  const { events } = earlierTurns(listening, [user('before', 'two', 'b'), edit('w', 'completed', 'b')], { seq: 100, turn: 5 }, true)
+  const seq = events.find(event => event.type === 'workspace/changes')?.seq
+  expect(heard).toEqual([[seq, 4, [change('w')]]])
+})
+
 it('tells a command and its answer once each, and a remark of the agent where it was made', () => {
   const conversation = transcript()
   conversation.open(page([user('go')], 'turn'))

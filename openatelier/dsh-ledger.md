@@ -2893,6 +2893,78 @@
 | 0327-D35 | `packages/client/ui-permission-presets/tests/browser-plugin.client.spec.ts` | 核对权限名称和确认框文案 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-presets-row.client.spec.tsx` | 以完全访问查找默认权限确认框 |
 | 0327-D36 | `packages/client/ui-permission-presets/tests/permission-select.client.spec.tsx` | 核对会话批准方式和确认按钮的新名称 |
+| 0327-D61 | `packages/api/session-controller/src/types.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/src/commands.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/tests/commands-queue-attachment.host.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/api/session-controller/tests/inbox-projection.client.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/core/agent-loop/src/inbox.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0327-D61 | `packages/core/agent-loop/tests/inbox.spec.ts` | 按旧顺序校验并一次换序，保留消息和附件生命周期 |
+| 0328-H2 | `docs/subsystems/attachment.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/attachment.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/permission-presets.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/permission-presets.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/schedule.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `docs/subsystems/schedule.zh.md` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/src/commands.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/api/session-controller/tests/commands-upload-file.host.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/client/contract.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/client/runtime.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/file-upload/src/index.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/contract/input.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/input/facade.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/locales.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/QueueDock.module.css` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/queue/queue-drag.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/service.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H2 | `packages/core/agent/src/types.ts` | 排队条整行拖动和 ⌥↑↓ 换顺序；点编辑回到输入框改，条里不再编辑 |
+| 0328-H4 | `packages/client/ui-deliverables/src/changes.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/FileDiff.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/ReviewTab.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-sources.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/changes-summary.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/host-read-store.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/deliverables.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-deliverables/tests/review-tab.client.spec.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-primitives/src/client/DiffBlock.tsx` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H4 | `packages/client/ui-primitives/src/client/index.ts` | 改动文件卡和审阅页能由别的来源给数据；没说行号的不显示行号 |
+| 0328-H6 | `packages/client/ui-conversation/src/client/locales.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H6 | `packages/experimental/liveshare/src/endpoint-classification.ts` | 等批准时排队条的插话锁住；重新登记文件的端点只给主人 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/locales.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/queue/QueueDock.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/src/client/service.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/tests/draft-attachment-retention.client.spec.ts` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H8 | `packages/client/ui-conversation/tests/queue-dock.client.spec.tsx` | 没确认从队列里删掉时，输入框里的那份留着并说明 |
+| 0328-H10 | `packages/client/ui-deliverables/src/changes.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-diff.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-sources.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/changes-summary.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/host-read-store.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/src/client/index.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/tests/changed-files-hover.client.spec.tsx` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H10 | `packages/client/ui-deliverables/tests/changes-diff.client.spec.ts` | 来源说改动不再作数时，改动清单和差异的缓存跟着清 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/ChatView.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/MessageItem.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/chat/UserContent.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/src/client/locale.ts` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/chat-branch-tails.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-primitives/src/client/markdown/MarkdownText.module.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H12 | `packages/client/ui-theme/src/styles/gradient-shadow-text.css` | 很长的用户消息先收起；正文标题小一号、行内代码去边框、勾选清单去圆点；回到底部挪到列中间 |
+| 0328-H13 | `packages/client/ui-chat/src/client/chat/LongMessage.tsx` | 对话里搜到收起的长消息里时，把它展开 |
+| 0328-H13 | `packages/client/ui-chat/tests/user-content.client.spec.tsx` | 对话里搜到收起的长消息里时，把它展开 |
 
 ## 删除
 
@@ -3342,6 +3414,9 @@
 | 0328-T4 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
 | 0328-T4 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：insertInDirectory、lightDrop、目录树的新方法 |
 | 0327-L12 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：计划页签登记和各登记处的行号 |
+| 0328-H2 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：各登记处的行号 |
+| 0328-H2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：takeBackQueued 与 restage |
+| 0328-H5 | `pnpm-lock.yaml` | 对话接入包加改动文件卡的开发依赖 |
 
 ## 迁走
 

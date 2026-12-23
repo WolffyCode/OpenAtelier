@@ -19,17 +19,17 @@
 
 .markdown h1 {
   font: var(--dsw-font-markdown-h1);
-  margin: 32px 0 16px;
+  margin: 28px 0 10px;
 }
 
 .markdown h2 {
   font: var(--dsw-font-markdown-h2);
-  margin: 32px 0 16px;
+  margin: 26px 0 8px;
 }
 
 .markdown h3 {
   font: var(--dsw-font-markdown-h3);
-  margin: 32px 0 16px;
+  margin: 22px 0 6px;
 }
 
 .markdown h4 {
@@ -185,7 +185,6 @@
   font-family: var(--ds-font-family-code);
   font-size: 0.875em !important;
   background-color: var(--dsw-alias-markdown-inline-code);
-  border: 0.5px solid var(--dsw-alias-border-l1);
   border-radius: var(--dsw-radius-sm);
   padding: 0 5px;
 }
@@ -201,9 +200,45 @@
   overflow-y: hidden;
 }
 
+/* The box takes the place of the bullet. */
+.markdown :global(.contains-task-list) {
+  padding-left: 0;
+}
+
+.markdown li > :global(.contains-task-list) {
+  padding-left: 22px;
+}
+
+.markdown :global(.task-list-item) {
+  list-style: none;
+}
+
 .markdown input[type='checkbox'] {
+  appearance: none;
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
   margin: 0 8px 0 0;
-  accent-color: var(--dsw-alias-label-secondary);
+  border: 1.5px solid var(--dsw-alias-label-caption);
+  border-radius: 4px;
+  vertical-align: middle;
+  translate: 0 -1px;
+}
+
+.markdown input[type='checkbox']:checked {
+  border-color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-label-tertiary);
+}
+
+.markdown input[type='checkbox']:checked::after {
+  content: '';
+  width: 7px;
+  height: 3.5px;
+  border: solid var(--dsw-alias-bg-base);
+  border-width: 0 0 1.5px 1.5px;
+  transform: translateY(-1px) rotate(-45deg);
 }
 
 .tableScroll {
