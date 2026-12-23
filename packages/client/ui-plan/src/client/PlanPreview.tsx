@@ -13,7 +13,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /** Read a plan beside its conversation without a sidebar tab. */
     'plan.preview': {
       scope: 'root'
-      props: { address: string; review: { title: string; markdown: string } | undefined }
+      /** `gone` is said for a review address that has no `review`, in place of how to reopen it from the sidebar. */
+      props: { address: string; review: { title: string; markdown: string } | undefined; gone?: string }
       locale: 'plan'
     }
   }
@@ -38,8 +39,8 @@ export function PlanPreview({ useTabInfo, useResource, t }: PlanPreviewProps) {
  * @param props - the plan navigation, resource reader and copy.
  * @returns the same document on every surface.
  */
-export function PlanDocumentView({ address, review, useResource, t }: Pick<
-  FactoryComponentPropsOf<'plan.preview'>, 'address' | 'review' | 'useResource' | 't'
+export function PlanDocumentView({ address, review, gone, useResource, t }: Pick<
+  FactoryComponentPropsOf<'plan.preview'>, 'address' | 'review' | 'gone' | 'useResource' | 't'
 >) {
   const resource = useResource<'plan'>(address)
   const temporary = isReviewPreviewAddress(address)
@@ -48,10 +49,14 @@ export function PlanDocumentView({ address, review, useResource, t }: Pick<
     code: { copyLabel: t('copy'), copiedLabel: t('copied'), toolbarLabels: { codeLabel: t('codeBlock.title'), wrapLabel: t('codeBlock.wrap'), unwrapLabel: t('codeBlock.unwrap') } },
     footnotes: t('markdown.footnotes'),
   }), [t])
+  const missing = (): string => {
+    if (temporary) return gone ?? t('preview.expired')
+    if (resource.status === 'none') return t('preview.unavailable')
+    return t(resource.status === 'failed' ? 'preview.failed' : 'preview.loading')
+  }
   if (plan === undefined) return (
     <div className={css.message} role="status">
-      {temporary ? t('preview.expired') : resource.status === 'none' ? t('preview.unavailable')
-        : resource.status === 'failed' ? t('preview.failed') : t('preview.loading')}
+      {missing()}
       {!temporary && resource.failure !== undefined && <p>{planFailureLine(t, resource.failure)}</p>}
     </div>
   )

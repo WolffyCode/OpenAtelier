@@ -1484,6 +1484,8 @@
 | 0327-DL8 | `packages/client/ui-primitives/README.md` | 说明识别规则 |
 | 0327-DL8 | `packages/client/ui-primitives/README.zh.md` | 说明识别规则 |
 | 0327-DL8 | `packages/client/ui-primitives/README.i18n.yaml` | 中英配对记录 |
+| 0327-DL9 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 接收没有正文时的说明 |
+| 0327-DL9 | `packages/client/ui-plan/tests/plan-preview.client.spec.tsx` | 没有正文时显示放它的一方给的说明 |
 
 ## 定制
 
