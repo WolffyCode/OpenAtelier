@@ -11,7 +11,7 @@ import type { ChangesSummaryStore } from './changes-summary.ts'
 import { ChangedFiles } from './ChangedFiles.tsx'
 import { changesForClosing, presentedForClosing, type ChangesTurnData, type PresentedPath } from './turn-deliverables.ts'
 import type { NS } from './locales.ts'
-import { changesSummaryUrl, type ChangesReviewCoordinates, type ChangesSummary } from '../changes.ts'
+import { changesSummaryUrl } from '../changes.ts'
 import { presentedFileUrl } from '../presented.ts'
 import { PresentedFileCard } from './PresentedFileCard.tsx'
 import css from './Deliverables.module.css'
@@ -34,21 +34,6 @@ export interface DeliverablesInjected {
   loadChangesSummary: ChangesSummaryStore['load']
   openPresented: PresentedOpenController['open']
   openChanged: PresentedOpenController['openChanged']
-  /** Open one turn's review in the right Sidebar on the file at an index. */
-  openChangesReview: (coordinates: ChangesReviewCoordinates, index: number) => void
-}
-
-/** One turn's changed-files card, with its review opener bound to that turn's coordinates. */
-function TurnChangedFiles({ changes, t, sessionId, useChangesDiff, loadChangesDiff, openChangesReview }:
-  Pick<Parameters<typeof ChangedFiles>[0], 't' | 'sessionId' | 'useChangesDiff' | 'loadChangesDiff'> & {
-    readonly changes: ChangesTurnData & ChangesSummary
-    readonly openChangesReview: DeliverablesInjected['openChangesReview']
-  }) {
-  const openReview = useCallback((index: number): void => {
-    openChangesReview({ sessionId, seq: changes.seq, turn: changes.turn }, index)
-  }, [changes.seq, changes.turn, openChangesReview, sessionId])
-  return <ChangedFiles changes={changes} openReview={openReview} t={t} sessionId={sessionId}
-    useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff} />
 }
 
 /** One declared file row, with its preview bound to that file's path. */
@@ -90,7 +75,7 @@ export function DeliverablesTail(props: PropsRuntime<'conversation.chat.turnTail
  * @returns the closing turn's file rows.
  */
 export function Deliverables({
-  matched, openFile, useContextMenu, t, sessionId, useSessions, openPresented, openChangesReview, usePresentedOpen, usePresentedHost,
+  matched, openFile, useContextMenu, t, sessionId, useSessions, openPresented, usePresentedOpen, usePresentedHost,
   useChangesDiff, loadChangesDiff, useChangesSummary, reloadPresentedHost, loadChangesSummary, useShowCodeDiff, renderSlot,
 }: Pick<TurnTailOwnerProps, 'openFile'> & {
   matched: DeliverablesMatch
@@ -118,8 +103,8 @@ export function Deliverables({
   }, [host, reloadPresentedHost])
   const retryPresentedHost = useCallback((): void => { void reloadPresentedHost() }, [reloadPresentedHost])
   return <>
-    {changes !== null && <TurnChangedFiles changes={changes} t={t} sessionId={sessionId}
-      useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff} openChangesReview={openChangesReview} />}
+    {changes !== null && <ChangedFiles changes={changes} t={t} sessionId={sessionId}
+      useChangesDiff={useChangesDiff} loadChangesDiff={loadChangesDiff} openFile={openFile} />}
     {matched.presented.length > 0 && <div
       className={css.root}
       data-after-changes={changes !== null || undefined}
