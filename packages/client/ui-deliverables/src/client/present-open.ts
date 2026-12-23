@@ -1,7 +1,6 @@
-/** Shared native-open status for delivery cards, the changed-files card, and closing-message file mentions. */
+/** Shared native-open status for delivery cards and closing-message file mentions. */
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import { changedFileUrl } from '../changes.ts'
 import { presentedFileUrl, PRESENT_HOST_ROUTE, isPresentedHost, type PresentedAction, type PresentedHost } from '../presented.ts'
 
 /** Failure feedback for the shared native opening control. */
@@ -25,7 +24,7 @@ export type PresentedOpenPhase = 'opening' | 'revealing' | 'error' | 'revealErro
 
 /** One browser plugin's file-open requests, cancelled when that plugin is disposed. */
 export class PresentedOpenController {
-  /** File action URLs key the state across Sessions, turns, and both clickable surfaces. */
+  /** File action URLs key the state across Sessions and turns. */
   readonly state = createSnapshotStore<Record<string, PresentedOpenPhase | undefined>>({})
   /** Native destination metadata, or a retryable read failure. */
   readonly host = createSnapshotStore<PresentedHost | 'error' | null>(null)
@@ -45,29 +44,10 @@ export class PresentedOpenController {
    * @returns the settled outcome after publishing card status; a dropped
    * request reports `{ kind: 'skipped' }` and announces nothing.
    */
-  open(
+  async open(
     sessionId: SessionId, seq: number, index: number, action: PresentedAction = 'open', application?: string,
   ): Promise<PresentedOpenOutcome> {
-    return this.openUrl(presentedFileUrl(sessionId, seq, index), action, application)
-  }
-
-  /**
-   * Open one recorded changed file in the Host's default application.
-   * @param sessionId - viewed Session.
-   * @param seq - durable workspace/changes event sequence.
-   * @param index - original file index within that event.
-   * @param action - application open or file-manager reveal.
-   * @param application - registered handler identifier for an explicit application choice.
-   * @returns the settled outcome after publishing card status; a dropped
-   * request reports `{ kind: 'skipped' }` and announces nothing.
-   */
-  openChanged(
-    sessionId: SessionId, seq: number, index: number, action: PresentedAction = 'open', application?: string,
-  ): Promise<PresentedOpenOutcome> {
-    return this.openUrl(changedFileUrl(sessionId, seq, index), action, application)
-  }
-
-  private async openUrl(url: string, action: PresentedAction, application?: string): Promise<PresentedOpenOutcome> {
+    const url = presentedFileUrl(sessionId, seq, index)
     const phase = this.state.getSnapshot()[url]
     if (this.lifetime.signal.aborted || phase === 'opening' || phase === 'revealing') return { kind: 'skipped' }
     this.state.update((state) => { state[url] = action === 'open' ? 'opening' : 'revealing' })

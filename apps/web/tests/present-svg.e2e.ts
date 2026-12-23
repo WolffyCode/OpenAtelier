@@ -217,11 +217,9 @@ describe('web e2e: requested SVG is explicitly delivered', () => {
     await compareOrRefreshGolden(join(DIR, 'ui.expected.md'), aria, MODE)
   })
 
-  it('opens the single edited file from its compact card', async () => {
+  it('shows what changed in the single edited file below its compact card', async () => {
     await page.locator('[data-changed-files]').getByRole('button', { name: `查看 ${FILE} 的改动` }).click()
-    const review = page.locator('[data-changes-review]')
-    await review.waitFor({ state: 'visible' })
-    expect(await review.getByRole('button', { name: '选择要查看的文件' }).innerText()).toContain(FILE)
+    await page.locator('[data-changed-files] [data-changes-below] [data-diff-line]').first().waitFor({ state: 'visible' })
     expect(tripwire.pageErrors).toEqual([])
   })
 })

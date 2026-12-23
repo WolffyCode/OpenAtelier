@@ -34,9 +34,6 @@
       "path": "../ui-conversation/tsconfig.client.json"
     },
     {
-      "path": "../ui-dockkit"
-    },
-    {
       "path": "../ui-chat/tsconfig.client.json"
     },
     {
@@ -44,9 +41,6 @@
     },
     {
       "path": "../ui-primitives"
-    },
-    {
-      "path": "../ui-sidebar-right"
     },
     {
       "path": "../ui-slots"
