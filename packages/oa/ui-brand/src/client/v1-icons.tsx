@@ -30,6 +30,10 @@ const LUCIDE_ROOT: SVGProps<SVGSVGElement> = { fill: 'none', stroke: 'currentCol
 
 /** Claude's brand color, the same in every theme (v1 cli-icon.tsx). */
 const CLAUDE_MARK_COLOR = '#d97757'
+/** The same color among the steps of a conversation, mixed with the grey of their words. */
+const CLAUDE_QUIET_COLOR = `color-mix(in oklab, ${CLAUDE_MARK_COLOR} 72%, var(--dsw-alias-label-secondary))`
+const CLAUDE_STAR = <path d='M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4' />
+const CODEX_HEXAGON = <><path d='M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4z' /><path d='m9 9.5 2.6 2.5L9 14.5M13 15h2.6' /></>
 
 /** The grid of the CLI marks. The whale is as wide as it, with the room above and below shared. */
 const MARK_GRID = 24
@@ -113,7 +117,18 @@ export const V1_DRAWINGS = {
   'cli/claude': {
     grid: 24,
     root: { fill: 'none', stroke: CLAUDE_MARK_COLOR, strokeWidth: 2.6, strokeLinecap: 'round', strokeLinejoin: 'round' },
-    body: <><path d='M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4' /></>,
+    body: CLAUDE_STAR,
+  },
+  // Among the steps of a conversation the two drawn marks are as thin as the step icons, and the star less bright.
+  'cli/claude-quiet': {
+    grid: 24,
+    root: { fill: 'none', stroke: CLAUDE_QUIET_COLOR, strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    body: CLAUDE_STAR,
+  },
+  'cli/codex-quiet': {
+    grid: 24,
+    root: { fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    body: CODEX_HEXAGON,
   },
   'cli/deepseek': {
     grid: MARK_GRID, root: { fill: 'currentColor' },
@@ -122,7 +137,7 @@ export const V1_DRAWINGS = {
   'cli/codex': {
     grid: 24,
     root: { fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' },
-    body: <><path d='M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4z' /><path d='m9 9.5 2.6 2.5L9 14.5M13 15h2.6' /></>,
+    body: CODEX_HEXAGON,
   },
 } as const
 /* jscpd:ignore-end */

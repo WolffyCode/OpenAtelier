@@ -172,6 +172,30 @@ export function Icon({ name, size, className, label }: IconProps) {
   >{drawing.body}</svg>
 }
 
+/** The mark of each CLI that has one, by the CLI's icon in the agent catalog: on its own, and among the steps of a conversation. */
+const CLI_MARKS: ReadonlyMap<string, { readonly plain: IconName; readonly quiet: IconName }> = new Map([
+  ['claude', { plain: 'cli/claude', quiet: 'cli/claude-quiet' }],
+  ['codex', { plain: 'cli/codex', quiet: 'cli/codex-quiet' }],
+  ['deepseek', { plain: 'cli/deepseek', quiet: 'cli/deepseek' }],
+])
+const UNKNOWN_CLI = { plain: 'lucide/bot', quiet: 'lucide/bot' } as const
+
+/**
+ * The mark of a CLI, or a bot for one without a mark or not known yet.
+ * @param props.cliId - the CLI's icon in the agent catalog.
+ * @param props.size - its square size in px.
+ * @param props.isQuiet - drawn thinner and less bright, for a line among the steps of a conversation.
+ * @returns the mark.
+ */
+export function CliMark({ cliId, size, isQuiet = false }: {
+  readonly cliId: string | undefined
+  readonly size: number
+  readonly isQuiet?: boolean
+}) {
+  const { plain, quiet } = CLI_MARKS.get(cliId ?? '') ?? UNKNOWN_CLI
+  return <Icon name={isQuiet ? quiet : plain} size={size} />
+}
+
 /** The context-menu icon key under which a row's icon is drawn by its name in this table, given as the icon's `value`. */
 export const NAMED_MENU_ICON = 'openatelier.brand.icon'
 
