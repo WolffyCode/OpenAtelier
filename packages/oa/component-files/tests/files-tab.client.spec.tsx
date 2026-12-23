@@ -15,7 +15,7 @@ import type { ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { MenuAction, MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { FileBrowserControls, FileBrowserEntry, FileBrowserInput } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import type { ConfirmService } from '@openatelier/shell/client/contract'
-import type { CanvasComponentType, CardId, ComponentId } from '@openatelier/canvas/client/contract'
+import { CANVAS_TAB_MENU_TARGET, type CanvasComponentType, type CardId, type ComponentId } from '@openatelier/canvas/client/contract'
 import { ValueSource } from '@openatelier/canvas/client/observable'
 import type { EditorService, EditorSnapshot } from '@openatelier/component-editor/client/contract'
 import type { FileIconThemeName } from '@openatelier/ui-brand/client/file-icons'
@@ -494,6 +494,21 @@ it('stands for its directory on the first row and below the rows, and in the tab
   expect(inSubmenus.filter(row => row.children !== undefined)).toEqual([])
   const empty = await draw({})
   expect(await empty.kinds[0]!.tabMenu?.({ id: empty.tabId } as never)).toEqual([])
+})
+
+it('says where a file is from its tab, and has nothing to say of other tabs', async () => {
+  const drawn = await draw({ directory: '/work' })
+  const editor = fakeEditor()
+  const file = drawn.canvas.addTab(drawn.canvas.addCard(), { kind: 'openatelier.test-file', state: {} })
+  const getSnapshot = (tabId: ComponentId) => tabId === file ? { tabId, path: '/work/src/a.ts' } as EditorSnapshot : undefined
+  await act(async () => { drawn.ctx.provide('editor', { ...editor.service, getSnapshot }); await Promise.resolve() })
+  const menu = drawn.menus.find(each => (each.target as string) === CANVAS_TAB_MENU_TARGET)
+  const rowsOf = async (tabId: ComponentId) => menu?.resolve({ tabId } as never, new AbortController().signal)
+  await vi.waitFor(async () => { expect((await rowsOf(file))?.map(row => row.label)).toEqual([zh['menu.locate']]) })
+  expect(await rowsOf(drawn.tabId)).toEqual([])
+  await act(async () => { await (await rowsOf(file))?.[0]?.run?.() })
+  expect(drawn.controls.showEntry).toHaveBeenCalledExactlyOnceWith('/work/src/a.ts', true)
+  expect(drawn.canvas.focused.getSnapshot()?.componentId).toBe(drawn.tabId)
 })
 
 it('offers the file icon themes once there is more than one', async () => {

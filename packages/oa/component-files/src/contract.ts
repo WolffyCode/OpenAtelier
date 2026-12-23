@@ -83,6 +83,21 @@ export type OpenFilesResult =
     readonly reason: 'relative-directory' | 'no-card'
   }
 
+/** Options of {@link FilesService.locate}. */
+export interface LocateOptions {
+  /** The absolute path of the file or folder to show. */
+  readonly path: string
+  /** The tab it is asked for from: a tree of the same links goes before another, and a new one opens beside its card. */
+  readonly from?: ComponentId
+}
+
+/** What {@link FilesService.locate} came to. */
+export type LocateResult =
+  /** `revealed`: in a tree that was there. `opened`: in a new one, of the folder it is in. */
+  | { readonly status: 'revealed' | 'opened'; readonly tabId: ComponentId; readonly cardId: CardId }
+  /** `relative-path`: `path` is not absolute. `no-card`: the canvas takes no card now. */
+  | { readonly status: 'rejected'; readonly reason: 'relative-path' | 'no-card' }
+
 /** What {@link FilesService.setDirectory} came to. */
 export type SetDirectoryResult =
   | { readonly status: 'changed' }
@@ -103,6 +118,13 @@ export interface FilesService {
    * @returns the tab and its card, or why nothing opened.
    */
   open(options?: OpenFilesOptions): Promise<OpenFilesResult>
+  /**
+   * Show where a file or a folder is: bring forward a tree whose directory it is in, open the folders on the way and select
+   * it. Without such a tree on the canvas shown, one opens beside.
+   * @param options - the entry, and the tab it is asked for from.
+   * @returns the tree's tab and card, or why nothing showed.
+   */
+  locate(options: LocateOptions): Promise<LocateResult>
   /**
    * Show another directory in a tab, whether or not its card is in sight.
    * @param tabId - the tab.

@@ -6,10 +6,14 @@
 import { isAbsoluteWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { CanvasService, ComponentId, ComponentSummary, NewComponent, OpenResult } from '@openatelier/canvas/client/contract'
 import { FILES_KIND, type FilesService, type FilesSnapshot, type FilesTabState } from '../contract.ts'
+import { treeOf } from './links.ts'
+import { folderPathOf } from './paths.ts'
 import { filesStateSchema } from './state.ts'
 
 /** What the service asks of the canvas. */
-export type CanvasOfTrees = Pick<CanvasService, 'components' | 'focused' | 'addComponent' | 'createCard' | 'setState'>
+export type CanvasOfTrees = Pick<
+  CanvasService, 'cards' | 'components' | 'focused' | 'addComponent' | 'createCard' | 'reveal' | 'setState'
+>
 
 /** Someone asked for the tree: the canvas brings it to them, with the keyboard. */
 const TO_THE_USER = { userInitiated: true } as const
@@ -30,17 +34,19 @@ export function stateBeside(canvas: Pick<CanvasService, 'components'>, near: Com
  * Make the service.
  * @param canvas - the canvas the trees go on.
  * @param onOpened - told of each directory a tab was given.
+ * @param show - brings an entry into sight in a tree, once that is drawn.
  * @returns the service.
  */
-export function createFilesService(canvas: CanvasOfTrees, onOpened: (directory: string) => void): FilesService {
+export function createFilesService(
+  canvas: CanvasOfTrees, onOpened: (directory: string) => void, show: (tabId: ComponentId, path: string) => void,
+): FilesService {
   const tabOf = (tabId: ComponentId): ComponentSummary | undefined => canvas.components.getSnapshot()
     .find(tab => tab.id === tabId && tab.kind === FILES_KIND && tab.status === 'open')
   const snapshotOf = (tabId: ComponentId): FilesSnapshot | undefined => {
     const state = filesStateSchema.safeParse(tabOf(tabId)?.state)
     return state.success ? { tabId, directory: state.data.directory } : undefined
   }
-  const inNewCard = (first: NewComponent): Promise<OpenResult> => {
-    const near = canvas.focused.getSnapshot()?.cardId
+  const inNewCard = (first: NewComponent, near = canvas.focused.getSnapshot()?.cardId): Promise<OpenResult> => {
     return canvas.createCard({ first, ...near === undefined ? {} : { near }, ...TO_THE_USER })
   }
   return {
@@ -51,6 +57,19 @@ export function createFilesService(canvas: CanvasOfTrees, onOpened: (directory: 
       if (result.status !== 'opened') return { status: 'rejected', reason: 'no-card' }
       if (directory !== undefined) onOpened(directory)
       return { status: 'opened', tabId: result.componentId, cardId: result.cardId }
+    },
+    async locate({ path, from }) {
+      if (!isAbsoluteWorkspacePath(path)) return { status: 'rejected', reason: 'relative-path' }
+      const tree = treeOf(canvas, path, from)
+      const directory = folderPathOf(path)
+      const asking = canvas.components.getSnapshot().find(tab => tab.id === from)
+      const result = tree === undefined
+        ? await inNewCard({ kind: FILES_KIND, mode: 'state', state: { directory } }, asking?.cardId)
+        : await canvas.reveal(tree.id, { focus: true, ...TO_THE_USER })
+      if (result.status !== 'opened' && result.status !== 'revealed') return { status: 'rejected', reason: 'no-card' }
+      if (tree === undefined) onOpened(directory)
+      show(result.componentId, path)
+      return { status: tree === undefined ? 'opened' : 'revealed', tabId: result.componentId, cardId: result.cardId }
     },
     async setDirectory(tabId, directory) {
       if (!isAbsoluteWorkspacePath(directory)) return { status: 'rejected', reason: 'relative-directory' }

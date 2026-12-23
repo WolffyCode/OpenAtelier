@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/canvas/client/canvases-contract'
-import type { CanvasComponentType, CanvasTabMenuItem } from '@openatelier/canvas/client/contract'
+import { CANVAS_TAB_MENU_TARGET, type CanvasComponentType, type CanvasTabMenuItem } from '@openatelier/canvas/client/contract'
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
@@ -20,7 +20,7 @@ import type {} from '@openatelier/shell/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import remote from '@openatelier/component-files/remote'
-import type { IconName } from '@openatelier/ui-brand/client/icons'
+import { namedMenuIcon, type IconName } from '@openatelier/ui-brand/client/icons'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type {} from '@openatelier/component-chat/client/service'
 import { isAbsoluteWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
@@ -49,6 +49,8 @@ const LOCALE = 'oaFiles'
 const GRID_ORDER = 1050
 /** The trees' page of the application's settings. */
 const SETTINGS_SECTION = 'openatelier.files'
+/** Among the rows of a tab's menu: after the tab's own, before its card's. */
+const LOCATE_ORDER = 15
 const DEFAULT_SIZE = { w: 320, h: 480 }
 const MIN_SIZE = { w: 220, h: 180 }
 
@@ -201,7 +203,9 @@ export function apply(ctx: Context): void {
       align: 'start',
     }),
   })
-  const files = createFilesService(ctx.canvas, (directory) => { kept.opened(directory, Date.now()) })
+  const files = createFilesService(
+    ctx.canvas, (directory) => { kept.opened(directory, Date.now()) }, (tabId, path) => { tabs.show(tabId, path, true) },
+  )
   ctx.effect(() => ctx.reflect.provide(FILES_SERVICE, files), 'component-files: service')
   ctx.effect(() => ctx.contextMenus.register({
     id: FILES_MENU_TARGET, target: FILES_MENU_TARGET, order: 10,
@@ -215,6 +219,21 @@ export function apply(ctx: Context): void {
     // The programs for a file may only be known while the menu is open.
     observe: () => [programs.answers],
   }), 'component-files: menus')
+  // A file's tab says where the file is: its own plugin knows nothing of trees.
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'openatelier.files.locate', target: CANVAS_TAB_MENU_TARGET, order: LOCATE_ORDER,
+    resolve: ({ tabId }) => {
+      const path = editor.getSnapshot()?.getSnapshot(tabId)?.path
+      if (path === undefined) return []
+      return [{
+        id: 'files-locate', label: t('menu.locate'), icon: namedMenuIcon('general/locate'), separatorBefore: true, failureLabel: t('menu.locateFailed'),
+        run: async () => {
+          const shown = await files.locate({ path, from: tabId })
+          if (shown.status === 'rejected') throw /* plain-error: The menu shows its row's own failure text for whatever is thrown. */ new Error(shown.reason)
+        },
+      }]
+    },
+  }), 'component-files: where a file is')
   ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
     name: 'contextMenu.icon', key: FILES_MENU_ICON,
   }, FilesMenuIcon)), 'component-files: menu icons')
