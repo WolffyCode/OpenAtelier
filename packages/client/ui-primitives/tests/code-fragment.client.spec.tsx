@@ -97,11 +97,11 @@ describe('a laid-out text', () => {
     expect(reopened.container.querySelector('[aria-expanded="true"]')?.textContent).toBe('收起')
   })
 
-  it('is uncovered at once by a find that goes to words in it', () => {
+  it('is uncovered by a find that goes to words in it', () => {
     const text = Array.from({ length: 21 }, (_, index) => `line ${index}`).join('\n')
     const { container } = render(within(() => views, code({ code: text, lang: 'md' })))
     expect(container.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('false')
-    screen.getByText(`${text.length} characters`).dispatchEvent(new Event('beforematch', { bubbles: true }))
+    fireEvent(screen.getByText(`${text.length} characters`), new Event('beforematch', { bubbles: true }))
     expect(container.querySelector('[aria-expanded]')?.getAttribute('aria-expanded')).toBe('true')
   })
 })
