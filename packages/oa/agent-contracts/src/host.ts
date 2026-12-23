@@ -28,7 +28,7 @@ export interface NativeRef {
 }
 
 /** A provider may claim an existing OpenAtelier id for a known Session. */
-export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'origin' | 'problem'> & {
+export type NativeSession = Omit<OA.SessionEntry, 'ref' | 'undelivered' | 'parent' | 'origin' | 'problem'> & {
   /** The one problem only the provider can see. */
   readonly problem?: Extract<OA.SessionEntry['problem'], 'supplier-removed'>
   readonly native: NativeRef
@@ -93,6 +93,11 @@ export interface ResourceSource {
   readonly earlier: EarlierConversations
 }
 
+/** MCP settings for the Session being launched, never persisted. */
+export interface DelegationLaunch {
+  launch(id: string): { url: string; headers: Record<string, string> }
+}
+
 /** What the directory settled for a new Session. */
 export interface SessionResources {
   readonly carried: Carried
@@ -113,7 +118,7 @@ export interface Reservation {
 }
 
 /** A message as a provider is given it. */
-export interface Delivery extends Omit<OA.SendInput, 'whenBusy'> {
+export interface Delivery extends Omit<OA.SendInput, 'whenBusy' | 'from'> {
   readonly whenBusy?: Exclude<OA.WhenBusy, 'queue'>
 }
 
@@ -144,8 +149,11 @@ export interface SessionChannel {
   archiveTask?(native: NativeRef, task: OA.TaskId, signal: AbortSignal): Promise<void>
 }
 
-/** Directory actions forwarded after resolving Session ownership. */
-export type Mutation =
+/** Session actions, including changes local to the directory. */
+export type Mutation = ProviderMutation | { kind: 'detach' }
+
+/** Changes made by the provider itself. */
+export type ProviderMutation =
   | { kind: 'rename'; title: string }
   | { kind: 'archive' | 'unarchive' | 'mark-read' }
 
@@ -169,7 +177,7 @@ export interface AgentProvider {
   create(request: Reservation, signal: AbortSignal): Promise<NativeSession>
   /** After binding, read the actual selections, apply only missing choices and return the confirmed Session. */
   configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>
-  mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>
+  mutate(native: NativeRef, command: ProviderMutation, signal: AbortSignal): Promise<void>
   /** Starts looking again at what was wrong with its connections (`AgentCatalog.recheck`). */
   recheck?(): void
   options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>
@@ -191,6 +199,15 @@ export interface EmbeddedClaim {
 
 /** Host services shared with providers and the embedded conversation owner. */
 export interface Directory {
+  /** Host-only operations with authenticated message and Session origins. */
+  readonly delegation: Pick<OA.Conversation, 'create'> & {
+    /** A reserved id lets the Host persist a wait before handing over the message. */
+    send(ref: OA.SessionRef, input: OA.SendInput & { reservedId?: OA.MessageId }, signal: AbortSignal): Promise<OA.SendReceipt>
+    /** A prior accepted or queued update must not start another turn on recovery. */
+    accepted(ref: OA.SessionRef, operation: OA.OperationId): boolean
+    /** The CLI may initialize MCP before its provider returns the new Session. */
+    opening(id: string): boolean
+  }
   readonly catalog: OA.AgentCatalog
   readonly index: OA.SessionIndex
   readonly conversation: OA.Conversation

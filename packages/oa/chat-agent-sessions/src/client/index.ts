@@ -159,7 +159,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         putBack: () => { sessions.deliveries.putBack(sessionId) },
       }),
     }, AgentDock))
-    const pills = new PillSources(scope, sessions, {
+    const pills = new PillSources(scope, sessions, show, {
       view: (session, task) => show(sessions.openTask(session, task)),
       stop: (session, id) => sessions.tasks.stop(session, id), putAway: (session, id) => sessions.tasks.putAway(session, id),
     })
@@ -191,6 +191,10 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
           name: 'tool.call.toolview', key, priority: TASK_CALL_PRIORITY, locale: 'conversation',
           inject: (sessionId: SessionId): TaskCallInjected => ({
             hooks: { pills: pills.of(sessionId) },
+            showChild: async (id) => {
+              const child = [...sessions.entries.getSnapshot()].find(([, entry]) => entry.ref.id === id)
+              if (child) await show(child[0])
+            },
             failed: (title, reason) => {
               const words = scope.locale.bind(PILLS_NS)
               return reason === '' ? `${title} ${words('task.failed')}` : words('task.failedFor', { title, reason })
@@ -358,6 +362,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       },
       importable: () => continuations.importable(), takeOver: found => continuations.takeOver(found),
       onCommand: (action, run) => sessions.commands.register(action, run),
+      detach: session => sessions.detach(session),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {
         const result = await scope.remote.oaAgentCatalog.refresh({ hostId })

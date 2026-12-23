@@ -482,3 +482,49 @@ it('takes a message shown in the conversation as arrived, though its answer was 
   await turnEnds(2)
   expect(given()).toEqual(['one', 'two'])
 })
+
+it('keeps the sender through queue delivery, confirmation and reading a message after restart', async () => {
+  const child = await host.create({ ...fake.input, operationId: brandString<OperationId>('child'), parent: ref }, live)
+  const input = { ...inputOf('result'), whenBusy: 'queue' as const, from: child }
+  const { messageId } = await host.send(ref, input, live)
+  expect(store.state.queues[0]?.items[0]?.from).toEqual(child)
+  await restart()
+  await watched()
+  await turnEnds(1)
+  await restart()
+  await expect(host.send(ref, { ...inputOf('result'), whenBusy: 'queue' }, live)).rejects.toMatchObject({ code: 'oa/conflict' })
+  const row = {
+    id: brandString<ItemId>('row'), turn: brandString<TurnId>('turn'), order: 1,
+    item: { kind: 'update', update: { sessionUpdate: 'user_message_chunk', messageId, content: text('result') } },
+  } as const
+  const end = new AbortController()
+  const frames = host.follow(ref, undefined, end.signal)[Symbol.asyncIterator]()
+  const first = frames.next()
+  await vi.waitFor(() => { expect(fake.conversation.size).toBe(1) })
+  fake.conversation.push({ cursor, kind: 'baseline', page: { rows: [row], pending: [], hasEarlier: false, state: {} } })
+  expect((await first).value).toMatchObject({ page: { rows: [{ item: { update: { from: child } } }] } })
+  fake.conversation.push({ cursor, kind: 'upsert', row })
+  expect((await frames.next()).value).toMatchObject({ row: { item: { update: { from: child } } } })
+  end.abort()
+  await frames.return?.()
+})
+
+it('delivers a child update once when its parent reconnects without a user send', async () => {
+  const source = provider('other')
+  host.register(source.adapter)
+  const child = await host.create({ ...source.input, operationId: brandString<OperationId>('child'), parent: ref }, live)
+  fake.channel.send.mockReset().mockImplementation((_native, request, messageId) =>
+    Promise.resolve({ messageId, operationId: request.operationId, status: 'accepted' }))
+  await store.update((state) => { state.bindings[0]!.reachable = false })
+  const update = { ...inputOf('result'), whenBusy: 'queue' as const, from: child }
+  await host.send(ref, update, live)
+  expect(isPaused()).toBe(false)
+  expect(waiting()).toEqual(['result'])
+  expect(fake.channel.send).not.toHaveBeenCalled()
+  await store.update((state) => { state.bindings[0]!.reachable = true })
+  await watched()
+  ends()
+  await vi.waitFor(() => { expect(waiting()).toEqual([]) })
+  expect(fake.channel.send).toHaveBeenCalledOnce()
+  expect(fake.channel.send.mock.calls[0]?.[1].operationId).toBe(update.operationId)
+})

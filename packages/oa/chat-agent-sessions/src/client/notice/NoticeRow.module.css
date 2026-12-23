@@ -19,6 +19,20 @@
 .row[data-agent-notice='warning'] .title { color: var(--dsw-alias-state-warn-primary); }
 .row[data-agent-notice='error'] .title { color: var(--dsw-alias-state-error-primary); }
 
+.child {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+}
+.child:focus-visible { text-decoration: underline; }
+@media (hover: hover) {
+  .child:hover { text-decoration: underline; }
+}
+
 .description { margin-left: 6px; }
 
 .detail > summary {

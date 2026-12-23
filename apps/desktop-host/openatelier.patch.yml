@@ -128,6 +128,8 @@
           - id: codex
             label: Codex
             icon: codex
+    - id: oa-agent-delegation
+      name: '@openatelier/agent-delegation'
     - id: oa-agent-directory-builtin
       name: '@openatelier/agent-directory-builtin'
     # 私有守护进程，第一次有人要用时才启动。
