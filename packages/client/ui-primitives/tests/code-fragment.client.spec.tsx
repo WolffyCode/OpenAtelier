@@ -82,14 +82,18 @@ describe('a laid-out text', () => {
     expect(screen.getByText('6 characters')).toBeTruthy()
   })
 
-  it('is cut short when it is long, but not while it is written', () => {
+  it('is cut short when it is long, unless it was read while it was written', () => {
     const text = Array.from({ length: 21 }, (_, index) => `line ${index}`).join('\n')
     const view = render(within(() => views, code({ code: text, lang: 'md', streaming: true })))
     expect(screen.queryByRole('button', { name: '展开全部' })).toBeNull()
-    view.rerender(within(() => views, code({ code: text, lang: 'md' })))
+    const settled = within(() => views, code({ code: text, lang: 'md' }))
+    view.rerender(settled)
+    expect(view.container.querySelector('[aria-expanded="true"]')?.textContent).toBe('收起')
+    view.unmount()
+    const reopened = render(settled)
     const all = screen.getByRole('button', { name: '展开全部' })
     expect(all.getAttribute('aria-expanded')).toBe('false')
     fireEvent.click(all)
-    expect(view.container.querySelector('[aria-expanded="true"]')?.textContent).toBe('收起')
+    expect(reopened.container.querySelector('[aria-expanded="true"]')?.textContent).toBe('收起')
   })
 })

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Fragment } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { CodeBlock } from '../src/client/markdown/CodeBlock.tsx'
 import { MarkdownText } from '../src/client/markdown/MarkdownText.tsx'
@@ -121,14 +122,20 @@ describe('code-card controls', () => {
     expect(view.container.querySelector('pre')?.textContent).toBe('const a = 1\nconst b = 2')
   })
 
-  it.each(['ts', 'unregistered', 'diff'])('hides the middle of a long %s fence only once it is written', (lang) => {
+  it.each(['ts', 'unregistered', 'diff'])('leaves a long %s fence read while it was written open, and hides its middle when met later', (lang) => {
     const code = Array.from({ length: 30 }, (_, index) => ` const line${index + 1} = 0`).join('\n')
     const view = render(<CodeBlock code={code} lang={lang} streaming {...labels} />)
     const text = () => [...view.container.querySelectorAll('pre')].map(block => block.textContent).join('\n')
     expect(text()).toBe(code)
-    view.rerender(<CodeBlock code={code} lang={lang} {...labels} />)
+    const settled = <CodeBlock code={code} lang={lang} {...labels} />
+    view.rerender(settled)
+    expect(text()).toBe(code)
     const lines = code.split('\n')
-    expect(text()).toBe([...lines.slice(0, 8), ...lines.slice(-8)].join('\n'))
+    const folded = [...lines.slice(0, 8), ...lines.slice(-8)].join('\n')
+    fireEvent.click(view.container.querySelector('[aria-expanded="true"]')!)
+    expect(text()).toBe(folded)
+    view.rerender(<Fragment key="reopened">{settled}</Fragment>)
+    expect(text()).toBe(folded)
     fireEvent.click(screen.getByRole('button', { name: 'Show 14 more lines' }))
     expect(text()).toBe(code)
   })

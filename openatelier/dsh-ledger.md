@@ -2915,6 +2915,10 @@
 | 0328-F4 | `packages/client/ui-tool/src/client/tool/components/QuestionToolRow.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
 | 0328-F4 | `packages/client/ui-tool/src/client/tool/components/ToolRow.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
 | 0328-F4 | `packages/client/ui-tool/tests/chat-ptc-subcalls.client.spec.tsx` | 对话里的代码按文件编辑器的登记表选谁显示，没有合适的用普通文本 |
+| 0328-F7 | `packages/client/ui-primitives/src/client/code-fold.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/src/client/code-fragment.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/tests/code-card-controls.client.spec.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
+| 0328-F7 | `packages/client/ui-primitives/tests/code-fragment.client.spec.tsx` | 看着写出来的长代码写完保持展开，旧对话里的才先收着 |
 
 ## 删除
 

@@ -54,7 +54,8 @@ export function keepInPlace(element: Element | null, edge: 'top' | 'bottom', cha
 }
 
 /**
- * Track whether a block's middle is open. Opening keeps the block's top in place; closing keeps its end.
+ * Track whether a block's middle is open. Opening keeps the block's top in place; closing keeps its end. A block that
+ * was read while it was being written stays open when it is finished, so nothing jumps; one met finished starts closed.
  * @param root - the block.
  * @param total - lines in the block.
  * @param isLive - whether it is still being written; its lines are then all shown.
@@ -64,7 +65,7 @@ export function keepInPlace(element: Element | null, edge: 'top' | 'bottom', cha
 export function useCodeFold(
   root: RefObject<Element | null>, total: number, isLive: boolean, maxLines: number = CODE_MAX_LINES,
 ): CodeFold {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(isLive)
   const toggle = useCallback(() => {
     keepInPlace(root.current, expanded ? 'bottom' : 'top', () => { setExpanded(!expanded) })
   }, [expanded, root])

@@ -120,7 +120,7 @@ interface CodeBodyInput {
 export function useCodeBody({ rootRef, text, lang, path, streaming, numbers, canFold, labels }: CodeBodyInput): CodeBody {
   const select = useContext(CodeFragmentContext)
   const [isSource, setSource] = useState(false)
-  const [isWhole, setWhole] = useState(false)
+  const [isWhole, setWhole] = useState(streaming)
   const total = text.split('\n').length
   const fold = useCodeFold(rootRef, total, streaming || !canFold)
   const toggleWhole = useCallback(() => {
