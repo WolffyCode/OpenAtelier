@@ -1,12 +1,11 @@
 import { it, expect } from 'vitest'
 import { readSteps } from '../src/client/cards/steps/Steps.tsx'
 import { readPair } from '../src/client/cards/compare/Compare.tsx'
-import { stepsCard } from '../src/client/cards/steps/Steps.tsx'
 import { ChatCardRegistry } from '../src/client/model/registry.ts'
 
 it('keeps the last revision of each distinct list and excludes incomplete updates', () => {
   const registry = new ChatCardRegistry()
-  registry.register(stepsCard)
+  registry.register({ id:'steps',locale:'oaSteps',fromFence:{ language:'oa-steps',read:readSteps }, keyOf:s=>s.id, View:()=>null })
   const reader = registry.reader.getSnapshot()
   const source = (id: string) => JSON.stringify({ id, steps:[{ name:'compile', status:'done' }] })
   const list = reader.readFence('oa-steps', source('a'),false)

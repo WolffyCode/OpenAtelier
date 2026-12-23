@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { readBench, hyperfine } from '../src/client/cards/bench/model.ts'
+import { readBench, hyperfine, benchmarkFile } from '../src/client/cards/bench/model.ts'
 import { commandRun } from '../src/client/model/turn-commands.ts'
 
 it('uses the median, the spread and direction, presenting regressions first', () => {
@@ -13,5 +13,6 @@ it('uses the median, the spread and direction, presenting regressions first', ()
   expect(data?.[1]?.change).toBe('2.2×')
   const output = '{"results":[{"command":"a","times":[1,2,3]},{"command":"b","times":[4,5,6]}]}'
   expect(hyperfine(commandRun('1','hyperfine a b',output)!)?.[0]?.change).toBe('2.5×')
+  expect(benchmarkFile(commandRun('3','cd app && hyperfine --export-json report.json a b','')!)).toBe('app/report.json')
   expect(hyperfine(commandRun('2','echo',output)!)).toBeUndefined()
 })

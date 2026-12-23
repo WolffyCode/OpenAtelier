@@ -1,8 +1,8 @@
 /** Side-by-side measurements and their individual trials. */
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { ChatCard, ChatCardProps } from '../../../contract.ts'
 import { CardFrame, CardHead, OnceButton } from '../../view/parts/index.ts'
-import { hyperfine, readBench, type Metrics } from './model.ts'
+import { benchmarkFile, hyperfine, readBench, type Metrics } from './model.ts'
 import css from './bench.module.css'
 
 const id = '@openatelier/chat-cards/bench'
@@ -66,9 +66,27 @@ function Bench({ data, actions, t, notes }: ChatCardProps<Metrics,'oaBench'>) {
   </CardFrame>
 }
 
+type Comparison = Metrics | string
+
+function ComparisonView(props: ChatCardProps<Comparison,'oaBench'>) {
+  const { data, run, actions } = props
+  const [loaded, show] = useState<Metrics>()
+  useEffect(() => {
+    if (typeof data !== 'string' || !run) return
+    show(undefined)
+    const scope = new AbortController()
+    void actions.projectContent(data,'report',scope.signal).then((output) => {
+      if (!scope.signal.aborted && output) show(hyperfine({ ...run,output,isCut:false }))
+    }, () => { if (!scope.signal.aborted) show(undefined) })
+    return () => { scope.abort() }
+  },[data,run,actions])
+  const metrics = typeof data === 'string' ? loaded : data
+  return metrics ? <Bench {...props} data={metrics} /> : null
+}
+
 /** Compare two batches of observations. */
-export const benchCard: ChatCard<Metrics,'oaBench'> = {
-  id, locale: 'oaBench', View: Bench, fromCommand: { read: hyperfine },
+export const benchCard: ChatCard<Comparison,'oaBench'> = {
+  id, locale: 'oaBench', View: ComparisonView, fromCommand: { read: run => hyperfine(run) ?? benchmarkFile(run) },
   fromFence: { language: 'oa-bench', read(body, growing) {
     const data = readBench(body, growing)
     return data ? { kind: 'card', data } : undefined

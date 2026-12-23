@@ -190,9 +190,12 @@ export interface AgentSessionsService {
    * @returns once the Host stored it; rejects with the reason in the user's words.
    */
   setArchived(session: SessionId, archived: boolean): Promise<void>
-  /** Keep the same Session and history but release it from its parent. */
+  /** Stop only a command the provider still reports as running and individually stoppable. */
+  stopCommand(session: SessionId, taskId: string): Promise<boolean>
+  /** Check or repeat one recorded test command. */
   replayTests(session: SessionId, callId: string, execute: boolean, signal: AbortSignal): Promise<string | null>
   projectContent(session: SessionId, path: string, part: 'image' | 'report' | number, signal: AbortSignal): Promise<string | undefined>
+  /** Release a session from its parent, keeping all messages. */
   detach(session: SessionId): Promise<void>
   /**
    * Carry out what a command after `/` stands for. A command whose action nobody carries out is not offered.
