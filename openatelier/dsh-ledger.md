@@ -3749,6 +3749,7 @@
 | 0332-D1 | `packages/client/ui-chat/README.i18n.yaml` | 发送时显示消息，消息入列后到收到运行状态前持续显示工作中 |
 | 0332-D1 | `packages/client/ui-conversation/README.i18n.yaml` | 发送外部会话消息时立即回显并暂时收起草稿，失败后恢复 |
 | 0332-D1 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成提前显示消息的会话接口 |
+| 0329-W1 | `pnpm-lock.yaml` | 流程图卡排位置用的 @dagrejs/dagre 3.1.5（带 @dagrejs/graphlib 4.1.0） |
 | 0328-G11 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：画布组件正文多了定时任务详情 |
 | 0328-G11 | `pnpm-lock.yaml` | 打开桥依赖定时任务的两个包 |
 | 0328-G8 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 由 gen-client-catalog 重新生成：请求插槽、收尾和分隔行的操作位、计划那行 |
