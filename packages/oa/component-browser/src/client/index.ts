@@ -3,6 +3,8 @@
  * browser tab is opened and driven through.
  * @module
  */
+import { CHAT_SCENES } from '@openatelier/component-chat/contract'
+import type {} from '@openatelier/component-chat/client/service'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -155,6 +157,13 @@ export function apply(ctx: Context): void {
     host: 'client',
     multiple: true,
     state: browserStateSchema,
+    accepts: {
+      [CHAT_SCENES.web]: ({ address }) => {
+        if (!/^https?:\/\//iu.test(address)) return undefined
+        const tab = sessions.addressTab(address)
+        return 'failure' in tab ? undefined : tab
+      },
+    },
     // The grid's 「浏览器」 opens a blank tab: the record `open()` with no address gives one too.
     start: () => sessions.blankTab(),
     title: ref => tabTitleOf(sessions.titleOf(ref.id), t, ctx.locale),

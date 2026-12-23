@@ -10,7 +10,8 @@ import type { OaSessionId } from '@openatelier/agent-contracts/ids'
 import type { ComponentId } from '@openatelier/canvas/client/contract'
 import { sceneOfAddress } from '@openatelier/component-chat/client/link-scenes'
 import type {} from '@openatelier/component-chat/client/service'
-import { CHAT_KIND } from '@openatelier/component-chat/contract'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
+import { CHAT_KIND, CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { toOaSessionId } from '@openatelier/chat-content-embedded/session-ids'
 
 const locale = 'oaOpenBridge'
@@ -58,13 +59,21 @@ export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(locale, { zh, en, ja, es, fr, de, ru, pt }), 'open bridge: messages')
   const t = ctx.locale.bind(locale)
   ctx.effect(() => ctx.sidebarRight.registerOpenHandler({
-    canOpen: () => unavailable,
+    canOpen: kind => kind === 'browser'
+      ? ctx.canvas.canOpen({ scene: CHAT_SCENES.web, target: { address: 'https://example.invalid/' } })
+      : unavailable,
     open(request) {
       const canvasId = ctx.canvas.currentCanvas.getSnapshot()
       const componentId = originComponent(ctx, request.origin)
       console.debug('Canvas open', { canvasId, componentId, entry: request.entry, trigger: request.trigger })
-      const scene = request.entry === 'resource' ? sceneOfAddress(request.address) : undefined
-      if (request.entry !== 'resource' || scene === undefined) {
+      let address: string | undefined
+      if (request.entry === 'resource') address = request.address
+      if (request.entry === 'tab' && request.kind === 'browser') {
+        const params = request.options.params
+        if (params && 'url' in params && typeof params.url === 'string' && sceneOfAddress(params.url) === CHAT_SCENES.web) address = params.url
+      }
+      const scene = address === undefined ? undefined : sceneOfAddress(address)
+      if (address === undefined || scene === undefined) {
         ctx.contextMenus.notify(t('notYet'), false)
         return
       }
@@ -72,9 +81,9 @@ export function apply(ctx: Context): void {
       // itself when no component shows it yet. Asked for beside (⇧-click, middle click), it takes a new card whatever
       // the rule (S9 K10).
       const isAlwaysNew = request.options.preferNewPane === true
-      const line = request.options.params?.line
+      const line = request.entry === 'resource' ? request.options.params?.line : undefined
       ctx.canvas.open(
-        { scene, target: { address: request.address } },
+        { scene, target: { address } },
         {
           ...componentId === undefined ? {} : { from: componentId },
           userInitiated: request.trigger === 'user',

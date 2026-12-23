@@ -448,3 +448,13 @@ describe('the browser plugin', () => {
     expect(plugin.ctx.browser).toBeUndefined()
   })
 })
+
+it('accepts web links including local development servers and refuses other schemes and credentials', () => {
+  const accept = registeredType(applyPlugin()).accepts?.['openatelier.chat/web']
+  for (const address of ['http://localhost:5173/dev', 'https://example.test/page']) {
+    expect(accept?.({ address }, undefined)).toBeDefined()
+  }
+  for (const address of ['javascript:alert(1)', 'file:///work/a', 'https://user@example.test/', 'ftp://example.test', 'example.test']) {
+    expect(accept?.({ address }, undefined)).toBeUndefined()
+  }
+})

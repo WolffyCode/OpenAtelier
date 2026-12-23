@@ -38,6 +38,7 @@
     "@deepseek-ai/cordis": "workspace:~"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-client-ui-sidebar-browser": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sidebar-documentpreview": "workspace:*",
     "@openatelier/component-editor": "workspace:~",
     "@deepseek-ai/cordis": "workspace:~",

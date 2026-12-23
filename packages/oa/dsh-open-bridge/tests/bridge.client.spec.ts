@@ -47,6 +47,7 @@ it('captures the initiating chat, routes an address through the canvas, and hand
     currentCanvas: { getSnapshot: () => canvasId },
     components: { getSnapshot: () => entries },
     open,
+    canOpen: () => ({ getSnapshot: () => false, subscribe: () => () => {} }),
   } as never)
   const owner = ctx.plugin({ apply, inject })
   await owner.await()
@@ -93,10 +94,15 @@ it('opens a link asked for beside in a new card, and hands a pointed link to the
     currentCanvas: { getSnapshot: () => 'first' },
     components: { getSnapshot: () => [{ id: 'source-chat', kind: CHAT_KIND, state: { target: { type: 'session', session: source } } }] },
     open,
+    canOpen: () => ({ getSnapshot: () => true, subscribe: () => () => {} }),
     pointLink,
   } as never)
   const owner = ctx.plugin({ apply, inject })
   await owner.await()
+  expect(controller.canOpen('browser').getSnapshot()).toBe(true)
+  const url = 'http://localhost:5173/app'
+  controller.openTab('browser', { origin: source, params: { url } })
+  expect(open).toHaveBeenLastCalledWith({ scene: CHAT_SCENES.web, target: { address: url } }, { from: 'source-chat', userInitiated: true })
   const file = 'dsh-resource://file/session/source//proj/src/a.ts'
   controller.openResource(file, { origin: source, preferNewPane: true })
   expect(open).toHaveBeenLastCalledWith(

@@ -2784,6 +2784,7 @@
 | 0326-P1 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：对话卡登记的行号变了 |
 | 0326-D1 | `pnpm-lock.yaml` | tsdown 0.22.2 带补丁的解析 |
 | 0327-L1 | `pnpm-lock.yaml` | 文件卡接收对话的文件联动，转交行号 |
+| 0327-L2 | `pnpm-lock.yaml` | 浏览器卡接收对话网页和浏览器导航参数 |
 
 ## 迁走
 
