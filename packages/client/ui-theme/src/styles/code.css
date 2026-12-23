@@ -38,3 +38,9 @@ body[data-ds-dark-theme] {
   --dsw-code-error: #f44747;
   --dsw-code-embedded: #be5046;
 }
+
+/* Characters stand apart, as they are typed: `=>` and `!==` are never joined into one sign. A `font` shorthand sets
+   ligatures back, so each element of the code frame and the file editor that carries one is named, and outranks it. */
+:root body :is([data-code-wrap], [data-code-block-content], [data-terminal-banner], .md-code-block, .cm-editor, .cm-scroller) {
+  font-variant-ligatures: none;
+}

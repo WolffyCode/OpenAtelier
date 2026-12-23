@@ -30,6 +30,7 @@ patchedDependencies:
   '@electron/osx-sign@1.3.3': 280e7b2816caf01423097d24e79107a66afeb563a348630ce9928ae8499a5861
   '@fortune-sheet/core@1.0.4': 8791a230763dbf853fd65d627c68c31de37209992851377855e16cf08ea70532
   '@fortune-sheet/react@1.0.4': 2932e52e79afcd4ced08cfa123b5eded786c85043da32f622f3e80af6fc96c37
+  '@getpaseo/server@0.22.2': ac191988c5438751020c899e7038f8b2ec90083053c8cf8a5b7f212f9395f7f9
   '@yao-pkg/pkg@6.21.0': 5f86cdffd46809beef2ec11e8cd2b34b263568f49546c9fb27b8094db9cc3914
   app-builder-lib@26.17.0: b70dc2a2a78ffabb80a4f14fafc7c103237f2b0a207e1f296fa1c1387ea29348
   exceljs@4.4.0: c1bf8ac8f319dab382f08e3a669b715e691d46c703ac5a4163eb383fbedd1d48
@@ -20517,7 +20518,7 @@ importers:
         version: 0.22.2
       '@getpaseo/server':
         specifier: 0.22.2
-        version: 0.22.2(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@9.4.0)
+        version: 0.22.2(patch_hash=ac191988c5438751020c899e7038f8b2ec90083053c8cf8a5b7f212f9395f7f9)(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@9.4.0)
       '@openatelier/agent-contracts':
         specifier: workspace:*
         version: link:../agent-contracts
@@ -37490,7 +37491,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@getpaseo/server@0.22.2(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@9.4.0)':
+  '@getpaseo/server@0.22.2(patch_hash=ac191988c5438751020c899e7038f8b2ec90083053c8cf8a5b7f212f9395f7f9)(@xterm/xterm@6.1.0-beta.340)(effect@4.0.0-rc.112)(react@19.3.1)(supports-color@9.4.0)':
     dependencies:
       '@agentclientprotocol/sdk': 0.17.1(zod@4.6.7)
       '@anthropic-ai/claude-agent-sdk': 0.3.326(@anthropic-ai/sdk@0.104.2(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@9.4.0)(zod@4.6.7))(zod@4.6.7)

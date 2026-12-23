@@ -16,10 +16,12 @@ describe('ui-chat Host settings', () => {
 
     expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
       performanceUsage: 'detailed', linkOpening: 'sidebar', collapseTiming: 'completion', foldedReplies: 'all',
+      codeViewer: 'editor', markdownViewer: 'editor', jsonViewer: 'editor',
     })
     await configuration.update({ transcriptView: 'normal' })
     expect(plainConfig(configuration.fiber.effectiveConfig)).toEqual({
       transcriptView: 'normal', performanceUsage: 'detailed', linkOpening: 'sidebar', collapseTiming: 'completion', foldedReplies: 'all',
+      codeViewer: 'editor', markdownViewer: 'editor', jsonViewer: 'editor',
     })
     for (const mode of ['expanded', 'compact', 'standard', 'detailed', 'verbose']) {
       await configuration.update({ transcriptView: mode })
@@ -35,6 +37,8 @@ describe('ui-chat Host settings', () => {
     await configuration.update({ linkOpening: 'new-tab' })
     expect(plainConfig(configuration.fiber.effectiveConfig)).toMatchObject({ linkOpening: 'new-tab' })
     await expect(configuration.update({ linkOpening: 'popup' })).rejects.toThrow()
+    await configuration.update({ jsonViewer: 'plain', codeViewer: '@example/viewer/code' })
+    expect(plainConfig(configuration.fiber.effectiveConfig)).toMatchObject({ jsonViewer: 'plain', codeViewer: '@example/viewer/code' })
 
     await fiber.dispose()
   })

@@ -90,6 +90,29 @@
   background: var(--dsw-alias-bg-overlay);
 }
 
+/* A table that scrolls sideways is its own scrollport, so its heading cannot stick to the conversation's. It moves down
+   the table as far as the table has gone up, which the compositor does along with the scrolling. */
+.over .scroll {
+  view-timeline: --md-table block;
+}
+
+.over .scroll thead {
+  position: relative;
+  z-index: 3;
+  /* Longhands: the bundled lightningcss folds the timeline into an `animation` shorthand, a form browsers reject. */
+  animation-name: head-stays;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: --md-table;
+  animation-range: exit-crossing 0% exit-crossing calc(0% + var(--dsl-table-head-travel));
+}
+
+@keyframes head-stays {
+  to {
+    transform: translateY(var(--dsl-table-head-travel));
+  }
+}
+
 .over .frame::after {
   position: absolute;
   inset: 0 0 0 auto;
