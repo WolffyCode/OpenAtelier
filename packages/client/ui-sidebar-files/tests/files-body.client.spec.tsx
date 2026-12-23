@@ -621,10 +621,10 @@ describe('FilesBody', () => {
   it('shows a failed level under its directory in terms of the directory', async () => {
     const { view, script } = mountBody()
     await act(() => script.watches.ready(ROOT))
-    await act(() => script.settle({
-      ok: false,
-      error: new RemoteError('workspace-file/not-found', 'gone', { path: ROOT }),
-    }))
+    const gone = { ok: false, error: new RemoteError('workspace-file/not-found', 'gone', { path: ROOT }) } as const
+    await act(() => script.settle(gone))
+    // Its watch came into place meanwhile, so it is listed once more.
+    await act(() => script.settle(gone))
     expect(view.container.querySelector('[data-files-row="failed"]')?.textContent).toBe(zh['error.notFound'])
     expect(view.container.querySelector('[data-files-row="empty"]')).toBeNull()
   })

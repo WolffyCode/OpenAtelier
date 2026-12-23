@@ -120,6 +120,18 @@ describe('DirectoryNode', () => {
     expect(script.list).toHaveBeenCalledTimes(2)
   })
 
+  it('lists once more when a listing failed while its watch came into place', async () => {
+    const { script } = mount()
+    const stream = await script.watches.forPath(ROOT)
+    await stream.deliver('ready')
+    // Whatever changed until then was told by nobody, and the failed listing cannot tell either.
+    await script.settle({ ok: false, error: new Error('gone for a moment') })
+    await vi.waitFor(() => { expect(script.list).toHaveBeenCalledTimes(2) })
+    await script.settle({ ok: false, error: new Error('gone for good') })
+    expect(script.outstanding()).toEqual([])
+    expect(script.list).toHaveBeenCalledTimes(2)
+  })
+
   it('lists again whenever a watch that was lost is in place again', async () => {
     const { node, script } = mount()
     const stream = await listReady(node, script, EMPTY)

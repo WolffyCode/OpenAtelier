@@ -23,6 +23,7 @@ const ADDRESS_TWO = 'https://example.test/two'
 const DSH_SANDBOX = 'allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox'
 const ALWAYS: HostObservable<boolean> = { getSnapshot: () => true, subscribe: () => () => {} }
 const messages: Readonly<Record<string, string>> = zh
+const inChinese = (): string => 'zh'
 const blank = (): BrowserTabState => new BrowserNavigation().snapshot
 
 const t: TranslateNS<'oaBrowser'> = (key, params) => {
@@ -66,7 +67,7 @@ function mountTab(harness: Harness, tabId: ComponentId, record: BrowserTabState)
       focusTaken,
     },
   }
-  const view = render(<BrowserTab useComponentInfo={useInfoOf(info)} t={t} sessions={harness.sessions} />)
+  const view = render(<BrowserTab useComponentInfo={useInfoOf(info)} t={t} sessions={harness.sessions} language={inChinese} />)
   return { view, container: view.container, focusRequest, claimFocus, focusTaken }
 }
 
@@ -281,11 +282,12 @@ describe('the body of a browser tab', () => {
     await settle(() => harness.carrier.arrive(mounted.container, ADDRESS_ONE, 'One'))
 
     await settle(() => harness.carrier.fail(mounted.container))
-    expect(mounted.view.getByText(zh['load.failed'])).toBeDefined()
+    expect(mounted.view.getByRole('heading', { name: zh['failure.title.unreachable'] })).toBeDefined()
+    expect(mounted.view.getByRole('alert').textContent).toContain(ADDRESS_ONE)
 
     enter(mounted, ADDRESS_TWO)
     await settle(() => harness.carrier.arrive(mounted.container, ADDRESS_TWO, 'Two'))
-    expect(mounted.view.queryByText(zh['load.failed'])).toBeNull()
+    expect(mounted.view.queryByRole('alert')).toBeNull()
 
     await settle(() => harness.carrier.moveOn(mounted.container))
     expect(mounted.view.getByText(zh['address.unknown'])).toBeDefined()

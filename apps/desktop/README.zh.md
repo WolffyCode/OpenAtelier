@@ -149,7 +149,7 @@ Electron 拥有 `$DSH_HOME/profiles/desktop`。其 `dependencies` 包含 pnpm �
 
 文件拖放桥接接受所属主应用主框架传入的任意文件字节或 Session 资源地址。Host 通过组合的文件系统授权读取、确认本地映射并返回私有内容摘要；主进程检查内容与统一解析的导出名后借用源文件。原生起拖核对准备时的设备、inode、大小、修改时间和变更时间，不再读取整份字节。借用文件不会被删除。改名、转换、远程或 Blob 内容使用私有临时副本。MIME 数据补全名称，不限制文件类型；`.jpeg` 等兼容后缀保持不变。临时准备、部分写入及保留的导出共享 64 MiB；指针移开释放未使用文件，已交给系统的副本在 60 秒后过期。空间耗尽时显示通用重试提示，容量回收后可重试。调用方取消及退出会中止 Host 读取和主进程验证、打断图标等待并释放未使用文件。退出等待写入和释放，重试失败的删除，但不等待图标服务。更新准备在停止 Host 前尝试清理；清理失败只记录日志，不阻断安装或退出。安装失败后恢复桥接。异步系统文件图标避免主进程解码原图。
 
-只有主应用窗口启用 `<webview>`。guest 挂载必须匹配主进程签发的租约和分区；guest 保持 sandbox、context isolation 和 Web security，不启用 Node integration 或 guest preload。Browser IPC 监听只为应用文档创建。[Sidebar Browser](../../packages/client/ui-sidebar-browser/README.zh.md) 说明存储分组和 guest 限制；Host 鉴权仍独立于 URL 过滤而必需。
+只有主应用窗口启用 `<webview>`。guest 挂载必须匹配主进程签发的租约和分区；guest 保持 sandbox、context isolation 和 Web security，不启用 Node integration 或 guest preload。Browser IPC 监听只为应用文档创建。系统不信任的证书会拦下 guest 的页面，以及页面向那个主机请求的内容，除非用户为这个主机接受过这一张证书（按指纹和错误认），接受一次管一周。拦下的是哪张证书由主进程自己记着，由它告诉应用窗口该显示什么，并给每次拦截一个只能回答一次的编号。它只认这个页签当前被拦的那一次，而且应用窗口自己在一秒内要有过真的按键或鼠标按下。只有签发者不明、日期不对和名字不对这三种可以接受；坚持要可靠证书的主机（HSTS）一张都不行，这一点靠一个不会离开本机的请求问出来，问不出来的也按坚持算。接受过的证书存在 userData 下的 `desktop/browser-certificates.json`，每个主机可以有几张。撤回或满一周以后，所有 guest 没在用的连接都会关掉，因为已经开着的连接再用时不会再出示证书。撤回时会重新加载那个主机的页面；满一周时开着的页面不动，下次发请求才拦，和 Chrome 一样。这个主机给出好证书时，以前接受的马上作废，不管是哪个页面请求到的。[Sidebar Browser](../../packages/client/ui-sidebar-browser/README.zh.md) 说明存储分组和 guest 限制；Host 鉴权仍独立于 URL 过滤而必需。
 
 `dsh-app://shell/` 无需联系 Host 即可提供打包的更新文档、脚本和样式。静态请求保留 GET/HEAD、路径范围和 MIME 处理；每个更新文档继续使用隔离 preload 和所属窗口的 IPC 校验。
 

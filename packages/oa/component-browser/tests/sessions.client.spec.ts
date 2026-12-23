@@ -209,7 +209,9 @@ describe.each(['the web page', 'the desktop app'])('a browser session on %s', (c
     await h.carrier.fail(h.host)
     expect(session.getSnapshot()).toMatchObject({ isLoading: false })
     expect(session.getSnapshot().error).toBeDefined()
-    if (isDesktop) expect(session.getSnapshot().error).toEqual({ code: -105, description: 'ERR_NAME_NOT_RESOLVED' })
+    if (isDesktop) expect(session.getSnapshot().error).toEqual({
+      kind: 'network', code: -105, name: 'ERR_NAME_NOT_RESOLVED', url: 'https://example.test/',
+    })
 
     session.navigate(ADDRESS_TWO)
     await h.carrier.arrive(h.host, ADDRESS_TWO, 'Two')

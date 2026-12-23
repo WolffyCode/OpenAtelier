@@ -160,11 +160,18 @@ export class DirectoryNode {
         const known = [...this.children.keys()]
         const wasWatched = this.watched !== undefined
         const listing = await this.load(this.path, this.signal)
-        if (this.signal.aborted || listing === undefined) return
+        if (this.signal.aborted) return
+        const isWatchedSince = !wasWatched && this.watched !== undefined
+        if (listing === undefined) {
+          // Nothing tells whether something came before the watch: only another listing does.
+          this.dirty ||= isWatchedSince
+          if (isWatchedSince) continue
+          return
+        }
         const { level, version } = listing
         this.listed = version
         // What came between the reading and the watch was told by nobody.
-        const hasMissedSome = !wasWatched && this.watched !== undefined && this.watched.version !== version
+        const hasMissedSome = isWatchedSince && this.watched?.version !== version
         if (hasMissedSome) this.dirty = true
         const directories = new Set(level.entries.filter(entry => entry.type === 'directory')
           .map(entry => `${this.path.replace(/[/\\]+$/, '')}/${entry.name}`))

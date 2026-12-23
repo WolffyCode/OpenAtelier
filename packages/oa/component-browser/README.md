@@ -23,6 +23,8 @@ Each browser tab shows a web page under DSH's browser toolbar. The package also 
 
 Choose **Browser** in a new card or tab for a blank browser, then type an address and press Enter. Back, Forward and Reload move through the page's history. The shield button lifts or restores the iframe sandbox, with a warning while it is lifted. The last button opens the address in the system browser.
 
+In place of a page that did not load, the tab shows the page Chrome shows for the same reason: not found, refused, timed out, reset, offline, too many redirects, an error of the site with nothing to show for it, a crashed page, and so on, with its advice and **Reload** where that may help. In the desktop app, a site whose certificate the system does not trust gets Chrome's warning. **Back to safety** leaves for the page before, or for a blank tab. Under **Advanced** the user finds what is wrong, the certificate itself, and the way on, which accepts that certificate for that host for a week. From then on a red **Not secure** stands before the address; behind it the user can have the warnings back. For a host that insists on a sound certificate there is no way on. No page can accept a certificate for itself, and `ctx.browser` has no method for it.
+
 Another plugin uses the browser through its service. Declare it with `inject: ['browser']` and take the types from the contract:
 
 ```ts client
@@ -73,7 +75,9 @@ Prompt content and cache keys stay unchanged.
 
 - Chat wiring and page annotation are not there yet. Both arrive as new methods of `ctx.browser`; for chat, `@openatelier/dsh-open-bridge` calls `open({ url })`.
 - A tab whose request no load answered when the application quit loads that address at the next start. Other tabs wait for **Restore page**.
-- In the desktop app, what sites remember of a canvas's browser tabs is kept for the run only. Nothing is written to disk.
+- In the desktop app, what sites remember of a canvas's browser tabs is kept for the run only. Nothing of it is written to disk.
+- What the tab says about a proxy names the settings of macOS, as Chrome for macOS does, on every system.
+- **Not secure** goes when the site shows a trusted certificate. Chromium does not check a certificate again that it checked a short while ago, so a site that changes to a bad one and back to the same good one within that time keeps the word a little longer.
 - Two windows showing one canvas each show their own page of a tab. The second offers **Restore page** for a tab the first loaded.
 - DSH's `ui-sidebar-browser` package is still in the tree, disabled. Its kernel is a second copy of this package's until that package is removed.
 

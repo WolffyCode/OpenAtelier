@@ -120,7 +120,7 @@ it('recreates the guest after physical remount or crash without resolving Worksp
   expect(h.workspace).toHaveBeenCalledOnce()
   second.emit('dom-ready')
   expect(second.loadURL).toHaveBeenCalledWith(target.url)
-  second.emit('render-process-gone')
+  second.emit('render-process-gone', { details: { exitCode: 5 } })
   expect(h.frame.getSnapshot().error).toBeDefined()
   h.frame.reload()
   const third = await h.guest()

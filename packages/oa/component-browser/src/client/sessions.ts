@@ -73,8 +73,10 @@ function idleSnapshot(tabId: ComponentId, record: BrowserTabState): BrowserTabSn
     isAttached: false,
     error: undefined,
     sandboxEnabled: undefined,
+    hasAcceptedCertificate: false,
     restoreTarget: undefined,
     addressFailure: undefined,
+    isRevocationUnsaved: false,
     addressRevision: 0,
   }
 }
@@ -85,9 +87,9 @@ function sameSnapshot(left: BrowserTabSnapshot, right: BrowserTabSnapshot): bool
     && left.address === right.address
   const isSamePage = left.isLoading === right.isLoading && left.canGoBack === right.canGoBack
     && left.canGoForward === right.canGoForward && left.isAttached === right.isAttached && left.error === right.error
-    && left.sandboxEnabled === right.sandboxEnabled
+    && left.sandboxEnabled === right.sandboxEnabled && left.hasAcceptedCertificate === right.hasAcceptedCertificate
   const isSameAsks = left.restoreTarget === right.restoreTarget && left.addressFailure === right.addressFailure
-    && left.addressRevision === right.addressRevision
+    && left.isRevocationUnsaved === right.isRevocationUnsaved && left.addressRevision === right.addressRevision
   return isSameAddress && isSamePage && isSameAsks
 }
 
@@ -105,6 +107,7 @@ export class BrowserSession implements HostObservable<BrowserTabSnapshot> {
   private detachOnAbort: (() => void) | undefined
   private writes: Promise<void> = Promise.resolve()
   private addressFailure: BrowserAddressFailure | undefined
+  private isRevocationUnsaved = false
   private addressRevision = 0
   private isDisposed = false
 
@@ -210,6 +213,40 @@ export class BrowserSession implements HostObservable<BrowserTabSnapshot> {
     const sandbox = this.page?.frame.sandbox
     if (sandbox === undefined) return
     this.command(() => { sandbox.setEnabled(enabled) })
+  }
+
+  /**
+   * Load the page in spite of its certificate, because the user said so in the tab's own view. `ctx.browser` has no such
+   * command, and none of the next two: whoever calls it is not the user.
+   * @param refusalId - which refusal the user was asked about.
+   */
+  acceptCertificate(refusalId: string): void {
+    this.command((page) => { page.frame.certificates?.accept(refusalId) })
+  }
+
+  /** Leave the page a certificate keeps from loading: to the one before it, or to a blank tab. */
+  leaveRefusedPage(): void {
+    this.command((page) => { page.frame.certificates?.leave() })
+  }
+
+  /** Be warned again of the certificates of the page's host. */
+  revokeCertificates(): void {
+    this.command((page) => {
+      page.frame.certificates?.revoke().catch((error: unknown) => {
+        console.error(`browser tab ${String(this.options.tabId)}: what was accepted is taken back for this run only`, error)
+        if (this.page !== page || this.isDisposed) return
+        this.isRevocationUnsaved = true
+        this.store.set({ ...this.store.getSnapshot(), isRevocationUnsaved: true })
+      })
+    })
+  }
+
+  /**
+   * Open an address in a tab beside this one, as a link of the page does.
+   * @param url - the address.
+   */
+  openBeside(url: string): void {
+    this.openRequested(url)
   }
 
   /** End the session: its page goes, and nothing more can be asked of it. */
@@ -330,8 +367,11 @@ export class BrowserSession implements HostObservable<BrowserTabSnapshot> {
     const page = this.page
     if (page === undefined || this.isDisposed) return
     this.addressFailure = undefined
+    this.isRevocationUnsaved = false
     this.addressRevision += 1
-    this.store.set({ ...this.store.getSnapshot(), addressFailure: undefined, addressRevision: this.addressRevision })
+    this.store.set({
+      ...this.store.getSnapshot(), addressFailure: undefined, isRevocationUnsaved: false, addressRevision: this.addressRevision,
+    })
     run(page)
   }
 
@@ -359,6 +399,7 @@ export class BrowserSession implements HostObservable<BrowserTabSnapshot> {
     const isAddressChanged = frame.target?.url !== this.store.getSnapshot().url
     if (isAddressChanged) {
       this.addressFailure = undefined
+      this.isRevocationUnsaved = false
       this.addressRevision += 1
     }
     this.store.set({
@@ -372,8 +413,10 @@ export class BrowserSession implements HostObservable<BrowserTabSnapshot> {
       isAttached: true,
       error: frame.error,
       sandboxEnabled: frame.sandboxEnabled,
+      hasAcceptedCertificate: frame.hasAcceptedCertificate,
       restoreTarget: frame.target === undefined ? this.offeredAddress() : undefined,
       addressFailure: this.addressFailure,
+      isRevocationUnsaved: this.isRevocationUnsaved,
       addressRevision: this.addressRevision,
     })
   }

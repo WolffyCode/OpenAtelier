@@ -1518,6 +1518,59 @@
 | 0327-DL8 | `packages/client/ui-primitives/README.i18n.yaml` | 中英配对记录 |
 | 0327-DL9 | `packages/client/ui-plan/src/client/PlanPreview.tsx` | 接收没有正文时的说明 |
 | 0327-DL9 | `packages/client/ui-plan/tests/plan-preview.client.spec.tsx` | 没有正文时显示放它的一方给的说明 |
+| 0327-D22 | `apps/desktop/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D22 | `apps/desktop/README.md` | 说明浏览器页签接受证书的规矩 |
+| 0327-D22 | `apps/desktop/README.zh.md` | 说明浏览器页签接受证书的规矩 |
+| 0327-D22 | `apps/desktop/package.json` | 加测试用的 selfsigned，用来自己签发证书 |
+| 0327-D22 | `apps/desktop/src/browser-certificates.ts` | 新文件：用户接受过的证书，按主机加端口记指纹，存在本机 |
+| 0327-D22 | `apps/desktop/src/browser-guests.ts` | 证书不受信任时拦下，只放行用户为这个网站接受过的那一张 |
+| 0327-D22 | `apps/desktop/src/ipc.ts` | 加接受证书的通道 |
+| 0327-D22 | `apps/desktop/src/main.ts` | 接受证书只听主窗口自己的页面 |
+| 0327-D22 | `apps/desktop/src/preload-browser.ts` | 浏览器桥加接受证书 |
+| 0327-D22 | `apps/desktop/tests/browser-certificates.e2e.ts` | 新文件：真 Electron 里走一遍拦下、接受、换证书、别的主机 |
+| 0327-D22 | `apps/desktop/tests/browser-certificates.spec.ts` | 新文件：核对记录的读写和坏文件 |
+| 0327-D22 | `apps/desktop/tests/fixtures/browser-certificates-smoke.mjs` | 新文件：上面那条用例的 Electron 程序 |
+| 0327-D22 | `apps/desktop/tests/keyboard.spec.ts` | 构造参数跟着改 |
+| 0327-D22 | `packages/client/ui-sidebar-browser/src/types.ts` | 浏览器桥加接受证书 |
+| 0327-D22 | `packages/client/ui-sidebar-browser/tests/apply.client.spec.ts` | 替身跟着改 |
+| 0327-D22 | `packages/client/ui-sidebar-browser/tests/electron-frame.client.spec.ts` | 替身跟着改 |
+| 0327-D22 | `packages/client/ui-sidebar-browser/tests/electron-harness.client.ts` | 替身跟着改 |
+| 0327-D23 | `packages/client/ui-sidebar-files/src/client/directory-node.ts` | 列目录失败时监听刚好就位的，再列一次 |
+| 0327-D23 | `packages/client/ui-sidebar-files/tests/directory-node.client.spec.ts` | 核对失败那一瞬的变化不漏、不会一直重列 |
+| 0327-D23 | `packages/client/ui-sidebar-files/tests/face.client.spec.ts` | 用例跟着改 |
+| 0327-D23 | `packages/client/ui-sidebar-files/tests/files-body.client.spec.tsx` | 用例跟着改 |
+| 0327-D24 | `apps/desktop/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D24 | `apps/desktop/README.md` | 说明证书按主机放行一周、撤回、HSTS |
+| 0327-D24 | `apps/desktop/README.zh.md` | 说明证书按主机放行一周、撤回、HSTS |
+| 0327-D24 | `apps/desktop/src/browser-certificates.ts` | 按主机记几张证书，连错误类型和到期时刻一起记，能撤回 |
+| 0327-D24 | `apps/desktop/src/browser-guests.ts` | 每次拦截一个一次性编号；接受要有真的按键；撤回和过期时关连接；HSTS 不放行 |
+| 0327-D24 | `apps/desktop/src/browser-refusals.ts` | 新文件：告诉界面的证书内容，名字当纯文本清理 |
+| 0327-D24 | `apps/desktop/src/browser-strict-hosts.ts` | 新文件：用一个不出本机的请求问主机是不是 HSTS |
+| 0327-D24 | `apps/desktop/src/ipc.ts` | 加问拦截、问放行、撤回三个通道 |
+| 0327-D24 | `apps/desktop/src/main.ts` | 这几个通道只听主窗口自己的页面 |
+| 0327-D24 | `apps/desktop/src/preload-browser.ts` | 浏览器桥加问拦截、问放行、撤回 |
+| 0327-D24 | `apps/desktop/tests/browser-certificates.e2e.ts` | 真 Electron 里加验 HSTS、撤回、过期、一次性编号、两个页签、wss 和 iframe |
+| 0327-D24 | `apps/desktop/tests/browser-certificates.spec.ts` | 核对一周、几张、错误类型、撤回、时钟拨回 |
+| 0327-D24 | `apps/desktop/tests/browser-refusals.spec.ts` | 新文件：核对告诉界面的证书内容 |
+| 0327-D24 | `apps/desktop/tests/fixtures/browser-certificates-smoke.mjs` | 上面那条用例的 Electron 程序跟着改 |
+| 0327-D24 | `apps/desktop/tests/keyboard.spec.ts` | 替身跟着改 |
+| 0327-D24 | `packages/client/ui-sidebar-browser/src/types.ts` | 浏览器桥加被拦的证书是什么、问放行、撤回 |
+| 0327-D24 | `packages/client/ui-sidebar-browser/tests/apply.client.spec.ts` | 替身跟着改 |
+| 0327-D24 | `packages/client/ui-sidebar-browser/tests/electron-frame.client.spec.ts` | 替身跟着改 |
+| 0327-D24 | `packages/client/ui-sidebar-browser/tests/electron-harness.client.ts` | 替身跟着改 |
+| 0327-D25 | `packages/client/ui-theme/tests/color-tokens.client.spec.ts` | 颜色字面量检查放行一个文件：浏览器卡照 Chrome 画的说明页的颜色 |
+| 0327-D26 | `apps/desktop/src/browser-certificates.ts` | 清过期只留一处，放行别的不再顺手清掉，连接才会照关 |
+| 0327-D26 | `apps/desktop/src/browser-guests.ts` | 同时来的请求等同一次过期检查 |
+| 0327-D26 | `apps/desktop/tests/browser-certificates.spec.ts` | 核对放行别的以后仍说得出有过期的；收尾等写盘结束 |
+| 0327-D26 | `apps/desktop/tests/browser-guests.spec.ts` | 新文件：核对关连接时请求都等着 |
+| 0327-D27 | `apps/desktop/README.i18n.yaml` | 同步翻译记录 |
+| 0327-D27 | `apps/desktop/README.md` | 说明好证书作废以前的接受，改对满一周时开着的页面不动 |
+| 0327-D27 | `apps/desktop/README.zh.md` | 说明好证书作废以前的接受，改对满一周时开着的页面不动 |
+| 0327-D27 | `apps/desktop/src/browser-guests.ts` | 主机给出好证书就撤掉以前的接受，旧连接在打开下一个页面前关 |
+| 0327-D27 | `apps/desktop/tests/browser-certificates.e2e.ts` | 真 Electron 里加验好证书撤接受、别的端口的旧连接 |
+| 0327-D27 | `apps/desktop/tests/browser-guests.spec.ts` | 核对好证书撤接受、存不上也照样 |
+| 0327-D27 | `apps/desktop/tests/fixtures/browser-certificates-smoke.mjs` | 上面那条用例的 Electron 程序跟着改 |
+| 0327-D27 | `apps/desktop/tests/keyboard.spec.ts` | 替身跟着改 |
 
 ## 定制
 
@@ -3075,6 +3128,7 @@
 | 0327-DL7 | `docs/subsystems/workspace.md` | 重新生成：createInDirectory 的说明 |
 | 0327-DL7 | `docs/subsystems/workspace.zh.md` | 重新生成：createInDirectory 的说明 |
 | 0327-DL7 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：prefill 与 atPrompt |
+| 0327-D22 | `pnpm-lock.yaml` | 桌面包加 selfsigned 开发依赖 |
 
 ## 迁走
 
