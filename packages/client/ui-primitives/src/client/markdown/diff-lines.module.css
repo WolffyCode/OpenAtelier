@@ -1,11 +1,16 @@
-.lines {
+/* Doubled: a Markdown document and a code block style every `pre` in them, and here the rows keep the sides. */
+.lines.lines {
   width: max-content;
   min-width: 100%;
+  margin: 0 !important;
+  padding: 0;
+  font: inherit;
 }
 
 /* The line breaks between the rows are there for selection; each row is a block of its own. */
 .lines code {
   display: block;
+  font: inherit;
   white-space: normal;
 }
 
@@ -17,7 +22,7 @@
   padding: 0 22px;
 }
 
-[data-code-wrap='true'] .lines {
+[data-code-wrap='true'] .lines.lines {
   width: auto;
 }
 

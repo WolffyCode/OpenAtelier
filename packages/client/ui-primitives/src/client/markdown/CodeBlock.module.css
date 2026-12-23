@@ -105,24 +105,24 @@
 }
 
 /* In the shared frame the body scrolls and pads top and bottom; a line only keeps its sides. */
-.framed :where(pre) {
-  margin: 0;
+.framed pre {
+  margin: 0 !important;
   padding: 0 22px;
   font: inherit;
   white-space: pre;
 }
 
-.framed :where(pre.shiki) {
+.framed pre.shiki {
   background: transparent !important;
 }
 
-.framed :where(pre) code {
+.framed pre code {
   padding: 0;
   background: none;
   font: inherit;
 }
 
-.framed[data-code-wrap='true'] :where(pre) {
+.framed[data-code-wrap='true'] pre {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

@@ -2824,6 +2824,11 @@
 | 0328-F2 | `packages/experimental/timeline/src/client/Markdown.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 | 0328-F2 | `packages/experimental/timeline/src/client/locales.ts` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
 | 0328-F2 | `packages/extensions/ui-cordis/src/client/CordisDefineRow.tsx` | 代码、读文件、差异、终端、工具输入输出共用一个外壳，长的先露头尾各 8 行 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/TerminalBlock.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/CodeBlock.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/diff-lines.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-primitives/src/client/markdown/highlight.ts` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
+| 0328-F3 | `packages/client/ui-tool/src/client/tool/components/ToolIo.module.css` | 外壳对稿子：行距、退出码、失败输出的红字、读文件里的粗细 |
 
 ## 删除
 

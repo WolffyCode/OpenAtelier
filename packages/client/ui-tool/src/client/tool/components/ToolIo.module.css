@@ -25,3 +25,7 @@
 .error {
   color: var(--dsw-alias-state-error-primary);
 }
+
+.error pre {
+  color: inherit;
+}

@@ -71,6 +71,9 @@
 .status {
   flex: none;
   height: 18px;
+  padding: 0 8px;
+  font: 11px/18px var(--dsw-font-family);
+  background: var(--dsw-alias-bg-overlay);
   color: var(--dsw-alias-state-error-primary);
 }
 

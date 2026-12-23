@@ -660,10 +660,8 @@ export interface StreamingHighlightFrame {
  * per line), which the single-`<pre>` {@link highlightToHtml} does not expose,
  * so this returns shiki's own 2D line/token structure narrowed to what a run
  * renders. Each run's color is a `--dsw-code-*` custom property, keeping token
- * colors on the theme package's sheets exactly as the HTML path does; the
- * markup font-style bits the theme lets through (bold/italic/underline in
- * markdown scopes) are dropped — the line-numbered file view renders
- * color-only runs. The trailing newline shiki appends as a final empty line
+ * colors on the theme package's sheets exactly as the HTML path does, with the
+ * weight the theme gives it. The trailing newline shiki appends as a final empty line
  * is dropped so the run count matches the caller's own line array.
  * @param code - the source text.
  * @param lang - the language hint (a file-extension-derived language id).
@@ -685,5 +683,5 @@ export function highlightLines(code: string, lang: string | undefined): Highligh
   const lines = tokens.length > 1 && last !== undefined && last.length === 0
     ? tokens.slice(0, -1)
     : tokens
-  return lines.map(line => line.map(token => ({ text: token.content, style: { color: token.color } })))
+  return lines.map(line => line.map(token => ({ text: token.content, style: spanStyle(token) })))
 }
