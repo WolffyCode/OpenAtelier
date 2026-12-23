@@ -21,7 +21,7 @@ export type TerminalModel = Pick<TerminalView, 'state' | 'mount' | 'write' | 're
  * What the registry needs of the Host's terminal model in the browser (`ctx.webTerminals`): starting a terminal under
  * an identity, finding one, ending one, holding processes and discovering shells.
  */
-export interface TerminalModels extends Pick<ClientTerminals, 'close' | 'retainTabs' | 'launchShells'> {
+export interface TerminalModels extends Pick<ClientTerminals, 'close' | 'retainTabs' | 'launchShells' | 'canPrefill'> {
   start(...args: Parameters<ClientTerminals['start']>): TerminalModel
   view(...args: Parameters<ClientTerminals['view']>): TerminalModel
 }
@@ -32,6 +32,8 @@ export interface TerminalLaunch {
   readonly shellPath?: string
   /** Run in the shell as soon as it starts. */
   readonly command?: string
+  /** Left by the Host at the shell's first prompt, not submitted. */
+  readonly prefill?: string
 }
 
 /** One terminal as this window has it: its identity, where the Host keeps it, and its model there. */
@@ -127,17 +129,25 @@ export class TerminalSessions {
   }
 
   /**
+   * Whether the Host takes a text to leave at a prompt.
+   * @param text - the text.
+   * @returns whether it does.
+   */
+  canPrefill(text: string): boolean {
+    return this.terminals.canPrefill(text)
+  }
+
+  /**
    * Start a new terminal and know it. The process starts now, whatever shows the terminal later.
    * @param place - where the Host keeps it: a `directoryPlace` key.
-   * @param launch - the shell to start and the command to run first.
-   * @param prefill - input held until the terminal first becomes writable.
+   * @param launch - the shell to start and the command to run first or to leave at the prompt.
    * @returns the terminal.
    */
-  start(place: SessionId, launch: TerminalLaunch, prefill?: string): TerminalSession {
+  start(place: SessionId, launch: TerminalLaunch): TerminalSession {
     const id = brandString<TerminalId>(randomUUID())
     const view = this.terminals.start(place, id, launch)
     const session: TerminalSession = { id, place, view, canvasId: undefined, isAwaitingTab: true, componentId: undefined }
-    this.remember(session, prefill)
+    this.remember(session)
     return session
   }
 
@@ -229,21 +239,10 @@ export class TerminalSessions {
     return this.all().map(session => ({ sessionId: session.place, tabId: session.id, contentId: session.id }))
   }
 
-  private remember(session: TerminalSession, prefill?: string): void {
+  private remember(session: TerminalSession): void {
     this.sessions.set(session.id, session)
     this.snapshots.set(session.id, snapshotOf(session))
-    let pending = prefill
-    const fill = (): void => {
-      if (pending === undefined || !session.view.state.getSnapshot().writable || !this.sessions.has(session.id)) return
-      const text = pending
-      pending = undefined
-      session.view.write(text, true)
-    }
-    session.view.state.subscribe(() => {
-      fill()
-      this.refresh(session)
-    })
-    fill()
+    session.view.state.subscribe(() => { this.refresh(session) })
     this.changes.set(this.changes.getSnapshot() + 1)
   }
 

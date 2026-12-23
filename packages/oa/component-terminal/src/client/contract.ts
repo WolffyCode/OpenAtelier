@@ -44,9 +44,12 @@ export interface OpenTerminalOptions {
   readonly shell?: string
   /** Run in the shell as soon as it starts, as if the user had typed it and pressed Enter. */
   readonly command?: string
-  /** Source conversation whose link rule places the terminal. */
+  /** The tab, such as a conversation, whose link rule places the terminal; it takes the place of `cardId`. */
   readonly from?: ComponentId
-  /** One line of input left for the user to submit. Never a startup command. */
+  /**
+   * One line left at the shell's first prompt for the user to submit; never together with `command`. The Host writes it
+   * once the shell itself reads the keys. When no prompt shows in time it is not written, and the tab offers to copy it.
+   */
   readonly prefill?: string
   /**
    * The card, on the canvas shown, whose new tab shows the terminal. Without it a new card opens beside the focused
@@ -70,11 +73,14 @@ export type OpenTerminalRefusal =
   | 'shell-unavailable'
   /** The canvas did not take the tab: there is no card to show it in, or `cardId` names no open card of the canvas shown. */
   | 'no-card'
+  /** `prefill` came with a `command`, or {@link TerminalService.canPrefill} is false for it. */
+  | 'invalid-prefill'
 
 /** The outcome of {@link TerminalService.open}. */
 export type OpenTerminalResult =
   | ({ readonly status: 'opened' } & OpenedTerminal)
-  | { readonly status: 'rejected'; readonly reason: OpenTerminalRefusal }
+  /** `message` says the reason in the window's language, for the caller to show. */
+  | { readonly status: 'rejected'; readonly reason: OpenTerminalRefusal; readonly message: string }
 
 /** How a terminal is. */
 export type TerminalStatus =
@@ -129,6 +135,12 @@ export interface TerminalService {
    *   its reason and leaves nothing behind.
    */
   open(options?: OpenTerminalOptions): Promise<OpenTerminalResult>
+  /**
+   * Whether a command can be left at a prompt through {@link OpenTerminalOptions.prefill}.
+   * @param command - the text.
+   * @returns false for more than one line, and for control and invisible characters.
+   */
+  canPrefill(command: string): boolean
   /**
    * Read a terminal as it is now.
    * @param id - the terminal.

@@ -60,11 +60,11 @@ export interface OpenedTab {
   readonly componentId: ComponentId
 }
 
-/** A refusal the canvas can meet while it makes a terminal tab; which shell is installed is never asked there. */
-export type TabRefusal = Exclude<OpenTerminalRefusal, 'shell-unavailable'> | 'another-host'
+/** Every refusal the package words: the service's, and the one only the canvas can meet while it makes a tab. */
+export type TabRefusal = OpenTerminalRefusal | 'another-host'
 
-/** The words of a refusal, in the window's language. */
-export type RefusalText = (reason: TabRefusal, directory: string | undefined) => string
+/** The words of a refusal of what was asked for, in the window's language. */
+export type RefusalText = (reason: TabRefusal, asked: Pick<OpenTerminalOptions, 'cwd' | 'shell'>) => string
 
 /** What the terminal tabs say, in the window's language. */
 export interface TerminalWords {
@@ -99,12 +99,10 @@ export class TerminalTabs {
     let placement: TabPlacement = { kind: 'new-card' }
     if (options.cardId !== undefined) placement = { kind: 'card', cardId: options.cardId }
     if (options.from !== undefined) placement = { kind: 'linked', from: options.from }
-    if (options.prefill !== undefined && (options.command !== undefined || /\p{Cc}/u.test(options.prefill))) {
-      return { status: 'rejected', reason: 'no-card' }
-    }
     const outcome = await this.openTerminal(options, placement)
-    if (outcome.status === 'handed') return { status: 'rejected', reason: 'no-card' }
-    return outcome
+    if (outcome.status === 'opened') return outcome
+    const reason = outcome.status === 'rejected' ? outcome.reason : 'no-card'
+    return { status: 'rejected', reason, message: this.words.refusal(reason, options) }
   }
 
   /**
@@ -116,15 +114,15 @@ export class TerminalTabs {
    */
   async start(context: ComponentCreateContext): Promise<TerminalState | undefined> {
     const isAnotherHost = context.host !== undefined && context.host !== this.localHost
-    if (isAnotherHost) throw new HarnessError(this.words.refusal('another-host', undefined), OA_TERMINAL_CANNOT_OPEN)
+    if (isAnotherHost) throw new HarnessError(this.words.refusal('another-host', {}), OA_TERMINAL_CANNOT_OPEN)
     const directory = this.directoryNear(context.near)
-    const outcome = await this.openTerminal({ ...directory === undefined ? {} : { cwd: directory } }, { kind: 'in-place', signal: context.signal })
+    const asked = directory === undefined ? {} : { cwd: directory }
+    const outcome = await this.openTerminal(asked, { kind: 'in-place', signal: context.signal })
     // A tab the canvas makes itself is handed its state; `opened` is for a tab this package added, which never happens here.
     if (outcome.status === 'opened') return undefined
     if (outcome.status === 'handed') return outcome.state
     if (context.signal.aborted) return undefined
-    const reason: TabRefusal = outcome.reason === 'shell-unavailable' ? 'no-card' : outcome.reason
-    throw new HarnessError(this.words.refusal(reason, directory), OA_TERMINAL_CANNOT_OPEN)
+    throw new HarnessError(this.words.refusal(outcome.reason, asked), OA_TERMINAL_CANNOT_OPEN)
   }
 
   /**
@@ -260,6 +258,8 @@ export class TerminalTabs {
     if (options.cwd !== undefined && !ABSOLUTE_DIRECTORY_PATTERN.test(options.cwd)) {
       return { status: 'rejected', reason: 'relative-directory' }
     }
+    const isPrefillRefused = options.prefill !== undefined && (options.command !== undefined || !this.sessions.canPrefill(options.prefill))
+    if (isPrefillRefused) return { status: 'rejected', reason: 'invalid-prefill' }
     const place = directoryPlace(directory)
     const shellPath = options.shell === undefined
       ? undefined
@@ -269,8 +269,9 @@ export class TerminalTabs {
     const launch: TerminalLaunch = {
       ...shellPath === undefined ? {} : { shellPath },
       ...options.command === undefined ? {} : { command: options.command },
+      ...options.prefill === undefined ? {} : { prefill: options.prefill },
     }
-    const session = this.sessions.start(place, launch, options.prefill)
+    const session = this.sessions.start(place, launch)
     // A process nobody holds is reclaimed once it has been idle for long: this window holds it from the start.
     this.sessions.hold()
     if (placement.kind === 'in-place') return this.handOver(session, placement.signal)

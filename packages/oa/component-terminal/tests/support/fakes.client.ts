@@ -6,7 +6,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
-import type { WebTerminalId, WebTerminalInfo } from '@deepseek-ai/dsh-api-terminal-controller/types'
+import { PREFILL_REFUSED_CHARACTERS, type WebTerminalId, type WebTerminalInfo } from '@deepseek-ai/dsh-api-terminal-controller/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {
   CanvasId, CardId, CardSummary, ComponentId, ComponentSummary, CreateCardOptions, FocusTarget, NewComponent, OpenResult,
@@ -93,6 +93,10 @@ export class FakeTerminalModels implements TerminalModels {
   /** @returns the identities of the terminals the last hold asked the Host to keep. */
   held(): string[] {
     return [...this.holds.at(-1) ?? []]
+  }
+
+  canPrefill(text: string): boolean {
+    return !PREFILL_REFUSED_CHARACTERS.test(text)
   }
 
   start(place: SessionId, id: WebTerminalId, launch: TerminalLaunch = {}): FakeView {

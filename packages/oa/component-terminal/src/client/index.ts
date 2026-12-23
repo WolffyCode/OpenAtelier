@@ -37,6 +37,7 @@ export function apply(ctx: Context): void {
   const tabs = new TerminalTabs(sessions, ctx.canvas, ctx.canvases.trash, ctx.hosts.local, words(ctx, t))
   const service: TerminalService = {
     open: options => tabs.open(options),
+    canPrefill: command => sessions.canPrefill(command),
     getSnapshot: id => sessions.snapshotOf(id),
     subscribe: (id, listener) => sessions.subscribe(id, listener),
     close: id => tabs.close(id),
@@ -51,10 +52,14 @@ export function apply(ctx: Context): void {
 
 /** What the terminal tabs say, in the window's language. */
 function words(ctx: Context, t: Translate<TerminalLocaleKey>): TerminalWords {
-  const refusal = (reason: Parameters<TerminalWords['refusal']>[0], directory: string | undefined): string => {
-    if (reason === 'relative-directory') return t('refused.directory', { directory: directory ?? '' })
-    if (reason === 'another-host') return t('refused.host')
-    return t('refused.card')
+  const refusal: TerminalWords['refusal'] = (reason, asked) => {
+    switch (reason) {
+      case 'relative-directory': return t('refused.directory', { directory: asked.cwd ?? '' })
+      case 'shell-unavailable': return t('refused.shell', { shell: asked.shell ?? '' })
+      case 'no-card': return t('refused.card')
+      case 'invalid-prefill': return t('refused.prefill')
+      case 'another-host': return t('refused.host')
+    }
   }
   return { kind: () => t('kind'), refusal, revision: ctx.locale }
 }
