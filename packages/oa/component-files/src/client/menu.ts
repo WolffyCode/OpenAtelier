@@ -390,6 +390,10 @@ function viewRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
           run: () => { tree.setView({ isCompact: !view.isCompact }) },
         },
         { id: 'nested', label: t('menu.nested'), checked: view.isNested, run: () => { tree.setView({ isNested: !view.isNested }) } },
+        {
+          id: 'follow', label: t('menu.follow'), checked: view.isFollowing, separatorBefore: true,
+          run: () => { tree.setView({ isFollowing: !view.isFollowing }) },
+        },
         ...openSettings === undefined ? [] : [{ id: 'settings', label: t('menu.settings'), run: openSettings }],
       ],
     },

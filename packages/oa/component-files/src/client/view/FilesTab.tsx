@@ -50,7 +50,7 @@ import css from './files.module.css'
 export interface FilesInjected {
   readonly files: Pick<FilesService, 'setDirectory'>
   readonly trees: Pick<TabSessions<TreeLifetime>, 'get'>
-  readonly tabs: Pick<FileTrees, 'keepPlace' | 'open' | 'find' | 'menuTree' | 'selectedIn' | 'expandAll' | 'setView'>
+  readonly tabs: Pick<FileTrees, 'keepPlace' | 'open' | 'find' | 'menuTree' | 'selectedIn' | 'expandAll' | 'setView' | 'followFile' | 'showWaiting'>
   /** The files held to be pasted. */
   readonly clipboard: Pick<FilesClipboard, 'held'>
   /** The folders with a color, the directories opened last, and what every tree shows. */
@@ -282,6 +282,12 @@ export function FilesTab({
   const onPlace = useKeptPlace(useCallback((place: FileBrowserPlace): void => {
     if (directory !== undefined) tabs.keepPlace(tabId, directory, place)
   }, [tabs, tabId, directory]))
+  // The tree tells its place as soon as it is there.
+  const onTreePlace = useCallback((place: FileBrowserPlace): void => {
+    onPlace(place)
+    tabs.showWaiting(tabId)
+  }, [onPlace, tabs, tabId])
+  useEffect(() => { tabs.followFile(tabId) }, [tabs, tabId, current])
 
   useEffect(() => {
     if (lifetime === undefined) return undefined
@@ -334,7 +340,7 @@ export function FilesTab({
         id: tabId, signal: lifetime.signal, directory: shown, current, root: rootOfTree, order, isCompact: view.isCompact,
         leftOut: LEFT_OUT, isLeftOut, finding: FINDING, isShowingHidden: settings.isShowingHidden, decorate, nest, label: nameOf(shown),
         naming: namingField, dimmed, onRename, colors, isDraggable: true, dropInto: dropping.into, onExpandAll,
-        startAt, onPlace, menuTarget,
+        startAt, onPlace: onTreePlace, menuTarget,
         onOpen: editor === undefined ? undefined : openFiles,
       }, { fallback: <>{firstRow}<p className={css.hint} role="alert">{t('unavailable')}</p></> })}
       {editing !== undefined && <EditingDock job={job} notice={editingNotice} editing={editing} t={t} />}

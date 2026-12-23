@@ -8,9 +8,11 @@ import type { ComponentId } from '@openatelier/canvas/client/contract'
 import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
+import { relativeDirectoryUnder } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_KIND, type FilesTabState, type FilesView } from '../contract.ts'
 import type { KeptThings } from './kept.ts'
 import type { TreeLifetime } from './lifetime.ts'
+import { goTogether } from './links.ts'
 import type { MenuTree } from './menu.ts'
 import type { OpenWith } from './open-with.ts'
 import type { CanvasOfTrees } from './service.ts'
@@ -95,6 +97,19 @@ export class FileTrees {
     const editor = this.ports.editor()
     if (editor === undefined) return
     if (paths.length > OPENS_UNASKED && !await this.ports.mayOpenMany(paths.length, tabId)) return
+    const lifetime = this.ports.trees.get(tabId)
+    if (lifetime === undefined) return
+    // Its rows are where the user is already; going to each file would let go of what is selected.
+    lifetime.isOpeningFiles = true
+    try {
+      await this.openInOrder(editor, paths, how)
+    } finally {
+      lifetime.isOpeningFiles = false
+      lifetime.followed = { path: editor.current.getSnapshot()?.path }
+    }
+  }
+
+  private async openInOrder(editor: EditorService, paths: readonly string[], how: FileOpening): Promise<void> {
     const [first, ...others] = paths
     if (first === undefined) return
     const opened = await editor.open({ path: first, ...how === 'beside' ? { inNewCard: true } : {} })
@@ -103,6 +118,59 @@ export class FileTrees {
       return
     }
     for (const path of others) await editor.open({ path, ...how === 'beside' ? { cardId: opened.cardId } : {} })
+  }
+
+  /**
+   * The file in front is another, or the tree is drawn again: go to it when the tree is to follow, it is in the directory
+   * and the two go together. The keyboard, the camera and a search stay as they are.
+   * @param tabId - the tree's tab.
+   */
+  followFile(tabId: ComponentId): void {
+    const lifetime = this.ports.trees.get(tabId)
+    if (lifetime === undefined || lifetime.isOpeningFiles) return
+    const file = this.ports.editor()?.current.getSnapshot()
+    const before = lifetime.followed
+    lifetime.followed = { path: file?.path }
+    // A tree that has just come stays where it was left.
+    if (file === undefined || before === undefined || before.path === file.path) return
+    const state = this.stateOf(tabId)
+    const isInTree = state?.directory !== undefined && relativeDirectoryUnder(state.directory, file.path) !== undefined
+    if (!isInTree || !viewOf(state, this.ports.kept.settings.getSnapshot().view).isFollowing) return
+    const isBusy = lifetime.controls?.isSearchOpen === true || lifetime.editing.view.getSnapshot().naming !== undefined
+    const tabs = this.ports.canvas.components.getSnapshot()
+    const [tree, shown] = [tabId, file.tabId].map(id => tabs.find(tab => tab.id === id))
+    if (isBusy || tree === undefined || shown === undefined || !goTogether(tree, shown)) return
+    this.show(tabId, file.path, false)
+  }
+
+  /**
+   * Bring an entry into sight in a tree and select it, now or once the tree is there.
+   * @param tabId - the tree's tab.
+   * @param path - the entry's absolute path.
+   * @param takesKeyboard - whether the keyboard goes to it.
+   */
+  show(tabId: ComponentId, path: string, takesKeyboard: boolean): void {
+    const lifetime = this.ports.trees.get(tabId)
+    if (lifetime === undefined) return
+    lifetime.toShow = { path, takesKeyboard }
+    this.showWaiting(tabId)
+  }
+
+  /**
+   * The tree is there: go to what waited for it.
+   * @param tabId - the tree's tab.
+   */
+  showWaiting(tabId: ComponentId): void {
+    const lifetime = this.ports.trees.get(tabId)
+    const waiting = lifetime?.toShow
+    if (lifetime === undefined || waiting === undefined) return
+    const directory = this.stateOf(tabId)?.directory
+    // The tree has gone to another directory since.
+    if (directory !== undefined && relativeDirectoryUnder(directory, waiting.path) === undefined) {
+      lifetime.toShow = undefined
+      return
+    }
+    if (lifetime.controls?.showEntry(waiting.path, waiting.takesKeyboard) === true) lifetime.toShow = undefined
   }
 
   /**

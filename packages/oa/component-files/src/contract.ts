@@ -44,12 +44,14 @@ export interface FilesView {
   readonly isGitShown: boolean
   /** Whether what a `.gitignore` leaves out is listed. */
   readonly isIgnoredShown: boolean
+  /** Whether the tree goes to the file that comes in front among the files of its links. */
+  readonly isFollowing: boolean
 }
 
 /** What a tab shows its folders like until the user changes it, there or for every tab in the settings. */
 export const DEFAULT_VIEW: FilesView = {
   sortBy: 'name', isReversed: false, foldersFirst: true, letterCase: 'mixed', isCompact: true, isNested: false, isGitShown: true,
-  isIgnoredShown: true,
+  isIgnoredShown: true, isFollowing: true,
 }
 /** How many open folders a tab remembers over a restart. */
 export const EXPANDED_KEPT = 500

@@ -106,7 +106,7 @@ async function draw(state: FilesTabState, { hasBrowser = true } = {}) {
   const controls = {
     isSearchOpen: false, toggleSearch: vi.fn(), isShowingHidden: true, showHidden: vi.fn(), refresh: vi.fn(), collapseAll: vi.fn(),
     commandEntries: vi.fn((): readonly FileBrowserEntry[] => []), entryAfter: vi.fn(), searchChanged: vi.fn(), select: vi.fn(),
-    openDirectory: vi.fn(), endSearch: vi.fn(),
+    openDirectory: vi.fn(), endSearch: vi.fn(), showEntry: vi.fn<FileBrowserControls['showEntry']>(() => true),
     expandAll: vi.fn<FileBrowserControls['expandAll']>(() => Promise.resolve('whole')), listedIn: vi.fn<FileBrowserControls['listedIn']>(() => []),
   } satisfies FileBrowserControls
   const pickers: Picker[] = []
@@ -488,7 +488,7 @@ it('stands for its directory on the first row and below the rows, and in the tab
   expect(drawn.pickers.at(-1)?.open).toBe(true)
   const tabMenu = await kinds[0]!.tabMenu?.({ id: tabId } as never)
   expect(tabMenu?.map(item => item.id)).toEqual(['find', 'new-file', 'new-folder', 'undo', 'redo', 'collapse-all', 'refresh', 'sort', 'view'])
-  expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['hidden', true], ['compact', true], ['nested', false]])
+  expect(tabMenu?.at(-1)?.children?.map(item => [item.id, item.checked])).toEqual([['hidden', true], ['compact', true], ['nested', false], ['follow', true]])
   // Menus open one level deep, so nothing in a submenu may have one of its own.
   const inSubmenus = [...menu.values()].flatMap(row => row.children ?? [])
   expect(inSubmenus.filter(row => row.children !== undefined)).toEqual([])
