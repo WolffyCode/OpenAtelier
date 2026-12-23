@@ -1715,6 +1715,7 @@ it('leaves the sign-in of the account at the prompt of a terminal beside a turn 
   // The user submits it; until then the shell has not looked for the command.
   await page.waitForTimeout(800)
   expect(await terminal.innerText()).not.toContain('No such file')
+  expect((await terminal.innerText()).split('FIXTURE_HOME')).toHaveLength(2)
   expect(await page.locator(cards).count()).toBe(2)
   await shoot(page, '96-sign-in')
 })
