@@ -56,6 +56,13 @@ export interface ChatCardActions {
   openUrl(url: string): void
 }
 
+/** One sentence an agent wrote about something a command's card shows, such as why a test failed. */
+export interface CardNote {
+  /** What it is about: the name of the thing, or its place as `file:line`. */
+  readonly about: string
+  readonly text: string
+}
+
 /** What a card's component is given. */
 export interface ChatCardProps<Data> {
   readonly data: Data
@@ -64,6 +71,10 @@ export interface ChatCardProps<Data> {
   readonly isWriting: boolean
   /** The user's messages after the card, oldest first: a card that asks finds its answer here when it is opened again. */
   readonly laterMessages: readonly string[]
+  /** The command the card was read from; undefined for a fence. */
+  readonly run: CommandRun | undefined
+  /** What the agent wrote about it in this turn; a note that fits nothing is not shown. */
+  readonly notes: readonly CardNote[]
 }
 
 /** One kind of card. */

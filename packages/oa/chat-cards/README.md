@@ -32,7 +32,7 @@ The contract is `@openatelier/chat-cards/client/contract`. A kind of card is one
 | `id` | Unique, led by the package name |
 | `fromCommand.read(run)` | Reads the data from a finished command; `undefined` when it is not such a command |
 | `fromFence.language`, `fromFence.read(text, isWriting)` | Reads the data from a fence, also while it is being written; `text` shows plain lines, `undefined` shows the code |
-| `View` | Draws the data; it gets `data`, `actions`, `isWriting` and `laterMessages` |
+| `View` | Draws the data; it gets `data`, `actions`, `isWriting`, `laterMessages`, `run` (the command it was read from) and `notes` (sentences the agent adds in `oa-note` fences) |
 
 `ctx.chatCards.register(card)` returns the function that takes it back. A second card with the same id or fence language throws, so a built-in kind is never replaced unnoticed. `actions` can only send a message as the user, open a file, and open a web page.
 

@@ -10,7 +10,7 @@ import { CardBoundary } from '../src/client/view/CardBoundary.tsx'
 afterEach(cleanup)
 
 const actions: ChatCardActions = { send: () => Promise.resolve(true), openFile: () => {}, openUrl: () => {} }
-const surroundings: CardSurroundings = { actions, isWriting: false, laterMessages: [] }
+const surroundings: CardSurroundings = { actions, isWriting: false, laterMessages: [], notes: [] }
 const counter: ChatCard<number> = {
   id: 'test/count', View: ({ data }) => <b>{data} counted</b>,
   fromCommand: { read: ({ output }) => /^\d+$/u.test(output) ? Number(output) : undefined },

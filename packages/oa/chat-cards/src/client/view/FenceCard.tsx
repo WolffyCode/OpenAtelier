@@ -1,7 +1,7 @@
 /** A fence in an agreed form, drawn as its card in place of the code. */
 import { useMemo, type ReactNode } from 'react'
 import type { HocShare, HostObservable, InjectFace, PropsRuntime, SlotMap } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ChatCardActions } from '../../contract.ts'
+import type { CardNote, ChatCardActions } from '../../contract.ts'
 import type { CardReader } from '../model/registry.ts'
 import { isSameList, messagesAfter } from '../model/later-messages.ts'
 import { CardBoundary } from './CardBoundary.tsx'
@@ -11,6 +11,8 @@ export interface CardPlaceInjected {
   readonly hooks: { readonly cardReader: HostObservable<CardReader> }
   readonly actions: ChatCardActions
 }
+
+const NO_NOTES: readonly CardNote[] = []
 
 type FenceCardProps = PropsRuntime<'conversation.chat.markdown.fence'> & HocShare<SlotMap['conversation.chat.markdown.fence']>
   & InjectFace<CardPlaceInjected>
@@ -28,7 +30,7 @@ export function FenceCard({ lang, code, streaming, children, useChat, useCardRea
   if ('lines' in reading) return reading.lines.map((line, index) => <p key={index}>{line}</p>)
   return (
     <CardBoundary key={reading.id} cardId={reading.id} fallback={children}>
-      {reading.draw({ actions, laterMessages, isWriting: streaming })}
+      {reading.draw({ actions, laterMessages, isWriting: streaming, notes: NO_NOTES })}
     </CardBoundary>
   )
 }

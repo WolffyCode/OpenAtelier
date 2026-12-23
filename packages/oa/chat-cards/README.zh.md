@@ -32,7 +32,7 @@ kind: "package-reference"
 | `id` | 唯一，以包名开头 |
 | `fromCommand.read(run)` | 从一条跑完的命令读出数据；不是这种命令就返回 `undefined` |
 | `fromFence.language`、`fromFence.read(text, isWriting)` | 从围栏读出数据，写到一半时也会调用；返回 `text` 就排成普通文字，返回 `undefined` 就显示代码 |
-| `View` | 画数据的组件，拿到 `data`、`actions`、`isWriting`、`laterMessages` |
+| `View` | 画数据的组件，拿到 `data`、`actions`、`isWriting`、`laterMessages`、`run`（读自哪条命令）、`notes`（agent 用 `oa-note` 围栏附的一句话） |
 
 `ctx.chatCards.register(card)` 返回撤回函数。id 或围栏名重复会抛错，内置的种类不会被悄悄顶掉。`actions` 只能以用户身份发消息、打开文件、打开网页。
 

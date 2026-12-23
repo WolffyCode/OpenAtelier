@@ -10,6 +10,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { CHAT_CARDS_SERVICE } from '../contract.ts'
 import { cardActions } from './actions.ts'
 import { de, en, es, fr, ja, NS, pt, ru, zh } from './locales.ts'
+import { NOTES_LANGUAGE } from './model/notes.ts'
 import { ChatCardRegistry } from './model/registry.ts'
 import { turnCommands } from './model/turn-commands.ts'
 import { FenceCard, type CardPlaceInjected } from './view/FenceCard.tsx'
@@ -33,6 +34,10 @@ export function apply(ctx: Context): void {
   const inject = (sessionId: SessionId): CardPlaceInjected => ({
     hooks: { cardReader: registry.reader }, actions: cardActions(ctx, sessionId),
   })
+  // Notes are read by the cards they are about; alone they say too little to stand in the reply.
+  ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
+    name: 'conversation.chat.markdown.fence', key: NOTES_LANGUAGE, id: '@openatelier/chat-cards/notes',
+  }, () => null))
   ctx.slots.inject('conversation.chat.turnTail', () => ctx.slots.register({
     name: 'conversation.chat.turnTail', id: '@openatelier/chat-cards', order: TURN_CARDS_ORDER, inject,
   }, TurnCards))

@@ -4,7 +4,7 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { ChatCard, ChatCardProps, ChatCardService, CommandRun } from '../../contract.ts'
 
 /** What the place around a card gives it. */
-export type CardSurroundings = Omit<ChatCardProps<unknown>, 'data'>
+export type CardSurroundings = Omit<ChatCardProps<unknown>, 'data' | 'run'>
 
 /** A card ready to be drawn. */
 export interface ReadCard {
@@ -23,12 +23,14 @@ interface Kind {
 }
 
 function kindOf<Data>({ id, fromCommand, fromFence, View }: ChatCard<Data>): Kind {
-  const cardOf = (data: Data): ReadCard => ({ id, draw: surroundings => createElement(View, { ...surroundings, data }) })
+  const cardOf = (data: Data, run?: CommandRun): ReadCard => ({
+    id, draw: surroundings => createElement(View, { ...surroundings, data, run }),
+  })
   return {
     id, language: fromFence?.language,
     readCommand: (run) => {
       const data = fromCommand?.read(run)
-      return data === undefined ? undefined : cardOf(data)
+      return data === undefined ? undefined : cardOf(data, run)
     },
     readFence: (text, isWriting) => {
       const reading = fromFence?.read(text, isWriting)
