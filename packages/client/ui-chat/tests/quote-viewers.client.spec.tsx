@@ -77,12 +77,12 @@ it('keeps a choice live while the Host saves it, and takes over what the Host ha
 
 it('has a row for each kind; one whose viewer is gone says so', () => {
   const chooseQuoteViewer = vi.fn()
-  const props = {
+  const props: Pick<QuoteViewerRowsProps, 'useQuoteViewerChoices' | 'useDocumentViewers' | 'chooseQuoteViewer' | 't'> = {
     useQuoteViewerChoices: bindSnapshotSelector(createSnapshotStore<QuoteViewerChoices>({ ...usual, json: 'gone' })),
     useDocumentViewers: bindSnapshotSelector(createSnapshotStore(builtin)),
     chooseQuoteViewer, t: makeTranslate(en),
-  } as unknown as QuoteViewerRowsProps
-  render(<QuoteViewerRows {...props} />)
+  }
+  render(<QuoteViewerRows {...props as QuoteViewerRowsProps} />)
   expect(screen.getAllByRole('button').map(button => button.textContent))
     .toEqual(['Same as the file editor', 'Same as the file editor', 'Viewer not found, using plain text'])
   fireEvent.click(screen.getAllByRole('button')[1]!)

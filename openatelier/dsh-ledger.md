@@ -3342,6 +3342,7 @@
 | 0329-F6 | `packages/client/ui-primitives/src/client/markdown/TableChart.tsx` | 打包后宽表格的表头也停得住；很大的数写全 |
 | 0329-F6 | `packages/client/ui-primitives/tests/markdown-table-styles.client.spec.ts` | 打包后宽表格的表头也停得住；很大的数写全 |
 | 0329-F6 | `packages/client/ui-primitives/tests/markdown-table.client.spec.tsx` | 打包后宽表格的表头也停得住；很大的数写全 |
+| 0329-F7 | `packages/client/ui-chat/tests/quote-viewers.client.spec.tsx` | 选用谁显示的用例照规矩写类型 |
 | 0329-M1 | `tsconfig.client.json` | 浏览器卡的三个主进程文件列进客户端项目 |
 | 0329-M1 | `packages/client/ui-chat/tests/chat-view.client.spec.tsx` | 用例跟上：继承历史的节点要给插槽 |
 | 0329-M1 | `packages/client/ui-chat/tests/reasoning-content.client.spec.tsx` | 用例跟上代码外壳的全部文字 |
