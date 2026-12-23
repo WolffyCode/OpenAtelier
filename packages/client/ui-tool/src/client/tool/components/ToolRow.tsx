@@ -3,13 +3,14 @@ import clsx from 'clsx'
 import {
   CodeBlock, codeToolbarLabels, DiffBlock, DisclosureRow, InspectButton, ReadBlock, SearchBlock,
   TerminalBlock, TextShimmer, WebBlock,
-  diffTotals,
+  diffTotals, type FoldedContent,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ContextMenuTriggerProps } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { PropsRenderSlots, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { OpenFileOptions, UseDisclosure } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { MessageImageLoader } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { DiffCardModel } from '../models/diff-card-model.ts'
+import { wordsIn } from '../models/folded-words.ts'
 import type { ReadCardModel } from '../models/read-card-model.ts'
 import type { ImageCardModel } from '../models/image-card-model.ts'
 import { CHAT_SEARCH_MAX_LINES, type SearchCardModel } from '../models/search-card-model.ts'
@@ -199,7 +200,7 @@ export const ToolRow = memo(function ToolRow({
   inspect,
   useDisclosure,
 }: ToolRowProps) {
-  const { expanded, toggle: toggleExpand } = useDisclosure()
+  const { expanded, setExpanded, toggle: toggleExpand } = useDisclosure()
   const terminalLabels = useMemo(() => terminalBlockLabels(t), [t])
   const diffLabels = useMemo(() => diffBlockLabels(t), [t])
   const readLabels = useMemo(() => readBlockLabels(t), [t])
@@ -222,10 +223,6 @@ export const ToolRow = memo(function ToolRow({
   const card = askQuestionBody ?? terminalBody ?? diffBody ?? readBody ?? imageBody ?? searchBody ?? webBody ?? detailsBody
   const expandable = state !== 'preparing' && (inputRaw !== null || outputText !== null || card !== null)
   const open = expanded && expandable
-  const bodyText = useMemo(
-    () => open && card === null && inputRaw !== null ? formatToolBody(variant, inputRaw) : null,
-    [card, inputRaw, open, variant],
-  )
   const status = stateStatus(state, t)
   const running = state === 'running' || state === 'preparing'
   const normalSummary = terminalBody?.description ?? (open ? detailsBody?.expandedSummary ?? summary : summary)
@@ -258,9 +255,6 @@ export const ToolRow = memo(function ToolRow({
   const summaryLinkKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
     if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
   }, [])
-  // The code variant's program renders through CodeBlock (shiki), so only its
-  // output joins the input and output card; every other variant's input does too.
-  const cardBody = variant === 'code' ? null : bodyText
   const collapsedContent = useMemo(() => summaryText !== '' && (
     /* An empty summary drops the separator with it (a row that is only
        its title shows no trailing dot). */
@@ -335,8 +329,8 @@ export const ToolRow = memo(function ToolRow({
     </>
   ), [summaryLinkKeyDown, fileContextMenuProps, urlContextMenuProps, linkHref, openFile, fileTargets, openTarget,
     fileTargetContextMenuProps, state, suffix, totals, summaryText, exitLabel])
-  const expandedContent = useMemo(() => {
-    if (!open) return undefined
+  const foldedContent = useMemo((): FoldedContent => {
+    const readBodyText = (): string | null => card === null && inputRaw !== null ? formatToolBody(variant, inputRaw) : null
     /** The one card the call has, or its raw input and output. */
     const drawBody = (): ReactNode => {
       if (askQuestionBody !== null) return <AskQuestionCard card={askQuestionBody} />
@@ -403,6 +397,10 @@ export const ToolRow = memo(function ToolRow({
       if (detailsBody !== null) {
         return <ToolDetails model={detailsBody} hasInspect={inspect !== undefined} t={t} onOpenFile={onOpenFile} />
       }
+      const bodyText = readBodyText()
+      // The code variant's program renders through CodeBlock (shiki), so only its
+      // output joins the input and output card; every other variant's input does too.
+      const cardBody = variant === 'code' ? null : bodyText
       return (
         <>
           {variant === 'code' && bodyText !== null && (
@@ -414,7 +412,7 @@ export const ToolRow = memo(function ToolRow({
         </>
       )
     }
-    return (
+    const draw = (): ReactNode => (
       <div className={clsx(css.bodyWrap, detailsBody !== null && css.detailsBodyWrap)}>
         {drawBody()}
         {inspect !== undefined && (
@@ -423,10 +421,11 @@ export const ToolRow = memo(function ToolRow({
         )}
       </div>
     )
+    return { draw, readText: () => wordsIn(card, readBodyText(), outputText), open: () => { setExpanded(true) } }
   }, [
-    open, detailsBody, askQuestionBody, terminalBody, terminalLabels, diffBody, diffLabels, readBody, readLabels,
+    card, inputRaw, setExpanded, detailsBody, askQuestionBody, terminalBody, terminalLabels, diffBody, diffLabels, readBody, readLabels,
     imageBody, renderSlot, loadImage, searchBody, searchLabels, webBody, webLabels, inspect, t, onOpenFile,
-    variant, bodyText, cardBody, outputText, state,
+    variant, outputText, state,
   ])
   return (
     <div className={css.root} data-inspect-scope data-variant={variant} data-tool={toolName} data-state={state}>
@@ -444,9 +443,8 @@ export const ToolRow = memo(function ToolRow({
         keepContentWhenOpen
         onToggle={toggleExpand}
         collapsedContent={collapsedContent}
-      >
-        {expandedContent}
-      </DisclosureRow>
+        foldedContent={foldedContent}
+      />
     </div>
   )
 })
