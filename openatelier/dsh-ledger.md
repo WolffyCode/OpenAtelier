@@ -1578,6 +1578,7 @@
 |---|---|---|
 | 0327-A3T | `packages/schedule/schedule/src/runtime.ts` | 权限不可用时按任务不可用报告并停止投递 |
 | 0327-A4T | `packages/api/session-controller/src/commands.ts` | 引入持久化会话权限投影声明 |
+| 0328-E0 | `packages/api/session-controller/src/commands.ts` | 权限投影声明改从包的主入口引入，构建才认得到 |
 | 0327-A6 | `docs/capability-seams.zh.md` | 去掉已删除的反馈命令说明 |
 | 0327-A6 | `docs/capability-seams.i18n.yaml` | 更新双语校验记录 |
 | 0327-A4 | `packages/api/session-controller/src/commands.ts` | 分叉使用源对话当前权限，未知权限按只读处理 |
