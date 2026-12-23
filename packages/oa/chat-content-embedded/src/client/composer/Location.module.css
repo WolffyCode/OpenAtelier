@@ -19,4 +19,7 @@
 .fixed svg, .project svg, .row svg { flex: none; }
 .starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 20px; }
 .starters button { height: 33px; padding: 0 13px; border: 1px solid var(--v-card-border); border-radius: 10px; color: var(--v-fg-muted); font-size: 13px; }
-.project:hover, .row:hover, .row[aria-current=true], .starters button:hover { background: var(--v-hover); color: var(--v-fg); }
+.row[aria-current=true] { background: var(--v-hover); color: var(--v-fg); }
+@media (hover: hover) and (pointer: fine) {
+  .project:hover, .row:hover, .starters button:hover { background: var(--v-hover); color: var(--v-fg); }
+}

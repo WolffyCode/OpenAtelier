@@ -77,11 +77,16 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
       const current = chosen === undefined
         ? activeChoice(own, state.current, selection?.currentValue)
         : pickedChoice(chosen, clis.find(cli => cli.id === chosen.agentId))
+      const planning = settings.read().isPlanning
+      const switches = chosen === undefined ? [] : draftSwitches(
+        chosen, agents.getSnapshot().find(({ id }) => id === chosen.agentId), offers.getSnapshot().get(sessionId), ctx.agentSessions,
+      )
+      if (chosen === undefined && planning !== undefined) {
+        switches.push({ id: 'plan', kind: 'own', category: 'planning', type: 'boolean', name: 'plan', description: '', currentValue: planning })
+      }
       return {
         ...shared, current, clis, canSwitch: false,
-        switches: chosen === undefined ? [] : draftSwitches(
-          chosen, agents.getSnapshot().find(({ id }) => id === chosen.agentId), offers.getSnapshot().get(sessionId), ctx.agentSessions,
-        ),
+        switches,
         error: state.error ? { kind: 'model', message: state.error } : presetErrorOf(presetError),
         loading: chosen === undefined && (state.status === 'idle' || state.status === 'loading'), saving: state.status === 'selecting',
         meter: {
@@ -116,7 +121,7 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
       ctx.agentSessions.lookAgain(sessionId)
       const disposers = [
         surroundings.subscribe(changed), choices.subscribe(changed),
-        ...[agents, offers, permissions, pressure, breakdown, usage, stats].map(store => store.subscribe(listener)),
+        ...[agents, offers, permissions, settings.plan, pressure, breakdown, usage, stats].map(store => store.subscribe(listener)),
         directory.store.subscribe(() => {
           generation++
           refreshed = undefined
@@ -166,6 +171,9 @@ export function dshSource(ctx: Context, binding: SessionBinding): Source {
     },
     setSwitch(id, value) {
       const chosen = choices.getSnapshot().get(sessionId)
+      if (chosen === undefined && id === 'plan' && typeof value === 'boolean') {
+        return settings.setPlanning(value).then(() => {})
+      }
       if (chosen !== undefined) ctx.agentSessions.choose(sessionId, withSwitch(chosen, id, value))
       return Promise.resolve()
     },

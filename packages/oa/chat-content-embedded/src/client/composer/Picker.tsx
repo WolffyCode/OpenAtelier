@@ -110,7 +110,7 @@ function Menu({ model, picker, snapshot, more }: Inputs & { picker: Picker; more
       <Icon name={picker.applies === 'otherSupplier' ? 'lucide/shield-alert' : 'lucide/zap'} size={14} />
       <span>{t(picker.applies, { name: supplier === undefined ? '' : namesOf(supplier, t).name })}</span>
     </footer>}
-    <button type="button" className={css.more} disabled={!snapshot.switches.length} data-agent-switches="" onClick={more}>
+    <button type="button" className={css.more} disabled={!snapshot.switches.some(entry => entry.category !== 'planning')} data-agent-switches="" onClick={more}>
       <Icon name="lucide/sliders-horizontal" size={14} />{t('advanced')}
     </button>
   </MenuSurface>

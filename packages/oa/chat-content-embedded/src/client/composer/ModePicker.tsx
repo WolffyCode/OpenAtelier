@@ -45,6 +45,7 @@ function ModeRow({ item, choose }: { item: Mode; choose: (item: Mode) => void })
   const pick = useCallback(() => { choose(item) }, [choose, item])
   return <button type="button" className={css.option} role="menuitem" title={item.detail}
     data-danger={item.dangerous} aria-current={item.isSelected} onClick={pick}>
+    <Icon name={item.dangerous ? 'lucide/shield-alert' : 'lucide/shield'} size={15} />
     {item.label}
     {item.showsDetail === true && <small className={css.detail}>{item.detail}</small>}
   </button>
@@ -66,7 +67,7 @@ function ModeMenu({ modes, choose }: { modes: readonly Mode[]; choose: (item: Mo
  * @param props - preset catalog and the current width decision.
  * @returns the available mode control.
  */
-export function ModePicker({ snapshot, model, showName }: { snapshot: Snapshot; model: ComposerModel; showName: boolean }) {
+export function ModePicker({ snapshot, model }: { snapshot: Snapshot; model: ComposerModel }) {
   const t = useWords()
   const open = snapshot.isModeMenuOpen
   const setOpen = useCallback((isOpen: boolean) => { model.showModes(isOpen) }, [model])
@@ -93,8 +94,8 @@ export function ModePicker({ snapshot, model, showName }: { snapshot: Snapshot; 
       disabled={!snapshot.canConfigure || snapshot.isSaving} aria-expanded={open}
       title={snapshot.canConfigure ? current.label : whyLocked}
       onClick={() => { setOpen(!open) }}>
-      <Icon name={current.dangerous ? 'lucide/shield-alert' : 'lucide/shield'} size={14} />
-      {showName && current.label}
+      <Icon name={current.dangerous ? 'lucide/shield-alert' : 'lucide/shield'} size={16} />
+      <span>{current.label}</span><Icon name="lucide/chevron-down" size={12} />
     </button>
     {open && <ModeMenu modes={snapshot.modes} choose={choose} />}
     {pending && <Confirm mode={pending} finish={finish} />}

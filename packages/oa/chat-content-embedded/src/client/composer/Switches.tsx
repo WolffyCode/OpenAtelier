@@ -102,7 +102,7 @@ export function Switches({ snapshot, model }: { snapshot: Snapshot; model: Compo
   const isBusy = snapshot.isSaving || snapshot.isChangingDirectory
   return <MenuSurface ref={root} role="dialog" aria-label={t('advanced')} className={[shared.popover, css.panel].join(' ')}>
     <div className={css.entries}>
-      {snapshot.switches.map(entry => <SwitchRow key={entry.id} entry={entry} model={model} isBusy={isBusy} />)}
+      {snapshot.switches.filter(entry => entry.category !== 'planning').map(entry => <SwitchRow key={entry.id} entry={entry} model={model} isBusy={isBusy} />)}
       {snapshot.error !== null && <p role="alert" className={css.failure}>{snapshot.error.message}</p>}
     </div>
   </MenuSurface>

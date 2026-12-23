@@ -123,9 +123,9 @@ export function LocationStrip({ location, model, host, workspace }: PlaceProps &
   }), [model, workspace])
   return <div className={css.strip}>
     <div className={css.buttons} ref={root}>
-      <button type="button" className={css.project} aria-label={t('chooseProject')} title={project?.path ?? t('chooseProject')} aria-expanded={open}
+      <button type="button" className={css.project} aria-label={t('chooseProject')} title={t('project')} aria-expanded={open}
         disabled={!workspace || !location.canChange} onClick={() => { setOpen(!open) }}>
-        <Icon name="lucide/folder" size={16} /><span className={css.name}>{project?.name ?? t('chooseProject')}</span>
+        <Icon name="lucide/folder" size={16} /><span className={css.name} title={project?.path}>{project?.name ?? t('chooseProject')}</span>
         <Icon name="lucide/chevron-down" size={12} />
       </button>
       {open && location.canChange && <Places location={location} model={model} />}

@@ -47,7 +47,7 @@ it('fits every configured path and preserves the selected rows in the composer g
     }))
     if (scene.startsWith('12')) {
       expect(await page.getByText('重新检测').count()).toBe(0)
-      expect(metrics[0]?.height).toBe(77)
+      expect(metrics[0]?.height).toBe(81)
     }
     if (scene === '17') expect(metrics).toHaveLength(8)
     if (scene === '07') expect(await page.locator('[aria-current=true]').count()).toBe(4)

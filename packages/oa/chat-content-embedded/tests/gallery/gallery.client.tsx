@@ -1,7 +1,7 @@
 /** Render the production controls against snapshots unavailable from the scripted host. */
 import '../../../../client/ui-theme/src/styles/base.css'
 import { createRoot } from 'react-dom/client'
-import { composerLayout, type ComposerModel, type Row, type Snapshot } from '@openatelier/chat-composer-model'
+import { type ComposerModel, type Row, type Snapshot } from '@openatelier/chat-composer-model'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { writeCanvasTone } from '../../../shell/src/client/canvas-tone.ts'
 import { OPENATELIER_THEME_TOKENS } from '../../../shell/src/client/theme-tokens.ts'
@@ -62,7 +62,7 @@ function Sample({ width }: { width: number }) {
     <div className={css.surface} data-composer-card="">
       <div className={css.input}>接着聊</div>
       <Tools bar={bar as ComposerBarViewProps} model={model as ComposerModel}
-        snapshot={snapshot} layout={composerLayout(width, snapshot.chosen)} />
+        snapshot={snapshot} />
     </div>
   </div>
 }

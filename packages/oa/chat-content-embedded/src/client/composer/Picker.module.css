@@ -10,7 +10,10 @@
 .segment b { font-weight: 500; color: var(--dsw-alias-label-primary); }
 .segment b[data-failed=true], .problem { color: var(--v-danger); }
 .status { color: var(--v-fg-muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.segment[aria-expanded=true], .segment:hover, .row[aria-current=true] { background: var(--v-hover); }
+.segment[aria-expanded=true], .row[aria-current=true] { background: var(--v-hover); }
+@media (hover: hover) and (pointer: fine) {
+  .segment:hover { background: var(--v-hover); }
+}
 .segments .panel {
   --cols: 100fr 118fr 150fr 96fr;
   width: min(510px, 100cqw - 18px);
@@ -28,7 +31,10 @@
 .official { flex: none; align-self: flex-start; }
 .list { min-height: 0; overflow: auto; }
 .row { height: 27px; width: 100%; margin-bottom: 2px; border-radius: 7px; gap: 7px; font-size: 12.5px; }
-.row[aria-current=true], .row:hover, .more:hover, .official:hover, .official[aria-pressed=true] { color: var(--dsw-alias-label-primary); }
+.row[aria-current=true], .official[aria-pressed=true] { color: var(--dsw-alias-label-primary); }
+@media (hover: hover) and (pointer: fine) {
+  .row:hover, .more:hover, .official:hover { color: var(--dsw-alias-label-primary); }
+}
 .row:disabled, .more:disabled, .segment:disabled { opacity: .6; cursor: default; }
 .problem { overflow-wrap: anywhere; padding: 0 5px 4px; font-size: 12px; }
 .problem button { padding: 0; color: var(--v-accent-bright); }

@@ -71,11 +71,10 @@ it('stays read-only and planning in the directory picked', async () => {
   const card = page.locator(cards)
   await setMode(page, card, 'Read Only')
   const commands = commandsOf(page)
-  await send(page, card, '/plan')
-  // The first Enter takes the command from the list, the second runs it.
-  await page.keyboard.press('Enter')
+  await card.getByRole('button', { name: 'Attachments' }).click()
+  await card.getByRole('menuitemcheckbox', { name: 'Plan mode' }).click()
   await expect.poll(() => commands.map(({ line }) => line)).toEqual(['/plan'])
-  const planning = card.getByRole('button', { name: 'Plan mode on, press to turn off' })
+  const planning = card.getByRole('button', { name: /Plan mode/i })
   await planning.waitFor()
   const { isReplaced, release } = await pickHeld(page, sandbox.home)
   const prompts = promptsOf(page)
@@ -142,7 +141,7 @@ it('changes nothing when the mode cannot be taken along, and says which setting 
   await card.getByText('“Access mode” could not be taken to the new directory').waitFor({ timeout: SETTING_MS })
   expect(await sessionShown(page)).toBe(left)
   expect(await modeOf(card)).toContain('Read Only')
-  await expect.poll(() => card.getByRole('button', { name: '/ No project' }).isEnabled()).toBe(true)
+  await expect.poll(() => card.getByRole('button', { name: 'Choose a project' }).isEnabled()).toBe(true)
   // The conversation goes on as before.
   const prompts = promptsOf(page)
   await send(page, card, 'look around')

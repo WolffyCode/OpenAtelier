@@ -5,9 +5,8 @@ import { DraftEditor, InputBarView, type ComposerBarViewProps, type InputNotice 
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
 import { FixedPlace, Greeting, LocationStrip, QuickStarts } from './Location.tsx'
 import { Icon } from '@openatelier/ui-brand/client/icons'
-import { planningIn } from './PlanningMark.tsx'
 import { Tools } from './Tools.tsx'
-import { composerLayout, type ComposerModel, type Snapshot, type Hint } from '@openatelier/chat-composer-model'
+import type { ComposerModel, Snapshot, Hint } from '@openatelier/chat-composer-model'
 import { ComposerHostContext, type ComposerHost } from './host.ts'
 import { useWords } from './locales.ts'
 import css from './Composer.module.css'
@@ -58,19 +57,9 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
   const t = useWords()
   const model = useComposerModel(host)
   const snapshot = useSnapshot(model)
-  const [width, setWidth] = useState(0)
-  useEffect(() => {
-    const card = bar.cardRef.current
-    if (!card) return
-    const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) setWidth(entry.contentRect.width)
-    })
-    observer.observe(card)
-    return () => { observer.disconnect() }
-  }, [bar.cardRef])
-  const layout = composerLayout(width, snapshot?.chosen ?? null, snapshot !== undefined && planningIn(snapshot) !== undefined)
   const hint = snapshot?.hint
-  const placeholder = hint && !bar.locked ? t(hint.placeholder) : bar.draft.placeholderText
+  const key = snapshot?.phase === 'running' ? 'running' : hint?.placeholder
+  const placeholder = key && !bar.locked ? t(key) : bar.draft.placeholderText
   return (
     <div
       className={[V1_TOKENS_CLASS, css.composer].join(' ')}
@@ -93,16 +82,13 @@ function CardComposer({ host, bar }: { readonly host: ComposerHost; readonly bar
           {bar.renderChild('conversation.input.attachments', bar.attachments)}
           <SessionReferences bar={bar} host={host} />
           <DraftEditor {...bar.draft} classNames={css} placeholderText={placeholder} />
-          <Tools bar={bar} layout={layout} model={model} snapshot={snapshot} />
+          <Tools bar={bar} model={model} snapshot={snapshot} />
         </div>
       </div>
       {snapshot?.phase !== 'draft' && <div className={css.below}>
         {snapshot && <FixedPlace location={snapshot.location} />}
         {snapshot?.isChangingDirectory && <span className={css.hint} role="status">{t('changingDirectory')}</span>}
         {hint && !snapshot.isChangingDirectory && <span className={css.hint}>{hint.parts.map(part => formatHint(part.key, t(part.action))).join(' · ')}</span>}
-      </div>}
-      {bar.variant === 'composer' && bar.hasInput && bar.sessionId !== undefined && <div className={css.stats} data-composer-dock="">
-        {bar.renderChild('conversation.composer.dock', {})}
       </div>}
       {model && snapshot && <QuickStarts snapshot={snapshot} model={model} />}
     </div>

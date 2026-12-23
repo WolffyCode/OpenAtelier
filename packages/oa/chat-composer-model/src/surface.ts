@@ -55,7 +55,7 @@ export class Surface implements ComposerModel {
     const path = this.cursor?.path ?? snapshot.staged ?? snapshot.current
     if (!path) return
     if (!this.cursor) this.session.source.recheck?.()
-    this.cursor = { path, column, showsOfficial: this.cursor?.showsOfficial ?? globalThis.window?.localStorage.getItem(OFFICIAL) === '1' }
+    this.cursor = { path, column, showsOfficial: this.cursor?.showsOfficial ?? (typeof window !== 'undefined' && window.localStorage.getItem(OFFICIAL)) === '1' }
     this.update()
   }
 
@@ -77,7 +77,7 @@ export class Surface implements ComposerModel {
 
   showOfficial(visible: boolean) {
     if (!this.cursor || !this.getSnapshot().picker?.canHideOfficial) return
-    globalThis.window?.localStorage.setItem(OFFICIAL, visible ? '1' : '0')
+    window.localStorage.setItem(OFFICIAL, visible ? '1' : '0')
     this.cursor = { ...this.cursor, showsOfficial: visible }
     this.update()
   }
