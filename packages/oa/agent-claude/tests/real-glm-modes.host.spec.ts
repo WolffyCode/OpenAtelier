@@ -8,7 +8,6 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'vitest'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { relayEntry } from './support/glm-relay.ts'
 import { agentId, follow, hostId, isEnabled, model, operation, prompt, replyMs, scrubbed, start, until, workspace } from './support/real-run.ts'
 
@@ -54,7 +53,6 @@ test.skipIf(!isEnabled)('what is asked about in the mode that always asks and in
   const current = await start(run, entry)
   try {
     const { host } = current
-    await trustAsShown(host, { hostId, agentId, cwd: work }, signal)
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: work, ...model }, signal)
     const conversation = follow(host, ref, run)
     const status = async () => (await host.listSessions({ hostId }, signal)).find(session => session.ref.id === ref.id)?.status
@@ -127,7 +125,6 @@ test.skipIf(!isEnabled)('planning is a switch beside the mode, from the first me
   const signal = AbortSignal.timeout(caseMs)
   let current = await start(run, entry)
   try {
-    await trustAsShown(current.host, { hostId, agentId, cwd: work }, signal)
     const ref = await current.host.create({
       operationId: operation('create'), hostId, agentId, cwd: work, ...model, config: [{ configId: 'plan_mode', value: true }],
     }, signal)
@@ -182,7 +179,6 @@ test.skipIf(!isEnabled)('a command that changes something is asked about while p
   const current = await start(run, entry)
   try {
     const { host } = current
-    await trustAsShown(host, { hostId, agentId, cwd: work }, signal)
     const ref = await host.create({
       operationId: operation('create'), hostId, agentId, cwd: work, ...model, modeId: 'default', config: [{ configId: 'plan_mode', value: true }],
     }, signal)

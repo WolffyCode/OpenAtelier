@@ -37,7 +37,6 @@ import { noticeDefinition } from './notice/notice.ts'
 import { AgentRequests, type Asker } from './requests.ts'
 import { scopesOf } from './directory/history.ts'
 import { canGoOnFrom, Continuations } from './directory/origins.ts'
-import { UNTRUSTED } from './directory/trust.ts'
 import { MessageActions, type MessageActionsInjected } from './history/MessageActions.tsx'
 import { TurnUsage, type TurnUsageInjected } from './history/TurnUsage.tsx'
 import { RewindDialog, type RewindDialogInjected } from './history/RewindDialog.tsx'
@@ -108,10 +107,12 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       const modes = (agentOf(entry?.agentId)?.modes ?? []).map(mode => ({
         ...modeWords(mode, translateMode), id: mode.id, unattended: mode.unattended,
       }))
-      const inUse = sessions.states.current.getSnapshot().get(id)?.config?.find(option => option.category === 'mode')
+      const state = sessions.states.current.getSnapshot().get(id)
+      const inUse = state?.config?.find(option => option.category === 'mode')
       const modeId = inUse?.type === 'select' ? inUse.currentValue : entry?.modeId
       return {
-        directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes, ...modeId === undefined ? {} : { modeId },
+        directory: entry?.cwd ?? '', agent: entry === undefined ? '' : nameOf(entry.agentId), modes,
+        addedServers: state?.mcpServers?.map(({ name }) => name) ?? [], ...modeId === undefined ? {} : { modeId },
       }
     }
     // The Host opens its own dialog, which a page elsewhere may not ask for.
@@ -121,7 +122,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
     const drafts = new AgentDrafts(
       scope, hostId, sessions, translate, agentOf, option => switchWords(option, translateSwitch)?.label ?? option.name,
     )
-    const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate, nameOf })
+    const continuations = new Continuations({ ctx: scope, hostId, sessions, drafts, translate })
     // DSH lists and opens the Sessions of the agent it runs itself, and only the catalog says which that is.
     const update = (): void => {
       const embedded = new Set(agents.getSnapshot().filter(agent => agent.embedded === true).map(agent => agent.id))
@@ -257,10 +258,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
       const picked = named === '' && canPick.getSnapshot() ? await scope.uiWorkspace.pickDirectory() : named
       if (picked === null) return
       if (picked === '') throw said('directory.needsPath')
-      const adding = () => scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
-      const result = await sessions.trust.retry(session, adding, picked)
-      const failure: string | undefined = result.ok ? undefined : result.error.code
-      if (failure === UNTRUSTED) throw said('directory.refused')
+      const result = await scope.remote.oaConversation.addDirectory(sessions.refOf(session), picked)
       if (!result.ok) throw explained(result.error, translate)
       const binding = scope.sessions.binding(session)
       if (binding !== undefined) scope.conversation.input.for(binding.ctx).notify('info', translate('directory.added', { path: picked }))
@@ -338,7 +336,7 @@ export async function apply(ctx: Context): Promise<() => Promise<void>> {
         continuations.openBlank = open
         return () => { if (continuations.openBlank === open) continuations.openBlank = undefined }
       },
-      importable: () => continuations.importable(), takeOver: (found, ask) => continuations.takeOver(found, ask),
+      importable: () => continuations.importable(), takeOver: found => continuations.takeOver(found),
       onCommand: (action, run) => sessions.commands.register(action, run),
       setArchived: (session, archived) => sessions.setArchived(session, archived),
       refresh: async () => {

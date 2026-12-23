@@ -2,7 +2,7 @@
 
 exports[`preserves the extensions declaration snapshot 1`] = `
 "import type { Branded } from '@deepseek-ai/dsh-brand';
-import type { AgentId, DirectoryTrust, HostId } from './public.ts';
+import type { AgentId, HostId } from './public.ts';
 export type PluginId = Branded<'openatelier.pluginId'>;
 export type McpServerId = Branded<'openatelier.mcpServerId'>;
 export type PluginPart = 'skills' | 'commands' | 'agents' | 'hooks' | 'mcp-servers' | 'lsp-servers' | 'output-styles' | 'programs';
@@ -41,7 +41,19 @@ export interface PluginReach {
     readonly agentId: AgentId;
     readonly parts: readonly PartSupport[];
 }
-export type PluginRun = Omit<DirectoryTrust['runs'][number], 'plugin'>;
+export interface PluginRun {
+    readonly kind: 'hook' | 'mcp-server' | 'command';
+    readonly name: string;
+    readonly command: string;
+    readonly variables?: readonly {
+        readonly name: string;
+        readonly value: string;
+    }[];
+    readonly takes?: readonly {
+        readonly name: string;
+        readonly isSecret: boolean;
+    }[];
+}
 export interface PluginAllowance {
     readonly name: string;
     readonly tools: string;
@@ -185,7 +197,6 @@ export interface EarlierConversations {
 export interface ResourceSource {
     resolve(carried: Carried): Promise<Resources>;
     readonly earlier: EarlierConversations;
-    readonly trust: TrustedDirectories;
 }
 export interface SessionResources {
     readonly carried: Carried;
@@ -223,13 +234,6 @@ export type Mutation = {
 } | {
     kind: 'archive' | 'unarchive' | 'mark-read';
 };
-export interface DirectoryReport extends Pick<OA.DirectoryTrust, 'runs' | 'plugins' | 'widens' | 'unreadable'> {
-    readonly trusted: readonly string[];
-    readonly layers: readonly string[];
-}
-export interface TrustedDirectories {
-    covers(agentId: OA.AgentId, directory: string, report: Pick<DirectoryReport, 'trusted' | 'layers'>): boolean;
-}
 export interface AgentProvider {
     readonly key: ProviderKey;
     readonly instance: InstanceId;
@@ -243,7 +247,6 @@ export interface AgentProvider {
     create(request: Reservation, signal: AbortSignal): Promise<NativeSession>;
     configure?(native: NativeRef, input: OA.CreateInput, signal: AbortSignal): Promise<NativeSession>;
     mutate(native: NativeRef, command: Mutation, signal: AbortSignal): Promise<void>;
-    inspectDirectory?(cwd: string, supplierId: OA.SupplierId | undefined, signal: AbortSignal): Promise<DirectoryReport>;
     recheck?(): void;
     options?(query: OA.OptionsQuery, signal: AbortSignal): Promise<readonly OA.ConfigOption[]>;
     commands?(query: OA.CommandsQuery, signal: AbortSignal): Promise<readonly OA.Command[]>;
@@ -496,63 +499,15 @@ export interface LimitsQuery extends CatalogQuery {
     readonly agentId: AgentId;
     readonly supplierId?: SupplierId;
 }
-export interface DirectoryTrust {
-    readonly trusted: boolean;
-    readonly runs: readonly {
-        readonly kind: 'hook' | 'mcp-server' | 'command';
-        readonly name: string;
-        readonly command: string;
-        readonly plugin?: string;
-        readonly variables?: readonly {
-            readonly name: string;
-            readonly value: string;
-        }[];
-        readonly takes?: readonly {
-            readonly name: string;
-            readonly isSecret: boolean;
-        }[];
-    }[];
-    readonly plugins: readonly {
-        readonly name: string;
-        readonly readable: boolean;
-    }[];
-    readonly widens: readonly {
-        readonly name: string;
-        readonly value: string;
-        readonly mayActUnasked?: true;
-    }[];
-    readonly unreadable: readonly string[];
-    readonly shown: ShownTrust;
-}
-export interface ShownTrust {
-    readonly agentId: AgentId;
-    readonly layers: readonly string[];
-    readonly id: string;
-}
 export interface AgentQuery {
     readonly hostId: HostId;
     readonly agentId: AgentId;
-}
-export interface TrustQuery {
-    readonly hostId: HostId;
-    readonly agentId: AgentId;
-    readonly cwd: string;
-    readonly supplierId?: SupplierId;
-}
-export interface DirectoryQuery {
-    readonly hostId: HostId;
-    readonly cwd: string;
-}
-export interface TrustInput extends DirectoryQuery {
-    readonly shown: ShownTrust;
 }
 export interface AgentCatalog {
     list(query: ListQuery, signal: AbortSignal): Promise<readonly AgentEntry[]>;
     follow(query: CatalogQuery, signal: AbortSignal): AsyncIterable<CatalogFrame>;
     refresh(query: CatalogQuery, signal: AbortSignal): Promise<void>;
     recheck(query: AgentQuery, signal: AbortSignal): Promise<void>;
-    trust(query: TrustQuery, signal: AbortSignal): Promise<DirectoryTrust>;
-    trustDirectory(input: TrustInput, signal: AbortSignal): Promise<void>;
     options(query: OptionsQuery, signal: AbortSignal): Promise<readonly ConfigOption[]>;
     commands(query: CommandsQuery, signal: AbortSignal): Promise<readonly Command[]>;
     limits(query: LimitsQuery, signal: AbortSignal): Promise<readonly AccountLimit[]>;
@@ -702,6 +657,7 @@ export type DecisionOption = Pick<ACP.PermissionOption, 'optionId' | 'name'> & (
     readonly scope: 'session' | 'project' | 'user';
     readonly rule: string;
     readonly wholeTools?: readonly string[];
+    readonly needsOwnServer?: true;
 } | {
     readonly kind: 'reject_once';
 });
@@ -993,13 +949,21 @@ export interface Conversation {
     stopTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
     archiveTask(ref: SessionRef, taskId: TaskId, signal: AbortSignal): Promise<void>;
 }
-export type FailureCode = 'invalid' | 'unsupported' | 'untrusted' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
+export type FailureCode = 'invalid' | 'unsupported' | 'offline' | 'not-found' | 'conflict' | 'stale' | 'busy' | 'message-first' | 'goal-running' | 'login-required' | 'unknown-result' | 'storage' | 'timeout' | 'cancelled';
 export type TurnFailureCode = 'login-required' | 'key-refused' | 'rate-limited' | 'usage-limit' | 'service-error' | 'timeout' | 'disconnected' | 'context-full' | 'turn-failed';
 export interface Failure {
     readonly code: FailureCode;
     readonly message: string;
     readonly retryable: boolean;
     readonly reason?: string;
+    readonly keyRisk?: KeyRisk;
+}
+export interface KeyRisk {
+    readonly handsOn: readonly {
+        readonly file: string;
+        readonly settings: readonly string[];
+    }[];
+    readonly unreadable: readonly string[];
 }
 "
 `;

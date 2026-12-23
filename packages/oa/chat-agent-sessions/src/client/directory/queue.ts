@@ -9,7 +9,6 @@ import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import type { MessageId, QueueChange, QueuedMessage, SessionEntry, SessionRef, SessionState, WhenBusy } from '@openatelier/agent-contracts/public'
 import { explained, type Translate } from '../errors.ts'
 import { jsonOf, messageContent } from '../transcript/message.ts'
-import type { SessionTrust } from './trust.ts'
 
 /**
  * Say what an agent is to do with a message while a turn runs.
@@ -55,12 +54,11 @@ export class AgentQueue {
    * @param refOf - a Session's address in the directory.
    * @param stateOf - the queue as the user sees it.
    * @param translate - copy of this package.
-   * @param trust - asks about a directory that brings more than the user agreed to.
    */
   constructor(
     private readonly ctx: Context, private readonly refOf: (session: SessionId) => SessionRef,
     private readonly stateOf: (session: SessionId) => Pick<SessionState, 'queue' | 'queueRevision'> | undefined,
-    private readonly translate: Translate, private readonly trust: Pick<SessionTrust, 'retry'>,
+    private readonly translate: Translate,
   ) {}
 
   /**
@@ -83,8 +81,7 @@ export class AgentQueue {
       if (!isSameOrder || revision === undefined) throw gone()
       change = { messageId, kind: 'move', to, revision }
     }
-    // Sending may start the agent, which then runs what its directory brings.
-    const result = await this.trust.retry(session, () => this.ctx.remote.oaConversation.changeQueue(this.refOf(session), change))
+    const result = await this.ctx.remote.oaConversation.changeQueue(this.refOf(session), change)
     if (result.ok) return
     const failure: string = result.error.code
     throw failure === 'oa/stale' ? gone() : explained(result.error, this.translate)

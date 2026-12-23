@@ -1,16 +1,19 @@
 /** Failures the directory projects to its public codes. The message stays in the Host log. */
-import type { FailureCode } from '@openatelier/agent-contracts/public'
+import type { FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
 
 /** How a failure came about. */
 export interface FailureOptions extends ErrorOptions {
   /** Why, in words for the user. */
-  readonly reason?: string
+  readonly reason?: string | undefined
+  /** The settings that would pass on the key of the connection. */
+  readonly keyRisk?: KeyRisk | undefined
 }
 
 /** A provider failure with a stable public category. */
 export class ProviderFailure extends /* plain-error: The directory maps these codes to typed Remote errors. */ Error {
   readonly code: FailureCode
   readonly reason: string | undefined
+  readonly keyRisk: KeyRisk | undefined
 
   /** @param code Public category.
    * @param message Host-only diagnostic.
@@ -20,6 +23,7 @@ export class ProviderFailure extends /* plain-error: The directory maps these co
     super(message, options)
     this.code = code
     this.reason = options.reason
+    this.keyRisk = options.keyRisk
   }
 }
 

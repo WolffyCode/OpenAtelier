@@ -9,7 +9,6 @@ import { randomBytes } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'vitest'
-import { trustAsShown } from '../../agent-directory/tests/support/trust.ts'
 import { fakeResponses } from './support/fake-responses.ts'
 import {
   agentId, filesHolding, follow, hostId, isEnabled, model, operation, optionOf, prepareCodex, prompt, replyMs, start, until, workspace,
@@ -31,7 +30,6 @@ test.skipIf(!isEnabled)('an MCP server added here reaches Codex with its secret,
     await extensions.saveMcpServer({ name: 'keeper', enabled: true, transport: {
       type: 'stdio', command: process.execPath, args: [server], variables: [{ name: 'WORD', secret: true, value: word }],
     } })
-    await trustAsShown(host, { hostId, agentId, cwd: run.paths.work }, signal)
     const ref = await host.create({ operationId: operation('create'), hostId, agentId, cwd: run.paths.work, ...model }, signal)
     const conversation = follow(host, ref)
     await until(() => conversation.state.session.mcpServers?.some(({ name }) => name === 'keeper'), replyMs, 'the server to be listed')
@@ -50,7 +48,9 @@ test.skipIf(!isEnabled)('an MCP server added here reaches Codex with its secret,
         if (asked?.kind === 'permission') {
           const { detail, unshown } = asked
           assert.deepEqual({ detail, unshown }, expected[answered.size], text)
-          assert.deepEqual(asked.options.map(option => option.kind), ['allow_once', 'reject_once'], text)
+          // The tool can be let through from now on, and the server's form only this once.
+          const lasting = detail.kind === 'call' ? ['allow_always', 'allow_always'] : []
+          assert.deepEqual(asked.options.map(option => option.kind), ['allow_once', ...lasting, 'reject_once'], text)
           answered.add(asked.requestId)
           await host.respond(ref, asked.requestId, { kind: 'permission', optionId: optionOf(asked, kind)!.optionId }, signal)
         }

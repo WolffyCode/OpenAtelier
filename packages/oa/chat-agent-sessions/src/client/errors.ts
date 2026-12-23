@@ -1,10 +1,10 @@
 /** What the directory's failures say to the user. The Host's own messages are for logs. */
 import { RemoteError, type RemoteFailure } from '@deepseek-ai/dsh-typert-protocol'
-import type { AgentEntry, FailureCode } from '@openatelier/agent-contracts/public'
+import type { AgentEntry, FailureCode, KeyRisk } from '@openatelier/agent-contracts/public'
 import type { AgentSessionsKey } from './locales.ts'
 
 const EXPLAINED: Readonly<Record<string, AgentSessionsKey>> = {
-  'oa/invalid': 'error.invalid', 'oa/untrusted': 'error.untrusted', 'oa/unsupported': 'error.unsupported', 'oa/offline': 'error.offline',
+  'oa/invalid': 'error.invalid', 'oa/unsupported': 'error.unsupported', 'oa/offline': 'error.offline',
   'oa/not-found': 'error.notFound', 'oa/conflict': 'error.conflict', 'oa/stale': 'error.stale', 'oa/busy': 'error.busy',
   'oa/message-first': 'error.messageFirst', 'oa/goal-running': 'error.goalRunning',
   'oa/login-required': 'error.login', 'oa/unknown-result': 'error.unknownResult', 'oa/storage': 'error.storage', 'oa/timeout': 'error.timeout',
@@ -27,6 +27,16 @@ export const NEVER_MADE: ReadonlySet<string> = new Set([
 /** Copy of this package in the interface's language. */
 export type Translate = (key: AgentSessionsKey, params?: Readonly<Record<string, string>>) => string
 
+/** Name what keeps a connection from being used in a project, file by file, and what to do about it. */
+function explainKeyRisk({ handsOn, unreadable }: KeyRisk, translate: Translate): string {
+  return [
+    translate('keyRisk.title'),
+    ...handsOn.map(({ file, settings }) => translate('keyRisk.handsOn', { file, settings: settings.join(', ') })),
+    ...unreadable.map(file => translate('keyRisk.unreadable', { file })),
+    translate('keyRisk.fix'),
+  ].join('\n')
+}
+
 /**
  * Say a failure in the user's words.
  * @param error - failure of a directory call, or of the connection to the Host.
@@ -35,6 +45,7 @@ export type Translate = (key: AgentSessionsKey, params?: Readonly<Record<string,
  */
 export function explain(error: RemoteFailure, translate: Translate): string {
   const { details } = error
+  if ('keyRisk' in details && details.keyRisk !== undefined) return explainKeyRisk(details.keyRisk as KeyRisk, translate)
   // An agent's own reason says more than the kind of failure.
   if ('reason' in details && typeof details.reason === 'string') return details.reason
   const key = EXPLAINED[error.code]

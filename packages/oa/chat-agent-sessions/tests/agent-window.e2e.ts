@@ -1303,72 +1303,83 @@ it('is found where every conversation is: in the recent list and in search', asy
   await shoot(page, '16-search')
 })
 
-it('asks before starting in a directory that runs things of its own', async () => {
-  const { page, card, say, settled } = await agentDraft({ untrusted: true })
+/** What the conversation shows in each frame, from when it is first looked at. */
+interface Glimpse { readonly at: number; readonly isSaid: boolean; readonly isAtWork: boolean; readonly isAnswered: boolean }
+
+/** Has the page note every frame of a card until `answer` shows. */
+async function watchFrames(card: Locator, said: string, answer: string): Promise<() => Promise<readonly Glimpse[]>> {
+  await card.evaluate((element, [said, answer]) => {
+    const frames: Glimpse[] = []
+    const start = performance.now()
+    Object.assign(window, { glimpses: frames })
+    const look = (): void => {
+      const conversation = element.querySelector('[data-conversation-scroll]')
+      const text = conversation?.textContent ?? ''
+      const isAnswered = text.includes(answer!)
+      frames.push({
+        at: performance.now() - start, isSaid: text.includes(said!), isAtWork: conversation?.querySelector('[data-chat-running]') != null, isAnswered,
+      })
+      if (!isAnswered) requestAnimationFrame(look)
+    }
+    look()
+  }, [said, answer])
+  return () => card.page().evaluate(() => (window as unknown as { glimpses: Glimpse[] }).glimpses)
+}
+
+it('shows a message and that it is worked on as it is sent, and without a break until the slow agent answers', async () => {
+  const slow = 4000
+  const { page, card, say, settled } = await agentDraft({ slow })
   const [mode, picker] = [card.locator('button[data-mode]'), card.locator('[data-model-picker]')]
   const chosen = async () => [await mode.getAttribute('aria-label'), await picker.getAttribute('aria-label')]
   const before = await chosen()
-  expect(before[1]).toContain('Fixture')
+  const frames = await watchFrames(card, 'edit the note', 'The note now says card.')
   await say('edit the note')
-  await card.getByText('Trust this directory?').waitFor()
+  await card.locator('[data-conversation-scroll] [data-chat-running]').waitFor()
   // What was chosen is on its way with the message: it still shows, and cannot be changed.
   expect(await chosen()).toEqual(before)
   expect([await mode.isDisabled(), await picker.isDisabled()]).toEqual([true, true])
-  const body = card.locator('[data-approval-scroll]')
-  for (const named of [
-    'hook PreToolUse: ./check.sh', 'settings command apiKeyHelper: ./key.sh', 'Plugin helper', 'MCP notes: npx notes', 'Plugin far',
-    'NOTES_KEY=${FIXTURE_KEY}', 'Hands FIXTURE_KEY to npx notes',
-    'These plugins cannot be read', '.fixture/broken.json', 'It lets these through:', 'permissions.allow: Bash(npm:*)',
-  ]) expect(await body.innerText()).toContain(named)
-  expect(await card.locator('[data-approval-caution]').innerText())
-    .toBe('Hands FIXTURE_KEY to npx notes\n.fixture/agents/reviewer.md may act without asking you when given work')
-  // More below shows as a fading edge, which goes at the end of the list.
-  const moreBelow = () => body.evaluate(element => getComputedStyle(element).getPropertyValue('--dsh-approval-more'))
-  await expect.poll(moreBelow).toBe('28px')
-  await expect.poll(() => shownWhole(card.locator('[data-approval-command]'))).toBe(true)
-  for (const name of ['Reject', 'Trust']) expect(await shownWhole(card.getByRole('button', { name, exact: true }))).toBe(true)
-  await shoot(page, '12-trust')
-  await body.evaluate((element) => { element.scrollTop = element.scrollHeight })
-  await expect.poll(moreBelow).toBe('0px')
-  await card.getByRole('button', { name: 'Reject' }).click()
-  await card.getByText('The directory was not trusted, so the conversation did not start').waitFor()
-  await shoot(page, '13-not-trusted')
-  expect(await chosen()).toEqual(before)
-  expect([await mode.isEnabled(), await picker.isEnabled()]).toEqual([true, true])
-  // The message is still there to be sent once the user agrees.
-  await card.locator(editor).click()
-  await page.keyboard.press('Enter')
-  await card.getByRole('button', { name: 'Trust', exact: true }).click()
+  const { height } = (await card.locator(editor).boundingBox())!
+  expect(height).toBe(0)
+  await shoot(page, '12-on-its-way')
   await card.getByText('The note now says card.').waitFor()
   await settled()
+  const seen = await frames()
+  const first = seen.findIndex(({ isSaid }) => isSaid)
+  expect(seen[first]!.at).toBeLessThan(slow / 2)
+  expect(seen.slice(first, -1).filter(({ isSaid, isAtWork }) => !isSaid || !isAtWork)).toEqual([])
+  expect(await card.locator('[data-conversation-scroll]').getByText('edit the note', { exact: true }).count()).toBe(1)
+  await expect.poll(() => card.locator(editor).textContent()).toBe('')
 })
 
-it('asks again in a conversation whose directory brings more than it did, and sends what waited for the answer once', async () => {
-  const { page, card, say, settled } = await agentDraft({ untrusted: true })
-  await say('outgrow')
-  const trust = card.getByRole('button', { name: 'Trust', exact: true })
-  await trust.click()
-  await card.getByText('There is more above now.').waitFor()
-  await settled()
-  await say('edit the note')
-  await card.getByText('Trust this directory?').waitFor()
-  await shoot(page, '87-trust-again')
-  await card.getByRole('button', { name: 'Reject' }).click()
-  await card.getByText('The directory was not trusted, so this was not sent').waitFor()
-  await expect.poll(() => card.locator(editor).innerText()).toContain('edit the note')
-  await shoot(page, '88-not-sent')
+it('gives a message back whole when its agent does not start, says why, and sends it with the next try', async () => {
+  const { page, card, settled } = await agentDraft({ slow: 1500, refused: 1 })
+  const conversation = card.locator('[data-conversation-scroll]')
+  await card.locator(editor).click()
+  await card.getByRole('button', { name: 'Attach' }).click()
+  const chooser = page.waitForEvent('filechooser')
+  await card.getByRole('menuitem', { name: /image/iu }).click()
+  const pixels = await page.screenshot({ clip: { x: 0, y: 0, width: 60, height: 40 } })
+  await (await chooser).setFiles({ name: 'first.png', mimeType: 'image/png', buffer: pixels })
+  const attached = card.getByRole('button', { name: /remove.*first\.png/iu })
+  await attached.waitFor()
+  await card.locator(editor).click()
+  await page.keyboard.insertText('look at it')
+  await page.keyboard.press('Enter')
+  await conversation.getByText('look at it', { exact: true }).waitFor()
+  await attached.waitFor({ state: 'hidden' })
+  await shoot(page, '13-on-its-way-with-image')
+  await card.getByText('The command stopped as it started').waitFor()
+  await attached.waitFor()
+  await expect.poll(() => card.locator(editor).innerText()).toContain('look at it')
+  expect(await conversation.getByText('look at it', { exact: true }).count()).toBe(0)
+  expect(await card.locator('[data-chat-running]').count()).toBe(0)
+  await shoot(page, '87-given-back')
   await card.locator(editor).click()
   await page.keyboard.press('Enter')
-  await trust.click()
-  await card.getByText('The note now says card.').waitFor()
+  await card.getByText(/^It came with/u).waitFor()
   await settled()
-  await expect.poll(() => card.locator(editor).innerText()).not.toContain('edit the note')
-  await page.reload()
-  await card.getByText('The note now says card.').waitFor()
-  expect(await card.locator('[data-conversation-scroll]').getByText('edit the note', { exact: true }).count()).toBe(1)
-  await say('look around')
-  await card.getByText('It came with nothing.').waitFor()
-  expect(await trust.count()).toBe(0)
+  expect(await conversation.getByText('look at it', { exact: true }).count()).toBe(1)
+  await expect.poll(() => card.locator(editor).textContent()).toBe('')
 })
 
 it('goes back to before a message, with its text and image in the input again, or puts the files back alone', async () => {
@@ -1464,7 +1475,7 @@ it('goes on from a message in a new conversation that says where it came from, a
 })
 
 it('takes a conversation over from the terminal and shows it', async () => {
-  const { page } = await agentDraft({ reversible: true, untrusted: true })
+  const { page } = await agentDraft({ reversible: true })
   await (await sessionsButton(page)).click()
   const recent = page.getByRole('region', { name: 'Sessions' })
   await recent.getByRole('button', { name: 'Take over a conversation from the terminal…' }).click()
@@ -1474,12 +1485,8 @@ it('takes a conversation over from the terminal and shows it', async () => {
   await recent.getByText('A terminal still has it open').waitFor()
   await shoot(page, '76-terminal')
   await recent.getByRole('button', { name: /Started in the terminal/u }).click()
-  await recent.getByText('Trust this directory?').waitFor()
-  await recent.getByText('Hands FIXTURE_KEY to npx notes').waitFor()
-  await shoot(page, '77-terminal-trust')
-  await recent.getByRole('button', { name: 'Trust', exact: true }).click()
   await page.locator(cards).filter({ hasText: 'Started in the terminal' }).getByText('asked in the terminal').waitFor()
-  // The list goes away with the question it asked, a moment after the conversation shows.
+  // The list goes away a moment after the conversation shows.
   await recent.waitFor({ state: 'hidden' })
   await shoot(page, '78-terminal-open')
 })

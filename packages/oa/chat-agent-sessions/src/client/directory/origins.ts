@@ -9,11 +9,10 @@ import type {
 } from '@openatelier/agent-contracts/public'
 import { toDshSessionId } from '@openatelier/chat-content-embedded/session-ids'
 import { explained, NEVER_MADE, type Translate } from '../errors.ts'
-import type { AskTrust, OpenBlank } from '../service.ts'
+import type { OpenBlank } from '../service.ts'
 import type { AgentSessions } from '../source.ts'
 import { storedMap, storeMap } from '../stored.ts'
 import type { AgentDrafts } from './drafts.ts'
-import { askTrust } from './trust.ts'
 
 const STORAGE_KEY = 'oa.agent-origins'
 
@@ -59,7 +58,6 @@ interface Parts {
   readonly sessions: AgentSessions
   readonly drafts: AgentDrafts
   readonly translate: Translate
-  readonly nameOf: (agent: ImportableSession['agentId']) => string
 }
 
 /** Starts conversations from earlier ones. */
@@ -97,10 +95,9 @@ export class Continuations {
   }
 
   /** See `AgentSessionsService.takeOver`. */
-  async takeOver({ agentId, key, cwd, supplierId }: ImportableSession, ask: AskTrust): Promise<SessionId | undefined> {
-    const { ctx, hostId, sessions, translate, nameOf } = this.parts
+  async takeOver({ agentId, key, cwd, supplierId }: ImportableSession): Promise<SessionId> {
+    const { ctx, hostId, sessions, translate } = this.parts
     const made = supplierId === undefined ? {} : { supplierId }
-    if (!await askTrust(ctx, { query: { hostId, agentId, cwd, ...made }, agent: nameOf(agentId) }, ask, translate)) return undefined
     const attempt = [agentId, supplierId, key].join('\n')
     const operationId = this.attempts.get(attempt) ?? brandString<OperationId>(randomUUID())
     this.attempts.set(attempt, operationId)

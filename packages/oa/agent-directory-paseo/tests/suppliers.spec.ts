@@ -74,10 +74,11 @@ test('a key is not handed over where the connection says so, and the user is tol
   const session = await create()
   state.agents[0]!.status = 'idle'
   calls.invokePluginRpc.mockClear()
-  const refusalIn = vi.fn((directory: string) => Promise.resolve(directory === cwd ? 'Its settings pass keys on' : undefined))
+  const keyRisk = { handsOn: [{ file: '/work/settings', settings: ['env'] }], unreadable: [] }
+  const refusalIn = vi.fn((directory: string) => Promise.resolve(directory === cwd ? { keyRisk } : undefined))
   const careful = sessionsOf({ ...agent, suppliers: agent.suppliers.map(supplier => ({ ...supplier, refusalIn })) })
   const sending = careful.send(session.native, { operationId, prompt: [{ type: 'text', text: 'hi' }] }, brandString<MessageId>('m1'), signal)
-  await assert.rejects(sending, { code: 'unsupported', reason: 'Its settings pass keys on' })
+  await assert.rejects(sending, { code: 'unsupported', keyRisk })
   assert.deepEqual(calls.invokePluginRpc.mock.calls, [])
   assert.deepEqual(calls.sendAgentMessage.mock.calls, [])
 })

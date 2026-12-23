@@ -68,7 +68,7 @@ export class PaseoCommands {
     private readonly launches: PaseoLaunches,
   ) {}
 
-  /** Starts the agent in the directory for as long as it takes to answer, so the caller has checked the user's trust.
+  /** Starts the agent in the directory for as long as it takes to answer.
    * @param query Host and directory of a Session not created yet.
    * @param signal Caller cancellation.
    * @returns The agent's commands there.
