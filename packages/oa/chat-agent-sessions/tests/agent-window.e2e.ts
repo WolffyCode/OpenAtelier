@@ -705,7 +705,7 @@ it('sends what waits in the order it was dragged into, and changes a waiting mes
     await card.locator(editor).click()
     await page.keyboard.insertText(text)
     await page.keyboard.press('Control+Enter')
-    await expect.poll(() => card.locator(editor).innerText()).toBe('\n')
+    await expect.poll(async () => (await card.locator(editor).innerText()).trim()).toBe('')
   }
   await dock.getByRole('button', { name: '3 queued messages' }).click()
   const rows = dock.locator('[data-queue-row]')
