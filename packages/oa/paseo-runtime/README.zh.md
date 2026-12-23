@@ -56,3 +56,5 @@ kind: "package-reference"
 ### 开发备注
 
 在 macOS 上运行 `pnpm exec vitest run packages/oa/paseo-runtime/tests`。
+
+用 Paseo 0.22.2 和本机 HTTP MCP 服务实测，Claude Code 2.1.354 在 default 模式下带 `--allowedTools=mcp__openatelier` 启动，两个工具都直接执行。Codex 0.177.4 在 auto 模式下直接执行了标有 `readOnlyHint: true` 的查询和同时把 `destructiveHint`、`openWorldHint` 设为 false 的另一个工具。未加标注的对照工具触发了批准请求。检查环境时还要在工具启动的 shell 里测一遍。即使启动脚本清掉了 `PASEO_AGENT_ID`，Codex 仍会从守护进程传入的 `-c shell_environment_policy.set.PASEO_AGENT_ID` 参数里把它加回来。
