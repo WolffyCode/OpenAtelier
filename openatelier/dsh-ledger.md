@@ -1776,6 +1776,7 @@
 | 0328-M2 | `packages/client/ui-deliverables/README.md` | 说明别的来源怎么登记改动文件 |
 | 0328-M2 | `packages/client/ui-deliverables/README.zh.md` | 说明别的来源怎么登记改动文件 |
 | 0328-M2 | `packages/client/ui-deliverables/README.i18n.yaml` | 中英配对记录 |
+| 0328-T6 | `packages/subprocess/subprocess-local/tests/shell-activity-files.spec.ts` | 哪些键之后要等新的提示符，逐个核对 |
 
 ## 定制
 
