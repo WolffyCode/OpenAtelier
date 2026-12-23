@@ -20,7 +20,8 @@ const CHOOSER_STYLE = `
   [data-preview-source-chooser] {
     position: fixed;
     inset: 0;
-    z-index: 1200;
+    /* Over the boot screen, which the page shows from its first frame. */
+    z-index: 2147483001;
     display: grid;
     place-items: center;
     overflow: auto;

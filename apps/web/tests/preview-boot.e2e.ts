@@ -346,7 +346,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
       SNAPSHOT_MODE,
     )
     await page.getByRole('button', { name: 'Start Preview' }).click()
-    await page.getByText('Loading plugins…', { exact: true }).waitFor({ timeout: 10_000 })
+    await page.locator('[data-oa-boot-phase="waiting"]').waitFor({ timeout: 10_000 })
     const bootLine = await within(treeActive, BOOT_TIMEOUT_MS, `preview boot: the worker never reported "${TREE_ACTIVE}"`)
     // The activated tree ran bodies lowered against the contract this
     // checkout's packer emits; a dist built before a contract change would
@@ -520,11 +520,12 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     const terminal = wrappedCall.locator('[data-terminal]')
     const originalWidth = await terminal.evaluate(element => element.style.width)
     try {
-      await terminal.evaluate((element) => { element.style.width = '380px' })
-      const commands = terminal.locator('[data-command-text]')
-      expect(await commands.allTextContents()).toEqual(VFS_EXAMPLE_WRAPPED_COMMAND.slice(0, -1).split('\n'))
-      await commands.first().scrollIntoViewIfNeeded()
-      const geometry = await commands.first().evaluate((element) => {
+      // Wide enough for the directory and the command to share a line, and narrow enough for the command to wrap.
+      await terminal.evaluate((element) => { element.style.width = '600px' })
+      const command = terminal.locator('[data-command-text]')
+      expect(await command.textContent()).toBe(VFS_EXAMPLE_WRAPPED_COMMAND.slice(0, -1))
+      await command.scrollIntoViewIfNeeded()
+      const geometry = await command.evaluate((element) => {
         const prompt = element.parentElement!
         const header = element.closest('[data-terminal-banner]')
         if (header === null) throw new Error('wrapped preview command has no terminal banner')
@@ -539,8 +540,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
         return {
           wrapped: new Set(lines.map(rect => Math.round(rect.top))).size > 1,
           whitespace: getComputedStyle(element).whiteSpace,
-          alignmentError: Math.abs(marker.top + marker.height / 2
-            - (prompt.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(prompt).lineHeight) / 2)),
+          alignmentError: Math.abs(marker.top + marker.height / 2 - (lines[0]!.top + lines[0]!.height / 2)),
           visible: marker.top >= viewport.top && marker.bottom <= viewport.bottom,
         }
       })
@@ -635,21 +635,6 @@ async function toggleOptionalBundles(page: Page): Promise<void> {
   await cards.first().waitFor({ timeout: 30_000 })
   const listed = await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('data-plugin-package')))
   expect(listed.filter(name => name !== null && OPTIONAL_BUNDLES.includes(name)).length).toBeGreaterThan(0)
-  // Package assets resolve from the Worker image: ui-chat's injected mask is a Blob URL that decodes.
-  const mask = await page.evaluate(async () => {
-    const styles = [...document.querySelectorAll('style[data-plugin="@deepseek-ai/dsh-client-ui-chat"]')]
-      .map(style => style.textContent).join('\n')
-    const url = /url\((blob:[^)]+)\)/u.exec(styles)?.[1]
-    const unresolved = styles.includes('plugins/@deepseek-ai/dsh-client-ui-chat/assets/')
-    if (url === undefined) return { url: null, width: 0, unresolved }
-    const image = new Image()
-    image.src = url
-    await image.decode()
-    return { url, width: image.naturalWidth, unresolved }
-  })
-  expect(mask.url).toMatch(/^blob:/u)
-  expect(mask.unresolved).toBe(false)
-  expect(mask.width).toBeGreaterThan(0)
   const result = await page.evaluate(async () => {
     type Result<T> = { result: { ok: true; value: T } | { ok: false; error: { message: string } } }
     const transport = (globalThis as typeof globalThis & {

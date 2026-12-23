@@ -8,6 +8,12 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog-en.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog-no-browser.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `apps/web/tests/expected/settings-chrome/dialog.expected.md` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `apps/web/tests/preview-boot.e2e.ts` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `apps/web/tests/settings-chrome.e2e.ts` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
+| 1223-small-D2 | `packages/experimental/webworker-runtime/src/client/source-chooser.ts` | 网页预览页选数据源的那一页在启动屏上面，两份用例等启动屏的标记，跟上改过的字和多行命令的画法，不再查已删的鲸鱼图 |
 | 1223-small-D1 | `packages/client/ui-primitives/README.i18n.yaml` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
 | 1223-small-D1 | `packages/client/ui-primitives/README.md` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
 | 1223-small-D1 | `packages/client/ui-primitives/README.zh.md` | 没点开的工具行里的字，对话里能搜到，走到时展开 |
