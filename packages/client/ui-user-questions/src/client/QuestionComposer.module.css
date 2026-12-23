@@ -655,6 +655,11 @@
   .card { padding-bottom: 6px; }
 }
 
+/* The composer it is drawn narrower than is not shown in a host this short. */
+@container (max-height: 280px) {
+  .card { max-width: none; }
+}
+
 .secret { padding: 4px 12px; }
 
 .secretInput {
