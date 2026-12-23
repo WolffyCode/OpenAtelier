@@ -11,6 +11,7 @@ interface NavigationEvent extends Event { readonly isMainFrame: boolean }
 interface LoadFailureEvent extends NavigationEvent {
   readonly errorCode: number
   readonly errorDescription: string
+  readonly validatedURL: string
 }
 
 /** Owns native history and translates Electron observations into common frame state. */
@@ -108,6 +109,21 @@ export class ElectronWebViewImpl implements BrowserFrame {
     } else this.navigate('reload')
   }
 
+  /**
+   * Load the page in spite of its certificate, which the main process then accepts for that site.
+   * @param site - `host:port` the user was asked about.
+   */
+  acceptCertificate(site: string): void {
+    const { lease, revision } = this
+    if (lease === undefined || this.lifetime.signal.aborted) return
+    const isStillAsked = (): boolean => this.lease === lease && this.revision === revision && !this.lifetime.signal.aborted
+    this.bridge.acceptCertificate(lease, site).then(
+      // Refused, the site shows another certificate by now, which loading again tells.
+      () => { if (isStillAsked()) this.reload() },
+      (error: unknown) => { if (isStillAsked()) this.commandFailed(error) },
+    )
+  }
+
   /** @returns after pending initialization and the owned guest have been released. */
   dispose(): Promise<void> {
     if (this.disposal !== undefined) return this.disposal
@@ -178,7 +194,7 @@ export class ElectronWebViewImpl implements BrowserFrame {
     element.addEventListener('did-fail-load', (event) => {
       const failure = event as LoadFailureEvent
       if (failure.isMainFrame && failure.errorCode !== -3) {
-        this.failed({ code: failure.errorCode, description: failure.errorDescription })
+        this.failed({ code: failure.errorCode, description: failure.errorDescription, url: failure.validatedURL })
       }
     }, { signal })
     for (const name of ['render-process-gone', 'destroyed']) {
@@ -222,7 +238,8 @@ export class ElectronWebViewImpl implements BrowserFrame {
       this.presentation.show(target.title)
     }
     const loading = current.error === undefined && element.isLoading()
-    const canGoBack = element.canGoBack()
+    // Before the first page there is only the bootstrap document, which is nobody's to go back to.
+    const canGoBack = !this.firstDocument && element.canGoBack()
     const canGoForward = element.canGoForward()
     if (target?.url !== current.target?.url || target?.title !== current.target?.title || address !== current.address
       || loading !== current.loading || canGoBack !== current.canGoBack || canGoForward !== current.canGoForward) {
@@ -237,7 +254,7 @@ export class ElectronWebViewImpl implements BrowserFrame {
     this.options.persist(browserAddressCheckpoint(target, this.revision))
   }
 
-  private failed(error: BrowserLoadError = { code: undefined, description: undefined }): void {
+  private failed(error: BrowserLoadError = { code: undefined, description: undefined, url: undefined }): void {
     if (this.lifetime.signal.aborted) return
     const current = this.store.getSnapshot()
     this.store.set({ ...current, loading: false, error,

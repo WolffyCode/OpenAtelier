@@ -23,6 +23,8 @@ Each browser tab shows a web page under DSH's browser toolbar. The package also 
 
 Choose **Browser** in a new card or tab for a blank browser, then type an address and press Enter. Back, Forward and Reload move through the page's history. The shield button lifts or restores the iframe sandbox, with a warning while it is lifted. The last button opens the address in the system browser.
 
+A page that does not load leaves a page of the tab's own in its place, which says why and offers **Try again**. In the desktop app a site whose certificate the system does not trust is refused; the tab says what is wrong with the certificate and offers **Go back** and **Open anyway**. **Open anyway** accepts that one certificate for that host and port, also after a restart. Another certificate there is refused again, and so is any other site. A page cannot accept anything, and `ctx.browser` has no method for it.
+
 Another plugin uses the browser through its service. Declare it with `inject: ['browser']` and take the types from the contract:
 
 ```ts client
@@ -73,7 +75,8 @@ Prompt content and cache keys stay unchanged.
 
 - Chat wiring and page annotation are not there yet. Both arrive as new methods of `ctx.browser`; for chat, `@openatelier/dsh-open-bridge` calls `open({ url })`.
 - A tab whose request no load answered when the application quit loads that address at the next start. Other tabs wait for **Restore page**.
-- In the desktop app, what sites remember of a canvas's browser tabs is kept for the run only. Nothing is written to disk.
+- In the desktop app, what sites remember of a canvas's browser tabs is kept for the run only. Nothing of it is written to disk.
+- An accepted certificate cannot be taken back in the application. Its record is `desktop/browser-certificates.json` under the application's data.
 - Two windows showing one canvas each show their own page of a tab. The second offers **Restore page** for a tab the first loaded.
 - DSH's `ui-sidebar-browser` package is still in the tree, disabled. Its kernel is a second copy of this package's until that package is removed.
 

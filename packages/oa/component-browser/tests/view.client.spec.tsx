@@ -281,11 +281,12 @@ describe('the body of a browser tab', () => {
     await settle(() => harness.carrier.arrive(mounted.container, ADDRESS_ONE, 'One'))
 
     await settle(() => harness.carrier.fail(mounted.container))
-    expect(mounted.view.getByText(zh['load.failed'])).toBeDefined()
+    expect(mounted.view.getByText(zh['failure.page'])).toBeDefined()
+    expect(mounted.view.getByText(zh['failure.page.other'].replace('{site}', 'example.test'))).toBeDefined()
 
     enter(mounted, ADDRESS_TWO)
     await settle(() => harness.carrier.arrive(mounted.container, ADDRESS_TWO, 'Two'))
-    expect(mounted.view.queryByText(zh['load.failed'])).toBeNull()
+    expect(mounted.view.queryByText(zh['failure.page'])).toBeNull()
 
     await settle(() => harness.carrier.moveOn(mounted.container))
     expect(mounted.view.getByText(zh['address.unknown'])).toBeDefined()

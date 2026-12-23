@@ -212,6 +212,15 @@ export class BrowserSession implements HostObservable<BrowserTabSnapshot> {
     this.command(() => { sandbox.setEnabled(enabled) })
   }
 
+  /**
+   * Load the page in spite of its certificate, because the user said so in the tab's own view. `ctx.browser` has no such
+   * command: whoever calls it is not the user.
+   * @param site - `host:port` the user was asked about.
+   */
+  acceptCertificate(site: string): void {
+    this.command((page) => { page.frame.acceptCertificate?.(site) })
+  }
+
   /** End the session: its page goes, and nothing more can be asked of it. */
   dispose(): void {
     this.detach()

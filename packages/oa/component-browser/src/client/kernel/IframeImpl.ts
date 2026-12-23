@@ -53,7 +53,7 @@ export class IframeImpl implements BrowserFrame {
    */
   handleLoadFailed(revision: number): void {
     if (this.disposed || this.navigation.snapshot.request?.revision !== revision) return
-    this.error = { code: undefined, description: undefined }
+    this.error = { code: undefined, description: undefined, url: undefined }
     this.publish()
   }
 

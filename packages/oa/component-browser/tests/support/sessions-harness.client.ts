@@ -115,6 +115,7 @@ export function fakeBridge() {
       listeners.set(lease, listener)
       return () => { listeners.delete(lease) }
     }),
+    acceptCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId, _site: string) => true),
   } satisfies DesktopBrowserBridge
   return { bridge, listeners }
 }
@@ -196,7 +197,7 @@ function electronCarrier(): Carrier {
     },
     async fail(root) {
       const guest = await guestOf(root)
-      guest.emit('did-fail-load', { isMainFrame: true, errorCode: -105, errorDescription: 'ERR_NAME_NOT_RESOLVED' })
+      guest.emit('did-fail-load', { isMainFrame: true, errorCode: -105, errorDescription: 'ERR_NAME_NOT_RESOLVED', validatedURL: 'https://example.test/' })
     },
     async moveOn(root) {
       const guest = await guestOf(root)

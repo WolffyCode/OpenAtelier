@@ -6,6 +6,8 @@ import type { BrowserTarget } from './url.ts'
 export interface BrowserLoadError {
   readonly code: number | undefined
   readonly description: string | undefined
+  /** The address that could not be loaded, which a redirect can make another than the one asked for. */
+  readonly url: string | undefined
 }
 
 /** State consumed by common browser chrome, without DOM or carrier identifiers. */
@@ -29,6 +31,11 @@ export interface BrowserSandboxControl {
 /** Navigation owns page lifetime; mounting and hiding belong to BrowserPresentation. */
 export interface BrowserFrame extends HostObservable<BrowserFrameState> {
   readonly sandbox?: BrowserSandboxControl
+  /**
+   * Load the page in spite of its certificate, from now on; undefined for a provider that cannot.
+   * @param site - `host:port` the user was asked about.
+   */
+  acceptCertificate?(site: string): void
   /** @param target - validated HTTP(S) address; loading failures are published in state. */
   loadUrl(target: BrowserTarget): void
   /** Move backward when the provider reports an available entry. */

@@ -14,6 +14,7 @@ import {
 import type { PropsLocale, PropsRuntime, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BrowserKind } from '../../contract.ts'
 import type { BrowserSessions } from '../sessions.ts'
+import { LoadFailure } from './LoadFailure.tsx'
 import css from './browser.module.css'
 
 /** What the registration hands every tab body besides the canvas's own props. */
@@ -158,6 +159,9 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
   // What the toolbar sends: bound to the session, so the parts that take them need not change each time it draws.
   const toggleSandbox = useCallback((enabled: boolean): void => { session?.setSandbox(enabled) }, [session])
   const restore = useCallback((): void => { session?.restore() }, [session])
+  const goBack = useCallback((): void => { session?.goBack() }, [session])
+  const reload = useCallback((): void => { session?.reload() }, [session])
+  const acceptCertificate = useCallback((site: string): void => { session?.acceptCertificate(site) }, [session])
   const [draft, setDraft] = useAddressDraft(shownUrl, snapshot?.addressRevision ?? 0)
   // A tab that just closed keeps its body a moment longer, without a session.
   if (session === undefined || snapshot === undefined) return null
@@ -196,11 +200,6 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
         )}
       </form>
       {snapshot.sandboxEnabled === false && <div className={css.sandboxWarning} role='status'>{t('sandbox.warning')}</div>}
-      {snapshot.error !== undefined && <div className={css.failure} role='status'>
-        {snapshot.error.code !== undefined && snapshot.error.description !== undefined
-          ? t('load.failed.detail', { code: String(snapshot.error.code), description: snapshot.error.description })
-          : t('load.failed')}
-      </div>}
       {snapshot.addressFailure !== undefined && (
         <div className={css.failure} role='alert'>{t(`error.${snapshot.addressFailure}`)}</div>
       )}
@@ -216,6 +215,10 @@ export function BrowserTab({ useComponentInfo, t, sessions }: Props): ReactNode 
               {t('restore.action')}
             </Button>
           </section>
+        )}
+        {snapshot.error !== undefined && (
+          <LoadFailure error={snapshot.error} address={shownUrl} canGoBack={snapshot.canGoBack} t={t}
+            onBack={goBack} onRetry={reload} onOpenAnyway={acceptCertificate} />
         )}
         {isPlaceholderShown && (
           <div className={css.placeholder}>

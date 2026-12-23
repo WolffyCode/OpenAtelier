@@ -20,6 +20,7 @@ export function electronFixture(initial?: BrowserTabState) {
       opens.add(listener)
       return () => { opens.delete(listener) }
     }),
+    acceptCertificate: vi.fn(async (_lease: DesktopBrowserLeaseId, _site: string) => true),
   } satisfies DesktopBrowserBridge
   const workspace = vi.fn(async (_signal: AbortSignal) => 'cwd:/workspace')
   const persist = vi.fn<BrowserPageOptions['persist']>()
