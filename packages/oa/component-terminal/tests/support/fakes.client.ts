@@ -95,6 +95,8 @@ export class FakeTerminalModels implements TerminalModels {
     return [...this.holds.at(-1) ?? []]
   }
 
+  readonly insertAtPrompt = vi.fn<TerminalModels['insertAtPrompt']>(async () => 'inserted')
+
   canPrefill(text: string): boolean {
     return !PREFILL_REFUSED_CHARACTERS.test(text)
   }

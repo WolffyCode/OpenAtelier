@@ -168,7 +168,7 @@ describe('component-terminal', () => {
     const started = start()
     await started.plugin.await()
     const { terminal } = started.ctx
-    expect(Object.keys(terminal).toSorted()).toEqual(['canPrefill', 'close', 'getSnapshot', 'open', 'subscribe'])
+    expect(Object.keys(terminal).toSorted()).toEqual(['canPrefill', 'close', 'getSnapshot', 'insertPaths', 'open', 'subscribe'])
     const opened = await terminal.open({ cwd: '/users/me/project' })
     if (opened.status !== 'opened') throw new Error('The terminal was not opened')
     expect(started.models.started).toEqual([{ place: 'directory:/users/me/project', id: opened.id, launch: {} }])

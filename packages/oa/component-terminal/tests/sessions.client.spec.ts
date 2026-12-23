@@ -38,6 +38,21 @@ describe('TerminalSessions', () => {
     release()
   })
 
+  it('writes paths as words of a command, only in a running terminal and only what a prompt holds', async () => {
+    const models = new FakeTerminalModels()
+    const sessions = new TerminalSessions(models)
+    const session = sessions.start(project, {})
+    expect(await sessions.insertPaths(session.id, ['/a'])).toBe('not-at-prompt')
+    viewOf(models, session.id).state.set(runningState(session.id, '/users/me/project'))
+    expect(await sessions.insertPaths(session.id, ['/a/b-1.ts', '/工作 目录/it\'s $(x)'])).toBe('inserted')
+    expect(models.insertAtPrompt).toHaveBeenCalledExactlyOnceWith('/users/me/project', session.id, "/a/b-1.ts '/工作 目录/it'\\''s $(x)' ")
+    expect(await sessions.insertPaths(session.id, ['/a', '/b\nrm'])).toBe('unwritable-path')
+    models.insertAtPrompt.mockResolvedValueOnce('not-at-prompt')
+    expect(await sessions.insertPaths(session.id, ['/a'])).toBe('not-at-prompt')
+    expect(await sessions.insertPaths(foundId, ['/a'])).toBe('not-at-prompt')
+    expect(models.insertAtPrompt).toHaveBeenCalledTimes(2)
+  })
+
   it('keeps the snapshot as it is while only output arrives', () => {
     const models = new FakeTerminalModels()
     const sessions = new TerminalSessions(models)

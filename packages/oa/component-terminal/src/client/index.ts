@@ -38,6 +38,7 @@ export function apply(ctx: Context): void {
   const service: TerminalService = {
     open: options => tabs.open(options),
     canPrefill: command => sessions.canPrefill(command),
+    insertPaths: (id, paths) => sessions.insertPaths(id, paths),
     getSnapshot: id => sessions.snapshotOf(id),
     subscribe: (id, listener) => sessions.subscribe(id, listener),
     close: id => tabs.close(id),
