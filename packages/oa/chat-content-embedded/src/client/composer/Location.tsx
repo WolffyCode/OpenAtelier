@@ -52,10 +52,7 @@ export function FixedPlace({ location }: { location: Location }) {
 
 function StarterIcon({ id }: { id: string }) {
   if (id === 'structure' || id === 'tests') return <Icon name={id === 'structure' ? 'lucide/search' : 'lucide/square-check'} size={15} />
-  return <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-    {id === 'fix' ? <path d="M8 2l2 2m6-2-2 2M9 7V6a3 3 0 0 1 6 0v1M6 13H2m16 0h4M12 20a6 6 0 0 1-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3a6 6 0 0 1-6 6v-9M3 21q0-4 4-4m10 0q4 0 4 4" />
-      : <path d="M12 3v14M5 10h14M5 21h14" />}
-  </svg>
+  return <Icon name={id === 'fix' ? 'lucide/bug' : 'lucide/diff'} size={15} />
 }
 
 /**

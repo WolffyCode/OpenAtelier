@@ -39,9 +39,8 @@ function Attach({ bar, snapshot, model }: {
     <input hidden multiple type="file" ref={bar.fileInputRef} accept={picker.accept} disabled={!picker.enabled} onChange={picker.onChange} />
     <input hidden multiple type="file" ref={images} accept={picker.accept ?? 'image/*'} disabled={!picker.enabled} onChange={picker.onChange} />
     {open && <MenuSurface role="menu" className={[css.popover, css.attachMenu].join(' ')}>
-      <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick(images.current) }}><svg viewBox="0 0 24 24" width="15" height="15" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden="true">
-        <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3-3q-1.5-1.5-3 0l-9 9" />
-      </svg>{t('images')}</button>
+      <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick(images.current) }}>
+        <Icon name="lucide/image" size={15} />{t('images')}</button>
       <button className={css.attachItem} disabled={!picker.enabled} role="menuitem" type="button" onClick={() => { pick(bar.fileInputRef.current) }}><Icon name="lucide/file-text" size={15} />{t('files')}</button>
       {plan && model && <button type="button" className={css.attachItem} role="menuitemcheckbox" aria-checked={plan.currentValue === true}
         disabled={snapshot?.isSaving || snapshot?.isChangingDirectory} onClick={() => {

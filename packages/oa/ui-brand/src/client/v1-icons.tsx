@@ -33,6 +33,15 @@ const CLAUDE_MARK_COLOR = '#d97757'
 /* jscpd:ignore-start */
 /** v1's icons by name; spread into the one icon table in icons.tsx. */
 export const V1_DRAWINGS = {
+  'lucide/bug': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <>
+    <path d="M8 2l2 2m6-2-2 2M9 7V6a3 3 0 0 1 6 0v1M6 13H2m16 0h4M12 20a6 6 0 0 1-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3a6 6 0 0 1-6 6v-9M3 21q0-4 4-4m10 0q4 0 4 4" />
+  </> },
+  'lucide/diff': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <>
+    <path d="M12 3v14M5 10h14M5 21h14" />
+  </> },
+  'lucide/image': { grid: 24, root: LUCIDE_ROOT, lineWidth: v1LineWidth, body: <>
+    <rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3-3q-1.5-1.5-3 0l-9 9" />
+  </> },
   minimap: { grid: 16, root: { fill: 'none' }, body: <>
     <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" strokeWidth="1.2" />
     <rect x="3.6" y="4.6" width="3.2" height="2.6" rx=".6" fill="currentColor" opacity=".55" />
