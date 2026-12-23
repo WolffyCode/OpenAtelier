@@ -8,6 +8,7 @@
 
 | 变更号 | 路径 | 用途 |
 |---|---|---|
+| 0329-G8 | `packages/experimental/liveshare/tests/viewer-session-plugin.client.spec.ts` | 共享查看器的只读输入框保持可见，补齐 0332 新增的状态 |
 | 0329-G7 | `packages/api/terminal-controller/src/terminal.ts` | 等窗口报过尺寸再往提示符填命令，避免换行残影 |
 | 0329-G7 | `packages/api/terminal-controller/src/client/model.ts` | 预填时初次量到默认尺寸也要通知终端 |
 | 0329-G7 | `packages/api/terminal-controller/tests/prefill.spec.ts` | 测试窗口报告预填时的终端尺寸 |
