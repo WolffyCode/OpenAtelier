@@ -93,7 +93,12 @@ const COPY_COMMANDS: Readonly<Partial<Record<string, ShortcutCommandId>>> = {
   'copy-path': FILES_COMMANDS.copyPath, 'copy-relative-path': FILES_COMMANDS.copyRelativePath,
 }
 
-function itemOf({ path, name, type }: FileBrowserEntry): TreeItem {
+/**
+ * An entry as what changes and carries files takes it.
+ * @param entry - the row's entry.
+ * @returns the item.
+ */
+export function itemOf({ path, name, type }: FileBrowserEntry): TreeItem {
   return { path, name, isFolder: type === 'directory' }
 }
 

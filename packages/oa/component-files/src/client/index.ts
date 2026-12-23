@@ -27,6 +27,7 @@ import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type {} from '@openatelier/component-chat/client/service'
 import { isAbsoluteWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../contract.ts'
+import { CardDrops } from './card-drops.ts'
 import { chatRow } from './chat.ts'
 import { FilesClipboard } from './clipboard.ts'
 import { filesCommands } from './commands.ts'
@@ -223,12 +224,12 @@ export function apply(ctx: Context): void {
       }
     },
     say: (words) => { ctx.contextMenus.notify(words, true) },
-    mayOpenMany: (count, tabId) => ctx.confirm.ask({
+    mayOpenMany: (count, anchor) => ctx.confirm.ask({
       title: t('many.title', { count: String(count) }),
       body: t('many.body'),
       confirmLabel: t('many.confirm'),
       danger: false,
-      anchor: trees.get(tabId)?.anchor?.() ?? new DOMRect(),
+      anchor,
       align: 'start',
     }),
   })
@@ -300,6 +301,11 @@ export function apply(ctx: Context): void {
     },
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-files: kind')
+  const cardDrops = new CardDrops({
+    canvas: ctx.canvas, drag, trees: tabs, chooser: () => chats.getSnapshot()?.current, terminals: () => terminal.getSnapshot(),
+    refuse: (words) => { ctx.contextMenus.notify(words, false) }, t,
+  })
+  ctx.effect(() => cardDrops.follow(window), 'component-files: drags over other cards')
   const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag, facts, home: () => ctx.remote.$host.home }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: FILES_IMPLEMENTATION, locale: LOCALE, inject: () => injected,

@@ -6,6 +6,9 @@
 import type { TreeItem } from './clipboard.ts'
 import { folderPathOf } from './paths.ts'
 
+/** What a drag of this window is told to the page as; its trees know the rest from {@link TreeDrag}. */
+export const DRAG_TYPE = 'application/x-openatelier-files'
+
 /** What is dragged. */
 export interface Dragged {
   /** The absolute path of the directory of the tree it comes from; undefined for another program's files. */
@@ -54,6 +57,7 @@ export function dropVerdict(dragged: Dragged | typeof UNTOLD | undefined, folder
  */
 export class TreeDrag {
   private dragged: Dragged | undefined
+  private rows: readonly TreeItem[] = []
   /** The system drags it; the page's own drags end with an event. */
   private isHandedOver = false
   private isOverWindow = false
@@ -65,6 +69,11 @@ export class TreeDrag {
     return this.dragged
   }
 
+  /** The rows that are dragged, without the files put away under them, which only go along where files are moved. */
+  get entries(): readonly TreeItem[] {
+    return this.rows
+  }
+
   /** Whether what is dragged over the window can be nothing but {@link current}. */
   get isSure(): boolean {
     return this.dragged !== undefined && !this.hasLeft && !this.isLetGo
@@ -74,9 +83,11 @@ export class TreeDrag {
    * Something of a tree is dragged from now on.
    * @param dragged - what.
    * @param isHandedOver - whether the system drags it, as files.
+   * @param entries - its rows alone, when others go along that are put away under them.
    */
-  start(dragged: Dragged, isHandedOver: boolean): void {
+  start(dragged: Dragged, isHandedOver: boolean, entries: readonly TreeItem[] = dragged.items): void {
     this.dragged = dragged
+    this.rows = entries
     this.isHandedOver = isHandedOver
     this.isOverWindow = true
     this.hasLeft = false

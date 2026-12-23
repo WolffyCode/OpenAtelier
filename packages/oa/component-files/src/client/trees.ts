@@ -4,7 +4,7 @@
  * @module
  */
 import type { FileBrowserEntry, FileBrowserPlace } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
-import type { ComponentId } from '@openatelier/canvas/client/contract'
+import type { CardId, ComponentId } from '@openatelier/canvas/client/contract'
 import type { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
@@ -32,8 +32,8 @@ export interface TreePorts {
   /** Open a terminal in a folder; undefined while there are none. */
   readonly openTerminal: () => ((folder: string) => Promise<void>) | undefined
   readonly programs: Pick<OpenWith, 'applicationsFor' | 'open'>
-  /** Ask whether so many files should open. */
-  readonly mayOpenMany: (count: number, tabId: ComponentId) => Promise<boolean>
+  /** Ask, beside the anchor, whether so many files should open. */
+  readonly mayOpenMany: (count: number, anchor: DOMRect) => Promise<boolean>
 }
 
 /** Opening more files than this at once asks first (目录树规格 3.3). */
@@ -98,9 +98,9 @@ export class FileTrees {
   async open(tabId: ComponentId, paths: readonly string[], how: FileOpening): Promise<void> {
     const editor = this.ports.editor()
     if (editor === undefined) return
-    if (paths.length > OPENS_UNASKED && !await this.ports.mayOpenMany(paths.length, tabId)) return
     const lifetime = this.ports.trees.get(tabId)
     if (lifetime === undefined) return
+    if (paths.length > OPENS_UNASKED && !await this.ports.mayOpenMany(paths.length, lifetime.anchor?.() ?? new DOMRect())) return
     // Its rows are where the user is already; going to each file would let go of what is selected.
     lifetime.isOpeningFiles = true
     try {
@@ -109,6 +109,19 @@ export class FileTrees {
       lifetime.isOpeningFiles = false
       lifetime.followed = { path: editor.current.getSnapshot()?.path }
     }
+  }
+
+  /**
+   * Open files in a card they were let go on, many of them once the user has said so.
+   * @param cardId - the card.
+   * @param paths - the files, in their order.
+   * @param anchor - where they were let go.
+   */
+  async openIn(cardId: CardId, paths: readonly string[], anchor: DOMRect): Promise<void> {
+    const editor = this.ports.editor()
+    if (editor === undefined) return
+    if (paths.length > OPENS_UNASKED && !await this.ports.mayOpenMany(paths.length, anchor)) return
+    for (const path of paths) await editor.open({ path, cardId })
   }
 
   private async openInOrder(editor: EditorService, paths: readonly string[], how: FileOpening): Promise<void> {
