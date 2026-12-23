@@ -196,7 +196,7 @@ describe('the confirmation', () => {
     await expect(third).resolves.toBe(false)
   })
 
-  it('draws the question with the keyboard on Cancel, keeps Tab inside and answers', async () => {
+  it('picks neither answer when something is lost, keeps Tab inside and answers', async () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)
     let answer: Promise<boolean> = Promise.resolve(false)
@@ -205,6 +205,11 @@ describe('the confirmation', () => {
     expect(box.textContent).toContain('Chat A')
     expect(box.textContent).toContain('will stop')
     const [cancel, go] = [...box.querySelectorAll('button')]
+    expect(document.activeElement).toBe(box)
+    fireEvent.keyDown(box, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(go)
+    box.focus()
+    fireEvent.keyDown(box, { key: 'Tab' })
     expect(document.activeElement).toBe(cancel)
     fireEvent.keyDown(cancel as Element, { key: 'Tab' })
     expect(document.activeElement).toBe(go)
@@ -217,7 +222,7 @@ describe('the confirmation', () => {
     expect(view.queryByRole('alertdialog')).toBeNull()
   })
 
-  it('gives the answer the keyboard and says ↩ on it when it loses nothing; Cancel says Esc either way (S14 图 08)', () => {
+  it('gives the answer the keyboard and says the keys only when it loses nothing (S14 图 08)', () => {
     const confirm = new ConfirmModel()
     const view = render(<ConfirmDialog confirm={confirm} t={t} />)
     act(() => { void confirm.ask({ ...question, danger: false }) })
@@ -226,8 +231,8 @@ describe('the confirmation', () => {
     expect([cancel?.textContent, yes?.textContent]).toEqual(['confirm.cancelEsc', 'Delete↩'])
     act(() => { void confirm.ask(question) })
     const [dangerCancel, dangerYes] = [...view.getByRole('alertdialog').querySelectorAll('button')]
-    expect(document.activeElement).toBe(dangerCancel)
-    expect(dangerYes?.textContent).toBe('Delete')
+    expect(document.activeElement).toBe(view.getByRole('alertdialog'))
+    expect([dangerCancel?.textContent, dangerYes?.textContent]).toEqual(['confirm.cancel', 'Delete'])
     act(() => { confirm.answer(false) })
   })
 

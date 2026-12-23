@@ -1,7 +1,7 @@
 /**
  * The bar at the bottom centre and the confirmation (G3, S11 1.8, S6 §4): drawn from {@link ToastModel} and
  * {@link ConfirmModel} only. The bar's countdown ring runs in CSS and stands still while the pointer is on the bar;
- * the confirmation grows from its anchor, keeps the keyboard on Cancel at first, and answers no on Escape or a click
+ * the confirmation grows from its anchor, picks no answer for the user when one loses something, and answers no on Escape or a click
  * outside it.
  * @module
  */
@@ -122,13 +122,15 @@ export function ToastBar({ toasts, t }: Pick<OverlaysProps, 'toasts' | 't'>) {
 function keepTabInside(event: ReactKeyboardEvent<HTMLDivElement>): void {
   const buttons = [...event.currentTarget.querySelectorAll('button')]
   const index = buttons.indexOf(event.target as HTMLButtonElement)
+  // From the box itself, before any button has the keyboard, Tab goes to the first button and Shift+Tab to the last.
+  const from = index === -1 && event.shiftKey ? 0 : index
   const step = event.shiftKey ? -1 : 1
-  const next = buttons[(index + step + buttons.length) % buttons.length]
+  const next = buttons[(from + step + buttons.length) % buttons.length]
   event.preventDefault()
   next?.focus()
 }
 
-/** The keys the buttons say: Escape always answers no; Return presses the answer that has the keyboard. */
+/** The keys the buttons say when nothing is lost; closing, deleting or losing something says neither, so both answers weigh the same. */
 const ESCAPE_KEYCAP = 'Esc'
 const RETURN_KEYCAP = '↩'
 
@@ -140,7 +142,6 @@ const RETURN_KEYCAP = '↩'
 function Question({ question, confirm, t }: { readonly question: OpenQuestion } & Pick<OverlaysProps, 'confirm' | 't'>) {
   const { request } = question
   const box = useRef<HTMLDivElement>(null)
-  const cancel = useRef<HTMLButtonElement>(null)
   const yes = useRef<HTMLButtonElement>(null)
   const [place, setPlace] = useState<ConfirmPlace | undefined>(undefined)
   useLayoutEffect(() => {
@@ -153,10 +154,10 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
   }, [request])
   const isPlaced = place !== undefined
   useLayoutEffect(() => {
-    // A box still hidden for measuring cannot take focus: the keyboard goes in once it shows, to Cancel when the answer
-    // closes, deletes or loses something, else to the answer (S13 新建画布, S14 图 08).
+    // A box still hidden for measuring cannot take focus: the keyboard goes in once it shows, to the box itself when the
+    // answer closes, deletes or loses something, so that neither button is picked, else to the answer (S13 新建画布, S14 图 08).
     if (!isPlaced) return
-    const first = request.danger ? cancel : yes
+    const first = request.danger ? box : yes
     first.current?.focus()
   }, [isPlaced, request.danger])
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -188,6 +189,7 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
       aria-modal='true'
       aria-labelledby={titleId}
       data-oa-confirm=''
+      tabIndex={-1}
       onKeyDown={onKeyDown}
     >
       <h4 id={titleId} className={css.title}><TitleIcon request={request} />{request.title}</h4>
@@ -219,8 +221,9 @@ function Question({ question, confirm, t }: { readonly question: OpenQuestion } 
       </div>}
       {request.note !== undefined && <p className={css.note}>{request.note}</p>}
       <div className={css.buttons}>
-        <button ref={cancel} type='button' className={css.button} onClick={() => { confirm.answer(false) }}>
-          {t('confirm.cancel')}<span className={css.key} aria-hidden>{ESCAPE_KEYCAP}</span>
+        <button type='button' className={css.button} onClick={() => { confirm.answer(false) }}>
+          {t('confirm.cancel')}
+          {!request.danger && <span className={css.key} aria-hidden>{ESCAPE_KEYCAP}</span>}
         </button>
         <button
           ref={yes}

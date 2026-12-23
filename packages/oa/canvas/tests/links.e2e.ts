@@ -641,7 +641,7 @@ it('draws the line a pointed link goes along while the pointer is on it (L3)', a
   await expect.poll(() => line.count()).toBe(0)
 })
 
-it('asks before closing a linked card, listing the line it breaks, Cancel first; undone, card and line come back (S9 五, 审查 1.1)', async () => {
+it('asks before closing a linked card, listing the line it breaks, neither answer picked; undone, card and line come back (S9 五, 审查 1.1)', async () => {
   const { page } = await openCanvas()
   const { card, target, line } = await linkedPair(page)
   const dialog = page.getByRole('alertdialog')
@@ -653,8 +653,13 @@ it('asks before closing a linked card, listing the line it breaks, Cancel first;
   expect(await lines.first().innerText()).toBe('Code files, Sub-agents → “Code”')
   // One card: the singular form of the sentence (S9 规则表「关有联动的卡」).
   expect(await dialog.innerText()).toContain('Linked cards: 1. Closing it breaks this line; that card stays:')
-  // Cancel has the keyboard: ↩ keeps the card (S9 规则表「关有联动的卡」).
-  expect(await page.evaluate(() => document.activeElement?.textContent)).toMatch(/^Cancel/u)
+  // Neither answer is picked for the user, and the two weigh the same: ↩ does nothing until one is chosen.
+  const [cancel, close] = [dialog.getByRole('button', { name: 'Cancel', exact: true }), dialog.getByRole('button', { name: 'Close', exact: true })]
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('role'))).toBe('alertdialog')
+  const [cancelBox, closeBox] = [await cancel.boundingBox(), await close.boundingBox()]
+  expect([cancelBox?.width, cancelBox?.height]).toEqual([closeBox?.width, closeBox?.height])
+  await page.keyboard.press('Enter')
+  expect(await dialog.count()).toBe(1)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'detached' })
   expect(await card.count()).toBe(1)

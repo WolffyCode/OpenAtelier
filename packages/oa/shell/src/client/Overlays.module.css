@@ -300,11 +300,14 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+/* Both answers are as wide as the wider one. */
 .buttons {
-  display: flex;
-  justify-content: flex-end;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   gap: 8px;
-  margin-top: 14px;
+  width: max-content;
+  margin: 14px 0 0 auto;
 }
 
 .button {
@@ -340,8 +343,13 @@
   opacity: 0.75;
 }
 
-/* The button with the keyboard: a ring in the tone's focus color (S6 4b); it has it when the question opens. */
-.button:focus {
+/* The box has the keyboard before a button does; it draws no ring of its own. */
+.confirm:focus {
+  outline: none;
+}
+
+/* The button with the keyboard: a ring in the tone's focus color (S6 4b). */
+.button:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--dsw-alias-bg-layer-2), 0 0 0 4px color-mix(in srgb, var(--oa-focus-ring) 90%, transparent);
 }
