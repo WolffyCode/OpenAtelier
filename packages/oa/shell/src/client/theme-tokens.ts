@@ -189,6 +189,7 @@ export const OPENATELIER_THEME_TOKENS: ThemeTokenOverrides = {
     dark: '0 6px 20px rgba(0, 0, 0, .45)',
   },
   '--oa-card-strip': { light: 'var(--dsw-alias-bg-layer-1)', dark: '#282c34' },
+  '--oa-composer-heading': { light: 'var(--dsw-alias-label-primary)', dark: '#e4e7ec' },
   '--oa-bg-field': { light: '#ffffff', dark: '#21252b' },
   '--oa-border-strong': { light: '#c9ccd6', dark: '#4b5362' },
   // The composer's queue, hint and quick-start surfaces: a little lighter than the card they lie on.

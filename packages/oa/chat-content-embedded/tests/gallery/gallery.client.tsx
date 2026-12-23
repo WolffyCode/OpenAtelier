@@ -19,7 +19,7 @@ const cli = items(['DeepSeek', 'Claude', 'Codex', ...long ? ['Aider', 'OpenCode'
 const suppliers = items(['官方', 'GLM (OpenCodeBay)', ...long ? Array.from({ length: 7 }, (_, i) => '公司内网中转配置 ' + String(i)) : []], 1)
 const models = items(['Opus 5.5', 'GLM 5.4 (1M)', 'Sonnet', 'Haiku'], 1)
 const choice = { cliId: 'Claude', supplierId: 'GLM', modelId: 'GLM 5.4 (1M)' }
-const modes = items(['仅可查看', '工作区内修改', '完全权限'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))
+const modes = items(['仅可查看', '工作区内修改', '完全访问'], 1).map((row, i) => ({ ...row, dangerous: i === 2, requiresConfirmation: i === 2 }))
 const warning = scene === '11'
 const kind = warning ? 'warning' : 'custom'
 const loading = scene === '12'

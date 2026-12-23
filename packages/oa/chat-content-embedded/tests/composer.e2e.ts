@@ -96,6 +96,7 @@ it('uses the draft and live editor heights, opens only the two file choices and 
     await chat.getByRole('button', { name: label, exact: true }).waitFor()
   }
   await chat.getByRole('button', { name: '选择项目', exact: true }).waitFor()
+  expect(await chat.getByRole('heading').evaluate(node => getComputedStyle(node).color)).toBe('rgb(228, 231, 236)')
   await capture(chat, '01')
   expect(await input.evaluate(node => node.getBoundingClientRect().height)).toBe(66)
   expect(await chat.locator(surface).evaluate(node => node.getBoundingClientRect().height)).toBe(113)
@@ -239,7 +240,7 @@ it('confirms a dangerous mode only after explicit acknowledgement and lets Escap
   expect(await dialog.evaluate(node => node.getBoundingClientRect().width)).toBe(440)
   expect(await chat.evaluate(() => document.activeElement?.textContent)).toBe('切换')
   expect(await dialog.locator('p').textContent()).toContain('敏感操作')
-  expect(await dialog.locator('h2').textContent()).toBe('切到「完全权限」？')
+  expect(await dialog.locator('h2').textContent()).toBe('切到「完全访问」？')
   await capture(chat, '21')
   await chat.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })

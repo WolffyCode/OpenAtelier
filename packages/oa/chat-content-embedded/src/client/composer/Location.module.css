@@ -1,4 +1,4 @@
-.hello { position: relative; font-size: 30px; line-height: 1.2; font-weight: 500; color: var(--dsw-alias-label-primary); text-align: center; margin: 0 16px 36px; letter-spacing: .2px; }
+.hello { position: relative; font-size: 30px; line-height: 1.2; font-weight: 500; color: var(--oa-composer-heading); text-align: center; margin: 0 16px 36px; letter-spacing: .2px; }
 .hello svg { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); width: 290px; height: 210px; opacity: .055; mask-image: linear-gradient(black 30%, transparent 92%); pointer-events: none; }
 .hello span { position: relative; }
 @container (max-width: 560px) {
