@@ -42,6 +42,10 @@ kind: "package-reference"
 
 在 Git 仓库里，名称的颜色表示和上次提交有什么不同，右边有字母：M 改过，U 没加进 Git，A 新文件已暂存，R 改了名，! 有冲突。文件夹取里面最要紧的一种颜色，收起时带一个圆点。被忽略的变淡，也能不显示。「文件嵌套」把测试、样式、锁文件收在它们跟着的文件下面。收着时，剪切、拷贝、制作副本、拖动和移到废纸篓连它们一起，菜单写明几项；展开着时各管各的。
 
+切到哪个文件，树就跟到哪个文件：只要它在这个目录里，就展开路上的文件夹、选中它、滚到它，键盘和画布都不动。树和文件是从两个不同的页签（比如两个对话）打开的，互不影响；正在查找或正在写名字时也不跟。「显示选项」里的「总是选中打开的文件」可以关掉。文件页签右键「在目录树里定位」只做一次：在有这个文件、目录最近的那棵树里定位，一棵都没有就在旁边打开它所在的文件夹。「在终端中打开」在这个文件夹、文件所在的文件夹，或者（点空白处时）树的目录里开终端；没有[终端](../component-terminal/README.zh.md)时不出现。「添加到对话」把选中的放进画布上那个对话的输入框，作为引用，不发送；有好几个对话或一个都没有时，先选放进哪个。
+
+从树里拖到别的卡上，就交给那张卡显示着的东西，卡脚写着松手会做什么：文件卡打开它（不收文件夹），对话把它放进输入框当引用，终端把加好引号的路径写到提示符后面、不回车。终端里正在运行程序时不写，并提示一句。
+
 **设置 › 目录树**定每个目录树默认显示什么和嵌套规则；某个目录树在自己的菜单里改过的，以那里为准。
 
 <a id="open-a-file-tree-from-a-plugin"></a>
@@ -62,6 +66,7 @@ if (opened.status === 'opened') {
 
 - `directory` 是绝对路径。不给时页签是空的。其他写法会被拒绝，原因是 `relative-directory`。目录不存在也会打开，由树说明。
 - `cardId` 指定由当前画布上哪张开着的卡来放页签。不给时在焦点卡片旁新开一张卡。画布放不下页签时，返回 `no-card`。
+- `locate({ path, from })` 把有这个项目的树带到前面并选中它；没有这样的树，就打开它所在的文件夹。`from` 是从哪个页签要的：和它一起的树优先，新开的树在它的卡片旁边。返回 `revealed` 或 `opened`，或者以 `relative-path`、`no-card` 拒绝。
 - 对话里的 `openatelier.chat/folder` 链接由目录树接收，打开一棵以那个目录为根的树；不是绝对路径的不收。
 - `setDirectory` 给页签换目录，卡片在不在视野里都行。返回 `changed`，或者以 `relative-directory`、`no-tab`、`not-saved` 拒绝。
 - 快照里有 `tabId` 和 `directory`，还没选目录时 `directory` 是 undefined。
@@ -70,13 +75,13 @@ if (opened.status === 'opened') {
 <a id="understand-the-implementation"></a>
 ## 理解实现
 
-`src/contract.ts` 定义种类、页签的状态和服务。状态里有目录、和默认不同的显示选项、展开的文件夹（最多 500 个）、目录自己是不是收起和滚动位置。`src/client/service.ts` 是服务：读画布对页签的记录，经 `ctx.canvas.setState` 写。`src/client/lifetime.ts` 决定一个页签的树留多久，由画布的 `TabSessions` 给每个页签留一份。`src/client/trees.ts` 把页签的记录和画出来的树合成菜单要用的样子，`src/client/menu.ts` 列出各处的菜单项，`src/client/commands.ts` 里的快捷键跑的是同样这些项。
+`src/contract.ts` 定义种类、页签的状态和服务。状态里有目录、和默认不同的显示选项、展开的文件夹（最多 500 个）、目录自己是不是收起和滚动位置。`src/client/service.ts` 是服务：读画布对页签的记录，经 `ctx.canvas.setState` 写。`src/client/lifetime.ts` 决定一个页签的树留多久，由画布的 `TabSessions` 给每个页签留一份。`src/client/links.ts` 说明哪些树和哪些页签是一起的。`src/client/trees.ts` 把页签的记录和画出来的树合成菜单要用的样子，`src/client/menu.ts` 列出各处的菜单项，`src/client/commands.ts` 里的快捷键跑的是同样这些项。
 
 `src/client/view/FilesTab.tsx` 交给 `@deepseek-ai/dsh-client-ui-sidebar-files` 的 `files.browser` 工厂；列目录、监听、搜索和画树都由它做，第一行也在内。第一行右边的两个按钮，和没有树时的第一行，在 `src/client/view/RootRow.tsx`。选目录用的是 `directory.browser` 工厂，对话树的「添加项目」也用它。`ctx.editor` 来了就用，走了就放开。
 
 `src/client/tree-editing.ts` 是一个页签的改动：起名、粘贴时的提问、进度、撤销，一次只做一件。一批项目怎么一个个放进文件夹、重名怎么问、两个文件夹怎么合并在 `src/client/carrying.ts`。它经 `src/client/disk.ts` 调主机半边，`src/client/history.ts` 记下每一步。
 
-拖动时松开会做什么由 `src/client/dragging.ts` 定，画面和事件在 `src/client/view/dropping.tsx`。交给系统的拖动离开窗口再回来时，跟别的程序拖来的没有两样，页面也不知道它在外面结束没有；所以离开过之后，悬停时只写放到哪里，放下时比对带来的文件，跟拖出去的是同一批才算移动。桌面应用提供的三件事（文件在哪、拖出去、替菜单粘贴）只经 `src/client/host-files.ts`；粘贴听浏览器的 `paste` 事件，不去读系统剪贴板。文件夹颜色和最近打开的目录存在浏览器的本地存储里（`src/client/kept.ts`）。
+拖动时松开会做什么由 `src/client/dragging.ts` 定，画面和事件在 `src/client/view/dropping.tsx`。拖到别的卡上由 `src/client/card-drops.ts` 管，它比画布先听到拖动。交给系统的拖动离开窗口再回来时，跟别的程序拖来的没有两样，页面也不知道它在外面结束没有；所以离开过之后，悬停时只写放到哪里，放下时比对带来的文件，跟拖出去的是同一批才算移动。桌面应用提供的三件事（文件在哪、拖出去、替菜单粘贴）只经 `src/client/host-files.ts`；粘贴听浏览器的 `paste` 事件，不去读系统剪贴板。文件夹颜色和最近打开的目录存在浏览器的本地存储里（`src/client/kept.ts`）。
 
 主机半边是服务 `ctx.fileChanges`（`src/index.ts`），有 `create`、`transfer`、`trash`、`restore`、`contents`、`writePicture`、`offer` 七个远程接口，和只管读的 `workspaceFiles` 分开。分享出去的会话一个都调不到。每个请求给出树的目录和下面的路径：带 `..` 的、经链接出了这个目录的都拒绝；链接只动它自己，不动它指向的东西。
 

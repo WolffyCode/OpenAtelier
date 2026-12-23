@@ -5773,6 +5773,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         throws: ['RemoteError `terminal/unavailable` when no such terminal is kept under the directory.'],
       },
       {
+        signature: '@Remote async insertInDirectory(directory: string, id: WebTerminalId, text: string): Promise<PromptInsertion>',
+        description: 'Leave text at the prompt of a terminal kept under a directory that belongs to no Session, for the person to go on with; nothing is submitted.',
+        parameters: [{ name: 'directory', description: 'the directory the terminal was created in, as it was given.' }, { name: 'id', description: 'terminal identity.' }, { name: 'text', description: 'one line of visible text.' }],
+        returns: '`not-at-prompt` when nothing was written, as while a program runs.',
+        throws: ['RemoteError `terminal/unavailable` when no such terminal is kept under the directory.', 'Error for a text longer than `maxInputBytes`, or with a refused character.'],
+      },
+      {
         signature: '@Remote handBack(agent: Agent, id: WebTerminalId, confirmed: boolean): Promise<TerminalHandBackOutcome>',
         description: 'Return input control of an Agent terminal to its Agent at the person\'s request.',
         parameters: [{ name: 'agent', description: 'Session owner supplied by the Gateway.' }, { name: 'id', description: 'terminal identity.' }, { name: 'confirmed', description: 'the person accepted that a program other than the shell may receive the Agent\'s input.' }],
@@ -11725,6 +11732,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'PromptFileBinding',
     declaration: 'export interface PromptFileBinding extends Disposable {\n    commit(): void;\n}',
+  },
+  {
+    name: 'PromptInsertion',
+    declaration: 'export type PromptInsertion = \'inserted\' | \'not-at-prompt\';',
   },
   {
     name: 'PromptOrigin',

@@ -8,10 +8,10 @@ import { createPortal } from 'react-dom'
 import type { FileBrowserControls } from '@deepseek-ai/dsh-client-ui-sidebar-files/client'
 import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { V1_TOKENS_CLASS } from '@openatelier/ui-brand/client/v1-tokens'
-import { dropVerdict, UNTOLD, type Dragged, type DropVerdict, type TreeDrag } from '../dragging.ts'
+import { DRAG_TYPE, dropVerdict, UNTOLD, type Dragged, type DropVerdict, type TreeDrag } from '../dragging.ts'
 import { canDragOut, dragOut, incomingFiles, knowsPlaces } from '../host-files.ts'
 import type { FilesLocaleKey } from '../locales.ts'
-import { itemsOf, type FilesTranslate } from '../menu.ts'
+import { itemOf, itemsOf, type FilesTranslate } from '../menu.ts'
 import { folderPathOf, haveSamePaths } from '../paths.ts'
 import css from './dropping.module.css'
 
@@ -22,8 +22,6 @@ const EDGE_PX = 28
 const SCROLL_STEP_PX = 14
 /** Where the words stand from the pointer. */
 const WORDS_OFFSET_PX = 14
-/** What a drag of this window is told to the page as; the trees know the rest from {@link TreeDrag}. */
-const DRAG_TYPE = 'application/x-openatelier-files'
 const FILES_TYPE = 'Files'
 
 type Refusal = Extract<DropVerdict, { type: 'refused' }>['reason']
@@ -139,9 +137,10 @@ export function useTreeDropping(given: DropPorts): TreeDropping {
         const path = (event.target as Element).closest('[data-files-path]')?.getAttribute('data-files-path')
         const tree = controls()
         if (path === null || path === undefined || tree === undefined) return
-        const items = itemsOf(tree.commandEntries(path))
+        const entries = tree.commandEntries(path)
+        const items = itemsOf(entries)
         if (items.length === 0) return
-        drag.start({ root: directory, items }, canDragOut())
+        drag.start({ root: directory, items }, canDragOut(), entries.map(itemOf))
         if (canDragOut()) {
           // The system drags them from here on, and brings them back to the trees as files.
           event.preventDefault()

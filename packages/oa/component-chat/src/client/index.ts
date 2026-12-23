@@ -254,7 +254,7 @@ export function apply(ctx: Context, config: SyncedConfig<Config>): void {
             add: references => addTo.add(choice.componentId, references),
           })),
           {
-            id: 'new', label: t('addTo.new'), icon: NEW_CONVERSATION_MENU_ICON, separatorBefore: true,
+            id: 'new', label: t('addTo.new'), isNew: true, icon: NEW_CONVERSATION_MENU_ICON, separatorBefore: true,
             ...choices.length === 0 ? { headingBefore: { label: words.heading } } : {},
             add: references => addTo.inNew(origin, componentId => addTo.add(componentId, references)),
           },

@@ -528,6 +528,18 @@ inspectActivity(agent: Agent, id: WebTerminalId): Promise<'idle' | 'busy' | 'unk
 @Remote renameInDirectory(directory: string, id: WebTerminalId, title: string): void
 
 /**
+ * Leave text at the prompt of a terminal kept under a directory that belongs to no Session, for the person to go on
+ * with; nothing is submitted.
+ * @param directory - the directory the terminal was created in, as it was given.
+ * @param id - terminal identity.
+ * @param text - one line of visible text.
+ * @returns `not-at-prompt` when nothing was written, as while a program runs.
+ * @throws RemoteError `terminal/unavailable` when no such terminal is kept under the directory.
+ * @throws Error for a text longer than `maxInputBytes`, or with a refused character.
+ */
+@Remote async insertInDirectory(directory: string, id: WebTerminalId, text: string): Promise<PromptInsertion>
+
+/**
  * Return input control of an Agent terminal to its Agent at the person's request.
  * @param agent - Session owner supplied by the Gateway.
  * @param id - terminal identity.

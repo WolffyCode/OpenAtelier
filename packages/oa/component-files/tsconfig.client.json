@@ -75,6 +75,18 @@
       "path": "../component-editor"
     },
     {
+      "path": "../component-terminal"
+    },
+    {
+      "path": "../../client/ui-reference"
+    },
+    {
+      "path": "../../client/ui-conversation/tsconfig.client.json"
+    },
+    {
+      "path": "../../context/file-reference"
+    },
+    {
       "path": "../ui-brand"
     },
     {

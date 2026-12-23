@@ -82,6 +82,8 @@ export interface MenuTree {
   readonly open: ((paths: readonly string[], isInNewCard: boolean) => void) | undefined
   /** Show an entry in the computer's file manager. */
   reveal(path: string): Promise<void>
+  /** Open a terminal in a folder; undefined while there are none. */
+  readonly openTerminal: ((folder: string) => Promise<void>) | undefined
   /** Say that something was copied. */
   copied(words: string): void
 }
@@ -91,7 +93,12 @@ const COPY_COMMANDS: Readonly<Partial<Record<string, ShortcutCommandId>>> = {
   'copy-path': FILES_COMMANDS.copyPath, 'copy-relative-path': FILES_COMMANDS.copyRelativePath,
 }
 
-function itemOf({ path, name, type }: FileBrowserEntry): TreeItem {
+/**
+ * An entry as what changes and carries files takes it.
+ * @param entry - the row's entry.
+ * @returns the item.
+ */
+export function itemOf({ path, name, type }: FileBrowserEntry): TreeItem {
   return { path, name, isFolder: type === 'directory' }
 }
 
@@ -266,7 +273,7 @@ function placeRows(entries: readonly FileBrowserEntry[], tree: MenuTree, t: File
       isOne ? t('said.copied', { what: relativePaths[0] ?? '' }) : saidPaths, tree, t),
     copyRow('copy-name', t('menu.copyName'), names.join('\n'), saidNames, tree, t),
     revealRow(first, tree, t),
-    ...isOne ? [aboutRow(first, tree, t)] : [],
+    ...isOne ? [...terminalRow(folderFor(entries, tree.directory), tree, t), aboutRow(first, tree, t)] : [],
   ]
 }
 
@@ -279,6 +286,15 @@ function revealRow(path: string, tree: MenuTree, t: FilesTranslate): MenuAction 
     id: 'reveal', label: t('menu.reveal'), icon: namedMenuIcon('nodes/folder'), commandId: FILES_COMMANDS.reveal,
     failureLabel: t('menu.revealFailed'), run: () => tree.reveal(path),
   }
+}
+
+/** The row that opens a terminal in a folder; none while there are no terminals. */
+function terminalRow(folder: string, { openTerminal }: MenuTree, t: FilesTranslate): MenuAction[] {
+  if (openTerminal === undefined) return []
+  return [{
+    id: 'terminal', label: t('menu.terminal'), icon: namedMenuIcon('lucide/terminal'), failureLabel: t('menu.terminalFailed'),
+    run: () => openTerminal(folder),
+  }]
 }
 
 /** The programs of the computer that open a file. */
@@ -390,6 +406,10 @@ function viewRows(tree: MenuTree, t: FilesTranslate): MenuAction[] {
           run: () => { tree.setView({ isCompact: !view.isCompact }) },
         },
         { id: 'nested', label: t('menu.nested'), checked: view.isNested, run: () => { tree.setView({ isNested: !view.isNested }) } },
+        {
+          id: 'follow', label: t('menu.follow'), checked: view.isFollowing, separatorBefore: true,
+          run: () => { tree.setView({ isFollowing: !view.isFollowing }) },
+        },
         ...openSettings === undefined ? [] : [{ id: 'settings', label: t('menu.settings'), run: openSettings }],
       ],
     },
@@ -432,6 +452,7 @@ export function filesMenu(entries: readonly FileBrowserEntry[], tree: MenuTree, 
     ...find === undefined ? [] : [{ ...find, separatorBefore: true }], ...others,
     { ...copyRow('copy-path', t('menu.copyPath'), directory, t('said.copied', { what: directory }), tree, t), separatorBefore: true },
     revealRow(directory, tree, t),
+    ...terminalRow(directory, tree, t),
     aboutRow(directory, tree, t),
     { id: 'change', label: t('menu.change'), separatorBefore: true, commandId: FILES_COMMANDS.chooseFolder, run: () => { tree.chooseFolder() } },
   ]

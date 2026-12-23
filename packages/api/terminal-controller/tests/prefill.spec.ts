@@ -62,7 +62,7 @@ async function start(shell: string, startup: string, request: Partial<DirectoryT
   const type = (data: string): void => { input.push({ type: 'write', sequence: ++sequence, data, typed: true }) }
   const written = (name: string): Promise<string> => readFile(join(home, name), 'utf8').catch(() => '')
   return {
-    home, type, written, screen: () => screen,
+    home, type, written, screen: () => screen, insert: (text: string) => controller.insertInDirectory(home, id, text),
     info: () => controller.list(directoryPlace(home))[0],
   }
 }
@@ -106,6 +106,22 @@ describe.skipIf(process.platform === 'win32' || !existsSync(zsh))('a prefilled l
     await expect.poll(() => h.written('answer'), { timeout: SHELL_TIMEOUT_MS }).toBe('me\n')
     expect(h.screen()).not.toContain('pwd')
   }, GIVE_UP_TIMEOUT_MS * 2)
+})
+
+describe.each([['Zsh', zsh, 'PROMPT="READY> "\n'], ['Bash', bash ?? '', 'PS1="READY> "\n']])('text left at a later prompt of %s', (_name, shell, startup) => {
+  it.skipIf(process.platform === 'win32' || !existsSync(shell))('stands there as it is, unsubmitted, and goes nowhere while a program runs', async () => {
+    const h = await start(shell, startup, {})
+    await expect.poll(() => h.insert('\'a b\' '), { timeout: SHELL_TIMEOUT_MS }).toBe('inserted')
+    await expect.poll(h.screen, { timeout: SHELL_TIMEOUT_MS }).toContain('\'a b\' ')
+    await expect(h.insert('one\ntwo')).rejects.toThrow('one line')
+    // Clear the line, then keep a program reading.
+    h.type('\x15cat > ~/heard\r')
+    await expect.poll(() => existsSync(join(h.home, 'heard')), { timeout: SHELL_TIMEOUT_MS }).toBe(true)
+    expect(await h.insert('/tmp/x ')).toBe('not-at-prompt')
+    h.type('end\r\x04')
+    await expect.poll(() => h.written('heard'), { timeout: SHELL_TIMEOUT_MS }).toBe('end\n')
+    await expect.poll(() => h.insert('later'), { timeout: SHELL_TIMEOUT_MS }).toBe('inserted')
+  })
 })
 
 describe.skipIf(process.platform === 'win32' || bash === undefined)('a prefilled line in Bash', () => {

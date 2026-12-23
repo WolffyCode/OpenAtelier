@@ -29,6 +29,7 @@ const TOGGLES = [
   ['isGitShown', 'menu.showGit', 'settings.showGit'],
   ['isCompact', 'menu.compact', 'settings.compact'],
   ['isNested', 'menu.nested', 'settings.nested'],
+  ['isFollowing', 'menu.follow', 'settings.follow'],
 ] as const satisfies readonly (readonly [keyof FilesView, FilesLocaleKey, FilesLocaleKey])[]
 
 const REMOVE_PX = 12

@@ -10,21 +10,25 @@ import type {} from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { MenuAction } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@openatelier/canvas/client/canvases-contract'
-import type { CanvasComponentType, CanvasTabMenuItem } from '@openatelier/canvas/client/contract'
+import { CANVAS_TAB_MENU_TARGET, type CanvasComponentType, type CanvasTabMenuItem } from '@openatelier/canvas/client/contract'
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import { TabSessions } from '@openatelier/canvas/client/tab-sessions'
 import type { EditorService } from '@openatelier/component-editor/client/contract'
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@openatelier/settings/client'
 import type {} from '@openatelier/shell/client/contract'
+import type { ReferenceChatTargets } from '@deepseek-ai/dsh-client-ui-reference/client'
+import type { TerminalService } from '@openatelier/component-terminal/client/contract'
 import type { SearchService } from '@openatelier/search/client/contract'
 import type { FileIconsService } from '@openatelier/ui-brand/client/file-icons'
 import remote from '@openatelier/component-files/remote'
-import type { IconName } from '@openatelier/ui-brand/client/icons'
+import { namedMenuIcon, type IconName } from '@openatelier/ui-brand/client/icons'
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import type {} from '@openatelier/component-chat/client/service'
 import { isAbsoluteWorkspacePath, workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
 import { FILES_IMPLEMENTATION, FILES_KIND, FILES_SERVICE, type FilesKind, type FilesTabState } from '../contract.ts'
+import { CardDrops } from './card-drops.ts'
+import { chatRow } from './chat.ts'
 import { FilesClipboard } from './clipboard.ts'
 import { filesCommands } from './commands.ts'
 import { Disk, type FileChangesRemote } from './disk.ts'
@@ -33,7 +37,7 @@ import { GitStates, type FileFactsRemote } from './git-view.ts'
 import { KeptThings, type TreeSettings } from './kept.ts'
 import { dictionaries } from './locales.ts'
 import { TreeLifetime } from './lifetime.ts'
-import { commandRows, emptyMenu, FILES_MENU_ICON, FILES_MENU_TARGET, filesMenu, tabRows } from './menu.ts'
+import { commandRows, emptyMenu, FILES_MENU_ICON, FILES_MENU_TARGET, filesMenu, itemsOf, tabRows } from './menu.ts'
 import { OpenWith } from './open-with.ts'
 import { createFilesService, stateBeside } from './service.ts'
 import { filesStateSchema } from './state.ts'
@@ -49,6 +53,10 @@ const LOCALE = 'oaFiles'
 const GRID_ORDER = 1050
 /** The trees' page of the application's settings. */
 const SETTINGS_SECTION = 'openatelier.files'
+/** After the other rows of a tree's menu. */
+const CHAT_ORDER = 20
+/** Among the rows of a tab's menu: after the tab's own, before its card's. */
+const LOCATE_ORDER = 15
 const DEFAULT_SIZE = { w: 320, h: 480 }
 const MIN_SIZE = { w: 220, h: 180 }
 
@@ -146,6 +154,20 @@ export function apply(ctx: Context): void {
       return () => { editor.set(undefined) }
     }, 'component-files: file service')
   })
+  const terminal = new ValueSource<TerminalService | undefined>(undefined)
+  ctx.inject(['terminal'], (withTerminal) => {
+    withTerminal.effect(() => {
+      terminal.set(withTerminal.terminal)
+      return () => { terminal.set(undefined) }
+    }, 'component-files: terminals')
+  })
+  const chats = new ValueSource<ReferenceChatTargets | undefined>(undefined)
+  ctx.inject(['referenceChatTargets'], (withChats) => {
+    withChats.effect(() => {
+      chats.set(withChats.referenceChatTargets)
+      return () => { chats.set(undefined) }
+    }, 'component-files: conversations')
+  })
   const search = new ValueSource<SearchService | undefined>(undefined)
   ctx.inject(['search'], (withSearch) => {
     withSearch.effect(() => {
@@ -191,17 +213,29 @@ export function apply(ctx: Context): void {
       const result = await ctx.remote.desktopFiles.open({ path, action: 'reveal' }, closing.signal)
       if (!result.ok) throw result.error
     },
+    openTerminal: () => {
+      const terminals = terminal.getSnapshot()
+      if (terminals === undefined) return undefined
+      return async (cwd) => {
+        const opened = await terminals.open({ cwd })
+        if (opened.status === 'rejected') throw /* plain-error: The menu shows its row's own failure text for whatever is thrown. */ new Error(opened.message)
+        // The menu gives the keyboard back to the tree; it belongs to what was opened.
+        await ctx.canvas.reveal(opened.componentId, { userInitiated: true, focus: true })
+      }
+    },
     say: (words) => { ctx.contextMenus.notify(words, true) },
-    mayOpenMany: (count, tabId) => ctx.confirm.ask({
+    mayOpenMany: (count, anchor) => ctx.confirm.ask({
       title: t('many.title', { count: String(count) }),
       body: t('many.body'),
       confirmLabel: t('many.confirm'),
       danger: false,
-      anchor: trees.get(tabId)?.anchor?.() ?? new DOMRect(),
+      anchor,
       align: 'start',
     }),
   })
-  const files = createFilesService(ctx.canvas, (directory) => { kept.opened(directory, Date.now()) })
+  const files = createFilesService(
+    ctx.canvas, (directory) => { kept.opened(directory, Date.now()) }, (tabId, path) => { tabs.show(tabId, path, true) },
+  )
   ctx.effect(() => ctx.reflect.provide(FILES_SERVICE, files), 'component-files: service')
   ctx.effect(() => ctx.contextMenus.register({
     id: FILES_MENU_TARGET, target: FILES_MENU_TARGET, order: 10,
@@ -215,6 +249,26 @@ export function apply(ctx: Context): void {
     // The programs for a file may only be known while the menu is open.
     observe: () => [programs.answers],
   }), 'component-files: menus')
+  // Apart from the others, which are there at once: who the conversations are may take a moment.
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'openatelier.files.chat', target: FILES_MENU_TARGET, order: CHAT_ORDER,
+    resolve: ({ entries }, signal) => chatRow(itemsOf(entries), chats.getSnapshot()?.current, t, signal),
+  }), 'component-files: add to a conversation')
+  // A file's tab says where the file is: its own plugin knows nothing of trees.
+  ctx.effect(() => ctx.contextMenus.register({
+    id: 'openatelier.files.locate', target: CANVAS_TAB_MENU_TARGET, order: LOCATE_ORDER,
+    resolve: ({ tabId }) => {
+      const path = editor.getSnapshot()?.getSnapshot(tabId)?.path
+      if (path === undefined) return []
+      return [{
+        id: 'files-locate', label: t('menu.locate'), icon: namedMenuIcon('general/locate'), separatorBefore: true, failureLabel: t('menu.locateFailed'),
+        run: async () => {
+          const shown = await files.locate({ path, from: tabId })
+          if (shown.status === 'rejected') throw /* plain-error: The menu shows its row's own failure text for whatever is thrown. */ new Error(shown.reason)
+        },
+      }]
+    },
+  }), 'component-files: where a file is')
   ctx.effect(() => ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({
     name: 'contextMenu.icon', key: FILES_MENU_ICON,
   }, FilesMenuIcon)), 'component-files: menu icons')
@@ -247,6 +301,11 @@ export function apply(ctx: Context): void {
     },
   }
   ctx.effect(() => ctx.canvas.registerType(type), 'component-files: kind')
+  const cardDrops = new CardDrops({
+    canvas: ctx.canvas, drag, trees: tabs, chooser: () => chats.getSnapshot()?.current, terminals: () => terminal.getSnapshot(),
+    refuse: (words) => { ctx.contextMenus.notify(words, false) }, t,
+  })
+  ctx.effect(() => cardDrops.follow(window), 'component-files: drags over other cards')
   const injected: FilesInjected = { files, trees, tabs, editor, search, clipboard, kept, drag, facts, home: () => ctx.remote.$host.home }
   ctx.effect(() => ctx.slots.inject('canvas.component.body', () => ctx.slots.register({
     name: 'canvas.component.body', key: FILES_IMPLEMENTATION, locale: LOCALE, inject: () => injected,

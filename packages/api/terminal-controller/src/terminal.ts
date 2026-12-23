@@ -12,7 +12,7 @@ import { TerminalFollower } from './stream.ts'
 import { TerminalRetention, type TerminalRetentionPolicy } from './retention.ts'
 import type {
   TerminalEnvironment, TerminalHandBackOutcome, TerminalInput, TerminalFrame, TerminalRetentionFrame, TerminalScreenMark,
-  TerminalScreenPage, TerminalScreenRequest, WebTerminalInfo,
+  PromptInsertion, TerminalScreenPage, TerminalScreenRequest, WebTerminalInfo,
 } from './types.ts'
 
 const requireHeadless = createLazyRequire<typeof import('@xterm/headless')>('@xterm/headless', import.meta.url)
@@ -270,15 +270,36 @@ export class BrowserTerminal {
     this.broadcastState()
   }
 
+  /**
+   * Leave text at the prompt that shows now, without submitting it, in order with every other input.
+   * @param text - one line without {@link PREFILL_REFUSED_CHARACTERS}.
+   * @returns `not-at-prompt` when nothing was written: a program runs, the process has ended, or the shell tells nothing
+   *   of its prompts.
+   */
+  insertAtPrompt(text: string): Promise<PromptInsertion> {
+    return this.enqueue(async () => {
+      if (!this.isRunning || !await this.isAtPrompt()) return 'not-at-prompt'
+      await this.pasteAtPrompt(text)
+      return 'inserted'
+    })
+  }
+
   private async writeAtPrompt(text: string): Promise<'written' | 'too-early' | 'unwanted'> {
     if (!this.isPrefillWanted || !this.isRunning) return 'unwanted'
-    if (!this.isLineEditorReading) return 'too-early'
-    const { atPrompt } = await this.handle.inspectActivity()
-    if (atPrompt !== true) return 'too-early'
+    if (!await this.isAtPrompt()) return 'too-early'
     this.isPrefillWanted = false
+    await this.pasteAtPrompt(text)
+    return 'written'
+  }
+
+  private async isAtPrompt(): Promise<boolean> {
+    if (!this.isLineEditorReading) return false
+    return (await this.handle.inspectActivity()).atPrompt === true
+  }
+
+  private async pasteAtPrompt(text: string): Promise<void> {
     this.retention?.invalidate()
     await this.handle.write(`${PASTE_START}${text}${PASTE_END}`)
-    return 'written'
   }
 
   private get isRunning(): boolean { return !this.exited && this.closing === undefined && this.info.state === 'running' }

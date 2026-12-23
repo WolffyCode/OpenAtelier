@@ -9,10 +9,12 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import { randomUUID } from '@deepseek-ai/dsh-util-crypto'
 import type { ClientTerminals, TerminalView, TerminalViewState } from '@deepseek-ai/dsh-api-terminal-controller/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { directoryOfPlace } from '@deepseek-ai/dsh-session/directory-place'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { derived, ValueSource } from '@openatelier/canvas/client/observable'
 import type { CanvasId, ComponentId } from '@openatelier/canvas/client/contract'
-import type { CloseTerminalOutcome, TerminalId, TerminalSnapshot, TerminalStatus } from './contract.ts'
+import type { CloseTerminalOutcome, InsertPathsOutcome, TerminalId, TerminalSnapshot, TerminalStatus } from './contract.ts'
+import { shellWord } from './shell-words.ts'
 
 /** What the tabs use of one terminal's model in the browser: its state and the commands a screen sends. */
 export type TerminalModel = Pick<TerminalView, 'state' | 'mount' | 'write' | 'resize' | 'connect' | 'refresh' | 'acknowledge'>
@@ -21,7 +23,7 @@ export type TerminalModel = Pick<TerminalView, 'state' | 'mount' | 'write' | 're
  * What the registry needs of the Host's terminal model in the browser (`ctx.webTerminals`): starting a terminal under
  * an identity, finding one, ending one, holding processes and discovering shells.
  */
-export interface TerminalModels extends Pick<ClientTerminals, 'close' | 'retainTabs' | 'launchShells' | 'canPrefill'> {
+export interface TerminalModels extends Pick<ClientTerminals, 'close' | 'retainTabs' | 'launchShells' | 'canPrefill' | 'insertAtPrompt'> {
   start(...args: Parameters<ClientTerminals['start']>): TerminalModel
   view(...args: Parameters<ClientTerminals['view']>): TerminalModel
 }
@@ -135,6 +137,21 @@ export class TerminalSessions {
    */
   canPrefill(text: string): boolean {
     return this.terminals.canPrefill(text)
+  }
+
+  /**
+   * Write paths at the prompt of a terminal: `ctx.terminal.insertPaths`.
+   * @param id - the terminal.
+   * @param paths - the paths.
+   * @returns whether they are there, or why not.
+   */
+  async insertPaths(id: TerminalId, paths: readonly string[]): Promise<InsertPathsOutcome> {
+    const session = this.sessions.get(id)
+    const directory = session === undefined ? undefined : directoryOfPlace(session.place)
+    if (directory === undefined || this.snapshotOf(id)?.isRunning !== true) return 'not-at-prompt'
+    if (!paths.every(path => this.terminals.canPrefill(path))) return 'unwritable-path'
+    // A space after each, so that what the user types next is a word of its own.
+    return this.terminals.insertAtPrompt(directory, id, paths.map(path => `${shellWord(path)} `).join(''))
   }
 
   /**
