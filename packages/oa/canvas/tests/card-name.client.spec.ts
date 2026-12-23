@@ -8,9 +8,9 @@ const tab = (id: string, kind: string, title: string) => ({ id: id as never, kin
 
 it('takes the first tab that is not a grid, and counts only the tabs that are not grids', () => {
   expect(cardName([tab('a', 'chat', '修登录被踢出')], 1, copy)).toEqual({ name: '修登录被踢出', namedBy: 'a' })
-  expect(cardName([tab('g', GRID_KIND, '新页签'), tab('b', 'chat', '新会话')], 2, copy)).toEqual({ name: '新会话', namedBy: 'b' })
+  expect(cardName([tab('g', GRID_KIND, '新页签'), tab('b', 'chat', '新对话')], 2, copy)).toEqual({ name: '新对话', namedBy: 'b' })
   expect(cardName([tab('d', 'doc', 'Draft'), tab('g', GRID_KIND, '新页签')], 2, copy)).toEqual({ name: 'Draft', namedBy: 'd' })
-  expect(cardName([tab('d', 'doc', 'Draft'), tab('g', GRID_KIND, '新页签'), tab('b', 'chat', '新会话')], 2, copy))
+  expect(cardName([tab('d', 'doc', 'Draft'), tab('g', GRID_KIND, '新页签'), tab('b', 'chat', '新对话')], 2, copy))
     .toEqual({ name: 'Draft 等 2 个', namedBy: 'd' })
 })
 

@@ -2,9 +2,13 @@
 import { CHAT_SCENES } from '@openatelier/component-chat/contract'
 import { describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { zh } from '../src/client/locales.ts'
 import { conversationsTab } from '../src/client/search-provider.ts'
 
-const t = ((key: string, values?: Record<string, unknown>) => values === undefined ? key : `${key} ${JSON.stringify(values)}`) as never
+const t = ((key: string, values?: Record<string, unknown>) => {
+  if (key === 'search.placeholder') return zh[key]
+  return values === undefined ? key : `${key} ${JSON.stringify(values)}`
+}) as never
 
 const session = (id: string, title: string, updatedAt: number, state: { running?: boolean; unread?: boolean } = {}) => ({
   id, title, group: 'w', workspace: 'acme-api', path: '~/acme-api', updatedAt, archived: false,
@@ -33,7 +37,7 @@ function tabWith() {
       focused: createSnapshotStore({ cardId: 'k1', componentId: 'p1' }),
       placesOf: (request: { target: { target: { session: string } } }) =>
         createSnapshotStore(places.get(request.target.target.session) ?? []),
-      titleOf: (componentId: string) => componentId === 'p9' ? createSnapshotStore('新会话') : undefined,
+      titleOf: (componentId: string) => componentId === 'p9' ? createSnapshotStore('新对话') : undefined,
       reveal, open,
     },
   }
@@ -46,8 +50,9 @@ const scope = { canvasId: 'c1' } as never
 describe('the conversations tab', () => {
   it('lists every Session open in a card on this canvas, a new one without messages too, named as its tab is', () => {
     const { tab } = tabWith()
+    expect(tab.placeholder()).toBe('搜对话')
     expect(tab.candidates(scope).getSnapshot().map(item => item.keys)).toEqual([
-      { title: '新会话' }, { title: '整理发版说明', subtitle: 'acme-api' }, { title: '修登录被踢出', subtitle: 'acme-api' },
+      { title: '新对话' }, { title: '整理发版说明', subtitle: 'acme-api' }, { title: '修登录被踢出', subtitle: 'acme-api' },
       { title: '补测试', subtitle: 'acme-api' },
     ])
     expect(tab.recent(scope).map(item => item.id)).toEqual(['s3', 's2', 'n1', 's1'])

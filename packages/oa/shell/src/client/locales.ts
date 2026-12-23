@@ -70,7 +70,7 @@ export const zh = {
   'preview.result': '已通过 12 项测试',
   'preview.message': '输入消息',
   'chooser.close': '关闭',
-  'button.sessions': '会话',
+  'button.sessions': '对话',
   'button.minimap': '小地图',
   'button.search': '搜索',
   'button.notifications': '通知',

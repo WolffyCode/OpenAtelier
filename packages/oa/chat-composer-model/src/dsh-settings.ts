@@ -145,6 +145,6 @@ export class DshSessionSettings {
   private async command(line: string): Promise<void> {
     const result = await this.binding.session.command(line)
     if (!result.ok) throw result.error
-    if (!result.value.matched) throw new HarnessError('当前会话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
+    if (!result.value.matched) throw new HarnessError('当前对话不支持切换权限', 'OA_COMPOSER_MODE_UNAVAILABLE')
   }
 }

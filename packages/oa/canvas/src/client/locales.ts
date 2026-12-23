@@ -20,7 +20,7 @@ export const zh = {
   'canvasMenu.more': '「{name}」的更多操作',
   'canvasRemove.title': '删除画布「{name}」？',
   'canvasRemove.body': '会挪进「最近删除的画布」（画布下拉最下面），随时能找回。',
-  'canvasRemove.note': '上面的 {count} 张卡跟着画布一起收起来；会话不会停，还在会话面板里，别的画布上它们的卡不受影响。',
+  'canvasRemove.note': '上面的 {count} 张卡跟着画布一起收起来；对话不会停，还在对话面板里，别的画布上它们的卡不受影响。',
   'canvasRemove.itemsTitle': '还有没收尾的：',
   'canvasRemove.inCard': '在「{card}」卡里',
   'canvasRemove.unsaved': '没保存 · {detail}',

@@ -114,7 +114,7 @@ export interface SearchProvider<Item extends SearchItem = SearchItem> {
   readonly id: string
   /** The tab's name, as「对话」. */
   readonly tab: () => string
-  /** What the input says while empty, as「搜会话」. */
+  /** What the input says while empty, as「搜对话」. */
   readonly placeholder: () => string
   /** Tabs of plugins sort by this among themselves, before the commands tab. */
   readonly order?: number
