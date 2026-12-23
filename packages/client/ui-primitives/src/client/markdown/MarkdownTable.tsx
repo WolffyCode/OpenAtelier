@@ -47,6 +47,8 @@ type TableLook = 'grid' | 'rows'
 
 /** The look the user picked last; every table has it, in conversations and in files, now and after a restart. */
 const tableLook = createSnapshotStore<TableLook>('grid', { flush: 'sync', persist: { name: 'dsh.markdown.table-look' } })
+const subscribeLook = (listener: () => void): (() => void) => tableLook.subscribe(listener)
+const currentLook = (): TableLook => tableLook.getSnapshot()
 
 const LOOKS = [['grid', IconTableGridOutlineRegular], ['rows', IconTableRowsOutlineRegular]] as const
 const CHART_ICONS = { bar: IconChartBarOutlineRegular, line: IconChartLineOutlineRegular, pie: IconChartPieOutlineRegular }
@@ -96,7 +98,7 @@ export function MarkdownTable({ chart, copyText, labels, streaming, children }: 
   streaming: boolean
   children: ReactNode
 }): ReactNode {
-  const look = useSyncExternalStore(tableLook.subscribe, tableLook.getSnapshot, tableLook.getSnapshot)
+  const look = useSyncExternalStore(subscribeLook, currentLook, currentLook)
   const [shownChart, setShownChart] = useState<ChartKind>()
   const { copied, onCopy } = useClipboardCopy(copyText)
   const scroller = useRef<HTMLDivElement>(null)

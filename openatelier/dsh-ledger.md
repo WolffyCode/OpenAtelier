@@ -3216,6 +3216,11 @@
 | 0328-F8 | `packages/client/ui-tool/tests/preparing-rows.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
 | 0328-F8 | `packages/client/ui-tool/tests/terminal-card.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
 | 0328-F8 | `packages/client/ui-tool/tests/toolview-slot.client.spec.tsx` | 终端头加再跑一次和在终端里打开，收起后行数对齐；认不出的数据换进代码外壳 |
+| 0328-F9 | `packages/client/ui-primitives/README.md` | 共用外壳的说明跟上：看着写出来的保持展开，命令的操作按钮 |
+| 0328-F9 | `packages/client/ui-primitives/README.zh.md` | 共用外壳的说明跟上：看着写出来的保持展开，命令的操作按钮 |
+| 0328-F9 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 共用外壳的说明跟上：看着写出来的保持展开，命令的操作按钮 |
+| 0328-F10 | `packages/client/ui-primitives/src/client/markdown/JsonBlock.tsx` | 按带类型的检查规则改两处写法 |
+| 0328-F10 | `packages/client/ui-primitives/src/client/markdown/MarkdownTable.tsx` | 按带类型的检查规则改两处写法 |
 
 ## 删除
 
