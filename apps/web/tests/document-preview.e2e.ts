@@ -1634,7 +1634,6 @@ describe.skipIf(MODE === 'record')('web e2e: Host Office preview', () => {
     scaffold = await launchWebScaffold({ replayFixture: FIXTURE, paceMs: 5, compareReplaySession: false,
       extraOverlayPath: [
         fileURLToPath(new URL('../../../packages/client/ui-sidebar-documentpreview/tests/fixtures/office-cache.patch.yml', import.meta.url)),
-        fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
       ],
     })
     browser = await chromium.launch()

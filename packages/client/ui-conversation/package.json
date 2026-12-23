@@ -107,7 +107,8 @@
     "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",
     "@deepseek-ai/dsh-client-config": "workspace:*",
     "@deepseek-ai/dsh-client-ui-responsive": "workspace:*",
-    "@deepseek-ai/dsh-session-data-persisted": "workspace:*"
+    "@deepseek-ai/dsh-session-data-persisted": "workspace:*",
+    "@openatelier/file-picker": "workspace:*"
   },
   "files": [
     "locale/*.json",

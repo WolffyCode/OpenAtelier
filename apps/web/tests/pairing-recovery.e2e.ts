@@ -15,7 +15,7 @@ it.each(['zh', 'en'])('recovers and replaces a request from the same browser and
   await writeFile(overlay, '- id: remote-connection\n  config:\n    pairing:\n      requestIntervalMs: 1\n      pollIntervalMs: 100\n      requestTimeoutMs: 1000\n      maxRetries: 2\n      retryMaxDelayMs: 400\n')
   const scaffold = await launchWebScaffold({
     publicMount: { prefix: '/tools/dsh/' },
-    extraOverlayPath: [fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)), overlay],
+    extraOverlayPath: overlay,
   })
   onTestFinished(() => scaffold.close())
   const browser = await chromium.launch()

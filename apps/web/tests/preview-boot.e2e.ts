@@ -415,14 +415,6 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
       const skills = await remote<{ skills: Array<{ name: string }> }>(
         'skills/list', { request: { sessionId } },
       )
-      const createDirectory = async (path: string, name: string): Promise<void> => {
-        await remote<string>('directoryPicker/createDirectory', { path, name })
-        await new Promise((resolve) => { setTimeout(resolve, 250) })
-        await remote<{ skills: Array<{ name: string }> }>(
-          'skills/list', { request: { sessionId } },
-        )
-      }
-      await createDirectory('/dsh/workspace/.agents/skills', 'runtime-created')
       // Settings and credentials both answer over the Remote carrier, so this
       // half of the sweep posts the generated endpoints directly like the
       // session read above.

@@ -160,10 +160,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
     refreshProjections: vi.fn(() => Promise.resolve()),
     fork,
   } as never)
-  const pickDirectory = vi.fn(() => Promise.resolve({ ok: true as const, value: '/projects/picked' }))
-  const directoryPicker = { pick: pickDirectory }
-  Object.assign(new TestRemote(ctx), { directoryPicker })
-  ctx.provide('remote.directoryPicker', directoryPicker as never)
+  new TestRemote(ctx)
   const locale = new LocaleRuntime(ctx)
   // These specs assert the shipped Chinese copy. There is no jsdom `window`
   // in this lane, so browser-language detection never runs and the locale
@@ -173,7 +170,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   return {
     ctx, slots: ctx.get('slots') as SlotRegistry, locale, create, rename, commands, accessSource,
     whenResourceAccess, stopGuard, status,
-    retain, using, selectPanel, search, renameSession, binding, fork, pickDirectory, pinSession, unpinSession,
+    retain, using, selectPanel, search, renameSession, binding, fork, pinSession, unpinSession,
     workspacesSubscribe, initializeDefault, history, scope, sessionOf,
     setWorkspaces: (snapshot: WorkspaceSnapshot): void => { workspaceSnapshot = snapshot },
     setSessions: (snapshot: SessionListState): void => { sessionSnapshot = snapshot },
@@ -258,7 +255,7 @@ describe('ui-workspace apply', () => {
 
   it('declares the services it drives', () => {
     expect(inject).toEqual(['contextMenus',
-      'slots', 'sessions', 'workspaces', 'locale', 'remote', 'remote.directoryPicker', 'layout', 'shortcuts', 'remoteAccess',
+      'slots', 'sessions', 'workspaces', 'locale', 'remote', 'layout', 'shortcuts', 'remoteAccess',
       'uiSession', 'uiSession.sessionStatus',
     ])
   })
@@ -959,50 +956,42 @@ describe('ui-workspace apply', () => {
     expect(b.create).toHaveBeenCalledWith({ path: '/tmp/project' })
   })
 
-  it('declares the browser child slots and reports directory-flow occupancy per surface', async () => {
+  it('offers a folder question on every surface while the file picker is there', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace')
     await b.ctx.plugin({ inject: [...inject], apply }, navigationConfig()).await()
-    // Registration declared the child holes (declaration = render authorization).
-    expect(b.slots.spec('sidebar.workspaces.directoryFlow')).toMatchObject({ kind: 'single' })
-    expect(b.slots.spec('conversation.hero.workspace.directoryFlow')).toMatchObject({ kind: 'single' })
-
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]!) as WorkspaceBrowserInjected
     const picker = faceOf(b.slots.entries('conversation.hero.workspace')[0]!) as WorkspacePickerInjected
-    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(false)
+    expect(browser.hooks.canPickFolder.getSnapshot()).toBe(false)
     expect(browser.hooks.hostInfo.getSnapshot()).toMatchObject({ home: undefined })
-    expect(picker.hooks.directoryFlow.getSnapshot()).toBe(false)
-    // A flow occupant flips exactly its own surface, and the source notifies.
+    const signal = new AbortController().signal
+    await expect(picker.pickFolder(signal)).resolves.toBeUndefined()
+
     const notified = vi.fn()
-    const unsubscribe = browser.hooks.directoryFlow.subscribe(notified)
-    const dispose = b.slots.register({ name: 'sidebar.workspaces.directoryFlow' } as never, () => null)
-    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(true)
-    expect(picker.hooks.directoryFlow.getSnapshot()).toBe(false)
-    await Promise.resolve()
+    const unsubscribe = browser.hooks.canPickFolder.subscribe(notified)
+    const pick = vi.fn(async () => ({ hostId: 'local', paths: ['/projects/picked'], files: [] }))
+    const provider = b.ctx.plugin({ apply: (ctx: Context) => { ctx.provide('filePicker', { pick }) } })
+    await provider.await()
+    await settled()
     expect(notified).toHaveBeenCalled()
-    dispose()
-    expect(browser.hooks.directoryFlow.getSnapshot()).toBe(false)
+    expect(browser.hooks.canPickFolder.getSnapshot()).toBe(true)
+    expect(picker.hooks.canPickFolder.getSnapshot()).toBe(true)
+    await expect(browser.pickFolder(signal)).resolves.toBe('/projects/picked')
+    expect(pick).toHaveBeenCalledExactlyOnceWith({
+      mode: 'directory', title: '选择项目文件夹', confirmLabel: '添加项目', rememberKey: 'workspace',
+    }, signal)
+    await provider.dispose()
+    expect(browser.hooks.canPickFolder.getSnapshot()).toBe(false)
     unsubscribe()
   })
 
-  it('registers the reusable picker Factory and its own directory-flow hole without an outside declaration', async () => {
+  it('registers the reusable picker Factory without an outside declaration', async () => {
     const b = await bench()
     const fiber = b.ctx.plugin({ inject: [...inject], apply }, navigationConfig())
     await fiber.await()
-    expect(b.slots.snapshot('factory:workspace.picker')).toMatchObject([{
-      type: 'factory',
-      name: 'workspace.picker',
-      scope: 'root',
-      children: [{ type: 'slot', name: 'workspace.picker.directoryFlow', kind: 'single', scope: 'root', occupants: [] }],
-    }])
-    expect(b.slots.spec('workspace.picker.directoryFlow')).toEqual({ kind: 'single', scope: 'root' })
-    // The hole is independent of the hero and sidebar declarations, which stay absent here.
-    expect(b.slots.spec('conversation.hero.workspace.directoryFlow')).toBeUndefined()
-    expect(b.slots.spec('sidebar.workspaces.directoryFlow')).toBeUndefined()
-    // Registry-contribution disposal proof: the definition and its hole leave with the fiber.
+    expect(b.slots.snapshot('factory:workspace.picker')).toMatchObject([{ type: 'factory', name: 'workspace.picker', scope: 'root' }])
     await fiber.dispose()
     expect(b.slots.snapshot('factory:workspace.picker')).toEqual([])
-    expect(b.slots.spec('workspace.picker.directoryFlow')).toBeUndefined()
   })
 
   it('rejects the browser search callback on a Session Controller business error', async () => {

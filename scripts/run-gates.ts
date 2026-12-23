@@ -1085,7 +1085,6 @@ function builtBinSmokeGate(needs: string[] = ['build']): Gate {
     'apps/desktop/tests/acl-skill.built.e2e.ts',
     'apps/desktop/tests/installed-docs-asar.built.e2e.ts',
     'packages/test-support/agent-loop-testkit/tests/built-register-test-agent.e2e.ts',
-    'packages/host/directory-picker-native/tests/built-worker.e2e.ts',
     'packages/sdk/server/tests/built-scope-carrier.e2e.ts',
     'packages/deliverables/tool-present/tests/built-errors.e2e.ts',
     'packages/subprocess/subprocess-local/tests/spawn-runner-built.e2e.ts',

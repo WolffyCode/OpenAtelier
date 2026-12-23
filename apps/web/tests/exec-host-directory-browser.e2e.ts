@@ -1,9 +1,6 @@
 /**
- * The New Session execution-host option alongside the adaptive directory picker. The scaffold makes the
- * adaptive row resolve browse through a test-only trusted host, so no OS chooser can open on any host. Both picking
- * surfaces are always-registered Factory providers in this architecture; only the browse backend is mounted. The
- * option loads, and choosing an execution host opens its own directory browser through the reusable
- * directory.browser.dialog Factory. The scenario never starts a Workspace directory flow.
+ * The New Session execution-host option: it loads, and choosing an execution host asks for a directory path on that
+ * host, starting at its home directory.
  */
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -66,7 +63,7 @@ async function execHostRows(cwd: string): Promise<PatchOptions[]> {
   return rows
 }
 
-describe('web e2e: exec-host option alongside the adaptive directory picker', () => {
+describe('web e2e: exec-host option', () => {
   let world: string | undefined
   let workspace: string
   let stagedHome: string
@@ -95,18 +92,8 @@ describe('web e2e: exec-host option alongside the adaptive directory picker', ()
     if (world !== undefined) await rm(world, { recursive: true, force: true })
   })
 
-  it('opens the execution-host directory browser while the adaptive row serves browse', async () => {
+  it('asks for a directory on the execution host, starting at its home', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-exec-host-directory-browser'))
-    const mounted = [...scaffold.ctx.loader.entries()].filter(entry => entry.fiber !== undefined).map(entry => entry.options.name)
-    expect(mounted).toEqual(expect.arrayContaining([
-      '@deepseek-ai/dsh-host-directory-picker-auto',
-      '@deepseek-ai/dsh-host-directory-picker-browse',
-      '@deepseek-ai/dsh-client-ui-directory-picker-browse',
-      '@deepseek-ai/dsh-client-ui-directory-picker-native',
-      '@deepseek-ai/dsh-client-ui-exec-host',
-    ]))
-    expect(mounted).not.toContain('@deepseek-ai/dsh-host-directory-picker-native')
-
     const tripwire = watchConsole(page)
     // The browser's boot audit reports an entry that did not activate, such as a bundle whose import missed the module
     // table, as a console message; the option never renders then, so the first such report ends the wait below.
@@ -127,7 +114,7 @@ describe('web e2e: exec-host option alongside the adaptive directory picker', ()
     expect(bootFailures).toEqual([])
     expect(await option.textContent()).toContain('Local machine')
 
-    // Choosing the execution host opens the directory browser on that host's home directory.
+    // Choosing the execution host asks for a directory, starting at that host's home directory.
     // Stage HOME/USERPROFILE so the spawned local daemon reports a deterministic home instead of the ambient user's.
     const realHome = process.env.HOME
     const realUserProfile = process.env.USERPROFILE
@@ -136,19 +123,13 @@ describe('web e2e: exec-host option alongside the adaptive directory picker', ()
     try {
       await option.click()
       await page.getByRole('menuitem', { name: EXEC_HOST, exact: true }).click()
-      const dialog = page.getByRole('dialog', { name: 'Select Workspace Directory' })
-      await dialog.waitFor({ timeout: 15_000 })
-      await dialog.getByRole('button', { name: 'Home', exact: true }).waitFor({ timeout: 15_000 })
-      await dialog.getByRole('button', { name: 'home-project' }).waitFor({ timeout: 15_000 })
-      // Navigating to a directory on the execution host lists its subdirectories.
-      await dialog.getByRole('button', { name: 'Edit path' }).click()
-      const pathInput = dialog.getByRole('textbox', { name: 'Edit path' })
-      await pathInput.fill(workspace)
-      await pathInput.press('Enter')
-      await dialog.getByRole('button', { name: 'alpha' }).waitFor({ timeout: 15_000 })
-      // The option creates no folders, so the dialog offers no New folder action.
-      expect(await dialog.getByRole('button', { name: 'New folder' }).count()).toBe(0)
-      await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: `Directory on ${EXEC_HOST}` })
+      const path = dialog.getByRole('textbox', { name: 'Directory path' })
+      await expect.poll(() => path.inputValue(), { timeout: 15_000 }).toBe(stagedHome)
+      await path.fill(join(workspace, 'missing'))
+      await path.press('Enter')
+      await dialog.getByRole('alert').waitFor({ timeout: 15_000 })
+      await dialog.getByText('Cancel', { exact: true }).click()
       await dialog.waitFor({ state: 'detached' })
     } finally {
       if (realHome === undefined) delete process.env.HOME
@@ -173,13 +154,13 @@ describe('web e2e: exec-host option alongside the adaptive directory picker', ()
     const option = chinesePage.locator('[data-exec-host] button')
     await option.click({ timeout: 30_000 })
     await chinesePage.getByRole('menuitem', { name: SSH_EXEC_HOST, exact: true }).click()
-    const dialog = chinesePage.getByRole('dialog', { name: '选择工作区目录' })
+    const dialog = chinesePage.getByRole('dialog', { name: `选择 ${SSH_EXEC_HOST} 上的目录` })
     const notice = dialog.getByRole('alert')
     await notice.getByText(/未找到 Node\.js/u).waitFor({ timeout: 15_000 })
     await compareOrRefreshGolden(FAILURE_EXPECTED, await notice.ariaSnapshot(), webSnapshotMode())
     expect(await dialog.textContent()).not.toContain('missing-node')
-    expect(await dialog.getByRole('button', { name: '打开', exact: true }).isDisabled()).toBe(true)
-    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    expect(await dialog.getByRole('button', { name: '使用此目录', exact: true }).isDisabled()).toBe(true)
+    await dialog.getByText('取消', { exact: true }).click()
     await dialog.waitFor({ state: 'detached' })
     expect(await option.textContent()).toContain('本机')
     expect(tripwire.pageErrors).toEqual([])
@@ -194,10 +175,10 @@ describe('web e2e: exec-host option alongside the adaptive directory picker', ()
     const option = runtimePage.locator('[data-exec-host] button')
     await option.click({ timeout: 30_000 })
     await runtimePage.getByRole('menuitem', { name: MANAGED_SSH_EXEC_HOST, exact: true }).click()
-    const dialog = runtimePage.getByRole('dialog', { name: 'Select Workspace Directory' })
+    const dialog = runtimePage.getByRole('dialog', { name: `Directory on ${MANAGED_SSH_EXEC_HOST}` })
     const notice = dialog.getByRole('alert').filter({ hasText: 'bootstrap.node.sources' })
     await notice.waitFor({ timeout: 15_000 })
     await compareOrRefreshGolden(RUNTIME_FAILURE_EXPECTED, await notice.ariaSnapshot(), webSnapshotMode())
-    expect(await dialog.getByRole('button', { name: 'Open', exact: true }).isDisabled()).toBe(true)
+    expect(await dialog.getByRole('button', { name: 'Use this directory', exact: true }).isDisabled()).toBe(true)
   })
 })

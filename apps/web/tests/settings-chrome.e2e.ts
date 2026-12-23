@@ -47,7 +47,6 @@ describe('web e2e: settings modal and General preferences', () => {
   beforeAll(async () => {
     scaffold = await launchWebScaffold({
       developerTools: false,
-      extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
     })
     browser = await chromium.launch()
     // Chinese browser: the shared page asserts the localized settings surface

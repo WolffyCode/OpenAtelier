@@ -63,7 +63,7 @@ describe.skipIf(process.platform === 'win32')('web e2e: WeCom plugin authorizati
     const overlay = join(binDir, 'wecom.overlay.yml')
     await writeFile(overlay, `- id: wecom\n  config:\n    binDir: ${JSON.stringify(binDir)}\n    skillsDir: ${JSON.stringify(join(binDir, 'skills'))}\n`)
     scaffold = await launchWebScaffold({
-      extraOverlayPath: [fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)), overlay],
+      extraOverlayPath: overlay,
       profile: { packages: [{ dir: WECOM_DIR, enabled: true }] },
     })
     browser = await chromium.launch()

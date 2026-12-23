@@ -86,7 +86,7 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
       await trigger.tap()
       const defaultWorkspace = page.getByRole('menuitem', { name: 'Default workspace', exact: true })
       const singleWorkspaceMenu = page.getByRole('menu').filter({ has: defaultWorkspace })
-      await singleWorkspaceMenu.getByRole('menuitem', { name: 'Add workspace…', exact: true }).waitFor()
+      await singleWorkspaceMenu.waitFor()
       const search = page.getByRole('searchbox', { name: 'Search workspaces', exact: true })
       expect(await search.count()).toBe(0)
       await page.keyboard.press('Escape')
@@ -103,19 +103,17 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
       expect(await trigger.evaluate(node => node.style.anchorName)).toBe(await card.evaluate(node => node.style.positionAnchor))
       const searchRow = card.locator('[data-search-field]').filter({ has: search })
       const workspace = menu.getByRole('menuitem', { name: 'Default workspace', exact: true })
-      const add = menu.getByRole('menuitem', { name: 'Add workspace…', exact: true })
       await expect.poll(async () => {
         const searchBox = await searchRow.boundingBox()
         const workspaceBox = await workspace.boundingBox()
-        const addBox = await add.boundingBox()
         const searchContentHeight = await searchRow.evaluate((element) => {
           const style = getComputedStyle(element)
           return element.getBoundingClientRect().height
             - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom)
             - Number.parseFloat(style.borderTopWidth) - Number.parseFloat(style.borderBottomWidth)
         })
-        return searchBox !== null && workspaceBox !== null && addBox !== null
-          && Math.abs(searchContentHeight - addBox.height) < 1
+        return searchBox !== null && workspaceBox !== null
+          && Math.abs(searchContentHeight - workspaceBox.height) < 1
           && searchBox.y + searchBox.height < workspaceBox.y + 1
       }).toBe(true)
       expect(await search.evaluate(element => element === document.activeElement)).toBe(false)
@@ -123,7 +121,7 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
       await expect.poll(() => search.evaluate(element => element === document.activeElement)).toBe(true)
       await search.fill('default')
       await workspace.waitFor()
-      expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Default workspace', 'Add workspace…'])
+      expect(await menu.getByRole('menuitem').allTextContents()).toEqual(['Default workspace'])
       const workspaceHeight = await workspace.evaluate(element => element.getBoundingClientRect().height)
       await search.fill('missing-workspace-name')
       const empty = card.getByRole('status').filter({ hasText: 'No matching workspaces' })
@@ -144,7 +142,7 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
     },
   )
 
-  it('reports a startup directory conflict and opens the composed folder picker for recovery', async () => {
+  it('reports a startup directory conflict without a Session or a Workspace', async () => {
     const scaffold = await launchWebScaffold({ firstUse: true })
     onTestFinished(() => scaffold.close())
     const parent = join(scaffold.workspaceCwd, 'Documents', 'deepseek-harness')
@@ -167,21 +165,6 @@ describe.skipIf(MODE === 'record')('web e2e: default Workspace', () => {
         await compareOrRefreshGolden(FAILURE_EXPECTED, await notice.ariaSnapshot(), MODE)
         expect(await page.getByRole('dialog').count()).toBe(0)
         expect(await input.count()).toBe(0)
-        await page.getByRole('button', { name: '选择工作区', exact: true }).click()
-        const picker = page.getByRole('dialog', { name: '选择工作区目录' })
-        await picker.waitFor()
-        await picker.getByRole('button', { name: '编辑路径', exact: true }).click()
-        await picker.getByRole('textbox', { name: '编辑路径' }).fill(chosen)
-        await page.keyboard.press('Enter')
-        await picker.getByRole('button', { name: '打开', exact: true }).click()
-        await picker.waitFor({ state: 'hidden' })
-        await expect.poll(() => scaffold.ctx.workspaceRegistry.list().length).toBe(1)
-        await input.waitFor()
-        expect(await input.textContent()).toBe('')
-        expect(scaffold.ctx.workspaceRegistry.list()[0]?.path).toBe(chosen)
-        expect(scaffold.ctx.sessions.list()).toHaveLength(1)
-        expect(scaffold.ctx.sessions.list().every(session =>
-          session.snapshotEvents().every(event => event.type !== 'user/message'))).toBe(true)
         expect(tripwire.pageErrors).toEqual([])
         expect(tripwire.warnings).toEqual([])
       } catch (error) {

@@ -80,7 +80,7 @@ describe.skipIf(process.platform === 'win32')('web e2e: Feishu plugin connection
     const overlay = join(binDir, 'feishu.overlay.yml')
     await writeFile(overlay, `- id: feishu\n  config:\n    binDir: ${JSON.stringify(binDir)}\n`)
     scaffold = await launchWebScaffold({
-      extraOverlayPath: [fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)), overlay],
+      extraOverlayPath: overlay,
       profile: { packages: [{ dir: FEISHU_DIR, enabled: true }] },
     })
     browser = await chromium.launch()

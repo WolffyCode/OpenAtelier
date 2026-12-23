@@ -32,7 +32,7 @@ describe('web e2e: Tencent Docs plugin connection', () => {
     const overlay = join(overlayDir, 'tencent-docs.overlay.yml')
     await writeFile(overlay, `- id: tencent-docs\n  config:\n    url: ${fixture.origin}/mcp\n`)
     scaffold = await launchWebScaffold({
-      extraOverlayPath: [fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)), overlay],
+      extraOverlayPath: overlay,
       profile: { packages: [{ dir: TENCENT_DOCS_DIR, enabled: true }] },
     })
     browser = await chromium.launch()

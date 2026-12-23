@@ -8,7 +8,6 @@ import { newEnglishPage, saveFailureShot, writeComposerDraft } from './support.t
 
 it.each([false, true])('retains the mounted application across WebSocket recovery with an active Session: %s', async (activeSession) => {
   const scaffold = await launchWebScaffold({
-    extraOverlayPath: fileURLToPath(new URL('./pin-browse-picker.overlay.yml', import.meta.url)),
   })
   onTestFinished(() => scaffold.close())
   const title = 'Connection recovery session'

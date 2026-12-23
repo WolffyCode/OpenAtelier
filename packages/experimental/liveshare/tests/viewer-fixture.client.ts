@@ -51,7 +51,6 @@ import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { TodoItem } from '@deepseek-ai/dsh-tool-todo/client'
 import type { CommandDefinitionId, CommandId, CommandDescriptor, CommandExecution, CommandResult } from '@deepseek-ai/dsh-commands/types'
 import type { CredentialInfo } from '@deepseek-ai/dsh-credentials/types'
-import type { DirectoryListing as FixtureDirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 import type { SettingsDescribeValue, SettingsNamespaceView } from '@deepseek-ai/dsh-settings/types'
 import { deriveEventMessage } from '@deepseek-ai/dsh-session/types'
 import { foldSurface } from '@deepseek-ai/dsh-session-store'
@@ -2217,35 +2216,6 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
     },
   })
 
-  // In-memory browse tree behind the fixture's `browse` picker capability —
-  // deterministic content mirroring the design mock so assembled Web tests
-  // and snapshots can walk it. Leaves are materialized lazily: a child listed
-  // by its parent lists as empty until something is created inside it.
-  const directoryTree = new Map<string, string[]>([
-    ['/', ['home']],
-    ['/home', ['fixture']],
-    [FIXTURE_HOME, ['Documents', 'Downloads', '.config']],
-    [`${FIXTURE_HOME}/Documents`, [
-      'project', 'deepseek-iOS', 'deepseek-android', 'deepseek-platform',
-      'deepseek-web', 'deepseek-harness', 'deepseek-app', 'deepseek-landing-blog',
-    ]],
-  ])
-  const childrenOf = (path: string): string[] | undefined => {
-    const known = directoryTree.get(path)
-    if (known !== undefined) return known
-    const parent = path.slice(0, path.lastIndexOf('/')) || '/'
-    const name = path.slice(path.lastIndexOf('/') + 1)
-    return directoryTree.get(parent)?.includes(name) === true ? [] : undefined
-  }
-  const crumbsOf = (path: string): { name: string; path: string; hidden: boolean }[] => {
-    const crumbs = [{ name: '/', path: '/', hidden: false }]
-    let acc = ''
-    for (const segment of path.split('/').filter(Boolean)) {
-      acc += `/${segment}`
-      crumbs.push({ name: segment, path: acc, hidden: false })
-    }
-    return crumbs
-  }
   /** Resident waterfalls retain their event ids across Remote Event generations. */
   const pendingApprovalEventId = 'fx-interaction-approval'
   let approvalPending = !options.empty
@@ -2693,55 +2663,6 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
           }
         })
       return { ok: true, value }
-    },
-  }
-
-  /**
-   * Canonical fixture implementation of the generated Directory Picker Remote
-   * contract. The pick is deterministic — the keyless lanes drive the full
-   * pick-then-adopt path without an OS chooser — over the same design-mock
-   * tree the browse primitives serve.
-   */
-  const directoryPickerRemotes = {
-    pick(): ConnectionRpcResult<string | null> {
-      return { ok: true, value: `${FIXTURE_HOME}/Documents/project` }
-    },
-    list(path?: string): ConnectionRpcResult<FixtureDirectoryListing> {
-      const target = path ?? FIXTURE_HOME
-      const children = childrenOf(target)
-      if (children === undefined) {
-        return {
-          ok: false,
-          error: { code: 'directory-picker/unreadable', message: `cannot list ${target}: not in the fixture tree`, details: { path: target } },
-        }
-      }
-      return {
-        ok: true,
-        value: {
-          path: target,
-          home: FIXTURE_HOME,
-          crumbs: crumbsOf(target),
-          entries: [...children].sort((a, b) => a.localeCompare(b))
-            .map(name => ({ name, path: target === '/' ? `/${name}` : `${target}/${name}`, hidden: name.startsWith('.') })),
-          // The fixture tree is tiny; no level ever reaches a backend bound.
-          truncated: false,
-        },
-      }
-    },
-    createDirectory(parent: string, name: string): ConnectionRpcResult<string> {
-      const children = childrenOf(parent)
-      if (children === undefined) {
-        return { ok: false, error: { code: 'directory-picker/create-failed', message: `missing parent ${parent}`, details: { path: parent } } }
-      }
-      // Same root special case as list's entry paths: a plain join under '/'
-      // would mint '//name' and fork the tree's identity.
-      const target = parent === '/' ? `/${name}` : `${parent}/${name}`
-      if (children.includes(name)) {
-        return { ok: false, error: { code: 'directory-picker/exists', message: `${target} already exists`, details: { path: target } } }
-      }
-      directoryTree.set(parent, [...children, name])
-      directoryTree.set(target, [])
-      return { ok: true, value: target }
     },
   }
 
@@ -4051,10 +3972,6 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
         case 'commands/execute': return Promise.resolve(commandRemotes.execute(sessionId, args.line as string, args.images ?? []))
         case 'fileReferences/list': return Promise.resolve(referenceRemotes.files(sessionId, args.query ?? ''))
         case 'sessionReferenceResolver/candidates': return Promise.resolve(referenceRemotes.sessions(sessionId, args.query ?? ''))
-        case 'directoryPicker/pick': return Promise.resolve(directoryPickerRemotes.pick())
-        case 'directoryPicker/list': return Promise.resolve(directoryPickerRemotes.list(args.path))
-        case 'directoryPicker/createDirectory':
-          return Promise.resolve(directoryPickerRemotes.createDirectory(args.path ?? '', args.name ?? ''))
         case 'goals/get': return Promise.resolve(goalRemotes.get(sessionId))
         case 'goals/create': return Promise.resolve(goalRemotes.create(sessionId, {
           objective: (request as { objective?: string } | undefined)?.objective as string,

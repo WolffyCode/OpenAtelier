@@ -136,6 +136,19 @@
   white-space: nowrap;
 }
 
+/* The typed directory: its field, a reason under it, and the actions at the end. */
+.path {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pathActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 @media (max-width: 600px) {
   .option {
     max-width: 120px;

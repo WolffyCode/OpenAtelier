@@ -230,56 +230,6 @@ hostDesktop(): { name: string; available: boolean; fileManager: 'finder' | 'expl
 
 Source: [`packages/api/workspace-files/src/desktop-files.ts`](../../packages/api/workspace-files/src/desktop-files.ts)
 
-<a id="ctxdirectorypicker--directorypicker-abstract-seam"></a>
-
-### `ctx.directoryPicker` — `DirectoryPicker` (abstract seam)
-
-Abstract directory-picking service. Subclass, implement `capability()`, and load the subclass as a plugin — it registers as `ctx.directoryPicker` (one implementation per context; loading a second throws, cordis' standard duplicate-service behavior). The capability object must be stable for the service lifetime: consumers may capture it across calls.
-
-```ts cordis-catalog
-/**
- * The backend's interaction capability.
- * @returns the discriminated capability consumers switch on.
- */
-abstract capability(): DirectoryPickerCapability
-```
-
-Source: [`packages/host/directory-picker/src/index.ts`](../../packages/host/directory-picker/src/index.ts)
-
-<a id="ctxdirectorypickercontroller--directorypickercontroller"></a>
-
-### `ctx.directoryPickerController` — `DirectoryPickerController`
-
-Host service backing the generated `ctx.remote.directoryPicker` namespace. The seam it exports is abstract and therefore never a Loader entry of its own, so this controller carries the wire verbs: one composed backend serves either the native chooser or the browse primitives, and a verb the composition cannot serve is refused rather than approximated.
-
-```ts cordis-catalog
-/**
- * Open the host's OS chooser for a Remote caller.
- * @param signal - caller lifetime; abort terminates the chooser.
- * @returns the chosen absolute path, or null when the operator cancels.
- */
-@Remote('pick') async pick(signal: AbortSignal): Promise<string | null>
-
-/**
- * List one directory level for a Remote caller's in-app browser.
- * @param path - absolute directory to list; absent lists the home directory.
- * @param signal - caller lifetime; abort stops the backend's scan instead of
- *   letting it outlive a disconnected caller.
- * @returns the level's listing with its ancestry.
- */
-@Remote('list') async list(path: string | undefined, signal: AbortSignal): Promise<DirectoryListing>
-
-/**
- * Create one child directory for a Remote caller's in-app browser.
- * @param path - absolute existing parent directory.
- * @param name - single non-blank path segment.
- * @returns the created directory's absolute path.
- */
-@Remote('createDirectory') async createDirectory(path: string, name: string): Promise<string>
-```
-
-Source: [`packages/api/workspace-controller/src/directory-picker.ts`](../../packages/api/workspace-controller/src/directory-picker.ts)
-
 <a id="ctxfilechanges--filechangesservice"></a>
 
 ### `ctx.fileChanges` — `FileChangesService`
@@ -371,6 +321,52 @@ The facts as the browser asks for them.
 ```
 
 Source: [`packages/oa/component-files/src/file-facts.ts`](../../packages/oa/component-files/src/file-facts.ts)
+
+<a id="ctxfileplaces--fileplacesservice"></a>
+
+### `ctx.filePlaces` — `FilePlacesService`
+
+The places as the browser asks for them.
+
+```ts cordis-catalog
+/**
+ * The folders to offer beside a listing.
+ * @returns favorites, disks, tags and where the usual folders are.
+ */
+@Remote async places(): Promise<Places>
+
+/**
+ * The items with a Finder tag.
+ * @param tag - its name.
+ * @returns the first of them, folders before files.
+ * @throws RemoteError `file-places/tags-unavailable`: only a Mac has tags, and its index may not answer.
+ */
+@Remote async tagged(tag: string): Promise<TaggedItems>
+
+/**
+ * Folders in the home folder whose names are like what was typed.
+ * @param typed - what was typed.
+ * @returns the best first.
+ */
+@Remote async suggest(typed: string): Promise<readonly Suggestion[]>
+
+/**
+ * Which items the application may not read.
+ * @param items - absolute paths, those a window shows.
+ * @returns the ones among them that are there and closed to it.
+ */
+@Remote async unreadable(items: readonly string[]): Promise<readonly string[]>
+
+/**
+ * The file a picked path leads to, for reading it.
+ * @param picked - an absolute path.
+ * @returns the file's own path and its size.
+ * @throws RemoteError `file-places/no-file`: there is no file, or the application may not read it.
+ */
+@Remote async fileTarget(picked: string): Promise<FileTarget>
+```
+
+Source: [`packages/oa/file-picker/src/index.ts`](../../packages/oa/file-picker/src/index.ts)
 
 <a id="ctxterminalcontroller--terminalcontroller"></a>
 
