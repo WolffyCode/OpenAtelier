@@ -321,6 +321,72 @@ it('puts no message into a turn that waits for the user, whose request would cou
   expect([given(), waiting()]).toEqual([[], ['one']])
 })
 
+/** Has the index busy with other work, so what the user does and the end of the turn meet behind it. */
+function busyIndex(): () => void {
+  const gate = Promise.withResolvers<undefined>()
+  void store.update(async () => { await gate.promise })
+  return () => { gate.resolve(undefined) }
+}
+
+const settled = (action: Promise<unknown>) => action.then(() => 'done', (error: unknown) => (error as { code: string }).code)
+
+it.each([
+  ['taken back', 'remove', []], ['moved to the front', 'move', ['two']], ['held by a stop', 'stop', []],
+] as const)('sends nothing the user changed just as the turn ended: %s', async (_name, what, sent) => {
+  const one = await queue('one')
+  const two = what === 'move' ? await queue('two') : one
+  await watched()
+  begins()
+  const go = busyIndex()
+  const changes = {
+    remove: () => host.changeQueue(ref, { kind: 'remove', messageId: one.messageId }, live),
+    move: () => host.changeQueue(ref, { kind: 'move', messageId: two.messageId, to: 0, revision: revision() }, live),
+    stop: () => host.cancel(ref, live),
+  }
+  const changed = settled(changes[what]())
+  ends()
+  await quiet()
+  go()
+  expect(await changed).toBe('done')
+  await vi.waitFor(() => { expect(given()).toEqual(sent) })
+  await quiet()
+  expect(given()).toEqual(sent)
+})
+
+it('either takes a message back or sends it now when two windows ask for both', async () => {
+  const { messageId } = await queue('one')
+  await watched()
+  begins()
+  const answers = await Promise.all([
+    settled(host.changeQueue(ref, { kind: 'remove', messageId }, live)), settled(host.changeQueue(ref, { kind: 'steer', messageId }, live)),
+  ])
+  expect(answers.toSorted()).toEqual(['done', 'oa/stale'])
+  expect(given()).toEqual(answers[1] === 'done' ? ['one'] : [])
+})
+
+it('tells a window that asks again of a message without an answer, and gives it to the agent no second time', async () => {
+  const { messageId } = await queue('one')
+  fake.channel.send.mockResolvedValueOnce({ operationId: brandString<OperationId>('one'), messageId, status: 'unknown' })
+  await watched()
+  ends()
+  await vi.waitFor(() => { expect(given()).toEqual(['one']) })
+  await quiet()
+  expect(await queue('one')).toEqual({ operationId: 'one', messageId, status: 'unknown' })
+  expect(given()).toEqual(['one'])
+})
+
+it('holds what waits when the index was damaged, since a message sent last may be missing there', async () => {
+  await queue('one')
+  await queue('two')
+  await host.close()
+  writeFileSync(join(root, 'oa/contract/index.json'), '{')
+  await start()
+  await watched()
+  ends()
+  await quiet()
+  expect([waiting(), isPaused(), given()]).toEqual([['one'], true, []])
+})
+
 it('hands the agent at once what it takes during a turn, such as a command about the turn', async () => {
   await queue('one')
   const channel: Partial<SessionChannel> = fake.channel

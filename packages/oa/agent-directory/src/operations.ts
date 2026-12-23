@@ -47,6 +47,13 @@ function waitingIn(state: Snapshot, id: OaSessionId): Snapshot['queues'][number]
   return state.queues.find(queue => queue.id === id)
 }
 
+/** Whether a message that waited is still to be sent: at the end of a turn only the first one of a queue that goes on. */
+function isDue(state: Snapshot, id: OaSessionId, { messageId, reason }: Waited): boolean {
+  const queue = waitingIn(state, id)
+  if (reason === 'turn-end') return queue?.paused === false && queue.items[0]?.messageId === messageId
+  return queue?.items.some(item => item.messageId === messageId) === true
+}
+
 /** Nothing that waits is sent until the user sends something.
  * @param state Snapshot being edited.
  * @param id Session the messages wait for.
@@ -258,10 +265,11 @@ export class Operations implements ActivitySource {
     const hash = digest([input.prompt, input.whenBusy])
     return this.serialize(id, async () => {
       const waiting = waitingIn(this.store.state, id)?.items ?? []
-      const previous = this.sent(id, operationId) ?? waiting.find(item => item.operationId === operationId)
+      const sent = this.sent(id, operationId)
+      const previous = sent ?? waiting.find(item => item.operationId === operationId)
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
-        return { operationId, messageId: previous.messageId, status: 'accepted' }
+        return { operationId, messageId: previous.messageId, status: sent?.status === 'unknown' ? 'unknown' : 'accepted' }
       }
       const messageId = brandString<MessageId>(randomUUID())
       await this.store.update(async (state) => {
@@ -290,11 +298,7 @@ export class Operations implements ActivitySource {
     const { operationId, prompt, whenBusy } = input
     const hash = waited?.digest ?? digest([prompt, whenBusy])
     return this.sends.once(JSON.stringify([id, operationId]), hash, () => this.serialize(id, async () => {
-      const queue = () => waitingIn(this.store.state, id)
-      if (waited && !queue()?.items.some(item => item.messageId === waited.messageId)) throw failure('stale')
-      const wasHeld = queue()?.paused === true
-      // Stopped by the user while this one was made ready.
-      if (wasHeld && waited?.reason === 'turn-end') throw failure('stale')
+      const wasHeld = waitingIn(this.store.state, id)?.paused === true
       const previous = this.store.state.sends.find(row => row.id === id && row.operationId === operationId)
       if (previous) {
         if (previous.digest !== hash) throw failure('conflict')
@@ -309,6 +313,8 @@ export class Operations implements ActivitySource {
       const messageId = previous?.messageId ?? waited?.messageId ?? brandString<MessageId>(randomUUID())
       if (!previous) {
         await this.persist(binding.native.provider, 'send', (state) => {
+          // The user may have taken it back, moved it or stopped the queue in a write that was still going on.
+          if (waited && !isDue(state, id, waited)) throw failure('stale')
           state.sends.push({ id, operationId, digest: hash, messageId, status: 'unknown' })
         })
       }

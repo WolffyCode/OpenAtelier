@@ -206,6 +206,8 @@ export class IndexStore {
         const content = parsed(text)
         store.committed = validate(content ?? parsed(await readFile(path + backup, 'utf8')), owner)
         if (content === undefined) {
+          // The lost change may have been that a waiting message was sent, so the user says when these go on.
+          for (const queue of store.committed.queues) queue.paused = queue.items.length > 0
           // Kept to look into. What the last change added is learned again from the agents.
           await rename(path, `${path}${damaged}-${new Date().toISOString().replaceAll(/[:.]/gu, '-')}`)
           await replace(path, JSON.stringify(store.committed))

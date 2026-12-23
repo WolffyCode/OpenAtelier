@@ -573,12 +573,13 @@ export class DirectoryHost implements ProviderRegistry, EmbeddedClaim {
   /** Send a message once no turn runs: now, or after those that wait already. */
   private async sendInTurn(ref: SessionRef, input: SendInput): Promise<SendReceipt> {
     const { binding, channel } = this.channel(ref, 'send')
+    // One that waits is never given to the agent by a retry, not even when it was given once without an answer.
+    if (this.queues.holds(ref.id, input.operationId)) return this.operations.enqueue(ref, input)
     const isKnown = this.operations.sent(ref.id, input.operationId) !== undefined
     // Such as a command that stops what the turn is for.
     if (isKnown || channel.joinsTurn?.(input.prompt)) return this.sendNow(ref, input)
     const isRunning = binding.status === 'running' || binding.status === 'needs-input'
-    const isWaiting = isRunning || this.queues.isWaitedFor(ref.id) || this.queues.holds(ref.id, input.operationId)
-    if (isWaiting) return this.operations.enqueue(ref, input)
+    if (isRunning || this.queues.isWaitedFor(ref.id)) return this.operations.enqueue(ref, input)
     try {
       return await this.sendNow(ref, input)
     } catch (error) {
