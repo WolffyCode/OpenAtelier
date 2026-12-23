@@ -184,6 +184,29 @@ it('takes the mouse on the next request after a double click on the one before',
   await card.getByText('Decided: yes, no, yes.').waitFor()
 })
 
+it('keeps the keyboard where it is needed: in one field after the other, then back in the input, also where that gave way', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const field = card.locator('[data-question-key] textarea')
+  const hasKeyboard = (part: Locator) => expect.poll(() => part.evaluate(element => element === document.activeElement)).toBe(true)
+  await say('forms')
+  for (const [question, answer] of [['What is it called?', 'Lamp'], ['What is it for?', 'Light']] as const) {
+    await card.getByRole('heading', { name: question }).waitFor()
+    await hasKeyboard(field)
+    await page.keyboard.type(answer)
+    await page.keyboard.press('Enter')
+  }
+  await card.getByText('Noted: Lamp, Light.').waitFor()
+  await hasKeyboard(card.locator(editor))
+  await settled()
+  // In a card this size changes to a file take the place of the input.
+  await say('overwrite the note')
+  await card.getByRole('button', { name: 'Allow once' }).click()
+  await card.getByText('The note is replaced.').waitFor()
+  await hasKeyboard(card.locator(editor))
+  await page.keyboard.type('thanks')
+  expect(await card.locator(editor).innerText()).toContain('thanks')
+})
+
 it('takes a key without showing or keeping it', async () => {
   const { page, card, say, settled } = await agentDraft()
   await resizeCard(page, card, { width: 560, height: 620 })
@@ -1306,6 +1329,81 @@ it('goes on after the Host was away, and shows the turns before the window when 
   await settled()
 })
 
+it('is archived with the key every conversation is, and asks first while a turn runs', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  const archived = card.locator('[data-oa-status-strip="archived"]')
+  const archive = async () => {
+    await card.locator(editor).click()
+    await page.keyboard.press('Meta+Alt+KeyA')
+  }
+  await say('edit the note')
+  await card.getByText('The note now says card.').waitFor()
+  await settled()
+  await archive()
+  await archived.waitFor()
+  await shoot(page, '94-archived')
+  await archived.getByRole('button', { name: 'Unarchive' }).click()
+  await card.locator(editor).waitFor()
+  await say('hold on')
+  await card.getByText('Still working on it').waitFor()
+  await archive()
+  const question = page.getByRole('dialog')
+  await question.waitFor()
+  await shoot(page, '95-archive-running')
+  expect(await archived.count()).toBe(0)
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await question.waitFor({ state: 'hidden' })
+  await card.getByRole('button', { name: 'Stop' }).click()
+  await settled()
+})
+
+it('is not archived with the key pressed in the card of its subagent', async () => {
+  const { page, card, say } = await agentDraft()
+  await say('delegate it')
+  await card.getByText('Two things go on beside this.').waitFor()
+  await card.locator('[data-oa-pill=agents]').click()
+  await card.locator('[data-oa-task=subagent]').getByRole('button', { name: /^Find the notes/u }).click()
+  const child = page.locator(cards).filter({ has: page.locator('[data-oa-task-bar]') })
+  const owner = page.locator(cards).filter({ hasNot: page.locator('[data-oa-task-bar]') })
+  await child.getByText('There are two notes.').waitFor()
+  await child.locator('[data-oa-task-bar]').getByRole('button', { name: 'Stop' }).click()
+  await child.locator('[data-oa-task-bar]').getByText('Stopped').waitFor()
+  await owner.locator(editor).click()
+  await page.keyboard.insertText('hold on')
+  await page.keyboard.press('Enter')
+  await owner.getByText('Still working on it').waitFor()
+  await child.getByText('There are two notes.').click()
+  await page.keyboard.press('Meta+Alt+KeyA')
+  await page.waitForTimeout(800)
+  expect(await page.getByRole('dialog').count()).toBe(0)
+  expect(await page.locator('[data-oa-status-strip="archived"]').count()).toBe(0)
+  await shoot(page, '97-subagent-archive')
+  await owner.getByRole('button', { name: 'Stop' }).waitFor()
+})
+
+it('keeps a draft when Enter is pressed twice on the last answer', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('forms')
+  const field = card.locator('[data-question-key] textarea')
+  await field.waitFor()
+  await card.locator(editor).click()
+  await page.keyboard.insertText('half a thought')
+  await field.click()
+  await page.keyboard.insertText('Lamp')
+  await page.keyboard.press('Enter')
+  await card.getByRole('heading', { name: 'What is it for?' }).waitFor()
+  await expect.poll(() => field.isEditable()).toBe(true)
+  await page.waitForTimeout(700)
+  await field.click()
+  await page.keyboard.insertText('Light')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Enter')
+  await card.getByText('Noted: Lamp, Light.').waitFor()
+  await settled()
+  expect(await card.locator(editor).innerText()).toContain('half a thought')
+})
+
 it('is found where every conversation is: in the recent list and in search', async () => {
   const { page, card, say, settled } = await agentDraft()
   await say('edit the note')
@@ -1637,6 +1735,23 @@ async function runAgain(startup: string) {
   await terminal.waitFor()
   return { page, terminal }
 }
+
+it('leaves the sign-in of the account at the prompt of a terminal beside a turn that found nobody signed in', async () => {
+  const { page, card, say, settled } = await agentDraft()
+  await say('signin first')
+  await card.getByRole('button', { name: 'Try again' }).waitFor()
+  await settled()
+  await card.getByRole('button', { name: 'Sign in' }).click()
+  const terminal = page.locator('[data-oa-terminal]')
+  // The terminal is narrower than its prompt and the line together, so the line wraps.
+  await expect.poll(async () => (await terminal.innerText()).replaceAll('\n', '')).toContain('env -u FIXTURE_HOME fixture auth login')
+  // The user submits it; until then the shell has not looked for the command.
+  await page.waitForTimeout(800)
+  expect(await terminal.innerText()).not.toContain('No such file')
+  expect((await terminal.innerText()).split('FIXTURE_HOME')).toHaveLength(2)
+  expect(await page.locator(cards).count()).toBe(2)
+  await shoot(page, '96-sign-in')
+})
 
 it('leaves a repeated command at the prompt once, for Enter, and never in answer to a startup question', async () => {
   const { page, terminal } = await runAgain('read -k1 "answer?Update? [y/N] "\necho "answered=$answer"\n')

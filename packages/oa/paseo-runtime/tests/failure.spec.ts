@@ -74,7 +74,9 @@ test('a daemon that starts while another one still serves the home is not left b
     const { onReady = () => {}, ...rest } = input
     const started = await startDaemonInstance(rest)
     delete state.lock!.ownerEndpoint
-    onReady(started.instance)
+    const { listen } = started.instance
+    assert.ok(listen)
+    onReady({ ...started.instance, listen })
     return started
   }
   const changes = runtime.observe(signal)[Symbol.asyncIterator]()

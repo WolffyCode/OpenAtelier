@@ -43,6 +43,8 @@ export class BrowserTerminal {
   private changes = 0
   /** Set while a prefill waits; the person's own input at the prompt clears it. */
   private isPrefillWanted = false
+  /** Wait for the first visible grid so a wrapped prompt is not repainted over its initial line. */
+  private hasGrid = false
   private readonly waiters = new Set<() => void>()
   private stateListener: (() => void) | undefined
 
@@ -161,6 +163,7 @@ export class BrowserTerminal {
                 || !Number.isSafeInteger(command.rows) || command.rows < 1 || command.rows > limits.maxRows) throw new Error('Terminal dimensions exceed the configured limits')
               await this.handle.resize(command.cols, command.rows)
               this.screen.resize(command.cols, command.rows)
+              this.hasGrid = true
               this.info = { ...this.info, cols: command.cols, rows: command.rows }
               this.broadcastState()
               break
@@ -288,7 +291,7 @@ export class BrowserTerminal {
 
   private async writeAtPrompt(text: string): Promise<'written' | 'too-early' | 'unwanted'> {
     if (!this.isPrefillWanted || !this.isRunning) return 'unwanted'
-    if (!this.isLineEditorReading) return 'too-early'
+    if (!this.hasGrid || !this.isLineEditorReading) return 'too-early'
     if ((await this.handle.inspectActivity()).atPrompt !== true) return 'too-early'
     this.isPrefillWanted = false
     await this.pasteAtPrompt(text)

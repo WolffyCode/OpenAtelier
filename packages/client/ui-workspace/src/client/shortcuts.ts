@@ -109,10 +109,10 @@ export function installWorkspaceShortcuts(
   // Ctrl with A and no Shift is held back there for select-all.
   register('session.archive', () => t('menu.archiveSession'), ['archive session'], 'KeyA', ['primary', 'alt'], ['primary', 'alt'], () => {
     const target = current()
-    return target === undefined ? { status: 'blocked', reason: t('shortcut.noSession') }
-      : { status: 'handled', run: () => {
-        archiveSession(target.id)
-      } }
+    if (target === undefined) return { status: 'blocked', reason: t('shortcut.noSession') }
+    // Like the row menu, a Session that may not be archived, such as another agent's subagent, has no archive command.
+    if (!ctx.remoteAccess.source('session', target.id, 'workspace/archiveSession').getSnapshot()) return { status: 'pass' }
+    return { status: 'handled', run: () => { archiveSession(target.id) } }
   }, ['primary', 'shift'])
   ctx.effect(() => ctx.shortcuts.register({
     id: 'session.toggleRead' as ShortcutCommandId,

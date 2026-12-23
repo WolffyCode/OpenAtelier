@@ -65,6 +65,19 @@ export interface CommandCheck {
   readonly problem?: 'signed-out' | 'command-failed' | 'directory-mismatch'
 }
 
+/** How the user signs in to an account of the agent in a terminal. */
+export interface SignIn {
+  /** The agent's command, which its own account is signed in to with. */
+  readonly command: string
+  /** What follows the command, also that of a connection with a command of its own. */
+  readonly arguments: readonly string[]
+  /**
+   * Variables that say where the agent keeps the sign-in of its own account. Undefined for one the daemon starts the agent
+   * without: a terminal that has it would sign in to another account.
+   */
+  readonly places: Readonly<Record<string, string | undefined>>
+}
+
 /** Another connection of an agent, such as a relay with its own address, key and models. */
 export interface PaseoSupplier {
   readonly id: SupplierId
@@ -154,6 +167,8 @@ export interface PaseoAgent {
   readonly mcpTransports: AgentInputs['mcp']
   /** What going back to an earlier message restores. Absent when it cannot go back. */
   readonly rewinds?: readonly ('conversation' | 'files')[]
+  /** Absent when it is not known how its accounts are signed in to. */
+  readonly signIn?: SignIn
   /** Set when Sessions it made elsewhere can be taken over. */
   readonly importsSessions?: true
   /** @returns The Sessions a terminal has open now on a connection, by the agent's own id. Absent when it does not tell. */

@@ -114,7 +114,7 @@ class Conversation {
   entry() {
     return {
       native: this.native, claimedId: this.id, agentId, title: this.title, cwd: this.cwd, supplierId: this.supplierId ?? 'own', modelId: this.modelId, modeId: this.modeId, updatedAt: Date.now(), lastPromptAt: this.lastPromptAt, archived: this.archived, unread: this.unread,
-      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', 'archive', 'unarchive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
+      reachable: true, status: this.status, recovery: 'ready', actions: ['send', 'follow', 'respond', 'cancel', 'rename', this.archived ? 'unarchive' : 'archive', 'earlier', 'reconcile', 'configure', 'queue', 'follow-task', 'stop-task', 'archive-task',
         ...this.status === 'idle' ? [] : ['steer'], ...this.isReversible && this.status === 'idle' ? ['rewind-conversation', 'rewind-files', 'fork', 'add-directory'] : [], ...this.unread ? ['mark-read'] : []],
     }
   }
@@ -345,6 +345,18 @@ class Conversation {
       })
       await this.write(`${id}-after`, 'agent_message_chunk', `The key has ${String(answer.answers[0].text.length)} characters.`)
     },
+    // Two questions without choices, the second right after the first was answered.
+    forms: async (id) => {
+      const ask = async (name, text) => {
+        const answer = await this.ask({
+          kind: 'question', requestId: `${id}-${name}`,
+          questions: [{ id: name, header: name, text, multiple: false, allowText: true, secret: false, required: true, choices: [] }],
+        })
+        return answer.answers[0].text
+      }
+      const [title, reason] = [await ask('title', 'What is it called?'), await ask('reason', 'What is it for?')]
+      await this.write(`${id}-after`, 'agent_message_chunk', `Noted: ${title}, ${reason}.`)
+    },
     question: async (id) => {
       const answer = await this.ask({
         kind: 'question', requestId: `${id}-request`,
@@ -536,6 +548,11 @@ class Conversation {
       this.put(`${id}-error`, { kind: 'error', code: 'turn-failed', message: 'The model has no quota left' })
       await delay(20)
     },
+    // Signed out until the user has signed in elsewhere.
+    signin: async (id) => {
+      this.put(`${id}-error`, { kind: 'error', code: 'login-required', message: 'Not logged in' })
+      await delay(20)
+    },
     hold: async (id) => {
       await this.write(`${id}-text`, 'agent_message_chunk', 'Still working on it')
       await new Promise((resolve) => { this.stop = resolve })
@@ -606,7 +623,7 @@ export function apply(ctx, config) {
   const agent = {
     hostId, id: agentId, label: 'Fixture', order: 1, availability: 'ready', login: 'authenticated',
     suppliers: [{
-      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large',
+      id: 'own', label: 'Own', official: true, status: 'ready', defaultModelId: 'large', signIn: 'env -u FIXTURE_HOME fixture auth login',
       models: [{ id: 'large', label: 'Large', description: '', strengths: [{ id: 'low', label: 'Low', description: '' }, { id: 'high', label: 'High', description: '' }], defaultStrengthId: 'low' }, { id: 'small', label: 'Small', description: '', strengths: [] },
       ...Array.from({ length: config?.models ?? 0 }, (_, index) => ({ id: `more-${String(index + 1)}`, label: `More ${String(index + 1)}`, description: '', strengths: [] }))],
     }, ...conversation.isConnected ? [{

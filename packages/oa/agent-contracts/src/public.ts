@@ -118,6 +118,11 @@ export interface SupplierEntry {
    * deployment names, so what is read from there is not what it goes by.
    */
   readonly problem?: 'signed-out' | 'key-missing' | 'command-failed' | 'directory-mismatch'
+  /**
+   * The line that signs in to the account it runs on, for the user to submit at a shell's prompt; it holds no key. Absent
+   * where it is not certain that the line reaches that account, and for a connection that runs on a key.
+   */
+  readonly signIn?: string
   /** Version of the command it starts, for a connection with a command of its own. */
   readonly version?: string
   /** Definitions a new Session can start as on it, in place of `AgentEntry.personas`, when it keeps its own. */
