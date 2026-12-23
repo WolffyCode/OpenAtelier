@@ -5658,6 +5658,9 @@ importers:
       '@lexical/utils':
         specifier: ^0.49.0
         version: 0.49.0(typescript@6.0.3)
+      '@openatelier/file-picker':
+        specifier: workspace:*
+        version: link:../../oa/file-picker
       clsx:
         specifier: ^2.0.0
         version: 2.1.1

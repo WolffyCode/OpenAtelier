@@ -117,6 +117,9 @@ interface BenchOptions {
   /** Endpoints the Session's access snapshot excludes (absent = every endpoint is allowed). */
   deniedEndpoints?: readonly string[]
   addFiles?: (files: readonly File[], directories?: ReadonlySet<File>) => string | null
+  pickFiles?: InputBarProps['pickFiles']
+  /** Whether the file picker is there; it is unless said otherwise. */
+  hasFilePicker?: boolean
   commandMenuOpen?: boolean
   busyEnter?: 'queue' | 'steer'
   /** The Session waits for the user's answer to a request. */
@@ -229,6 +232,8 @@ function bench(over?: BenchOptions) {
     inputActions: shell.actions,
     keyboard: shell,
     addFiles: over?.addFiles ?? (() => null),
+    pickFiles: over?.pickFiles ?? (() => Promise.resolve(null)),
+    useCanPickFiles: bindSnapshotSelector(createSnapshotStore(over?.hasFilePicker ?? true)),
     useFileUploads: bindSnapshotSelector(createSnapshotStore<DraftFileUploads>(over?.fileUploads ?? {})),
     retryFileUpload: undefined,
     registerFileIntake: over?.registerFileIntake ?? createComposerFileIntake(),
@@ -909,9 +914,7 @@ describe('image draft rail', () => {
     expect(attachment.canAcceptDrop).toBe(false)
     const file = new File(['note'], 'note.txt')
     attachment.onAddFiles([file])
-    const picker = result.view.container.querySelector<HTMLInputElement>('input[type=file]')!
-    expect(picker.disabled).toBe(true)
-    fireEvent.change(picker, { target: { files: [file] } })
+    expect(result.shell.canPickFiles()).toBe(false)
     fireEvent.paste(result.textarea, { clipboardData: {
       items: [{ kind: 'file', type: 'text/plain', getAsFile: () => file }], getData: () => '',
     } })
@@ -1564,30 +1567,40 @@ describe('running and lock semantics', () => {
     ['active plan', { plan: { active: true, pending: false } }],
     ['active goal', { goal: { phase: 'active' as const, objective: 'inspect files' } }],
   ])('%s keeps ordinary generic-file intake enabled', (_name, projection) => {
-    const added = vi.fn(() => null)
-    const { view, slotCalls, shell } = bench({ ...projection, addFiles: added })
-    expect(view.container.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(false)
+    const pickFiles = vi.fn<NonNullable<InputBarProps['pickFiles']>>(() => Promise.resolve(null))
+    const { slotCalls, shell } = bench({ ...projection, pickFiles })
     expect(attachmentOwner(slotCalls).canAcceptDrop).toBe(true)
-    // The menu's File row opens the hidden input through the bound picker.
-    const click = vi.spyOn(HTMLInputElement.prototype, 'click')
-    onTestFinished(() => { click.mockRestore() })
+    // The menu's File row asks through the bound picker.
     expect(shell.canPickFiles()).toBe(true)
     expect(shell.pickFiles()).toBe(true)
-    expect(click).toHaveBeenCalledOnce()
-    click.mockRestore()
+    expect(pickFiles).toHaveBeenCalledExactlyOnceWith('files', expect.any(Function))
   })
 
-  it('offers a continuable child an image-only File picker', () => {
-    const { view, shell, slotCalls } = bench({ subagent: CONTINUABLE_CHILD, addFiles: () => null })
-    const file = view.container.querySelector<HTMLInputElement>('input[type="file"]')!
-    expect(file.disabled).toBe(false)
-    expect(file.accept).toBe('image/png,image/jpeg,image/webp,image/gif')
-    expect(attachmentOwner(slotCalls).canAcceptDrop).toBe(true)
-    const click = vi.spyOn(HTMLInputElement.prototype, 'click')
-    onTestFinished(() => { click.mockRestore() })
-    expect(shell.canPickFiles()).toBe(true)
-    expect(shell.pickFiles()).toBe(true)
-    expect(click).toHaveBeenCalledOnce()
+  it('checks the limits of picked files before they are read, and says why they were refused', async () => {
+    const limits = { maxImageBytes: 10, maxImagesPerMessage: 2, maxMessageImageBytes: 15, mediaTypes: ['image/png'] }
+    const image = (size: number) => ({ type: 'image/png', size })
+    const asked: (string | null)[] = []
+    const pickFiles: InputBarProps['pickFiles'] = (_kind, refusalOf) => {
+      asked.push(refusalOf([image(11)]), refusalOf([image(8), image(8)]), refusalOf([image(1), image(1), image(1)]),
+        refusalOf([{ type: '', size: 1000 }, image(1)]))
+      return Promise.resolve(asked[0] ?? null)
+    }
+    const { view, shell } = bench({ imageLimits: limits as unknown as BenchOptions['imageLimits'], pickFiles })
+    shell.pickFiles()
+    expect((await view.findByRole('alert')).textContent).toContain(asked[0])
+    expect(asked.map(refusal => refusal === null)).toEqual([false, false, false, true])
+    const child: (string | null)[] = []
+    bench({ subagent: CONTINUABLE_CHILD, pickFiles: (_kind, refusalOf) => {
+      child.push(refusalOf([{ type: '', size: 1 }]), refusalOf([image(1)]))
+      return Promise.resolve(null)
+    } }).shell.pickFiles()
+    expect(child).toEqual(['仅支持 PNG、JPG、WebP、GIF 格式的图片', null])
+  })
+
+  it('has no File action without the file picker', () => {
+    const { shell } = bench({ hasFilePicker: false })
+    expect(shell.canPickFiles()).toBe(false)
+    expect(shell.pickFiles()).toBe(false)
   })
 
   it.each([
@@ -1595,12 +1608,11 @@ describe('running and lock semantics', () => {
     ['inert composer', { inert: true }],
     ['blocked composer', { blocked: { reason: 'waiting' } }],
   ])('%s hides and refuses the File action', (_name, state) => {
-    const { shell, view } = bench({ ...state, addFiles: () => null })
-    const input = view.container.querySelector<HTMLInputElement>('input[type="file"]')!
-    const open = vi.spyOn(input, 'click')
+    const pickFiles = vi.fn<NonNullable<InputBarProps['pickFiles']>>(() => Promise.resolve(null))
+    const { shell } = bench({ ...state, pickFiles })
     expect(shell.canPickFiles()).toBe(false)
     expect(shell.pickFiles()).toBe(false)
-    expect(open).not.toHaveBeenCalled()
+    expect(pickFiles).not.toHaveBeenCalled()
   })
 
   it('file action availability follows mount and live composer state', () => {

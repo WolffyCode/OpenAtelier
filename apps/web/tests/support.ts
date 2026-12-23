@@ -465,6 +465,21 @@ export async function writeComposerDraft(
   else await page.keyboard.type(text)
 }
 
+/**
+ * Paste files into the composer through a genuine clipboard event.
+ * @param page - page holding the composer.
+ * @param files - what the clipboard holds.
+ */
+export async function pasteFiles(
+  page: Page, files: readonly { readonly name: string; readonly type: string; readonly bytes: Uint8Array }[],
+): Promise<void> {
+  await page.locator('[data-composer-input]').first().evaluate((surface, pasted) => {
+    const transfer = new DataTransfer()
+    for (const { name, type, bytes } of pasted) transfer.items.add(new File([new Uint8Array(bytes)], name, { type }))
+    surface.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }))
+  }, files.map(({ name, type, bytes }) => ({ name, type, bytes: [...bytes] })))
+}
+
 /** Failure evidence goes to the gitignored .artifacts/ (repo convention). */
 export async function saveFailureShot(page: Page, name: string): Promise<void> {
   const dir = fileURLToPath(new URL('../../../.artifacts', import.meta.url))

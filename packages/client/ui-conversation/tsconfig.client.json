@@ -119,6 +119,9 @@
     },
     {
       "path": "../ui-context-menu"
+    },
+    {
+      "path": "../../oa/file-picker/tsconfig.contract.json"
     }
   ],
   "exclude": [

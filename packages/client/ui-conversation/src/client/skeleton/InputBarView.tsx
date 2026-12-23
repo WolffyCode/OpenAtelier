@@ -44,9 +44,9 @@ function PrimaryGlyph({ kind }: { readonly kind: ComposerPrimaryAction['kind'] }
  * @returns the composer's markup.
  */
 export function InputBarView({
-  variant, sessionId, hasInput, t, renderChild, useProjection, Portal, cardRef, fileInputRef, draft,
+  variant, sessionId, hasInput, t, renderChild, useProjection, Portal, cardRef, draft,
   notice, dismissNotice, accessory, typingElsewhere, workspaceTrigger, onRequestWorkspace, onCardMouseDown, keepFocus, attachments,
-  locked, modelSeatLocked, commandMenu, filePicker, activity, onActivityChange, stopKeys, stop, showsInterrupt, primary,
+  locked, modelSeatLocked, commandMenu, activity, onActivityChange, stopKeys, stop, showsInterrupt, primary,
 }: ComposerBarViewProps): ReactNode {
   // The model text collapses by measuring this row's children, so the measuring belongs to the markup that has them.
   const rowRef = useRef<HTMLDivElement | null>(null)
@@ -124,15 +124,6 @@ export function InputBarView({
                 <IconPlusOutlineMedium size={14} />
               </button>
             </Tooltip>
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept={filePicker.accept}
-              disabled={!filePicker.enabled}
-              hidden
-              onChange={filePicker.onChange}
-            />
             <div className={css.modes}>
               {sessionId === undefined ? null : renderChild('conversation.input.permission', { locked })}
               {sessionId === undefined ? null : renderChild('conversation.input.plan', { locked })}

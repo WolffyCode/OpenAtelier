@@ -1753,6 +1753,13 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'items', description: 'absolute paths, those a window shows.' }],
         returns: 'the ones among them that are there and closed to it.',
       },
+      {
+        signature: '@Remote async fileTarget(picked: string): Promise<FileTarget>',
+        description: 'The file a picked path leads to, for reading it.',
+        parameters: [{ name: 'picked', description: 'an absolute path.' }],
+        returns: 'the file\'s own path and its size.',
+        throws: ['RemoteError `file-places/no-file`: there is no file, or the application may not read it.'],
+      },
     ],
   },
   {
@@ -9404,6 +9411,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'FileSystem',
     declaration: 'export abstract class FileSystem extends Service {\n    constructor(ctx: Context);\n    watch(target: FsTarget, changed: (error?: Error) => void, signal: AbortSignal): Promise<() => Promise<void>>;\n    watchTree(target: FsTarget, observer: FsTreeObserver, signal: AbortSignal): Promise<() => Promise<void>>;\n    get sandboxMode(): SandboxMode | undefined;\n    abstract resolve(path: string, opts?: {\n        cwd?: string;\n        signal?: AbortSignal;\n    }): Promise<FsTarget>;\n    abstract processPath(target: FsTarget): string;\n    processPathFromHostPath(hostPath: string): string | undefined;\n    abstract fileUrl(target: FsTarget): string;\n    abstract contains(parent: FsTarget, child: FsTarget): boolean;\n    abstract stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>;\n    abstract lstat(path: string, opts?: {\n        cwd?: string;\n    }, signal?: AbortSignal): Promise<FsPathInfo | undefined>;\n    abstract readText(target: FsTarget, signal?: AbortSignal): Promise<string>;\n    abstract streamText(target: FsTarget, signal?: AbortSignal): Promise<AsyncIterable<string>>;\n    abstract readBytes(target: FsTarget, signal: AbortSignal | undefined, maxBytes: number): Promise<Uint8Array>;\n    abstract readByteRange(target: FsTarget, range: {\n        offset: number;\n        length: number;\n    }, signal?: AbortSignal): Promise<Uint8Array>;\n    abstract listDir(target: FsTarget, signal?: AbortSignal): Promise<FsDirEntry[]>;\n    async scanDir(target: FsTarget, signal?:  /* …truncated — full shape in source */',
+  },
+  {
+    name: 'FileTarget',
+    declaration: 'export interface FileTarget {\n    readonly path: string;\n    readonly size: number;\n}',
   },
   {
     name: 'FileUploadReceiptId',

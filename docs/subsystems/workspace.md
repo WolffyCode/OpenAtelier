@@ -356,6 +356,14 @@ The places as the browser asks for them.
  * @returns the ones among them that are there and closed to it.
  */
 @Remote async unreadable(items: readonly string[]): Promise<readonly string[]>
+
+/**
+ * The file a picked path leads to, for reading it.
+ * @param picked - an absolute path.
+ * @returns the file's own path and its size.
+ * @throws RemoteError `file-places/no-file`: there is no file, or the application may not read it.
+ */
+@Remote async fileTarget(picked: string): Promise<FileTarget>
 ```
 
 Source: [`packages/oa/file-picker/src/index.ts`](../../packages/oa/file-picker/src/index.ts)

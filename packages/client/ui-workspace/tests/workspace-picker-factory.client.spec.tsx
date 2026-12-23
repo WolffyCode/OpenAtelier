@@ -67,7 +67,7 @@ function ImportDialog({ renderFactorySlot, addOnly }: PropsRenderFactories & { r
 /** A file picker that answers with one folder. */
 const probePickerPlugin = {
   apply(ctx: Context) {
-    ctx.provide('filePicker', { pick: async () => ({ hostId: 'local', paths: ['/tmp/project'] }) })
+    ctx.provide('filePicker', { pick: async () => ({ hostId: 'local', paths: ['/tmp/project'], files: [] }) })
   },
 }
 

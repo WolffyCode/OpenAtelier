@@ -3483,6 +3483,52 @@
 | 0330-D2 | `tsconfig.client.json` | 去掉旧选择器、加上 @openatelier/file-picker 的源码路径 |
 | 0330-D2 | `tsconfig.host.json` | 去掉旧选择器、加上 @openatelier/file-picker 的源码路径 |
 | 0330-D2 | `vendor/README.md` | 说明不再提旧的目录选择器 |
+| 0330-D3 | `apps/desktop/README.i18n.yaml` | 说明里去掉系统文件夹对话框，中英重新配对 |
+| 0330-D3 | `apps/desktop/README.md` | 说明里去掉系统文件夹对话框，中英重新配对 |
+| 0330-D3 | `apps/desktop/README.zh.md` | 说明里去掉系统文件夹对话框，中英重新配对 |
+| 0330-D3 | `apps/web/tests/file-upload-round.e2e.ts` | 没有选择器的组合里，附件改用粘贴加进来 |
+| 0330-D3 | `apps/web/tests/hover-input.e2e.ts` | 没有选择器的组合里，附件改用粘贴加进来 |
+| 0330-D3 | `apps/web/tests/support.ts` | 没有选择器的组合里，附件改用粘贴加进来 |
+| 0330-D3 | `docs/capability-seams.i18n.yaml` | 去掉目录选择，补上 filePlaces |
+| 0330-D3 | `docs/capability-seams.md` | 去掉目录选择，补上 filePlaces |
+| 0330-D3 | `docs/capability-seams.zh.md` | 去掉目录选择，补上 filePlaces |
+| 0330-D3 | `docs/subsystems/workspace.md` | 重新生成：filePlaces.fileTarget |
+| 0330-D3 | `docs/subsystems/workspace.zh.md` | 重新生成：filePlaces.fileTarget |
+| 0330-D3 | `packages/api/workspace-controller/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/client/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/client/shortcuts/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/client/ui-conversation/README.i18n.yaml` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/README.md` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/README.zh.md` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/package.json` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/apply.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/contract/slots.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/input/editor/view-binding.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/locales.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/service.ts` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBar.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/src/client/skeleton/InputBarView.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/apply-inject.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/input-bar.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/input-matrix.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/input-scenarios.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tests/skeleton.client.spec.tsx` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-conversation/tsconfig.client.json` | 选附件改走 ctx.filePicker：图片由后台读，其它文件按路径引用；去掉系统文件输入框 |
+| 0330-D3 | `packages/client/ui-sidebar/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/client/ui-workspace/README.i18n.yaml` | 说明和用例跟上选择器的回答 |
+| 0330-D3 | `packages/client/ui-workspace/README.md` | 说明和用例跟上选择器的回答 |
+| 0330-D3 | `packages/client/ui-workspace/tests/apply.client.spec.ts` | 说明和用例跟上选择器的回答 |
+| 0330-D3 | `packages/client/ui-workspace/tests/workspace-picker-factory.client.spec.tsx` | 说明和用例跟上选择器的回答 |
+| 0330-D3 | `packages/experimental/client-ui-exec-host/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/experimental/client-ui-im-connector/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/extensions/cordis-client-runner/src/client/api-catalog.ts` | 重新生成：工作区服务不再有选目录的三个方法 |
+| 0330-D3 | `packages/extensions/cordis-client-runner/tests/api-catalog.client.spec.ts` | 工作区服务不再有选目录的三个方法 |
+| 0330-D3 | `packages/host/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/util/launch-environment/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `packages/util/native-command/README.i18n.yaml` | 核过中英两边内容一致，重记配对 |
+| 0330-D3 | `scripts/gen-cordis-catalog.ts` | 登记 FileTarget 的说明在哪，补 filePlaces 的用途 |
+| 0330-D3 | `scripts/gen-cordis-inspect-catalog.ts` | 工作区服务不再有选目录的三个方法 |
+| 0330-D3 | `scripts/gen-doc-graphs.ts` | 登记 FileTarget 的说明在哪，补 filePlaces 的用途 |
 
 ## 删除
 
@@ -3973,6 +4019,12 @@
 | 0330-D2 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：去掉目录选择，加上 filePlaces |
 | 0330-D2 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：去掉旧选择器的包 |
 | 0330-D2 | `pnpm-lock.yaml` | 去掉旧选择器的依赖，加上 @openatelier/file-picker |
+| 0330-D3 | `docs/config-catalog.md` | 重新生成：Claude 启动参数的说明 |
+| 0330-D3 | `docs/config-catalog.zh.md` | 重新生成：Claude 启动参数的说明 |
+| 0330-D3 | `packages/extensions/cordis-client-runner/src/client/slot-catalog.ts` | 重新生成：选附件、filePlaces.fileTarget |
+| 0330-D3 | `packages/extensions/cordis-host-runner/src/api-catalog.ts` | 重新生成：选附件、filePlaces.fileTarget |
+| 0330-D3 | `packages/preset/agent-preset/skills/dsh-doc/references/packages.md` | 重新生成：加上 @openatelier/file-picker |
+| 0330-D3 | `pnpm-lock.yaml` | 对话包加 @openatelier/file-picker 的类型依赖 |
 
 ## 迁走
 

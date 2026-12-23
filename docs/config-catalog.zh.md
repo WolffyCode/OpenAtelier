@@ -6711,7 +6711,7 @@ export interface SupplierConfig {
 export interface SupplierLaunch {
   /** Absolute path of the command. */
   command: string
-  /** Arguments that go before Claude Code's own. */
+  /** Arguments that go before Claude Code's own. They are shown when the user signs in, so none may hold a key. */
   arguments?: string[]
   /** Absolute path of the configuration directory the command has Claude Code use. */
   configDirectory: string

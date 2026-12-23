@@ -1351,6 +1351,7 @@ export const TYPE_LINK_EXEMPTIONS: Readonly<Record<string, string>> = {
   // Only the file picker's own browser half calls `filePlaces`.
   Places: 'packages/oa/file-picker/README.md',
   Suggestion: 'packages/oa/file-picker/README.md',
+  FileTarget: 'packages/oa/file-picker/README.md',
   TaggedItems: 'packages/oa/file-picker/README.md',
   // Only the file tree's own browser half calls `fileChanges` and `fileFacts`, so their requests and answers stay with the package.
   CreateRequest: 'packages/oa/component-files/README.md',

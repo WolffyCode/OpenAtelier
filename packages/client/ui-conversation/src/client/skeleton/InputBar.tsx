@@ -15,7 +15,7 @@
  */
 
 import { memo, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ChangeEvent, KeyboardEvent, MouseEvent } from 'react'
+import type { KeyboardEvent, MouseEvent } from 'react'
 import { focusWithoutRing } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: the `useMobile` standard prop merge.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
@@ -28,7 +28,7 @@ import type {} from '@deepseek-ai/dsh-goal/client'
 // wire types: apiproxy's sessions contract declares it, and client-runtime's
 // api-remotes import already places it in every client program.
 import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ComposerBarProps, ComposerBarViewProps, ComposerPrimaryAction, inputBarChildren } from '../contract/slots.ts'
+import type { ComposerBarProps, ComposerBarViewProps, ComposerPrimaryAction, FileFacts, PickedFileKind, inputBarChildren } from '../contract/slots.ts'
 import type { ComposerView } from '../contract/draft-editor.ts'
 import {
   focusDraftEditor, installDraftFilePicker, installDraftKeyboardDismissal, installDraftKeymap, installDraftWheel,
@@ -37,7 +37,7 @@ import {
 import { resolveSubmitMode } from '../input/submission-policy.ts'
 import { useFocusReturn } from './use-request-focus.ts'
 import { attachmentErrorText, imageSizeText } from '../image-labels.ts'
-import { IMAGE_MEDIA_TYPES, isImageMediaType } from '../service.ts'
+import { isImageMediaType } from '../service.ts'
 
 export type InputBarProps = ComposerBarProps<keyof typeof inputBarChildren>
 
@@ -46,10 +46,10 @@ const MAIN_COMPOSER_INSTANCE = 'main'
 const NO_UNSUBSCRIBE = (): void => {}
 
 export const InputBar = memo(function InputBar({
-  useSession, useInput, inputActions, keyboard, addFiles, removeAttachment, resolveDraftAttachments,
+  useSession, useInput, inputActions, keyboard, addFiles, pickFiles, removeAttachment, resolveDraftAttachments,
   retryFileUpload, registerFileIntake,
   toggleCommandMenu, stop, retry, t,
-  renderSlot, renderSlotChain, useBusyEnter, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
+  renderSlot, renderSlotChain, useBusyEnter, useCanPickFiles, useFileUploads, useNotices, useLexicon, useMenuLauncher, useStopShortcut,
   useAccess, useMobile, useDocumentPortal,
   useProjection, useSessionStatus, sessionId, variant, occurrence, instance = MAIN_COMPOSER_INSTANCE, disabled: inert = false, blocked,
   workspacePickerOpen = false, onRequestWorkspace,
@@ -61,6 +61,7 @@ export const InputBar = memo(function InputBar({
   // A message taken back from the queue belongs there again, whatever Enter does to a new one.
   const busyEnter = input?.isTakenBack === true ? 'queue' : preferredEnter
   const stopKeys = useStopShortcut(keys => keys)
+  const hasFilePicker = useCanPickFiles(isThere => isThere)
   const mobile = useMobile()
   const Portal = useDocumentPortal()
   // A page whose access snapshot excludes prompting, stopping, or uploading to this Session is offered
@@ -284,60 +285,59 @@ export const InputBar = memo(function InputBar({
   // client-side size or count limit and upload as soon as they are picked.
   // The host enforces the same image limits at submit for callers that bypass
   // this composer.
+  const refusalOf = useCallback((files: readonly FileFacts[]): string | null => {
+    // Child prompts support images, but not generic file receipts or path
+    // references. Refuse mixed batches before intake.
+    if (continuable && files.some(file => !isImageMediaType(file.type))) return t('image.unsupportedType')
+    if (imageLimits === undefined) return null
+    const mediaTypes = imageLimits.mediaTypes as readonly string[]
+    const images = files.filter(file => mediaTypes.includes(file.type))
+    const imageAttachments = attachments.filter(attachment => attachment.kind === 'image')
+    if (imageAttachments.length + images.length > imageLimits.maxImagesPerMessage) {
+      return t('image.tooMany', { count: imageLimits.maxImagesPerMessage })
+    }
+    if (images.some(file => file.size > imageLimits.maxImageBytes)) {
+      return t('image.fileTooLarge', { size: imageSizeText(imageLimits.maxImageBytes) })
+    }
+    const total = imageAttachments.reduce((sum, attachment) => sum + attachment.file.size, 0)
+      + images.reduce((sum, file) => sum + file.size, 0)
+    if (total > imageLimits.maxMessageImageBytes) {
+      return t('image.totalTooLarge', { size: imageSizeText(imageLimits.maxMessageImageBytes) })
+    }
+    return null
+  }, [continuable, attachments, imageLimits, t])
   const intakeFiles = useCallback((files: readonly File[], directories?: ReadonlySet<File>): void => {
     if (uploadDenied || locked || machineBusy || (subagent !== null && !continuable)
       || addFiles === undefined || files.length === 0) return
-    const rejected = ((): string | null => {
-      // Child prompts support images, but not generic file receipts or the
-      // Desktop path-reference fallback. Refuse mixed batches before intake.
-      if (continuable && files.some(file => directories?.has(file) || !isImageMediaType(file.type))) {
-        return t('image.unsupportedType')
-      }
-      if (imageLimits !== undefined) {
-        const mediaTypes = imageLimits.mediaTypes as readonly string[]
-        const images = files.filter(file => mediaTypes.includes(file.type))
-        const imageAttachments = attachments.filter(attachment => attachment.kind === 'image')
-        if (imageAttachments.length + images.length > imageLimits.maxImagesPerMessage) {
-          return t('image.tooMany', { count: imageLimits.maxImagesPerMessage })
-        }
-        if (images.some(file => file.size > imageLimits.maxImageBytes)) {
-          return t('image.fileTooLarge', { size: imageSizeText(imageLimits.maxImageBytes) })
-        }
-        const total = imageAttachments.reduce((sum, attachment) => sum + attachment.file.size, 0)
-          + images.reduce((sum, file) => sum + file.size, 0)
-        if (total > imageLimits.maxMessageImageBytes) {
-          return t('image.totalTooLarge', { size: imageSizeText(imageLimits.maxMessageImageBytes) })
-        }
-      }
-      return addFiles(files, directories)
-    })()
+    const hasDirectoryForChild = continuable && files.some(file => directories?.has(file))
+    const rejected = hasDirectoryForChild ? t('image.unsupportedType') : refusalOf(files) ?? addFiles(files, directories)
     if (rejected !== null) refuseAttachments(rejected)
-  }, [uploadDenied, locked, machineBusy, subagent, continuable, addFiles, attachments, imageLimits, refuseAttachments, t])
+  }, [uploadDenied, locked, machineBusy, subagent, continuable, addFiles, refusalOf, refuseAttachments, t])
 
   const canAcceptDrop = !uploadDenied && (subagent === null || continuable) && !locked && !machineBusy && addFiles !== undefined
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null)
-  const onPickFiles = (e: ChangeEvent<HTMLInputElement>): void => {
-    const picked = e.target.files === null ? [] : [...e.target.files]
-    // Reset so picking the same file again re-fires the change event.
-    e.target.value = ''
-    if (picked.length > 0) intakeFiles(picked)
+  const canPickFiles = canAcceptDrop && hasFilePicker && pickFiles !== undefined
+  const onPickFiles = (kind: PickedFileKind): void => {
+    // The draft may have changed by the time files are picked, so the limits are read from the gate then.
+    void pickFiles?.(kind, files => gate.current.refusalOf(files)).then((rejected) => {
+      if (rejected !== null) refuseAttachments(rejected)
+    })
   }
 
   // The keymap handlers read live bar state through this ref so the editor
   // registration survives re-renders without re-arming per keystroke.
   const gate = useRef({
     locked, editable, machineBusy, isJustBack, canSteerQueue, running, steeringAvailable, busyEnter,
-    intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop,
+    intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop, refusalOf, canPickFiles, pickFiles: onPickFiles,
   })
   gate.current = {
     locked, editable, machineBusy, isJustBack, canSteerQueue, running, steeringAvailable, busyEnter,
-    intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop,
+    intakeFiles, uploadsPending, uploadsHeldText, refuseAttachments, canAcceptDrop, refusalOf, canPickFiles, pickFiles: onPickFiles,
   }
 
   useEffect(() => {
     if (view === undefined) return
-    return installDraftFilePicker(view, gate, fileInputRef)
+    return installDraftFilePicker(view, gate)
   }, [view])
 
   useEffect(() => {
@@ -490,7 +490,6 @@ export const InputBar = memo(function InputBar({
     useProjection,
     Portal,
     cardRef,
-    fileInputRef,
     ...(isDraftAway || !input || !view ? {} : { references: {
       items: input.occurrences,
       remove: (item) => { if (editable) view.removeReference(item, input.draftRev) },
@@ -538,9 +537,8 @@ export const InputBar = memo(function InputBar({
     modelSeatLocked,
     commandMenu: { open: commandMenuOpen, available: toggleCommandMenu !== undefined, toggle: onToggleCommandMenu },
     filePicker: {
-      accept: continuable ? IMAGE_MEDIA_TYPES.join(',') : undefined,
-      enabled: canAcceptDrop,
-      onChange: onPickFiles,
+      enabled: canPickFiles,
+      pick: onPickFiles,
     },
     activity,
     onActivityChange: setActivity,

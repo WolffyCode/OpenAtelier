@@ -969,7 +969,7 @@ describe('ui-workspace apply', () => {
 
     const notified = vi.fn()
     const unsubscribe = browser.hooks.canPickFolder.subscribe(notified)
-    const pick = vi.fn(async () => ({ hostId: 'local', paths: ['/projects/picked'] }))
+    const pick = vi.fn(async () => ({ hostId: 'local', paths: ['/projects/picked'], files: [] }))
     const provider = b.ctx.plugin({ apply: (ctx: Context) => { ctx.provide('filePicker', { pick }) } })
     await provider.await()
     await settled()

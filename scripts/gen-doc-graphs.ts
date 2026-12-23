@@ -131,7 +131,7 @@ const SERVICE_ROLES: ServiceRole[] = [
     title: 'File picker places',
     mode: 'service',
     consumers: ['@openatelier/file-picker'],
-    note: 'Tells the owner’s file picker the favorites, disks and tags of the computer, folders by name, and which items are closed to the application.',
+    note: 'Tells the owner’s file picker the favorites, disks and tags of the computer, folders by name, which items are closed to the application, and the file a picked path leads to.',
   },
   {
     key: 'deviceHub',

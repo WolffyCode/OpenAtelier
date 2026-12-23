@@ -421,6 +421,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@openatelier/component-files` | yes | A tree of any local directory for OpenAtelier canvas cards, with the ctx.files service |
 | `@openatelier/component-terminal` | no | Interactive shell terminals for OpenAtelier canvas tabs, and the terminal service other plugins call |
 | `@openatelier/dsh-open-bridge` | no | OpenAtelier handler of DSH right-sidebar open requests |
+| `@openatelier/file-picker` | no | The dialog for choosing files and folders in OpenAtelier, with the ctx.filePicker service |
 | `@openatelier/hosts` | no | OpenAtelier host list and host identity |
 | `@openatelier/notices` | no | OpenAtelier notices: one way to tell the user something, and the center, rolling line and edge dots drawn from it |
 | `@openatelier/paseo-runtime` | yes | Private Paseo process and client lifecycle for OpenAtelier |
